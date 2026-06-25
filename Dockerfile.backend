@@ -1,8 +1,5 @@
 # Dockerfile.backend
-FROM node:20-alpine AS builder
-
-# Install OpenSSL for Prisma
-RUN apk add --no-cache openssl
+FROM node:20-slim AS builder
 
 WORKDIR /app
 COPY package*.json ./
@@ -18,10 +15,7 @@ WORKDIR /app/packages/emr-backend
 RUN npm run prisma:generate
 RUN npm run build
 
-FROM node:20-alpine AS runner
-
-# Install OpenSSL for Prisma
-RUN apk add --no-cache openssl
+FROM node:20-slim AS runner
 
 WORKDIR /app
 ENV NODE_ENV=production
