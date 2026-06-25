@@ -34,7 +34,7 @@ COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 
 # Generate Prisma Client directly in production image
 WORKDIR /app/packages/emr-backend
-RUN npx prisma generate
+RUN npx -y prisma generate
 
 WORKDIR /app/packages/emr-backend
 EXPOSE 4001
