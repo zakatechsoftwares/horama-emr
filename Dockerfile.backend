@@ -27,13 +27,14 @@ COPY packages/shared/package*.json ./packages/shared/
 # Install only production dependencies cleanly
 RUN npm ci --omit=dev
 
-# Copy generated Prisma Client from the builder
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
-
 # Copy compiled artifacts
 COPY --from=builder /app/packages/emr-backend/dist ./packages/emr-backend/dist
 COPY --from=builder /app/packages/emr-backend/prisma ./packages/emr-backend/prisma
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
+
+# Generate Prisma Client directly in production image
+WORKDIR /app/packages/emr-backend
+RUN npx prisma generate
 
 WORKDIR /app/packages/emr-backend
 EXPOSE 4001
