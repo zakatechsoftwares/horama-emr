@@ -27,6 +27,9 @@ COPY packages/shared/package*.json ./packages/shared/
 # Install only production dependencies cleanly
 RUN npm ci --omit=dev
 
+# Copy generated Prisma Client from the builder
+COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+
 # Copy compiled artifacts
 COPY --from=builder /app/packages/emr-backend/dist ./packages/emr-backend/dist
 COPY --from=builder /app/packages/emr-backend/prisma ./packages/emr-backend/prisma
