@@ -9,6 +9,8 @@ COPY packages/shared/package*.json ./packages/shared/
 RUN npm install
 
 COPY . .
+RUN npm run build --workspace=packages/shared
+
 WORKDIR /app/packages/emr-backend
 RUN npm run prisma:generate
 RUN npm run build
