@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "EMR HMO Claim RPA Auto-filler",
+  "version": "1.0.0",
+  "description": "Automatically extracts HMO claim data from EMR and autofills forms on HMO portals.",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon.png",
+      "48": "icon.png",
+      "128": "icon.png"
+    }
+  },
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://localhost:3000/*",
+        "http://192.168.18.6:3000/*",
+        "http://192.168.18.7:3000/*"
+      ],
+      "js": ["content-emr.js"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "http://localhost:3000/mock-hmo-portal.html*",
+        "http://192.168.18.6:3000/mock-hmo-portal.html*",
+        "http://192.168.18.7:3000/mock-hmo-portal.html*",
+        "*://*.reliancehmo.com/*",
+        "*://*.hygeiahmo.com/*",
+        "*://*.nhis.gov.ng/*"
+      ],
+      "js": ["content-hmo.js"],
+      "run_at": "document_end"
+    }
+  ]
+}

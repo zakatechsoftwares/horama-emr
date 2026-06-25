@@ -1,0 +1,207 @@
+"use client";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+
+interface User {
+  id: string;
+  staffId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  role: string;
+  phone: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+const ROLES = ["ADMIN", "DOCTOR", "NURSE", "PHARMACIST", "RECEPTIONIST", "CASHIER", "ACCOUNTANT", "PROPRIETOR", "LAB_TECHNICIAN"];
+
+export default function AdminUsersPage() {
+  const qc = useQueryClient();
+  const [showModal, setShowModal] = useState(false);
+  const [editUser, setEditUser] = useState<User | null>(null);
+  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", password: "", role: "RECEPTIONIST", phone: "" });
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const { data: users = [], isLoading } = useQuery<User[]>({
+    queryKey: ["admin-users"],
+    queryFn: () => api.get("/users").then((r) => r.data),
+  });
+
+  const openAdd = () => {
+    setEditUser(null);
+    setForm({ firstName: "", lastName: "", email: "", password: "", role: "RECEPTIONIST", phone: "" });
+    setError("");
+    setShowModal(true);
+  };
+
+  const openEdit = (u: User) => {
+    setEditUser(u);
+    setForm({ firstName: u.firstName, lastName: u.lastName, email: u.email, password: "", role: u.role, phone: u.phone || "" });
+    setError("");
+    setShowModal(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setSaving(true);
+    try {
+      if (editUser) {
+        await api.patch(`/users/${editUser.id}`, { firstName: form.firstName, lastName: form.lastName, phone: form.phone });
+      } else {
+        await api.post("/users", form);
+      }
+      qc.invalidateQueries({ queryKey: ["admin-users"] });
+      setShowModal(false);
+    } catch (err: any) {
+      setError(err.response?.data?.error || "Failed to save user");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleActive = async (u: User) => {
+    try {
+      await api.patch(`/users/${u.id}`, { isActive: !u.isActive });
+      qc.invalidateQueries({ queryKey: ["admin-users"] });
+    } catch {
+      // silent
+    }
+  };
+
+  const handleDelete = async (u: User) => {
+    if (!window.confirm(`Are you sure you want to permanently delete user "${u.firstName} ${u.lastName}" (${u.staffId})?`)) return;
+    try {
+      await api.delete(`/users/${u.id}`);
+      qc.invalidateQueries({ queryKey: ["admin-users"] });
+    } catch (err: any) {
+      alert(err.response?.data?.error || "Failed to delete user.");
+    }
+  };
+
+  const setF = (f: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setForm((p) => ({ ...p, [f]: e.target.value }));
+
+  return (
+    <>
+      <TopBar title="Staff Users" subtitle="Manage employee access and roles" />
+      <div className="page-content">
+
+        {/* Modal */}
+        {showModal && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(4,13,26,0.85)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 540, padding: 28 }}>
+              <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>
+                {editUser ? "Edit Staff" : "Add New Staff"}
+              </h2>
+              <form onSubmit={handleSave}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+                  <div>
+                    <label className="form-label">First Name *</label>
+                    <input className="form-control" value={form.firstName} onChange={setF("firstName")} required placeholder="e.g. Jane" />
+                  </div>
+                  <div>
+                    <label className="form-label">Last Name *</label>
+                    <input className="form-control" value={form.lastName} onChange={setF("lastName")} required placeholder="e.g. Doe" />
+                  </div>
+                  <div>
+                    <label className="form-label">Email Address *</label>
+                    <input type="email" className="form-control" value={form.email} onChange={setF("email")} required disabled={!!editUser} placeholder="jane@hospital.com" />
+                  </div>
+                  <div>
+                    <label className="form-label">Password {editUser ? "(Cannot edit here)" : "*"}</label>
+                    <input type="password" className="form-control" value={form.password} onChange={setF("password")} required={!editUser} disabled={!!editUser} placeholder={editUser ? "••••••••" : "Temp Password"} />
+                  </div>
+                  <div>
+                    <label className="form-label">System Role *</label>
+                    <select className="form-control" value={form.role} onChange={setF("role")} disabled={!!editUser}>
+                      {ROLES.map((r) => <option key={r} value={r}>{r.replace("_", " ")}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="form-label">Phone Number</label>
+                    <input type="number" className="form-control" value={form.phone} onChange={setF("phone")} placeholder="080..." />
+                  </div>
+                </div>
+                {error && (
+                  <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", color: "var(--red-400)", borderRadius: "var(--radius-sm)", marginBottom: 16, fontSize: "0.875rem" }}>
+                    ⚠️ {error}
+                  </div>
+                )}
+                <div style={{ display: "flex", gap: 10 }}>
+                  <button type="submit" className="btn btn-primary" disabled={saving}>
+                    {saving ? "Saving..." : editUser ? "✅ Update Staff" : "✅ Create Staff"}
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)} disabled={saving}>Cancel</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+          <div>
+            <div className="section-title">All Staff</div>
+            <div className="section-subtitle">{users.length} registered users</div>
+          </div>
+          <button className="btn btn-primary" onClick={openAdd}>+ Add Staff Member</button>
+        </div>
+
+        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
+          <div style={{ overflowX: "auto" }}>
+            <table className="emr-table">
+              <thead>
+                <tr>
+                  <th>Staff ID</th>
+                  <th>Name</th>
+                  <th>Role</th>
+                  <th>Contact</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {isLoading && <tr><td colSpan={6} style={{ textAlign: "center", padding: "48px 0" }}>Loading users...</td></tr>}
+                {users.map((u) => (
+                  <tr key={u.id} style={{ opacity: u.isActive ? 1 : 0.5 }}>
+                    <td style={{ fontFamily: "monospace", color: "var(--teal-400)", fontWeight: 600 }}>{u.staffId}</td>
+                    <td style={{ fontWeight: 600 }}>{(u.firstName + ' ' + u.lastName)}</td>
+                    <td>
+                      <span className="badge badge-slate">{u.role.replace("_", " ")}</span>
+                    </td>
+                    <td>
+                      <div style={{ fontSize: "0.85rem" }}>{u.email}</div>
+                      {u.phone && <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{u.phone}</div>}
+                    </td>
+                    <td>
+                      <span className={`badge ${u.isActive ? "badge-green" : "badge-slate"}`} style={{ color: u.isActive ? "var(--green-400)" : "var(--red-400)" }}>
+                        {u.isActive ? "Active" : "Inactive"}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <button className="btn btn-secondary btn-sm" onClick={() => openEdit(u)}>Edit</button>
+                        <button className="btn btn-secondary btn-sm" onClick={() => toggleActive(u)}>
+                          {u.isActive ? "Deactivate" : "Activate"}
+                        </button>
+                        {u.role !== "ADMIN" && (
+                          <button className="btn btn-secondary btn-sm" style={{ color: "var(--red-400)" }} onClick={() => handleDelete(u)}>
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,224 @@
+"use client";
+import { useState, useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+import { useRouter, useParams } from "next/navigation";
+
+export default function DischargeFormPage() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const qc = useQueryClient();
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  
+  const [formData, setFormData] = useState({
+    admissionDiagnosis: "",
+    principalDiagnosis: "",
+    clinicalSummary: "",
+    keyInvestigations: "",
+    dischargeCondition: "STABLE",
+    ttoMedications: "",
+    followUpPlan: "",
+  });
+
+  const { data: admission, isLoading } = useQuery({
+    queryKey: ["admission", id],
+    queryFn: () => api.get(`/inpatient/admissions/${id}`).then((r) => r.data),
+  });
+
+  useEffect(() => {
+    if (admission) {
+      setFormData(prev => ({ ...prev, admissionDiagnosis: admission.admissionDiagnosis || "" }));
+    }
+  }, [admission]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.principalDiagnosis || !formData.clinicalSummary) {
+      setError("Principal Diagnosis and Clinical Summary are required.");
+      return;
+    }
+
+    if (!confirm("Are you sure you want to discharge this patient? This action will permanently release their bed and mark their admission as completed.")) {
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+
+    try {
+      await api.post(`/inpatient/admissions/${id}/discharge`, { summary: formData });
+      await qc.invalidateQueries({ queryKey: ["admission", id] });
+      await qc.invalidateQueries({ queryKey: ["admissions"] });
+      await qc.invalidateQueries({ queryKey: ["wards"] });
+      
+      router.push(`/inpatient/${id}/discharge-summary`);
+    } catch (err: any) {
+      const errMsg: string = err.response?.data?.error || "Failed to discharge patient";
+      
+      // Always re-fetch admission so UI reflects real server state
+      await qc.invalidateQueries({ queryKey: ["admission", id] });
+
+      // If they're already discharged, navigate to the summary instead of showing an error
+      if (errMsg.toLowerCase().includes("already discharged")) {
+        router.push(`/inpatient/${id}/discharge-summary`);
+        return;
+      }
+
+      setError(errMsg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (isLoading || !admission) {
+    return (
+      <>
+        <TopBar title="Discharge Summary" />
+        <div className="page-content" style={{ display: "flex", justifyContent: "center", paddingTop: 80 }}>
+          <span style={{ color: "var(--text-muted)" }}>Loading admission...</span>
+        </div>
+      </>
+    );
+  }
+
+  if (admission.status === "DISCHARGED") {
+    return (
+      <>
+        <TopBar title="Discharge Summary" />
+        <div className="page-content">
+          <div className="glass" style={{ padding: 40, textAlign: "center", maxWidth: 600, margin: "0 auto" }}>
+            <h2 style={{ color: "var(--amber-400)" }}>Patient Already Discharged</h2>
+            <p style={{ color: "var(--text-muted)", marginBottom: 24 }}>This patient has already been discharged from the hospital.</p>
+            <button className="btn btn-primary" onClick={() => router.push(`/inpatient/${id}/discharge-summary`)}>
+              View Discharge Document
+            </button>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <TopBar 
+        title="Write Discharge Summary" 
+        subtitle={`${admission.patient?.firstName} ${admission.patient?.lastName} — ${admission.patient?.hospitalNumber}`} 
+      />
+      <div className="page-content" style={{ paddingBottom: 60 }}>
+        
+        <div style={{ maxWidth: 900, margin: "0 auto" }}>
+          
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+            <button className="btn btn-secondary" onClick={() => router.push(`/doctor/admissions/${id}`)}>← Back to Dashboard</button>
+            <div className="badge badge-amber" style={{ padding: "8px 16px" }}>⚠️ Discharging will release Bed {admission.bed?.bedNo}</div>
+          </div>
+
+          <form onSubmit={handleSubmit} className="glass animate-fade-up" style={{ padding: 32 }}>
+            <h3 style={{ marginTop: 0, marginBottom: 24, borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: 16 }}>
+              Discharge Form
+            </h3>
+
+            {error && (
+              <div style={{ padding: 16, background: "rgba(239,68,68,0.15)", color: "var(--red-400)", borderRadius: "var(--radius-md)", marginBottom: 24, border: "1px solid rgba(239,68,68,0.3)" }}>
+                {error}
+              </div>
+            )}
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 20 }}>
+              <div>
+                <label className="form-label">Admission Diagnosis</label>
+                <input 
+                  type="text" 
+                  className="form-control" 
+                  value={formData.admissionDiagnosis}
+                  onChange={(e) => setFormData({...formData, admissionDiagnosis: e.target.value})}
+                />
+              </div>
+              <div>
+                <label className="form-label">Principal Discharge Diagnosis <span style={{ color: "var(--red-400)" }}>*</span></label>
+                <input 
+                  type="text" 
+                  className="form-control" 
+                  value={formData.principalDiagnosis}
+                  onChange={(e) => setFormData({...formData, principalDiagnosis: e.target.value})}
+                  required
+                />
+              </div>
+            </div>
+
+            <div style={{ marginBottom: 20 }}>
+              <label className="form-label">Brief Clinical Summary & Hospital Course <span style={{ color: "var(--red-400)" }}>*</span></label>
+              <textarea 
+                className="form-control" 
+                rows={6}
+                value={formData.clinicalSummary}
+                onChange={(e) => setFormData({...formData, clinicalSummary: e.target.value})}
+                placeholder="Describe history of presenting complaint, key examination findings, and the management provided during the hospital stay..."
+                required
+              />
+            </div>
+
+            <div style={{ marginBottom: 20 }}>
+              <label className="form-label">Key Investigations & Results</label>
+              <textarea 
+                className="form-control" 
+                rows={4}
+                value={formData.keyInvestigations}
+                onChange={(e) => setFormData({...formData, keyInvestigations: e.target.value})}
+                placeholder="Highlight significant lab or imaging results..."
+              />
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 20 }}>
+              <div>
+                <label className="form-label">Condition on Discharge</label>
+                <select 
+                  className="form-control"
+                  value={formData.dischargeCondition}
+                  onChange={(e) => setFormData({...formData, dischargeCondition: e.target.value})}
+                >
+                  <option value="STABLE">Stable / Improved</option>
+                  <option value="REFERRED">Referred / Transferred</option>
+                  <option value="AMA">Discharged Against Medical Advice (DAMA)</option>
+                  <option value="DECEASED">Deceased</option>
+                </select>
+              </div>
+              <div>
+                <label className="form-label">Follow-up Plan</label>
+                <input 
+                  type="text" 
+                  className="form-control" 
+                  value={formData.followUpPlan}
+                  onChange={(e) => setFormData({...formData, followUpPlan: e.target.value})}
+                  placeholder="e.g. Clinic in 2 weeks"
+                />
+              </div>
+            </div>
+
+            <div style={{ marginBottom: 32 }}>
+              <label className="form-label">Discharge Medications (TTO)</label>
+              <textarea 
+                className="form-control" 
+                rows={4}
+                value={formData.ttoMedications}
+                onChange={(e) => setFormData({...formData, ttoMedications: e.target.value})}
+                placeholder="List medications to take home..."
+              />
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: 24 }}>
+              <button type="button" className="btn btn-secondary" onClick={() => router.back()}>Cancel</button>
+              <button type="submit" className="btn btn-primary" style={{ padding: "12px 32px", fontSize: "1rem" }} disabled={loading}>
+                {loading ? "Processing..." : "Discharge Patient"}
+              </button>
+            </div>
+          </form>
+
+        </div>
+      </div>
+    </>
+  );
+}

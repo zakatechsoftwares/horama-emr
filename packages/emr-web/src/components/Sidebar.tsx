@@ -1,0 +1,211 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useAuthStore } from "@/store/authStore";
+import { useUIStore } from "@/store/uiStore";
+import { UserRole } from "@emr/shared";
+
+interface NavItem {
+  label: string;
+  href: string;
+  icon: string;
+}
+
+const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
+  [UserRole.RECEPTIONIST]: [
+    { label: "Dashboard", href: "/reception", icon: "🏠" },
+    { label: "Register Patient", href: "/reception/register", icon: "➕" },
+    { label: "Patient Search", href: "/reception/patients", icon: "🔍" },
+  ],
+  [UserRole.NURSE]: [
+    { label: "Dashboard / Queue", href: "/nurse", icon: "🏠" },
+    { label: "Ward Rounds", href: "/nurse/ward", icon: "🛏️" },
+    { label: "Admissions", href: "/nurse/admissions", icon: "🏥" },
+    { label: "Requisitions", href: "/nurse/requisitions", icon: "🛒" },
+  ],
+  [UserRole.DOCTOR]: [
+    { label: "Dashboard", href: "/doctor", icon: "🏠" },
+    { label: "My Queue", href: "/doctor/queue", icon: "👤" },
+    { label: "Patients", href: "/doctor/patients", icon: "🗂️" },
+    { label: "Pending Results", href: "/doctor/results", icon: "🧪" },
+    { label: "Radiology Queue", href: "/radiology/queue", icon: "🩻" },
+    { label: "Inpatients", href: "/doctor/inpatients", icon: "🛏️" },
+  ],
+  [UserRole.PHARMACIST]: [
+    { label: "Dashboard", href: "/pharmacy", icon: "🏠" },
+    { label: "Prescription Queue", href: "/pharmacy/queue", icon: "💊" },
+    { label: "Stock Management", href: "/pharmacy/stock", icon: "📦" },
+    { label: "Stock Alerts", href: "/pharmacy/alerts", icon: "⚠️" },
+    { label: "Requisitions", href: "/pharmacy/requisitions", icon: "🛒" },
+    { label: "Analytics", href: "/pharmacy/dashboard", icon: "📊" },
+  ],
+  [UserRole.LAB_TECHNICIAN]: [
+    { label: "Dashboard", href: "/laboratory", icon: "🏠" },
+    { label: "Test Queue", href: "/laboratory/queue", icon: "🔬" },
+    { label: "Requisitions", href: "/laboratory/requisitions", icon: "🛒" },
+  ],
+  [UserRole.RADIOLOGIST]: [
+    { label: "Dashboard", href: "/radiology", icon: "🏠" },
+    { label: "Imaging Queue", href: "/radiology/queue", icon: "🩻" },
+  ],
+  [UserRole.CASHIER]: [
+    { label: "Dashboard", href: "/cashier", icon: "🏠" },
+    { label: "Family Accounts", href: "/cashier/family", icon: "👨‍👩‍👧‍👦" },
+    { label: "Inpatient Bills", href: "/cashier/inpatients", icon: "🛏️" },
+    { label: "HMO Auth Centre", href: "/cashier/hmo", icon: "🏥" },
+    { label: "Monthly Claims", href: "/cashier/claims", icon: "📄" },
+  ],
+  [UserRole.ACCOUNTANT]: [
+    { label: "Dashboard", href: "/accountant", icon: "🏠" },
+    { label: "Family Accounts", href: "/accountant/family", icon: "👨‍👩‍👧‍👦" },
+    { label: "Inpatient Bills", href: "/cashier/inpatients", icon: "🛏️" },
+    { label: "All Invoices", href: "/accountant/invoices", icon: "🧾" },
+    { label: "Payments", href: "/accountant/payments", icon: "💰" },
+    { label: "Reports", href: "/accountant/reports", icon: "📊" },
+    { label: "Outstanding", href: "/accountant/outstanding", icon: "⚠️" },
+  ],
+  [UserRole.PROPRIETOR]: [
+    { label: "Revenue Dashboard", href: "/proprietor", icon: "📈" },
+    { label: "Pending Approvals", href: "/proprietor/approvals", icon: "✅" },
+    { label: "Family Accounts", href: "/proprietor/family", icon: "👨‍👩‍👧‍👦" },
+    { label: "Payments Log", href: "/proprietor/payments", icon: "💳" },
+    { label: "Discount Log", href: "/proprietor/discounts", icon: "🏷️" },
+    { label: "Exemption Log", href: "/proprietor/exemptions", icon: "🎟️" },
+    { label: "Requisitions", href: "/proprietor/requisitions", icon: "🛒" },
+    { label: "Reports", href: "/proprietor/reports", icon: "📊" },
+    { label: "Session Logs", href: "/proprietor/logs", icon: "🔐" },
+  ],
+  [UserRole.ADMIN]: [
+    { label: "Dashboard", href: "/admin", icon: "🏠" },
+    { label: "Staff Users", href: "/admin/users", icon: "👥" },
+    { label: "Service Prices", href: "/admin/services", icon: "💲" },
+    { label: "HMO Companies", href: "/admin/hmo", icon: "🏥" },
+    { label: "Family Profiles", href: "/admin/family", icon: "👨‍👩‍👧‍👦" },
+    { label: "Wards & Beds", href: "/admin/wards", icon: "🛏️" },
+  ],
+};
+
+const ROLE_LABEL: Record<UserRole, string> = {
+  [UserRole.ADMIN]: "Administrator",
+  [UserRole.DOCTOR]: "Doctor",
+  [UserRole.NURSE]: "Nurse",
+  [UserRole.PHARMACIST]: "Pharmacist",
+  [UserRole.RECEPTIONIST]: "Receptionist",
+  [UserRole.CASHIER]: "Cashier",
+  [UserRole.ACCOUNTANT]: "Accountant",
+  [UserRole.PROPRIETOR]: "Proprietor",
+  [UserRole.LAB_TECHNICIAN]: "Lab Technician",
+  [UserRole.RADIOLOGIST]: "Radiologist",
+};
+
+export function Sidebar() {
+  const { user, logout } = useAuthStore();
+  const { isSidebarOpen, openSidebar, closeSidebar } = useUIStore();
+  const pathname = usePathname();
+
+  if (!user) return null;
+  const navItems = NAV_BY_ROLE[user.role] || [];
+
+  return (
+    <aside 
+      className={`sidebar ${isSidebarOpen ? "open" : ""}`}
+      onMouseEnter={openSidebar}
+      onMouseLeave={closeSidebar}
+    >
+      {/* Header / Logo */}
+      <div style={{
+        padding: "24px 20px 20px",
+        borderBottom: "1px solid var(--border-color)",
+        position: "relative",
+      }}>
+        {/* Close Button */}
+        
+
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <img 
+            src="/logo.jpg" 
+            alt="Horama Specialist Hospital Logo" 
+            style={{ width: 48, height: 48, borderRadius: 8, objectFit: "cover" }} 
+          />
+          <div>
+            <div style={{ fontWeight: 800, fontSize: "1rem", letterSpacing: "-0.02em", lineHeight: 1.2 }}>Horama Specialist Hospital</div>
+            <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: 2 }}>Medical Records System</div>
+          </div>
+        </div>
+      </div>
+
+      {/* User info */}
+      <div style={{
+        padding: "16px 20px",
+        borderBottom: "1px solid var(--border-color)",
+        background: "rgba(26,94,140,0.05)",
+      }}>
+        <div style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--text-primary)" }}>
+          {(user.firstName + ' ' + user.lastName)}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
+          <span className="badge badge-teal" style={{ fontSize: "0.65rem" }}>
+            {ROLE_LABEL[user.role]}
+          </span>
+          <span style={{ color: "var(--text-muted)", fontSize: "0.72rem" }}>{user.staffId}</span>
+        </div>
+      </div>
+
+      {/* Nav */}
+      <nav style={{ padding: "12px 12px", flex: 1, overflowY: "auto" }}>
+        <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", padding: "8px 8px 4px" }}>
+          Navigation
+        </div>
+        {navItems.map((item) => {
+          const isActive = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href + "/"));
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                padding: "10px 12px",
+                borderRadius: "var(--radius-md)",
+                marginBottom: 2,
+                fontSize: "0.875rem",
+                fontWeight: isActive ? 600 : 400,
+                color: isActive ? "var(--teal-400)" : "var(--text-secondary)",
+                background: isActive ? "rgba(26,94,140,0.12)" : "transparent",
+                border: `1px solid ${isActive ? "rgba(26,94,140,0.2)" : "transparent"}`,
+                textDecoration: "none",
+                transition: "all 0.15s",
+              }}
+            >
+              <span style={{ fontSize: "1rem", width: 20, textAlign: "center" }}>{item.icon}</span>
+              {item.label}
+              {isActive && (
+                <div style={{
+                  marginLeft: "auto", width: 6, height: 6, borderRadius: "50%",
+                  background: "var(--teal-400)",
+                  animation: "pulse-dot 2s infinite",
+                }} />
+              )}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {/* Logout */}
+      <div style={{ padding: "12px 12px", borderTop: "1px solid var(--border-color)" }}>
+        <button
+          onClick={logout}
+          className="btn btn-secondary"
+          style={{ width: "100%", justifyContent: "center", gap: 8 }}
+        >
+          <span>🚪</span> Sign Out
+        </button>
+      </div>
+
+      <div style={{ padding: "8px 12px 16px", textAlign: "center", fontSize: "0.65rem", color: "var(--text-muted)" }}>
+        &copy; {new Date().getFullYear()} Zakatech Software
+      </div>
+    </aside>
+  );
+}

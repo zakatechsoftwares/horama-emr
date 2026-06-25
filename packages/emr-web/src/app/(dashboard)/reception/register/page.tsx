@@ -1,0 +1,213 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+
+const SectionTitle = ({ children }: { children: React.ReactNode }) => (
+  <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--teal-400)", textTransform: "uppercase", letterSpacing: "0.1em", margin: "28px 0 16px", display: "flex", alignItems: "center", gap: 8 }}>
+    <div style={{ flex: 1, height: 1, background: "rgba(26,94,140,0.2)" }} />
+    {children}
+    <div style={{ flex: 1, height: 1, background: "rgba(26,94,140,0.2)" }} />
+  </div>
+);
+
+const Field = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div>
+    <label className="form-label">{label}</label>
+    {children}
+  </div>
+);
+
+interface HmoCompany { id: string; name: string; }
+
+export default function RegisterPatientPage() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [form, setForm] = useState({
+    firstName: "", lastName: "", dob: "", gender: "", phone: "", address: "", city: "", state: "", email: "",
+    nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
+    paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", insurancePolicyNo: "", creditLimit: "",
+  });
+
+  const { data: hmoCompanies = [] } = useQuery<HmoCompany[]>({
+    queryKey: ["hmo-companies"],
+    queryFn: () => api.get("/hmo/companies").then((r) => r.data),
+  });
+
+  const { data: familyProfiles = [] } = useQuery<{id: string, familyName: string, creditLimit: number | null}[]>({
+    queryKey: ["family-profiles"],
+    queryFn: () => api.get("/family").then((r) => r.data),
+  });
+
+  const set = (field: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setForm((prev) => ({ ...prev, [field]: e.target.value }));
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    
+    if (form.paymentType === "INSURANCE" && !form.hmoCompanyId) {
+      setError("Please select an HMO Company for Insurance patients.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const payload: any = { ...form };
+      if (form.paymentType !== "FAMILY_DEFERRED" && form.paymentType !== "FAMILY_ACCOUNT") {
+        delete payload.familyProfileId;
+        delete payload.creditLimit;
+      }
+      if (form.paymentType !== "INSURANCE") {
+        delete payload.hmoCompanyId;
+        delete payload.insurancePolicyNo;
+      }
+      const { data } = await api.post("/patients", payload);
+      await api.post("/visits", { patientId: data.id, type: "OUTPATIENT" });
+      router.push("/reception");
+    } catch (err: any) {
+      setError(err.response?.data?.error || "Failed to register patient");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <>
+      <TopBar title="Register Patient" subtitle="Create new patient record" />
+      <div className="page-content">
+        <form onSubmit={handleSubmit}>
+          <div className="glass animate-fade-up" style={{ padding: 28, maxWidth: 960 }}>
+
+            {error && (
+              <div style={{ padding: "12px 16px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 24, fontSize: "0.875rem" }}>
+                ⚠️ {error}
+              </div>
+            )}
+
+            <SectionTitle>Personal Information</SectionTitle>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+              <Field label="First Name *">
+                <input className="form-control" value={form.firstName} onChange={set("firstName")} placeholder="e.g. Amina" required />
+              </Field>
+              <Field label="Last Name *">
+                <input className="form-control" value={form.lastName} onChange={set("lastName")} placeholder="e.g. Bello" required />
+              </Field>
+              <Field label="Date of Birth">
+                <input type="date" className="form-control" value={form.dob} onChange={set("dob")} />
+              </Field>
+              <Field label="Gender">
+                <select className="form-control" value={form.gender} onChange={set("gender")}>
+                  <option value="">Select gender</option>
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </Field>
+              <Field label="Phone Number">
+                <input type="number" className="form-control" value={form.phone} onChange={set("phone")} placeholder="08012345678" />
+              </Field>
+              <Field label="Email">
+                <input type="email" className="form-control" value={form.email} onChange={set("email")} placeholder="patient@email.com" />
+              </Field>
+              <Field label="Address">
+                <input className="form-control" value={form.address} onChange={set("address")} placeholder="House number, street" />
+              </Field>
+              <Field label="City">
+                <input className="form-control" value={form.city} onChange={set("city")} placeholder="City" />
+              </Field>
+              <Field label="State">
+                <input className="form-control" value={form.state} onChange={set("state")} placeholder="State" />
+              </Field>
+            </div>
+
+            <SectionTitle>Next of Kin</SectionTitle>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+              <Field label="First Name">
+                <input className="form-control" value={form.nextOfKinFirstName} onChange={set("nextOfKinFirstName")} placeholder="First name" />
+              </Field>
+              <Field label="Last Name">
+                <input className="form-control" value={form.nextOfKinLastName} onChange={set("nextOfKinLastName")} placeholder="Last name" />
+              </Field>
+              <Field label="Phone Number">
+                <input type="number" className="form-control" value={form.nextOfKinPhone} onChange={set("nextOfKinPhone")} placeholder="08012345678" />
+              </Field>
+              <Field label="Relationship">
+                <input className="form-control" value={form.nextOfKinRelationship} onChange={set("nextOfKinRelationship")} placeholder="e.g. Spouse, Parent" />
+              </Field>
+            </div>
+
+            <SectionTitle>Payment Class</SectionTitle>
+
+            {/* Visual Payment Type Selector */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 20 }}>
+              {[
+                { type: "OUT_OF_POCKET", icon: "💵", label: "Out of Pocket", desc: "Pays by cash, POS, or bank transfer. Can request discounts or part-payments." },
+                { type: "INSURANCE", icon: "🏥", label: "Insurance (HMO)", desc: "Covered by insurance. Each service needs a WhatsApp auth code from the HMO." },
+                { type: "FAMILY_DEFERRED", icon: "📂", label: "Family / Deferred", desc: "Bills accumulate up to a credit limit and are paid at a later date." },
+                { type: "FAMILY_ACCOUNT", icon: "💰", label: "Family Deposit Account", desc: "Pre-paid account. Funds are deducted gradually from a deposited balance. Requires Proprietor approval." },
+              ].map((opt) => (
+                <div
+                  key={opt.type}
+                  onClick={() => setForm((p) => ({ ...p, paymentType: opt.type }))}
+                  style={{
+                    padding: 16, borderRadius: "var(--radius-md)", cursor: "pointer",
+                    border: `2px solid ${form.paymentType === opt.type ? "var(--teal-400)" : "var(--border-color)"}`,
+                    background: form.paymentType === opt.type ? "rgba(26,94,140,0.08)" : "transparent",
+                    transition: "all 0.2s ease",
+                  }}
+                >
+                  <div style={{ fontSize: "1.4rem", marginBottom: 8 }}>{opt.icon}</div>
+                  <div style={{ fontWeight: 700, marginBottom: 4, fontSize: "0.9rem" }}>{opt.label}</div>
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", lineHeight: 1.5 }}>{opt.desc}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Conditional fields per payment type */}
+            {form.paymentType === "INSURANCE" && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+                <Field label="HMO Company *">
+                  <select className="form-control" value={form.hmoCompanyId} onChange={set("hmoCompanyId")} required={form.paymentType === "INSURANCE"}>
+                    <option value="">Select HMO company...</option>
+                    {hmoCompanies.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Membership / Policy Number">
+                  <input className="form-control" value={form.insurancePolicyNo} onChange={set("insurancePolicyNo")} placeholder="e.g. NHIS/2026/00123" />
+                </Field>
+              </div>
+            )}
+
+            {(form.paymentType === "FAMILY_DEFERRED" || form.paymentType === "FAMILY_ACCOUNT") && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+                <Field label="Family Profile *">
+                  <select className="form-control" value={form.familyProfileId} onChange={set("familyProfileId")}>
+                    <option value="">Select family profile...</option>
+                    {familyProfiles.map((f) => (
+                      <option key={f.id} value={f.id}>{f.familyName} {f.creditLimit ? `(Limit: ₦${f.creditLimit})` : ""}</option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            )}
+
+            <div style={{ marginTop: 32, display: "flex", gap: 12 }}>
+              <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
+                {loading ? "Registering..." : "✅ Register & Check In"}
+              </button>
+              <button type="button" className="btn btn-secondary btn-lg" onClick={() => router.back()}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </>
+  );
+}

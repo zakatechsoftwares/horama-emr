@@ -1,0 +1,28 @@
+# Dockerfile.backend
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+COPY package*.json ./
+COPY packages/emr-backend/package*.json ./packages/emr-backend/
+COPY packages/shared/package*.json ./packages/shared/
+
+RUN npm install
+
+COPY . .
+WORKDIR /app/packages/emr-backend
+RUN npm run prisma:generate
+RUN npm run build
+
+FROM node:20-alpine AS runner
+WORKDIR /app
+COPY --from=builder /app/package*.json ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages/emr-backend/package*.json ./packages/emr-backend/
+COPY --from=builder /app/packages/emr-backend/dist ./packages/emr-backend/dist
+COPY --from=builder /app/packages/emr-backend/prisma ./packages/emr-backend/prisma
+COPY --from=builder /app/packages/emr-backend/node_modules ./packages/emr-backend/node_modules
+COPY --from=builder /app/packages/shared ./packages/shared
+
+WORKDIR /app/packages/emr-backend
+EXPOSE 4001
+CMD ["npm", "run", "start"]

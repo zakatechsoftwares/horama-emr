@@ -1,0 +1,172 @@
+"use client";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+import Link from "next/link";
+
+interface Patient { id: string; hospitalNumber: string; firstName: string; lastName: string;
+  dob: string | null;
+  gender: string | null;
+  phone: string | null;
+  paymentType: string;
+  familyApprovalStatus?: string | null;
+  outstandingBalance: number;
+  createdAt: string;
+  visits?: { id: string }[];
+}
+
+export default function PatientSearchPage() {
+  const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
+
+  const { data, isFetching } = useQuery({
+    queryKey: ["patients", search],
+    queryFn: () => api.get(`/patients?q=${search}&limit=30`).then((r) => r.data),
+    enabled: true,
+  });
+
+  const patients: Patient[] = data?.data || [];
+  const total: number = data?.total || 0;
+
+  const calcAge = (dob: string | null) => {
+    if (!dob) return "—";
+    const y = new Date().getFullYear() - new Date(dob).getFullYear();
+    return `${y}y`;
+  };
+
+  const payBadge: Record<string, string> = {
+    OUT_OF_POCKET: "badge-slate",
+    INSURANCE: "badge-teal",
+    FAMILY_DEFERRED: "badge-amber",
+  };
+
+  return (
+    <>
+      <TopBar title="Patient Search" subtitle="Find and manage patient records" />
+      <div className="page-content">
+
+        {/* Search */}
+        <div className="glass animate-fade-up" style={{ padding: 20, marginBottom: 20 }}>
+          <form
+            onSubmit={(e) => { e.preventDefault(); setSearch(q); }}
+            style={{ display: "flex", gap: 12 }}
+          >
+            <input
+              className="form-control"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search by name, hospital number, or phone..."
+              style={{ flex: 1 }}
+              autoFocus
+            />
+            <button type="submit" className="btn btn-primary">
+              🔍 Search
+            </button>
+            {search && (
+              <button type="button" className="btn btn-secondary" onClick={() => { setQ(""); setSearch(""); }}>
+                ✕ Clear
+              </button>
+            )}
+          </form>
+        </div>
+
+        {/* Results */}
+        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
+          <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div>
+              <div className="section-title">
+                {search ? `Results for "${search}"` : "All Patients"}
+              </div>
+              <div className="section-subtitle">
+                {isFetching ? "Searching..." : `${total} patient${total !== 1 ? "s" : ""} found`}
+              </div>
+            </div>
+            <Link href="/reception/register" className="btn btn-primary btn-sm">
+              ➕ New Patient
+            </Link>
+          </div>
+
+          <div style={{ overflowX: "auto" }}>
+            <table className="emr-table">
+              <thead>
+                <tr>
+                  <th>Hospital No.</th>
+                  <th>Name</th>
+                  <th>Age</th>
+                  <th>Gender</th>
+                  <th>Phone</th>
+                  <th>Payment</th>
+                  <th>Balance</th>
+                  <th>Registered</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {patients.length === 0 && !isFetching && (
+                  <tr>
+                    <td colSpan={9} style={{ textAlign: "center", color: "var(--text-muted)", padding: "60px 0" }}>
+                      {search ? "No patients found matching your search" : "No patients registered yet"}
+                    </td>
+                  </tr>
+                )}
+                {patients.map((p) => (
+                  <tr key={p.id}>
+                    <td style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "var(--teal-400)", fontWeight: 700 }}>
+                      {p.hospitalNumber}
+                    </td>
+                    <td>{p.firstName} {p.lastName}</td>
+                    <td>{calcAge(p.dob)}</td>
+                    <td style={{ color: "var(--text-muted)" }}>{p.gender || "—"}</td>
+                    <td style={{ color: "var(--text-muted)" }}>{p.phone || "—"}</td>
+                    <td>
+                      <span className={`badge ${p.familyApprovalStatus === "PENDING" ? "badge-slate" : p.paymentType === "FAMILY_ACCOUNT" ? "badge-teal" : payBadge[p.paymentType] || "badge-slate"}`}>
+                        {p.familyApprovalStatus === "PENDING" ? "OUT OF POCKET (PENDING FAMILY APPROVAL)" : p.paymentType.replace(/_/g, " ")}
+                      </span>
+                    </td>
+                    <td>
+                      {Number(p.outstandingBalance) > 0 ? (
+                        <span style={{ color: "var(--red-400)", fontWeight: 600 }}>
+                          ₦{Number(p.outstandingBalance).toLocaleString()}
+                        </span>
+                      ) : (
+                        <span style={{ color: "var(--green-400)" }}>—</span>
+                      )}
+                    </td>
+                    <td style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                      {new Date(p.createdAt).toLocaleDateString("en-GB")}
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <Link href={`/reception/patients/${p.id}`} className="btn btn-secondary btn-sm">
+                          View
+                        </Link>
+                        {(!p.visits || p.visits.length === 0) ? (
+                          <button
+                            className="btn btn-primary btn-sm"
+                            onClick={async () => {
+                              try {
+                                await api.post("/visits", { patientId: p.id, type: "OUTPATIENT", doctorId: null });
+                                window.location.href = "/reception";
+                              } catch (err: any) {
+                                alert(err.response?.data?.error || "Failed to check in patient");
+                              }
+                            }}
+                          >
+                            Check In
+                          </button>
+                        ) : (
+                          <span className="badge badge-amber" style={{ alignSelf: "center", fontSize: "0.7rem", padding: "4px 8px" }}>In Queue</span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

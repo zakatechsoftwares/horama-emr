@@ -1,0 +1,418 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { UserRole, NotificationType } from "@emr/shared";
+import { sendHmoAuthorizationRequest, simulateHmoReply } from "../services/whatsappService";
+import { recalculateInsuranceInvoice } from "../services/invoiceService";
+import { wsManager } from "../lib/wsManager";
+
+import fs from "fs";
+import path from "path";
+
+const router = Router();
+
+const logFilePath = path.join(__dirname, "../../webhook_debug.log");
+const logToFile = (msg: string) => {
+  const time = new Date().toISOString();
+  fs.appendFileSync(logFilePath, `[${time}] ${msg}\n`, "utf8");
+};
+
+// GET /api/hmo/webhook (Meta verification endpoint)
+router.get("/webhook", (req, res) => {
+  const mode = req.query["hub.mode"];
+  const token = req.query["hub.verify_token"];
+  const challenge = req.query["hub.challenge"];
+
+  const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN || "emr-whatsapp-verify-token";
+
+  logToFile(`[GET Webhook Verification] mode=${mode}, token=${token}, challenge=${challenge}, expectedToken=${verifyToken}`);
+
+  if (mode === "subscribe" && token === verifyToken) {
+    logToFile("[GET Webhook Verification] Verification SUCCESSFUL. Echoing challenge.");
+    console.log("[WhatsApp Webhook] Webhook verified successfully.");
+    return res.status(200).send(challenge);
+  } else {
+    logToFile(`[GET Webhook Verification] Verification FAILED. Token mismatch. Expected: "${verifyToken}", Received: "${token}"`);
+    console.warn("[WhatsApp Webhook] Verification failed. Token mismatch.");
+    return res.sendStatus(403);
+  }
+});
+
+// POST /api/hmo/webhook (Real endpoint for receiving Evolution API callbacks)
+router.post("/webhook", async (req, res) => {
+  try {
+    const body = req.body;
+    logToFile(`[POST Webhook Payload] Received request: ${JSON.stringify(body)}`);
+
+    let fromNumber = "";
+    let textBody = "";
+
+    // Evolution API format
+    if (body.event === "messages.upsert") {
+      const data = body.data;
+      if (data && data.key && !data.key.fromMe) {
+        fromNumber = data.key.remoteJid?.split('@')[0] || ""; // e.g. "2348065410021"
+        const msg = data.message;
+        textBody = msg?.conversation || msg?.extendedTextMessage?.text || "";
+      }
+    } 
+    // Fallback: Meta Graph API format (if they revert back later)
+    else if (body.object === "whatsapp_business_account") {
+      const entry = body.entry?.[0];
+      const change = entry?.changes?.[0];
+      const message = change?.value?.messages?.[0];
+      if (message && message.type === "text") {
+        fromNumber = message.from;
+        textBody = message.text.body;
+      }
+    }
+
+    const pushName = body?.data?.pushName || "";
+
+    if (fromNumber && textBody) {
+      logToFile(`[POST Webhook Message] Text message from "${fromNumber}": "${textBody}"`);
+      console.log(`[WhatsApp Webhook] Received message from ${fromNumber}: "${textBody}"`);
+
+      const companies = await prisma.hmoCompany.findMany();
+      let matchingHmo = companies.find(c => {
+        const formatted = (c.whatsappNumber || "").replace(/\D/g, "");
+        return formatted === fromNumber || fromNumber.endsWith(formatted);
+      });
+
+      // Fallback 1: Match by pushName (WhatsApp Profile Name) if LID hides the phone number
+      if (!matchingHmo && pushName) {
+        matchingHmo = companies.find(c => c.name.toLowerCase().includes(pushName.toLowerCase()) || pushName.toLowerCase().includes(c.name.toLowerCase()));
+      }
+
+      if (matchingHmo) {
+        logToFile(`[POST Webhook Message] Matched sender "${fromNumber}" (pushName: "${pushName}") to HMO: "${matchingHmo.name}"`);
+        console.log(`[WhatsApp Webhook] Matched sender ${fromNumber} to HMO Company: ${matchingHmo.name}`);
+
+        const pendingAuths = await prisma.hmoAuthorization.findMany({
+          where: { hmoCompanyId: matchingHmo.id, status: "PENDING" },
+          include: { patient: { select: { firstName: true, lastName: true } }, invoiceLines: { select: { invoiceId: true } } }
+        });
+
+        if (pendingAuths.length > 0) {
+          await prisma.hmoAuthorization.updateMany({
+            where: {
+              id: { in: pendingAuths.map(a => a.id) }
+            },
+            data: {
+              status: "REVIEW_REQUIRED",
+              rawMessage: textBody
+            }
+          });
+          logToFile(`[POST Webhook Message] Updated ${pendingAuths.length} PENDING authorizations to REVIEW_REQUIRED for HMO: "${matchingHmo.name}"`);
+          console.log(`[WhatsApp Webhook] Updated ${pendingAuths.length} authorizations for ${matchingHmo.name}`);
+
+          // Notify cashiers
+          const uniquePatientsAndInvoices = Array.from(new Set(pendingAuths.map(a => {
+            const invoiceId = a.invoiceLines[0]?.invoiceId;
+            return JSON.stringify({ patientName: `${a.patient.firstName} ${a.patient.lastName}`, invoiceId });
+          }))).map(s => JSON.parse(s));
+
+          const cashiers = await prisma.user.findMany({ where: { role: { in: ["CASHIER", "ADMIN"] } } });
+          for (const item of uniquePatientsAndInvoices) {
+            if (!item.invoiceId) continue;
+            for (const cashier of cashiers) {
+              const notif = await prisma.notification.create({
+                data: {
+                  userId: cashier.id,
+                  type: NotificationType.GENERAL,
+                  title: "HMO Reply Received",
+                  message: `HMO (${matchingHmo.name}) has replied for Patient: ${item.patientName}. Click to review.`,
+                  payload: { link: `/cashier/invoices/${item.invoiceId}` }
+                }
+              });
+              wsManager.broadcast(NotificationType.GENERAL, {
+                message: notif.message,
+                userId: cashier.id
+              });
+            }
+          }
+
+        } else {
+          logToFile(`[POST Webhook Message] No PENDING authorizations found for HMO: "${matchingHmo.name}"`);
+        }
+      } else {
+        logToFile(`[POST Webhook Message] No matching HMO Company found for sender number: "${fromNumber}" or pushName: "${pushName}"`);
+        
+        // Fallback 2: For local testing, if an HMO replies but we can't map their hidden LID, just update ANY pending authorization.
+        const anyPending = await prisma.hmoAuthorization.findMany({ 
+          where: { status: "PENDING" },
+          include: { patient: { select: { firstName: true, lastName: true } }, invoiceLines: { select: { invoiceId: true } }, hmoCompany: { select: { name: true } } }
+        });
+        if (anyPending.length > 0) {
+          await prisma.hmoAuthorization.updateMany({
+            where: { id: { in: anyPending.map(a => a.id) } },
+            data: { status: "REVIEW_REQUIRED", rawMessage: textBody }
+          });
+          logToFile(`[POST Webhook Message] FALLBACK: Updated ${anyPending.length} generic PENDING authorizations to REVIEW_REQUIRED.`);
+          console.log(`[WhatsApp Webhook] FALLBACK: Updated ${anyPending.length} pending authorizations.`);
+
+          // Notify cashiers for fallback too
+          const uniquePatientsAndInvoices = Array.from(new Set(anyPending.map(a => {
+            const invoiceId = a.invoiceLines[0]?.invoiceId;
+            return JSON.stringify({ patientName: `${a.patient.firstName} ${a.patient.lastName}`, invoiceId, hmoName: a.hmoCompany.name });
+          }))).map(s => JSON.parse(s));
+
+          const cashiers = await prisma.user.findMany({ where: { role: { in: ["CASHIER", "ADMIN"] } } });
+          for (const item of uniquePatientsAndInvoices) {
+            if (!item.invoiceId) continue;
+            for (const cashier of cashiers) {
+              const notif = await prisma.notification.create({
+                data: {
+                  userId: cashier.id,
+                  type: NotificationType.GENERAL,
+                  title: "HMO Reply Received",
+                  message: `HMO (${item.hmoName}) has replied for Patient: ${item.patientName}. Click to review.`,
+                  payload: { link: `/cashier/invoices/${item.invoiceId}` }
+                }
+              });
+              wsManager.broadcast(NotificationType.GENERAL, {
+                message: notif.message,
+                userId: cashier.id
+              });
+            }
+          }
+        }
+      }
+    } else {
+      logToFile(`[POST Webhook Payload] Unrecognized payload structure or empty message body.`);
+    }
+    
+    return res.status(200).send("EVENT_RECEIVED");
+  } catch (error: any) {
+    logToFile(`[POST Webhook Error] Error processing webhook: ${error.message} - ${error.stack}`);
+    console.error("[WhatsApp Webhook] Error processing webhook:", error);
+    return res.status(500).send("Internal Server Error");
+  }
+});
+
+router.use(authenticate);
+
+// GET /api/hmo/companies
+router.get("/companies", async (_req: AuthRequest, res: Response) => {
+  const companies = await prisma.hmoCompany.findMany({ orderBy: { name: "asc" } });
+  return res.json(companies);
+});
+
+// POST /api/hmo/companies
+router.post(
+  "/companies",
+  authorize(UserRole.ADMIN, UserRole.PROPRIETOR),
+  async (req: AuthRequest, res: Response) => {
+    const { name, whatsappNumber, contactEmail } = req.body;
+    if (!name) return res.status(400).json({ error: "Name is required" });
+    const company = await prisma.hmoCompany.create({
+      data: { name, whatsappNumber, contactEmail },
+    });
+    return res.status(201).json(company);
+  }
+);
+
+// PATCH /api/hmo/companies/:id
+router.patch(
+  "/companies/:id",
+  authorize(UserRole.ADMIN, UserRole.PROPRIETOR),
+  async (req: AuthRequest, res: Response) => {
+    const { name, whatsappNumber, contactEmail } = req.body;
+    try {
+      const company = await prisma.hmoCompany.update({
+        where: { id: (req.params.id as string) },
+        data: { name, whatsappNumber, contactEmail },
+      });
+      return res.json(company);
+    } catch (err: any) {
+      return res.status(400).json({ error: "Failed to update HMO company" });
+    }
+  }
+);
+
+// DELETE /api/hmo/companies/:id
+router.delete(
+  "/companies/:id",
+  authorize(UserRole.ADMIN, UserRole.PROPRIETOR),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      await prisma.hmoCompany.delete({ where: { id: (req.params.id as string) } });
+      return res.json({ ok: true });
+    } catch (error: any) {
+      if (error.code === "P2003") {
+        return res.status(400).json({ error: "Cannot delete this HMO because there are patients registered under it. Please remove the HMO from those patients first." });
+      }
+      return res.status(500).json({ error: "Failed to delete HMO" });
+    }
+  }
+);
+
+// GET /api/hmo/authorizations
+router.get("/authorizations", async (req: AuthRequest, res: Response) => {
+  const { patientId, hmoCompanyId, status } = req.query as Record<string, string>;
+  const where: any = {};
+  if (patientId) where.patientId = patientId;
+  if (hmoCompanyId) where.hmoCompanyId = hmoCompanyId;
+  if (status) where.status = status;
+
+  const auths = await prisma.hmoAuthorization.findMany({
+    where,
+    include: {
+      patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
+      hmoCompany: { select: { name: true } },
+      invoiceLines: {
+        include: {
+          service: { select: { name: true } },
+          drugItem: { select: { genericName: true } }
+        }
+      }
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return res.json(auths);
+});
+
+// POST /api/hmo/request-authorization
+// Sends a single batch WhatsApp message to the HMO for all services on an invoice.
+router.post(
+  "/request-authorization",
+  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { patientId, hmoCompanyId, membershipNo, services, message } = req.body;
+    // services: { invoiceLineId?: string, description: string }[]
+
+    if (!patientId || !hmoCompanyId || !membershipNo || !services || !Array.isArray(services) || services.length === 0) {
+      return res.status(400).json({ error: "Missing required fields or empty services array" });
+    }
+
+    const patient = await prisma.patient.findUnique({ where: { id: patientId } });
+    if (!patient) return res.status(404).json({ error: "Patient not found" });
+
+    const descriptions = services.map((s: any) => s.description);
+    await sendHmoAuthorizationRequest(hmoCompanyId, membershipNo, `${patient.firstName} ${patient.lastName}`, descriptions, message);
+
+    const createdAuths: any[] = [];
+
+    // Create PENDING authorization records for each service
+    for (const service of services) {
+      const auth = await prisma.hmoAuthorization.create({
+        data: {
+          patientId,
+          hmoCompanyId,
+          membershipNo,
+          serviceId: service.description,
+          status: "PENDING",
+        }
+      });
+
+      if (service.invoiceLineId) {
+        await prisma.invoiceLine.update({
+          where: { id: service.invoiceLineId },
+          data: { hmoAuthorizationId: auth.id }
+        });
+      }
+      createdAuths.push(auth);
+    }
+
+    // Recalculate invoice if any invoice line IDs were modified
+    if (services.length > 0 && services[0].invoiceLineId) {
+      const firstLine = await prisma.invoiceLine.findUnique({
+        where: { id: services[0].invoiceLineId }
+      });
+      if (firstLine) {
+        await recalculateInsuranceInvoice(firstLine.invoiceId);
+      }
+    }
+
+    // SIMULATED: HMO replies asynchronously with a raw text message.
+    // Only trigger simulation if keys are mock or not set.
+    const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
+    const isMock = !accessToken || accessToken === "mock_whatsapp_token_456" || accessToken === "simulated_token" || accessToken === "mock_whatsapp_key_456" || accessToken === "simulated_key";
+
+    if (isMock) {
+      setTimeout(async () => {
+        try {
+          const rawMessage = await simulateHmoReply(hmoCompanyId, membershipNo, descriptions);
+          for (const auth of createdAuths) {
+            await prisma.hmoAuthorization.update({
+              where: { id: auth.id },
+              data: {
+                status: "REVIEW_REQUIRED",
+                rawMessage, // Same raw message for all; cashier reads and assigns per-service codes
+              }
+            });
+          }
+          console.log(`[Webhook] HMO raw reply received. ${createdAuths.length} authorizations now in REVIEW_REQUIRED state.`);
+        } catch (e) {
+          console.error("HMO simulation failed", e);
+        }
+      }, 100);
+    }
+
+    return res.status(201).json(createdAuths);
+  }
+);
+
+// PATCH /api/hmo/authorizations/batch-update
+// Called by the Cashier after manually reviewing the HMO raw message.
+// Accepts an array of { authId, verificationCode, status } objects.
+router.patch(
+  "/authorizations/batch-update",
+  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { updates } = req.body;
+    // updates: { authId: string, verificationCode: string, status: "AUTHORIZED" | "DENIED" }[]
+
+    if (!updates || !Array.isArray(updates) || updates.length === 0) {
+      return res.status(400).json({ error: "updates array is required" });
+    }
+
+    const results = [];
+    const affectedInvoiceIds = new Set<string>();
+
+    for (const update of updates) {
+      const { authId, verificationCode, status } = update;
+      if (!authId || !status) continue;
+
+      const data: any = {
+        status,
+        verificationCode: verificationCode || null,
+      };
+
+      if (status === "AUTHORIZED") {
+        data.authorizedAt = new Date();
+        data.revokedAt = null;
+      } else if (status === "DENIED") {
+        data.verificationCode = null;
+        data.authorizedAt = null;
+        data.revokedAt = new Date();
+      }
+
+      const updated = await prisma.hmoAuthorization.update({
+        where: { id: authId as string },
+        data,
+        include: {
+          invoiceLines: true
+        }
+      });
+
+      for (const line of updated.invoiceLines) {
+        affectedInvoiceIds.add(line.invoiceId);
+      }
+
+      results.push(updated);
+    }
+
+    // Recalculate affected invoices
+    for (const invoiceId of affectedInvoiceIds) {
+      await recalculateInsuranceInvoice(invoiceId);
+    }
+
+    return res.json(results);
+  }
+
+);
+
+
+
+export default router;

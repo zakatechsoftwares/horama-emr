@@ -1,0 +1,1361 @@
+"use client";
+import { useState, useEffect } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+import { PatientHistoryModal } from "@/components/PatientHistoryModal";
+import { calculatePrescriptionQuantity, splitDose } from "@/lib/prescriptionUtils";
+
+// ── Checkbox Pill helper ─────────────────────────────────────────────────────
+function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className={`checkbox-pill ${checked ? "checked" : ""}`} onClick={() => onChange(!checked)}>
+      {checked ? "✓" : ""} {label}
+    </label>
+  );
+}
+
+function Section({ title, icon, children }: { title: string; icon: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="glass" style={{ marginBottom: 12, overflow: "hidden" }}>
+      <button
+        type="button"
+        onClick={(e) => { e.preventDefault(); setOpen(!open); }}
+        style={{ width: "100%", padding: "14px 20px", background: "rgba(26,94,140,0.08)", border: "none", borderBottom: open ? "1px solid var(--border-color)" : "none", display: "flex", alignItems: "center", gap: 10, cursor: "pointer", color: "var(--text-primary)", textAlign: "left" }}
+      >
+        <span>{icon}</span>
+        <span style={{ fontWeight: 700, fontSize: "0.9rem", flex: 1 }}>{title}</span>
+        <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{open ? "▲" : "▼"}</span>
+      </button>
+      {open && <div style={{ padding: 20 }}>{children}</div>}
+    </div>
+  );
+}
+
+const rosItems = {
+  General: ["Fever", "Chills", "Weight loss", "Weight gain", "Fatigue", "Malaise", "Appetite change", "Night sweats"],
+  Cardiovascular: ["Chest pain", "Palpitations", "Orthopnea", "PND", "Pedal edema", "Syncope"],
+  Respiratory: ["Cough", "Sputum production", "Haemoptysis", "Wheeze", "Dyspnoea", "Pleuritic chest pain"],
+  Gastrointestinal: ["Abdominal pain", "Nausea", "Vomiting", "Diarrhoea", "Constipation", "Haematemesis", "Malaena", "Anorexia", "Bloating"],
+  Genitourinary: ["Dysuria", "Frequency", "Urgency", "Haematuria", "Flank pain", "Urethral discharge", "Incontinence"],
+  Neurological: ["Headache", "Dizziness", "Weakness", "Numbness", "Seizures", "Tremors", "Visual changes", "Speech difficulty", "Gait disturbance"],
+  Musculoskeletal: ["Joint pain", "Joint swelling", "Stiffness", "Muscle weakness", "Back pain", "Reduced ROM"],
+  Endocrine: ["Polyuria", "Polydipsia", "Polyphagia", "Heat intolerance", "Cold intolerance"],
+  Dermatological: ["Rash", "Pruritus", "Ulcers", "Bruising", "Discolouration", "Hair loss"],
+};
+
+const examSystemsList = {
+  Cardiovascular: ["Normal S1 S2", "Murmur", "Gallop", "Heave/Thrill"],
+  Respiratory: ["Vesicular breath sounds", "Crepitations", "Wheezes", "Rhonchi", "Decreased air entry"],
+  Abdominal: ["Soft", "Non-tender", "Hepatomegaly", "Splenomegaly", "Mass", "Guarding/Rebound"],
+  Neurological: ["Alert & oriented", "Normal tone", "Normal power (5/5)", "Intact sensation", "Normal reflexes", "Cranial nerves intact"],
+  Musculoskeletal: ["Normal ROM", "Joint swelling", "Deformity", "Tenderness"],
+};
+
+export default function DoctorWardRoundPage() {
+  const params = useParams();
+  const router = useRouter();
+  const admissionId = params.id as string;
+
+  const [activeTab, setActiveTab] = useState("round");
+  const [noteTab, setNoteTab] = useState(0); // Sub-tabs for the progress note
+  const [saving, setSaving] = useState(false);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
+
+  // Note State
+  const [reviewType, setReviewType] = useState("Ward Round");
+  const [consultant, setConsultant] = useState("");
+  const [complaints, setComplaints] = useState([{ complaint: "", duration: "" }]);
+  const [hpc, setHpc] = useState("");
+  const [ros, setRos] = useState<Record<string, string[]>>({});
+  const [generalExam, setGeneralExam] = useState({ conscious: true, alert: true, oriented: true, distress: "no distress", appearance: "not ill-looking", hydration: "well hydrated", nutrition: "well nourished", pallor: false, jaundice: false, cyanosis: false, clubbing: false, pedalEdema: false, lymphadenopathy: false });
+  const [sysExams, setSysExams] = useState<Record<string, { label: string, present: boolean, details: string }[]>>({});
+  const [problemList, setProblemList] = useState([{ problem: "" }]);
+  const [differentials, setDifferentials] = useState([{ diagnosis: "" }]);
+  const [managementPlanList, setManagementPlanList] = useState([{ plan: "" }]);
+
+  // Drug prescription state
+  const [rxLines, setRxLines] = useState([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }]);
+  const [pharmacyDrugs, setPharmacyDrugs] = useState<any[]>([]);
+
+  const updateRxLine = (index: number, fields: Partial<typeof rxLines[0]>) => {
+    setRxLines((prev) =>
+      prev.map((line, j) => {
+        if (j !== index) return line;
+        const updated = { ...line, ...fields };
+        const combinedDose = `${updated.doseQty || ""} ${updated.doseUnit || ""}`.trim();
+        updated.quantity = calculatePrescriptionQuantity(
+          combinedDose,
+          updated.frequency,
+          updated.duration
+        );
+        return updated;
+      })
+    );
+  };
+
+  // Operation Note State
+  const [opSurgeon, setOpSurgeon] = useState("");
+  const [opAnaesthetist, setOpAnaesthetist] = useState("");
+  const [opAssistant, setOpAssistant] = useState("");
+  const [opPeriOpNurse, setOpPeriOpNurse] = useState("");
+  const [opPreOpDx, setOpPreOpDx] = useState("");
+  const [opPostOpDx, setOpPostOpDx] = useState("");
+  const [opProcedure, setOpProcedure] = useState("");
+  const [opAnaesthesiaType, setOpAnaesthesiaType] = useState("General Anaesthesia");
+  const [opFindings, setOpFindings] = useState("");
+  const [opProcedureDetails, setOpProcedureDetails] = useState("");
+  const [opSpecimenSample, setOpSpecimenSample] = useState("");
+  const [opEbl, setOpEbl] = useState(""); // Estimated Blood Loss (ml)
+  const [opSubmitting, setOpSubmitting] = useState(false);
+
+  // Investigation orders
+  const [invOrders, setInvOrders] = useState([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
+  const [services, setServices] = useState<{ id: string; name: string; category: string; price: any; code?: string | null; }[]>([]);
+
+  useEffect(() => {
+    if (services.length > 0) {
+      const consults = services.filter((s) => s.category === "CONSULTATION");
+      if (consults.length > 0) {
+        const matched = consults.find(
+          (s) =>
+            s.id === reviewType ||
+            s.code === reviewType ||
+            s.name === reviewType ||
+            s.name.toLowerCase().includes(reviewType.toLowerCase())
+        );
+        if (matched && matched.id !== reviewType) {
+          setReviewType(matched.id);
+        } else if (!reviewType || reviewType === "Ward Round") {
+          setReviewType(consults[0].id);
+        }
+      }
+    }
+  }, [services, reviewType]);
+
+  // Procedures selection state
+  const [selectedProcedures, setSelectedProcedures] = useState<{ serviceId: string; serviceName: string }[]>([]);
+  const [currentProcId, setCurrentProcId] = useState("");
+
+  // Fetch admission
+  const { data: admission } = useQuery({
+    queryKey: ["admission", admissionId],
+    queryFn: () => api.get(`/admissions`).then(r => r.data.find((a: any) => a.id === admissionId)),
+  });
+
+  // Fetch inpatient billing summary for cumulative bill
+  const { data: billingSummary } = useQuery({
+    queryKey: ["inpatient-summary", admission?.patientId],
+    queryFn: () => api.get(`/billing/inpatient-summary?patientId=${admission.patientId}`).then(r => r.data),
+    enabled: !!admission?.patientId,
+  });
+  
+  const currentAdmissionBilling = billingSummary?.find((b: any) => b.id === admissionId);
+
+  // Fetch vitals
+  const { data: vitals = [] } = useQuery({
+    queryKey: ["vitals", admissionId],
+    queryFn: () => api.get(`/inpatient/admissions/${admissionId}/vitals`).then(r => r.data),
+  });
+
+  // Fetch ward rounds
+  const { data: rounds = [], refetch: refetchRounds } = useQuery({
+    queryKey: ["ward-rounds", admissionId],
+    queryFn: () => api.get(`/inpatient/admissions/${admissionId}/ward-rounds`).then(r => r.data),
+  });
+
+  // Fetch prescriptions
+  const { data: prescriptions = [], refetch: refetchPrescriptions } = useQuery({
+    queryKey: ["prescriptions", admissionId],
+    queryFn: () => api.get(`/inpatient/admissions/${admissionId}/prescriptions`).then(r => r.data),
+  });
+
+  // Fetch procedure clearance
+  const { data: clearance } = useQuery({
+    queryKey: ["procedure-clearance", admissionId],
+    queryFn: () => api.get(`/admissions/${admissionId}/procedure-clearance`).then(r => r.data),
+  });
+
+  // Fetch operation notes
+  const { data: opNotes = [], refetch: refetchOpNotes } = useQuery({
+    queryKey: ["operation-notes", admission?.patientId],
+    queryFn: () => api.get(`/operation-notes/patient/${admission.patientId}`).then(r => r.data),
+    enabled: !!admission?.patientId,
+  });
+
+  const handleEdit = async (lineId: string, line: any) => {
+    const newDose = prompt("Enter new dose:", line.dose) || line.dose;
+    const newFrequency = prompt("Enter new frequency:", line.frequency) || line.frequency;
+    const newDuration = prompt("Enter new duration:", line.duration) || line.duration;
+
+    if (newDose === line.dose && newFrequency === line.frequency && newDuration === line.duration) return;
+
+    try {
+      await api.patch(`/inpatient/admissions/${admissionId}/prescriptions/lines/${lineId}`, { 
+        action: "EDIT", 
+        newDose, 
+        newFrequency, 
+        newDuration 
+      });
+      refetchPrescriptions();
+    } catch (err) {
+      alert("Failed to update prescription line");
+    }
+  };
+
+  const handleDiscontinue = async (lineId: string) => {
+    if (!confirm("Are you sure you want to discontinue this medication?")) return;
+    try {
+      await api.patch(`/inpatient/admissions/${admissionId}/prescriptions/lines/${lineId}`, { action: "DISCONTINUE" });
+      refetchPrescriptions();
+    } catch (err) {
+      alert("Failed to discontinue medication");
+    }
+  };
+
+  const handleRecommence = async (lineId: string) => {
+    if (!confirm("Are you sure you want to recommence this medication?")) return;
+    try {
+      await api.patch(`/inpatient/admissions/${admissionId}/prescriptions/lines/${lineId}`, { action: "RECOMMENCE" });
+      refetchPrescriptions();
+    } catch (err) {
+      alert("Failed to recommence medication");
+    }
+  };
+
+  const [expandedMar, setExpandedMar] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    api.get("/services").then((r) => setServices(r.data));
+    api.get("/pharmacy/drugs").then((r) => setPharmacyDrugs(r.data));
+  }, []);
+
+  useEffect(() => {
+    // Initialize exam systems state
+    const initialExams: any = {};
+    for (const [sys, findings] of Object.entries(examSystemsList)) {
+      initialExams[sys] = findings.map(f => ({ label: f, present: false, details: "" }));
+    }
+    setSysExams(prev => Object.keys(prev).length > 0 ? prev : initialExams);
+  }, []);
+
+  useEffect(() => {
+    if (admissionId) {
+      api.get(`/inpatient/admissions/${admissionId}/ward-rounds/draft`).then((res) => {
+        const draft = res.data;
+        if (!draft) return;
+
+        if (draft.reviewType) setReviewType(draft.reviewType);
+        if (draft.consultant) setConsultant(draft.consultant);
+        if (draft.intervalHistory) setHpc(draft.intervalHistory);
+        if (draft.currentSymptoms) setComplaints(draft.currentSymptoms);
+
+        if (draft.reviewOfSystems) setRos(draft.reviewOfSystems);
+
+        if (draft.generalAppearance) {
+          try {
+            setGeneralExam(JSON.parse(draft.generalAppearance));
+          } catch (e) {}
+        }
+
+        const sysExamsDraft: any = {};
+        if (draft.cardiovascularExam) sysExamsDraft["Cardiovascular"] = draft.cardiovascularExam;
+        if (draft.respiratoryExam) sysExamsDraft["Respiratory"] = draft.respiratoryExam;
+        if (draft.abdominalExam) sysExamsDraft["Abdominal"] = draft.abdominalExam;
+        if (draft.neurologicalExam) sysExamsDraft["Neurological"] = draft.neurologicalExam;
+        if (draft.musculoskeletalExam) sysExamsDraft["Musculoskeletal"] = draft.musculoskeletalExam;
+        setSysExams(prev => ({ ...prev, ...sysExamsDraft }));
+
+        if (draft.clinicalSummary) {
+          const diffs = draft.clinicalSummary.replace("Differentials: ", "").split(", ");
+          setDifferentials(diffs.map((d: string) => ({ diagnosis: d })));
+        }
+
+        if (draft.problemList) setProblemList(draft.problemList.map((p: string) => ({ problem: p })));
+        if (draft.plan) {
+          const cleanLines = draft.plan
+            .split("\n")
+            .filter((line: string) => {
+              const l = line.trim();
+              if (!l) return false;
+              if (l.startsWith("Clinical Summary:")) return false;
+              if (l.startsWith("Assessment:")) return false;
+              if (l.startsWith("Plan:")) return false;
+              if (l.startsWith("Differentials:")) return false;
+              return true;
+            })
+            .map((line: string) => ({ plan: line }));
+          
+          if (cleanLines.length > 0) {
+            setManagementPlanList(cleanLines);
+          }
+        }
+
+        if (draft.procedures) setSelectedProcedures(draft.procedures);
+
+        if (draft.draftPrescriptions) {
+          const mappedLines = (draft.draftPrescriptions || []).map((l: any) => {
+            if (l.doseQty !== undefined) return l;
+            const { doseQty, doseUnit } = splitDose(l.dose || "");
+            return {
+              ...l,
+              doseQty,
+              doseUnit
+            };
+          });
+          setRxLines(mappedLines);
+        }
+        if (draft.draftInvestigations) {
+          setInvOrders(draft.draftInvestigations);
+        }
+      });
+    }
+  }, [admissionId]);
+
+  const toggleRos = (system: string, item: string) => {
+    setRos((prev) => {
+      const current = prev[system] || [];
+      return { ...prev, [system]: current.includes(item) ? current.filter((x) => x !== item) : [...current, item] };
+    });
+  };
+
+  const handleSysExamChange = (sys: string, index: number, field: "present" | "details", value: any) => {
+    setSysExams(prev => {
+      const updatedSys = [...(prev[sys] || [])];
+      updatedSys[index] = { ...updatedSys[index], [field]: value };
+      return { ...prev, [sys]: updatedSys };
+    });
+  };
+
+
+  const saveDraft = async () => {
+    if (!admission?.encounterId) return alert("Admission is missing encounterId");
+    setSaving(true);
+    try {
+      const validRx = rxLines.filter((l) => l.drugItemId && l.doseQty);
+      const validInv = invOrders.filter((o) => o.serviceId);
+
+      await api.post(`/inpatient/admissions/${admissionId}/ward-rounds/draft`, {
+        reviewType,
+        consultant,
+        currentSymptoms: complaints,
+        intervalHistory: hpc,
+        reviewOfSystems: ros,
+        generalAppearance: JSON.stringify(generalExam),
+        cardiovascularExam: sysExams["Cardiovascular"] || null,
+        respiratoryExam: sysExams["Respiratory"] || null,
+        abdominalExam: sysExams["Abdominal"] || null,
+        neurologicalExam: sysExams["Neurological"] || null,
+        musculoskeletalExam: sysExams["Musculoskeletal"] || null,
+        problemList: problemList.map((p) => p.problem).filter(Boolean),
+        plan: managementPlanList.map((p) => p.plan).filter(Boolean).join("\n"),
+        procedures: selectedProcedures,
+        clinicalSummary: "Differentials: " + differentials.map(d => d.diagnosis).filter(Boolean).join(", "),
+        draftPrescriptions: validRx,
+        draftInvestigations: validInv.map((o) => ({ serviceId: o.serviceId, serviceName: o.serviceName, urgency: o.urgency }))
+      });
+
+      router.push("/doctor/inpatients");
+    } catch (err) {
+      alert("Failed to save progress note draft");
+      console.error(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitRound = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!admission?.encounterId) return alert("Admission is missing encounterId");
+    
+    setSaving(true);
+    try {
+      // 1. Submit Ward Round as Draft first
+      const roundRes = await api.post(`/inpatient/admissions/${admissionId}/ward-rounds/draft`, {
+        reviewType,
+        consultant,
+        currentSymptoms: complaints,
+        intervalHistory: hpc,
+        reviewOfSystems: ros,
+        generalAppearance: JSON.stringify(generalExam),
+        cardiovascularExam: sysExams["Cardiovascular"] || null,
+        respiratoryExam: sysExams["Respiratory"] || null,
+        abdominalExam: sysExams["Abdominal"] || null,
+        neurologicalExam: sysExams["Neurological"] || null,
+        musculoskeletalExam: sysExams["Musculoskeletal"] || null,
+        problemList: problemList.map((p) => p.problem).filter(Boolean),
+        plan: managementPlanList.map((p) => p.plan).filter(Boolean).join("\n"),
+        procedures: selectedProcedures,
+        clinicalSummary: "Differentials: " + differentials.map(d => d.diagnosis).filter(Boolean).join(", ")
+      });
+
+      const wardRoundEncounterId = roundRes.data.id;
+
+      // 2. Submit Prescriptions to Draft
+      const validRx = rxLines.filter((l) => l.drugItemId && l.doseQty);
+      const mappedRx = validRx.map((l) => ({
+        drugItemId: l.drugItemId,
+        drugName: l.drugName,
+        dose: `${l.doseQty} ${l.doseUnit}`.trim(),
+        frequency: l.frequency,
+        duration: l.duration,
+        quantity: l.quantity,
+        route: l.route
+      }));
+      if (mappedRx.length > 0) {
+        await api.post("/prescriptions", { encounterId: wardRoundEncounterId, patientId: admission.patientId, lines: mappedRx });
+      }
+
+      // 3. Submit Investigations to Draft
+      const validInv = invOrders.filter((o) => o.serviceId);
+      if (validInv.length > 0) {
+        await api.post("/investigations", { encounterId: wardRoundEncounterId, patientId: admission.patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency })) });
+      }
+
+      // 4. Finalize Submission (Generates invoice, broadcasts to queues)
+      await api.post(`/encounters/${wardRoundEncounterId}/submit`);
+
+      // Reset form
+      const consults = services.filter((s) => s.category === "CONSULTATION");
+      setReviewType(consults.length > 0 ? consults[0].id : "");
+      setConsultant("");
+      setComplaints([{ complaint: "", duration: "" }]);
+      setHpc("");
+      setRos({});
+      setProblemList([{ problem: "" }]);
+      setDifferentials([{ diagnosis: "" }]);
+      setManagementPlanList([{ plan: "" }]);
+      setRxLines([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }]);
+      setInvOrders([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
+      setSelectedProcedures([]);
+      setCurrentProcId("");
+      setNoteTab(0);
+
+      refetchRounds();
+      setActiveTab("history");
+    } catch (err) {
+      alert("Failed to save progress note");
+      console.error(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitOperationNote = async () => {
+    if (!opSurgeon || !opPreOpDx || !opPostOpDx || !opProcedure || !opFindings || !opProcedureDetails) {
+      alert("Please fill in all required Operation Note fields (Surgeon, Diagnoses, Procedure, Findings, Details).");
+      return;
+    }
+    try {
+      setOpSubmitting(true);
+      // 1. Create Encounter for Post-Op Plan & Prescriptions
+      const planStr = managementPlanList.map(p => p.plan).filter(Boolean).join("\n");
+      const encRes = await api.post(`/encounters`, {
+        patientId: admission.patientId,
+        type: "INPATIENT",
+        consultationPlace: "INPATIENT_WARD",
+        consultationType: "Post-Op Review",
+      });
+      const encounterId = encRes.data.id;
+
+      // Update Encounter with plan
+      await api.patch(`/encounters/${encounterId}`, {
+        managementPlan: planStr,
+      });
+
+      // 2. Submit Prescriptions
+      const mappedRx = rxLines.filter((l) => l.drugItemId || l.drugName).map((l) => ({
+        drugItemId: l.drugItemId || undefined,
+        drugName: l.drugName,
+        dose: `${l.doseQty} ${l.doseUnit}`.trim(),
+        frequency: l.frequency,
+        duration: l.duration,
+        quantity: l.quantity,
+        route: l.route
+      }));
+      if (mappedRx.length > 0) {
+        await api.post("/prescriptions", { encounterId, patientId: admission.patientId, lines: mappedRx });
+      }
+
+      // 3. Submit Investigations
+      const validInv = invOrders.filter((o) => o.serviceId);
+      if (validInv.length > 0) {
+        await api.post("/investigations", { encounterId, patientId: admission.patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency })) });
+      }
+
+      // 4. Submit Encounter
+      await api.post(`/encounters/${encounterId}/submit`);
+
+      // 5. Submit Operation Note
+      await api.post(`/operation-notes`, {
+        patientId: admission.patientId,
+        admissionId,
+        encounterId,
+        surgeon: opSurgeon,
+        anaesthetist: opAnaesthetist,
+        assistant: opAssistant,
+        periOperativeNurseId: opPeriOpNurse,
+        preOpDiagnosis: opPreOpDx,
+        postOpDiagnosis: opPostOpDx,
+        procedure: opProcedure,
+        anaesthesiaType: opAnaesthesiaType,
+        findings: opFindings,
+        procedureDetails: opProcedureDetails,
+        specimenSample: opSpecimenSample,
+        estimatedBloodLossMl: opEbl,
+      });
+
+      alert("Operation Note and Post-Op orders submitted successfully.");
+      
+      // Reset State
+      setOpSurgeon(""); setOpAnaesthetist(""); setOpAssistant(""); setOpPeriOpNurse("");
+      setOpPreOpDx(""); setOpPostOpDx(""); setOpProcedure(""); setOpFindings(""); setOpProcedureDetails(""); setOpSpecimenSample(""); setOpEbl("");
+      setManagementPlanList([{ plan: "" }]);
+      setRxLines([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }]);
+      setInvOrders([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
+      refetchOpNotes();
+      
+    } catch (err) {
+      console.error(err);
+      alert("Failed to submit Operation Note.");
+    } finally {
+      setOpSubmitting(false);
+    }
+  };
+
+  if (!admission) return <div className="page-content">Loading...</div>;
+
+  const latestVitals = vitals[0];
+
+  const noteTabs = ["Complaints & History", "Review of Systems", "Examination", "Assessment & Plan"];
+
+  return (
+    <>
+      <TopBar title="Ward Round & Progress Note" subtitle={`Patient: ${(admission.patient ? admission.patient.firstName + ' ' + admission.patient.lastName : '')} | Ward: ${admission.bed?.ward?.name} (Bed ${admission.bed?.bedNo})`} />
+      
+      <div className={`page-content ${activeTab === "round" ? "page-with-bottom-bar" : ""}`}>
+        
+        {/* Patient Summary Card */}
+        <div className="glass" style={{ padding: "16px 20px", marginBottom: 24, display: "flex", flexWrap: "wrap", gap: 32, alignItems: "center" }}>
+          {admission.patient && (
+            <div>
+              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Patient</div>
+              <div style={{ fontWeight: 700, fontSize: "1.2rem", color: "var(--teal-400)" }}>
+                👤 {admission.patient.firstName} {admission.patient.lastName}
+              </div>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
+                {admission.patient.hospitalNumber} • {admission.patient.gender} • {admission.patient.dob ? `${new Date().getFullYear() - new Date(admission.patient.dob).getFullYear()}y` : "—"}
+              </div>
+            </div>
+          )}
+          <div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Admission Diagnosis</div>
+            <div style={{ fontWeight: 700, fontSize: "1.1rem", marginTop: 4 }}>{admission.admissionDiagnosis || "Pending Assessment"}</div>
+          </div>
+          <div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Date Admitted</div>
+            <div style={{ fontWeight: 600, marginTop: 4 }}>{new Date(admission.admissionDate).toLocaleDateString()}</div>
+          </div>
+          {currentAdmissionBilling && (
+            <div>
+              <div style={{ fontSize: "0.8rem", color: "var(--red-300)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Cumulative Bill Due</div>
+              <div style={{ fontWeight: 700, marginTop: 4, color: "var(--red-400)" }}>
+                ₦{Number(currentAdmissionBilling.cumulativeBalance).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+              </div>
+            </div>
+          )}
+          {latestVitals && (
+            <div>
+              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Latest Vitals</div>
+              <div style={{ fontSize: "0.9rem", marginTop: 4 }}>
+                Temp: <strong>{latestVitals.temperature}°C</strong> | BP: <strong>{latestVitals.bloodPressureSystolic}/{latestVitals.bloodPressureDiastolic}</strong> | SpO2: <strong>{latestVitals.spo2}%</strong>
+              </div>
+            </div>
+          )}
+          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 12 }}>
+            <button type="button" className="btn btn-secondary" onClick={() => setShowHistoryModal(true)}>
+              📖 View Medical History
+            </button>
+            {admission.status === "DISCHARGED" ? (
+              <button type="button" className="btn btn-secondary" onClick={() => router.push(`/inpatient/${admissionId}/discharge-summary`)}>
+                📄 View Discharge Summary
+              </button>
+            ) : (
+              <button type="button" className="btn btn-primary" style={{ background: "var(--amber-500)", color: "#000", border: "none" }} onClick={() => router.push(`/inpatient/${admissionId}/discharge`)}>
+                🏥 Discharge Patient
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div style={{ display: "flex", gap: 10, marginBottom: 20 }}>
+          <button className={`btn ${activeTab === "round" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("round")}>Write Progress Note</button>
+          <button className={`btn ${activeTab === "history" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("history")}>View Past Notes ({rounds.length})</button>
+          <button className={`btn ${activeTab === "chart" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("chart")}>Review Vitals Chart</button>
+          <button className={`btn ${activeTab === "mar" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("mar")}>Medications (MAR)</button>
+          {clearance?.hasClearedProcedure && (
+            <button className={`btn ${activeTab === "operation-notes" ? "btn-primary" : "btn-secondary"}`} style={activeTab !== "operation-notes" ? { background: "rgba(239,68,68,0.1)", color: "var(--red-400)", border: "1px solid var(--red-400)" } : { background: "var(--red-500)", border: "none" }} onClick={() => setActiveTab("operation-notes")}>🔪 Operation Notes</button>
+          )}
+        </div>
+
+        {activeTab === "round" && (<>
+          <div className="glass animate-fade-up" style={{ padding: 24, maxWidth: "100%", overflowX: "hidden" }}>
+            <h2 style={{ marginTop: 0, marginBottom: 20 }}>New Ward Round / Progress Note</h2>
+            
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 24 }}>
+              <div>
+                <label className="form-label">Review Type</label>
+                <select className="form-control" value={reviewType} onChange={e => setReviewType(e.target.value)}>
+                  {services.filter(s => s.category === "CONSULTATION").map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} (₦{Number(s.price).toLocaleString()})
+                    </option>
+                  ))}
+                  {reviewType && !services.some(s => s.id === reviewType) && (
+                    <option value={reviewType}>{reviewType}</option>
+                  )}
+                </select>
+              </div>
+              <div>
+                <label className="form-label">Consultant / Supervising Doctor (Optional)</label>
+                <input className="form-control" value={consultant} onChange={e => setConsultant(e.target.value)} placeholder="Dr. Smith" />
+              </div>
+            </div>
+
+            {/* Note Sub-tabs */}
+            <div style={{ display: "flex", gap: 8, marginBottom: 20, overflowX: "auto", padding: "4px 4px 12px 4px", maxWidth: "100%" }}>
+              {noteTabs.map((tab, i) => (
+                <button key={tab} type="button" onClick={() => setNoteTab(i)} style={{ flexShrink: 0, padding: "8px 16px", borderRadius: "var(--radius-md)", border: `1px solid ${noteTab === i ? "var(--teal-500)" : "var(--border-color)"}`, background: noteTab === i ? "rgba(26,94,140,0.15)" : "transparent", color: noteTab === i ? "var(--teal-400)" : "var(--text-muted)", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", transition: "all 0.15s" }}>
+                  {tab}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ minHeight: "50vh" }}>
+              {/* Tab 0: Complaints & HPC */}
+              {noteTab === 0 && (
+                <>
+                  <Section title="Interval Complaints" icon="🤒">
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 200px 40px", gap: 10, marginBottom: 8, fontWeight: 600, color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                      <div>Complaint</div>
+                      <div>Duration</div>
+                      <div></div>
+                    </div>
+                    {complaints.map((c, i) => (
+                      <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
+                        <input className="form-control" style={{ flex: 1 }} value={c.complaint} onChange={(e) => setComplaints((prev) => prev.map((x, j) => j === i ? { ...x, complaint: e.target.value } : x))} placeholder="e.g. Cough, Chest pain" />
+                        <input className="form-control" style={{ width: 200 }} value={c.duration} onChange={(e) => setComplaints((prev) => prev.map((x, j) => j === i ? { ...x, duration: e.target.value } : x))} placeholder="e.g. 3 days" />
+                        {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setComplaints((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                      </div>
+                    ))}
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setComplaints((p) => [...p, { complaint: "", duration: "" }])}>+ Add Complaint</button>
+                  </Section>
+                  <Section title="Interval History / Course of Events" icon="📝">
+                    <textarea className="form-control" rows={8} value={hpc} onChange={(e) => setHpc(e.target.value)} placeholder="Document the illness chronologically and in detail..." />
+                  </Section>
+                </>
+              )}
+
+              {/* Tab 1: Review of Systems */}
+              {noteTab === 1 && (
+                <div>
+                  {Object.entries(rosItems).map(([system, items]) => (
+                    <Section key={system} title={system} icon="🔍">
+                      <div className="checkbox-group">
+                        {items.map((item) => (
+                          <CheckPill key={item} label={item} checked={(ros[system] || []).includes(item)} onChange={() => toggleRos(system, item)} />
+                        ))}
+                      </div>
+                    </Section>
+                  ))}
+                </div>
+              )}
+
+              {/* Tab 2: Examination */}
+              {noteTab === 2 && (
+                <>
+                  <Section title="General Examination" icon="🩺">
+                    <div className="checkbox-group" style={{ marginBottom: 16 }}>
+                      {[["conscious", "Conscious"], ["alert", "Alert"], ["oriented", "Oriented to T/P/P"], ["pallor", "Pallor"], ["jaundice", "Jaundice"], ["cyanosis", "Cyanosis"], ["clubbing", "Clubbing"], ["pedalEdema", "Pedal Oedema"], ["lymphadenopathy", "Lymphadenopathy"]].map(([k, l]) => (
+                        <CheckPill key={k} label={l} checked={(generalExam as any)[k]} onChange={(v) => setGeneralExam((p) => ({ ...p, [k]: v }))} />
+                      ))}
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12 }}>
+                      {[["distress", ["no distress", "mild distress", "moderate distress", "severe distress", "respiratory distress"]], ["appearance", ["not ill-looking", "acutely ill-looking", "chronically ill-looking"]], ["hydration", ["well hydrated", "mildly dehydrated", "moderately dehydrated", "severely dehydrated"]], ["nutrition", ["well nourished", "undernourished", "cachectic", "obese"]]].map(([key, opts]) => (
+                        <div key={key as string}>
+                          <label className="form-label">{(key as string).charAt(0).toUpperCase() + (key as string).slice(1)}</label>
+                          <select className="form-control" value={(generalExam as any)[key as string]} onChange={(e) => setGeneralExam((p) => ({ ...p, [key as string]: e.target.value }))}>
+                            {(opts as string[]).map((o) => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        </div>
+                      ))}
+                    </div>
+                  </Section>
+                  {Object.keys(sysExams).map((sys) => (
+                    <Section key={sys} title={`${sys} Examination`} icon="🔬">
+                      {sysExams[sys].map((finding, index) => (
+                        <div key={index} style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 8 }}>
+                          <label style={{ display: "flex", alignItems: "center", gap: 8, width: 300, cursor: "pointer" }}>
+                            <input type="checkbox" checked={finding.present} onChange={(e) => handleSysExamChange(sys, index, "present", e.target.checked)} style={{ width: 16, height: 16, accentColor: "var(--teal-500)" }} />
+                            <span style={{ fontSize: "0.875rem" }}>{finding.label}</span>
+                          </label>
+                          {finding.present && (
+                            <input className="form-control" style={{ flex: 1 }} value={finding.details} onChange={(e) => handleSysExamChange(sys, index, "details", e.target.value)} placeholder="Optional details..." />
+                          )}
+                        </div>
+                      ))}
+                    </Section>
+                  ))}
+                </>
+              )}
+
+              {/* Tab 3: Assessment & Plan (includes Procedures, Prescriptions, and Investigations) */}
+              {noteTab === 3 && (
+                <>
+                  <Section title="Problem List" icon="📌">
+                    {problemList.map((p, i) => (
+                      <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
+                        <input className="form-control" value={p.problem} onChange={(e) => setProblemList((prev) => prev.map((x, j) => j === i ? { problem: e.target.value } : x))} placeholder={`Problem ${i + 1}`} />
+                        {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setProblemList((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                      </div>
+                    ))}
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setProblemList((p) => [...p, { problem: "" }])}>+ Add Problem</button>
+                  </Section>
+                  <Section title="Differential Diagnoses" icon="🧠">
+                    {differentials.map((d, i) => (
+                      <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
+                        <input className="form-control" value={d.diagnosis} onChange={(e) => setDifferentials((prev) => prev.map((x, j) => j === i ? { diagnosis: e.target.value } : x))} placeholder={`Differential ${i + 1}`} />
+                        {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setDifferentials((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                      </div>
+                    ))}
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDifferentials((p) => [...p, { diagnosis: "" }])}>+ Add Differential</button>
+                  </Section>
+                  <Section title="Management Plan" icon="📋">
+                    {managementPlanList.map((planItem, i) => (
+                      <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
+                        <input className="form-control" value={planItem.plan} onChange={(e) => setManagementPlanList((prev) => prev.map((x, j) => j === i ? { plan: e.target.value } : x))} placeholder={`Plan ${i + 1}`} />
+                        {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setManagementPlanList((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                      </div>
+                    ))}
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setManagementPlanList((p) => [...p, { plan: "" }])}>+ Add Plan</button>
+                  </Section>
+
+                  <Section title="Investigation Orders" icon="🔬">
+                    <div style={{ overflowX: "auto" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", marginBottom: 12 }}>
+                        <thead>
+                          <tr>
+                            {["Test / Investigation", "Urgency", ""].map((h) => (
+                              <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>{h}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {invOrders.map((inv, i) => (
+                            <tr key={i}>
+                              <td style={{ padding: "6px 8px" }}>
+                                <select className="form-control" value={inv.serviceId} onChange={(e) => {
+                                  const svc = services.find((s) => s.id === e.target.value);
+                                  setInvOrders((p) => p.map((x, j) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
+                                }}>
+                                  <option value="">Select investigation...</option>
+                                  {services.filter((s) => s.category === "INVESTIGATION" || s.category === "RADIOLOGY").map((s) => (
+                                    <option key={s.id} value={s.id}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td style={{ padding: "6px 8px", width: 160 }}>
+                                <select className="form-control" value={inv.urgency} onChange={(e) => setInvOrders((p) => p.map((x, j) => j === i ? { ...x, urgency: e.target.value } : x))}>
+                                  <option value="ROUTINE">Routine</option>
+                                  <option value="URGENT">Urgent</option>
+                                  <option value="STAT">STAT</option>
+                                </select>
+                              </td>
+                              <td style={{ padding: "6px 8px", width: 50 }}>
+                                {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setInvOrders((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInvOrders((p) => [...p, { serviceId: "", serviceName: "", urgency: "ROUTINE" }])}>+ Add Investigation</button>
+                  </Section>
+
+                  <Section title="Drug Prescriptions" icon="💊">
+                    <div style={{ overflowX: "auto" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
+                        <thead>
+                          <tr>
+                            {["Drug Name", "Dose", "Frequency", "Duration", "Route", ""].map((h) => (
+                              <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>{h}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rxLines.map((line, i) => (
+                            <tr key={i}>
+                              <td style={{ padding: "6px 8px" }}>
+                                <select className="form-control" value={line.drugItemId} onChange={(e) => {
+                                  const drug = pharmacyDrugs.find(d => d.id === e.target.value);
+                                  updateRxLine(i, { drugItemId: e.target.value, drugName: drug?.genericName || "" });
+                                }}>
+                                  <option value="">Select drug...</option>
+                                  {pharmacyDrugs.map(drug => (
+                                    <option key={drug.id} value={drug.id}>{drug.genericName} {drug.strength && `(${drug.strength})`} {(drug as any).price ? `— ₦${Number((drug as any).price).toLocaleString()}` : ""}</option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td style={{ padding: "6px 8px" }}>
+                                <div style={{ display: "flex", gap: 6 }}>
+                                  <input
+                                    className="form-control"
+                                    value={line.doseQty}
+                                    onChange={(e) => updateRxLine(i, { doseQty: e.target.value })}
+                                    placeholder="e.g. 2 or 500"
+                                    style={{ flex: 1, minWidth: 60 }}
+                                  />
+                                  <select
+                                    className="form-control"
+                                    value={line.doseUnit}
+                                    onChange={(e) => updateRxLine(i, { doseUnit: e.target.value })}
+                                    style={{ width: 90, flexShrink: 0 }}
+                                  >
+                                    {["mg", "g", "ml", "IU", "tabs", "caps", "sachets", "ampoules", "vials", "puffs", "drops", "bags"].map((u) => (
+                                      <option key={u} value={u}>{u}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                              </td>
+                              <td style={{ padding: "6px 8px" }}><input className="form-control" value={line.frequency} onChange={(e) => updateRxLine(i, { frequency: e.target.value })} placeholder="TDS" /></td>
+                              <td style={{ padding: "6px 8px" }}><input className="form-control" value={line.duration} onChange={(e) => updateRxLine(i, { duration: e.target.value })} placeholder="5 days" /></td>
+                              <td style={{ padding: "6px 8px" }}>
+                                <select className="form-control" value={line.route} onChange={(e) => updateRxLine(i, { route: e.target.value })}>
+                                  {["oral", "IV", "IM", "SC", "topical", "inhalation", "sublingual", "rectal"].map((r) => <option key={r} value={r}>{r}</option>)}
+                                </select>
+                              </td>
+                              <td style={{ padding: "6px 8px" }}>
+                                {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRxLines((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setRxLines((p) => [...p, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }])}>+ Add Drug</button>
+                  </Section>
+
+                  <Section title="Procedures" icon="🩺">
+                    <div style={{ display: "flex", gap: 12, marginBottom: 16 }}>
+                      <select className="form-control" value={currentProcId} onChange={(e) => setCurrentProcId(e.target.value)} style={{ flex: 1 }}>
+                        <option value="">Select a procedure...</option>
+                        {services.filter(s => s.category === "PROCEDURE").map(proc => (
+                          <option key={proc.id} value={proc.id}>
+                            {proc.name} {proc.price ? `— ₦${Number(proc.price).toLocaleString()}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => {
+                          if (!currentProcId) return;
+                          const proc = services.find(s => s.id === currentProcId);
+                          if (proc && !selectedProcedures.some(p => p.serviceId === proc.id)) {
+                            setSelectedProcedures([...selectedProcedures, { serviceId: proc.id, serviceName: proc.name }]);
+                          }
+                          setCurrentProcId("");
+                        }}
+                      >
+                        + Add Procedure
+                      </button>
+                    </div>
+
+                    {selectedProcedures.length > 0 && (
+                      <div style={{ overflowX: "auto" }}>
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
+                          <thead>
+                            <tr style={{ borderBottom: "1px solid var(--border-color)" }}>
+                              <th style={{ padding: "8px 10px", textAlign: "left", color: "var(--text-muted)", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" }}>Procedure Name</th>
+                              <th style={{ padding: "8px 10px", textAlign: "right", color: "var(--text-muted)", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" }}>Price</th>
+                              <th style={{ padding: "8px 10px", width: 50 }}></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {selectedProcedures.map((proc) => {
+                              const originalSvc = services.find(s => s.id === proc.serviceId);
+                              return (
+                                <tr key={proc.serviceId} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                                  <td style={{ padding: "8px 10px" }}>{proc.serviceName}</td>
+                                  <td style={{ padding: "8px 10px", textAlign: "right" }}>
+                                    {originalSvc?.price ? `₦${Number(originalSvc.price).toLocaleString()}` : "—"}
+                                  </td>
+                                  <td style={{ padding: "8px 10px", textAlign: "center" }}>
+                                    <button
+                                      type="button"
+                                      className="btn btn-danger btn-sm"
+                                      onClick={() => setSelectedProcedures(selectedProcedures.filter(p => p.serviceId !== proc.serviceId))}
+                                    >
+                                      ✕
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </Section>
+
+                  <Section title="Discharge Patient" icon="👋">
+                    <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 12 }}>
+                      If the patient is ready to go home, you can initiate the discharge process here. This will free up the bed and update their status.
+                    </p>
+                    <button type="button" className="btn btn-danger" onClick={() => router.push(`/inpatient/${admissionId}/discharge`)}>
+                      Initiate Discharge
+                    </button>
+                  </Section>
+                </>
+              )}
+            </div>
+          </div>
+          
+          <div className="bottom-action-bar">
+            <button type="button" className="btn btn-secondary" onClick={() => setNoteTab(p => Math.max(0, p - 1))} disabled={noteTab === 0}>
+              ← Previous
+            </button>
+
+            {noteTab !== 3 ? (
+              <button type="button" className="btn btn-primary" onClick={() => setNoteTab(p => Math.min(noteTabs.length - 1, p + 1))}>
+                Next →
+              </button>
+            ) : (
+              <button type="button" onClick={submitRound} className="btn btn-primary btn-lg" disabled={saving}>
+                {saving ? "Saving..." : "✅ Submit Progress Note"}
+              </button>
+            )}
+
+            <button type="button" onClick={saveDraft} className="btn btn-secondary" disabled={saving}>
+              {saving ? "Saving..." : "💾 Save Draft"}
+            </button>
+            
+            <button type="button" className="btn btn-secondary" onClick={() => router.back()}>Cancel</button>
+
+            <div style={{ marginLeft: "auto", color: "var(--text-muted)", fontSize: "0.8rem", display: "flex", alignItems: "center" }}>
+              ⏳ Note Draft
+            </div>
+          </div>
+        </>)}
+
+        {activeTab === "history" && (
+          <div className="animate-fade-up" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+            {rounds.length === 0 && <div className="glass" style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>No past notes found.</div>}
+            {rounds.map((round: any) => (
+              <div key={round.id} className="glass" style={{ padding: 24 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--border-color)", paddingBottom: 12, marginBottom: 16 }}>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: "1.1rem", color: "var(--teal-400)" }}>{round.reviewType}</h3>
+                    <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>By Dr. {(round.doctor ? round.doctor.firstName + ' ' + round.doctor.lastName : '')} {round.consultant ? `(Consultant: ${round.consultant})` : ""}</div>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <div style={{ fontWeight: 600 }}>{new Date(round.createdAt).toLocaleDateString()}</div>
+                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{new Date(round.createdAt).toLocaleTimeString()}</div>
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  {round.intervalHistory && <div><strong style={{ display: "block", marginBottom: 4, color: "var(--text-secondary)" }}>History / Course of Events:</strong><div style={{ whiteSpace: "pre-wrap", fontSize: "0.95rem" }}>{round.intervalHistory}</div></div>}
+                  {round.problemList && (round.problemList as string[]).length > 0 && <div><strong style={{ display: "block", marginBottom: 4, color: "var(--text-secondary)" }}>Problem List:</strong><ul style={{ margin: 0, paddingLeft: 20 }}>{(round.problemList as string[]).map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
+                  {round.clinicalSummary && <div><strong style={{ display: "block", marginBottom: 4, color: "var(--text-secondary)" }}>Differentials:</strong><div style={{ whiteSpace: "pre-wrap", fontSize: "0.95rem" }}>{round.clinicalSummary.replace("Differentials: ", "")}</div></div>}
+                  {round.plan && <div><strong style={{ display: "block", marginBottom: 4, color: "var(--text-secondary)" }}>Plan:</strong><div style={{ whiteSpace: "pre-wrap", fontSize: "0.95rem" }}>{round.plan}</div></div>}
+                  {round.prescriptions && round.prescriptions.length > 0 && <div><strong style={{ display: "block", marginBottom: 4, color: "var(--text-secondary)" }}>Prescriptions:</strong><ul style={{ margin: 0, paddingLeft: 20 }}>{round.prescriptions.flatMap((rx:any)=>rx.lines||[]).map((line:any, i:number) => <li key={i}>{line.drugItem?.genericName || line.drugName} - {line.dose} {line.frequency} ({line.duration})</li>)}</ul></div>}
+                  {round.investigations && round.investigations.length > 0 && <div><strong style={{ display: "block", marginBottom: 4, color: "var(--text-secondary)" }}>Investigations:</strong><ul style={{ margin: 0, paddingLeft: 20 }}>{round.investigations.map((inv:any, i:number) => <li key={i}>{inv.serviceName || inv.service?.name}</li>)}</ul></div>}
+                  {round.procedures && round.procedures.length > 0 && <div><strong style={{ display: "block", marginBottom: 4, color: "var(--text-secondary)" }}>Procedures:</strong><ul style={{ margin: 0, paddingLeft: 20 }}>{round.procedures.map((proc:any, i:number) => <li key={i}>{proc.serviceName || proc.service?.name || proc.name}</li>)}</ul></div>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {activeTab === "chart" && (
+          <div className="glass animate-fade-up" style={{ padding: 24 }}>
+            <h2 style={{ marginTop: 0, marginBottom: 20 }}>Vitals & I/O Chart</h2>
+            <div style={{ overflowX: "auto" }}>
+              <table className="emr-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Temp/PR/RR/SpO2</th>
+                    <th>BP</th>
+                    <th>Other Vitals</th>
+                    <th>I/O (In - Out) / Bowels</th>
+                    <th>Nurse</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {vitals.length === 0 && <tr><td colSpan={6} style={{ textAlign: "center", padding: 20 }}>No vitals recorded yet.</td></tr>}
+                  {vitals.map((v: any) => {
+                    const totalIn = (v.oralFluid || 0) + (v.ivFluid || 0);
+                    const totalOut = (v.urineOutput || 0) + (v.drainOutput || 0);
+                    return (
+                      <tr key={v.id}>
+                        <td style={{ whiteSpace: "nowrap" }}>{new Date(v.recordedAt).toLocaleString()}</td>
+                        <td>
+                          {v.temperature && `${v.temperature}°C `} 
+                          {v.pulseRate && `| ${v.pulseRate}bpm `}
+                          {v.respiratoryRate && `| ${v.respiratoryRate}rr `}
+                          {v.spo2 && `| ${v.spo2}%`}
+                        </td>
+                        <td>{v.bloodPressureSystolic ? `${v.bloodPressureSystolic}/${v.bloodPressureDiastolic}` : "-"}</td>
+                        <td>
+                          <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                            {v.painScore !== null && <span>Pain: {v.painScore}/10<br/></span>}
+                            {v.gcs !== null && <span>GCS: {v.gcs}/15<br/></span>}
+                            {v.bloodGlucose !== null && <span>Gluc: {v.bloodGlucose}</span>}
+                          </div>
+                        </td>
+                        <td>
+                          {totalIn > 0 || totalOut > 0 ? (
+                            <div>
+                              <span style={{ color: "var(--teal-400)" }}>{totalIn}ml</span> - <span style={{ color: "var(--amber-400)" }}>{totalOut}ml</span>
+                              <div style={{ fontSize: "0.8rem", marginTop: 4, fontWeight: "bold", color: totalIn - totalOut > 0 ? "var(--teal-400)" : (totalIn - totalOut < 0 ? "var(--amber-400)" : "var(--text-muted)") }}>
+                                Balance: {totalIn - totalOut > 0 ? "+" : ""}{totalIn - totalOut}ml
+                              </div>
+                            </div>
+                          ) : <div>-</div>}
+                          {v.bowels && <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>Bowels: {v.bowels}</div>}
+                        </td>
+                        <td>{v.recordedBy?.name}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {activeTab === "mar" && (
+          <div className="glass animate-fade-up" style={{ padding: 24 }}>
+            <h2 style={{ marginTop: 0, marginBottom: 20 }}>Medication Administration Record</h2>
+            {prescriptions.length === 0 && <p style={{ color: "var(--text-muted)" }}>No active prescriptions.</p>}
+            
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {prescriptions.map((rx: any) => (
+                <div key={rx.id} style={{ border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", overflow: "hidden" }}>
+                  <div style={{ background: "rgba(255,255,255,0.02)", padding: "10px 16px", borderBottom: "1px solid var(--border-color)", fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                    Prescribed by Dr. {(rx.doctor ? rx.doctor.firstName + ' ' + rx.doctor.lastName : '')} on {new Date(rx.createdAt).toLocaleDateString()}
+                  </div>
+                  <div style={{ overflowX: "auto" }}>
+                    <table className="emr-table" style={{ margin: 0 }}>
+                      <thead>
+                        <tr>
+                          <th>Drug & Dose</th>
+                          <th>Frequency</th>
+                          <th>Route</th>
+                          <th>Administration History</th>
+                          <th style={{ width: 180 }}>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rx.lines.map((line: any) => (
+                          <tr key={line.id} style={{ opacity: line.status === "CANCELLED" ? 0.6 : 1 }}>
+                            <td>
+                              <strong>{line.drugName}</strong>
+                              {line.status === "CANCELLED" && <span style={{ marginLeft: 8, fontSize: "0.7rem", background: "var(--red-400)", color: "#fff", padding: "2px 6px", borderRadius: 10 }}>Discontinued</span>}
+                              <br/>
+                              <span style={{ color: "var(--teal-400)" }}>{line.dose}</span>
+                              {line.notes && (
+                                <div style={{ fontSize: "0.75rem", color: "var(--orange-400)", marginTop: 4, display: "flex", flexDirection: "column", gap: 2 }}>
+                                  {line.notes.split(" | ").map((note: string, i: number) => (
+                                    <div key={i}>{note}</div>
+                                  ))}
+                                </div>
+                              )}
+                              {line.dispenses && line.dispenses[0] && (
+                                <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: 4 }}>
+                                  Dispensed: {new Date(line.dispenses[0].dispensedAt).toLocaleDateString()}
+                                </div>
+                              )}
+                            </td>
+                            <td>{line.frequency} <br/> <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>for {line.duration}</span></td>
+                            <td>{line.route}</td>
+                            <td>
+                              {line.administrations.length > 0 ? (
+                                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                  {(expandedMar[line.id] ? line.administrations : line.administrations.slice(0, 2)).map((admin: any) => (
+                                    <div key={admin.id} style={{ fontSize: "0.8rem", background: "rgba(52,211,153,0.1)", color: "var(--green-400)", padding: "2px 8px", borderRadius: 10, display: "inline-block", width: "fit-content" }}>
+                                      ✓ Given {new Date(admin.administeredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} by {admin.administeredBy?.firstName} {admin.administeredBy?.lastName}
+                                    </div>
+                                  ))}
+                                  {line.administrations.length > 2 && (
+                                    <button onClick={() => setExpandedMar(p => ({ ...p, [line.id]: !p[line.id] }))} style={{ background: "none", border: "none", color: "var(--teal-400)", cursor: "pointer", fontSize: "0.75rem", padding: 0, textAlign: "left", width: "fit-content" }}>
+                                      {expandedMar[line.id] ? "Collapse ↑" : `+${line.administrations.length - 2} more ↓`}
+                                    </button>
+                                  )}
+                                </div>
+                              ) : (
+                                <span style={{ color: "var(--text-muted)", fontStyle: "italic", fontSize: "0.85rem" }}>Not given yet</span>
+                              )}
+                            </td>
+                            <td>
+                              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                                {line.status === "CANCELLED" ? (
+                                  <button onClick={() => handleRecommence(line.id)} className="btn btn-sm" style={{ background: "rgba(52,211,153,0.1)", color: "var(--green-400)", border: "1px solid var(--green-400)" }}>Recommence</button>
+                                ) : (
+                                  <>
+                                    <button onClick={() => handleEdit(line.id, line)} className="btn btn-sm" style={{ background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)" }}>Edit</button>
+                                    <button onClick={() => handleDiscontinue(line.id)} className="btn btn-sm" style={{ background: "rgba(239,68,68,0.1)", color: "var(--red-400)", border: "1px solid var(--red-400)" }}>Discontinue</button>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === "operation-notes" && (
+          <div className="glass animate-fade-up" style={{ padding: 24, maxWidth: "100%", overflowX: "hidden" }}>
+            <h2 style={{ marginTop: 0, marginBottom: 20 }}>🔪 Procedure / Operation Note</h2>
+            
+            {opNotes.length > 0 && (
+              <div style={{ marginBottom: 30 }}>
+                <h3 style={{ fontSize: "1.1rem", marginBottom: 12 }}>Previous Operation Notes</h3>
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  {opNotes.map((note: any) => (
+                    <div key={note.id} style={{ padding: 16, background: "rgba(255,255,255,0.03)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
+                        <strong style={{ fontSize: "1.1rem", color: "var(--teal-400)" }}>{note.procedure}</strong>
+                        <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{new Date(note.createdAt).toLocaleString()}</span>
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: "0.85rem" }}>
+                        <div><span style={{ color: "var(--text-muted)" }}>Surgeon:</span> {note.surgeon}</div>
+                        <div><span style={{ color: "var(--text-muted)" }}>Anaesthetist:</span> {note.anaesthetist || "—"}</div>
+                        <div><span style={{ color: "var(--text-muted)" }}>Pre-Op Dx:</span> {note.preOpDiagnosis}</div>
+                        <div><span style={{ color: "var(--text-muted)" }}>Post-Op Dx:</span> {note.postOpDiagnosis}</div>
+                        <div style={{ gridColumn: "1 / -1", marginTop: 8 }}><strong style={{ color: "var(--text-muted)" }}>Findings:</strong><p style={{ margin: "4px 0", whiteSpace: "pre-wrap" }}>{note.findings}</p></div>
+                        <div style={{ gridColumn: "1 / -1" }}><strong style={{ color: "var(--text-muted)" }}>Procedure Details:</strong><p style={{ margin: "4px 0", whiteSpace: "pre-wrap" }}>{note.procedureDetails}</p></div>
+                        {note.encounter?.managementPlan && (
+                          <div style={{ gridColumn: "1 / -1", marginTop: 8, padding: 12, background: "rgba(0,0,0,0.2)", borderRadius: "var(--radius-sm)" }}>
+                            <strong style={{ color: "var(--teal-300)" }}>Post-Operative Plan & Orders:</strong>
+                            <p style={{ margin: "4px 0", whiteSpace: "pre-wrap" }}>{note.encounter.managementPlan}</p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <h3 style={{ fontSize: "1.1rem", marginBottom: 16, borderTop: opNotes.length > 0 ? "1px solid var(--border-color)" : "none", paddingTop: opNotes.length > 0 ? 20 : 0 }}>Write New Operation Note</h3>
+            
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+              <div>
+                <label className="form-label">Surgeon *</label>
+                <input type="text" className="form-control" value={opSurgeon} onChange={e => setOpSurgeon(e.target.value)} placeholder="Name of primary surgeon" />
+              </div>
+              <div>
+                <label className="form-label">Anaesthetist</label>
+                <input type="text" className="form-control" value={opAnaesthetist} onChange={e => setOpAnaesthetist(e.target.value)} placeholder="Name of anaesthetist" />
+              </div>
+              <div>
+                <label className="form-label">Assistant</label>
+                <input type="text" className="form-control" value={opAssistant} onChange={e => setOpAssistant(e.target.value)} placeholder="Name of assistant" />
+              </div>
+              <div>
+                <label className="form-label">Peri-Operative Nurse</label>
+                <input type="text" className="form-control" value={opPeriOpNurse} onChange={e => setOpPeriOpNurse(e.target.value)} placeholder="Name of peri-operative nurse" />
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+              <div>
+                <label className="form-label">Pre-Operative Diagnosis *</label>
+                <input type="text" className="form-control" value={opPreOpDx} onChange={e => setOpPreOpDx(e.target.value)} />
+              </div>
+              <div>
+                <label className="form-label">Post-Operative Diagnosis *</label>
+                <input type="text" className="form-control" value={opPostOpDx} onChange={e => setOpPostOpDx(e.target.value)} />
+              </div>
+            </div>
+
+            <div style={{ marginBottom: 20 }}>
+              <label className="form-label">Procedure Performed *</label>
+              <input type="text" className="form-control" value={opProcedure} onChange={e => setOpProcedure(e.target.value)} placeholder="e.g. Exploratory Laparotomy" />
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
+              <div>
+                <label className="form-label">Anaesthesia Type</label>
+                <select className="form-control" value={opAnaesthesiaType} onChange={e => setOpAnaesthesiaType(e.target.value)}>
+                  <option value="General Anaesthesia">General Anaesthesia</option>
+                  <option value="Spinal Anaesthesia">Spinal Anaesthesia</option>
+                  <option value="Epidural">Epidural</option>
+                  <option value="Regional Block">Regional Block</option>
+                  <option value="Local Anaesthesia">Local Anaesthesia</option>
+                  <option value="Sedation">Sedation</option>
+                </select>
+              </div>
+              <div>
+                <label className="form-label">Estimated Blood Loss (ml)</label>
+                <input type="number" className="form-control" value={opEbl} onChange={e => setOpEbl(e.target.value)} placeholder="e.g. 200" />
+              </div>
+              <div>
+                <label className="form-label">Specimen Sample</label>
+                <input type="text" className="form-control" value={opSpecimenSample} onChange={e => setOpSpecimenSample(e.target.value)} placeholder="e.g. Appendix for Histology" />
+              </div>
+            </div>
+
+            <div style={{ marginBottom: 20 }}>
+              <label className="form-label">Findings *</label>
+              <textarea className="form-control" style={{ minHeight: 80 }} value={opFindings} onChange={e => setOpFindings(e.target.value)} placeholder="Intraoperative findings..."></textarea>
+            </div>
+
+            <div style={{ marginBottom: 20 }}>
+              <label className="form-label">Procedure Details *</label>
+              <textarea className="form-control" style={{ minHeight: 120 }} value={opProcedureDetails} onChange={e => setOpProcedureDetails(e.target.value)} placeholder="Step-by-step description of the procedure..."></textarea>
+            </div>
+
+            <div style={{ marginTop: 30, padding: 20, background: "rgba(26,94,140,0.05)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+              <h3 style={{ marginTop: 0, marginBottom: 16 }}>Post-Operative Plan & Orders</h3>
+              
+              <div style={{ marginBottom: 24 }}>
+                <label className="form-label">Post-Operative Plan (Ward Instructions)</label>
+                {managementPlanList.map((plan, index) => (
+                  <div key={index} style={{ display: "flex", gap: 10, marginBottom: 10 }}>
+                    <input type="text" className="form-control" value={plan.plan} onChange={e => {
+                      const newPlans = [...managementPlanList];
+                      newPlans[index].plan = e.target.value;
+                      setManagementPlanList(newPlans);
+                    }} placeholder="e.g. NPO for 6 hours, monitor vitals 2 hourly" />
+                    <button type="button" className="btn btn-secondary" onClick={() => setManagementPlanList(managementPlanList.filter((_, i) => i !== index))}>🗑️</button>
+                  </div>
+                ))}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setManagementPlanList([...managementPlanList, { plan: "" }])}>+ Add Plan Line</button>
+              </div>
+
+              <div>
+                <label className="form-label">Post-Operative Prescriptions</label>
+                {rxLines.map((line, index) => (
+                  <div key={index} style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10, alignItems: "flex-end", background: "rgba(0,0,0,0.1)", padding: 12, borderRadius: 8 }}>
+                    <div style={{ flex: "1 1 200px" }}>
+                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Drug Name</label>
+                      <input type="text" className="form-control" value={line.drugName} onChange={e => updateRxLine(index, { drugName: e.target.value })} placeholder="e.g. Paracetamol 500mg" />
+                    </div>
+                    <div style={{ flex: "0 1 80px" }}>
+                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Dose</label>
+                      <input type="text" className="form-control" value={line.doseQty} onChange={e => updateRxLine(index, { doseQty: e.target.value })} placeholder="2" />
+                    </div>
+                    <div style={{ flex: "0 1 100px" }}>
+                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Unit</label>
+                      <select className="form-control" value={line.doseUnit} onChange={e => updateRxLine(index, { doseUnit: e.target.value })}>
+                        <option value="mg">mg</option>
+                        <option value="g">g</option>
+                        <option value="ml">ml</option>
+                        <option value="tabs">tabs</option>
+                        <option value="caps">caps</option>
+                      </select>
+                    </div>
+                    <div style={{ flex: "1 1 120px" }}>
+                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Frequency</label>
+                      <select className="form-control" value={line.frequency} onChange={e => updateRxLine(index, { frequency: e.target.value })}>
+                        <option value="">Select...</option>
+                        <option value="STAT">STAT (Once)</option>
+                        <option value="OD">OD (Daily)</option>
+                        <option value="BD">BD (Twice daily)</option>
+                        <option value="TDS">TDS (Thrice daily)</option>
+                        <option value="QDS">QDS (Four times daily)</option>
+                        <option value="PRN">PRN (As needed)</option>
+                      </select>
+                    </div>
+                    <div style={{ flex: "1 1 100px" }}>
+                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Duration</label>
+                      <input type="text" className="form-control" value={line.duration} onChange={e => updateRxLine(index, { duration: e.target.value })} placeholder="e.g. 5 days" />
+                    </div>
+                    <div style={{ flex: "0 1 100px" }}>
+                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Route</label>
+                      <select className="form-control" value={line.route} onChange={e => updateRxLine(index, { route: e.target.value })}>
+                        <option value="oral">Oral</option>
+                        <option value="IV">IV</option>
+                        <option value="IM">IM</option>
+                        <option value="SC">SC</option>
+                        <option value="topical">Topical</option>
+                        <option value="rectal">Rectal</option>
+                      </select>
+                    </div>
+                    <div style={{ flex: "0 1 80px" }}>
+                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Total Qty</label>
+                      <input type="number" className="form-control" value={line.quantity} onChange={e => updateRxLine(index, { quantity: parseInt(e.target.value) || 1 })} min="1" />
+                    </div>
+                    {rxLines.length > 1 && (
+                      <button type="button" className="btn btn-secondary" onClick={() => setRxLines(rxLines.filter((_, i) => i !== index))} style={{ padding: "0 12px" }}>🗑️</button>
+                    )}
+                  </div>
+                ))}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRxLines([...rxLines, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }])}>
+                  + Add Medication
+                </button>
+              </div>
+
+              <div style={{ marginTop: 20 }}>
+                <label className="form-label">Post-Operative Investigations</label>
+                {invOrders.map((order, index) => (
+                  <div key={index} style={{ display: "flex", gap: 10, marginBottom: 10 }}>
+                    <select className="form-control" style={{ flex: 2 }} value={order.serviceId} onChange={e => {
+                      const newOrders = [...invOrders];
+                      newOrders[index].serviceId = e.target.value;
+                      setInvOrders(newOrders);
+                    }}>
+                      <option value="">Select investigation...</option>
+                      {services.filter(s => s.category === "INVESTIGATION" || s.category === "RADIOLOGY").map(s => (
+                        <option key={s.id} value={s.id}>{s.name} (₦{Number(s.price).toLocaleString()})</option>
+                      ))}
+                    </select>
+                    <select className="form-control" style={{ flex: 1 }} value={order.urgency} onChange={e => {
+                      const newOrders = [...invOrders];
+                      newOrders[index].urgency = e.target.value;
+                      setInvOrders(newOrders);
+                    }}>
+                      <option value="ROUTINE">Routine</option>
+                      <option value="URGENT">Urgent</option>
+                      <option value="STAT">STAT</option>
+                    </select>
+                    <button type="button" className="btn btn-secondary" onClick={() => setInvOrders(invOrders.filter((_, i) => i !== index))}>🗑️</button>
+                  </div>
+                ))}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInvOrders([...invOrders, { serviceId: "", serviceName: "", urgency: "ROUTINE" }])}>+ Add Investigation</button>
+              </div>
+            </div>
+
+            <div style={{ marginTop: 30, display: "flex", justifyContent: "flex-end" }}>
+              <button 
+                type="button" 
+                className="btn btn-primary" 
+                onClick={submitOperationNote}
+                disabled={opSubmitting}
+                style={{ background: "var(--red-500)", border: "none", fontSize: "1.1rem", padding: "12px 24px" }}
+              >
+                {opSubmitting ? "Submitting..." : "💾 Save Operation Note"}
+              </button>
+            </div>
+          </div>
+        )}
+
+      </div>
+      {showHistoryModal && admission?.patientId && (
+        <PatientHistoryModal patientId={admission.patientId} onClose={() => setShowHistoryModal(false)} />
+      )}
+    </>
+  );
+}

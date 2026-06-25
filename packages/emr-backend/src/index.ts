@@ -1,0 +1,118 @@
+import express from "express";
+import http from "http";
+import cors from "cors";
+import dotenv from "dotenv";
+import { WebSocketServer } from "ws";
+import { wsManager } from "./lib/wsManager";
+import { errorHandler } from "./middleware/errorHandler";
+
+// Routes
+import authRoutes from "./controllers/authController";
+import usersRoutes from "./controllers/usersController";
+import patientsRoutes from "./controllers/patientsController";
+import visitsRoutes from "./controllers/visitsController";
+import vitalsRoutes from "./controllers/vitalsController";
+import encountersRoutes from "./controllers/encountersController";
+import prescriptionsRoutes from "./controllers/prescriptionsController";
+import investigationsRoutes from "./controllers/investigationsController";
+import admissionsRoutes from "./controllers/admissionsController";
+import wardRoutes from "./controllers/wardController";
+import pharmacyRoutes from "./controllers/pharmacyController";
+import pharmacyProcurementRoutes from "./controllers/pharmacyProcurementController";
+import billingRoutes from "./controllers/billingController";
+import paymentsRoutes from "./controllers/paymentsController";
+import servicesRoutes from "./controllers/servicesController";
+import reportsRoutes from "./controllers/reportsController";
+import notificationsRoutes from "./controllers/notificationsController";
+import inpatientRoutes from "./controllers/inpatientController";
+import hmoRoutes from "./controllers/hmoController";
+import claimsRoutes from "./controllers/claimsController";
+import familyRoutes from "./controllers/familyController";
+import auditLogsRoutes from "./controllers/auditLogsController";
+import requisitionsRoutes from "./controllers/requisitionsController";
+import operationNotesRoutes from "./controllers/operationNotesController";
+import appointmentsRoutes from "./controllers/appointmentsController";
+import { startStockAlertCron } from "./services/stockAlertService";
+import { startDraftCleanupCron } from "./services/draftCleanupService";
+import { startAppointmentRemindersCron } from "./services/appointmentReminderService";
+
+dotenv.config();
+
+const PORT = Number(process.env.PORT || 4001);
+const app = express();
+const server = http.createServer(app);
+
+// ── WebSocket ───────────────────────────────────────────────────────────────
+const wss = new WebSocketServer({ server, path: "/ws" });
+wsManager.init(wss);
+
+// ── Middleware ──────────────────────────────────────────────────────────────
+app.use(cors({
+  origin: process.env.NODE_ENV === "production" ? (process.env.CORS_ORIGIN || "http://localhost:3000") : true,
+  credentials: true,
+}));
+app.use(express.json({
+  limit: "10mb",
+  verify: (req: any, res, buf) => {
+    req.rawBody = buf;
+  }
+}));
+app.use(express.urlencoded({ extended: true }));
+
+// ── Health check ────────────────────────────────────────────────────────────
+app.get("/health", (_req, res) => {
+  res.json({
+    ok: true,
+    service: "emr-backend",
+    version: "1.0.0",
+    ws_clients: wsManager.connectedCount,
+    timestamp: new Date().toISOString(),
+  });
+});
+
+import whatsappRoutes from "./controllers/whatsappController";
+
+// ── API Routes ───────────────────────────────────────────────────────────────
+app.use("/api/auth", authRoutes);
+app.use("/api/users", usersRoutes);
+app.use("/api/patients", patientsRoutes);
+app.use("/api/visits", visitsRoutes);
+app.use("/api/vitals", vitalsRoutes);
+app.use("/api/encounters", encountersRoutes);
+app.use("/api/prescriptions", prescriptionsRoutes);
+app.use("/api/investigations", investigationsRoutes);
+app.use("/api/admissions", admissionsRoutes);
+app.use("/api/wards", wardRoutes);
+app.use("/api/pharmacy", pharmacyRoutes);
+app.use("/api/pharmacy/procurement", pharmacyProcurementRoutes);
+app.use("/api/billing", billingRoutes);
+app.use("/api/payments", paymentsRoutes);
+app.use("/api/services", servicesRoutes);
+app.use("/api/reports", reportsRoutes);
+app.use("/api/notifications", notificationsRoutes);
+app.use("/api/inpatient", inpatientRoutes);
+app.use("/api/hmo", hmoRoutes);
+app.use("/api/claims", claimsRoutes);
+app.use("/api/family", familyRoutes);
+app.use("/api/audit-logs", auditLogsRoutes);
+app.use("/api/requisitions", requisitionsRoutes);
+app.use("/api/operation-notes", operationNotesRoutes);
+app.use("/api/whatsapp", whatsappRoutes);
+app.use("/api/appointments", appointmentsRoutes);
+
+// ── Error Handler ────────────────────────────────────────────────────────────
+app.use(errorHandler);
+
+// ── Cron Jobs ────────────────────────────────────────────────────────────────
+startStockAlertCron();
+startDraftCleanupCron();
+startAppointmentRemindersCron();
+
+// ── Start ────────────────────────────────────────────────────────────────────
+server.listen(Number(PORT), "0.0.0.0", () => {
+  console.log(`\n🏥 EMR Backend running on http://0.0.0.0:${PORT}`);
+  console.log(`🔌 WebSocket server on ws://0.0.0.0:${PORT}/ws`);
+  console.log(`📋 Environment: ${process.env.NODE_ENV || "development"}\n`);
+});
+
+export default app;

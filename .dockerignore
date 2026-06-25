@@ -1,0 +1,11 @@
+node_modules
+npm-debug.log
+packages/*/node_modules
+packages/*/dist
+packages/*/.next
+.env
+.env.local
+.git
+.github
+brain
+.gemini

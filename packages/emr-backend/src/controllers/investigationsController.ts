@@ -1,0 +1,319 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { wsManager } from "../lib/wsManager";
+import { NotificationType, UserRole } from "@emr/shared";
+import { sendWhatsappMessage } from "../services/whatsappService";
+
+const router = Router();
+router.use(authenticate);
+
+// --- LAB PARAMETERS CRUD ---
+
+router.get("/parameters", async (req: AuthRequest, res: Response) => {
+  const params = await prisma.labParameter.findMany({
+    orderBy: { name: "asc" }
+  });
+  return res.json(params);
+});
+
+router.post("/parameters", authorize(UserRole.LAB_TECHNICIAN, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { name, unit, refRange } = req.body;
+  if (!name) return res.status(400).json({ error: "Name is required" });
+  
+  try {
+    const param = await prisma.labParameter.create({
+      data: { name, unit, refRange }
+    });
+    return res.status(201).json(param);
+  } catch (err: any) {
+    if (err.code === "P2002") {
+      return res.status(400).json({ error: "Parameter with this name already exists" });
+    }
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.patch("/parameters/:id", authorize(UserRole.LAB_TECHNICIAN, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { name, unit, refRange } = req.body;
+  try {
+    const param = await prisma.labParameter.update({
+      where: { id: req.params.id as string },
+      data: { name, unit, refRange }
+    });
+    return res.json(param);
+  } catch (err: any) {
+    if (err.code === "P2002") {
+      return res.status(400).json({ error: "Parameter with this name already exists" });
+    }
+    return res.status(500).json({ error: "Failed to update parameter" });
+  }
+});
+
+router.delete("/parameters/:id", authorize(UserRole.LAB_TECHNICIAN, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    await prisma.labParameter.delete({ where: { id: req.params.id as string } });
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ error: "Failed to delete parameter" });
+  }
+});
+
+// --- END LAB PARAMETERS CRUD ---
+
+// POST /api/investigations — doctor orders investigation
+router.post(
+  "/",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { encounterId, patientId, orders } = req.body;
+    if (!encounterId || !patientId) {
+      return res.status(400).json({ error: "encounterId and patientId are required" });
+    }
+
+    const encounter = await prisma.encounter.findUnique({
+      where: { id: encounterId },
+      select: { status: true }
+    });
+    if (!encounter) return res.status(404).json({ error: "Encounter not found" });
+
+    if (encounter.status === "DRAFT") {
+      await prisma.investigation.deleteMany({
+        where: { encounterId }
+      });
+    }
+
+    if (!orders || orders.length === 0) {
+      return res.status(200).json({ message: "Draft investigations cleared" });
+    }
+
+    const created = await prisma.$transaction(
+      orders.map((o: any) =>
+        prisma.investigation.create({
+          data: {
+            encounterId,
+            patientId,
+            serviceId: o.serviceId,
+            orderedById: req.user!.id,
+            urgency: o.urgency || "ROUTINE",
+            notes: o.notes,
+            status: "PENDING",
+          },
+        })
+      )
+    );
+
+    if (encounter.status !== "DRAFT") {
+      const patient = await prisma.patient.findUnique({
+        where: { id: patientId },
+        select: { firstName: true, lastName: true, hospitalNumber: true },
+      });
+
+      wsManager.broadcast(
+        NotificationType.INVESTIGATION_ORDERED,
+        {
+          investigations: created,
+          patientName: `${patient?.firstName} ${patient?.lastName}`,
+          hospitalNumber: patient?.hospitalNumber,
+          count: created.length,
+        },
+        [UserRole.LAB_TECHNICIAN, UserRole.RADIOLOGIST]
+      );
+    }
+
+    return res.status(201).json(created);
+  }
+);
+
+// GET /api/investigations/dashboard — lab/radiology dashboard metrics
+router.get("/dashboard", async (req: AuthRequest, res: Response) => {
+  const { category } = req.query;
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+
+  const baseWhere = category ? { service: { category: category as any } } : {};
+
+  const allPending = await prisma.investigation.findMany({
+    where: { status: "PENDING", ...baseWhere },
+    include: {
+      encounter: {
+        include: {
+          invoice: { include: { lines: { include: { hmoAuthorization: true } } } }
+        }
+      }
+    }
+  });
+
+  const filterInv = (inv: any) => {
+    if (inv.encounter?.status === "DRAFT") return false;
+    if (inv.encounter?.invoice?.isClearedToQueue) return true;
+    const invoice = inv.encounter?.invoice;
+    if (invoice?.paymentType === "INSURANCE") {
+      const iLine = invoice.lines.find((il: any) => il.serviceId === inv.serviceId);
+      if (iLine?.hmoAuthorization?.status === "AUTHORIZED") return true;
+    }
+    return false;
+  };
+
+  const validPending = allPending.filter(filterInv);
+  const pendingCount = validPending.length;
+  const statCount = validPending.filter((inv: any) => inv.urgency === "STAT").length;
+  const urgentCount = validPending.filter((inv: any) => inv.urgency === "URGENT").length;
+
+  const allCompletedToday = await prisma.investigation.findMany({
+    where: { status: "COMPLETED", resultedAt: { gte: startOfDay }, ...baseWhere },
+    orderBy: { resultedAt: "desc" },
+    include: {
+      service: { select: { name: true } },
+      encounter: {
+        include: {
+          patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
+          invoice: { include: { lines: { include: { hmoAuthorization: true } } } }
+        }
+      }
+    }
+  });
+
+  const validCompletedToday = allCompletedToday.filter(filterInv);
+  const completedTodayCount = validCompletedToday.length;
+  const recentCompleted = validCompletedToday.slice(0, 5).map(inv => {
+    const { encounter, ...rest } = inv;
+    const { invoice, ...encounterRest } = encounter as any;
+    return { ...rest, encounter: encounterRest };
+  });
+
+  return res.json({
+    pendingCount,
+    completedTodayCount,
+    statCount,
+    urgentCount,
+    recentCompleted,
+  });
+});
+
+// GET /api/investigations — queue
+router.get("/", async (req: AuthRequest, res: Response) => {
+  const { status, patientId, category } = req.query as Record<string, string>;
+
+  const investigations = await prisma.investigation.findMany({
+    where: {
+      status: (status as any) || "PENDING",
+      patientId: patientId || undefined,
+      ...(category ? { service: { category: category as any } } : {}),
+    },
+    orderBy: [{ urgency: "asc" }, { createdAt: "asc" }],
+    include: {
+      service: true,
+      encounter: {
+        include: {
+          patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true } },
+          doctor: { select: { firstName: true, lastName: true } },
+          invoice: {
+            include: { 
+              lines: { include: { hmoAuthorization: true } },
+              partPaymentRequest: true
+            }
+          }
+        },
+        // NOTE: using include (not select) so `status` is always returned on the encounter
+      },
+    },
+  });
+
+  const filtered = investigations.filter(inv => {
+    if (inv.encounter?.status === "DRAFT") return false;
+    if (inv.encounter?.invoice?.isClearedToQueue) return true;
+    
+    const invoice = inv.encounter?.invoice;
+    if (invoice?.paymentType === "INSURANCE") {
+      const iLine = invoice.lines.find(il => il.serviceId === inv.serviceId);
+      if (iLine?.hmoAuthorization?.status === "AUTHORIZED") return true;
+    }
+    
+    return false;
+  });
+
+  const final = filtered.map(inv => {
+    const { encounter, ...rest } = inv;
+    const { invoice, ...encounterRest } = encounter as any;
+    return { ...rest, encounter: encounterRest };
+  });
+
+  return res.json(final);
+});
+
+// GET /api/investigations/:id — fetch single investigation detail
+router.get("/:id", async (req: AuthRequest, res: Response) => {
+  const inv = await prisma.investigation.findUnique({
+    where: { id: req.params.id as string },
+    include: {
+      service: { select: { id: true, name: true } },
+      encounter: {
+        include: {
+          patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true } },
+          doctor: { select: { firstName: true, lastName: true } },
+        },
+      },
+      tech: { select: { firstName: true, lastName: true } },
+      orderedBy: { select: { firstName: true, lastName: true } },
+    },
+  });
+  if (!inv) return res.status(404).json({ error: "Investigation not found" });
+  return res.json(inv);
+});
+
+// PATCH /api/investigations/:id/result — lab tech enters result
+router.patch(
+  "/:id/result",
+  authorize(UserRole.LAB_TECHNICIAN, UserRole.RADIOLOGIST, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { result, resultData } = req.body;
+    if (!result) return res.status(400).json({ error: "result is required" });
+
+    const inv = await prisma.investigation.update({
+      where: { id: (req.params.id as string) },
+      data: {
+        result,
+        resultData,
+        status: "COMPLETED",
+        techId: req.user!.id,
+        resultedAt: new Date(),
+      },
+      include: {
+        encounter: {
+          include: {
+            patient: { select: { firstName: true, lastName: true, hospitalNumber: true, phone: true } },
+          },
+        },
+        service: { select: { name: true } },
+      },
+    });
+
+    // Notify the doctor
+    if (inv.orderedById) {
+      wsManager.sendToUser(inv.orderedById, NotificationType.RESULT_AVAILABLE, {
+        investigationId: inv.id,
+        testName: inv.service.name,
+        patientName: `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`,
+        result: inv.result,
+      });
+    }
+
+    // Notify the patient via WhatsApp if phone number exists
+    if (inv.encounter.patient.phone) {
+      const patientPhone = inv.encounter.patient.phone;
+      const patientName = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`;
+      const testName = inv.service.name;
+      
+      const messageBody = `Hello ${patientName}, your lab results for ${testName} are now ready for review. Please visit your doctor for more details. - Horama Specialist Hospital`;
+      
+      sendWhatsappMessage(patientPhone, messageBody).catch(err => {
+        console.error(`[WhatsApp] Failed to send lab result notification to ${patientPhone}:`, err);
+      });
+    }
+
+    return res.json(inv);
+  }
+);
+
+export default router;

@@ -1,0 +1,163 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { UserRole } from "@emr/shared";
+
+const router = Router();
+router.use(authenticate);
+
+// GET /api/wards
+router.get("/", async (_req, res: Response) => {
+  const wards = await prisma.ward.findMany({
+    include: {
+      beds: {
+        include: {
+          admissions: {
+            where: { status: "ACTIVE" },
+            include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } },
+          },
+        },
+        orderBy: { bedNo: "asc" },
+      },
+    },
+    orderBy: { name: "asc" },
+  });
+  return res.json(wards);
+});
+
+// GET /api/wards/:id/beds
+router.get("/:id/beds", async (req, res: Response) => {
+  const beds = await prisma.bed.findMany({
+    where: { wardId: (req.params.id as string) },
+    include: {
+      admissions: {
+        where: { status: "ACTIVE" },
+        include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true } } },
+      },
+    },
+    orderBy: { bedNo: "asc" },
+  });
+  return res.json(beds);
+});
+
+// POST /api/wards — admin creates ward
+router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { name, description, beds } = req.body;
+  const ward = await prisma.ward.create({ data: { name, description } });
+
+  if (beds?.length) {
+    await prisma.bed.createMany({
+      data: (beds as string[]).map((bedNo) => ({ wardId: ward.id, bedNo })),
+    });
+  }
+
+  return res.status(201).json(ward);
+});
+
+// PATCH /api/wards/:id — admin edits ward
+router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { name, description, serviceId } = req.body;
+  try {
+    const updated = await prisma.ward.update({
+      where: { id: req.params.id as string },
+      data: { name, description, serviceId }
+    });
+    return res.json(updated);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || "Failed to update ward" });
+  }
+});
+
+// DELETE /api/wards/:id — admin deletes ward
+router.delete("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const id = req.params.id as string;
+  try {
+    // Check if there are active admissions in this ward
+    const activeAdmission = await prisma.admission.findFirst({
+      where: { wardId: id, status: "ACTIVE" }
+    });
+    if (activeAdmission) {
+      return res.status(400).json({ error: "Cannot delete ward with active admissions" });
+    }
+
+    // Set referencing admissions' wardId & bedId to null so we don't break history records
+    await prisma.admission.updateMany({
+      where: { wardId: id },
+      data: { wardId: null, bedId: null }
+    });
+
+    // Delete beds
+    await prisma.bed.deleteMany({
+      where: { wardId: id }
+    });
+
+    // Delete ward
+    await prisma.ward.delete({
+      where: { id }
+    });
+
+    return res.json({ message: "Ward deleted successfully" });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || "Failed to delete ward" });
+  }
+});
+
+// POST /api/wards/:wardId/beds — admin adds a bed to a ward
+router.post("/:wardId/beds", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { bedNo } = req.body;
+  const wardId = req.params.wardId as string;
+  try {
+    const bed = await prisma.bed.create({
+      data: { wardId, bedNo }
+    });
+    return res.status(201).json(bed);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || "Failed to add bed" });
+  }
+});
+
+// PATCH /api/wards/:wardId/beds/:bedId — admin edits a bed
+router.patch("/:wardId/beds/:bedId", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { bedNo, status } = req.body;
+  const bedId = req.params.bedId as string;
+  try {
+    const updated = await prisma.bed.update({
+      where: { id: bedId },
+      data: { bedNo, status }
+    });
+    return res.json(updated);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || "Failed to update bed" });
+  }
+});
+
+// DELETE /api/wards/:wardId/beds/:bedId — admin deletes a bed
+router.delete("/:wardId/beds/:bedId", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const bedId = req.params.bedId as string;
+  try {
+    const activeAdmission = await prisma.admission.findFirst({
+      where: { bedId, status: "ACTIVE" }
+    });
+    if (activeAdmission) {
+      return res.status(400).json({ error: "Cannot delete bed with active admission" });
+    }
+
+    // Set referencing admissions' bedId to null before deleting the bed
+    await prisma.admission.updateMany({
+      where: { bedId },
+      data: { bedId: null }
+    });
+
+    await prisma.bed.delete({
+      where: { id: bedId }
+    });
+
+    return res.json({ message: "Bed deleted successfully" });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || "Failed to delete bed" });
+  }
+});
+
+
+
+export default router;

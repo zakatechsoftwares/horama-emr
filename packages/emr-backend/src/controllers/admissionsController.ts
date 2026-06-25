@@ -1,0 +1,206 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { UserRole } from "@emr/shared";
+
+const router = Router();
+router.use(authenticate);
+
+// GET /api/admissions
+router.get("/", async (req: AuthRequest, res: Response) => {
+  const { status } = req.query as Record<string, string>;
+  const admissions = await prisma.admission.findMany({
+    where: { status: (status as any) || "ACTIVE" },
+    orderBy: { admissionDate: "desc" },
+      include: {
+        patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, phone: true } },
+        ward: true,
+        bed: { include: { ward: true } },
+        admittedBy: { select: { firstName: true, lastName: true } },
+      },
+  });
+
+  const enhancedAdmissions = await Promise.all(
+    admissions.map(async (adm) => {
+      const draft = await prisma.encounter.findFirst({
+        where: {
+          admissionId: adm.id,
+          type: "INPATIENT",
+          doctorId: req.user!.id,
+          status: "DRAFT"
+        },
+        select: { id: true }
+      });
+      return {
+        ...adm,
+        hasDraft: !!draft
+      };
+    })
+  );
+
+  return res.json(enhancedAdmissions);
+});
+
+// POST /api/admissions
+router.post(
+  "/",
+  authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { patientId, encounterId, wardId, admissionDiagnosis, admissionType } = req.body;
+    if (!patientId || !encounterId) {
+      return res.status(400).json({ error: "patientId and encounterId are required" });
+    }
+
+    const encounter = await prisma.encounter.findUnique({
+      where: { id: encounterId },
+      select: { status: true }
+    });
+    if (!encounter) return res.status(404).json({ error: "Encounter not found" });
+
+    if (encounter.status === "DRAFT") {
+      const existing = await prisma.admission.findFirst({
+        where: { encounterId }
+      });
+      if (existing) {
+        await prisma.invoiceLine.deleteMany({
+          where: { invoice: { encounterId } }
+        });
+        await prisma.invoice.deleteMany({
+          where: { encounterId }
+        });
+        await prisma.admission.delete({
+          where: { id: existing.id }
+        });
+      }
+    }
+
+    if (!wardId) {
+      return res.status(200).json({ message: "Draft admission cleared" });
+    }
+
+    // Ensure ward exists and get its linked service (admission fee)
+    const ward = await prisma.ward.findUnique({
+      where: { id: wardId },
+      include: { service: true }
+    });
+
+    if (!ward) return res.status(404).json({ error: "Ward not found" });
+
+    // Create admission
+    const admission = await prisma.admission.create({
+      data: {
+        patientId,
+        encounterId,
+        wardId,
+        admittedById: req.user!.id,
+        admissionDiagnosis,
+        admissionType: admissionType || "Emergency",
+        status: "PENDING_PAYMENT",
+      },
+      include: {
+        patient: { select: { firstName: true, lastName: true, hospitalNumber: true, paymentType: true } },
+        ward: true,
+      },
+    });
+
+    return res.status(201).json(admission);
+  }
+);
+
+// Route removed for bypass payment
+
+// POST /api/admissions/:id/assign-bed (Nurse Action)
+router.post(
+  "/:id/assign-bed",
+  authorize(UserRole.NURSE, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { bedId } = req.body;
+    if (!bedId) return res.status(400).json({ error: "bedId is required" });
+
+    const admission = await prisma.admission.findUniqueOrThrow({ where: { id: req.params.id as string } });
+    if (admission.status !== "PENDING_BED_ASSIGNMENT") {
+      return res.status(400).json({ error: "Admission is not pending bed assignment" });
+    }
+
+    await prisma.$transaction([
+      prisma.bed.update({ where: { id: bedId }, data: { status: "OCCUPIED" } }),
+      prisma.admission.update({
+        where: { id: req.params.id as string },
+        data: {
+          bedId,
+          status: "ACTIVE",
+        }
+      })
+    ]);
+
+    return res.json({ success: true });
+  }
+);
+
+// PATCH /api/admissions/:id/discharge
+router.patch(
+  "/:id/discharge",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { dischargeSummary } = req.body;
+
+    const admission = await prisma.admission.findUniqueOrThrow({ where: { id: (req.params.id as string) } });
+
+    // Free the bed
+    if (admission.bedId) {
+      await prisma.bed.update({ where: { id: admission.bedId }, data: { status: "AVAILABLE" } });
+    }
+
+    const updated = await prisma.admission.update({
+      where: { id: (req.params.id as string) },
+      data: {
+        status: "DISCHARGED",
+        dischargeDate: new Date(),
+        dischargeSummary,
+      },
+    });
+
+    return res.json(updated);
+  }
+);
+// GET /api/admissions/:id/procedure-clearance
+router.get(
+  "/:id/procedure-clearance",
+  async (req: AuthRequest, res: Response) => {
+    const admission = await prisma.admission.findUnique({
+      where: { id: req.params.id as string }
+    });
+    if (!admission) return res.json({ hasClearedProcedure: false });
+
+    const invoices = await prisma.invoice.findMany({
+      where: {
+        patientId: admission.patientId,
+        createdAt: { gte: admission.admissionDate },
+        OR: [
+          { status: "PAID" },
+          { isClearedToQueue: true },
+          { isClearedForInpatient: true },
+          {
+            lines: {
+              some: {
+                service: { category: "PROCEDURE" },
+                hmoAuthorization: { status: "AUTHORIZED" }
+              }
+            }
+          }
+        ],
+        lines: {
+          some: {
+            service: {
+              category: "PROCEDURE"
+            }
+          }
+        }
+      }
+    });
+
+    return res.json({ hasClearedProcedure: invoices.length > 0 });
+  }
+);
+
+export default router;

@@ -1,0 +1,89 @@
+"use client";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+import { useWebSocket } from "@/hooks/useWebSocket";
+import { NotificationType } from "@emr/shared";
+import Link from "next/link";
+
+interface Investigation {
+  id: string;
+  status: string;
+  urgency: string;
+  notes: string | null;
+  result: string | null;
+  createdAt: string;
+  service: { name: string };
+  encounter: { id: string; patient: { firstName: string; lastName: string; hospitalNumber: string }; doctor?: { firstName: string; lastName: string } };
+}
+
+export default function LaboratoryPage() {
+  const { data: queue = [], refetch } = useQuery<Investigation[]>({
+    queryKey: ["lab-queue"],
+    queryFn: () => api.get("/investigations?status=PENDING&category=INVESTIGATION").then((r) => r.data),
+    refetchInterval: 20_000,
+  });
+
+  useWebSocket({ [NotificationType.INVESTIGATION_ORDERED]: () => refetch() });
+
+  const urgencyColor = { STAT: "badge-red", URGENT: "badge-amber", ROUTINE: "badge-slate" };
+
+  return (
+    <>
+      <TopBar title="Laboratory" subtitle="Investigation queue & result entry" />
+      <div className="page-content">
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
+          {[
+            { label: "Pending Tests", value: queue.length, icon: "🔬", color: "var(--amber-400)" },
+            { label: "STAT", value: queue.filter((q) => q.urgency === "STAT").length, icon: "🚨", color: "var(--red-400)" },
+            { label: "Urgent", value: queue.filter((q) => q.urgency === "URGENT").length, icon: "⚡", color: "var(--amber-400)" },
+          ].map((s) => (
+            <div key={s.label} className="glass stat-card animate-fade-up">
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                <span style={{ fontSize: "1.5rem" }}>{s.icon}</span>
+                <span style={{ fontSize: "2.25rem", fontWeight: 800, color: s.color }}>{s.value}</span>
+              </div>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>{s.label}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="glass animate-fade-up">
+          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div>
+              <div className="section-title">Investigation Queue ({queue.length})</div>
+              <div className="section-subtitle">STAT → Urgent → Routine order</div>
+            </div>
+            <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻</button>
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table className="emr-table">
+              <thead>
+                <tr><th>Test</th><th>Patient</th><th>Requesting Doctor</th><th>Urgency</th><th>Time</th><th>Action</th></tr>
+              </thead>
+              <tbody>
+                {queue.length === 0 && (
+                  <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>🎉 Lab queue is clear</td></tr>
+                )}
+                {queue.map((inv) => (
+                  <tr key={inv.id}>
+                    <td>{inv.service.name}</td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName}</div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.encounter.patient.hospitalNumber}</div>
+                    </td>
+                    <td style={{ color: "var(--text-muted)" }}>{inv.encounter?.doctor ? inv.encounter.doctor.firstName + ' ' + inv.encounter.doctor.lastName : '—'}</td>
+                    <td><span className={`badge ${urgencyColor[inv.urgency as keyof typeof urgencyColor] || "badge-slate"}`}>{inv.urgency}</span></td>
+                    <td style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{new Date(inv.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</td>
+                    <td><Link href={`/laboratory/result/${inv.id}`} className="btn btn-primary btn-sm">📝 Enter Result</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

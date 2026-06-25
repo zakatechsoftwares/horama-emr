@@ -1,0 +1,52 @@
+import prisma from "../lib/prisma";
+
+let lastPatientSeq = 0;
+export async function generateHospitalNumber(): Promise<string> {
+  const year = new Date().getFullYear();
+  if (lastPatientSeq === 0) {
+    const last = await prisma.patient.findFirst({
+      where: { hospitalNumber: { startsWith: `EMR-${year}-` } },
+      orderBy: { hospitalNumber: 'desc' }
+    });
+    if (last && last.hospitalNumber) {
+      const parts = last.hospitalNumber.split("-");
+      if (parts.length === 3) lastPatientSeq = parseInt(parts[2], 10) || 0;
+    }
+  }
+  lastPatientSeq++;
+  return `EMR-${year}-${String(lastPatientSeq).padStart(6, "0")}`;
+}
+
+let lastInvoiceSeq = 0;
+export async function generateInvoiceNumber(): Promise<string> {
+  const year = new Date().getFullYear();
+  if (lastInvoiceSeq === 0) {
+    const last = await prisma.invoice.findFirst({
+      where: { invoiceNo: { startsWith: `INV-${year}-` } },
+      orderBy: { invoiceNo: 'desc' }
+    });
+    if (last && last.invoiceNo) {
+      const parts = last.invoiceNo.split("-");
+      if (parts.length === 3) lastInvoiceSeq = parseInt(parts[2], 10) || 0;
+    }
+  }
+  lastInvoiceSeq++;
+  return `INV-${year}-${String(lastInvoiceSeq).padStart(6, "0")}`;
+}
+
+let lastReceiptSeq = 0;
+export async function generateReceiptNumber(): Promise<string> {
+  const year = new Date().getFullYear();
+  if (lastReceiptSeq === 0) {
+    const last = await prisma.payment.findFirst({
+      where: { receiptNo: { startsWith: `REC-${year}-` } },
+      orderBy: { receiptNo: 'desc' }
+    });
+    if (last && last.receiptNo) {
+      const parts = last.receiptNo.split("-");
+      if (parts.length === 3) lastReceiptSeq = parseInt(parts[2], 10) || 0;
+    }
+  }
+  lastReceiptSeq++;
+  return `REC-${year}-${String(lastReceiptSeq).padStart(6, "0")}`;
+}

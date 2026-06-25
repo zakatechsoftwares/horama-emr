@@ -1,0 +1,200 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { wsManager } from "../lib/wsManager";
+import { NotificationType, UserRole } from "@emr/shared";
+
+const router = Router();
+router.use(authenticate);
+
+// GET /api/visits — today's queue
+router.get("/", async (req: AuthRequest, res: Response) => {
+  const { date, status, doctorId } = req.query as Record<string, string>;
+
+  const startOfDay = new Date(date || new Date().toDateString());
+  const endOfDay = new Date(startOfDay);
+  endOfDay.setDate(endOfDay.getDate() + 1);
+
+  const isToday = !date || new Date(date).toDateString() === new Date().toDateString();
+  const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+  const whereClause: any = {
+    AND: []
+  };
+
+  // Date and 24h unattended filter
+  if (isToday) {
+    whereClause.AND.push({
+      OR: [
+        { visitDate: { gte: startOfDay, lt: endOfDay } },
+        {
+          visitDate: { gte: twentyFourHoursAgo },
+          status: { notIn: ["COMPLETED", "CANCELLED"] }
+        }
+      ]
+    });
+  } else {
+    whereClause.AND.push({
+      visitDate: { gte: startOfDay, lt: endOfDay }
+    });
+  }
+
+  // Status filter
+  if (status) {
+    if (status === "WAITING_DOCTOR") {
+      whereClause.AND.push({
+        OR: [
+          { status: "WAITING_DOCTOR" },
+          {
+            status: "WITH_DOCTOR",
+            encounter: {
+              status: "DRAFT"
+            }
+          }
+        ]
+      });
+    } else {
+      whereClause.AND.push({ status });
+    }
+  }
+
+  // Doctor filter
+  if (doctorId) {
+    whereClause.AND.push({
+      OR: [
+        { doctorId: doctorId },
+        { doctorId: null }
+      ]
+    });
+  }
+
+  const visits = await prisma.visit.findMany({
+    where: whereClause,
+    orderBy: { queueNumber: "asc" },
+    include: {
+      patient: {
+        select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, gender: true, phone: true, paymentType: true },
+      },
+      vitalSigns: true,
+      doctor: { select: { id: true, firstName: true, lastName: true } },
+      nurse: { select: { firstName: true, lastName: true } },
+      encounter: {
+        select: { id: true, status: true, doctorId: true, type: true }
+      },
+    },
+  });
+
+  return res.json(visits);
+});
+
+// POST /api/visits — receptionist checks in patient or doctor initiates direct encounter
+router.post(
+  "/",
+  authorize(UserRole.RECEPTIONIST, UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { patientId, doctorId, type, notes, status } = req.body;
+    if (!patientId) return res.status(400).json({ error: "patientId required" });
+
+    // Prevent duplicate check-ins if the patient has an active (unattended) visit in the last 24 hours
+    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const activeVisit = await prisma.visit.findFirst({
+      where: {
+        patientId,
+        visitDate: { gte: twentyFourHoursAgo },
+        status: { notIn: ["COMPLETED", "CANCELLED"] },
+      },
+    });
+
+    if (activeVisit) {
+      // If the caller is a doctor, they can take over or consult this active visit directly
+      if (req.user!.role === UserRole.DOCTOR) {
+        const updatedVisit = await prisma.visit.update({
+          where: { id: activeVisit.id },
+          data: {
+            doctorId: doctorId || req.user!.id,
+            status: status || "WITH_DOCTOR",
+          },
+          include: {
+            patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true } },
+            doctor: { select: { id: true, firstName: true, lastName: true } },
+          },
+        });
+
+        wsManager.broadcast(
+          NotificationType.QUEUE_UPDATE,
+          { action: "STATUS_UPDATE", visitId: updatedVisit.id, status: updatedVisit.status, patientName: `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName}` },
+          [UserRole.NURSE, UserRole.DOCTOR, UserRole.RECEPTIONIST]
+        );
+
+        return res.status(200).json(updatedVisit);
+      }
+
+      return res.status(400).json({ error: "Patient is already in the active queue (within 24 hours)", visitId: activeVisit.id });
+    }
+
+    // Get next queue number for today
+    const startOfDay = new Date(new Date().toDateString());
+    const endOfDay = new Date(startOfDay);
+    endOfDay.setDate(endOfDay.getDate() + 1);
+
+    const todayCount = await prisma.visit.count({
+      where: { visitDate: { gte: startOfDay, lt: endOfDay } },
+    });
+
+    const isDoctor = req.user!.role === UserRole.DOCTOR;
+    const isNurse = req.user!.role === UserRole.NURSE;
+
+    const visit = await prisma.visit.create({
+      data: {
+        patientId,
+        doctorId: doctorId || (isDoctor ? req.user!.id : null),
+        nurseId: isNurse ? req.user!.id : null,
+        type: type || "OUTPATIENT",
+        status: status || (isDoctor ? "WITH_DOCTOR" : "WAITING_TRIAGE"),
+        queueNumber: todayCount + 1,
+        notes,
+      },
+      include: {
+        patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true } },
+        doctor: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+
+    // Broadcast queue update
+    wsManager.broadcast(
+      NotificationType.QUEUE_UPDATE,
+      { action: "NEW_VISIT", visit },
+      [UserRole.NURSE, UserRole.DOCTOR]
+    );
+
+    return res.status(201).json(visit);
+  }
+);
+
+
+// PATCH /api/visits/:id — update status (nurse/doctor)
+router.patch("/:id", async (req: AuthRequest, res: Response) => {
+  const { status, doctorId, nurseId } = req.body;
+
+  const visit = await prisma.visit.update({
+    where: { id: (req.params.id as string) },
+    data: {
+      status,
+      doctorId: doctorId || undefined,
+      nurseId: nurseId || undefined,
+    },
+    include: {
+      patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true } },
+    },
+  });
+
+  wsManager.broadcast(
+    NotificationType.QUEUE_UPDATE,
+    { action: "STATUS_UPDATE", visitId: visit.id, status, patientName: `${visit.patient.firstName} ${visit.patient.lastName}` },
+    [UserRole.NURSE, UserRole.DOCTOR, UserRole.RECEPTIONIST]
+  );
+
+  return res.json(visit);
+});
+
+export default router;

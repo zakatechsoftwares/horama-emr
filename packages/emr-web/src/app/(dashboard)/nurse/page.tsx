@@ -1,0 +1,126 @@
+"use client";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+import { useWebSocket } from "@/hooks/useWebSocket";
+import { NotificationType } from "@emr/shared";
+import Link from "next/link";
+
+interface Visit {
+  id: string;
+  queueNumber: number;
+  status: string;
+  visitDate: string;
+  vitalSigns: any;
+  patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; phone: string };
+  doctor?: { id: string; name: string };
+}
+
+export default function NursePage() {
+  const today = new Date().toISOString().split("T")[0];
+  const { data: visits = [], refetch } = useQuery<Visit[]>({
+    queryKey: ["nurse-queue", today],
+    queryFn: () => api.get(`/visits?date=${today}`).then((r) => r.data),
+    refetchInterval: 15_000,
+  });
+
+  useWebSocket({ [NotificationType.QUEUE_UPDATE]: () => refetch() });
+
+  const triageQueue = visits.filter((v) => v.status === "WAITING_TRIAGE" && !v.vitalSigns);
+  const vitalsRecorded = visits.filter((v) => v.vitalSigns);
+
+  const calcAge = (dob: string | null) => {
+    if (!dob) return "—";
+    const y = new Date().getFullYear() - new Date(dob).getFullYear();
+    return `${y}y`;
+  };
+
+  return (
+    <>
+      <TopBar title="Nurse Station" subtitle="Vitals recording & triage queue" />
+      <div className="page-content">
+
+        {/* Stats */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
+          {[
+            { label: "Pending Triage", value: triageQueue.length, icon: "⏳", color: "var(--amber-400)" },
+            { label: "Vitals Recorded", value: vitalsRecorded.length, icon: "✅", color: "var(--green-400)" },
+            { label: "Total Today", value: visits.length, icon: "👥", color: "var(--teal-400)" },
+          ].map((s) => (
+            <div key={s.label} className="glass stat-card animate-fade-up">
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                <span style={{ fontSize: "1.5rem" }}>{s.icon}</span>
+                <span style={{ fontSize: "2.25rem", fontWeight: 800, color: s.color }}>{s.value}</span>
+              </div>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>{s.label}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Triage Queue */}
+        <div className="glass animate-fade-up" style={{ marginBottom: 20 }}>
+          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span className="badge badge-amber">⏳ NEEDS TRIAGE</span>
+              <span className="section-title" style={{ marginLeft: 4 }}>Pending Vitals ({triageQueue.length})</span>
+            </div>
+          </div>
+          <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
+            {triageQueue.length === 0 && (
+              <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "32px 0" }}>
+                🎉 All patients have been triaged
+              </div>
+            )}
+            {triageQueue.map((v) => (
+              <div key={v.id} className="queue-item">
+                <div className="queue-number">{v.queueNumber}</div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontWeight: 600 }}>{v.patient.firstName} {v.patient.lastName}</div>
+                  <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                    {v.patient.hospitalNumber} • {calcAge(v.patient.dob)} • {v.patient.phone}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <Link href={`/nurse/vitals/${v.id}`} className="btn btn-primary btn-sm">
+                    💉 Record Vitals
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Vitals Recorded List */}
+        <div className="glass animate-fade-up">
+          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span className="badge badge-green">✅ TRIAGED</span>
+              <span className="section-title" style={{ marginLeft: 4 }}>Vitals Recorded ({vitalsRecorded.length})</span>
+            </div>
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table className="emr-table">
+              <thead>
+                <tr><th>#</th><th>Patient</th><th>BP</th><th>Pulse</th><th>Temp</th><th>SpO₂</th><th>Status</th></tr>
+              </thead>
+              <tbody>
+                {vitalsRecorded.map((v) => (
+                  <tr key={v.id}>
+                    <td><div className="queue-number" style={{ width: 28, height: 28, fontSize: "0.75rem" }}>{v.queueNumber}</div></td>
+                    <td><div style={{ fontWeight: 600 }}>{v.patient.firstName} {v.patient.lastName}</div><div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{v.patient.hospitalNumber}</div></td>
+                    <td>{v.vitalSigns?.bloodPressureSystolic}/{v.vitalSigns?.bloodPressureDiastolic} mmHg</td>
+                    <td>{v.vitalSigns?.pulseRate ?? "—"} bpm</td>
+                    <td>{v.vitalSigns?.temperature ?? "—"} °C</td>
+                    <td>{v.vitalSigns?.spo2 ?? "—"}%</td>
+                    <td><span style={{ color: "var(--teal-400)", fontSize: "0.8rem", fontWeight: 600 }}>● {v.status.replace(/_/g, " ")}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

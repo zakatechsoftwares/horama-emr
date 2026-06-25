@@ -1,0 +1,157 @@
+import { Router, Request, Response } from "express";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import prisma from "../lib/prisma";
+import { authenticate, AuthRequest } from "../middleware/authMiddleware";
+import { UserRole } from "@emr/shared";
+
+const router = Router();
+const JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
+const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || "dev-refresh-secret";
+const ACCESS_EXPIRES = process.env.ACCESS_TOKEN_EXPIRES_IN || "15m";
+const REFRESH_EXPIRES = process.env.REFRESH_TOKEN_EXPIRES_IN || "7d";
+
+function signAccess(user: { id: string; role: UserRole; email: string; firstName: string; lastName: string }) {
+  return jwt.sign(
+    { sub: user.id, role: user.role, email: user.email, firstName: user.firstName, lastName: user.lastName },
+    JWT_SECRET,
+    { expiresIn: ACCESS_EXPIRES as any }
+  );
+}
+
+function signRefresh(userId: string) {
+  return jwt.sign(
+    { sub: userId, salt: Math.random().toString(36).substring(2) + Date.now() },
+    REFRESH_SECRET,
+    { expiresIn: REFRESH_EXPIRES as any }
+  );
+}
+
+// POST /api/auth/login
+router.post("/login", async (req: Request, res: Response) => {
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) {
+      return res.status(400).json({ error: "Email and password are required" });
+    }
+
+    const user = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
+    if (!user || !user.isActive) {
+      return res.status(401).json({ error: "Invalid credentials" });
+    }
+
+    const ok = await bcrypt.compare(password, user.passwordHash);
+    if (!ok) {
+      return res.status(401).json({ error: "Invalid credentials" });
+    }
+
+    const accessToken = signAccess(user as any);
+    const refreshToken = signRefresh(user.id);
+
+    // Store refresh token
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
+    await prisma.refreshToken.create({
+      data: { token: refreshToken, userId: user.id, expiresAt },
+    });
+
+    try {
+      await prisma.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "USER_LOGIN",
+          entity: "SESSION",
+          ipAddress: req.ip || req.socket.remoteAddress,
+          userAgent: req.headers["user-agent"],
+        }
+      });
+    } catch (e) {
+      console.error("Failed to log login", e);
+    }
+
+    return res.json({
+      accessToken,
+      refreshToken,
+      user: {
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        role: user.role,
+        staffId: user.staffId,
+      },
+    });
+  } catch (err) {
+    console.error("Login error:", err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// POST /api/auth/refresh
+router.post("/refresh", async (req: Request, res: Response) => {
+  try {
+    const { refreshToken } = req.body;
+    if (!refreshToken) return res.status(400).json({ error: "Refresh token required" });
+
+    const stored = await prisma.refreshToken.findUnique({ where: { token: refreshToken } });
+    if (!stored || stored.revoked || stored.expiresAt < new Date()) {
+      return res.status(401).json({ error: "Invalid refresh token" });
+    }
+
+    const payload = jwt.verify(refreshToken, REFRESH_SECRET) as { sub: string };
+    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+    if (!user || !user.isActive) return res.status(401).json({ error: "User not found" });
+
+    // Rotate refresh token
+    await prisma.refreshToken.update({ where: { id: stored.id }, data: { revoked: true } });
+    const newRefresh = signRefresh(user.id);
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
+    await prisma.refreshToken.create({ data: { token: newRefresh, userId: user.id, expiresAt } });
+
+    return res.json({
+      accessToken: signAccess(user as any),
+      refreshToken: newRefresh,
+    });
+  } catch {
+    return res.status(401).json({ error: "Invalid refresh token" });
+  }
+});
+
+// POST /api/auth/logout
+router.post("/logout", authenticate, async (req: AuthRequest, res: Response) => {
+  const { refreshToken } = req.body;
+  if (refreshToken) {
+    await prisma.refreshToken.updateMany({
+      where: { token: refreshToken, userId: req.user!.id },
+      data: { revoked: true },
+    });
+  }
+
+  try {
+    await prisma.auditLog.create({
+      data: {
+        userId: req.user!.id,
+        action: "USER_LOGOUT",
+        entity: "SESSION",
+        ipAddress: req.ip || req.socket.remoteAddress,
+        userAgent: req.headers["user-agent"],
+      }
+    });
+  } catch (e) {
+    console.error("Failed to log logout", e);
+  }
+
+  return res.json({ ok: true });
+});
+
+// GET /api/auth/me
+router.get("/me", authenticate, async (req: AuthRequest, res: Response) => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.user!.id },
+    select: { id: true, firstName: true, lastName: true, email: true, role: true, staffId: true, isActive: true },
+  });
+  return user ? res.json(user) : res.status(404).json({ error: "User not found" });
+});
+
+export default router;

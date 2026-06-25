@@ -1,0 +1,250 @@
+"use client";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+import { useWebSocket } from "@/hooks/useWebSocket";
+import { NotificationType } from "@emr/shared";
+
+interface Admission {
+  id: string;
+  status: string;
+  admissionDate: string;
+  admissionDiagnosis: string;
+  admissionType: string;
+  patient: { firstName: string; lastName: string; hospitalNumber: string };
+  ward: { id: string; name: string };
+  bed?: { bedNo: string; ward: { name: string } };
+  admittedBy: { firstName: string; lastName: string };
+}
+
+export default function AdmissionsPage() {
+  const [assigningAdmission, setAssigningAdmission] = useState<Admission | null>(null);
+  const [selectedBedId, setSelectedBedId] = useState("");
+  const [assigning, setAssigning] = useState(false);
+
+  // Fetch unpaid admissions
+  const { data: unpaidAdmissions = [], refetch: refetchUnpaid } = useQuery<Admission[]>({
+    queryKey: ["admissions-unpaid"],
+    queryFn: () => api.get("/admissions?status=PENDING_PAYMENT").then(r => r.data),
+  });
+
+  // Fetch pending admissions
+  const { data: pendingAdmissions = [], refetch: refetchPending } = useQuery<Admission[]>({
+    queryKey: ["admissions-pending"],
+    queryFn: () => api.get("/admissions?status=PENDING_BED_ASSIGNMENT").then(r => r.data),
+  });
+
+  // Fetch active admissions
+  const { data: activeAdmissions = [], refetch: refetchActive } = useQuery<Admission[]>({
+    queryKey: ["admissions-active"],
+    queryFn: () => api.get("/admissions?status=ACTIVE").then(r => r.data),
+  });
+
+  // Fetch beds for a selected ward
+  const { data: beds = [] } = useQuery<{ id: string; bedNo: string; status: string }[]>({
+    queryKey: ["beds", assigningAdmission?.ward?.id],
+    queryFn: () => api.get(`/wards/${assigningAdmission!.ward!.id}/beds`).then(r => r.data),
+    enabled: !!assigningAdmission?.ward?.id,
+  });
+
+  useWebSocket({
+    [NotificationType.GENERAL]: () => { refetchUnpaid(); refetchPending(); refetchActive(); },
+    [NotificationType.PAYMENT_RECEIVED]: () => { refetchUnpaid(); refetchPending(); },
+  });
+
+  const handleAssignBed = async () => {
+    if (!assigningAdmission || !selectedBedId) return;
+    setAssigning(true);
+    try {
+      await api.post(`/admissions/${assigningAdmission.id}/assign-bed`, { bedId: selectedBedId });
+      setAssigningAdmission(null);
+      refetchPending();
+      refetchActive();
+    } catch (err: any) {
+      alert(err.response?.data?.error || "Failed to assign bed");
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  return (
+    <>
+      <TopBar title="Admissions Queue" subtitle="Manage incoming admissions and bed assignments" />
+      <div className="page-content">
+        
+        {/* Pending Bed Assignment Section */}
+        <div className="glass animate-fade-up" style={{ marginBottom: 24 }}>
+          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <div className="section-title">Awaiting Bed Assignment</div>
+              <div className="section-subtitle">Patients who have paid their admission fee</div>
+            </div>
+            <span className="badge badge-amber">{pendingAdmissions.length} Pending</span>
+          </div>
+
+          <div style={{ overflowX: "auto" }}>
+            <table className="emr-table">
+              <thead>
+                <tr>
+                  <th>Patient</th>
+                  <th>Target Ward</th>
+                  <th>Diagnosis</th>
+                  <th>Type</th>
+                  <th>Requested By</th>
+                  <th>Date</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingAdmissions.length === 0 && (
+                  <tr><td colSpan={7} style={{ textAlign: "center", padding: "40px", color: "var(--text-muted)" }}>No pending admissions at the moment.</td></tr>
+                )}
+                {pendingAdmissions.map(adm => (
+                  <tr key={adm.id}>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.patient.hospitalNumber}</div>
+                    </td>
+                    <td><span className="badge badge-slate">{adm.ward?.name || "Unknown"}</span></td>
+                    <td>{adm.admissionDiagnosis}</td>
+                    <td>{adm.admissionType}</td>
+                    <td>Dr. {(adm.admittedBy ? adm.admittedBy.firstName + ' ' + adm.admittedBy.lastName : '')}</td>
+                    <td>{new Date(adm.admissionDate).toLocaleString()}</td>
+                    <td>
+                      <button className="btn btn-primary btn-sm" onClick={() => setAssigningAdmission(adm)}>Assign Bed</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Unpaid Admissions Section */}
+        {unpaidAdmissions.length > 0 && (
+          <div className="glass animate-fade-up" style={{ marginBottom: 24, animationDelay: "0.05s" }}>
+            <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div>
+                <div className="section-title">Awaiting Payment</div>
+                <div className="section-subtitle">Patients waiting to pay their admission fee at the cashier</div>
+              </div>
+              <span className="badge badge-slate">{unpaidAdmissions.length} Unpaid</span>
+            </div>
+
+            <div style={{ overflowX: "auto" }}>
+              <table className="emr-table">
+                <thead>
+                  <tr>
+                    <th>Patient</th>
+                    <th>Target Ward</th>
+                    <th>Diagnosis</th>
+                    <th>Requested By</th>
+                    <th>Date</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {unpaidAdmissions.map(adm => (
+                    <tr key={adm.id}>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.patient.hospitalNumber}</div>
+                      </td>
+                      <td><span className="badge badge-slate">{adm.ward?.name || "Unknown"}</span></td>
+                      <td>{adm.admissionDiagnosis}</td>
+                      <td>Dr. {(adm.admittedBy ? adm.admittedBy.firstName + ' ' + adm.admittedBy.lastName : '')}</td>
+                      <td>{new Date(adm.admissionDate).toLocaleString()}</td>
+                      <td>
+                        <span className="badge badge-amber">Awaiting Cashier</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Active Admissions Section */}
+        <div className="glass animate-fade-up" style={{ animationDelay: "0.1s" }}>
+          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
+            <div className="section-title">Active Admissions</div>
+            <div className="section-subtitle">Currently admitted patients across all wards</div>
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table className="emr-table">
+              <thead>
+                <tr>
+                  <th>Patient</th>
+                  <th>Ward & Bed</th>
+                  <th>Diagnosis</th>
+                  <th>Admission Date</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activeAdmissions.length === 0 && (
+                  <tr><td colSpan={5} style={{ textAlign: "center", padding: "40px", color: "var(--text-muted)" }}>No active admissions found.</td></tr>
+                )}
+                {activeAdmissions.map(adm => (
+                  <tr key={adm.id}>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.patient.hospitalNumber}</div>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 600, color: "var(--teal-400)" }}>{adm.bed?.ward?.name}</div>
+                      <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Bed {adm.bed?.bedNo}</div>
+                    </td>
+                    <td>{adm.admissionDiagnosis}</td>
+                    <td>{new Date(adm.admissionDate).toLocaleDateString()}</td>
+                    <td>
+                      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                        <span className="badge badge-green">Active</span>
+                        <a href={`/nurse/admissions/${adm.id}`} className="btn btn-primary btn-sm">Open Chart</a>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+
+      {/* Bed Assignment Modal */}
+      {assigningAdmission && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100 }}>
+          <div className="glass animate-scale-in" style={{ width: 400, padding: 24 }}>
+            <h2 style={{ marginTop: 0, marginBottom: 8, fontSize: "1.25rem" }}>Assign Bed</h2>
+            <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", marginBottom: 20 }}>
+              Assigning bed for <strong>{assigningAdmission.patient.firstName} {assigningAdmission.patient.lastName}</strong> in <strong>{assigningAdmission.ward?.name}</strong>.
+            </p>
+
+            <label className="form-label">Select Available Bed</label>
+            <select 
+              className="form-control" 
+              value={selectedBedId} 
+              onChange={e => setSelectedBedId(e.target.value)}
+              style={{ marginBottom: 24 }}
+            >
+              <option value="">-- Choose a bed --</option>
+              {beds.filter(b => b.status === "AVAILABLE").map(b => (
+                <option key={b.id} value={b.id}>Bed {b.bedNo}</option>
+              ))}
+            </select>
+
+            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+              <button className="btn btn-secondary" onClick={() => { setAssigningAdmission(null); setSelectedBedId(""); }} disabled={assigning}>Cancel</button>
+              <button className="btn btn-primary" onClick={handleAssignBed} disabled={!selectedBedId || assigning}>
+                {assigning ? "Assigning..." : "Confirm Assignment"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

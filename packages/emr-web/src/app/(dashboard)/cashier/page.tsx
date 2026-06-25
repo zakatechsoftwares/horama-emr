@@ -1,0 +1,134 @@
+"use client";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+import { useWebSocket } from "@/hooks/useWebSocket";
+import { NotificationType } from "@emr/shared";
+import Link from "next/link";
+
+interface Invoice {
+  id: string;
+  invoiceNo: string;
+  status: string;
+  totalAmount: number;
+  netAmount: number;
+  paidAmount: number;
+  balanceDue: number;
+  paymentType: string;
+  createdAt: string;
+  patient: { firstName: string; lastName: string; hospitalNumber: string };
+  isClearedToQueue?: boolean;
+  isClearedForInpatient?: boolean;
+}
+
+export default function CashierPage() {
+  const [paymentTypeFilter, setPaymentTypeFilter] = useState<string>("");
+  const { data: invoices = [], refetch } = useQuery<Invoice[]>({
+    queryKey: ["cashier-invoices", paymentTypeFilter],
+    queryFn: () => api.get(`/billing/invoices?status=ISSUED,PARTIAL${paymentTypeFilter ? `&paymentType=${paymentTypeFilter}` : ""}`).then((r) => r.data.data),
+    refetchInterval: 20_000,
+  });
+
+  useWebSocket({ [NotificationType.INVOICE_GENERATED]: () => refetch() });
+
+  const statusColor: Record<string, string> = { ISSUED: "badge-amber", PARTIAL: "badge-teal", PAID: "badge-green", WAIVED: "badge-slate" };
+
+  const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
+
+  const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED">("PENDING");
+  const pendingInvoices = invoices.filter(inv => !inv.isClearedToQueue && !inv.isClearedForInpatient);
+  const clearedInvoices = invoices.filter(inv => inv.isClearedToQueue || inv.isClearedForInpatient);
+  const displayedInvoices = activeTab === "PENDING" ? pendingInvoices : clearedInvoices;
+
+  return (
+    <>
+      <TopBar title="Cashier" subtitle="Invoice management & payment processing" />
+      <div className="page-content">
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
+          {[
+            { label: "Pending Invoices", value: invoices.length, icon: "🧾", color: "var(--amber-400)" },
+            { label: "Total Outstanding", value: fmt(invoices.reduce((s, i) => s + Number(i.balanceDue), 0)), icon: "💰", color: "var(--red-400)" },
+          ].map((s) => (
+            <div key={s.label} className="glass stat-card animate-fade-up">
+              <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8 }}>
+                <span style={{ fontSize: "1.5rem" }}>{s.icon}</span>
+                <span style={{ fontSize: typeof s.value === "string" ? "1.25rem" : "2rem", fontWeight: 800, color: s.color }}>{s.value}</span>
+              </div>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>{s.label}</div>
+            </div>
+          ))}
+          <div className="glass animate-fade-up" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 12 }}>
+            <Link href="/cashier/hmo" className="btn btn-secondary" style={{ width: "100%", justifyContent: "center" }}>🏥 HMO Auth Centre</Link>
+            <Link href="/cashier/claims" className="btn btn-secondary" style={{ width: "100%", justifyContent: "center" }}>📄 HMO Monthly Claims</Link>
+          </div>
+        </div>
+
+        <div className="glass animate-fade-up">
+          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ display: "flex", gap: 24, borderBottom: "2px solid transparent" }}>
+              <div 
+                onClick={() => setActiveTab("PENDING")}
+                style={{ cursor: "pointer", paddingBottom: 8, borderBottom: activeTab === "PENDING" ? "2px solid var(--teal-400)" : "2px solid transparent", color: activeTab === "PENDING" ? "var(--text-primary)" : "var(--text-muted)", fontWeight: activeTab === "PENDING" ? 700 : 500 }}
+              >
+                Requires Payment <span className="badge badge-amber" style={{ marginLeft: 8 }}>{pendingInvoices.length}</span>
+              </div>
+              <div 
+                onClick={() => setActiveTab("CLEARED")}
+                style={{ cursor: "pointer", paddingBottom: 8, borderBottom: activeTab === "CLEARED" ? "2px solid var(--teal-400)" : "2px solid transparent", color: activeTab === "CLEARED" ? "var(--text-primary)" : "var(--text-muted)", fontWeight: activeTab === "CLEARED" ? 700 : 500 }}
+              >
+                Cleared (Deferred Balance) <span className="badge badge-slate" style={{ marginLeft: 8 }}>{clearedInvoices.length}</span>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+              <select className="form-control" value={paymentTypeFilter} onChange={e => setPaymentTypeFilter(e.target.value)} style={{ minWidth: 180 }}>
+                <option value="">All Payment Types</option>
+                <option value="OUT_OF_POCKET">Out of Pocket</option>
+                <option value="INSURANCE">Insurance (HMO)</option>
+                <option value="FAMILY_DEFERRED">Family / Deferred</option>
+              </select>
+              <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
+            </div>
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table className="emr-table">
+              <thead>
+                <tr><th>Invoice No.</th><th>Patient</th><th>Payment Type</th><th>Total</th><th>Paid</th><th>Balance Due</th><th>Status</th><th>Actions</th></tr>
+              </thead>
+              <tbody>
+                {displayedInvoices.length === 0 && (
+                  <tr><td colSpan={8} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>🎉 No {activeTab === "PENDING" ? "pending" : "cleared"} invoices</td></tr>
+                )}
+                {displayedInvoices.map((inv) => (
+                  <tr key={inv.id}>
+                    <td style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--teal-400)" }}>{inv.invoiceNo}</td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{inv.patient.firstName} {inv.patient.lastName}</div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.patient.hospitalNumber}</div>
+                    </td>
+                    <td><span className={`badge ${inv.paymentType === "INSURANCE" ? "badge-teal" : inv.paymentType === "FAMILY_DEFERRED" ? "badge-amber" : "badge-slate"}`}>{inv.paymentType.replace(/_/g, " ")}</span></td>
+                    <td style={{ color: "var(--text-secondary)" }}>{fmt(inv.totalAmount)}</td>
+                    <td style={{ color: "var(--green-400)" }}>{fmt(inv.paidAmount)}</td>
+                    <td style={{ color: Number(inv.balanceDue) > 0 ? "var(--red-400)" : "var(--green-400)", fontWeight: 700 }}>{fmt(inv.balanceDue)}</td>
+                    <td>
+                      <span className={`badge ${statusColor[inv.status] || "badge-slate"}`}>{inv.status}</span>
+                      {(inv.isClearedToQueue || inv.isClearedForInpatient) && (
+                        <div style={{ marginTop: 4, fontSize: "0.7rem", color: "var(--green-400)", fontWeight: 700 }}>CLEARED</div>
+                      )}
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <Link href={`/cashier/invoices/${inv.id}`} className="btn btn-primary btn-sm">Process</Link>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

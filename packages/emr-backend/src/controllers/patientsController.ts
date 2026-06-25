@@ -1,0 +1,261 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { generateHospitalNumber } from "../services/numberService";
+import { UserRole, NotificationType } from "@emr/shared";
+import { wsManager } from "../lib/wsManager";
+
+const router = Router();
+router.use(authenticate);
+
+// GET /api/patients — search & list
+router.get("/", async (req: AuthRequest, res: Response) => {
+  const { q, clinicalOnly, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const skip = (parseInt(page) - 1) * parseInt(limit);
+
+  const where: any = {};
+  
+  if (q) {
+    where.OR = [
+      { firstName: { contains: q, mode: "insensitive" as const } },
+      { lastName: { contains: q, mode: "insensitive" as const } },
+      { hospitalNumber: { contains: q, mode: "insensitive" as const } },
+      { phone: { contains: q } },
+    ];
+  }
+
+  if (clinicalOnly === "true") {
+    const startOfDay = new Date(new Date().toDateString());
+    const endOfDay = new Date(startOfDay);
+    endOfDay.setDate(endOfDay.getDate() + 1);
+
+    where.AND = [
+      {
+        OR: [
+          {
+            visits: {
+              some: {
+                visitDate: { gte: startOfDay, lt: endOfDay },
+                status: { notIn: ["WAITING_TRIAGE", "COMPLETED", "CANCELLED"] },
+              },
+            },
+          },
+          {
+            admissions: {
+              some: { status: "ACTIVE" },
+            },
+          },
+        ],
+      },
+    ];
+  }
+
+  const [patients, total] = await Promise.all([
+    prisma.patient.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip,
+      take: parseInt(limit),
+      select: {
+        id: true,
+        hospitalNumber: true,
+        firstName: true,
+        lastName: true,
+        dob: true,
+        gender: true,
+        phone: true,
+        address: true,
+        paymentType: true,
+        familyApprovalStatus: true,
+        hmoCompany: { select: { id: true, name: true } },
+        familyProfile: { select: { id: true, familyName: true } },
+        outstandingBalance: true,
+        creditLimit: true,
+        createdAt: true,
+        visits: {
+          where: {
+            visitDate: { gte: new Date(new Date().toDateString()) },
+            status: { notIn: ["COMPLETED", "CANCELLED"] }
+          },
+          select: { id: true }
+        }
+      },
+    }),
+    prisma.patient.count({ where }),
+  ]);
+
+  return res.json({ data: patients, total, page: parseInt(page), limit: parseInt(limit) });
+});
+
+// GET /api/patients/:id — full profile
+router.get("/:id", async (req: AuthRequest, res: Response) => {
+  const patient = await prisma.patient.findUnique({
+    where: { id: (req.params.id as string) },
+    include: {
+      hmoCompany: true,
+      familyProfile: true,
+      visits: {
+        orderBy: { visitDate: "desc" },
+        take: 10,
+        include: { vitalSigns: true, doctor: { select: { firstName: true, lastName: true } } },
+      },
+      encounters: {
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: {
+          id: true, type: true, status: true, consultationType: true,
+          createdAt: true, doctor: { select: { firstName: true, lastName: true } },
+        },
+      },
+      invoices: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: { id: true, invoiceNo: true, status: true, totalAmount: true, balanceDue: true },
+      },
+    },
+  });
+
+  if (!patient) return res.status(404).json({ error: "Patient not found" });
+  return res.json(patient);
+});
+
+// POST /api/patients — receptionist registers patient
+router.post(
+  "/",
+  authorize(UserRole.RECEPTIONIST, UserRole.ADMIN, UserRole.NURSE),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const {
+        firstName, lastName, dob, gender, phone, address, city, state, email,
+        nextOfKinFirstName, nextOfKinLastName, nextOfKinPhone, nextOfKinRelationship,
+        paymentType, hmoCompanyId, familyProfileId, insurancePolicyNo, creditLimit,
+      } = req.body;
+
+      if (!firstName || !lastName) return res.status(400).json({ error: "Patient first name and last name are required" });
+
+      const hospitalNumber = await generateHospitalNumber();
+
+      const patient = await prisma.patient.create({
+        data: {
+          hospitalNumber,
+          firstName,
+          lastName,
+          dob: dob ? new Date(dob) : null,
+          gender: gender || null,
+          phone,
+          address,
+          city,
+          state,
+          email,
+          nextOfKinFirstName,
+          nextOfKinLastName,
+          nextOfKinPhone,
+          nextOfKinRelationship,
+          paymentType: paymentType || "OUT_OF_POCKET",
+          hmoCompanyId: hmoCompanyId || null,
+          familyProfileId: familyProfileId || null,
+          familyApprovalStatus: (paymentType === "FAMILY_ACCOUNT" || paymentType === "FAMILY_DEFERRED") ? "PENDING" : null,
+          insurancePolicyNo,
+          creditLimit: creditLimit ? parseFloat(creditLimit) : null,
+          registeredById: req.user!.id,
+        },
+        include: { hmoCompany: true, familyProfile: true },
+      });
+
+      if (patient.familyApprovalStatus === "PENDING" && patient.familyProfile) {
+        wsManager.broadcast(
+          NotificationType.GENERAL,
+          {
+            title: "Family Account Approval Required",
+            message: `Patient ${patient.firstName} ${patient.lastName} was registered under ${patient.familyProfile.familyName} family account and awaits your approval.`
+          },
+          [UserRole.PROPRIETOR, UserRole.ADMIN]
+        );
+      }
+
+      return res.status(201).json(patient);
+    } catch (err: any) {
+      console.error("Create patient error:", err);
+      return res.status(500).json({ error: "Internal server error" });
+    }
+  }
+);
+
+// PATCH /api/patients/:id
+router.patch(
+  "/:id",
+  authorize(UserRole.RECEPTIONIST, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const {
+      firstName, lastName, dob, gender, phone, address, city, state, email,
+      nextOfKinFirstName, nextOfKinLastName, nextOfKinPhone, nextOfKinRelationship,
+      paymentType, hmoCompanyId, familyProfileId, insurancePolicyNo, creditLimit,
+    } = req.body;
+
+    const patient = await prisma.patient.update({
+      where: { id: (req.params.id as string) },
+      data: {
+        firstName, lastName, dob: dob ? new Date(dob) : null, gender: gender || null, phone,
+        address, city, state, email,
+        nextOfKinFirstName, nextOfKinLastName, nextOfKinPhone, nextOfKinRelationship,
+        paymentType,
+        hmoCompanyId: hmoCompanyId || null,
+        familyProfileId: familyProfileId || null,
+        familyApprovalStatus: (paymentType === "FAMILY_ACCOUNT" || paymentType === "FAMILY_DEFERRED") ? (req.body.familyApprovalStatus || "PENDING") : null,
+        insurancePolicyNo,
+        creditLimit: creditLimit !== undefined ? parseFloat(creditLimit) : undefined,
+      },
+      include: { hmoCompany: true, familyProfile: true },
+    });
+
+    return res.json(patient);
+  }
+);
+
+// POST /api/patients/:id/approve-family
+router.post(
+  "/:id/approve-family",
+  authorize(UserRole.ADMIN, UserRole.PROPRIETOR),
+  async (req: AuthRequest, res: Response) => {
+    const { status } = req.body; // "APPROVED" or "REJECTED"
+    if (!status || !["APPROVED", "REJECTED"].includes(status)) {
+      return res.status(400).json({ error: "Invalid status. Must be APPROVED or REJECTED." });
+    }
+
+    try {
+      const existing = await prisma.patient.findUniqueOrThrow({
+        where: { id: req.params.id as string },
+        include: { familyProfile: true },
+      });
+
+      const updateData: any = { familyApprovalStatus: status };
+
+      if (status === "REJECTED") {
+        // Revert patient to OUT_OF_POCKET and remove family link
+        updateData.paymentType = "OUT_OF_POCKET";
+        updateData.familyProfileId = null;
+      }
+
+      const patient = await prisma.patient.update({
+        where: { id: req.params.id as string },
+        data: updateData,
+      });
+
+      // Notify receptionist role of the decision
+      wsManager.broadcast(
+        NotificationType.GENERAL,
+        {
+          title: `Family Account Registration ${status === "APPROVED" ? "Approved \u2705" : "Rejected \u274c"}`,
+          message: `${existing.firstName} ${existing.lastName}'s registration under ${existing.familyProfile?.familyName} family account has been ${status.toLowerCase()}.`,
+        },
+        [UserRole.RECEPTIONIST, UserRole.ADMIN]
+      );
+
+      return res.json(patient);
+    } catch (err) {
+      return res.status(500).json({ error: "Failed to update family approval status" });
+    }
+  }
+);
+
+export default router;

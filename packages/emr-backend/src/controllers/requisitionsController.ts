@@ -1,0 +1,196 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { UserRole, NotificationType } from "@emr/shared";
+import { wsManager } from "../lib/wsManager";
+
+const router = Router();
+router.use(authenticate);
+
+// Map role → department label for department-level filtering
+const ROLE_TO_DEPARTMENT: Partial<Record<UserRole, string>> = {
+  [UserRole.NURSE]: "NURSING",
+  [UserRole.PHARMACIST]: "PHARMACY",
+  [UserRole.LAB_TECHNICIAN]: "LABORATORY",
+};
+
+// ── GET Requisitions ────────────────────────────────────────────────────────
+
+router.get("/", async (req: AuthRequest, res: Response) => {
+  const { status, department, priority } = req.query as Record<string, string>;
+  const user = req.user!;
+
+  let whereClause: any = {};
+
+  if (user.role === UserRole.PROPRIETOR || user.role === UserRole.ADMIN) {
+    // Proprietor/Admin see everything, with optional filters
+    if (status) whereClause.status = status;
+    if (department) whereClause.department = department;
+    if (priority) whereClause.priority = priority;
+  } else {
+    // Staff see all requisitions from their department
+    const dept = ROLE_TO_DEPARTMENT[user.role as UserRole];
+    if (dept) {
+      whereClause.department = dept;
+    } else {
+      // Fallback: only their own
+      whereClause.requestedById = user.id;
+    }
+    if (status) whereClause.status = status;
+  }
+
+  const requisitions = await prisma.purchaseRequisition.findMany({
+    where: whereClause,
+    orderBy: [{ priority: "desc" }, { requestedAt: "desc" }],
+    include: {
+      requestedBy: { select: { firstName: true, lastName: true, role: true } },
+      reviewedBy: { select: { firstName: true, lastName: true } },
+    },
+  });
+
+  return res.json(requisitions);
+});
+
+// ── POST Create Requisition ─────────────────────────────────────────────────
+
+router.post(
+  "/",
+  authorize(UserRole.PHARMACIST, UserRole.LAB_TECHNICIAN, UserRole.NURSE, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { department, itemDescription, quantity, estimatedCost, reason, priority } = req.body;
+
+    if (!department || !itemDescription || !quantity) {
+      return res
+        .status(400)
+        .json({ error: "department, itemDescription, and quantity are required" });
+    }
+
+    const isUrgent = priority === "URGENT";
+
+    const requisition = await prisma.purchaseRequisition.create({
+      data: {
+        requestedById: req.user!.id,
+        department,
+        itemDescription,
+        quantity: Number(quantity),
+        estimatedCost: estimatedCost ? Number(estimatedCost) : null,
+        reason,
+        priority: isUrgent ? "URGENT" : "NORMAL",
+        status: "PENDING",
+      },
+      include: {
+        requestedBy: { select: { firstName: true, lastName: true, role: true } },
+      },
+    });
+
+    // Notify Proprietor/Admin — with higher urgency label if URGENT
+    wsManager.broadcast(
+      NotificationType.GENERAL,
+      {
+        title: isUrgent ? "🚨 URGENT Purchase Requisition" : "New Purchase Requisition",
+        message: `${requisition.requestedBy.firstName} ${requisition.requestedBy.lastName} (${department}) requested ${quantity}x ${itemDescription}${isUrgent ? " — URGENT" : ""}`,
+        requisitionId: requisition.id,
+      },
+      [UserRole.PROPRIETOR, UserRole.ADMIN]
+    );
+
+    return res.status(201).json(requisition);
+  }
+);
+
+// ── PATCH Review Requisition ────────────────────────────────────────────────
+
+router.patch(
+  "/:id/review",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { id } = req.params;
+    const { status, reviewNotes } = req.body;
+
+    if (!["APPROVED", "REJECTED"].includes(status)) {
+      return res.status(400).json({ error: "Invalid status" });
+    }
+
+    const existing = await prisma.purchaseRequisition.findUnique({
+      where: { id: id as string },
+      include: { requestedBy: { select: { id: true, role: true, firstName: true, lastName: true } } },
+    }) as any;
+
+    if (!existing) return res.status(404).json({ error: "Requisition not found" });
+    if (existing.status !== "PENDING") {
+      return res.status(400).json({ error: "Requisition is already " + existing.status });
+    }
+
+    const updated = await prisma.purchaseRequisition.update({
+      where: { id: id as string },
+      data: {
+        status,
+        reviewNotes,
+        reviewedById: req.user!.id,
+        reviewedAt: new Date(),
+      },
+      include: {
+        requestedBy: { select: { firstName: true, lastName: true } },
+        reviewedBy: { select: { firstName: true, lastName: true } },
+      },
+    }) as any;
+
+    // Notify the requester's department role
+    wsManager.broadcast(
+      NotificationType.GENERAL,
+      {
+        title: `Requisition ${status}`,
+        message: `Your requisition for ${updated.quantity}x ${updated.itemDescription} was ${status.toLowerCase()}.${reviewNotes ? ` Note: ${reviewNotes}` : ""}`,
+        requisitionId: updated.id,
+      },
+      [existing.requestedBy.role as any]
+    );
+
+    return res.json(updated);
+  }
+);
+
+// ── PATCH Mark Requisition Delivered ────────────────────────────────────────
+
+router.patch(
+  "/:id/deliver",
+  authorize(UserRole.PHARMACIST, UserRole.LAB_TECHNICIAN, UserRole.NURSE, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { id } = req.params;
+
+    const existing = await prisma.purchaseRequisition.findUnique({
+      where: { id: id as string },
+    });
+
+    if (!existing) return res.status(404).json({ error: "Requisition not found" });
+    if (existing.status !== "APPROVED") {
+      return res.status(400).json({ error: "Only APPROVED requisitions can be marked as delivered" });
+    }
+    if (existing.deliveredAt) {
+      return res.status(400).json({ error: "Requisition already marked as delivered" });
+    }
+
+    const updated = await prisma.purchaseRequisition.update({
+      where: { id: id as string },
+      data: {
+        status: "APPROVED", // keep APPROVED, but set deliveredAt
+        deliveredAt: new Date(),
+      },
+    });
+
+    // Notify Proprietor/Admin
+    wsManager.broadcast(
+      NotificationType.GENERAL,
+      {
+        title: "Requisition Delivered",
+        message: `${existing.quantity}x ${existing.itemDescription} (${existing.department}) has been received.`,
+        requisitionId: existing.id,
+      },
+      [UserRole.PROPRIETOR, UserRole.ADMIN]
+    );
+
+    return res.json(updated);
+  }
+);
+
+export default router;

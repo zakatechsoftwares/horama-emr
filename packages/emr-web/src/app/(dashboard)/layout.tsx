@@ -1,0 +1,68 @@
+"use client";
+import { useEffect } from "react";
+import { useRouter, usePathname } from "next/navigation";
+import { useAuthStore } from "@/store/authStore";
+import { useUIStore } from "@/store/uiStore";
+import { Sidebar } from "@/components/Sidebar";
+import { UserRole } from "@emr/shared";
+
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const { user, fetchMe } = useAuthStore();
+  const { isSidebarOpen } = useUIStore();
+  const router = useRouter();
+
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (!user) {
+      fetchMe().then(() => {
+        if (!useAuthStore.getState().user) {
+          router.replace("/login");
+        }
+      });
+    } else {
+      if (user.role === UserRole.DOCTOR && pathname.startsWith("/reception")) {
+        router.replace("/doctor");
+      }
+    }
+  }, [user, fetchMe, router, pathname]);
+
+  useEffect(() => {
+    const handleFocus = (e: FocusEvent) => {
+      const target = e.target as HTMLElement;
+      if (
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")
+      ) {
+        setTimeout(() => {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 150);
+      }
+    };
+
+    document.addEventListener("focusin", handleFocus);
+    return () => document.removeEventListener("focusin", handleFocus);
+  }, []);
+
+  if (!user) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh" }}>
+        <div style={{
+          width: 40, height: 40, borderRadius: "50%",
+          border: "3px solid var(--teal-500)", borderTopColor: "transparent",
+          animation: "spin 0.8s linear infinite",
+        }} />
+        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`dashboard-layout ${isSidebarOpen ? "sidebar-open" : ""}`}>
+      <Sidebar />
+      <div className="main-area">
+        {children}
+      </div>
+    </div>
+  );
+}

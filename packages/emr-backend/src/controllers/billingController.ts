@@ -1,0 +1,654 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { wsManager } from "../lib/wsManager";
+import { NotificationType, UserRole } from "@emr/shared";
+import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter } from "../services/invoiceService";
+
+const router = Router();
+router.use(authenticate);
+
+// GET /api/billing/invoices
+router.get("/invoices", async (req: AuthRequest, res: Response) => {
+  const { status, patientId, paymentType, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const skip = (parseInt(page) - 1) * parseInt(limit);
+
+  const where: any = {};
+  if (status) where.status = status.includes(',') ? { in: status.split(',') } : status;
+  if (patientId) where.patientId = patientId;
+  if (paymentType) where.paymentType = paymentType;
+
+  const [invoices, total] = await Promise.all([
+    prisma.invoice.findMany({
+      where,
+      skip,
+      take: parseInt(limit),
+      orderBy: { createdAt: "desc" },
+      include: {
+        patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, paymentType: true, hmoCompany: true } },
+        lines: true,
+        payments: true,
+        discountRequest: true,
+        partPaymentRequest: true,
+        exemptionRequest: true,
+      },
+    }),
+    prisma.invoice.count({ where }),
+  ]);
+
+  return res.json({ data: invoices, total, page: parseInt(page) });
+});
+
+// GET /api/billing/invoices/:id
+router.get("/invoices/:id", async (req: AuthRequest, res: Response) => {
+  const invoice = await prisma.invoice.findUnique({
+    where: { id: (req.params.id as string) },
+    include: {
+      patient: { include: { hmoCompany: true, familyProfile: true } },
+      encounter: { include: { doctor: { select: { firstName: true, lastName: true } } } },
+      lines: {
+        include: {
+          service: { select: { name: true } },
+          drugItem: { select: { genericName: true, strength: true } },
+          hmoAuthorization: true,
+        },
+      },
+      payments: { include: { processedBy: { select: { firstName: true, lastName: true } } } },
+      discountRequest: { include: { requestedBy: { select: { firstName: true, lastName: true } }, approvedBy: { select: { firstName: true, lastName: true } } } },
+      partPaymentRequest: true,
+      exemptionRequest: { include: { requestedBy: { select: { firstName: true, lastName: true } }, approvedBy: { select: { firstName: true, lastName: true } } } },
+      insuranceClaim: true,
+      moniepointTransactions: true,
+    },
+  });
+
+  if (!invoice) return res.status(404).json({ error: "Invoice not found" });
+  return res.json(invoice);
+});
+
+// POST /api/billing/discount-request — cashier requests discount
+router.post(
+  "/discount-request",
+  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { invoiceId, amount, reason } = req.body;
+    if (!invoiceId || !amount || !reason) {
+      return res.status(400).json({ error: "invoiceId, amount, and reason are required" });
+    }
+
+    const request = await prisma.discountRequest.upsert({
+      where: { invoiceId },
+      update: {
+        requestedById: req.user!.id,
+        amount: parseFloat(amount),
+        reason,
+        status: "PENDING",
+      },
+      create: {
+        invoiceId,
+        requestedById: req.user!.id,
+        amount: parseFloat(amount),
+        reason,
+        status: "PENDING",
+      },
+    });
+
+    // Notify proprietor
+    wsManager.broadcast(
+      NotificationType.APPROVAL_REQUEST,
+      { type: "DISCOUNT", requestId: request.id, invoiceId, amount, reason },
+      [UserRole.PROPRIETOR]
+    );
+
+    return res.status(201).json(request);
+  }
+);
+
+// POST /api/billing/part-payment-request
+router.post(
+  "/part-payment-request",
+  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { invoiceId, amountNow, reason } = req.body;
+    if (!invoiceId || !amountNow || !reason) {
+      return res.status(400).json({ error: "invoiceId, amountNow, and reason are required" });
+    }
+
+    const request = await prisma.partPaymentRequest.upsert({
+      where: { invoiceId },
+      update: {
+        requestedById: req.user!.id,
+        amountNow: parseFloat(amountNow),
+        reason,
+        status: "PENDING",
+      },
+      create: {
+        invoiceId,
+        requestedById: req.user!.id,
+        amountNow: parseFloat(amountNow),
+        reason,
+        status: "PENDING",
+      },
+    });
+
+    wsManager.broadcast(
+      NotificationType.APPROVAL_REQUEST,
+      { type: "PART_PAYMENT", requestId: request.id, invoiceId, amountNow, reason },
+      [UserRole.PROPRIETOR]
+    );
+
+    return res.status(201).json(request);
+  }
+);
+
+// PATCH /api/billing/discount-requests/:id/approve — proprietor approves
+router.patch(
+  "/discount-requests/:id/approve",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { reviewNotes, amount } = req.body;
+    const updateData: any = {
+      status: "APPROVED",
+      approvedById: req.user!.id,
+      reviewedAt: new Date(),
+      reviewNotes,
+    };
+
+    if (amount !== undefined) {
+      const parsedAmount = parseFloat(amount);
+      if (isNaN(parsedAmount) || parsedAmount < 0) {
+        return res.status(400).json({ error: "Invalid discount amount" });
+      }
+      updateData.amount = parsedAmount;
+    }
+
+    const request = await prisma.discountRequest.update({
+      where: { id: (req.params.id as string) },
+      data: updateData,
+      include: { invoice: true },
+    });
+
+    // Apply discount to invoice
+    const invoice = request.invoice;
+    const newDiscount = Number(invoice.discount) + Number(request.amount);
+    const newNet = Math.max(0, Number(invoice.totalAmount) - newDiscount);
+    let newBalance = Math.max(0, newNet - Number(invoice.paidAmount));
+
+    await prisma.invoice.update({
+      where: { id: invoice.id },
+      data: { discount: newDiscount, netAmount: newNet, balanceDue: newBalance },
+    });
+
+    if (invoice.paymentType === "INSURANCE") {
+      await recalculateInsuranceInvoice(invoice.id);
+    }
+
+    return res.json(request);
+  }
+);
+
+// PATCH /api/billing/discount-requests/:id/reject
+router.patch(
+  "/discount-requests/:id/reject",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { reviewNotes } = req.body;
+    const request = await prisma.discountRequest.update({
+      where: { id: (req.params.id as string) },
+      data: { status: "REJECTED", approvedById: req.user!.id, reviewedAt: new Date(), reviewNotes },
+    });
+    return res.json(request);
+  }
+);
+
+// PATCH /api/billing/part-payment-requests/:id/approve
+router.patch(
+  "/part-payment-requests/:id/approve",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { reviewNotes, approvedAmountNow } = req.body;
+    
+    let updateData: any = { status: "APPROVED", approvedById: req.user!.id, reviewedAt: new Date(), reviewNotes };
+    if (approvedAmountNow !== undefined) {
+      updateData.amountNow = approvedAmountNow;
+    }
+
+    const request = await prisma.partPaymentRequest.update({
+      where: { id: (req.params.id as string) },
+      data: updateData,
+    });
+    return res.json(request);
+  }
+);
+
+// PATCH /api/billing/part-payment-requests/:id/reject
+router.patch(
+  "/part-payment-requests/:id/reject",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { reviewNotes } = req.body;
+    const request = await prisma.partPaymentRequest.update({
+      where: { id: (req.params.id as string) },
+      data: { status: "REJECTED", approvedById: req.user!.id, reviewedAt: new Date(), reviewNotes },
+    });
+    return res.json(request);
+  }
+);
+
+// POST /api/billing/exemption-request
+router.post(
+  "/exemption-request",
+  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { invoiceId, reason } = req.body;
+    if (!invoiceId || !reason) {
+      return res.status(400).json({ error: "invoiceId and reason are required" });
+    }
+
+    const request = await prisma.exemptionRequest.upsert({
+      where: { invoiceId },
+      update: {
+        requestedById: req.user!.id,
+        reason,
+        status: "PENDING",
+      },
+      create: {
+        invoiceId,
+        requestedById: req.user!.id,
+        reason,
+        status: "PENDING",
+      },
+    });
+
+    wsManager.broadcast(
+      NotificationType.APPROVAL_REQUEST,
+      { type: "EXEMPTION", requestId: request.id, invoiceId, reason },
+      [UserRole.PROPRIETOR]
+    );
+
+    return res.status(201).json(request);
+  }
+);
+
+// PATCH /api/billing/exemption-requests/:id/approve
+router.patch(
+  "/exemption-requests/:id/approve",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { reviewNotes } = req.body;
+    const request = await prisma.exemptionRequest.update({
+      where: { id: (req.params.id as string) },
+      data: { status: "APPROVED", approvedById: req.user!.id, reviewedAt: new Date(), reviewNotes },
+      include: { invoice: true },
+    });
+
+    // Apply waiver to invoice
+    const invoice = request.invoice;
+    await prisma.invoice.update({
+      where: { id: invoice.id },
+      data: { 
+        status: "WAIVED",
+        balanceDue: 0,
+        netAmount: 0,
+        discount: invoice.totalAmount // 100% discount effectively
+      },
+    });
+
+    if (invoice.encounterId) {
+      await broadcastClearedServicesForEncounter(invoice.encounterId);
+    }
+
+    return res.json(request);
+  }
+);
+
+// PATCH /api/billing/exemption-requests/:id/reject
+router.patch(
+  "/exemption-requests/:id/reject",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { reviewNotes } = req.body;
+    const request = await prisma.exemptionRequest.update({
+      where: { id: (req.params.id as string) },
+      data: { status: "REJECTED", approvedById: req.user!.id, reviewedAt: new Date(), reviewNotes },
+    });
+    return res.json(request);
+  }
+);
+
+// GET /api/billing/pending-approvals — proprietor view
+router.get(
+  "/pending-approvals",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (_req, res: Response) => {
+    const [discounts, partPayments, exemptions, wardClearances, familyApprovals] = await Promise.all([
+      prisma.discountRequest.findMany({
+        where: { status: "PENDING" },
+        include: {
+          invoice: { include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } } },
+          requestedBy: { select: { firstName: true, lastName: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.partPaymentRequest.findMany({
+        where: { status: "PENDING" },
+        include: {
+          invoice: { include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } } },
+          requestedBy: { select: { firstName: true, lastName: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.exemptionRequest.findMany({
+        where: { status: "PENDING" },
+        include: {
+          invoice: { include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } } },
+          requestedBy: { select: { firstName: true, lastName: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.wardClearanceRequest.findMany({
+        where: { status: "PENDING" },
+        include: {
+          invoice: { include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } } },
+          requestedBy: { select: { firstName: true, lastName: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.patient.findMany({
+        where: { familyApprovalStatus: "PENDING" },
+        include: {
+          familyProfile: { select: { familyName: true } },
+          registeredBy: { select: { firstName: true, lastName: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    return res.json({ discounts, partPayments, exemptions, wardClearances, familyApprovals });
+  }
+);
+
+// GET /api/billing/exemption-history — all exemptions (for proprietor log)
+router.get(
+  "/exemption-history",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (_req, res: Response) => {
+    const exemptions = await prisma.exemptionRequest.findMany({
+      include: {
+        invoice: {
+          include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } }
+        },
+        requestedBy: { select: { firstName: true, lastName: true } },
+        approvedBy: { select: { firstName: true, lastName: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    return res.json(exemptions);
+  }
+);
+
+// GET /api/billing/discount-history — all discount requests (for proprietor log)
+router.get(
+  "/discount-history",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (_req, res: Response) => {
+    const discounts = await prisma.discountRequest.findMany({
+      include: {
+        invoice: {
+          include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } }
+        },
+        requestedBy: { select: { firstName: true, lastName: true, role: true } },
+        approvedBy: { select: { firstName: true, lastName: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    return res.json(discounts);
+  }
+);
+
+// GET /api/billing/part-payment-history — all part-payment requests (for proprietor log)
+router.get(
+  "/part-payment-history",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (_req, res: Response) => {
+    const partPayments = await prisma.partPaymentRequest.findMany({
+      include: {
+        invoice: {
+          include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } }
+        },
+        requestedBy: { select: { firstName: true, lastName: true, role: true } },
+        approvedBy: { select: { firstName: true, lastName: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    return res.json(partPayments);
+  }
+);
+
+// POST /api/billing/insurance-claims (legacy / single-invoice approach)
+router.post(
+  "/insurance-claims",
+  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { invoiceId, insurerName, authCode, claimAmount, notes } = req.body;
+    if (!invoiceId || !insurerName || !claimAmount) {
+      return res.status(400).json({ error: "invoiceId, insurerName, and claimAmount required" });
+    }
+    const claim = await prisma.insuranceClaim.create({
+      data: { invoiceId, insurerName, authCode, claimAmount: parseFloat(claimAmount), notes },
+    });
+    return res.status(201).json(claim);
+  }
+);
+
+// --- WARD CLEARANCE REQUESTS ---
+
+// POST /api/billing/ward-clearance-request
+router.post(
+  "/ward-clearance-request",
+  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { invoiceId, reason } = req.body;
+    if (!invoiceId || !reason) {
+      return res.status(400).json({ error: "invoiceId and reason are required" });
+    }
+
+    const request = await prisma.wardClearanceRequest.upsert({
+      where: { invoiceId },
+      update: {
+        requestedById: req.user!.id,
+        reason,
+        status: "PENDING",
+      },
+      create: {
+        invoiceId,
+        requestedById: req.user!.id,
+        reason,
+        status: "PENDING",
+      },
+    });
+
+    wsManager.broadcast(
+      NotificationType.APPROVAL_REQUEST,
+      { type: "WARD_CLEARANCE", requestId: request.id, invoiceId, reason },
+      [UserRole.PROPRIETOR]
+    );
+
+    return res.status(201).json(request);
+  }
+);
+
+// PATCH /api/billing/ward-clearance-requests/:id/approve
+router.patch(
+  "/ward-clearance-requests/:id/approve",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { reviewNotes } = req.body;
+    const request = await prisma.wardClearanceRequest.update({
+      where: { id: (req.params.id as string) },
+      data: { status: "APPROVED", approvedById: req.user!.id, reviewedAt: new Date(), reviewNotes },
+      include: { invoice: true },
+    });
+
+    // Mark invoice as cleared for inpatient
+    await prisma.invoice.update({
+      where: { id: request.invoiceId },
+      data: { isClearedForInpatient: true },
+    });
+
+    // Broadcast to pharmacy/lab that an invoice is cleared
+    wsManager.broadcast(
+      NotificationType.GENERAL,
+      { title: "Ward Clearance Approved", message: `Invoice ${request.invoice.invoiceNo} has been cleared for inpatient services.`, invoiceId: request.invoiceId },
+      [UserRole.PHARMACIST, UserRole.LAB_TECHNICIAN, UserRole.CASHIER]
+    );
+
+    if (request.invoice.encounterId) {
+      await broadcastClearedServicesForEncounter(request.invoice.encounterId);
+    }
+
+    // If this invoice is for an admission that is PENDING_PAYMENT, update it to PENDING_BED_ASSIGNMENT
+    if (request.invoice.encounterId) {
+      const admission = await prisma.admission.findFirst({
+        where: { encounterId: request.invoice.encounterId, status: "PENDING_PAYMENT" },
+        include: { patient: true }
+      });
+      if (admission) {
+        await prisma.admission.update({
+          where: { id: admission.id },
+          data: { status: "PENDING_BED_ASSIGNMENT" }
+        });
+        // Notify nurses
+        wsManager.broadcast(
+          NotificationType.GENERAL,
+          {
+            title: "New Admission Ready",
+            message: `Patient ${admission.patient.firstName} ${admission.patient.lastName} has been cleared and needs a bed assignment.`,
+            admissionId: admission.id,
+          },
+          [UserRole.NURSE]
+        );
+      }
+    }
+
+    return res.json(request);
+  }
+);
+
+// PATCH /api/billing/ward-clearance-requests/:id/reject
+router.patch(
+  "/ward-clearance-requests/:id/reject",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { reviewNotes } = req.body;
+    const request = await prisma.wardClearanceRequest.update({
+      where: { id: (req.params.id as string) },
+      data: { status: "REJECTED", approvedById: req.user!.id, reviewedAt: new Date(), reviewNotes },
+    });
+    return res.json(request);
+  }
+);
+
+// GET /api/billing/ward-clearance-history
+router.get(
+  "/ward-clearance-history",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (_req, res: Response) => {
+    const requests = await prisma.wardClearanceRequest.findMany({
+      include: {
+        invoice: {
+          include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } }
+        },
+        requestedBy: { select: { firstName: true, lastName: true, role: true } },
+        approvedBy: { select: { firstName: true, lastName: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    return res.json(requests);
+  }
+);
+
+// --- INPATIENT SUMMARY ---
+
+// GET /api/billing/inpatient-summary
+// Lists all active admissions with their cumulative invoices
+router.get(
+  "/inpatient-summary",
+  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR, UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { patientId } = req.query as Record<string, string>;
+
+    const where: any = {
+      status: { not: "DISCHARGED" }
+    };
+    if (patientId) where.patientId = patientId;
+
+    const admissions = await prisma.admission.findMany({
+      where,
+      include: {
+        patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, paymentType: true, phone: true } },
+        ward: true,
+        bed: true,
+        progressNotes: {
+          include: {
+            invoice: {
+              include: {
+                wardClearanceRequest: true
+              }
+            }
+          }
+        }
+      },
+      orderBy: { admissionDate: "desc" }
+    });
+
+    const initialEncounterIds = admissions.map(a => a.encounterId).filter(Boolean);
+    const initialEncounters = await prisma.encounter.findMany({
+      where: { id: { in: initialEncounterIds } },
+      include: {
+        invoice: {
+          include: {
+            wardClearanceRequest: true
+          }
+        }
+      }
+    });
+
+    const initialEncounterMap = new Map(initialEncounters.map(e => [e.id, e]));
+
+    // Calculate cumulative bills
+    const summary = admissions.map(adm => {
+      let cumulativeTotal = 0;
+      let cumulativePaid = 0;
+      let cumulativeBalance = 0;
+      const allInvoices: any[] = [];
+
+      const initialEnc = adm.encounterId ? initialEncounterMap.get(adm.encounterId) : null;
+      const allEncounters = [...adm.progressNotes];
+      if (initialEnc) {
+        allEncounters.push(initialEnc);
+      }
+
+      for (const enc of allEncounters) {
+        if (enc.invoice) {
+          cumulativeTotal += Number(enc.invoice.totalAmount);
+          cumulativePaid += Number(enc.invoice.paidAmount);
+          cumulativeBalance += Number(enc.invoice.balanceDue);
+          allInvoices.push({ ...enc.invoice, encounterType: enc.type || "ADMISSION" });
+        }
+      }
+
+      return {
+        ...adm,
+        cumulativeTotal,
+        cumulativePaid,
+        cumulativeBalance,
+        invoices: allInvoices.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      };
+    });
+
+    return res.json(summary);
+  }
+);
+
+export default router;

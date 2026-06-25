@@ -1,0 +1,290 @@
+"use client";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+import { useAuthStore } from "@/store/authStore";
+import { useWebSocket } from "@/hooks/useWebSocket";
+import { NotificationType } from "@emr/shared";
+
+interface FamilyProfile {
+  id: string;
+  familyName: string;
+  contactPhone: string | null;
+  contactEmail: string | null;
+  creditLimit: number | null;
+  accountBalance: number;
+  createdAt: string;
+  patients: { id: string; firstName: string; lastName: string; hospitalNumber: string; }[];
+}
+
+export function FamilyAccountsPage() {
+  const qc = useQueryClient();
+  const { user } = useAuthStore();
+  const [depositFamily, setDepositFamily] = useState<FamilyProfile | null>(null);
+  const [amount, setAmount] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useWebSocket({
+    [NotificationType.GENERAL]: (payload: any) => {
+      // Auto-refresh when family deposit is received
+      qc.invalidateQueries({ queryKey: ["family-profiles"] });
+      
+      // Auto-close the deposit panel if it was a family deposit
+      if (payload?.title === "Family Deposit Received") {
+        setDepositFamily(null);
+        setDynamicAccount(null);
+        setMoniepointLink("");
+        setAmount("");
+      }
+    }
+  });
+
+  const [payMethod, setPayMethod] = useState("POS");
+  const [moniepointLink, setMoniepointLink] = useState("");
+  const [dynamicAccount, setDynamicAccount] = useState<{ bankName: string; accountName: string; accountNumber: string, transactionRef?: string } | null>(null);
+
+  const { data: families = [], refetch } = useQuery<FamilyProfile[]>({
+    queryKey: ["family-profiles"],
+    queryFn: () => api.get("/family").then((r) => r.data),
+  });
+
+  const openDeposit = (f: FamilyProfile) => {
+    setDepositFamily(f);
+    setAmount("");
+    setError("");
+    setMoniepointLink("");
+    setDynamicAccount(null);
+  };
+
+  const handleDeposit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!depositFamily) return;
+    setError("");
+    setSaving(true);
+    setMoniepointLink("");
+    setDynamicAccount(null);
+
+    try {
+      if (payMethod === "POS") {
+        await api.post("/payments/family-moniepoint-pos", {
+          familyProfileId: depositFamily.id,
+          amount: parseFloat(amount),
+        });
+        alert("Deposit request pushed to Moniepoint POS Terminal. Waiting for card insert...");
+        
+        // Wait and refetch
+        setTimeout(() => {
+          qc.invalidateQueries({ queryKey: ["family-profiles"] });
+          setDepositFamily(null);
+        }, 6000);
+      } else if (payMethod === "BANK_TRANSFER") {
+        const res = await api.post("/payments/family-moniepoint-transfer", {
+          familyProfileId: depositFamily.id,
+          amount: parseFloat(amount),
+        });
+        setDynamicAccount({
+          bankName: res.data.bankName,
+          accountName: res.data.accountName,
+          accountNumber: res.data.accountNumber,
+          transactionRef: res.data.transactionRef
+        });
+      } else if (payMethod === "PAYMENT_LINK") {
+        const res = await api.post("/payments/family-moniepoint-link", {
+          familyProfileId: depositFamily.id,
+          amount: parseFloat(amount),
+        });
+        setMoniepointLink(res.data.paymentUrl);
+        window.open(res.data.paymentUrl, "_blank");
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.error || "Failed to record deposit");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removeMember = async (familyId: string, patientId: string, patientName: string) => {
+    if (!window.confirm(`Are you sure you want to remove ${patientName} from this family account? They will be reverted to Out of Pocket billing.`)) return;
+    try {
+      await api.delete(`/family/${familyId}/members/${patientId}`);
+      qc.invalidateQueries({ queryKey: ["family-profiles"] });
+    } catch (err: any) {
+      alert(err.response?.data?.error || "Failed to remove member");
+    }
+  };
+
+  const deleteFamily = async (familyId: string, familyName: string) => {
+    if (!window.confirm(`Are you sure you want to delete the Family Profile "${familyName}"? This action cannot be undone.`)) return;
+    try {
+      await api.delete(`/family/${familyId}`);
+      qc.invalidateQueries({ queryKey: ["family-profiles"] });
+    } catch (err: any) {
+      alert(err.response?.data?.error || "Failed to delete family");
+    }
+  };
+
+  return (
+    <>
+      <TopBar title="Family Accounts" subtitle="Manage deposits for family accounts" />
+      <div className="page-content">
+
+        {depositFamily && (
+          <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 20, borderLeft: "4px solid var(--teal-400)" }}>
+            <div style={{ fontWeight: 700, marginBottom: 20 }}>💰 Deposit to {depositFamily.familyName} Account</div>
+            {error && (
+              <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", color: "var(--red-400)", borderRadius: "var(--radius-md)", marginBottom: 16, fontSize: "0.85rem" }}>
+                ⚠️ {error}
+              </div>
+            )}
+            <form onSubmit={handleDeposit}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16, marginBottom: 20 }}>
+                <div>
+                  <label className="form-label">Deposit Amount (₦) *</label>
+                  <input type="number" step="0.01" className="form-control" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 50000" required />
+                </div>
+                <div>
+                  <label className="form-label">Deposit Method</label>
+                  <select className="form-control" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                    <option value="POS">💳 Moniepoint POS</option>
+                    <option value="BANK_TRANSFER">🏦 Moniepoint Bank Transfer</option>
+                    <option value="PAYMENT_LINK">🔗 Moniepoint Payment Link</option>
+                  </select>
+                </div>
+              </div>
+
+              {dynamicAccount && (
+                <div style={{ padding: 16, background: "rgba(16, 185, 129, 0.1)", border: "1px solid var(--green-400)", borderRadius: "var(--radius-md)", marginBottom: 16 }}>
+                  <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 8 }}>Dynamic Virtual Account Generated:</div>
+                  <div style={{ fontWeight: 700, fontSize: "1.2rem", color: "var(--text-primary)", letterSpacing: 2 }}>{dynamicAccount.accountNumber}</div>
+                  <div style={{ fontWeight: 600 }}>{dynamicAccount.bankName}</div>
+                  <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>{dynamicAccount.accountName}</div>
+                  <div style={{ marginTop: 8, fontSize: "0.8rem", color: "var(--green-400)", fontWeight: 600 }}>Awaiting automatic bank confirmation...</div>
+                </div>
+              )}
+
+              {moniepointLink && (
+                <div style={{ padding: 16, background: "rgba(16, 185, 129, 0.1)", border: "1px solid var(--green-400)", borderRadius: "var(--radius-md)", marginBottom: 16 }}>
+                  <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 8 }}>Payment Link Generated:</div>
+                  <a href={moniepointLink} target="_blank" rel="noreferrer" style={{ fontWeight: 700, color: "var(--teal-400)", wordBreak: "break-all" }}>{moniepointLink}</a>
+                </div>
+              )}
+
+              <div style={{ display: "flex", gap: 12 }}>
+                <button type="submit" className="btn btn-primary" disabled={saving || !amount}>
+                  {saving ? "Processing..." : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : "🔗 Generate Payment Link"}
+                </button>
+                <button type="button" className="btn btn-primary" style={{ background: "var(--green-600)", borderColor: "var(--green-500)" }} onClick={async () => {
+                  if (!depositFamily?.contactPhone) {
+                    alert("Family does not have a contact phone number registered.");
+                    return;
+                  }
+                  if (!amount) {
+                    alert("Please enter a deposit amount first.");
+                    return;
+                  }
+                  setSaving(true);
+                  try {
+                    await api.post("/payments/send-family-whatsapp-link", { 
+                      familyProfileId: depositFamily.id, 
+                      amount: parseFloat(amount),
+                      phone: depositFamily.contactPhone
+                    });
+                    alert("Payment link sent successfully via WhatsApp!");
+                  } catch (e: any) {
+                    alert("Failed to send WhatsApp link: " + (e.response?.data?.error || e.message));
+                  } finally {
+                    setSaving(false);
+                  }
+                }} disabled={saving || !amount}>
+                  {saving ? "Sending..." : "💬 Send Link via WhatsApp"}
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => setDepositFamily(null)}>Cancel</button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        <div className="glass animate-fade-up">
+          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div>
+              <div className="section-title">Family Accounts</div>
+              <div className="section-subtitle">Current balances and deposits</div>
+            </div>
+            <div style={{ display: "flex", gap: 12 }}>
+              <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
+            </div>
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table className="emr-table">
+              <thead>
+                <tr>
+                  <th>Family Name</th>
+                  <th>Contact Info</th>
+                  <th>Credit Limit</th>
+                  <th>Account Balance</th>
+                  <th>Members</th>
+                  {(user?.role === "CASHIER" || user?.role === "PROPRIETOR") && <th>Actions</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {families.length === 0 && (
+                  <tr>
+                    <td colSpan={(user?.role === "CASHIER" || user?.role === "PROPRIETOR") ? 6 : 5} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
+                      No family profiles registered yet.
+                    </td>
+                  </tr>
+                )}
+                {families.map((f) => (
+                  <tr key={f.id}>
+                    <td style={{ fontWeight: 600 }}>{f.familyName}</td>
+                    <td style={{ fontFamily: "monospace", color: "var(--text-secondary)" }}>
+                      {f.contactPhone || <span style={{ color: "var(--text-muted)" }}>—</span>}
+                      {f.contactEmail && <div>{f.contactEmail}</div>}
+                    </td>
+                    <td style={{ color: f.creditLimit ? "var(--teal-400)" : "var(--text-muted)" }}>
+                      {f.creditLimit ? `₦${f.creditLimit.toLocaleString()}` : "No Limit"}
+                    </td>
+                    <td style={{ fontWeight: 700, color: "var(--green-400)", fontSize: "1.1rem" }}>
+                      ₦{Number(f.accountBalance).toLocaleString()}
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        {f.patients?.length === 0 && <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>No members</span>}
+                        {f.patients?.map(p => (
+                          <div key={p.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "rgba(255,255,255,0.03)", padding: "4px 8px", borderRadius: 4, fontSize: "0.85rem" }}>
+                            <span>{p.firstName} {p.lastName} <span style={{ color: "var(--text-muted)" }}>({p.hospitalNumber})</span></span>
+                            {user?.role === "PROPRIETOR" && (
+                              <button className="btn btn-secondary btn-sm" style={{ padding: "2px 6px", fontSize: "0.7rem", color: "var(--red-400)", minWidth: 0 }} onClick={() => removeMember(f.id, p.id, `${p.firstName} ${p.lastName}`)}>✕</button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </td>
+                    {(user?.role === "CASHIER" || user?.role === "PROPRIETOR") && (
+                      <td>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          {user?.role === "CASHIER" && (
+                            <button className="btn btn-primary btn-sm" onClick={() => openDeposit(f)}>
+                              Deposit Funds
+                            </button>
+                          )}
+                          {user?.role === "PROPRIETOR" && (
+                            <button className="btn btn-secondary btn-sm" style={{ borderColor: "rgba(239,68,68,0.3)", color: "var(--red-400)" }} onClick={() => deleteFamily(f.id, f.familyName)}>
+                              Delete Family
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

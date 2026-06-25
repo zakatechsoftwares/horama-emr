@@ -1,0 +1,272 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+
+interface Requisition {
+  id: string;
+  department: string;
+  itemDescription: string;
+  quantity: number;
+  estimatedCost: number | null;
+  reason: string | null;
+  priority: "NORMAL" | "URGENT";
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  requestedAt: string;
+  deliveredAt: string | null;
+  requestedBy: { firstName: string; lastName: string; role: string };
+  reviewedBy?: { firstName: string; lastName: string } | null;
+  reviewNotes?: string | null;
+}
+
+const DEPARTMENTS = ["ALL", "NURSING", "PHARMACY", "LABORATORY"];
+const STATUSES = ["ALL", "PENDING", "APPROVED", "REJECTED"];
+const PRIORITIES = ["ALL", "URGENT", "NORMAL"];
+
+export default function ProprietorRequisitionsPage() {
+  const [requisitions, setRequisitions] = useState<Requisition[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedReq, setSelectedReq] = useState<Requisition | null>(null);
+  const [reviewNotes, setReviewNotes] = useState("");
+  const [reviewing, setReviewing] = useState(false);
+
+  // Filters
+  const [filterDept, setFilterDept] = useState("ALL");
+  const [filterStatus, setFilterStatus] = useState("ALL");
+  const [filterPriority, setFilterPriority] = useState("ALL");
+
+  const fetchRequisitions = () => {
+    setLoading(true);
+    const params: Record<string, string> = {};
+    if (filterDept !== "ALL") params.department = filterDept;
+    if (filterStatus !== "ALL") params.status = filterStatus;
+    if (filterPriority !== "ALL") params.priority = filterPriority;
+
+    api.get("/requisitions", { params }).then((res: any) => {
+      setRequisitions(res.data);
+      setLoading(false);
+    }).catch((err: any) => {
+      console.error(err);
+      setLoading(false);
+    });
+  };
+
+  useEffect(() => {
+    fetchRequisitions();
+  }, [filterDept, filterStatus, filterPriority]);
+
+  const handleReview = async (status: "APPROVED" | "REJECTED") => {
+    if (!selectedReq) return;
+    setReviewing(true);
+    try {
+      await api.patch(`/requisitions/${selectedReq.id}/review`, { status, reviewNotes });
+      setSelectedReq(null);
+      setReviewNotes("");
+      fetchRequisitions();
+    } catch (err: any) {
+      alert(err.response?.data?.error || "Failed to update requisition");
+    } finally {
+      setReviewing(false);
+    }
+  };
+
+  const getStatusStyle = (status: string, deliveredAt: string | null) => {
+    if (deliveredAt) return { bg: "rgba(16,185,129,0.15)", color: "var(--green-400)", label: "DELIVERED" };
+    if (status === "APPROVED") return { bg: "rgba(16,185,129,0.12)", color: "var(--green-400)", label: "APPROVED" };
+    if (status === "REJECTED") return { bg: "rgba(239,68,68,0.12)", color: "var(--red-400)", label: "REJECTED" };
+    return { bg: "rgba(234,179,8,0.12)", color: "#ca8a04", label: "PENDING" };
+  };
+
+  const pendingCount = requisitions.filter(r => r.status === "PENDING").length;
+  const urgentCount = requisitions.filter(r => r.priority === "URGENT" && r.status === "PENDING").length;
+
+  return (
+    <>
+      <TopBar title="Purchase Requisitions" subtitle="Review and approve department requests" />
+      <div className="page-content">
+
+        {/* Summary cards */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 16, marginBottom: 24 }}>
+          <div className="glass" style={{ padding: 20, textAlign: "center" }}>
+            <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--teal-400)" }}>{requisitions.length}</div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>Total Shown</div>
+          </div>
+          <div className="glass" style={{ padding: 20, textAlign: "center" }}>
+            <div style={{ fontSize: "2rem", fontWeight: 800, color: "#ca8a04" }}>{pendingCount}</div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>Awaiting Review</div>
+          </div>
+          <div className="glass" style={{ padding: 20, textAlign: "center" }}>
+            <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--red-400)" }}>{urgentCount}</div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>Urgent Pending</div>
+          </div>
+        </div>
+
+        {/* Filter bar */}
+        <div className="glass animate-fade-up" style={{ padding: 16, marginBottom: 20, display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <label style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Department:</label>
+            <select className="form-control" style={{ padding: "6px 12px", fontSize: "0.85rem", width: "auto" }} value={filterDept} onChange={e => setFilterDept(e.target.value)}>
+              {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <label style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Status:</label>
+            <select className="form-control" style={{ padding: "6px 12px", fontSize: "0.85rem", width: "auto" }} value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
+              {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <label style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Priority:</label>
+            <select className="form-control" style={{ padding: "6px 12px", fontSize: "0.85rem", width: "auto" }} value={filterPriority} onChange={e => setFilterPriority(e.target.value)}>
+              {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </div>
+          <button className="btn btn-secondary btn-sm" style={{ marginLeft: "auto" }} onClick={fetchRequisitions}>↻ Refresh</button>
+        </div>
+
+        {/* Table */}
+        <div className="glass animate-fade-up">
+          {loading ? (
+            <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading...</div>
+          ) : requisitions.length === 0 ? (
+            <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
+              No requisitions found for the selected filters.
+            </div>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table className="emr-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Department</th>
+                    <th>Requester</th>
+                    <th>Item</th>
+                    <th style={{ textAlign: "center" }}>Qty</th>
+                    <th style={{ textAlign: "right" }}>Est. Cost</th>
+                    <th style={{ textAlign: "center" }}>Priority</th>
+                    <th style={{ textAlign: "center" }}>Status</th>
+                    <th>Review Notes</th>
+                    <th style={{ textAlign: "center" }}>Delivered</th>
+                    <th style={{ textAlign: "right" }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {requisitions.map((req) => {
+                    const statusStyle = getStatusStyle(req.status, req.deliveredAt);
+                    const isUrgentPending = req.priority === "URGENT" && req.status === "PENDING";
+                    return (
+                      <tr
+                        key={req.id}
+                        style={isUrgentPending ? { background: "rgba(239,68,68,0.05)", borderLeft: "3px solid var(--red-400)" } : {}}
+                      >
+                        <td style={{ color: "var(--text-muted)", fontSize: "0.82rem" }}>
+                          {new Date(req.requestedAt).toLocaleDateString()}
+                        </td>
+                        <td style={{ fontWeight: 500 }}>{req.department}</td>
+                        <td style={{ fontSize: "0.85rem" }}>
+                          {req.requestedBy.firstName} {req.requestedBy.lastName}
+                        </td>
+                        <td>{req.itemDescription}</td>
+                        <td style={{ textAlign: "center" }}>{req.quantity}</td>
+                        <td style={{ textAlign: "right" }}>
+                          {req.estimatedCost ? `₦${Number(req.estimatedCost).toLocaleString()}` : "—"}
+                        </td>
+                        <td style={{ textAlign: "center" }}>
+                          {req.priority === "URGENT" ? (
+                            <span style={{ display: "inline-block", padding: "3px 8px", borderRadius: 12, fontSize: "0.72rem", fontWeight: 700, background: "rgba(239,68,68,0.12)", color: "var(--red-400)" }}>
+                              🚨 URGENT
+                            </span>
+                          ) : (
+                            <span style={{ display: "inline-block", padding: "3px 8px", borderRadius: 12, fontSize: "0.72rem", fontWeight: 600, background: "rgba(148,163,184,0.1)", color: "var(--text-muted)" }}>
+                              Normal
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ textAlign: "center" }}>
+                          <span style={{ display: "inline-block", padding: "4px 10px", borderRadius: 12, fontSize: "0.75rem", fontWeight: 600, background: statusStyle.bg, color: statusStyle.color }}>
+                            {statusStyle.label}
+                          </span>
+                        </td>
+                        <td style={{ fontSize: "0.83rem", color: "var(--text-muted)" }}>
+                          {req.reviewNotes || "—"}
+                        </td>
+                        <td style={{ textAlign: "center", fontSize: "0.82rem" }}>
+                          {req.deliveredAt ? (
+                            <span style={{ color: "var(--green-400)", fontWeight: 600 }}>
+                              ✅ {new Date(req.deliveredAt).toLocaleDateString()}
+                            </span>
+                          ) : "—"}
+                        </td>
+                        <td style={{ textAlign: "right" }}>
+                          {req.status === "PENDING" ? (
+                            <button
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => { setSelectedReq(req); setReviewNotes(""); }}
+                            >
+                              Review
+                            </button>
+                          ) : (
+                            <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Done</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Review Modal */}
+        {selectedReq && (
+          <div className="modal-overlay">
+            <div className="modal-content" style={{ maxWidth: 520 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
+                <h3 style={{ margin: 0, flex: 1 }}>Review Requisition</h3>
+                {selectedReq.priority === "URGENT" && (
+                  <span style={{ padding: "4px 10px", borderRadius: 12, fontSize: "0.75rem", fontWeight: 700, background: "rgba(239,68,68,0.12)", color: "var(--red-400)" }}>
+                    🚨 URGENT
+                  </span>
+                )}
+              </div>
+
+              <div style={{ marginBottom: 20, padding: 16, background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)" }}>
+                <div style={{ marginBottom: 8 }}><strong>Item:</strong> {selectedReq.quantity}× {selectedReq.itemDescription}</div>
+                <div style={{ marginBottom: 8 }}><strong>Department:</strong> {selectedReq.department}</div>
+                <div style={{ marginBottom: 8 }}><strong>Requester:</strong> {selectedReq.requestedBy.firstName} {selectedReq.requestedBy.lastName}</div>
+                <div style={{ marginBottom: 8 }}><strong>Est. Cost:</strong> {selectedReq.estimatedCost ? `₦${Number(selectedReq.estimatedCost).toLocaleString()}` : "Not specified"}</div>
+                {selectedReq.reason && <div><strong>Reason:</strong> {selectedReq.reason}</div>}
+              </div>
+
+              <div style={{ marginBottom: 24 }}>
+                <label className="form-label">Review Notes (Optional)</label>
+                <textarea
+                  className="form-control"
+                  rows={3}
+                  value={reviewNotes}
+                  onChange={e => setReviewNotes(e.target.value)}
+                  placeholder="E.g. Approved — please purchase from usual supplier…"
+                />
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setSelectedReq(null)} disabled={reviewing}>Cancel</button>
+                <button type="button" className="btn btn-danger" onClick={() => handleReview("REJECTED")} disabled={reviewing}>Reject</button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ background: "var(--green-500)" }}
+                  onClick={() => handleReview("APPROVED")}
+                  disabled={reviewing}
+                >
+                  {reviewing ? "Processing…" : "✅ Approve"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

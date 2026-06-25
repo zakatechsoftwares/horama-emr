@@ -1,0 +1,570 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { UserRole, NotificationType } from "@emr/shared";
+import { wsManager } from "../lib/wsManager";
+
+const router = Router();
+router.use(authenticate);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// VITALS & I/O CHARTING
+// ─────────────────────────────────────────────────────────────────────────────
+
+// GET /api/inpatient/admissions/:id/vitals
+router.get(
+  "/admissions/:id/vitals",
+  authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const admissionId = req.params.id as string;
+    const vitals = await prisma.inpatientVitals.findMany({
+      where: { admissionId },
+      orderBy: { recordedAt: "desc" },
+      include: {
+        recordedBy: { select: { firstName: true, lastName: true, role: true } },
+      },
+    });
+    return res.json(vitals);
+  }
+);
+
+// POST /api/inpatient/admissions/:id/vitals
+router.post(
+  "/admissions/:id/vitals",
+  authorize(UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const admissionId = req.params.id as string;
+    const {
+      temperature, bloodPressureSystolic, bloodPressureDiastolic,
+      pulseRate, respiratoryRate, spo2, painScore, gcs, bloodGlucose,
+      oralFluid, ivFluid, urineOutput, drainOutput, bowels, notes
+    } = req.body;
+
+    const vitals = await prisma.inpatientVitals.create({
+      data: {
+        admissionId,
+        recordedById: req.user!.id,
+        temperature, bloodPressureSystolic, bloodPressureDiastolic,
+        pulseRate, respiratoryRate, spo2, painScore, gcs, bloodGlucose,
+        oralFluid, ivFluid, urineOutput, drainOutput, bowels, notes
+      },
+      include: {
+        recordedBy: { select: { firstName: true, lastName: true } }
+      }
+    });
+
+    return res.status(201).json(vitals);
+  }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WARD ROUNDS
+// ─────────────────────────────────────────────────────────────────────────────
+
+// GET /api/inpatient/admissions/:id/ward-rounds
+router.get(
+  "/admissions/:id/ward-rounds",
+  authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const admission = await prisma.admission.findUniqueOrThrow({ where: { id: req.params.id as string } });
+    
+    const rounds = await prisma.encounter.findMany({
+      where: {
+        admissionId: admission.id,
+        type: "INPATIENT",
+        status: { in: ["SUBMITTED", "LOCKED"] }
+      },
+      orderBy: { createdAt: "desc" },
+      include: {
+        doctor: { select: { firstName: true, lastName: true } },
+        investigations: { include: { service: true } },
+        prescriptions: { include: { lines: { include: { drugItem: true } } } },
+      },
+    });
+    
+    // Map encounters back to WardRound shape for frontend compatibility
+    const mapped = rounds.map(enc => ({
+      id: enc.id,
+      encounterId: admission.encounterId,
+      doctorId: enc.doctorId,
+      reviewType: enc.consultationType || "Ward Round",
+      ward: enc.consultationPlace,
+      consultant: enc.consultant,
+      intervalHistory: enc.historyOfPresentingComplaint,
+      currentSymptoms: enc.presentingComplaints,
+      fluidBalance: enc.fluidBalance,
+      intervalEvents: enc.intervalEvents,
+      reviewOfSystems: enc.reviewOfSystems,
+      vitalSigns: enc.generalExamination ? (enc.generalExamination as any).vitals : null,
+      generalAppearance: enc.generalExamination ? (enc.generalExamination as any).appearance : null,
+      cardiovascularExam: enc.cardiovascularExam,
+      respiratoryExam: enc.respiratoryExam,
+      abdominalExam: enc.abdominalExam,
+      neurologicalExam: enc.neurologicalExam,
+      musculoskeletalExam: enc.musculoskeletalExam,
+      obGynExam: enc.obGynExam,
+      problemList: enc.problemList,
+      plan: enc.managementPlan,
+      procedures: enc.procedures,
+      clinicalSummary: enc.differentialDiagnoses && Array.isArray(enc.differentialDiagnoses) && (enc.differentialDiagnoses as string[]).length > 0 ? "Differentials: " + (enc.differentialDiagnoses as string[]).join(", ") : null,
+      status: enc.status,
+      createdAt: enc.createdAt,
+      updatedAt: enc.updatedAt,
+      doctor: enc.doctor,
+      investigations: enc.investigations,
+      prescriptions: enc.prescriptions,
+    }));
+    
+    return res.json(mapped);
+  }
+);
+
+// GET /api/inpatient/admissions/:id/ward-rounds/draft
+router.get(
+  "/admissions/:id/ward-rounds/draft",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const admission = await prisma.admission.findUniqueOrThrow({ where: { id: req.params.id as string } });
+    const draft = await prisma.encounter.findFirst({
+      where: {
+        admissionId: admission.id,
+        type: "INPATIENT",
+        doctorId: req.user!.id,
+        status: "DRAFT"
+      },
+      include: {
+        doctor: { select: { id: true, firstName: true, lastName: true } }
+      }
+    });
+    
+    if (!draft) return res.json(null);
+    
+    return res.json({
+      id: draft.id,
+      encounterId: admission.encounterId,
+      doctorId: draft.doctorId,
+      reviewType: draft.consultationType,
+      ward: draft.consultationPlace,
+      consultant: draft.consultant,
+      intervalHistory: draft.historyOfPresentingComplaint,
+      currentSymptoms: draft.presentingComplaints,
+      fluidBalance: draft.fluidBalance,
+      intervalEvents: draft.intervalEvents,
+      reviewOfSystems: draft.reviewOfSystems,
+      vitalSigns: draft.generalExamination ? (draft.generalExamination as any).vitals : null,
+      generalAppearance: draft.generalExamination ? (draft.generalExamination as any).appearance : null,
+      cardiovascularExam: draft.cardiovascularExam,
+      respiratoryExam: draft.respiratoryExam,
+      abdominalExam: draft.abdominalExam,
+      neurologicalExam: draft.neurologicalExam,
+      musculoskeletalExam: draft.musculoskeletalExam,
+      obGynExam: draft.obGynExam,
+      problemList: draft.problemList,
+      plan: draft.managementPlan,
+      procedures: draft.procedures,
+      clinicalSummary: draft.differentialDiagnoses && Array.isArray(draft.differentialDiagnoses) && (draft.differentialDiagnoses as string[]).length > 0 ? "Differentials: " + (draft.differentialDiagnoses as string[]).join(", ") : null,
+      // We read them back from initialInvestigations where we stored them
+      draftPrescriptions: draft.initialInvestigations ? (draft.initialInvestigations as any).prescriptions || [] : [],
+      draftInvestigations: draft.initialInvestigations ? (draft.initialInvestigations as any).investigations || [] : [],
+      doctor: draft.doctor
+    });
+  }
+);
+
+// POST /api/inpatient/admissions/:id/ward-rounds/draft
+router.post(
+  "/admissions/:id/ward-rounds/draft",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const admission = await prisma.admission.findUniqueOrThrow({ where: { id: req.params.id as string } });
+
+    const {
+      reviewType, ward, consultant, intervalHistory,
+      clinicalSummary, problemList, assessment, plan,
+      reviewOfSystems, vitalSigns, generalAppearance,
+      cardiovascularExam, respiratoryExam, abdominalExam,
+      neurologicalExam, musculoskeletalExam, obGynExam,
+      procedures, draftPrescriptions, draftInvestigations, currentSymptoms
+    } = req.body;
+
+    // Delete existing draft ward round first
+    await prisma.encounter.deleteMany({
+      where: {
+        admissionId: admission.id,
+        doctorId: req.user!.id,
+        type: "INPATIENT",
+        status: "DRAFT"
+      }
+    });
+    
+    let managementPlan: string | null = plan ? plan : null;
+
+    let generalExamination: any = {};
+    if (generalAppearance) generalExamination.appearance = generalAppearance;
+    if (vitalSigns) generalExamination.vitals = vitalSigns;
+    if (Object.keys(generalExamination).length === 0) generalExamination = undefined;
+
+    const round = await prisma.encounter.create({
+      data: {
+        patientId: admission.patientId,
+        admissionId: admission.id,
+        doctorId: req.user!.id,
+        createdById: req.user!.id,
+        type: "INPATIENT",
+        consultationPlace: "INPATIENT_WARD",
+        status: "DRAFT",
+        consultationType: reviewType || "Ward Round",
+        consultant,
+        presentingComplaints: currentSymptoms || null,
+        historyOfPresentingComplaint: intervalHistory,
+        managementPlan,
+        problemList,
+        reviewOfSystems,
+        generalExamination,
+        cardiovascularExam,
+        respiratoryExam,
+        abdominalExam,
+        neurologicalExam,
+        musculoskeletalExam,
+        obGynExam,
+        procedures: procedures || null,
+        differentialDiagnoses: clinicalSummary ? clinicalSummary.replace("Differentials: ", "").split(", ").filter(Boolean) : null,
+        // Hack: temporarily store draft prescriptions in initialInvestigations field for draft phase
+        initialInvestigations: draftPrescriptions || draftInvestigations ? { prescriptions: draftPrescriptions, investigations: draftInvestigations } : undefined
+      },
+      include: {
+        doctor: { select: { firstName: true, lastName: true } }
+      }
+    });
+
+    return res.status(201).json(round);
+  }
+);
+
+// POST /api/inpatient/admissions/:id/ward-rounds
+router.post(
+  "/admissions/:id/ward-rounds",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const admission = await prisma.admission.findUniqueOrThrow({ where: { id: req.params.id as string } });
+
+    const {
+      reviewType, ward, consultant, intervalHistory,
+      clinicalSummary, problemList, assessment, plan,
+      reviewOfSystems, vitalSigns, generalAppearance,
+      cardiovascularExam, respiratoryExam, abdominalExam,
+      neurologicalExam, musculoskeletalExam, obGynExam,
+      procedures, currentSymptoms
+    } = req.body;
+
+    // Delete existing draft ward round first
+    await prisma.encounter.deleteMany({
+      where: {
+        admissionId: admission.id,
+        doctorId: req.user!.id,
+        type: "INPATIENT",
+        status: "DRAFT"
+      }
+    });
+    
+    let managementPlan: string | null = plan ? plan : null;
+
+    let generalExamination: any = {};
+    if (generalAppearance) generalExamination.appearance = generalAppearance;
+    if (vitalSigns) generalExamination.vitals = vitalSigns;
+    if (Object.keys(generalExamination).length === 0) generalExamination = undefined;
+
+    const round = await prisma.encounter.create({
+      data: {
+        patientId: admission.patientId,
+        admissionId: admission.id,
+        doctorId: req.user!.id,
+        createdById: req.user!.id,
+        type: "INPATIENT",
+        consultationPlace: "INPATIENT_WARD",
+        status: "SUBMITTED",
+        submittedAt: new Date(),
+        consultationType: reviewType || "Ward Round",
+        consultant,
+        presentingComplaints: currentSymptoms || null,
+        historyOfPresentingComplaint: intervalHistory,
+        managementPlan,
+        problemList,
+        reviewOfSystems,
+        generalExamination,
+        cardiovascularExam,
+        respiratoryExam,
+        abdominalExam,
+        neurologicalExam,
+        musculoskeletalExam,
+        obGynExam,
+        procedures: procedures || null,
+        differentialDiagnoses: clinicalSummary ? clinicalSummary.replace("Differentials: ", "").split(", ").filter(Boolean) : null
+      },
+      include: {
+        doctor: { select: { firstName: true, lastName: true } }
+      }
+    });
+
+    // Add ward round service charge to the autogenerated invoice
+    if (reviewType) {
+      let service = await prisma.service.findFirst({
+        where: { id: reviewType, category: "CONSULTATION" }
+      });
+      if (!service) {
+        service = await prisma.service.findFirst({
+          where: { code: reviewType, category: "CONSULTATION" }
+        });
+      }
+      if (!service) {
+        service = await prisma.service.findFirst({
+          where: { name: { contains: reviewType, mode: "insensitive" }, category: "CONSULTATION" }
+        });
+      }
+
+      if (service) {
+        const invoice = await prisma.invoice.findUnique({
+          where: { encounterId: admission.encounterId }
+        });
+
+        if (invoice) {
+          await prisma.invoiceLine.create({
+            data: {
+              invoiceId: invoice.id,
+              serviceId: service.id,
+              description: `${service.name} (Progress Note)`,
+              quantity: 1,
+              unitPrice: service.price,
+              totalPrice: service.price
+            }
+          });
+
+          // Recalculate invoice totals
+          const { recalculateInsuranceInvoice } = await import("../services/invoiceService");
+          if (invoice.paymentType === "INSURANCE") {
+            await recalculateInsuranceInvoice(invoice.id);
+          } else {
+            const newTotal = Number(invoice.totalAmount) + Number(service.price);
+            const newNet = Math.max(0, newTotal - Number(invoice.discount));
+            const newBalance = Math.max(0, newNet - Number(invoice.paidAmount));
+            await prisma.invoice.update({
+              where: { id: invoice.id },
+              data: {
+                totalAmount: newTotal,
+                netAmount: newNet,
+                balanceDue: newBalance
+              }
+            });
+          }
+        }
+      }
+    }
+
+    return res.status(201).json(round);
+  }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MEDICATION ADMINISTRATION RECORD (MAR)
+// ─────────────────────────────────────────────────────────────────────────────
+
+// GET /api/inpatient/admissions/:id/prescriptions
+// Fetches active prescriptions for the admission with their administration history
+router.get(
+  "/admissions/:id/prescriptions",
+  authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.PHARMACIST, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const admission = await prisma.admission.findUniqueOrThrow({ where: { id: req.params.id as string } });
+
+    const prescriptions = await prisma.prescription.findMany({
+      where: { 
+        OR: [
+          { encounterId: admission.encounterId },
+          { encounter: { admissionId: admission.id } }
+        ]
+      },
+      include: {
+        doctor: { select: { firstName: true, lastName: true } },
+        encounter: {
+          include: {
+            invoice: {
+              include: { lines: { include: { hmoAuthorization: true } } }
+            }
+          }
+        },
+        lines: {
+          include: {
+            dispenses: {
+              orderBy: { dispensedAt: "desc" },
+              take: 1
+            },
+            administrations: {
+              orderBy: { administeredAt: "desc" },
+              include: { administeredBy: { select: { firstName: true, lastName: true } } }
+            }
+          }
+        }
+      },
+      orderBy: { createdAt: "desc" }
+    });
+
+    const filteredPrescriptions = prescriptions.reduce((acc: any[], prescription) => {
+      if (prescription.encounter?.status === "DRAFT") return acc;
+      
+      const invoice = prescription.encounter?.invoice;
+      let validLines = prescription.lines;
+
+
+
+      // ONLY allow lines that have been dispensed by the pharmacist (or cancelled)
+      validLines = validLines.filter(line => ["DISPENSED", "PARTIAL", "CANCELLED"].includes(line.status));
+
+      if (validLines.length > 0) {
+        acc.push({ ...prescription, lines: validLines });
+      }
+
+      return acc;
+    }, []);
+
+    const final = filteredPrescriptions.map(p => {
+      const { encounter, ...rest } = p;
+      const { invoice, ...encounterRest } = encounter as any;
+      return { ...rest, encounter: encounterRest };
+    });
+
+    return res.json(final);
+  }
+);
+
+// PATCH /api/inpatient/admissions/:id/prescriptions/lines/:lineId
+// Allows doctors to edit dose, discontinue, or recommence a drug
+router.patch(
+  "/admissions/:id/prescriptions/lines/:lineId",
+  authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { action, newDose } = req.body;
+    const lineId = req.params.lineId as string;
+
+    const line = await prisma.prescriptionLine.findUniqueOrThrow({ where: { id: lineId } });
+
+    if (action === "EDIT") {
+      const { newDose, newFrequency, newDuration } = req.body;
+      const editNote = `(Edited by Dr. ${req.user!.name} on ${new Date().toLocaleString()})`;
+      const updatedLine = await prisma.prescriptionLine.update({
+        where: { id: lineId },
+        data: { 
+          dose: newDose || line.dose,
+          frequency: newFrequency || line.frequency,
+          duration: newDuration || line.duration,
+          notes: line.notes ? line.notes + " | " + editNote : editNote 
+        }
+      });
+      return res.json(updatedLine);
+    } else if (action === "DISCONTINUE") {
+      const discNote = `(Discontinued by Dr. ${req.user!.name} on ${new Date().toLocaleString()})`;
+      const updatedLine = await prisma.prescriptionLine.update({
+        where: { id: lineId },
+        data: { status: "CANCELLED", notes: line.notes ? line.notes + " | " + discNote : discNote }
+      });
+      return res.json(updatedLine);
+    } else if (action === "RECOMMENCE") {
+      const newStatus = line.dispensedQty >= line.quantity ? "DISPENSED" : (line.dispensedQty > 0 ? "PARTIAL" : "PENDING");
+      const recNote = `(Recommenced by Dr. ${req.user!.name} on ${new Date().toLocaleString()})`;
+      const updatedLine = await prisma.prescriptionLine.update({
+        where: { id: lineId },
+        data: { status: newStatus, notes: line.notes ? line.notes + " | " + recNote : recNote }
+      });
+      return res.json(updatedLine);
+    } else if (action === "ADD_COMMENT") {
+      const { comment } = req.body;
+      if (!comment) return res.status(400).json({ error: "comment is required" });
+      const nurseNote = `(Note by Nurse ${req.user!.name} on ${new Date().toLocaleString()}: ${comment})`;
+      const updatedLine = await prisma.prescriptionLine.update({
+        where: { id: lineId },
+        data: { notes: line.notes ? line.notes + " | " + nurseNote : nurseNote }
+      });
+      return res.json(updatedLine);
+    }
+
+    return res.status(400).json({ error: "Invalid action" });
+  }
+);
+
+// POST /api/inpatient/mar/:prescriptionLineId
+router.post(
+  "/mar/:prescriptionLineId",
+  authorize(UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { status, notes } = req.body;
+
+    const admin = await prisma.medicationAdministration.create({
+      data: {
+        prescriptionLineId: req.params.prescriptionLineId as string,
+        administeredById: req.user!.id,
+        status: status || "GIVEN",
+        notes
+      },
+      include: {
+        administeredBy: { select: { firstName: true, lastName: true } }
+      }
+    });
+
+    return res.status(201).json(admin);
+  }
+);
+// ─────────────────────────────────────────────────────────────────────────────
+// DISCHARGE SUMMARY
+// ─────────────────────────────────────────────────────────────────────────────
+
+// POST /api/inpatient/admissions/:id/discharge
+router.post(
+  "/admissions/:id/discharge",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { summary } = req.body;
+    
+    if (!summary) {
+      return res.status(400).json({ error: "Discharge summary data is required" });
+    }
+
+    const admission = await prisma.admission.findUniqueOrThrow({
+      where: { id: req.params.id as string },
+      include: { bed: true }
+    });
+
+    if (admission.status === "DISCHARGED") {
+      return res.status(400).json({ error: "Patient is already discharged" });
+    }
+
+    const updatedAdmission = await prisma.$transaction(async (tx) => {
+      // 1. Update Admission status and save summary
+      const updated = await tx.admission.update({
+        where: { id: admission.id },
+        data: {
+          status: "DISCHARGED",
+          dischargeDate: new Date(),
+          dischargeSummary: JSON.stringify(summary)
+        }
+      });
+
+      // 2. Free up the bed
+      if (admission.bedId) {
+        await tx.bed.update({
+          where: { id: admission.bedId },
+          data: { status: "AVAILABLE" }
+        });
+      }
+
+      return updated;
+    });
+
+    // 3. Broadcast update
+    wsManager.broadcast(NotificationType.GENERAL, {
+      message: `Patient discharged and bed freed in admission ${updatedAdmission.id}`
+    });
+
+    return res.status(200).json(updatedAdmission);
+  }
+);
+
+export default router;

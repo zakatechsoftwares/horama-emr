@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --panel-bg: rgba(30, 41, 59, 0.7);
+      --border-color: rgba(255, 255, 255, 0.1);
+      --text-color: #f8fafc;
+      --text-muted: #94a3b8;
+      --teal-accent: #2dd4bf;
+      --amber-accent: #fbbf24;
+      --radius: 12px;
+      --font: system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      width: 320px;
+      margin: 0;
+      padding: 16px;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-family: var(--font);
+      font-size: 14px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+    }
+
+    .header img {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+    }
+
+    .title {
+      font-weight: 700;
+      font-size: 16px;
+      background: linear-gradient(135deg, #2dd4bf, #06b6d4);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .glass-card {
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+
+    .card-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .claim-title {
+      font-weight: 600;
+      font-size: 14px;
+      color: #ffffff;
+      margin-bottom: 4px;
+    }
+
+    .claim-detail {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .badge-ready {
+      background-color: rgba(45, 212, 191, 0.15);
+      color: var(--teal-accent);
+    }
+
+    .badge-empty {
+      background-color: rgba(251, 191, 36, 0.15);
+      color: var(--amber-accent);
+    }
+
+    .btn {
+      width: 100%;
+      background: linear-gradient(135deg, #2dd4bf, #0d9488);
+      color: #0f172a;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity 0.2s;
+    }
+
+    .btn:hover {
+      opacity: 0.9;
+    }
+
+    .btn:disabled {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-muted);
+      cursor: not-allowed;
+    }
+
+    .footer {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-align: center;
+      margin-top: 16px;
+    }
+
+    .highlight {
+      color: var(--teal-accent);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <img src="icon.png" alt="Logo">
+    <div class="title">EMR Claims RPA</div>
+  </div>
+
+  <div class="glass-card">
+    <div class="card-label">Active Claim Status</div>
+    <div id="status-container" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+      <span style="font-weight: 500;">Stored Claim</span>
+      <span id="status-badge" class="badge badge-empty">No Claim</span>
+    </div>
+    
+    <div id="claim-info" style="display: none;">
+      <div class="claim-title" id="patient-name">Patient Name</div>
+      <div class="claim-detail">
+        <span>Policy No:</span>
+        <span id="policy-no" class="highlight">-</span>
+      </div>
+      <div class="claim-detail">
+        <span>Auth Code:</span>
+        <span id="auth-code" class="highlight">-</span>
+      </div>
+      <div class="claim-detail">
+        <span>Amount:</span>
+        <span id="claim-amount" style="font-weight: 700; color: #fff;">₦0</span>
+      </div>
+    </div>
+  </div>
+
+  <button id="clear-btn" class="btn" style="background: transparent; border: 1px solid var(--border-color); color: var(--text-color); margin-bottom: 8px;" disabled>
+    Clear Cached Claim
+  </button>
+
+  <div class="glass-card" style="margin-bottom: 0; font-size: 12px; line-height: 1.4;">
+    <div class="card-label">How to use</div>
+    1. Select a claim in the EMR and click <span class="highlight">"Send to HMO Extension"</span>.<br>
+    2. Open your HMO Portal (e.g. Reliance HMO) or the EMR's mock sandbox.<br>
+    3. Click the floating <span class="highlight">"⚡ Autofill EMR Claim"</span> button on the page.
+  </div>
+
+  <div class="footer">
+    Works on Microsoft Edge & Google Chrome
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

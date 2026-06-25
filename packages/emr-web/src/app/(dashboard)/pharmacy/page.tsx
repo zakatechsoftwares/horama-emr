@@ -1,0 +1,262 @@
+"use client";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+import { useWebSocket } from "@/hooks/useWebSocket";
+import { NotificationType } from "@emr/shared";
+import Link from "next/link";
+
+interface Prescription {
+  id: string;
+  status: string;
+  createdAt: string;
+  doctor?: { firstName: string; lastName: string };
+  encounter: { patient: { id: string; firstName: string; lastName: string; hospitalNumber: string; paymentType: string } };
+  lines: { id: string; drugName: string; dose: string; frequency: string; duration: string; route: string; quantity: number; dispensedQty: number; status: string }[];
+}
+
+const STATUS_TABS = ["PENDING", "PARTIAL", "DISPENSED"] as const;
+
+const payColor: Record<string, string> = {
+  OUT_OF_POCKET: "badge-slate",
+  INSURANCE: "badge-teal",
+  FAMILY_DEFERRED: "badge-amber",
+};
+
+const statusColor: Record<string, string> = {
+  PENDING: "badge-amber",
+  PARTIAL: "badge-teal",
+  DISPENSED: "badge-green",
+};
+
+function timeAgo(dateStr: string) {
+  const mins = Math.floor((Date.now() - new Date(dateStr).getTime()) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  return `${Math.floor(mins / 60)}h ${mins % 60}m ago`;
+}
+
+function waitColor(dateStr: string) {
+  const mins = Math.floor((Date.now() - new Date(dateStr).getTime()) / 60000);
+  if (mins > 30) return "var(--red-400)";
+  if (mins > 15) return "var(--amber-400)";
+  return "var(--green-400)";
+}
+
+export default function PharmacyPage() {
+  const qc = useQueryClient();
+  const [activeStatus, setActiveStatus] = useState<string>("PENDING");
+  const [search, setSearch] = useState("");
+  const [dispensingAll, setDispensingAll] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState("");
+
+  const { data: prescriptions = [], refetch } = useQuery<Prescription[]>({
+    queryKey: ["pharmacy-queue", activeStatus],
+    queryFn: () => api.get(`/prescriptions?status=${activeStatus}`).then((r) => r.data),
+    refetchInterval: 15_000,
+  });
+
+  const { data: alerts = [] } = useQuery({
+    queryKey: ["stock-alerts"],
+    queryFn: () => api.get("/pharmacy/alerts").then((r) => r.data),
+    refetchInterval: 60_000,
+  });
+
+  const { data: dashboard } = useQuery({
+    queryKey: ["pharmacy-dashboard-mini"],
+    queryFn: () => api.get("/pharmacy/dashboard").then((r) => r.data),
+    refetchInterval: 60_000,
+  });
+
+  useWebSocket({ [NotificationType.PRESCRIPTION_READY]: () => refetch() });
+
+  const filtered = prescriptions.filter((rx) => {
+    const q = search.toLowerCase();
+    return !q || rx.encounter.patient.firstName + ' ' + rx.encounter.patient.lastName.toLowerCase().includes(q) || rx.encounter.patient.hospitalNumber.toLowerCase().includes(q);
+  });
+
+  const handleDispenseAll = async (rxId: string) => {
+    setDispensingAll((p) => ({ ...p, [rxId]: true }));
+    setError("");
+    try {
+      const res = await api.post("/pharmacy/dispense-all", { prescriptionId: rxId });
+      if (res.data.errors?.length > 0) {
+        setError(res.data.errors.join("; "));
+      }
+      qc.invalidateQueries({ queryKey: ["pharmacy-queue"] });
+    } catch (err: any) {
+      setError(err.response?.data?.error || "Failed to dispense all");
+    } finally {
+      setDispensingAll((p) => ({ ...p, [rxId]: false }));
+    }
+  };
+
+  const pendingCount = prescriptions.length;
+
+  return (
+    <>
+      <TopBar title="Pharmacy" subtitle="Prescription queue & dispensing" />
+      <div className="page-content">
+
+        {/* Stats Bar */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 24 }}>
+          <div className="glass animate-fade-up" style={{ padding: 20 }}>
+            <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8, letterSpacing: "0.06em" }}>Pending RX</div>
+            <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--amber-400)" }}>{dashboard?.pendingRx ?? "—"}</div>
+          </div>
+          <div className="glass animate-fade-up" style={{ padding: 20 }}>
+            <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8, letterSpacing: "0.06em" }}>Dispensed Today</div>
+            <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--teal-400)" }}>{dashboard?.dispensedToday ?? "—"}</div>
+          </div>
+          <div className="glass animate-fade-up" style={{ padding: 20 }}>
+            <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8, letterSpacing: "0.06em" }}>Stock Alerts</div>
+            <div style={{ fontSize: "2rem", fontWeight: 800, color: alerts.length > 0 ? "var(--red-400)" : "var(--green-400)" }}>{alerts.length}</div>
+          </div>
+          <div className="glass animate-fade-up" style={{ padding: 20, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+            <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8, letterSpacing: "0.06em" }}>Quick Access</div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <Link href="/pharmacy/stock" className="btn btn-secondary btn-sm" style={{ flex: 1, justifyContent: "center" }}>📦 Stock</Link>
+              <Link href="/pharmacy/dashboard" className="btn btn-secondary btn-sm" style={{ flex: 1, justifyContent: "center" }}>📊 Report</Link>
+            </div>
+          </div>
+        </div>
+
+        {error && (
+          <div style={{ padding: "12px 16px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>
+            ⚠️ {error}
+          </div>
+        )}
+
+        {/* Queue Table */}
+        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
+          {/* Header */}
+          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+            <div style={{ flex: 1 }}>
+              <div className="section-title">Prescription Queue</div>
+              <div className="section-subtitle">
+                {filtered.length} {activeStatus.toLowerCase()} prescription{filtered.length !== 1 ? "s" : ""}
+              </div>
+            </div>
+
+            {/* Search */}
+            <input
+              className="form-control"
+              style={{ width: 240 }}
+              placeholder="Search patient name / HN..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+
+            <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
+          </div>
+
+          {/* Status Tabs */}
+          <div style={{ display: "flex", gap: 0, borderBottom: "1px solid var(--border-color)", background: "rgba(0,0,0,0.1)" }}>
+            {STATUS_TABS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setActiveStatus(s)}
+                style={{
+                  padding: "10px 20px",
+                  border: "none",
+                  borderBottom: activeStatus === s ? "2px solid var(--teal-500)" : "2px solid transparent",
+                  background: "transparent",
+                  color: activeStatus === s ? "var(--teal-400)" : "var(--text-muted)",
+                  fontWeight: 600,
+                  fontSize: "0.82rem",
+                  cursor: "pointer",
+                  transition: "all 0.15s",
+                }}
+              >
+                {s === "PENDING" ? "⏳ Pending" : s === "PARTIAL" ? "🔄 Partial" : "✅ Dispensed"}
+              </button>
+            ))}
+          </div>
+
+          {/* Prescription Cards */}
+          {filtered.length === 0 ? (
+            <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "60px 0", fontSize: "0.875rem" }}>
+              {search ? "No prescriptions match your search" : `No ${activeStatus.toLowerCase()} prescriptions`}
+            </div>
+          ) : (
+            filtered.map((rx) => (
+              <div key={rx.id} style={{ padding: "20px 24px", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                {/* Prescription header */}
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <div style={{
+                      width: 8, height: 8, borderRadius: "50%",
+                      background: waitColor(rx.createdAt),
+                      boxShadow: `0 0 6px ${waitColor(rx.createdAt)}`,
+                      flexShrink: 0,
+                    }} />
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{rx.encounter.patient.firstName + ' ' + rx.encounter.patient.lastName}</div>
+                      <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                        {rx.encounter.patient.hospitalNumber}
+                        {rx.doctor && <> · Dr. {(rx.doctor.firstName + ' ' + rx.doctor.lastName)}</>}
+                        · <span style={{ color: waitColor(rx.createdAt) }}>{timeAgo(rx.createdAt)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <span className={`badge ${payColor[rx.encounter.patient.paymentType] || "badge-slate"}`}>
+                      {rx.encounter.patient.paymentType.replace(/_/g, " ")}
+                    </span>
+                    <span className={`badge ${statusColor[rx.status] || "badge-slate"}`}>{rx.status}</span>
+                    {rx.status !== "DISPENSED" && (
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleDispenseAll(rx.id)}
+                        disabled={dispensingAll[rx.id]}
+                        title="Dispense all pending drugs at once"
+                      >
+                        {dispensingAll[rx.id] ? "..." : "⚡ Dispense All"}
+                      </button>
+                    )}
+                    <Link href={`/pharmacy/dispense/${rx.id}`} className="btn btn-primary btn-sm">
+                      💊 {rx.status === "DISPENSED" ? "View" : "Dispense"}
+                    </Link>
+                  </div>
+                </div>
+
+                {/* Drug lines preview */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  {rx.lines.map((line) => {
+                    const done = line.status === "DISPENSED";
+                    const partial = line.status === "PARTIAL";
+                    return (
+                      <div key={line.id} style={{
+                        display: "flex", alignItems: "center", gap: 12,
+                        padding: "6px 12px", borderRadius: "var(--radius-sm)",
+                        background: done ? "rgba(34,197,94,0.06)" : "rgba(255,255,255,0.03)",
+                        fontSize: "0.82rem",
+                        opacity: done ? 0.7 : 1,
+                      }}>
+                        <span style={{ fontSize: "0.75rem" }}>{done ? "✅" : partial ? "🔄" : "⏳"}</span>
+                        <span style={{ fontWeight: 600, flex: 1 }}>{line.drugName}</span>
+                        <span style={{ color: "var(--text-muted)" }}>{line.dose}</span>
+                        <span style={{ color: "var(--text-muted)" }}>{line.frequency}</span>
+                        <span style={{ color: "var(--text-muted)" }}>{line.duration}</span>
+                        <span style={{ color: "var(--text-muted)" }}>{line.route}</span>
+                        <span style={{
+                          fontWeight: 700, minWidth: 60, textAlign: "right",
+                          color: done ? "var(--green-400)" : partial ? "var(--teal-400)" : "var(--text-muted)",
+                        }}>
+                          {line.dispensedQty}/{line.quantity}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

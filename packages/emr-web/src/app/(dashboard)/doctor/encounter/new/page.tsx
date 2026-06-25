@@ -1,0 +1,1412 @@
+"use client";
+import { useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+import { useAuthStore } from "@/store/authStore";
+import { PatientHistoryModal } from "@/components/PatientHistoryModal";
+import { calculatePrescriptionQuantity, splitDose } from "@/lib/prescriptionUtils";
+
+// ── Checkbox Pill helper ─────────────────────────────────────────────────────
+function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className={`checkbox-pill ${checked ? "checked" : ""}`} onClick={() => onChange(!checked)}>
+      {checked ? "✓" : ""} {label}
+    </label>
+  );
+}
+
+function Section({ title, icon, children }: { title: string; icon: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="glass" style={{ marginBottom: 12, overflow: "hidden" }}>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        style={{ width: "100%", padding: "14px 20px", background: "rgba(26,94,140,0.08)", border: "none", borderBottom: open ? "1px solid var(--border-color)" : "none", display: "flex", alignItems: "center", gap: 10, cursor: "pointer", color: "var(--text-primary)", textAlign: "left" }}
+      >
+        <span>{icon}</span>
+        <span style={{ fontWeight: 700, fontSize: "0.9rem", flex: 1 }}>{title}</span>
+        <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{open ? "▲" : "▼"}</span>
+      </button>
+      {open && <div style={{ padding: 20 }}>{children}</div>}
+    </div>
+  );
+}
+
+const rosItems = {
+  General: ["Fever", "Chills", "Weight loss", "Weight gain", "Fatigue", "Malaise", "Appetite change", "Night sweats"],
+  Cardiovascular: ["Chest pain", "Palpitations", "Orthopnea", "PND", "Pedal edema", "Syncope"],
+  Respiratory: ["Cough", "Sputum production", "Haemoptysis", "Wheeze", "Dyspnoea", "Pleuritic chest pain"],
+  Gastrointestinal: ["Abdominal pain", "Nausea", "Vomiting", "Diarrhoea", "Constipation", "Haematemesis", "Malaena", "Anorexia", "Bloating"],
+  Genitourinary: ["Dysuria", "Frequency", "Urgency", "Haematuria", "Flank pain", "Urethral discharge", "Incontinence"],
+  Neurological: ["Headache", "Dizziness", "Weakness", "Numbness", "Seizures", "Tremors", "Visual changes", "Speech difficulty", "Gait disturbance"],
+  Musculoskeletal: ["Joint pain", "Joint swelling", "Stiffness", "Muscle weakness", "Back pain", "Reduced ROM"],
+  Endocrine: ["Polyuria", "Polydipsia", "Polyphagia", "Heat intolerance", "Cold intolerance"],
+  Dermatological: ["Rash", "Pruritus", "Ulcers", "Bruising", "Discolouration", "Hair loss"],
+};
+
+const examSystemsList = {
+  Cardiovascular: ["Normal S1 S2", "Murmur", "Gallop", "Heave/Thrill"],
+  Respiratory: ["Vesicular breath sounds", "Crepitations", "Wheezes", "Rhonchi", "Decreased air entry"],
+  Abdominal: ["Soft", "Non-tender", "Hepatomegaly", "Splenomegaly", "Mass", "Guarding/Rebound"],
+  Neurological: ["Alert & oriented", "Normal tone", "Normal power (5/5)", "Intact sensation", "Normal reflexes", "Cranial nerves intact"],
+  Musculoskeletal: ["Normal ROM", "Joint swelling", "Deformity", "Tenderness"],
+};
+
+const femaleExamSystems = {
+  Pelvic: ["Normal vulva", "Normal vagina", "Cervical os closed", "Cervical excitation tenderness", "Adnexal tenderness/mass"],
+  Breast: ["Symmetrical", "No masses", "Nipple discharge", "Axillary lymphadenopathy"]
+};
+
+const obsExamSystems = {
+  Obstetrics: ["Symphysiofundal height compatible with EGA", "Longitudinal lie", "Cephalic presentation", "Fetal heart rate heard"]
+};
+
+export default function NewEncounterPage() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const { user } = useAuthStore();
+
+  const visitId = params.get("visitId");
+  const patientId = params.get("patientId");
+
+  const [encounterId, setEncounterId] = useState<string | null>(null);
+  const [patient, setPatient] = useState<any>(null);
+  const [saving, setSaving] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [activeTab, setActiveTab] = useState(0);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [showRestoreBanner, setShowRestoreBanner] = useState(false);
+  const [cachedDraftData, setCachedDraftData] = useState<any>(null);
+
+  // Form state
+  const [consultationType, setConsultationType] = useState("New Patient");
+  const [consultationPlace, setConsultationPlace] = useState("CLINIC");
+  const [historySource, setHistorySource] = useState("Patient");
+  const [isObstetric, setIsObstetric] = useState(false);
+  const [complaints, setComplaints] = useState([{ complaint: "", duration: "" }]);
+  const [hpc, setHpc] = useState("");
+  const [ros, setRos] = useState<Record<string, string[]>>({});
+  const [functionalImpact, setFunctionalImpact] = useState({ reducedOralIntake: false, ableToAmbulate: true, ableForADL: true, missingWorkSchool: false, bedBound: false });
+
+  const [recentEvents, setRecentEvents] = useState([
+    { label: "Hospital visits / admissions", present: false, details: "" },
+    { label: "Self-medication", present: false, details: "" },
+    { label: "Herbal / traditional medications", present: false, details: "" },
+    { label: "Recent procedures", present: false, details: "" },
+    { label: "Trauma", present: false, details: "" },
+    { label: "Travel history", present: false, details: "" },
+  ]);
+
+  const [obsStatus, setObsStatus] = useState({ G: 0, P: 0, A: 0, L: 0 });
+  const [indexPregnancy, setIndexPregnancy] = useState("");
+
+  // Advanced OB/GYN History
+  const [obsRiskFactors, setObsRiskFactors] = useState({ priorCesarean: false, previousPph: false, hypertensiveDisorders: false, gestationalDiabetes: false, recurrentMiscarriage: false, rhIncompatibility: false, placentaPreviaAccreta: false, previousUterineSurgery: false, previousPerinatalDeath: false });
+  const [pastPregComps, setPastPregComps] = useState({ hyperemesis: false, anemia: false, gestationalDiabetes: false, hypertensiveDisorders: false, pretermLabor: false, placentaPrevia: false, abruption: false, cervicalInsufficiency: false, multipleGestation: false, fetalGrowthRestriction: false });
+  const [pastDeliveries, setPastDeliveries] = useState([{ year: "", spontaneousConception: true, modeOfDelivery: "", indicationForOperative: "", neonatalOutcome: "", birthWeight: "", complications: "" }]);
+  const [pastMiscarriages, setPastMiscarriages] = useState([{ spontaneousConception: true, confirmed: false, ga: "", type: "spontaneous", management: "none", complications: "" }]);
+  const [gynHistory, setGynHistory] = useState({ menarcheAge: "", cycleLength: "", regularity: "", duration: "", amountOfFlow: "", clots: false, intermenstrualBleeding: false, postcoitalBleeding: false, dysmenorrhea: false, stis: false, partnerSymptoms: false, dyspareunia: false, priorPelvicInfections: false, lastPapSmear: "", priorAbnormalResults: false, colposcopy: false, cervicalTreatment: "", followUp: "", menopauseAge: "", postmenopausalBleeding: false, hormoneTherapy: false, vaginalDryness: false, vasomotorSymptoms: false, breastLumps: false, breastPain: false, nippleDischarge: false, breastSkinChanges: false, priorImaging: "", familyHistoryCancer: false });
+
+  const [pastConditions, setPastConditions] = useState([
+    { label: "Hypertension", present: false, details: "" },
+    { label: "Diabetes Mellitus", present: false, details: "" },
+    { label: "Asthma", present: false, details: "" },
+    { label: "CKD", present: false, details: "" },
+    { label: "HIV", present: false, details: "" },
+    { label: "SCD", present: false, details: "" },
+    { label: "Epilepsy", present: false, details: "" },
+  ]);
+
+  const [pastProcedures, setPastProcedures] = useState([{ procedure: "", date: "", treatment: "" }]);
+
+  const [medications, setMedications] = useState("");
+  const [allergies, setAllergies] = useState("");
+  const [familyHistory, setFamilyHistory] = useState("");
+  const [socialHistory, setSocialHistory] = useState("");
+  const [generalExam, setGeneralExam] = useState({ conscious: true, alert: true, oriented: true, distress: "no distress", appearance: "not ill-looking", hydration: "well hydrated", nutrition: "well nourished", pallor: false, jaundice: false, cyanosis: false, clubbing: false, pedalEdema: false, lymphadenopathy: false });
+
+  const [sysExams, setSysExams] = useState<Record<string, { label: string, present: boolean, details: string }[]>>({});
+
+  const [problemList, setProblemList] = useState([{ problem: "" }]);
+  const [differentials, setDifferentials] = useState([{ diagnosis: "" }]);
+  const [managementPlanList, setManagementPlanList] = useState([{ plan: "" }]);
+
+  // Drug prescription state
+  const [rxLines, setRxLines] = useState([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }]);
+  const [pharmacyDrugs, setPharmacyDrugs] = useState<any[]>([]);
+
+  const updateRxLine = (index: number, fields: Partial<typeof rxLines[0]>) => {
+    setRxLines((prev) =>
+      prev.map((line, j) => {
+        if (j !== index) return line;
+        const updated = { ...line, ...fields };
+        const combinedDose = `${updated.doseQty || ""} ${updated.doseUnit || ""}`.trim();
+        updated.quantity = calculatePrescriptionQuantity(
+          combinedDose,
+          updated.frequency,
+          updated.duration
+        );
+        return updated;
+      })
+    );
+  };
+
+  // Investigation orders
+  const [invOrders, setInvOrders] = useState([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
+  const [radOrders, setRadOrders] = useState([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
+  const [services, setServices] = useState<{ id: string; name: string; category: string; price: any; code?: string | null; }[]>([]);
+
+  // Procedure selection state
+  const [selectedProcedures, setSelectedProcedures] = useState<{ serviceId: string; serviceName: string }[]>([]);
+  const [currentProcId, setCurrentProcId] = useState("");
+
+  // Admission
+  const [admissionWardId, setAdmissionWardId] = useState("");
+  const [wards, setWards] = useState<{ id: string; name: string }[]>([]);
+
+  useEffect(() => {
+    if (services.length > 0) {
+      const consults = services.filter((s) => s.category === "CONSULTATION");
+      if (consults.length > 0) {
+        const matched = consults.find(
+          (s) =>
+            s.id === consultationType ||
+            s.code === consultationType ||
+            s.name === consultationType ||
+            s.name.toLowerCase().includes(consultationType.toLowerCase())
+        );
+        if (matched && matched.id !== consultationType) {
+          setConsultationType(matched.id);
+        } else if (!consultationType || consultationType === "New Patient") {
+          setConsultationType(consults[0].id);
+        }
+      }
+    }
+  }, [services, consultationType]);
+
+  useEffect(() => {
+    api.get("/services").then((r) => setServices(r.data));
+    api.get("/pharmacy/drugs").then((r) => setPharmacyDrugs(r.data));
+    api.get("/wards").then((r) => setWards(r.data));
+    if (patientId) {
+      api.get(`/patients/${patientId}`).then((r) => setPatient(r.data));
+      api.post("/encounters", { patientId, visitId, consultationType, consultationPlace }).then((r) => {
+        const encounter = r.data;
+        setEncounterId(encounter.id);
+
+        // Fetch full encounter details to populate draft data if it already existed
+        if (r.status === 200) {
+          api.get(`/encounters/${encounter.id}`).then((res) => {
+            const data = res.data;
+            if (data.consultationType) setConsultationType(data.consultationType);
+            if (data.consultationPlace) setConsultationPlace(data.consultationPlace);
+            if (data.historySource) setHistorySource(data.historySource);
+            if (data.isObstetric !== undefined) setIsObstetric(data.isObstetric);
+
+            if (data.presentingComplaints) setComplaints(data.presentingComplaints);
+            if (data.historyOfPresentingComplaint) setHpc(data.historyOfPresentingComplaint);
+            if (data.reviewOfSystems) setRos(data.reviewOfSystems);
+
+            setFunctionalImpact({
+              reducedOralIntake: data.reducedOralIntake ?? false,
+              ableToAmbulate: data.ableToAmbulate ?? true,
+              ableForADL: data.ableForADL ?? true,
+              missingWorkSchool: data.missingWorkSchool ?? false,
+              bedBound: data.bedBound ?? false,
+            });
+
+            setRecentEvents([
+              { label: "Hospital visits / admissions", present: !!data.recentHospitalVisit, details: data.recentHospitalVisit || "" },
+              { label: "Self-medication", present: !!data.selfMedication, details: data.selfMedication || "" },
+              { label: "Herbal / traditional medications", present: !!data.herbalMedications, details: data.herbalMedications || "" },
+              { label: "Recent procedures", present: !!data.recentProcedures, details: data.recentProcedures || "" },
+              { label: "Trauma", present: !!data.trauma, details: data.trauma || "" },
+              { label: "Travel history", present: !!data.travelHistory, details: data.travelHistory || "" },
+            ]);
+
+            setObsStatus({
+              G: data.gravida ?? 0,
+              P: data.para ?? 0,
+              A: data.abortions ?? 0,
+              L: data.livingChildren ?? 0,
+            });
+
+            if (data.obstetricsGynHistory) {
+              const obGyn = data.obstetricsGynHistory;
+              if (obGyn.indexPregnancy) setIndexPregnancy(obGyn.indexPregnancy);
+              if (obGyn.obsRiskFactors) setObsRiskFactors(obGyn.obsRiskFactors);
+              if (obGyn.pastPregComps) setPastPregComps(obGyn.pastPregComps);
+              if (obGyn.pastDeliveries) setPastDeliveries(obGyn.pastDeliveries);
+              if (obGyn.pastMiscarriages) setPastMiscarriages(obGyn.pastMiscarriages);
+              if (obGyn.gynHistory) setGynHistory(obGyn.gynHistory);
+            }
+
+            if (data.pastMedicalHistory) setPastConditions(data.pastMedicalHistory);
+            if (data.pastSurgicalHistory) setPastProcedures(data.pastSurgicalHistory);
+
+            if (data.medicationHistory) setMedications(data.medicationHistory);
+            if (data.allergyHistory) setAllergies(data.allergyHistory);
+            if (data.familyHistory) setFamilyHistory(data.familyHistory);
+            if (data.socialHistory) setSocialHistory(data.socialHistory);
+
+            if (data.generalExamination) setGeneralExam(data.generalExamination);
+
+            const sysExamsDraft: any = {};
+            if (data.cardiovascularExam) sysExamsDraft["Cardiovascular"] = data.cardiovascularExam;
+            if (data.respiratoryExam) sysExamsDraft["Respiratory"] = data.respiratoryExam;
+            if (data.abdominalExam) sysExamsDraft["Abdominal"] = data.abdominalExam;
+            if (data.neurologicalExam) sysExamsDraft["Neurological"] = data.neurologicalExam;
+            if (data.musculoskeletalExam) sysExamsDraft["Musculoskeletal"] = data.musculoskeletalExam;
+
+            if (data.obGynExam) {
+              if (data.obGynExam.pelvic) sysExamsDraft["Pelvic"] = data.obGynExam.pelvic;
+              if (data.obGynExam.breast) sysExamsDraft["Breast"] = data.obGynExam.breast;
+              if (data.obGynExam.obstetrics) sysExamsDraft["Obstetrics"] = data.obGynExam.obstetrics;
+            }
+            setSysExams(prev => ({ ...prev, ...sysExamsDraft }));
+
+            if (data.problemList) setProblemList(data.problemList.map((p: string) => ({ problem: p })));
+            if (data.differentialDiagnoses) setDifferentials(data.differentialDiagnoses.map((d: string) => ({ diagnosis: d })));
+            if (data.managementPlan) setManagementPlanList(data.managementPlan.split("\n").map((p: string) => ({ plan: p })));
+
+            if (data.procedures) setSelectedProcedures(data.procedures);
+
+            if (data.prescriptions && data.prescriptions.length > 0) {
+              const lines = data.prescriptions.flatMap((p: any) => p.lines.map((l: any) => {
+                const { doseQty, doseUnit } = splitDose(l.dose || "");
+                return {
+                  drugItemId: l.drugItemId || "",
+                  drugName: l.drugName || "",
+                  doseQty,
+                  doseUnit,
+                  frequency: l.frequency || "",
+                  duration: l.duration || "",
+                  quantity: l.quantity || 1,
+                  route: l.route || "oral"
+                };
+              }));
+              if (lines.length > 0) {
+                setRxLines(lines);
+              }
+            }
+
+            if (data.investigations && data.investigations.length > 0) {
+              const mergedInvestigations = data.investigations
+                .filter((inv: any) => inv.service?.category === "INVESTIGATION" || inv.service?.category === "RADIOLOGY")
+                .map((inv: any) => ({
+                  serviceId: inv.serviceId || "",
+                  serviceName: inv.service?.name || "",
+                  urgency: inv.urgency || "ROUTINE"
+                }));
+              if (mergedInvestigations.length > 0) {
+                setInvOrders(mergedInvestigations);
+              }
+            }
+
+            if (data.admission) {
+              setAdmissionWardId(data.admission.wardId || "");
+            }
+          });
+        }
+      });
+    }
+  }, [patientId, visitId]);
+
+  useEffect(() => {
+    // Initialize exam systems state
+    const initialExams: any = {};
+    const allSystems = { ...examSystemsList, ...(patient?.gender === "FEMALE" ? femaleExamSystems : {}), ...(patient?.gender === "FEMALE" && isObstetric ? obsExamSystems : {}) };
+    for (const [sys, findings] of Object.entries(allSystems)) {
+      initialExams[sys] = findings.map(f => ({ label: f, present: false, details: "" }));
+    }
+    setSysExams(prev => Object.keys(prev).length > 0 ? prev : initialExams);
+  }, [patient, isObstetric]);
+
+  const isFemale = patient?.gender === "FEMALE";
+
+  const toggleRos = (system: string, item: string) => {
+    setRos((prev) => {
+      const current = prev[system] || [];
+      return { ...prev, [system]: current.includes(item) ? current.filter((x) => x !== item) : [...current, item] };
+    });
+  };
+
+  const handleSysExamChange = (sys: string, index: number, field: "present" | "details", value: any) => {
+    setSysExams(prev => {
+      const updatedSys = [...(prev[sys] || [])];
+      updatedSys[index] = { ...updatedSys[index], [field]: value };
+      return { ...prev, [sys]: updatedSys };
+    });
+  };
+
+  const saveDraft = async () => {
+    if (!encounterId) return;
+    const getRecentEventStr = (label: string) => {
+      const evt = recentEvents.find(e => e.label === label);
+      return evt?.present ? (evt.details || "Yes") : "";
+    };
+
+    await api.patch(`/encounters/${encounterId}`, {
+      consultationType, consultationPlace, historySource, isObstetric,
+      presentingComplaints: complaints,
+      historyOfPresentingComplaint: hpc,
+      reviewOfSystems: ros,
+      ...functionalImpact,
+      pastMedicalHistory: pastConditions,
+      pastSurgicalHistory: pastProcedures,
+      medicationHistory: medications,
+      allergyHistory: allergies,
+      familyHistory,
+      socialHistory,
+      procedures: selectedProcedures,
+      obstetricsGynHistory: isFemale ? { indexPregnancy: obsStatus.G >= 1 ? indexPregnancy : null, obsRiskFactors, pastPregComps, pastDeliveries, pastMiscarriages, gynHistory } : null,
+      generalExamination: generalExam,
+      cardiovascularExam: sysExams["Cardiovascular"] || null,
+      respiratoryExam: sysExams["Respiratory"] || null,
+      abdominalExam: sysExams["Abdominal"] || null,
+      neurologicalExam: sysExams["Neurological"] || null,
+      musculoskeletalExam: sysExams["Musculoskeletal"] || null,
+      obGynExam: isFemale ? { pelvic: sysExams["Pelvic"] || null, breast: sysExams["Breast"] || null, obstetrics: sysExams["Obstetrics"] || null } : null,
+      problemList: problemList.map((p) => p.problem).filter(Boolean),
+      differentialDiagnoses: differentials.map((d) => d.diagnosis).filter(Boolean),
+      managementPlan: managementPlanList.map((p) => p.plan).filter(Boolean).join("\n"),
+      recentHospitalVisit: getRecentEventStr("Hospital visits / admissions"),
+      selfMedication: getRecentEventStr("Self-medication"),
+      herbalMedications: getRecentEventStr("Herbal / traditional medications"),
+      recentProcedures: getRecentEventStr("Recent procedures"),
+      trauma: getRecentEventStr("Trauma"),
+      travelHistory: getRecentEventStr("Travel history"),
+      gravida: isFemale ? obsStatus.G : null,
+      para: isFemale ? obsStatus.P : null,
+      abortions: isFemale ? obsStatus.A : null,
+      livingChildren: isFemale ? obsStatus.L : null,
+    });
+  };
+
+  // Check for cached local draft on load
+  useEffect(() => {
+    if (!patientId || !visitId) return;
+    const key = `emr_draft_encounter_${patientId}_${visitId}`;
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        const age = Date.now() - parsed.timestamp;
+        if (age < 24 * 60 * 60 * 1000) {
+          setCachedDraftData(parsed);
+          setShowRestoreBanner(true);
+        } else {
+          localStorage.removeItem(key);
+        }
+      } catch (e) {
+        console.error("Failed to parse cached draft", e);
+      }
+    }
+  }, [patientId, visitId]);
+
+  // Auto-save form inputs to localStorage on state changes
+  useEffect(() => {
+    if (!patientId || !visitId) return;
+    
+    // Check if there is any meaningful unsaved data to prevent backing up an empty draft
+    const hasData = hpc || 
+                    complaints.some(c => c.complaint) || 
+                    rxLines.some(l => l.drugItemId) ||
+                    invOrders.some(o => o.serviceId) ||
+                    radOrders.some(o => o.serviceId) ||
+                    selectedProcedures.length > 0 ||
+                    problemList.some(p => p.problem) ||
+                    differentials.some(d => d.diagnosis);
+
+    if (!hasData) return;
+
+    const backup = {
+      timestamp: Date.now(),
+      consultationType,
+      consultationPlace,
+      historySource,
+      isObstetric,
+      complaints,
+      hpc,
+      ros,
+      functionalImpact,
+      recentEvents,
+      obsStatus,
+      indexPregnancy,
+      obsRiskFactors,
+      pastPregComps,
+      pastDeliveries,
+      pastMiscarriages,
+      gynHistory,
+      pastConditions,
+      pastProcedures,
+      medications,
+      allergies,
+      familyHistory,
+      socialHistory,
+      generalExam,
+      sysExams,
+      problemList,
+      differentials,
+      managementPlanList,
+      rxLines,
+      invOrders,
+      radOrders,
+      selectedProcedures,
+      admissionWardId
+    };
+
+    localStorage.setItem(`emr_draft_encounter_${patientId}_${visitId}`, JSON.stringify(backup));
+  }, [
+    patientId, visitId, consultationType, consultationPlace, historySource, isObstetric,
+    complaints, hpc, ros, functionalImpact, recentEvents, obsStatus, indexPregnancy,
+    obsRiskFactors, pastPregComps, pastDeliveries, pastMiscarriages, gynHistory,
+    pastConditions, pastProcedures, medications, allergies, familyHistory, socialHistory,
+    generalExam, sysExams, problemList, differentials, managementPlanList, rxLines,
+    invOrders, radOrders, selectedProcedures, admissionWardId
+  ]);
+
+  const handleRestoreDraft = () => {
+    if (!cachedDraftData) return;
+    const data = cachedDraftData;
+
+    if (data.consultationType) setConsultationType(data.consultationType);
+    if (data.consultationPlace) setConsultationPlace(data.consultationPlace);
+    if (data.historySource) setHistorySource(data.historySource);
+    if (data.isObstetric !== undefined) setIsObstetric(data.isObstetric);
+    if (data.complaints) setComplaints(data.complaints);
+    if (data.hpc !== undefined) setHpc(data.hpc);
+    if (data.ros) setRos(data.ros);
+    if (data.functionalImpact) setFunctionalImpact(data.functionalImpact);
+    if (data.recentEvents) setRecentEvents(data.recentEvents);
+    if (data.obsStatus) setObsStatus(data.obsStatus);
+    if (data.indexPregnancy !== undefined) setIndexPregnancy(data.indexPregnancy);
+    if (data.obsRiskFactors) setObsRiskFactors(data.obsRiskFactors);
+    if (data.pastPregComps) setPastPregComps(data.pastPregComps);
+    if (data.pastDeliveries) setPastDeliveries(data.pastDeliveries);
+    if (data.pastMiscarriages) setPastMiscarriages(data.pastMiscarriages);
+    if (data.gynHistory) setGynHistory(data.gynHistory);
+    if (data.pastConditions) setPastConditions(data.pastConditions);
+    if (data.pastProcedures) setPastProcedures(data.pastProcedures);
+    if (data.medications !== undefined) setMedications(data.medications);
+    if (data.allergies !== undefined) setAllergies(data.allergies);
+    if (data.familyHistory !== undefined) setFamilyHistory(data.familyHistory);
+    if (data.socialHistory !== undefined) setSocialHistory(data.socialHistory);
+    if (data.generalExam) setGeneralExam(data.generalExam);
+    if (data.sysExams) setSysExams(data.sysExams);
+    if (data.problemList) setProblemList(data.problemList);
+    if (data.differentials) setDifferentials(data.differentials);
+    if (data.managementPlanList) setManagementPlanList(data.managementPlanList);
+    if (data.rxLines) setRxLines(data.rxLines);
+    if (data.invOrders) setInvOrders(data.invOrders);
+    if (data.radOrders) setRadOrders(data.radOrders);
+    if (data.selectedProcedures) setSelectedProcedures(data.selectedProcedures);
+    if (data.admissionWardId !== undefined) setAdmissionWardId(data.admissionWardId);
+
+    setShowRestoreBanner(false);
+  };
+
+  const handleDiscardCachedDraft = () => {
+    if (patientId && visitId) {
+      localStorage.removeItem(`emr_draft_encounter_${patientId}_${visitId}`);
+    }
+    setShowRestoreBanner(false);
+  };
+
+  const handleSaveDraftClick = async () => {
+    if (!encounterId) return;
+    setSaving(true);
+    setError("");
+    try {
+      await saveDraft();
+
+      // Save prescriptions (even if empty, to clear drafts if cleared)
+      const validRx = rxLines.filter((l) => l.drugItemId && l.doseQty);
+      const mappedRx = validRx.map((l) => ({
+        drugItemId: l.drugItemId,
+        drugName: l.drugName,
+        dose: `${l.doseQty} ${l.doseUnit}`.trim(),
+        frequency: l.frequency,
+        duration: l.duration,
+        quantity: l.quantity,
+        route: l.route
+      }));
+      await api.post("/prescriptions", { encounterId, patientId, lines: mappedRx });
+
+      // Save investigations and radiology
+      const validInv = [...invOrders, ...radOrders].filter((o) => o.serviceId);
+      await api.post("/investigations", { encounterId, patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency })) });
+
+      // Save admission
+      await api.post("/admissions", {
+        patientId,
+        encounterId,
+        wardId: admissionWardId || "",
+        admissionDiagnosis: problemList[0]?.problem || "Pending Assessment",
+        admissionType: consultationType === "Emergency" ? "Emergency" : "Elective"
+      });
+
+      if (patientId && visitId) {
+        localStorage.removeItem(`emr_draft_encounter_${patientId}_${visitId}`);
+      }
+
+      router.push("/doctor");
+    } catch (err: any) {
+      setError(err.response?.data?.error || "Failed to save draft");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    const validDifferentials = differentials.map((d) => d.diagnosis).filter(Boolean);
+    if (validDifferentials.length === 0) {
+      setError("Please add at least one differential diagnosis before submitting.");
+      return;
+    }
+
+    if (!encounterId) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      await saveDraft();
+
+      // Create prescriptions
+      const validRx = rxLines.filter((l) => l.drugItemId && l.doseQty);
+      const mappedRx = validRx.map((l) => ({
+        drugItemId: l.drugItemId,
+        drugName: l.drugName,
+        dose: `${l.doseQty} ${l.doseUnit}`.trim(),
+        frequency: l.frequency,
+        duration: l.duration,
+        quantity: l.quantity,
+        route: l.route
+      }));
+      await api.post("/prescriptions", { encounterId, patientId, lines: mappedRx });
+
+      // Create investigations and radiology
+      const validInv = [...invOrders, ...radOrders].filter((o) => o.serviceId);
+      await api.post("/investigations", { encounterId, patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency })) });
+
+      // Create admission if selected
+      await api.post("/admissions", {
+        patientId,
+        encounterId,
+        wardId: admissionWardId || "",
+        admissionDiagnosis: problemList[0]?.problem || "Pending Assessment",
+        admissionType: consultationType === "Emergency" ? "Emergency" : "Elective"
+      });
+
+      await api.post(`/encounters/${encounterId}/submit`);
+      if (patientId && visitId) {
+        localStorage.removeItem(`emr_draft_encounter_${patientId}_${visitId}`);
+      }
+      router.push("/doctor");
+    } catch (err: any) {
+      setError(err.response?.data?.error || "Failed to submit encounter");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const tabs = ["Encounter Info", "Complaints & HPC", "Review of Systems", "OB/GYN History", "Past History", "Examination", "Assessment & Plan"];
+  // Hide OB/GYN tab if not female
+  const visibleTabs = tabs.filter(t => t !== "OB/GYN History" || isFemale);
+
+  const currentVisibleIdx = visibleTabs.indexOf(tabs[activeTab]);
+  const isFirstTab = currentVisibleIdx === 0;
+  const isFinalTab = tabs[activeTab] === "Assessment & Plan";
+
+  const handleNext = () => {
+    if (currentVisibleIdx < visibleTabs.length - 1) {
+      const nextTabName = visibleTabs[currentVisibleIdx + 1];
+      setActiveTab(tabs.indexOf(nextTabName));
+    }
+  };
+
+  const handlePrev = () => {
+    if (currentVisibleIdx > 0) {
+      const prevTabName = visibleTabs[currentVisibleIdx - 1];
+      setActiveTab(tabs.indexOf(prevTabName));
+    }
+  };
+
+  return (
+    <>
+      <TopBar title="Clinical Consultation Note" subtitle={`New Encounter — ${consultationType}`} />
+      <div className="page-content page-with-bottom-bar">
+
+        {error && (
+          <div style={{ padding: "12px 16px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>
+            ⚠️ {error}
+          </div>
+        )}
+
+        {patient && (
+          <div className="glass" style={{ padding: "16px 20px", marginBottom: 24, display: "flex", flexWrap: "wrap", gap: 32, alignItems: "center" }}>
+            <div>
+              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Patient</div>
+              <div style={{ fontWeight: 700, fontSize: "1.2rem", color: "var(--teal-400)" }}>
+                👤 {patient.firstName} {patient.lastName}
+              </div>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
+                {patient.hospitalNumber} • {patient.gender} • {patient.dob ? `${new Date().getFullYear() - new Date(patient.dob).getFullYear()}y` : "—"}
+              </div>
+            </div>
+            {patient.phone && (
+              <div>
+                <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Phone</div>
+                <div style={{ fontWeight: 600, marginTop: 4 }}>{patient.phone}</div>
+              </div>
+            )}
+            {patient.paymentType && (
+              <div>
+                <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Scheme / Payment</div>
+                <span className="badge badge-teal" style={{ marginTop: 4, display: "inline-block" }}>{patient.paymentType}</span>
+              </div>
+            )}
+            <div style={{ marginLeft: "auto", display: "flex", alignItems: "center" }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setShowHistoryModal(true)}>
+                📖 View Medical History
+              </button>
+            </div>
+          </div>
+        )}
+
+        {showRestoreBanner && cachedDraftData && (
+          <div className="glass" style={{ padding: "14px 20px", marginBottom: 24, borderLeft: "4px solid var(--amber-500)", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", background: "rgba(245,158,11,0.06)" }}>
+            <span style={{ fontSize: "1.2rem" }}>⚠️</span>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 700, color: "var(--amber-400)", fontSize: "0.9rem" }}>Unsaved Changes Detected</div>
+              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 2 }}>
+                We found an unsaved backup of this form from {new Date(cachedDraftData.timestamp).toLocaleTimeString()} ({new Date(cachedDraftData.timestamp).toLocaleDateString()}) due to an unexpected exit.
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 12 }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{
+                  background: "linear-gradient(135deg, var(--amber-400), #d97706)",
+                  color: "#0f172a",
+                  fontWeight: 600,
+                  fontSize: "0.8rem",
+                  padding: "8px 14px",
+                  border: "none",
+                  borderRadius: "var(--radius-sm)",
+                  cursor: "pointer"
+                }}
+                onClick={handleRestoreDraft}
+              >
+                ⚡ Restore Draft
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{
+                  fontSize: "0.8rem",
+                  padding: "8px 14px",
+                  border: "1px solid var(--border-color)",
+                  borderRadius: "var(--radius-sm)",
+                  cursor: "pointer"
+                }}
+                onClick={handleDiscardCachedDraft}
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Tab Bar */}
+        <div style={{ display: "flex", gap: 8, marginBottom: 20, overflowX: "auto", padding: "4px 4px 12px 4px", maxWidth: "100%" }}>
+          {visibleTabs.map((tab) => {
+            const i = tabs.indexOf(tab);
+            return (
+              <button key={tab} type="button" onClick={() => setActiveTab(i)} style={{ flexShrink: 0, padding: "8px 16px", borderRadius: "var(--radius-md)", border: `1px solid ${activeTab === i ? "var(--teal-500)" : "var(--border-color)"}`, background: activeTab === i ? "rgba(26,94,140,0.15)" : "transparent", color: activeTab === i ? "var(--teal-400)" : "var(--text-muted)", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", transition: "all 0.15s" }}>
+                {tab}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Tab Content Area (minHeight prevents layout shaking) */}
+        <div style={{ minHeight: "65vh" }}>
+
+
+          {/* Tab 0 — Encounter Info */}
+          {activeTab === 0 && (
+            <Section title="Encounter Information" icon="📋">
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+                <div>
+                  <label className="form-label">Consultation Type</label>
+                  <select className="form-control" value={consultationType} onChange={(e) => setConsultationType(e.target.value)}>
+                    {services.filter(s => s.category === "CONSULTATION").map(s => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} (₦{Number(s.price).toLocaleString()})
+                      </option>
+                    ))}
+                    {consultationType && !services.some(s => s.id === consultationType) && (
+                      <option value={consultationType}>{consultationType}</option>
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label">Place of Consultation</label>
+                  <select className="form-control" value={consultationPlace} onChange={(e) => setConsultationPlace(e.target.value)}>
+                    <option value="CLINIC">Clinic</option>
+                    <option value="EMERGENCY">Emergency Department</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label">Source of History</label>
+                  <select className="form-control" value={historySource} onChange={(e) => setHistorySource(e.target.value)}>
+                    <option>Patient</option>
+                    <option>Relative</option>
+                    <option>Referral Letter</option>
+                    <option>Patient & Relative</option>
+                  </select>
+                </div>
+              </div>
+              <div style={{ marginTop: 16, display: "flex", alignItems: "center", gap: 12 }}>
+                <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: "0.875rem" }}>
+                  <input type="checkbox" checked={isObstetric} onChange={(e) => setIsObstetric(e.target.checked)} style={{ width: 16, height: 16, accentColor: "var(--teal-500)" }} />
+                  <span>This is an Obstetric/Gynaecological encounter</span>
+                </label>
+              </div>
+            </Section>
+          )}
+
+          {/* Tab 1 — Complaints */}
+          {activeTab === 1 && (
+            <>
+              <Section title="Presenting Complaints" icon="🤒">
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 200px 40px", gap: 10, marginBottom: 8, fontWeight: 600, color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                  <div>Complaint</div>
+                  <div>Duration</div>
+                  <div></div>
+                </div>
+                {complaints.map((c, i) => (
+                  <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
+                    <input className="form-control" style={{ flex: 1 }} value={c.complaint} onChange={(e) => setComplaints((prev) => prev.map((x, j) => j === i ? { ...x, complaint: e.target.value } : x))} placeholder="e.g. Cough, Chest pain" />
+                    <input className="form-control" style={{ width: 200 }} value={c.duration} onChange={(e) => setComplaints((prev) => prev.map((x, j) => j === i ? { ...x, duration: e.target.value } : x))} placeholder="e.g. 3 days" />
+                    {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setComplaints((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                  </div>
+                ))}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setComplaints((p) => [...p, { complaint: "", duration: "" }])}>+ Add Complaint</button>
+              </Section>
+
+              <Section title="History of Presenting Complaint" icon="📝">
+                <textarea className="form-control" rows={8} value={hpc} onChange={(e) => setHpc(e.target.value)} placeholder="Document the illness chronologically and in detail..." />
+              </Section>
+
+              <Section title="Functional Impact" icon="🏃">
+                <div className="checkbox-group">
+                  {[
+                    ["reducedOralIntake", "Reduced oral intake"],
+                    ["ableToAmbulate", "Able to ambulate"],
+                    ["ableForADL", "Able to perform ADL"],
+                    ["missingWorkSchool", "Missing work/school"],
+                    ["bedBound", "Bed-bound"],
+                  ].map(([key, label]) => (
+                    <CheckPill key={key} label={label} checked={(functionalImpact as any)[key]} onChange={(v) => setFunctionalImpact((p) => ({ ...p, [key]: v }))} />
+                  ))}
+                </div>
+              </Section>
+
+              <Section title="Recent Events Before Presentation" icon="📅">
+                {recentEvents.map((evt, i) => (
+                  <div key={i} style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 8 }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, width: 250, cursor: "pointer" }}>
+                      <input type="checkbox" checked={evt.present} onChange={(e) => setRecentEvents(prev => prev.map((x, j) => j === i ? { ...x, present: e.target.checked } : x))} style={{ width: 16, height: 16, accentColor: "var(--teal-500)" }} />
+                      <span style={{ fontSize: "0.875rem" }}>{evt.label}</span>
+                    </label>
+                    {evt.present && (
+                      <input className="form-control" style={{ flex: 1 }} value={evt.details} onChange={(e) => setRecentEvents(prev => prev.map((x, j) => j === i ? { ...x, details: e.target.value } : x))} placeholder="Optional details..." />
+                    )}
+                  </div>
+                ))}
+              </Section>
+            </>
+          )}
+
+          {/* Tab 2 — ROS */}
+          {activeTab === 2 && (
+            <div>
+              {Object.entries(rosItems).map(([system, items]) => (
+                <Section key={system} title={system} icon="🔍">
+                  <div className="checkbox-group">
+                    {items.map((item) => (
+                      <CheckPill key={item} label={item} checked={(ros[system] || []).includes(item)} onChange={() => toggleRos(system, item)} />
+                    ))}
+                  </div>
+                </Section>
+              ))}
+            </div>
+          )}
+
+          {/* Tab 3 — OB/GYN History */}
+          {activeTab === 3 && isFemale && (
+            <>
+              <Section title="Obstetrics Status" icon="🤰">
+                <div style={{ display: "flex", gap: 16, marginBottom: 16 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span>Gravidity (G):</span><input type="number" className="form-control" style={{ width: 80 }} value={obsStatus.G} onChange={(e) => setObsStatus(p => ({ ...p, G: parseInt(e.target.value) || 0 }))} min={0} /></div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span>Parity (P):</span><input type="number" className="form-control" style={{ width: 80 }} value={obsStatus.P} onChange={(e) => setObsStatus(p => ({ ...p, P: parseInt(e.target.value) || 0 }))} min={0} /></div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span>Abortions (A):</span><input type="number" className="form-control" style={{ width: 80 }} value={obsStatus.A} onChange={(e) => setObsStatus(p => ({ ...p, A: parseInt(e.target.value) || 0 }))} min={0} /></div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span>Living (L):</span><input type="number" className="form-control" style={{ width: 80 }} value={obsStatus.L} onChange={(e) => setObsStatus(p => ({ ...p, L: parseInt(e.target.value) || 0 }))} min={0} /></div>
+                </div>
+                {obsStatus.G >= 1 && (
+                  <div>
+                    <label className="form-label" style={{ fontWeight: "bold" }}>History of Index Pregnancy</label>
+                    <textarea className="form-control" rows={3} value={indexPregnancy} onChange={e => setIndexPregnancy(e.target.value)} placeholder="Details of current/index pregnancy..." />
+                  </div>
+                )}
+              </Section>
+
+              <Section title="Past Obstetrics History" icon="👶">
+                <label className="form-label" style={{ fontWeight: "bold" }}>Previous Deliveries</label>
+                <div style={{ overflowX: "auto", marginBottom: 20, maxWidth: "100%" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
+                    <thead>
+                      <tr>
+                        {["Year", "Spontaneous", "Mode", "Indication", "Outcome", "Weight", "Complications", ""].map((h) => <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>{h}</th>)}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pastDeliveries.map((del, i) => (
+                        <tr key={i}>
+                          <td style={{ padding: "6px 8px" }}><input type="number" className="form-control" value={del.year} onChange={(e) => setPastDeliveries(p => p.map((x, j) => j === i ? { ...x, year: e.target.value } : x))} placeholder="YYYY" style={{ width: 70 }} /></td>
+                          <td style={{ padding: "6px 8px", textAlign: "center" }}><input type="checkbox" checked={del.spontaneousConception} onChange={(e) => setPastDeliveries(p => p.map((x, j) => j === i ? { ...x, spontaneousConception: e.target.checked } : x))} /></td>
+                          <td style={{ padding: "6px 8px" }}><input className="form-control" value={del.modeOfDelivery} onChange={(e) => setPastDeliveries(p => p.map((x, j) => j === i ? { ...x, modeOfDelivery: e.target.value } : x))} placeholder="SVD/CS..." /></td>
+                          <td style={{ padding: "6px 8px" }}><input className="form-control" value={del.indicationForOperative} onChange={(e) => setPastDeliveries(p => p.map((x, j) => j === i ? { ...x, indicationForOperative: e.target.value } : x))} placeholder="Indication..." /></td>
+                          <td style={{ padding: "6px 8px" }}><input className="form-control" value={del.neonatalOutcome} onChange={(e) => setPastDeliveries(p => p.map((x, j) => j === i ? { ...x, neonatalOutcome: e.target.value } : x))} placeholder="Alive/..." /></td>
+                          <td style={{ padding: "6px 8px" }}><input className="form-control" value={del.birthWeight} onChange={(e) => setPastDeliveries(p => p.map((x, j) => j === i ? { ...x, birthWeight: e.target.value } : x))} placeholder="kg" style={{ width: 60 }} /></td>
+                          <td style={{ padding: "6px 8px" }}><input className="form-control" value={del.complications} onChange={(e) => setPastDeliveries(p => p.map((x, j) => j === i ? { ...x, complications: e.target.value } : x))} placeholder="PPH, preeclampsia..." /></td>
+                          <td style={{ padding: "6px 8px" }}>{i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setPastDeliveries(p => p.filter((_, j) => j !== i))}>✕</button>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => setPastDeliveries(p => [...p, { year: "", spontaneousConception: true, modeOfDelivery: "", indicationForOperative: "", neonatalOutcome: "", birthWeight: "", complications: "" }])}>+ Add Delivery</button>
+                </div>
+
+                <label className="form-label" style={{ fontWeight: "bold" }}>Previous Miscarriages / Abortions</label>
+                <div style={{ overflowX: "auto", marginBottom: 20, maxWidth: "100%" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
+                    <thead>
+                      <tr>
+                        {["Spont. Conception", "Confirmed?", "GA", "Type", "Management", "Complications", ""].map((h) => <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>{h}</th>)}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pastMiscarriages.map((misc, i) => (
+                        <tr key={i}>
+                          <td style={{ padding: "6px 8px", textAlign: "center" }}><input type="checkbox" checked={misc.spontaneousConception} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, spontaneousConception: e.target.checked } : x))} /></td>
+                          <td style={{ padding: "6px 8px", textAlign: "center" }}><input type="checkbox" checked={misc.confirmed} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, confirmed: e.target.checked } : x))} /></td>
+                          <td style={{ padding: "6px 8px" }}><input className="form-control" value={misc.ga} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, ga: e.target.value } : x))} placeholder="Weeks" style={{ width: 70 }} /></td>
+                          <td style={{ padding: "6px 8px" }}>
+                            <select className="form-control" value={misc.type} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, type: e.target.value } : x))}>
+                              <option value="spontaneous">Spontaneous</option>
+                              <option value="induced">Induced</option>
+                            </select>
+                          </td>
+                          <td style={{ padding: "6px 8px" }}>
+                            <select className="form-control" value={misc.management} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, management: e.target.value } : x))}>
+                              <option value="none">None</option><option value="medical">Medical</option><option value="mva">MVA</option><option value="d&c">D&C</option>
+                            </select>
+                          </td>
+                          <td style={{ padding: "6px 8px" }}><input className="form-control" value={misc.complications} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, complications: e.target.value } : x))} placeholder="Sepsis, bleeding..." /></td>
+                          <td style={{ padding: "6px 8px" }}>{i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setPastMiscarriages(p => p.filter((_, j) => j !== i))}>✕</button>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => setPastMiscarriages(p => [...p, { spontaneousConception: true, confirmed: false, ga: "", type: "spontaneous", management: "none", complications: "" }])}>+ Add Miscarriage</button>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+                  <div>
+                    <label className="form-label" style={{ fontWeight: "bold" }}>Obstetric Risk Factors</label>
+                    <div className="checkbox-group" style={{ flexDirection: "column" }}>
+                      {[
+                        ["priorCesarean", "Prior cesarean section"], ["previousPph", "Previous PPH"], ["hypertensiveDisorders", "Hypertensive disorders of pregnancy"],
+                        ["gestationalDiabetes", "Gestational diabetes"], ["recurrentMiscarriage", "Recurrent miscarriage"], ["rhIncompatibility", "Rh incompatibility"],
+                        ["placentaPreviaAccreta", "Placenta previa or accreta"], ["previousUterineSurgery", "Previous uterine surgery"], ["previousPerinatalDeath", "Previous perinatal death"]
+                      ].map(([key, label]) => <CheckPill key={key} label={label} checked={(obsRiskFactors as any)[key]} onChange={(v) => setObsRiskFactors(p => ({ ...p, [key]: v }))} />)}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="form-label" style={{ fontWeight: "bold" }}>Past Pregnancy Complications</label>
+                    <div className="checkbox-group" style={{ flexDirection: "column" }}>
+                      {[
+                        ["hyperemesis", "Hyperemesis"], ["anemia", "Anemia"], ["pretermLabor", "Preterm labor"], ["abruption", "Abruption"],
+                        ["cervicalInsufficiency", "Cervical insufficiency"], ["multipleGestation", "Multiple gestation"], ["fetalGrowthRestriction", "Fetal growth restriction"]
+                      ].map(([key, label]) => <CheckPill key={key} label={label} checked={(pastPregComps as any)[key]} onChange={(v) => setPastPregComps(p => ({ ...p, [key]: v }))} />)}
+                    </div>
+                  </div>
+                </div>
+              </Section>
+
+              <Section title="Gynaecologic History" icon="🚺">
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+                  <div>
+                    <label className="form-label" style={{ fontWeight: "bold" }}>Menstrual History</label>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
+                      <input className="form-control" placeholder="Menarche age" value={gynHistory.menarcheAge} onChange={e => setGynHistory(p => ({ ...p, menarcheAge: e.target.value }))} />
+                      <input className="form-control" placeholder="Cycle length (days)" value={gynHistory.cycleLength} onChange={e => setGynHistory(p => ({ ...p, cycleLength: e.target.value }))} />
+                      <input className="form-control" placeholder="Duration of flow" value={gynHistory.duration} onChange={e => setGynHistory(p => ({ ...p, duration: e.target.value }))} />
+                      <input className="form-control" placeholder="Amount of flow" value={gynHistory.amountOfFlow} onChange={e => setGynHistory(p => ({ ...p, amountOfFlow: e.target.value }))} />
+                    </div>
+                    <div className="checkbox-group" style={{ flexDirection: "column" }}>
+                      {[["clots", "Clots"], ["intermenstrualBleeding", "Intermenstrual bleeding"], ["postcoitalBleeding", "Postcoital bleeding"], ["dysmenorrhea", "Dysmenorrhea"]].map(([k, l]) => <CheckPill key={k} label={l} checked={(gynHistory as any)[k]} onChange={v => setGynHistory(p => ({ ...p, [k]: v }))} />)}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="form-label" style={{ fontWeight: "bold" }}>Sexual & Infection History</label>
+                    <div className="checkbox-group" style={{ flexDirection: "column", marginBottom: 16 }}>
+                      {[["stis", "STIs"], ["partnerSymptoms", "Partner symptoms"], ["dyspareunia", "Dyspareunia"], ["priorPelvicInfections", "Prior pelvic infections"]].map(([k, l]) => <CheckPill key={k} label={l} checked={(gynHistory as any)[k]} onChange={v => setGynHistory(p => ({ ...p, [k]: v }))} />)}
+                    </div>
+
+                    <label className="form-label" style={{ fontWeight: "bold" }}>Breast History</label>
+                    <div className="checkbox-group" style={{ flexDirection: "column", marginBottom: 8 }}>
+                      {[["breastLumps", "Lumps"], ["breastPain", "Pain"], ["nippleDischarge", "Nipple discharge"], ["breastSkinChanges", "Skin changes"], ["familyHistoryCancer", "Family history of breast/ovarian cancer"]].map(([k, l]) => <CheckPill key={k} label={l} checked={(gynHistory as any)[k]} onChange={v => setGynHistory(p => ({ ...p, [k]: v }))} />)}
+                    </div>
+                    <input className="form-control" placeholder="Prior imaging details..." value={gynHistory.priorImaging} onChange={e => setGynHistory(p => ({ ...p, priorImaging: e.target.value }))} />
+                  </div>
+
+                  <div>
+                    <label className="form-label" style={{ fontWeight: "bold" }}>Cervical Screening</label>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      <input className="form-control" placeholder="Last Pap smear / HPV test date & result" value={gynHistory.lastPapSmear} onChange={e => setGynHistory(p => ({ ...p, lastPapSmear: e.target.value }))} />
+                      <input className="form-control" placeholder="Cervical treatment" value={gynHistory.cervicalTreatment} onChange={e => setGynHistory(p => ({ ...p, cervicalTreatment: e.target.value }))} />
+                      <input className="form-control" placeholder="Follow-up details" value={gynHistory.followUp} onChange={e => setGynHistory(p => ({ ...p, followUp: e.target.value }))} />
+                    </div>
+                    <div className="checkbox-group" style={{ marginTop: 8 }}>
+                      <CheckPill label="Prior abnormal results" checked={gynHistory.priorAbnormalResults} onChange={v => setGynHistory(p => ({ ...p, priorAbnormalResults: v }))} />
+                      <CheckPill label="Colposcopy" checked={gynHistory.colposcopy} onChange={v => setGynHistory(p => ({ ...p, colposcopy: v }))} />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="form-label" style={{ fontWeight: "bold" }}>Menopausal History</label>
+                    <input className="form-control" placeholder="Age at menopause" style={{ marginBottom: 8 }} value={gynHistory.menopauseAge} onChange={e => setGynHistory(p => ({ ...p, menopauseAge: e.target.value }))} />
+                    <div className="checkbox-group" style={{ flexDirection: "column" }}>
+                      {[["postmenopausalBleeding", "Postmenopausal bleeding"], ["hormoneTherapy", "Hormone therapy"], ["vaginalDryness", "Vaginal dryness"], ["vasomotorSymptoms", "Vasomotor symptoms"]].map(([k, l]) => <CheckPill key={k} label={l} checked={(gynHistory as any)[k]} onChange={v => setGynHistory(p => ({ ...p, [k]: v }))} />)}
+                    </div>
+                  </div>
+                </div>
+              </Section>
+            </>
+          )}
+
+          {/* Tab 4 — Past History */}
+          {activeTab === 4 && (
+            <>
+              <Section title="Past Medical History" icon="📒">
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  <div>
+                    <label className="form-label" style={{ marginBottom: 12 }}>Relevant Conditions</label>
+                    {pastConditions.map((cond, i) => (
+                      <div key={i} style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 8 }}>
+                        <label style={{ display: "flex", alignItems: "center", gap: 8, width: 200, cursor: "pointer" }}>
+                          <input type="checkbox" checked={cond.present} onChange={(e) => setPastConditions(prev => prev.map((x, j) => j === i ? { ...x, present: e.target.checked } : x))} style={{ width: 16, height: 16, accentColor: "var(--teal-500)" }} />
+                          <span style={{ fontSize: "0.875rem" }}>{cond.label}</span>
+                        </label>
+                        {cond.present && (
+                          <input className="form-control" style={{ flex: 1 }} value={cond.details} onChange={(e) => setPastConditions(prev => prev.map((x, j) => j === i ? { ...x, details: e.target.value } : x))} placeholder="Optional details (e.g. date of diagnosis, meds)..." />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </Section>
+
+              <Section title="Past Surgical / Procedure History" icon="🔪">
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 150px 1fr 40px", gap: 10, marginBottom: 8, fontWeight: 600, color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                  <div>Procedure / Condition</div>
+                  <div>Date</div>
+                  <div>Treatment / Details</div>
+                  <div></div>
+                </div>
+                {pastProcedures.map((proc, i) => (
+                  <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
+                    <input className="form-control" style={{ flex: 1 }} value={proc.procedure} onChange={(e) => setPastProcedures((prev) => prev.map((x, j) => j === i ? { ...x, procedure: e.target.value } : x))} placeholder="Procedure" />
+                    <input type="date" className="form-control" style={{ width: 150 }} value={proc.date} onChange={(e) => setPastProcedures((prev) => prev.map((x, j) => j === i ? { ...x, date: e.target.value } : x))} />
+                    <input className="form-control" style={{ flex: 1 }} value={proc.treatment} onChange={(e) => setPastProcedures((prev) => prev.map((x, j) => j === i ? { ...x, treatment: e.target.value } : x))} placeholder="Treatment / Details" />
+                    {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setPastProcedures((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                  </div>
+                ))}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPastProcedures((p) => [...p, { procedure: "", date: "", treatment: "" }])}>+ Add Procedure</button>
+              </Section>
+
+              <Section title="Medication & Allergy History" icon="💊">
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                  <div>
+                    <label className="form-label">Current Medications</label>
+                    <textarea className="form-control" rows={4} value={medications} onChange={(e) => setMedications(e.target.value)} placeholder="Drug | Dose | Frequency | Duration" />
+                  </div>
+                  <div>
+                    <label className="form-label">Allergy History</label>
+                    <textarea className="form-control" rows={4} value={allergies} onChange={(e) => setAllergies(e.target.value)} placeholder="Drug / food / environmental allergies and reactions..." />
+                  </div>
+                </div>
+              </Section>
+
+              <Section title="Family & Social History" icon="👨‍👩‍👧">
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                  <div>
+                    <label className="form-label">Family History</label>
+                    <textarea className="form-control" rows={4} value={familyHistory} onChange={(e) => setFamilyHistory(e.target.value)} placeholder="HTN, DM, Stroke, Heart disease, SCD, Cancer, similar illness..." />
+                  </div>
+                  <div>
+                    <label className="form-label">Social History</label>
+                    <textarea className="form-control" rows={4} value={socialHistory} onChange={(e) => setSocialHistory(e.target.value)} placeholder="Occupation, education, smoking, alcohol, recreational drugs, sexual history..." />
+                  </div>
+                </div>
+              </Section>
+            </>
+          )}
+
+          {/* Tab 5 — Examination */}
+          {activeTab === 5 && (
+            <>
+              <Section title="General Examination" icon="🩺">
+                <div className="checkbox-group" style={{ marginBottom: 16 }}>
+                  {[["conscious", "Conscious"], ["alert", "Alert"], ["oriented", "Oriented to T/P/P"], ["pallor", "Pallor"], ["jaundice", "Jaundice"], ["cyanosis", "Cyanosis"], ["clubbing", "Clubbing"], ["pedalEdema", "Pedal Oedema"], ["lymphadenopathy", "Lymphadenopathy"]].map(([k, l]) => (
+                    <CheckPill key={k} label={l} checked={(generalExam as any)[k]} onChange={(v) => setGeneralExam((p) => ({ ...p, [k]: v }))} />
+                  ))}
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12 }}>
+                  {[["distress", ["no distress", "mild distress", "moderate distress", "severe distress", "respiratory distress"]], ["appearance", ["not ill-looking", "acutely ill-looking", "chronically ill-looking"]], ["hydration", ["well hydrated", "mildly dehydrated", "moderately dehydrated", "severely dehydrated"]], ["nutrition", ["well nourished", "undernourished", "cachectic", "obese"]]].map(([key, opts]) => (
+                    <div key={key as string}>
+                      <label className="form-label">{(key as string).charAt(0).toUpperCase() + (key as string).slice(1)}</label>
+                      <select className="form-control" value={(generalExam as any)[key as string]} onChange={(e) => setGeneralExam((p) => ({ ...p, [key as string]: e.target.value }))}>
+                        {(opts as string[]).map((o) => <option key={o} value={o}>{o}</option>)}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              </Section>
+
+              {Object.keys(sysExams).map((sys) => (
+                <Section key={sys} title={`${sys} Examination`} icon="🔬">
+                  {sysExams[sys].map((finding, index) => (
+                    <div key={index} style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 8 }}>
+                      <label style={{ display: "flex", alignItems: "center", gap: 8, width: 300, cursor: "pointer" }}>
+                        <input type="checkbox" checked={finding.present} onChange={(e) => handleSysExamChange(sys, index, "present", e.target.checked)} style={{ width: 16, height: 16, accentColor: "var(--teal-500)" }} />
+                        <span style={{ fontSize: "0.875rem" }}>{finding.label}</span>
+                      </label>
+                      {finding.present && (
+                        <input className="form-control" style={{ flex: 1 }} value={finding.details} onChange={(e) => handleSysExamChange(sys, index, "details", e.target.value)} placeholder="Optional details..." />
+                      )}
+                    </div>
+                  ))}
+                  <div style={{ marginTop: 12 }}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => {
+                      setSysExams(prev => {
+                        const updated = [...prev[sys], { label: "Other finding", present: true, details: "" }];
+                        return { ...prev, [sys]: updated };
+                      });
+                    }}>+ Add Custom Finding</button>
+                  </div>
+                </Section>
+              ))}
+            </>
+          )}
+
+          {/* Tab 6 — Assessment & Plan (includes Procedures, Prescriptions, and Investigations) */}
+          {activeTab === 6 && (
+            <>
+              <Section title="Problem List" icon="📌">
+                {problemList.map((p, i) => (
+                  <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
+                    <input className="form-control" value={p.problem} onChange={(e) => setProblemList((prev) => prev.map((x, j) => j === i ? { problem: e.target.value } : x))} placeholder={`Problem ${i + 1}`} />
+                    {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setProblemList((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                  </div>
+                ))}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setProblemList((p) => [...p, { problem: "" }])}>+ Add Problem</button>
+              </Section>
+
+              <Section title="Differential Diagnoses" icon="🧠">
+                {differentials.map((d, i) => (
+                  <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
+                    <input className="form-control" value={d.diagnosis} onChange={(e) => setDifferentials((prev) => prev.map((x, j) => j === i ? { diagnosis: e.target.value } : x))} placeholder={`Differential ${i + 1}`} />
+                    {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setDifferentials((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                  </div>
+                ))}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDifferentials((p) => [...p, { diagnosis: "" }])}>+ Add Differential</button>
+              </Section>
+
+              <Section title="Management Plan" icon="📋">
+                {managementPlanList.map((planItem, i) => (
+                  <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
+                    <input className="form-control" value={planItem.plan} onChange={(e) => setManagementPlanList((prev) => prev.map((x, j) => j === i ? { plan: e.target.value } : x))} placeholder={`Plan ${i + 1}`} />
+                    {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setManagementPlanList((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                  </div>
+                ))}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setManagementPlanList((p) => [...p, { plan: "" }])}>+ Add Plan</button>
+              </Section>
+
+              <Section title="Investigation Orders" icon="🔬">
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", marginBottom: 12 }}>
+                    <thead>
+                      <tr>
+                        {["Lab Test", "Urgency", ""].map((h) => (
+                          <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {invOrders.map((inv, i) => (
+                        <tr key={i}>
+                          <td style={{ padding: "6px 8px" }}>
+                            <select className="form-control" value={inv.serviceId} onChange={(e) => {
+                              const svc = services.find((s) => s.id === e.target.value);
+                              setInvOrders((p) => p.map((x, j) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
+                            }}>
+                              <option value="">Select lab test...</option>
+                              {services.filter((s) => s.category === "INVESTIGATION" || s.category === "RADIOLOGY").map((s) => (
+                                <option key={s.id} value={s.id}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td style={{ padding: "6px 8px", width: 160 }}>
+                            <select className="form-control" value={inv.urgency} onChange={(e) => setInvOrders((p) => p.map((x, j) => j === i ? { ...x, urgency: e.target.value } : x))}>
+                              <option value="ROUTINE">Routine</option>
+                              <option value="URGENT">Urgent</option>
+                              <option value="STAT">STAT</option>
+                            </select>
+                          </td>
+                          <td style={{ padding: "6px 8px", width: 50 }}>
+                            {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setInvOrders((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInvOrders((p) => [...p, { serviceId: "", serviceName: "", urgency: "ROUTINE" }])}>+ Add Lab Test</button>
+              </Section>
+
+              {/* <Section title="Imaging / Radiology" icon="🩻">
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", marginBottom: 12 }}>
+                    <thead>
+                      <tr>
+                        {["Imaging Scan", "Urgency", ""].map((h) => (
+                          <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {radOrders.map((inv, i) => (
+                        <tr key={i}>
+                          <td style={{ padding: "6px 8px" }}>
+                            <select className="form-control" value={inv.serviceId} onChange={(e) => {
+                              const svc = services.find((s) => s.id === e.target.value);
+                              setRadOrders((p) => p.map((x, j) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
+                            }}>
+                              <option value="">Select imaging scan...</option>
+                              {services.filter((s) => s.category === "RADIOLOGY").map((s) => (
+                                <option key={s.id} value={s.id}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td style={{ padding: "6px 8px", width: 160 }}>
+                            <select className="form-control" value={inv.urgency} onChange={(e) => setRadOrders((p) => p.map((x, j) => j === i ? { ...x, urgency: e.target.value } : x))}>
+                              <option value="ROUTINE">Routine</option>
+                              <option value="URGENT">Urgent</option>
+                              <option value="STAT">STAT</option>
+                            </select>
+                          </td>
+                          <td style={{ padding: "6px 8px", width: 50 }}>
+                            {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRadOrders((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRadOrders((p) => [...p, { serviceId: "", serviceName: "", urgency: "ROUTINE" }])}>+ Add Imaging Scan</button>
+              </Section> */}
+
+              <Section title="Drug Prescriptions" icon="💊">
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
+                    <thead>
+                      <tr>
+                        {["Drug Name", "Dose", "Frequency", "Duration", "Route", ""].map((h) => (
+                          <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rxLines.map((line, i) => (
+                        <tr key={i}>
+                          <td style={{ padding: "6px 8px" }}>
+                            <select className="form-control" value={line.drugItemId} onChange={(e) => {
+                              const drug = pharmacyDrugs.find(d => d.id === e.target.value);
+                              updateRxLine(i, { drugItemId: e.target.value, drugName: drug?.genericName || "" });
+                            }}>
+                              <option value="">Select drug...</option>
+                              {pharmacyDrugs.map(drug => (
+                                <option key={drug.id} value={drug.id}>{drug.genericName} {drug.strength && `(${drug.strength})`} {(drug as any).price ? `— ₦${Number((drug as any).price).toLocaleString()}` : ""}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td style={{ padding: "6px 8px" }}>
+                            <div style={{ display: "flex", gap: 6 }}>
+                              <input
+                                className="form-control"
+                                value={line.doseQty}
+                                onChange={(e) => updateRxLine(i, { doseQty: e.target.value })}
+                                placeholder="e.g. 2 or 500"
+                                style={{ flex: 1, minWidth: 60 }}
+                              />
+                              <select
+                                className="form-control"
+                                value={line.doseUnit}
+                                onChange={(e) => updateRxLine(i, { doseUnit: e.target.value })}
+                                style={{ width: 90, flexShrink: 0 }}
+                              >
+                                {["mg", "g", "ml", "IU", "tabs", "caps", "sachets", "ampoules", "vials", "puffs", "drops", "bags"].map((u) => (
+                                  <option key={u} value={u}>{u}</option>
+                                ))}
+                              </select>
+                            </div>
+                          </td>
+                          <td style={{ padding: "6px 8px" }}><input className="form-control" value={line.frequency} onChange={(e) => updateRxLine(i, { frequency: e.target.value })} placeholder="TDS" /></td>
+                          <td style={{ padding: "6px 8px" }}><input className="form-control" value={line.duration} onChange={(e) => updateRxLine(i, { duration: e.target.value })} placeholder="5 days" /></td>
+                          <td style={{ padding: "6px 8px" }}>
+                            <select className="form-control" value={line.route} onChange={(e) => updateRxLine(i, { route: e.target.value })}>
+                              {["oral", "IV", "IM", "SC", "topical", "inhalation", "sublingual", "rectal"].map((r) => <option key={r} value={r}>{r}</option>)}
+                            </select>
+                          </td>
+                          <td style={{ padding: "6px 8px" }}>
+                            {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRxLines((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setRxLines((p) => [...p, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }])}>+ Add Drug</button>
+              </Section>
+
+              <Section title="Procedures" icon="🩺">
+                <div style={{ display: "flex", gap: 12, marginBottom: 16 }}>
+                  <select className="form-control" value={currentProcId} onChange={(e) => setCurrentProcId(e.target.value)} style={{ flex: 1 }}>
+                    <option value="">Select a procedure...</option>
+                    {services.filter(s => s.category === "PROCEDURE").map(proc => (
+                      <option key={proc.id} value={proc.id}>
+                        {proc.name} {proc.price ? `— ₦${Number(proc.price).toLocaleString()}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      if (!currentProcId) return;
+                      const proc = services.find(s => s.id === currentProcId);
+                      if (proc && !selectedProcedures.some(p => p.serviceId === proc.id)) {
+                        setSelectedProcedures([...selectedProcedures, { serviceId: proc.id, serviceName: proc.name }]);
+                      }
+                      setCurrentProcId("");
+                    }}
+                  >
+                    + Add Procedure
+                  </button>
+                </div>
+
+                {selectedProcedures.length > 0 && (
+                  <div style={{ overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
+                      <thead>
+                        <tr style={{ borderBottom: "1px solid var(--border-color)" }}>
+                          <th style={{ padding: "8px 10px", textAlign: "left", color: "var(--text-muted)", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" }}>Procedure Name</th>
+                          <th style={{ padding: "8px 10px", textAlign: "right", color: "var(--text-muted)", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" }}>Price</th>
+                          <th style={{ padding: "8px 10px", width: 50 }}></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedProcedures.map((proc) => {
+                          const originalSvc = services.find(s => s.id === proc.serviceId);
+                          return (
+                            <tr key={proc.serviceId} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                              <td style={{ padding: "8px 10px" }}>{proc.serviceName}</td>
+                              <td style={{ padding: "8px 10px", textAlign: "right" }}>
+                                {originalSvc?.price ? `₦${Number(originalSvc.price).toLocaleString()}` : "—"}
+                              </td>
+                              <td style={{ padding: "8px 10px", textAlign: "center" }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm"
+                                  onClick={() => setSelectedProcedures(selectedProcedures.filter(p => p.serviceId !== proc.serviceId))}
+                                >
+                                  ✕
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Section>
+
+              <Section title="Inpatient Admission" icon="🏥">
+                <div style={{ padding: "16px", background: "rgba(26,94,140,0.05)", borderRadius: "var(--radius-md)", border: "1px dashed var(--teal-500)" }}>
+                  <label className="form-label" style={{ color: "var(--teal-400)" }}>Admit Patient to Ward</label>
+                  <select className="form-control" value={admissionWardId} onChange={(e) => setAdmissionWardId(e.target.value)}>
+                    <option value="">-- Do not admit --</option>
+                    {wards.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                  </select>
+                  <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 10, marginBottom: 0 }}>
+                    Selecting a ward generates an admission request and billing invoice. The ward nurse will assign a bed once payment is confirmed.
+                  </p>
+                </div>
+              </Section>
+            </>
+          )}
+        </div>
+
+        {/* Bottom Action Bar */}
+        <div className="bottom-action-bar">
+          <button type="button" className="btn btn-secondary" onClick={handlePrev} disabled={isFirstTab}>
+            ← Previous
+          </button>
+
+          {!isFinalTab ? (
+            <button type="button" className="btn btn-primary" onClick={handleNext}>
+              Next →
+            </button>
+          ) : (
+            <button type="button" className="btn btn-primary btn-lg" onClick={handleSubmit} disabled={submitting || !encounterId}>
+              {submitting ? "Submitting..." : "✅ Submit & Generate Invoice"}
+            </button>
+          )}
+
+          <button type="button" className="btn btn-secondary" onClick={handleSaveDraftClick} disabled={saving || !encounterId}>
+            {saving ? "Saving..." : "💾 Save Draft"}
+          </button>
+
+          <button type="button" className="btn btn-secondary" onClick={() => router.back()}>Cancel</button>
+
+          <div style={{ marginLeft: "auto", color: "var(--text-muted)", fontSize: "0.8rem", display: "flex", alignItems: "center" }}>
+            {encounterId ? "✅ Draft saved" : "⏳ Creating draft..."}
+          </div>
+        </div>
+      </div>
+      {showHistoryModal && patientId && (
+        <PatientHistoryModal patientId={patientId} onClose={() => setShowHistoryModal(false)} />
+      )}
+    </>
+  );
+}

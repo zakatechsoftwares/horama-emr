@@ -1,0 +1,507 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { UserRole } from "@emr/shared";
+
+const router = Router();
+router.use(authenticate);
+
+// ── Drug Master ──────────────────────────────────────────────────────────────
+
+// GET /api/pharmacy/drugs
+router.get("/drugs", async (_req, res: Response) => {
+  const drugs = await prisma.drugItem.findMany({
+    where: { isActive: true },
+    include: { shopStock: true, storeStock: true },
+    orderBy: { genericName: "asc" },
+  });
+  return res.json(drugs);
+});
+
+// GET /api/pharmacy/drugs/all (including inactive)
+router.get("/drugs/all", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (_req, res: Response) => {
+  const drugs = await prisma.drugItem.findMany({
+    include: { shopStock: true, storeStock: true },
+    orderBy: { genericName: "asc" },
+  });
+  return res.json(drugs);
+});
+
+// POST /api/pharmacy/drugs
+router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { genericName, brandName, form, strength, unit, minimumStock, sellingPrice, category } = req.body;
+  if (!genericName || !form || !unit) {
+    return res.status(400).json({ error: "genericName, form, unit are required" });
+  }
+
+  const drug = await prisma.drugItem.create({
+    data: {
+      genericName,
+      brandName: brandName || null,
+      form: (form as string).toUpperCase() as any,
+      strength: strength || null,
+      unit,
+      minimumStock: minimumStock || 10,
+      sellingPrice: sellingPrice ? parseFloat(sellingPrice) : null,
+      category: category || null,
+    },
+  });
+  await prisma.storeStock.create({ data: { drugItemId: drug.id, quantity: 0 } });
+  await prisma.shopStock.create({ data: { drugItemId: drug.id, quantity: 0 } });
+
+  return res.status(201).json(drug);
+});
+
+// PATCH /api/pharmacy/drugs/:id
+router.patch("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { genericName, brandName, strength, unit, minimumStock, sellingPrice, category, isActive } = req.body;
+  const drug = await prisma.drugItem.update({
+    where: { id: req.params.id as string },
+    data: {
+      ...(genericName !== undefined && { genericName }),
+      ...(brandName !== undefined && { brandName }),
+      ...(strength !== undefined && { strength }),
+      ...(unit !== undefined && { unit }),
+      ...(minimumStock !== undefined && { minimumStock: parseInt(minimumStock) }),
+      ...(sellingPrice !== undefined && { sellingPrice: sellingPrice ? parseFloat(sellingPrice) : null }),
+      ...(category !== undefined && { category }),
+      ...(isActive !== undefined && { isActive }),
+    },
+    include: { shopStock: true, storeStock: true },
+  });
+  return res.json(drug);
+});
+
+// ── Stock Receipts ────────────────────────────────────────────────────────────
+
+// GET /api/pharmacy/receipts
+router.get("/receipts", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { drugItemId } = req.query as Record<string, string>;
+  const receipts = await prisma.stockReceipt.findMany({
+    where: { drugItemId: drugItemId || undefined },
+    include: { drugItem: { select: { genericName: true, strength: true, form: true } } },
+    orderBy: { receivedAt: "desc" },
+    take: 50,
+  });
+  return res.json(receipts);
+});
+
+// POST /api/pharmacy/receive — goods received into store
+router.post("/receive", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { drugItemId, quantity, batchNumber, expiryDate, unitCost, supplier, notes } = req.body;
+  if (!drugItemId || !quantity) {
+    return res.status(400).json({ error: "drugItemId and quantity are required" });
+  }
+
+  await prisma.$transaction([
+    prisma.stockReceipt.create({
+      data: {
+        drugItemId,
+        quantity,
+        batchNumber,
+        expiryDate: expiryDate ? new Date(expiryDate) : null,
+        unitCost,
+        supplier,
+        receivedById: req.user!.id,
+        notes,
+      },
+    }),
+    prisma.storeStock.upsert({
+      where: { drugItemId },
+      update: { quantity: { increment: quantity } },
+      create: { drugItemId, quantity },
+    }),
+    prisma.drugItem.update({
+      where: { id: drugItemId },
+      data: { sellingPrice: unitCost ? parseFloat(unitCost) : undefined }
+    }),
+  ]);
+
+  const drug = await prisma.drugItem.findUnique({
+    where: { id: drugItemId },
+    include: { storeStock: true, shopStock: true },
+  });
+
+  if (drug) {
+    const totalQty = (drug.shopStock?.quantity || 0) + (drug.storeStock?.quantity || 0);
+    // Auto-activate if we have stock
+    if (totalQty > 0 && !drug.isActive) {
+      await prisma.drugItem.update({ where: { id: drug.id }, data: { isActive: true } });
+      drug.isActive = true;
+    }
+    // Auto-resolve CRITICALLY_LOW alerts if stock > minimumStock
+    if (totalQty > drug.minimumStock) {
+      await prisma.stockAlert.updateMany({
+        where: { drugItemId: drug.id, alertType: "CRITICALLY_LOW", resolvedAt: null },
+        data: { resolvedAt: new Date() }
+      });
+    }
+  }
+
+  return res.status(201).json(drug);
+});
+
+// ── Store → Shop Transfer ────────────────────────────────────────────────────
+
+// POST /api/pharmacy/transfer
+router.post("/transfer", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { drugItemId, quantity, notes } = req.body;
+  if (!drugItemId || !quantity) {
+    return res.status(400).json({ error: "drugItemId and quantity are required" });
+  }
+
+  const store = await prisma.storeStock.findUnique({ where: { drugItemId } });
+  if (!store || store.quantity < quantity) {
+    return res.status(400).json({ error: "Insufficient store stock" });
+  }
+
+  await prisma.$transaction([
+    prisma.storeStock.update({ where: { drugItemId }, data: { quantity: { decrement: quantity } } }),
+    prisma.shopStock.upsert({
+      where: { drugItemId },
+      update: { quantity: { increment: quantity } },
+      create: { drugItemId, quantity },
+    }),
+    prisma.stockTransfer.create({
+      data: { drugItemId, quantity, transferredById: req.user!.id, notes },
+    }),
+  ]);
+
+  return res.json({ ok: true, transferred: quantity });
+});
+
+// ── Dispense ─────────────────────────────────────────────────────────────────
+
+// POST /api/pharmacy/dispense
+router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { prescriptionLineId, quantity, batchNumber, expiryDate, notes, sellingPrice } = req.body;
+  if (!prescriptionLineId || !quantity) {
+    return res.status(400).json({ error: "prescriptionLineId and quantity are required" });
+  }
+
+  const line = await prisma.prescriptionLine.findUniqueOrThrow({
+    where: { id: prescriptionLineId },
+    include: {
+      drugItem: true,
+      prescription: {
+        include: {
+          encounter: {
+            include: {
+              invoice: {
+                include: {
+                  lines: { include: { hmoAuthorization: true } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+  });
+
+  // Block re-dispensing a line that is already fully dispensed or cancelled
+  if (line.status === "DISPENSED") {
+    return res.status(400).json({ error: "This drug has already been dispensed." });
+  }
+  if (line.status === "CANCELLED") {
+    return res.status(400).json({ error: "This drug has been discontinued and cannot be dispensed." });
+  }
+
+  const invoice = line.prescription?.encounter?.invoice;
+  if (!invoice?.isClearedToQueue) {
+    if (invoice?.paymentType === "INSURANCE") {
+      const iLine = invoice.lines.find((il: any) => 
+        (line.drugItemId && il.drugItemId === line.drugItemId) ||
+        (!line.drugItemId && !il.drugItemId && il.description.includes(line.drugName))
+      );
+      if (iLine?.hmoAuthorization?.status !== "AUTHORIZED") {
+        return res.status(400).json({ error: "This item has not been authorized by the HMO yet." });
+      }
+    } else {
+      return res.status(400).json({ error: "This prescription has not been financially cleared by the cashier." });
+    }
+  }
+
+  if (line.drugItemId) {
+    const shop = await prisma.shopStock.findUnique({ where: { drugItemId: line.drugItemId } });
+    if (!shop || shop.quantity < quantity) {
+      return res.status(400).json({ error: "Insufficient shop stock" });
+    }
+    await prisma.shopStock.update({
+      where: { drugItemId: line.drugItemId },
+      data: { quantity: { decrement: quantity } },
+    });
+  }
+
+  const dispense = await prisma.dispense.create({
+    data: {
+      prescriptionLineId,
+      dispensedById: req.user!.id,
+      quantity,
+      batchNumber,
+      expiryDate: expiryDate ? new Date(expiryDate) : null,
+      notes,
+    },
+  });
+
+  // Update line dispensed quantity & status
+  const newDispensed = line.dispensedQty + quantity;
+  const newStatus = newDispensed >= line.quantity ? "DISPENSED" : "PARTIAL";
+  await prisma.prescriptionLine.update({
+    where: { id: prescriptionLineId },
+    data: { dispensedQty: newDispensed, status: newStatus },
+  });
+
+  // Update invoice line price if sellingPrice provided
+  if (sellingPrice && line.prescription?.encounter?.invoice) {
+    const invoice = line.prescription.encounter.invoice;
+    const existingLine = await prisma.invoiceLine.findFirst({
+      where: { invoiceId: invoice.id, drugItemId: line.drugItemId ?? undefined },
+    });
+    if (existingLine) {
+      const unitP = parseFloat(sellingPrice);
+      await prisma.invoiceLine.update({
+        where: { id: existingLine.id },
+        data: {
+          unitPrice: unitP,
+          totalPrice: unitP * line.quantity,
+        },
+      });
+      // Recalc invoice totals
+      const allLines = await prisma.invoiceLine.findMany({ where: { invoiceId: invoice.id } });
+      const newTotal = allLines.reduce((sum, l) => sum + Number(l.totalPrice), 0);
+      await prisma.invoice.update({
+        where: { id: invoice.id },
+        data: { totalAmount: newTotal, netAmount: newTotal, balanceDue: newTotal },
+      });
+    }
+  }
+
+  // Update drug selling price if provided
+  if (sellingPrice && line.drugItemId) {
+    await prisma.drugItem.update({
+      where: { id: line.drugItemId },
+      data: { sellingPrice: parseFloat(sellingPrice) },
+    });
+  }
+
+  // Check if all lines in prescription are fully dispensed
+  const prescription = await prisma.prescription.findUnique({
+    where: { id: line.prescriptionId },
+    include: { lines: true },
+  });
+  if (prescription) {
+    if (prescription.lines.every((l) => l.status === "DISPENSED")) {
+      await prisma.prescription.update({
+        where: { id: prescription.id },
+        data: { status: "DISPENSED" },
+      });
+    } else if (prescription.lines.some((l) => l.status === "DISPENSED" || l.status === "PARTIAL")) {
+      await prisma.prescription.update({
+        where: { id: prescription.id },
+        data: { status: "PARTIAL" },
+      });
+    }
+  }
+
+  // Check if drug stock reached 0 to auto-deactivate
+  if (line.drugItemId) {
+    const updatedDrug = await prisma.drugItem.findUnique({
+      where: { id: line.drugItemId },
+      include: { shopStock: true, storeStock: true }
+    });
+    if (updatedDrug) {
+      const totalQty = (updatedDrug.shopStock?.quantity || 0) + (updatedDrug.storeStock?.quantity || 0);
+      if (totalQty <= 0 && updatedDrug.isActive) {
+        await prisma.drugItem.update({ where: { id: updatedDrug.id }, data: { isActive: false } });
+      }
+    }
+  }
+
+  return res.status(201).json(dispense);
+});
+
+// POST /api/pharmacy/dispense-all — dispense all pending lines on a prescription
+router.post("/dispense-all", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { prescriptionId } = req.body;
+  if (!prescriptionId) return res.status(400).json({ error: "prescriptionId required" });
+
+  const prescription = await prisma.prescription.findUniqueOrThrow({
+    where: { id: prescriptionId },
+    include: {
+      lines: { include: { drugItem: { include: { shopStock: true } } } },
+      encounter: {
+        include: {
+          invoice: {
+            include: {
+              lines: { include: { hmoAuthorization: true } }
+            }
+          }
+        }
+      }
+    },
+  });
+
+  const invoice = prescription.encounter?.invoice;
+  const errors: string[] = [];
+  for (const line of prescription.lines) {
+    if (line.status === "DISPENSED" || line.status === "CANCELLED") continue;
+
+    // Check if line is cleared/authorized
+    if (!invoice?.isClearedToQueue) {
+      if (invoice?.paymentType === "INSURANCE") {
+        const iLine = invoice.lines.find((il: any) => il.drugItemId === line.drugItemId);
+        if (iLine?.hmoAuthorization?.status !== "AUTHORIZED") {
+          continue; // skip unauthorized lines
+        }
+      } else {
+        continue; // skip all lines if not cleared and not insurance
+      }
+    }
+
+    const remaining = line.quantity - line.dispensedQty;
+    if (line.drugItemId) {
+      const shopQty = line.drugItem?.shopStock?.quantity ?? 0;
+      if (shopQty < remaining) {
+        errors.push(`Insufficient stock for ${line.drugName} (need ${remaining}, have ${shopQty})`);
+        continue;
+      }
+      await prisma.shopStock.update({
+        where: { drugItemId: line.drugItemId },
+        data: { quantity: { decrement: remaining } },
+      });
+    }
+    await prisma.dispense.create({
+      data: { prescriptionLineId: line.id, dispensedById: req.user!.id, quantity: remaining },
+    });
+    await prisma.prescriptionLine.update({
+      where: { id: line.id },
+      data: { dispensedQty: line.quantity, status: "DISPENSED" },
+    });
+  }
+
+  // Only mark prescription as DISPENSED if ALL of its lines (both cleared and uncleared) are fully dispensed.
+  const updatedPrescription = await prisma.prescription.findUnique({
+    where: { id: prescriptionId },
+    include: { lines: true },
+  });
+  if (updatedPrescription && updatedPrescription.lines.every((l) => l.status === "DISPENSED")) {
+    await prisma.prescription.update({ where: { id: prescriptionId }, data: { status: "DISPENSED" } });
+  }
+
+  // Check and auto-deactivate any drugs that reached 0 stock
+  for (const line of prescription.lines) {
+    if (line.drugItemId) {
+      const updatedDrug = await prisma.drugItem.findUnique({
+        where: { id: line.drugItemId },
+        include: { shopStock: true, storeStock: true }
+      });
+      if (updatedDrug) {
+        const totalQty = (updatedDrug.shopStock?.quantity || 0) + (updatedDrug.storeStock?.quantity || 0);
+        if (totalQty <= 0 && updatedDrug.isActive) {
+          await prisma.drugItem.update({ where: { id: updatedDrug.id }, data: { isActive: false } });
+        }
+      }
+    }
+  }
+
+  return res.json({ ok: true, errors });
+});
+
+// ── Stock Alerts ─────────────────────────────────────────────────────────────
+
+// GET /api/pharmacy/alerts
+router.get("/alerts", authorize(UserRole.PHARMACIST, UserRole.DOCTOR, UserRole.ADMIN), async (_req, res: Response) => {
+  const alerts = await prisma.stockAlert.findMany({
+    where: { resolvedAt: null },
+    include: { drugItem: { select: { genericName: true, strength: true, form: true } } },
+    orderBy: { createdAt: "desc" },
+  });
+  return res.json(alerts);
+});
+
+// PATCH /api/pharmacy/alerts/:id/resolve
+router.patch(
+  "/alerts/:id/resolve",
+  authorize(UserRole.PHARMACIST, UserRole.ADMIN),
+  async (_req, res: Response) => {
+    const alert = await prisma.stockAlert.update({
+      where: { id: (_req.params.id as string) },
+      data: { resolvedAt: new Date(), isRead: true },
+    });
+    return res.json(alert);
+  }
+);
+
+// ── Analytics Dashboard ───────────────────────────────────────────────────────
+
+// GET /api/pharmacy/dashboard
+router.get(
+  "/dashboard",
+  authorize(UserRole.PHARMACIST, UserRole.DOCTOR, UserRole.ADMIN, UserRole.PROPRIETOR),
+  async (_req, res: Response) => {
+    const [shopStock, storeStock, nearExpiryCount, alertCount, allPendingRx, dispensedToday] = await Promise.all([
+      prisma.shopStock.findMany({
+        include: { drugItem: { select: { genericName: true, strength: true, minimumStock: true, form: true, sellingPrice: true } } },
+        orderBy: { quantity: "asc" },
+      }),
+      prisma.storeStock.findMany({
+        include: { drugItem: { select: { genericName: true, strength: true } } },
+        orderBy: { quantity: "asc" },
+      }),
+      prisma.stockAlert.count({ where: { alertType: "NEAR_EXPIRY", resolvedAt: null } }),
+      prisma.stockAlert.count({ where: { resolvedAt: null } }),
+      prisma.prescription.findMany({
+        where: { status: { in: ["PENDING", "PARTIAL"] } },
+        include: {
+          lines: true,
+          encounter: { include: { invoice: { include: { lines: { include: { hmoAuthorization: true } } } } } }
+        }
+      }),
+      prisma.dispense.count({
+        where: { dispensedAt: { gte: new Date(new Date().setHours(0, 0, 0, 0)) } },
+      }),
+    ]);
+
+    const pendingRx = allPendingRx.reduce((count, prescription) => {
+      if (prescription.encounter?.status === "DRAFT") return count;
+      const invoice = prescription.encounter?.invoice;
+      let validLines = prescription.lines;
+
+      if (!invoice?.isClearedToQueue) {
+        if (invoice?.paymentType === "INSURANCE") {
+          validLines = prescription.lines.filter(line => {
+            const iLine = invoice.lines.find((il: any) => il.drugItemId === line.drugItemId);
+            return iLine?.hmoAuthorization?.status === "AUTHORIZED";
+          });
+        } else {
+          validLines = [];
+        }
+      }
+      return count + (validLines.length > 0 ? 1 : 0);
+    }, 0);
+
+    // Top dispensed with drug names
+    const topDispensedRaw = await prisma.dispense.groupBy({
+      by: ["prescriptionLineId"],
+      _sum: { quantity: true },
+      orderBy: { _sum: { quantity: "desc" } },
+      take: 10,
+      where: { dispensedAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } },
+    });
+
+    const topDispensed = await Promise.all(
+      topDispensedRaw.map(async (item) => {
+        const line = await prisma.prescriptionLine.findUnique({
+          where: { id: item.prescriptionLineId },
+          select: { drugName: true },
+        });
+        return { drugName: line?.drugName || "Unknown", qty: item._sum.quantity || 0 };
+      })
+    );
+
+    return res.json({ shopStock, storeStock, nearExpiryCount, alertCount, pendingRx, dispensedToday, topDispensed });
+  }
+);
+
+export default router;

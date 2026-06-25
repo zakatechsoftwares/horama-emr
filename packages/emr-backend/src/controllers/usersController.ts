@@ -1,0 +1,88 @@
+import { Router, Response } from "express";
+import bcrypt from "bcryptjs";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { UserRole } from "@emr/shared";
+
+const router = Router();
+router.use(authenticate);
+
+// GET /api/users — Staff directory (supports ?role=DOCTOR)
+router.get("/", async (req: AuthRequest, res: Response) => {
+  const { role } = req.query;
+  const where: any = {};
+  if (role) where.role = role;
+  
+  const users = await prisma.user.findMany({
+    where,
+    select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true, createdAt: true },
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+  });
+  return res.json(users);
+});
+
+// POST /api/users — Admin only
+router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const { firstName, lastName, email, password, role, phone } = req.body;
+    if (!firstName || !lastName || !email || !password || !role) {
+      return res.status(400).json({ error: "firstName, lastName, email, password and role are required" });
+    }
+    if (!Object.values(UserRole).includes(role)) {
+      return res.status(400).json({ error: "Invalid role" });
+    }
+
+    // Generate staff ID
+    const rolePrefix: Record<UserRole, string> = {
+      [UserRole.ADMIN]: "ADM",
+      [UserRole.DOCTOR]: "DOC",
+      [UserRole.NURSE]: "NRS",
+      [UserRole.PHARMACIST]: "PHA",
+      [UserRole.RECEPTIONIST]: "REC",
+      [UserRole.CASHIER]: "CSH",
+      [UserRole.ACCOUNTANT]: "ACC",
+      [UserRole.PROPRIETOR]: "OWN",
+      [UserRole.LAB_TECHNICIAN]: "LAB",
+      [UserRole.RADIOLOGIST]: "RAD",
+    };
+    const count = await prisma.user.count({ where: { role } });
+    const staffId = `${rolePrefix[role as UserRole]}-${String(count + 1).padStart(3, "0")}`;
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    const user = await prisma.user.create({
+      data: { staffId, firstName, lastName, email: email.toLowerCase().trim(), passwordHash, role, phone },
+      select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true },
+    });
+
+    return res.status(201).json(user);
+  } catch (err: any) {
+    if (err.code === "P2002") return res.status(409).json({ error: "Email already exists" });
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// PATCH /api/users/:id — Admin only
+router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { firstName, lastName, phone, isActive } = req.body;
+  const user = await prisma.user.update({
+    where: { id: (req.params.id as string) },
+    data: { firstName, lastName, phone, isActive },
+    select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true },
+  });
+  return res.json(user);
+});
+
+// DELETE /api/users/:id — Admin only
+router.delete("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    await prisma.user.delete({ where: { id: (req.params.id as string) } });
+    return res.json({ ok: true });
+  } catch (error: any) {
+    if (error.code === "P2003") {
+      return res.status(400).json({ error: "Cannot delete this user because they have recorded encounters, invoices, or other data. Please edit them and set to Inactive instead." });
+    }
+    return res.status(500).json({ error: "Failed to delete user" });
+  }
+});
+
+export default router;

@@ -1,0 +1,104 @@
+import React from 'react';
+import { useAuthStore } from '@/store/authStore';
+
+interface PrintableInvoiceProps {
+  inv: any;
+}
+
+export const PrintableInvoice = React.forwardRef<HTMLDivElement, PrintableInvoiceProps>(
+  ({ inv }, ref) => {
+    const { user } = useAuthStore();
+    return (
+      <div ref={ref} style={{ padding: "40px 50px", fontFamily: "'Inter', sans-serif", color: "#000", background: "#fff", minHeight: "100vh" }}>
+        {/* Header */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "2px solid #000", paddingBottom: 20, marginBottom: 30 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <img src="/logo.jpg" alt="Logo" width={80} height={80} style={{ objectFit: "contain", borderRadius: 8 }} />
+            <div>
+              <h1 style={{ margin: 0, fontSize: "1.8rem", fontWeight: 800, color: "#111" }}>Horama Specialist Hospital</h1>
+              <p style={{ margin: "4px 0 0", fontSize: "0.9rem", color: "#555" }}>Excellence in Healthcare</p>
+              <p style={{ margin: "2px 0 0", fontSize: "0.85rem", color: "#555" }}>Email: contact@horamahospital.com | Tel: +234 800 000 0000</p>
+            </div>
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <h2 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700, color: "#333", textTransform: "uppercase", letterSpacing: 1 }}>Invoice</h2>
+            <div style={{ fontSize: "1rem", fontWeight: 600, marginTop: 8 }}>#{inv.invoiceNo}</div>
+            <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Date: {new Date(inv.issuedAt).toLocaleDateString()}</div>
+            <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Status: <span style={{ fontWeight: "bold", color: inv.status === "PAID" ? "#059669" : "#111" }}>{inv.status}</span></div>
+          </div>
+        </div>
+
+        {/* Patient Details */}
+        <div style={{ marginBottom: 30, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+          <div>
+            <h3 style={{ margin: "0 0 8px", fontSize: "1rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4 }}>Billed To</h3>
+            <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>{inv.patient.firstName} {inv.patient.lastName}</div>
+            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Hospital No: {inv.patient.hospitalNumber}</div>
+            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Phone: {inv.patient.phone || "N/A"}</div>
+          </div>
+          <div>
+            <h3 style={{ margin: "0 0 8px", fontSize: "1rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4 }}>Payment Information</h3>
+            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Type: {inv.paymentType.replace("_", " ")}</div>
+            {inv.paymentType === "INSURANCE" && inv.patient.hmoCompany && (
+              <div style={{ fontSize: "0.85rem", marginTop: 4 }}>HMO: {inv.patient.hmoCompany.name}</div>
+            )}
+            {inv.patient.familyProfile && (inv.paymentType === "FAMILY_DEFERRED" || inv.paymentType === "FAMILY_ACCOUNT") && (
+              <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Family Account: {inv.patient.familyProfile.familyName}</div>
+            )}
+          </div>
+        </div>
+
+        {/* Services Table */}
+        <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 30 }}>
+          <thead>
+            <tr>
+              <th style={{ padding: "10px 8px", textAlign: "left", borderBottom: "2px solid #000", fontSize: "0.9rem" }}>Description</th>
+              <th style={{ padding: "10px 8px", textAlign: "center", borderBottom: "2px solid #000", fontSize: "0.9rem" }}>Qty</th>
+              <th style={{ padding: "10px 8px", textAlign: "right", borderBottom: "2px solid #000", fontSize: "0.9rem" }}>Unit Price</th>
+              <th style={{ padding: "10px 8px", textAlign: "right", borderBottom: "2px solid #000", fontSize: "0.9rem" }}>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {inv.lines.map((l: any) => (
+              <tr key={l.id}>
+                <td style={{ padding: "10px 8px", borderBottom: "1px solid #eee", fontSize: "0.9rem" }}>{l.description}</td>
+                <td style={{ padding: "10px 8px", borderBottom: "1px solid #eee", fontSize: "0.9rem", textAlign: "center" }}>{l.quantity}</td>
+                <td style={{ padding: "10px 8px", borderBottom: "1px solid #eee", fontSize: "0.9rem", textAlign: "right" }}>₦{Number(l.unitPrice).toLocaleString()}</td>
+                <td style={{ padding: "10px 8px", borderBottom: "1px solid #eee", fontSize: "0.9rem", textAlign: "right", fontWeight: 600 }}>₦{Number(l.totalPrice).toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {/* Totals */}
+        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <table style={{ width: "300px", borderCollapse: "collapse" }}>
+            <tbody>
+              <tr>
+                <td style={{ padding: "6px 8px", fontSize: "0.9rem", textAlign: "right" }}>Subtotal:</td>
+                <td style={{ padding: "6px 8px", fontSize: "0.9rem", textAlign: "right", fontWeight: 600 }}>₦{Number(inv.totalAmount).toLocaleString()}</td>
+              </tr>
+              {Number(inv.discount) > 0 && (
+                <tr>
+                  <td style={{ padding: "6px 8px", fontSize: "0.9rem", textAlign: "right", color: "#e11d48" }}>Discount:</td>
+                  <td style={{ padding: "6px 8px", fontSize: "0.9rem", textAlign: "right", fontWeight: 600, color: "#e11d48" }}>- ₦{Number(inv.discount).toLocaleString()}</td>
+                </tr>
+              )}
+              <tr>
+                <td style={{ padding: "8px 8px", fontSize: "1.1rem", textAlign: "right", fontWeight: 700, borderTop: "2px solid #000" }}>Total Due:</td>
+                <td style={{ padding: "8px 8px", fontSize: "1.1rem", textAlign: "right", fontWeight: 700, borderTop: "2px solid #000" }}>₦{Number(inv.balanceDue).toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        
+        {/* Footer */}
+        <div style={{ marginTop: 60, fontSize: "0.85rem", color: "#555", textAlign: "center", borderTop: "1px solid #eee", paddingTop: 20 }}>
+          <p>Thank you for choosing Horama Specialist Hospital.</p>
+          <p>Generated by {user ? `${user.firstName} ${user.lastName}` : 'System'} on {new Date().toLocaleString()}</p>
+        </div>
+      </div>
+    );
+  }
+);
+PrintableInvoice.displayName = 'PrintableInvoice';

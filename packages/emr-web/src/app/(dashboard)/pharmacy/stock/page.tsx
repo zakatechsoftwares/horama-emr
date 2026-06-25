@@ -1,0 +1,446 @@
+"use client";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+import Link from "next/link";
+
+interface Drug {
+  id: string;
+  genericName: string;
+  brandName: string | null;
+  form: string;
+  strength: string | null;
+  unit: string;
+  minimumStock: number;
+  sellingPrice: string | null;
+  category: string | null;
+  isActive: boolean;
+  shopStock?: { quantity: number };
+  storeStock?: { quantity: number };
+}
+
+const DRUG_FORMS = ["TABLET", "CAPSULE", "SYRUP", "SUSPENSION", "INJECTION", "CREAM", "OINTMENT", "DROPS", "INHALER", "SUPPOSITORY"];
+const DRUG_CATEGORIES = ["Antibiotic", "Analgesic / Antipyretic", "Antihypertensive", "Antidiabetic", "Antimalarial", "Antiretroviral", "Antifungal", "Antiparasitic", "Cardiovascular", "Respiratory", "Gastrointestinal", "Neurological", "Hormonal", "Vitamin / Supplement", "IV Fluid", "Other"];
+const DRUG_UNITS = ["tablet", "capsule", "vial", "ampoule", "bottle", "sachet", "tube", "bag", "ml", "g", "mg", "patch", "puffs", "device"];
+
+function ModalOverlay({ children }: { children: React.ReactNode }) {
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(4,13,26,0.85)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+      {children}
+    </div>
+  );
+}
+
+export default function PharmacyStockPage() {
+  const qc = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [showInactive, setShowInactive] = useState(false);
+
+  // Modal states
+  const [showAddDrug, setShowAddDrug] = useState(false);
+  const [editDrug, setEditDrug] = useState<Drug | null>(null);
+  const [receiveDrug, setReceiveDrug] = useState<Drug | null>(null);
+  const [transferDrug, setTransferDrug] = useState<Drug | null>(null);
+
+  // Form states
+  const [drugForm, setDrugForm] = useState({ genericName: "", brandName: "", form: "TABLET", strength: "", unit: "tablet", minimumStock: "10", sellingPrice: "", category: "" });
+  const [receiveForm, setReceiveForm] = useState({ quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "" });
+  const [transferQty, setTransferQty] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [actionLoading, setActionLoading] = useState(false);
+
+  const { data: drugs = [], refetch } = useQuery<Drug[]>({
+    queryKey: ["pharmacy-drugs-all"],
+    queryFn: () => api.get("/pharmacy/drugs/all").then((r) => r.data),
+    refetchInterval: 30_000,
+  });
+
+  const { data: alerts = [] } = useQuery<{id:string, alertType:string, drugItem: any, message: string}[]>({
+    queryKey: ["pharmacy-alerts"],
+    queryFn: () => api.get("/pharmacy/alerts").then(r => r.data),
+  });
+
+  const nearExpiryAlerts = alerts.filter(a => a.alertType === "NEAR_EXPIRY");
+
+  const filtered = drugs.filter((d) => {
+    if (!showInactive && !d.isActive) return false;
+    if (categoryFilter !== "ALL" && d.category !== categoryFilter) return false;
+    if (search) {
+      const q = search.toLowerCase();
+      return d.genericName.toLowerCase().includes(q) || (d.brandName?.toLowerCase().includes(q) ?? false);
+    }
+    return true;
+  });
+
+  const stockColor = (d: Drug) => {
+    const total = (d.shopStock?.quantity || 0) + (d.storeStock?.quantity || 0);
+    if (total <= d.minimumStock) return "var(--red-400)";
+    if (total <= d.minimumStock * 2) return "var(--amber-400)";
+    return "var(--green-400)";
+  };
+
+  const resetAction = () => { setActionError(""); setActionLoading(false); };
+
+  const handleAddDrug = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionLoading(true);
+    setActionError("");
+    try {
+      await api.post("/pharmacy/drugs", { ...drugForm, minimumStock: parseInt(drugForm.minimumStock), sellingPrice: drugForm.sellingPrice || null });
+      qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
+      setShowAddDrug(false);
+      setDrugForm({ genericName: "", brandName: "", form: "TABLET", strength: "", unit: "tablet", minimumStock: "10", sellingPrice: "", category: "" });
+    } catch (err: any) { setActionError(err.response?.data?.error || "Failed to add drug"); }
+    finally { setActionLoading(false); }
+  };
+
+  const handleEditDrug = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editDrug) return;
+    setActionLoading(true);
+    setActionError("");
+    try {
+      await api.patch(`/pharmacy/drugs/${editDrug.id}`, {
+        genericName: editDrug.genericName, brandName: editDrug.brandName,
+        strength: editDrug.strength, unit: editDrug.unit,
+        minimumStock: editDrug.minimumStock, sellingPrice: editDrug.sellingPrice || null,
+        category: editDrug.category, isActive: editDrug.isActive,
+      });
+      qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
+      setEditDrug(null);
+    } catch (err: any) { setActionError(err.response?.data?.error || "Failed to update drug"); }
+    finally { setActionLoading(false); }
+  };
+
+  const handleReceive = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!receiveDrug) return;
+    setActionLoading(true);
+    setActionError("");
+    try {
+      await api.post("/pharmacy/receive", {
+        drugItemId: receiveDrug.id, quantity: parseInt(receiveForm.quantity),
+        batchNumber: receiveForm.batchNumber || null, expiryDate: receiveForm.expiryDate || null,
+        unitCost: receiveForm.unitCost || null, supplier: receiveForm.supplier || null,
+      });
+      qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
+      setReceiveDrug(null);
+      setReceiveForm({ quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "" });
+    } catch (err: any) { setActionError(err.response?.data?.error || "Failed to receive stock"); }
+    finally { setActionLoading(false); }
+  };
+
+  const handleTransfer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!transferDrug) return;
+    setActionLoading(true);
+    setActionError("");
+    try {
+      await api.post("/pharmacy/transfer", { drugItemId: transferDrug.id, quantity: parseInt(transferQty) });
+      qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
+      setTransferDrug(null);
+      setTransferQty("");
+    } catch (err: any) { setActionError(err.response?.data?.error || "Failed to transfer stock"); }
+    finally { setActionLoading(false); }
+  };
+
+  const setD = (f: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setDrugForm((p) => ({ ...p, [f]: e.target.value }));
+
+  const criticalCount = drugs.filter((d) => d.isActive && (d.shopStock?.quantity || 0) <= d.minimumStock).length;
+
+  return (
+    <>
+      <TopBar title="Stock Management" subtitle="Drug inventory & formulary" />
+      <div className="page-content">
+
+        {nearExpiryAlerts.length > 0 && (
+          <div style={{ padding: "16px 20px", background: "rgba(245,158,11,0.1)", borderLeft: "4px solid var(--amber-500)", borderRadius: "var(--radius-md)", marginBottom: 24, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <div style={{ fontWeight: 700, color: "var(--amber-600)", marginBottom: 4 }}>⚠️ Expiry Warning (30 Days)</div>
+              <div style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>You have {nearExpiryAlerts.length} batch(es) expiring in the next 30 days.</div>
+            </div>
+            <Link href="/pharmacy/alerts" className="btn btn-secondary btn-sm" style={{ borderColor: "var(--amber-300)", color: "var(--amber-700)" }}>View Expiry List</Link>
+          </div>
+        )}
+
+        {/* Stats */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 24 }}>
+          {[
+            { label: "Total Drugs", value: drugs.filter(d => d.isActive).length, color: "var(--teal-400)" },
+            { label: "Critical Stock", value: criticalCount, color: criticalCount > 0 ? "var(--red-400)" : "var(--green-400)" },
+            { label: "Total Shop Units", value: drugs.reduce((s, d) => s + (d.shopStock?.quantity || 0), 0).toLocaleString(), color: "var(--text-primary)" },
+            { label: "Total Store Units", value: drugs.reduce((s, d) => s + (d.storeStock?.quantity || 0), 0).toLocaleString(), color: "var(--text-primary)" },
+          ].map((stat) => (
+            <div key={stat.label} className="glass animate-fade-up" style={{ padding: 20 }}>
+              <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8, letterSpacing: "0.06em" }}>{stat.label}</div>
+              <div style={{ fontSize: "1.75rem", fontWeight: 800, color: stat.color }}>{stat.value}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Add Drug Modal */}
+        {showAddDrug && (
+          <ModalOverlay>
+            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 620, padding: 28, maxHeight: "90vh", overflowY: "auto" }}>
+              <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>Add Drug to Formulary</h2>
+              {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
+              <form onSubmit={handleAddDrug}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                  <div style={{ gridColumn: "span 2" }}>
+                    <label className="form-label">Generic Name *</label>
+                    <input className="form-control" value={drugForm.genericName} onChange={setD("genericName")} required placeholder="e.g. Amoxicillin" />
+                  </div>
+                  <div>
+                    <label className="form-label">Brand Name</label>
+                    <input className="form-control" value={drugForm.brandName} onChange={setD("brandName")} placeholder="e.g. Amoxil" />
+                  </div>
+                  <div>
+                    <label className="form-label">Category</label>
+                    <select className="form-control" value={drugForm.category} onChange={setD("category")}>
+                      <option value="">— Select —</option>
+                      {DRUG_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="form-label">Form *</label>
+                    <select className="form-control" value={drugForm.form} onChange={setD("form")}>
+                      {DRUG_FORMS.map((f) => <option key={f} value={f}>{f.charAt(0) + f.slice(1).toLowerCase()}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="form-label">Strength</label>
+                    <input type="number" className="form-control" value={drugForm.strength} onChange={setD("strength")} placeholder="e.g. 500" />
+                  </div>
+                  <div>
+                    <label className="form-label">Unit *</label>
+                    <select className="form-control" value={drugForm.unit} onChange={setD("unit")}>
+                      {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="form-label">Minimum Stock</label>
+                    <input type="number" className="form-control" value={drugForm.minimumStock} onChange={setD("minimumStock")} min={1} />
+                  </div>
+                  <div style={{ gridColumn: "span 2" }}>
+                    <label className="form-label">Selling Price (₦ per unit) <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>— used for invoicing</span></label>
+                    <input type="number" className="form-control" value={drugForm.sellingPrice} onChange={setD("sellingPrice")} placeholder="0.00" min={0} step="0.01" />
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <button type="submit" className="btn btn-primary" disabled={actionLoading}>{actionLoading ? "Adding..." : "✅ Add Drug"}</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => { setShowAddDrug(false); resetAction(); }}>Cancel</button>
+                </div>
+              </form>
+            </div>
+          </ModalOverlay>
+        )}
+
+        {/* Edit Drug Modal */}
+        {editDrug && (
+          <ModalOverlay>
+            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 500, padding: 28 }}>
+              <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>Edit Drug: {editDrug.genericName}</h2>
+              {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
+              <form onSubmit={handleEditDrug}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                  <div style={{ gridColumn: "span 2" }}>
+                    <label className="form-label">Generic Name</label>
+                    <input className="form-control" value={editDrug.genericName} onChange={(e) => setEditDrug((p) => p ? { ...p, genericName: e.target.value } : p)} />
+                  </div>
+                  <div>
+                    <label className="form-label">Brand Name</label>
+                    <input className="form-control" value={editDrug.brandName || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, brandName: e.target.value } : p)} />
+                  </div>
+                  <div>
+                    <label className="form-label">Category</label>
+                    <select className="form-control" value={editDrug.category || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, category: e.target.value } : p)}>
+                      <option value="">— None —</option>
+                      {DRUG_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="form-label">Strength</label>
+                    <input type="number" className="form-control" value={editDrug.strength || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, strength: e.target.value } : p)} placeholder="e.g. 500" />
+                  </div>
+                  <div>
+                    <label className="form-label">Unit *</label>
+                    <select className="form-control" value={editDrug.unit} onChange={(e) => setEditDrug((p) => p ? { ...p, unit: e.target.value } : p)}>
+                      {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="form-label">Minimum Stock</label>
+                    <input type="number" className="form-control" value={editDrug.minimumStock} onChange={(e) => setEditDrug((p) => p ? { ...p, minimumStock: parseInt(e.target.value) || 0 } : p)} />
+                  </div>
+                  <div style={{ gridColumn: "span 2" }}>
+                    <label className="form-label">Selling Price (₦ per unit)</label>
+                    <input type="number" className="form-control" value={editDrug.sellingPrice || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, sellingPrice: e.target.value } : p)} placeholder="0.00" step="0.01" />
+                  </div>
+                  <div style={{ gridColumn: "span 2" }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                      <input type="checkbox" checked={editDrug.isActive} onChange={(e) => setEditDrug((p) => p ? { ...p, isActive: e.target.checked } : p)} />
+                      <span style={{ fontSize: "0.875rem" }}>Active in formulary</span>
+                    </label>
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <button type="submit" className="btn btn-primary" disabled={actionLoading}>{actionLoading ? "Saving..." : "💾 Save Changes"}</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => { setEditDrug(null); resetAction(); }}>Cancel</button>
+                </div>
+              </form>
+            </div>
+          </ModalOverlay>
+        )}
+
+        {/* Receive Stock Modal */}
+        {receiveDrug && (
+          <ModalOverlay>
+            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 480, padding: 28 }}>
+              <h2 style={{ margin: "0 0 6px", fontSize: "1.125rem", fontWeight: 700 }}>Receive Stock</h2>
+              <p style={{ margin: "0 0 20px", color: "var(--text-muted)", fontSize: "0.875rem" }}>{receiveDrug.genericName} {receiveDrug.strength} — Store stock: <strong>{receiveDrug.storeStock?.quantity ?? 0}</strong></p>
+              {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
+              <form onSubmit={handleReceive}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 16 }}>
+                  <div>
+                    <label className="form-label">Quantity *</label>
+                    <input type="number" className="form-control" value={receiveForm.quantity} onChange={(e) => setReceiveForm((p) => ({ ...p, quantity: e.target.value }))} required min={1} placeholder="e.g. 500" />
+                  </div>
+                  <div>
+                    <label className="form-label">Unit Cost (₦) *</label>
+                    <input type="number" className="form-control" value={receiveForm.unitCost} onChange={(e) => setReceiveForm((p) => ({ ...p, unitCost: e.target.value }))} required placeholder="0.00" step="0.01" />
+                  </div>
+                  <div>
+                    <label className="form-label">Batch Number *</label>
+                    <input className="form-control" value={receiveForm.batchNumber} onChange={(e) => setReceiveForm((p) => ({ ...p, batchNumber: e.target.value }))} required placeholder="Batch / lot number" />
+                  </div>
+                  <div>
+                    <label className="form-label">Expiry Date *</label>
+                    <input type="date" className="form-control" value={receiveForm.expiryDate} onChange={(e) => setReceiveForm((p) => ({ ...p, expiryDate: e.target.value }))} required />
+                  </div>
+                  <div style={{ gridColumn: "span 2" }}>
+                    <label className="form-label">Supplier *</label>
+                    <input className="form-control" value={receiveForm.supplier} onChange={(e) => setReceiveForm((p) => ({ ...p, supplier: e.target.value }))} required placeholder="Supplier / vendor name" />
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <button type="submit" className="btn btn-primary" disabled={actionLoading}>{actionLoading ? "Receiving..." : "📦 Receive to Store"}</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => { setReceiveDrug(null); resetAction(); }}>Cancel</button>
+                </div>
+              </form>
+            </div>
+          </ModalOverlay>
+        )}
+
+        {/* Transfer Modal */}
+        {transferDrug && (
+          <ModalOverlay>
+            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 380, padding: 28 }}>
+              <h2 style={{ margin: "0 0 6px", fontSize: "1.125rem", fontWeight: 700 }}>Transfer to Shop</h2>
+              <p style={{ margin: "0 0 20px", color: "var(--text-muted)", fontSize: "0.875rem" }}>
+                {transferDrug.genericName} {transferDrug.strength}<br />
+                Store: <strong>{transferDrug.storeStock?.quantity ?? 0}</strong> · Shop: <strong>{transferDrug.shopStock?.quantity ?? 0}</strong>
+              </p>
+              {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
+              <form onSubmit={handleTransfer}>
+                <div style={{ marginBottom: 16 }}>
+                  <label className="form-label">Quantity to Transfer *</label>
+                  <input type="number" className="form-control" value={transferQty} onChange={(e) => setTransferQty(e.target.value)} required min={1} max={transferDrug.storeStock?.quantity ?? 0} placeholder="e.g. 100" />
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 4 }}>Max: {transferDrug.storeStock?.quantity ?? 0}</div>
+                </div>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <button type="submit" className="btn btn-primary" disabled={actionLoading}>{actionLoading ? "Transferring..." : "→ Transfer to Shop"}</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => { setTransferDrug(null); resetAction(); }}>Cancel</button>
+                </div>
+              </form>
+            </div>
+          </ModalOverlay>
+        )}
+
+        {/* Drug Table */}
+        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
+          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ flex: 1 }}>
+              <div className="section-title">Drug Formulary ({filtered.length} drugs)</div>
+              <div className="section-subtitle">Manage inventory, prices & stock levels</div>
+            </div>
+            <input className="form-control" style={{ width: 200 }} placeholder="Search drugs..." value={search} onChange={(e) => setSearch(e.target.value)} />
+            <select className="form-control" style={{ width: 180 }} value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+              <option value="ALL">All Categories</option>
+              {DRUG_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.82rem", cursor: "pointer", whiteSpace: "nowrap" }}>
+              <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+              Show inactive
+            </label>
+            <Link href="/pharmacy/alerts" className="btn btn-secondary">⚠️ Alerts</Link>
+            <button className="btn btn-primary" onClick={() => setShowAddDrug(true)}>+ Add Drug</button>
+          </div>
+
+          <div style={{ overflowX: "auto" }}>
+            <table className="emr-table">
+              <thead>
+                <tr>
+                  <th>Drug</th>
+                  <th>Category</th>
+                  <th>Form / Strength</th>
+                  <th>Store</th>
+                  <th>Shop</th>
+                  <th>Total</th>
+                  <th>Min.</th>
+                  <th>Price (₦/unit)</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 && (
+                  <tr><td colSpan={10} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No drugs found</td></tr>
+                )}
+                {filtered.map((drug) => {
+                  const storeQty = drug.storeStock?.quantity ?? 0;
+                  const shopQty = drug.shopStock?.quantity ?? 0;
+                  const total = storeQty + shopQty;
+                  return (
+                    <tr key={drug.id} style={{ opacity: drug.isActive ? 1 : 0.5 }}>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{drug.genericName}</div>
+                        {drug.brandName && <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{drug.brandName}</div>}
+                      </td>
+                      <td style={{ color: "var(--text-muted)", fontSize: "0.82rem" }}>{drug.category || "—"}</td>
+                      <td style={{ color: "var(--text-muted)" }}>
+                        {drug.form.charAt(0) + drug.form.slice(1).toLowerCase()}
+                        {drug.strength && ` · ${drug.strength}`}
+                      </td>
+                      <td style={{ fontWeight: 600 }}>{storeQty}</td>
+                      <td style={{ fontWeight: 600 }}>{shopQty}</td>
+                      <td style={{ fontWeight: 700, color: stockColor(drug) }}>{total}</td>
+                      <td style={{ color: "var(--text-muted)" }}>{drug.minimumStock}</td>
+                      <td style={{ fontWeight: 600, color: drug.sellingPrice ? "var(--teal-400)" : "var(--text-muted)" }}>
+                        {drug.sellingPrice ? `₦${Number(drug.sellingPrice).toLocaleString()}` : "—"}
+                      </td>
+                      <td>
+                        <span className={`badge ${drug.isActive ? "badge-green" : "badge-slate"}`}>
+                          {drug.isActive ? "Active" : "Inactive"}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", gap: 4 }}>
+                          <button className="btn btn-secondary btn-sm" onClick={() => { setEditDrug(drug); setActionError(""); }} title="Edit drug details">✏️</button>
+                          <button className="btn btn-secondary btn-sm" onClick={() => { setReceiveDrug(drug); setActionError(""); }} title="Receive stock">📦</button>
+                          <button className="btn btn-secondary btn-sm" onClick={() => { setTransferDrug(drug); setActionError(""); }} title="Transfer to shop" disabled={storeQty === 0}>→ Shop</button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

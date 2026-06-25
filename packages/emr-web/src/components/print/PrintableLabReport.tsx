@@ -1,0 +1,127 @@
+import React from 'react';
+import { useAuthStore } from '@/store/authStore';
+
+interface PrintableLabReportProps {
+  labResult: any;
+}
+
+export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabReportProps>(
+  ({ labResult }, ref) => {
+    const { user } = useAuthStore();
+    const inv = labResult.invoice;
+    const patient = inv.patient;
+
+    return (
+      <div ref={ref} style={{ padding: "40px 50px", fontFamily: "'Inter', sans-serif", color: "#000", background: "#fff", minHeight: "100vh" }}>
+        {/* Header */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "2px solid #000", paddingBottom: 20, marginBottom: 30 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <img src="/logo.jpg" alt="Logo" width={80} height={80} style={{ objectFit: "contain", borderRadius: 8 }} />
+            <div>
+              <h1 style={{ margin: 0, fontSize: "1.8rem", fontWeight: 800, color: "#111" }}>Horama Specialist Hospital</h1>
+              <p style={{ margin: "4px 0 0", fontSize: "0.9rem", color: "#555" }}>Excellence in Healthcare</p>
+              <p style={{ margin: "2px 0 0", fontSize: "0.85rem", color: "#555" }}>Email: contact@horamahospital.com | Tel: +234 800 000 0000</p>
+            </div>
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <h2 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700, color: "#333", textTransform: "uppercase", letterSpacing: 1 }}>Lab Report</h2>
+            <div style={{ fontSize: "1rem", fontWeight: 600, marginTop: 8 }}>#{inv.invoiceNo}</div>
+            <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Report Date: {new Date(labResult.completedAt || labResult.createdAt).toLocaleDateString()}</div>
+          </div>
+        </div>
+
+        {/* Patient Details */}
+        <div style={{ marginBottom: 30, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+          <div>
+            <h3 style={{ margin: "0 0 8px", fontSize: "1rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4 }}>Patient Information</h3>
+            <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>{patient.firstName} {patient.lastName}</div>
+            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Hospital No: {patient.hospitalNumber}</div>
+            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Gender: {patient.gender} | DOB: {new Date(patient.dob).toLocaleDateString()}</div>
+          </div>
+          <div>
+            <h3 style={{ margin: "0 0 8px", fontSize: "1rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4 }}>Clinical Information</h3>
+            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Test Status: <span style={{ fontWeight: "bold", color: "#059669" }}>Completed</span></div>
+            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Authorized By: {labResult.performedBy?.firstName} {labResult.performedBy?.lastName}</div>
+          </div>
+        </div>
+
+        {/* Test Name */}
+        <div style={{ marginBottom: 20 }}>
+          <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "#111", borderBottom: "2px solid #000", paddingBottom: 8 }}>{labResult.service.name}</h2>
+        </div>
+
+        {/* Test Parameters */}
+        {labResult.results && typeof labResult.results === "object" ? (
+          <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 40 }}>
+            <thead>
+              <tr style={{ background: "#f9fafb" }}>
+                <th style={{ padding: "10px 12px", textAlign: "left", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 700 }}>Parameter</th>
+                <th style={{ padding: "10px 12px", textAlign: "left", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 700 }}>Result</th>
+                <th style={{ padding: "10px 12px", textAlign: "left", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 700 }}>Reference Range</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(labResult.results).map(([key, value]) => {
+                // Ignore internal metadata fields
+                if (key.startsWith("_") || key === "schemaVersion") return null;
+
+                // Handle nested complex results (like hematology panels)
+                if (typeof value === "object" && value !== null) {
+                  return (
+                    <React.Fragment key={key}>
+                      <tr>
+                        <td colSpan={3} style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.95rem", fontWeight: 700, background: "#f3f4f6" }}>
+                          {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
+                        </td>
+                      </tr>
+                      {Object.entries(value).map(([subKey, subVal]) => (
+                        <tr key={`${key}-${subKey}`}>
+                          <td style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>{subKey}</td>
+                          <td style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{String(subVal)}</td>
+                          <td style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.85rem", color: "#555" }}>--</td>
+                        </tr>
+                      ))}
+                    </React.Fragment>
+                  );
+                }
+
+                return (
+                  <tr key={key}>
+                    <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 500 }}>
+                      {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
+                    </td>
+                    <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{String(value)}</td>
+                    <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.85rem", color: "#555" }}>
+                      {/* Placeholder for ranges - would ideally come from the DB schema */}
+                      Refer to clinical guidelines
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
+          <div style={{ padding: 20, border: "1px solid #ddd", marginBottom: 40 }}>
+            <p style={{ margin: 0, fontSize: "0.9rem" }}>Results not available in structured format.</p>
+          </div>
+        )}
+
+        {/* Pathologist Signature */}
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 40 }}>
+          <div style={{ textAlign: "center", width: "250px" }}>
+            <div style={{ borderBottom: "1px solid #000", height: 40, marginBottom: 8 }}></div>
+            <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>{labResult.performedBy?.firstName} {labResult.performedBy?.lastName}</div>
+            <div style={{ fontSize: "0.8rem", color: "#555" }}>Pathologist / Lab Scientist</div>
+          </div>
+        </div>
+        
+        {/* Footer */}
+        <div style={{ marginTop: 60, fontSize: "0.8rem", color: "#555", textAlign: "center", borderTop: "1px solid #eee", paddingTop: 20 }}>
+          <p>Please consult your physician for interpretation of these results.</p>
+          <p>Generated by {user ? `${user.firstName} ${user.lastName}` : 'System'} on {new Date().toLocaleString()}</p>
+        </div>
+      </div>
+    );
+  }
+);
+PrintableLabReport.displayName = 'PrintableLabReport';

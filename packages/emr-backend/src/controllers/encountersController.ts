@@ -1,0 +1,239 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { wsManager } from "../lib/wsManager";
+import { NotificationType, UserRole } from "@emr/shared";
+import { generateInvoiceForEncounter } from "../services/invoiceService";
+
+const router = Router();
+router.use(authenticate);
+
+// GET /api/encounters/:id
+router.get("/:id", async (req: AuthRequest, res: Response) => {
+  const enc = await prisma.encounter.findUnique({
+    where: { id: (req.params.id as string) },
+    include: {
+      patient: true,
+      visit: { include: { vitalSigns: true } },
+      doctor: { select: { id: true, firstName: true, lastName: true } },
+      prescriptions: { include: { lines: { include: { drugItem: true } } } },
+      investigations: { include: { service: true } },
+      invoice: true,
+    },
+  });
+  if (!enc) return res.status(404).json({ error: "Encounter not found" });
+
+  const admission = await prisma.admission.findFirst({
+    where: { encounterId: enc.id }
+  });
+
+  return res.json({
+    ...enc,
+    admission
+  });
+});
+
+// POST /api/encounters — doctor creates new encounter (DRAFT)
+router.post(
+  "/",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { patientId, visitId, type, consultationPlace, consultationType, historySource } = req.body;
+    if (!patientId) return res.status(400).json({ error: "patientId required" });
+
+    try {
+      // Check if an encounter already exists for this visit
+      if (visitId) {
+        const existing = await prisma.encounter.findUnique({ where: { visitId } });
+        if (existing) {
+          return res.status(200).json(existing);
+        }
+      }
+
+      const encounter = await prisma.encounter.create({
+        data: {
+          patientId,
+          visitId: visitId || null,
+          doctorId: req.user!.id,
+          createdById: req.user!.id,
+          type: type || "OUTPATIENT",
+          consultationPlace: consultationPlace || "CLINIC",
+          consultationType,
+          historySource,
+          status: "DRAFT",
+        },
+      });
+
+      // Automatically assign the doctor to the visit
+      if (visitId) {
+        await prisma.visit.update({
+          where: { id: visitId },
+          data: { doctorId: req.user!.id },
+        });
+      }
+
+      return res.status(201).json(encounter);
+    } catch (err: any) {
+      console.error("Error creating encounter:", err);
+      return res.status(500).json({ error: "Failed to create encounter" });
+    }
+  }
+);
+
+// PATCH /api/encounters/:id — doctor updates (within 24h of submission)
+router.patch(
+  "/:id",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const enc = await prisma.encounter.findUniqueOrThrow({ where: { id: (req.params.id as string) } });
+
+    if (enc.status === "LOCKED") {
+      return res.status(403).json({ error: "Encounter is locked and cannot be edited" });
+    }
+
+    // If submitted, check 24h edit window
+    if (enc.status === "SUBMITTED" && enc.submittedAt) {
+      const hoursSinceSubmit = (Date.now() - enc.submittedAt.getTime()) / 3_600_000;
+      if (hoursSinceSubmit > 24) {
+        return res.status(403).json({ error: "24-hour edit window has expired" });
+      }
+    }
+
+    const updated = await prisma.encounter.update({
+      where: { id: (req.params.id as string) },
+      data: {
+        ...req.body,
+        // Prevent status change through PATCH body
+        status: enc.status,
+        submittedAt: enc.submittedAt,
+        lockedAt: enc.lockedAt,
+      },
+    });
+
+    return res.json(updated);
+  }
+);
+
+// POST /api/encounters/:id/submit — doctor submits encounter
+router.post(
+  "/:id/submit",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const enc = await prisma.encounter.findUniqueOrThrow({
+      where: { id: (req.params.id as string) },
+      include: {
+        patient: { select: { firstName: true, lastName: true, hospitalNumber: true } }
+      }
+    });
+    if (enc.status !== "DRAFT") {
+      return res.status(400).json({ error: "Encounter already submitted" });
+    }
+
+    const updated = await prisma.encounter.update({
+      where: { id: (req.params.id as string) },
+      data: { status: "SUBMITTED", submittedAt: new Date() },
+    });
+
+    // Auto-generate invoice
+    await generateInvoiceForEncounter(enc.id);
+
+    // Update visit status
+    if (enc.visitId) {
+      await prisma.visit.update({
+        where: { id: enc.visitId },
+        data: { status: "WAITING_PAYMENT" },
+      });
+    }
+
+    // Broadcast prescriptions and investigations is now handled by payment clearance
+    // (see invoiceService.ts and paymentsController.ts)
+
+
+    // Schedule lock after 24h (via a simple setTimeout — production would use a job queue)
+    setTimeout(async () => {
+      await prisma.encounter.update({
+        where: { id: enc.id },
+        data: { status: "LOCKED", lockedAt: new Date() },
+      });
+    }, 24 * 60 * 60 * 1000);
+
+    return res.json(updated);
+  }
+);
+
+// GET /api/encounters/patient/:patientId — patient history
+router.get("/patient/:patientId", async (req: AuthRequest, res: Response) => {
+  const encounters = await prisma.encounter.findMany({
+    where: { 
+      patientId: (req.params.patientId as string),
+      status: { in: ["SUBMITTED", "LOCKED"] },
+    },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      createdAt: true,
+      type: true,
+      consultationType: true,
+      status: true,
+      doctor: { select: { firstName: true, lastName: true } },
+      historyOfPresentingComplaint: true,
+      presentingComplaints: true,
+      reviewOfSystems: true,
+      problemList: true,
+      differentialDiagnoses: true,
+      managementPlan: true,
+      generalExamination: true,
+      cardiovascularExam: true,
+      respiratoryExam: true,
+      abdominalExam: true,
+      neurologicalExam: true,
+      musculoskeletalExam: true,
+      skinExam: true,
+      psychiatricExam: true,
+      obGynExam: true,
+      pastMedicalHistory: true,
+      pastSurgicalHistory: true,
+      medicationHistory: true,
+      allergyHistory: true,
+      familyHistory: true,
+      socialHistory: true,
+      immunizationHistory: true,
+      obstetricsGynHistory: true,
+      prescriptions: {
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          lines: {
+            select: {
+              id: true,
+              drugName: true,
+              dose: true,
+              frequency: true,
+              duration: true,
+              quantity: true,
+              route: true,
+              status: true,
+              drugItem: { select: { genericName: true, strength: true } },
+            }
+          }
+        }
+      },
+      investigations: {
+        select: {
+          id: true,
+          status: true,
+          urgency: true,
+          result: true,
+          resultData: true,
+          resultedAt: true,
+          service: { select: { name: true, category: true } },
+        }
+      },
+      procedures: true,
+    }
+  });
+  return res.json(encounters);
+});
+
+export default router;
