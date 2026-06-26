@@ -1,6 +1,8 @@
 # Dockerfile.backend
 FROM node:20-slim AS builder
 
+RUN apt-get update -y && apt-get install -y openssl
+
 WORKDIR /app
 COPY package*.json ./
 COPY packages/emr-backend/package*.json ./packages/emr-backend/
@@ -17,6 +19,8 @@ RUN npm run build
 
 FROM node:20-slim AS runner
 
+RUN apt-get update -y && apt-get install -y openssl
+
 WORKDIR /app
 ENV NODE_ENV=production
 
@@ -25,17 +29,16 @@ COPY package*.json ./
 COPY packages/emr-backend/package*.json ./packages/emr-backend/
 COPY packages/shared/package*.json ./packages/shared/
 
-# Install only production dependencies cleanly
+# Install production dependencies (keep prisma as it contains the CLI needed for generate)
 RUN npm ci --omit=dev
 
-# Copy compiled artifacts
+# Copy compiled artifacts AND the generated Prisma client from builder
 COPY --from=builder /app/packages/emr-backend/dist ./packages/emr-backend/dist
 COPY --from=builder /app/packages/emr-backend/prisma ./packages/emr-backend/prisma
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 
-# Generate Prisma Client directly in production image
-WORKDIR /app/packages/emr-backend
-RUN npx -y prisma generate
+# Copy the already-generated Prisma client (built for debian-openssl-3.0.x in builder)
+COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 
 WORKDIR /app/packages/emr-backend
 EXPOSE 4001
