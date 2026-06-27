@@ -107,12 +107,20 @@ export function Sidebar() {
   const navItems = NAV_BY_ROLE[user.role] || [];
 
   return (
-    <aside 
-      className={`sidebar ${isSidebarOpen ? "open" : ""}`}
-      onMouseEnter={openSidebar}
-      onMouseLeave={closeSidebar}
-    >
-      {/* Header / Logo */}
+    <>
+      {/* Mobile Backdrop Overlay */}
+      {isSidebarOpen && (
+        <div 
+          className="sidebar-overlay"
+          onClick={closeSidebar}
+        />
+      )}
+      <aside 
+        className={`sidebar ${isSidebarOpen ? "open" : ""}`}
+        onMouseEnter={openSidebar}
+        onMouseLeave={closeSidebar}
+      >
+        {/* Header / Logo */}
       <div style={{
         padding: "24px 20px 20px",
         borderBottom: "1px solid var(--border-color)",
@@ -207,5 +215,6 @@ export function Sidebar() {
         &copy; {new Date().getFullYear()} Zakatech Software
       </div>
     </aside>
+    </>
   );
 }
