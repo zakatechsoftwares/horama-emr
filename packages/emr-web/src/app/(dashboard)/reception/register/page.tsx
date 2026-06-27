@@ -96,8 +96,8 @@ export default function RegisterPatientPage() {
               <Field label="Last Name *">
                 <input className="form-control" value={form.lastName} onChange={set("lastName")} placeholder="e.g. Bello" required />
               </Field>
-              <Field label="Date of Birth">
-                <input type="date" className="form-control" value={form.dob} onChange={set("dob")} />
+              <Field label="Date of Birth *">
+                <input type="date" className="form-control" value={form.dob} onChange={set("dob")} required />
               </Field>
               <Field label="Gender">
                 <select className="form-control" value={form.gender} onChange={set("gender")}>

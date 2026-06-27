@@ -565,6 +565,7 @@ export default function NewEncounterPage() {
     const validDifferentials = differentials.map((d) => d.diagnosis).filter(Boolean);
     if (validDifferentials.length === 0) {
       setError("Please add at least one differential diagnosis before submitting.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
 
@@ -793,7 +794,7 @@ export default function NewEncounterPage() {
                   <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
                     <input className="form-control" style={{ flex: 1 }} value={c.complaint} onChange={(e) => setComplaints((prev) => prev.map((x, j) => j === i ? { ...x, complaint: e.target.value } : x))} placeholder="e.g. Cough, Chest pain" />
                     <input className="form-control" style={{ width: 200 }} value={c.duration} onChange={(e) => setComplaints((prev) => prev.map((x, j) => j === i ? { ...x, duration: e.target.value } : x))} placeholder="e.g. 3 days" />
-                    {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setComplaints((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                    {complaints.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setComplaints((p) => p.filter((_, j) => j !== i))}>🗑</button>}
                   </div>
                 ))}
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setComplaints((p) => [...p, { complaint: "", duration: "" }])}>+ Add Complaint</button>
@@ -885,7 +886,7 @@ export default function NewEncounterPage() {
                           <td style={{ padding: "6px 8px" }}><input className="form-control" value={del.neonatalOutcome} onChange={(e) => setPastDeliveries(p => p.map((x, j) => j === i ? { ...x, neonatalOutcome: e.target.value } : x))} placeholder="Alive/..." /></td>
                           <td style={{ padding: "6px 8px" }}><input className="form-control" value={del.birthWeight} onChange={(e) => setPastDeliveries(p => p.map((x, j) => j === i ? { ...x, birthWeight: e.target.value } : x))} placeholder="kg" style={{ width: 60 }} /></td>
                           <td style={{ padding: "6px 8px" }}><input className="form-control" value={del.complications} onChange={(e) => setPastDeliveries(p => p.map((x, j) => j === i ? { ...x, complications: e.target.value } : x))} placeholder="PPH, preeclampsia..." /></td>
-                          <td style={{ padding: "6px 8px" }}>{i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setPastDeliveries(p => p.filter((_, j) => j !== i))}>✕</button>}</td>
+                          <td style={{ padding: "6px 8px" }}>{pastDeliveries.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setPastDeliveries(p => p.filter((_, j) => j !== i))}>✕</button>}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -919,7 +920,7 @@ export default function NewEncounterPage() {
                             </select>
                           </td>
                           <td style={{ padding: "6px 8px" }}><input className="form-control" value={misc.complications} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, complications: e.target.value } : x))} placeholder="Sepsis, bleeding..." /></td>
-                          <td style={{ padding: "6px 8px" }}>{i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setPastMiscarriages(p => p.filter((_, j) => j !== i))}>✕</button>}</td>
+                          <td style={{ padding: "6px 8px" }}>{pastMiscarriages.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setPastMiscarriages(p => p.filter((_, j) => j !== i))}>✕</button>}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1037,7 +1038,7 @@ export default function NewEncounterPage() {
                     <input className="form-control" style={{ flex: 1 }} value={proc.procedure} onChange={(e) => setPastProcedures((prev) => prev.map((x, j) => j === i ? { ...x, procedure: e.target.value } : x))} placeholder="Procedure" />
                     <input type="date" className="form-control" style={{ width: 150 }} value={proc.date} onChange={(e) => setPastProcedures((prev) => prev.map((x, j) => j === i ? { ...x, date: e.target.value } : x))} />
                     <input className="form-control" style={{ flex: 1 }} value={proc.treatment} onChange={(e) => setPastProcedures((prev) => prev.map((x, j) => j === i ? { ...x, treatment: e.target.value } : x))} placeholder="Treatment / Details" />
-                    {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setPastProcedures((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                    {pastProcedures.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setPastProcedures((p) => p.filter((_, j) => j !== i))}>✕</button>}
                   </div>
                 ))}
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPastProcedures((p) => [...p, { procedure: "", date: "", treatment: "" }])}>+ Add Procedure</button>
@@ -1125,7 +1126,7 @@ export default function NewEncounterPage() {
                 {problemList.map((p, i) => (
                   <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
                     <input className="form-control" value={p.problem} onChange={(e) => setProblemList((prev) => prev.map((x, j) => j === i ? { problem: e.target.value } : x))} placeholder={`Problem ${i + 1}`} />
-                    {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setProblemList((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                    {problemList.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setProblemList((p) => p.filter((_, j) => j !== i))}>🗑</button>}
                   </div>
                 ))}
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setProblemList((p) => [...p, { problem: "" }])}>+ Add Problem</button>
@@ -1135,7 +1136,7 @@ export default function NewEncounterPage() {
                 {differentials.map((d, i) => (
                   <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
                     <input className="form-control" value={d.diagnosis} onChange={(e) => setDifferentials((prev) => prev.map((x, j) => j === i ? { diagnosis: e.target.value } : x))} placeholder={`Differential ${i + 1}`} />
-                    {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setDifferentials((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                    {differentials.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setDifferentials((p) => p.filter((_, j) => j !== i))}>🗑</button>}
                   </div>
                 ))}
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDifferentials((p) => [...p, { diagnosis: "" }])}>+ Add Differential</button>
@@ -1145,7 +1146,7 @@ export default function NewEncounterPage() {
                 {managementPlanList.map((planItem, i) => (
                   <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
                     <input className="form-control" value={planItem.plan} onChange={(e) => setManagementPlanList((prev) => prev.map((x, j) => j === i ? { plan: e.target.value } : x))} placeholder={`Plan ${i + 1}`} />
-                    {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setManagementPlanList((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                    {managementPlanList.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setManagementPlanList((p) => p.filter((_, j) => j !== i))}>🗑</button>}
                   </div>
                 ))}
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setManagementPlanList((p) => [...p, { plan: "" }])}>+ Add Plan</button>

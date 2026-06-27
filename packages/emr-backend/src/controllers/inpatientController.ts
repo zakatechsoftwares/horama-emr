@@ -536,7 +536,7 @@ router.post(
       return res.status(400).json({ error: "Patient is already discharged" });
     }
 
-    const updatedAdmission = await prisma.$transaction(async (tx) => {
+    const txResult = await prisma.$transaction(async (tx) => {
       // 1. Update Admission status and save summary
       const updated = await tx.admission.update({
         where: { id: admission.id },
@@ -555,15 +555,63 @@ router.post(
         });
       }
 
-      return updated;
+      // 3. Update Invoice Ward Cost based on number of days spent
+      const daysSpent = Math.max(1, Math.ceil((new Date().getTime() - admission.admissionDate.getTime()) / (1000 * 60 * 60 * 24)));
+      const invoice = await tx.invoice.findUnique({
+        where: { encounterId: admission.encounterId },
+        include: { lines: true }
+      });
+
+      let requiresInsuranceRecalc = false;
+
+      if (invoice) {
+        const admissionLine = invoice.lines.find(l => l.description.startsWith("Admission Fee"));
+        if (admissionLine && admissionLine.quantity !== daysSpent) {
+          const oldLineTotal = Number(admissionLine.totalPrice);
+          const newLineTotal = Number(admissionLine.unitPrice) * daysSpent;
+          
+          await tx.invoiceLine.update({
+            where: { id: admissionLine.id },
+            data: {
+              quantity: daysSpent,
+              totalPrice: newLineTotal
+            }
+          });
+
+          if (invoice.paymentType !== "INSURANCE") {
+            const difference = newLineTotal - oldLineTotal;
+            const newTotal = Number(invoice.totalAmount) + difference;
+            const newNet = Math.max(0, newTotal - Number(invoice.discount));
+            const newBalance = Math.max(0, newNet - Number(invoice.paidAmount));
+            await tx.invoice.update({
+              where: { id: invoice.id },
+              data: {
+                totalAmount: newTotal,
+                netAmount: newNet,
+                balanceDue: newBalance,
+                status: newBalance <= 0 ? "PAID" : invoice.paidAmount > 0 ? "PARTIAL" : "PENDING"
+              }
+            });
+          } else {
+            requiresInsuranceRecalc = true;
+          }
+        }
+      }
+
+      return { updated, invoiceId: invoice?.id, requiresInsuranceRecalc };
     });
 
-    // 3. Broadcast update
+    if (txResult.requiresInsuranceRecalc && txResult.invoiceId) {
+      const { recalculateInsuranceInvoice } = await import("../services/invoiceService");
+      await recalculateInsuranceInvoice(txResult.invoiceId);
+    }
+
+    // 4. Broadcast update
     wsManager.broadcast(NotificationType.GENERAL, {
-      message: `Patient discharged and bed freed in admission ${updatedAdmission.id}`
+      message: `Patient discharged and bed freed in admission ${txResult.updated.id}`
     });
 
-    return res.status(200).json(updatedAdmission);
+    return res.status(200).json(txResult.updated);
   }
 );
 

@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -18,10 +19,18 @@ interface Investigation {
 }
 
 export default function DoctorResultsPage() {
+  const [searchQuery, setSearchQuery] = useState("");
+
   const { data: investigations = [], isLoading } = useQuery<Investigation[]>({
     queryKey: ["doctor-results"],
     queryFn: () => api.get(`/investigations?status=COMPLETED`).then((r) => r.data),
     refetchInterval: 30_000,
+  });
+
+  const filteredInvestigations = investigations.filter((inv) => {
+    if (!searchQuery) return true;
+    const name = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`.toLowerCase();
+    return name.includes(searchQuery.toLowerCase());
   });
 
   return (
@@ -33,6 +42,15 @@ export default function DoctorResultsPage() {
             <div>
               <div className="section-title">Completed Results</div>
               <div className="section-subtitle">Latest laboratory findings</div>
+            </div>
+            <div style={{ flex: 1, maxWidth: 300 }}>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Search by patient name..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
             </div>
           </div>
 
@@ -51,10 +69,10 @@ export default function DoctorResultsPage() {
                 {isLoading && (
                   <tr><td colSpan={5} style={{ textAlign: "center", padding: "48px 0" }}>Loading results...</td></tr>
                 )}
-                {!isLoading && investigations.length === 0 && (
+                {!isLoading && filteredInvestigations.length === 0 && (
                   <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No completed results found.</td></tr>
                 )}
-                {investigations.map((inv) => (
+                {filteredInvestigations.map((inv) => (
                   <tr key={inv.id}>
                     <td>
                       <div style={{ fontWeight: 600 }}>{inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName}</div>

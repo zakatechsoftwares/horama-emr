@@ -98,11 +98,11 @@ export default function AdminUsersPage() {
               <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>
                 {editUser ? "Edit Staff" : "Add New Staff"}
               </h2>
-              <form onSubmit={handleSave}>
+              <form onSubmit={handleSave} autoComplete="off">
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
                   <div>
                     <label className="form-label">First Name *</label>
-                    <input className="form-control" value={form.firstName} onChange={setF("firstName")} required placeholder="e.g. Jane" />
+                    <input className="form-control" value={form.firstName} onChange={setF("firstName")} required placeholder="e.g. Jane" autoComplete="off" />
                   </div>
                   <div>
                     <label className="form-label">Last Name *</label>
@@ -110,11 +110,11 @@ export default function AdminUsersPage() {
                   </div>
                   <div>
                     <label className="form-label">Email Address *</label>
-                    <input type="email" className="form-control" value={form.email} onChange={setF("email")} required disabled={!!editUser} placeholder="jane@hospital.com" />
+                    <input type="email" className="form-control" value={form.email} onChange={setF("email")} required disabled={!!editUser} placeholder="jane@hospital.com" autoComplete="off" />
                   </div>
                   <div>
                     <label className="form-label">Password {editUser ? "(Cannot edit here)" : "*"}</label>
-                    <input type="password" className="form-control" value={form.password} onChange={setF("password")} required={!editUser} disabled={!!editUser} placeholder={editUser ? "••••••••" : "Temp Password"} />
+                    <input type="password" className="form-control" value={form.password} onChange={setF("password")} required={!editUser} disabled={!!editUser} placeholder={editUser ? "••••••••" : "Temp Password"} autoComplete="new-password" />
                   </div>
                   <div>
                     <label className="form-label">System Role *</label>
