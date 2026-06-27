@@ -5,13 +5,16 @@ import { useAuthStore } from "@/store/authStore";
 import { useUIStore } from "@/store/uiStore";
 import { Sidebar } from "@/components/Sidebar";
 import { UserRole } from "@emr/shared";
+import { useInactivityTimeout } from "@/hooks/useInactivityTimeout";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, fetchMe } = useAuthStore();
   const { isSidebarOpen } = useUIStore();
   const router = useRouter();
-
   const pathname = usePathname();
+
+  // Enforce 7-minute inactivity timeout across all dashboard routes
+  useInactivityTimeout(7);
 
   useEffect(() => {
     if (!user) {
