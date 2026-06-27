@@ -26,7 +26,20 @@ export default function DoctorPatientsPage() {
     placeholderData: (prev) => prev,
   });
 
-  const handleNewEncounter = async (patientId: string) => {
+  const { data: visitsData } = useQuery({
+    queryKey: ["doctor-queue-active"],
+    queryFn: () => api.get(`/visits?doctorId=${user?.id}`).then((r) => r.data),
+    enabled: !!user?.id,
+  });
+  
+  const activeVisits = visitsData || [];
+
+  const handleAction = async (patientId: string, activeVisitId?: string) => {
+    if (activeVisitId) {
+      router.push(`/doctor/encounter/new?patientId=${patientId}&visitId=${activeVisitId}`);
+      return;
+    }
+    
     setCheckingIn(patientId);
     try {
       const res = await api.post("/visits", {
@@ -109,13 +122,22 @@ export default function DoctorPatientsPage() {
                           <Link href={`/doctor/patients/${p.id}`} className="btn btn-secondary btn-sm">
                             View Profile
                           </Link>
-                          <button
-                            onClick={() => handleNewEncounter(p.id)}
-                            className="btn btn-primary btn-sm"
-                            disabled={checkingIn === p.id}
-                          >
-                            {checkingIn === p.id ? "Starting..." : "New Encounter"}
-                          </button>
+                          {(() => {
+                            const activeVisit = activeVisits.find((v: any) => 
+                              v.patient?.id === p.id && 
+                              (v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT"))
+                            );
+                            const isContinuing = !!activeVisit;
+                            return (
+                              <button
+                                onClick={() => handleAction(p.id, activeVisit?.id)}
+                                className="btn btn-primary btn-sm"
+                                disabled={checkingIn === p.id}
+                              >
+                                {checkingIn === p.id ? "Starting..." : isContinuing ? "Continue Consultation" : "Start Consultation"}
+                              </button>
+                            );
+                          })()}
                         </div>
                       </td>
                     </tr>
