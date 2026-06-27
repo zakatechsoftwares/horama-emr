@@ -436,3 +436,68 @@ select.form-control option { background: var(--navy-800); }
     print-color-adjust: exact !important;
   }
 }
+
+/* React Big Calendar Dark Theme Overrides */
+.rbc-calendar {
+  color: var(--text-base) !important;
+  font-family: inherit !important;
+}
+.rbc-header {
+  color: var(--text-base) !important;
+  border-bottom: 1px solid var(--border-light) !important;
+  border-left: 1px solid var(--border-light) !important;
+  padding: 8px !important;
+  font-weight: 600 !important;
+}
+.rbc-month-view, .rbc-time-view, .rbc-agenda-view {
+  border: 1px solid var(--border-light) !important;
+  background: rgba(255, 255, 255, 0.02) !important;
+  border-radius: var(--radius-md) !important;
+}
+.rbc-day-bg {
+  border-left: 1px solid var(--border-light) !important;
+}
+.rbc-month-row, .rbc-time-content, .rbc-time-header, .rbc-timeslot-group {
+  border-color: var(--border-light) !important;
+}
+.rbc-off-range-bg {
+  background: rgba(0, 0, 0, 0.2) !important;
+}
+.rbc-today {
+  background: rgba(20, 184, 166, 0.05) !important;
+}
+.rbc-event {
+  background: rgba(20, 184, 166, 0.2) !important;
+  border: 1px solid rgba(20, 184, 166, 0.5) !important;
+  color: #5eead4 !important;
+  border-radius: 4px !important;
+  padding: 2px 6px !important;
+}
+.rbc-toolbar button {
+  color: var(--text-base) !important;
+  border: 1px solid var(--border-light) !important;
+}
+.rbc-toolbar button.rbc-active, .rbc-toolbar button:active {
+  background: var(--navy-800) !important;
+  color: #5eead4 !important;
+  border-color: #14b8a6 !important;
+  box-shadow: none !important;
+}
+.rbc-toolbar button:hover {
+  background: var(--navy-800) !important;
+}
+.rbc-time-header-content {
+  border-left: 1px solid var(--border-light) !important;
+}
+.rbc-time-content > * + * > * {
+  border-left: 1px solid var(--border-light) !important;
+}
+.rbc-agenda-view table.rbc-agenda-table {
+  border: 0 !important;
+}
+.rbc-agenda-view table.rbc-agenda-table tbody > tr > td {
+  border-top: 1px solid var(--border-light) !important;
+}
+.rbc-agenda-view table.rbc-agenda-table thead > tr > th {
+  border-bottom: 1px solid var(--border-light) !important;
+}
