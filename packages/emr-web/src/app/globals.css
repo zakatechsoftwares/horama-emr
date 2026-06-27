@@ -404,7 +404,7 @@ select.form-control option { background: var(--navy-800); }
   position: fixed;
   bottom: 0;
   right: 0;
-  left: var(--sidebar-width);
+  left: 0;
   background: var(--navy-900);
   border-top: 1px solid var(--border-color);
   padding: 16px 24px;
@@ -416,12 +416,16 @@ select.form-control option { background: var(--navy-800); }
   transition: left 0.3s ease;
 }
 
+.dashboard-layout.sidebar-open .bottom-action-bar {
+  left: var(--sidebar-width);
+}
+
 .page-with-bottom-bar {
   padding-bottom: 100px !important;
 }
 
 @media (max-width: 768px) {
-  .bottom-action-bar {
+  .bottom-action-bar, .dashboard-layout.sidebar-open .bottom-action-bar {
     left: 0;
   }
 }
