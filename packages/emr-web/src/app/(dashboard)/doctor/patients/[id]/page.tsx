@@ -1,11 +1,12 @@
 "use client";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 
 export default function DoctorPatientProfilePage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
 
   const { data: patient, isLoading } = useQuery({
     queryKey: ["patient", id],
@@ -76,9 +77,15 @@ export default function DoctorPatientProfilePage() {
               </div>
             </div>
           </div>
-          {/* Doctors have read-only access to profiles */}
+          {/* Doctors actions */}
           <div style={{ display: "flex", gap: 10 }}>
-            <span className="badge badge-slate" style={{ fontSize: "0.85rem", padding: "6px 12px" }}>Read Only</span>
+            <button 
+              className="btn btn-primary" 
+              onClick={() => router.push(`/doctor/encounter/new?patientId=${patient.id}`)}
+              style={{ fontWeight: 600 }}
+            >
+              Start/Continue Consultation
+            </button>
           </div>
         </div>
 
