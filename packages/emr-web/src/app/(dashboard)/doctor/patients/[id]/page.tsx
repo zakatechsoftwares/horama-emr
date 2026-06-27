@@ -3,6 +3,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { useAuthStore } from "@/store/authStore";
 
 export default function DoctorPatientProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -12,6 +13,18 @@ export default function DoctorPatientProfilePage() {
     queryKey: ["patient", id],
     queryFn: () => api.get(`/patients/${id}`).then((r) => r.data),
   });
+
+  const { data: visits = [] } = useQuery({
+    queryKey: ["patient-visits", id],
+    queryFn: () => api.get(`/visits?patientId=${id}`).then((r) => r.data),
+  });
+
+  const activeVisit = visits.find((v: any) => 
+    v.status === "WAITING_DOCTOR" || 
+    (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT")
+  );
+  
+  const isContinuing = !!activeVisit;
 
   if (isLoading) {
     return (
@@ -81,10 +94,16 @@ export default function DoctorPatientProfilePage() {
           <div style={{ display: "flex", gap: 10 }}>
             <button 
               className="btn btn-primary" 
-              onClick={() => router.push(`/doctor/encounter/new?patientId=${patient.id}`)}
+              onClick={() => {
+                if (activeVisit) {
+                  router.push(`/doctor/encounter/new?patientId=${patient.id}&visitId=${activeVisit.id}`);
+                } else {
+                  router.push(`/doctor/encounter/new?patientId=${patient.id}`);
+                }
+              }}
               style={{ fontWeight: 600 }}
             >
-              Start/Continue Consultation
+              {isContinuing ? "Continue Consultation" : "Start Consultation"}
             </button>
           </div>
         </div>

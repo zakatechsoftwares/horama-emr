@@ -9,7 +9,7 @@ router.use(authenticate);
 
 // GET /api/visits — today's queue
 router.get("/", async (req: AuthRequest, res: Response) => {
-  const { date, status, doctorId } = req.query as Record<string, string>;
+  const { date, status, doctorId, patientId } = req.query as Record<string, string>;
 
   const startOfDay = new Date(date || new Date().toDateString());
   const endOfDay = new Date(startOfDay);
@@ -56,6 +56,11 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     } else {
       whereClause.AND.push({ status });
     }
+  }
+
+  // Patient filter
+  if (patientId) {
+    whereClause.AND.push({ patientId });
   }
 
   // Doctor filter
