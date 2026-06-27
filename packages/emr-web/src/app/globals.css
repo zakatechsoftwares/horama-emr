@@ -446,6 +446,10 @@ select.form-control option { background: var(--navy-800); }
   .sidebar {
     z-index: 100;
   }
+  
+  .topbar-time {
+    display: none;
+  }
 }
 
 @media print {

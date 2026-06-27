@@ -81,13 +81,13 @@ export function TopBar({ title, subtitle }: TopBarProps) {
       </button>
 
       {/* Title */}
-      <div style={{ flex: 1 }}>
-        <h1 style={{ margin: 0, fontSize: "1.125rem", fontWeight: 700, lineHeight: 1.2 }}>{title}</h1>
-        {subtitle && <p style={{ margin: 0, fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>{subtitle}</p>}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <h1 style={{ margin: 0, fontSize: "1.125rem", fontWeight: 700, lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</h1>
+        {subtitle && <p style={{ margin: 0, fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{subtitle}</p>}
       </div>
 
       {/* Time */}
-      <div style={{ color: "var(--text-muted)", fontSize: "0.8rem", fontFeatureSettings: '"tnum"' }}>
+      <div className="topbar-time" style={{ color: "var(--text-muted)", fontSize: "0.8rem", fontFeatureSettings: '"tnum"' }}>
         {new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}
       </div>
 
@@ -130,7 +130,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
               padding: "14px 16px", borderBottom: "1px solid var(--border-color)",
               display: "flex", alignItems: "center", justifyContent: "space-between",
             }}>
-              <span style={{ fontWeight: 700, fontSize: "0.875rem" }}>Notifications</span>
+              <span style={{ fontWeight: 700, fontSize: "0.875rem", color: "var(--text-primary)" }}>Notifications</span>
               {unreadCount > 0 && (
                 <button
                   onClick={() => { api.patch("/notifications/read-all"); refetch(); setShowNotifs(false); }}
