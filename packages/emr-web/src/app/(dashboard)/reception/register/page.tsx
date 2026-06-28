@@ -99,8 +99,8 @@ export default function RegisterPatientPage() {
               <Field label="Date of Birth *">
                 <input type="date" className="form-control" value={form.dob} onChange={set("dob")} required />
               </Field>
-              <Field label="Gender">
-                <select className="form-control" value={form.gender} onChange={set("gender")}>
+              <Field label="Gender *">
+                <select className="form-control" value={form.gender} onChange={set("gender")} required>
                   <option value="">Select gender</option>
                   <option value="MALE">Male</option>
                   <option value="FEMALE">Female</option>
