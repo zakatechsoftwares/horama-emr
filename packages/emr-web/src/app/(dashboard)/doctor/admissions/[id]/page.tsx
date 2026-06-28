@@ -830,7 +830,17 @@ export default function DoctorWardRoundPage() {
                                   </select>
                                 </div>
                               </td>
-                              <td style={{ padding: "6px 8px" }}><input className="form-control" value={line.frequency} onChange={(e) => updateRxLine(i, { frequency: e.target.value })} placeholder="TDS" /></td>
+                              <td style={{ padding: "6px 8px" }}>
+                                <select className="form-control" value={line.frequency} onChange={(e) => updateRxLine(i, { frequency: e.target.value })}>
+                                  <option value="">Select...</option>
+                                  <option value="STAT">STAT (Once)</option>
+                                  <option value="OD">OD (Daily)</option>
+                                  <option value="BD">BD (Twice daily)</option>
+                                  <option value="TDS">TDS (Thrice daily)</option>
+                                  <option value="QDS">QDS (Four times daily)</option>
+                                  <option value="PRN">PRN (As needed)</option>
+                                </select>
+                              </td>
                               <td style={{ padding: "6px 8px" }}><input className="form-control" value={line.duration} onChange={(e) => updateRxLine(i, { duration: e.target.value })} placeholder="5 days" /></td>
                               <td style={{ padding: "6px 8px" }}>
                                 <select className="form-control" value={line.route} onChange={(e) => updateRxLine(i, { route: e.target.value })}>
