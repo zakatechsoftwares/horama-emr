@@ -589,7 +589,7 @@ router.post(
                 totalAmount: newTotal,
                 netAmount: newNet,
                 balanceDue: newBalance,
-                status: newBalance <= 0 ? "PAID" : invoice.paidAmount > 0 ? "PARTIAL" : "PENDING"
+                status: newBalance <= 0 ? "PAID" : Number(invoice.paidAmount) > 0 ? "PARTIAL" : "ISSUED"
               }
             });
           } else {
