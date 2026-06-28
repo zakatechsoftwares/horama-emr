@@ -45,12 +45,15 @@ export default function HmoAuthPage() {
       alert("All fields are required");
       return;
     }
-    await api.post("/hmo/request-authorization", {
+    const res = await api.post("/hmo/request-authorization", {
       patientId,
       hmoCompanyId,
       membershipNo,
-      serviceDescription,
+      services: [{ description: serviceDescription }],
     });
+    if (res.data?.warning) {
+      alert(`Note: ${res.data.warning}`);
+    }
     qc.invalidateQueries({ queryKey: ["hmo-authorizations"] });
     setShowForm(false);
     setPatientId("");

@@ -326,14 +326,18 @@ export default function InvoicePage() {
   const submitWhatsAppAuth = async () => {
     setSendingHmoAuth(true);
     try {
-      await api.post("/hmo/request-authorization", {
+      const res = await api.post("/hmo/request-authorization", {
         patientId: inv!.patient.id,
         hmoCompanyId: inv!.patient.hmoCompany!.id,
         membershipNo: inv!.patient.hospitalNumber,
         services: hmoAuthServices,
         message: hmoAuthDraft
       });
-      alert(`Authorization requested via WhatsApp for ${hmoAuthServices.length} services! The HMO will reply shortly. This page will automatically refresh when their reply arrives.`);
+      if (res.data?.warning) {
+        alert(`Note: ${res.data.warning}\n\nAuthorization was recorded, and simulation (if enabled) will still proceed. This page will refresh automatically.`);
+      } else {
+        alert(`Authorization requested via WhatsApp for ${hmoAuthServices.length} services! The HMO will reply shortly. This page will automatically refresh when their reply arrives.`);
+      }
       setShowHmoAuthModal(false);
       // Poll every 5 seconds to pick up REVIEW_REQUIRED status
       const poll = setInterval(() => {

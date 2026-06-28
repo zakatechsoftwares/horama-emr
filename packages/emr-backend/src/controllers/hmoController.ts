@@ -278,8 +278,9 @@ router.post(
   "/request-authorization",
   authorize(UserRole.CASHIER, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
-    const { patientId, hmoCompanyId, membershipNo, services, message } = req.body;
-    // services: { invoiceLineId?: string, description: string }[]
+    try {
+      const { patientId, hmoCompanyId, membershipNo, services, message } = req.body;
+      // services: { invoiceLineId?: string, description: string }[]
 
     if (!patientId || !hmoCompanyId || !membershipNo || !services || !Array.isArray(services) || services.length === 0) {
       return res.status(400).json({ error: "Missing required fields or empty services array" });
@@ -288,8 +289,14 @@ router.post(
     const patient = await prisma.patient.findUnique({ where: { id: patientId } });
     if (!patient) return res.status(404).json({ error: "Patient not found" });
 
-    const descriptions = services.map((s: any) => s.description);
-    await sendHmoAuthorizationRequest(hmoCompanyId, membershipNo, `${patient.firstName} ${patient.lastName}`, descriptions, message);
+      const descriptions = services.map((s: any) => s.description);
+      let warning: string | undefined;
+      try {
+        await sendHmoAuthorizationRequest(hmoCompanyId, membershipNo, `${patient.firstName} ${patient.lastName}`, descriptions, message);
+      } catch (err: any) {
+        console.error("[HMO] Failed to send authorization request to Evolution API:", err.message);
+        warning = "HMO authorization message could not be sent to WhatsApp, but the request was recorded.";
+      }
 
     const createdAuths: any[] = [];
 
@@ -349,7 +356,11 @@ router.post(
       }, 100);
     }
 
-    return res.status(201).json(createdAuths);
+      return res.status(201).json({ auths: createdAuths, warning });
+    } catch (error: any) {
+      console.error("[HMO Request Auth Error]", error);
+      return res.status(500).json({ error: "Internal server error during authorization request" });
+    }
   }
 );
 
