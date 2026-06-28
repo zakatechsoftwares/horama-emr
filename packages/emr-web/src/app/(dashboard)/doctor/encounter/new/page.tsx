@@ -595,7 +595,7 @@ export default function NewEncounterPage() {
         drugName: l.drugName,
         dose: `${l.doseQty} ${l.doseUnit}`.trim(),
         frequency: l.frequency,
-        duration: l.duration,
+        duration: `${l.durationQty} ${l.durationUnit}`.trim(),
         quantity: l.quantity,
         route: l.route
       }));

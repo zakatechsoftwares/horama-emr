@@ -285,6 +285,16 @@ export default function DoctorWardRoundPage() {
               if (l.startsWith("Assessment:")) return false;
               if (l.startsWith("Plan:")) return false;
               if (l.startsWith("Differentials:")) return false;
+              return true;
+            })
+            .map((line: string) => ({ plan: line.trim() }));
+          if (cleanLines.length > 0) {
+            setManagementPlanList(cleanLines);
+          }
+        }
+
+        if (draft.procedures) setSelectedProcedures(draft.procedures);
+
         if (draft.draftPrescriptions) {
           const mappedLines = (draft.draftPrescriptions || []).map((l: any) => {
             if (l.doseQty !== undefined && l.durationQty !== undefined) return l;
