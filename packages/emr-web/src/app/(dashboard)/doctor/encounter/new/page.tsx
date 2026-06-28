@@ -1186,7 +1186,7 @@ export default function NewEncounterPage() {
                             }}>
                               <option value="">Select lab test...</option>
                               {services.filter((s) => s.category === "INVESTIGATION" || s.category === "RADIOLOGY").map((s) => (
-                                <option key={s.id} value={s.id}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
+                                <option key={s.id} value={s.id} disabled={invOrders.some((x, idx) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                               ))}
                             </select>
                           </td>
@@ -1228,7 +1228,7 @@ export default function NewEncounterPage() {
                             }}>
                               <option value="">Select imaging scan...</option>
                               {services.filter((s) => s.category === "RADIOLOGY").map((s) => (
-                                <option key={s.id} value={s.id}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
+                                <option key={s.id} value={s.id} disabled={radOrders.some((x, idx) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                               ))}
                             </select>
                           </td>
@@ -1270,7 +1270,7 @@ export default function NewEncounterPage() {
                             }}>
                               <option value="">Select drug...</option>
                               {pharmacyDrugs.map(drug => (
-                                <option key={drug.id} value={drug.id}>{drug.genericName} {drug.strength && `(${drug.strength})`} {(drug as any).price ? `— ₦${Number((drug as any).price).toLocaleString()}` : ""}</option>
+                                <option key={drug.id} value={drug.id} disabled={rxLines.some((x, idx) => idx !== i && x.drugItemId === drug.id)}>{drug.genericName} {drug.strength && `(${drug.strength})`} {(drug as any).price ? `— ₦${Number((drug as any).price).toLocaleString()}` : ""}</option>
                               ))}
                             </select>
                           </td>
