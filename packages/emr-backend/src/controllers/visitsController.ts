@@ -15,7 +15,8 @@ router.get("/", async (req: AuthRequest, res: Response) => {
   const endOfDay = new Date(startOfDay);
   endOfDay.setDate(endOfDay.getDate() + 1);
 
-  const isToday = !date || new Date(date).toDateString() === new Date().toDateString();
+  // If the end of the requested day is in the future, it is a live queue.
+  const isLiveQueue = !date || endOfDay.getTime() > Date.now();
   const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
   const whereClause: any = {
@@ -23,7 +24,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
   };
 
   // Date and 24h unattended filter
-  if (isToday) {
+  if (isLiveQueue) {
     whereClause.AND.push({
       OR: [
         { visitDate: { gte: startOfDay, lt: endOfDay } },
