@@ -1277,6 +1277,7 @@ export default function NewEncounterPage() {
                           <td style={{ padding: "6px 8px" }}>
                             <div style={{ display: "flex", gap: 6 }}>
                               <input
+                                type="number"
                                 className="form-control"
                                 value={line.doseQty}
                                 onChange={(e) => updateRxLine(i, { doseQty: e.target.value })}

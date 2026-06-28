@@ -811,6 +811,7 @@ export default function DoctorWardRoundPage() {
                               <td style={{ padding: "6px 8px" }}>
                                 <div style={{ display: "flex", gap: 6 }}>
                                   <input
+                                    type="number"
                                     className="form-control"
                                     value={line.doseQty}
                                     onChange={(e) => updateRxLine(i, { doseQty: e.target.value })}
@@ -1255,7 +1256,7 @@ export default function DoctorWardRoundPage() {
                     </div>
                     <div style={{ flex: "0 1 80px" }}>
                       <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Dose</label>
-                      <input type="text" className="form-control" value={line.doseQty} onChange={e => updateRxLine(index, { doseQty: e.target.value })} placeholder="2" />
+                      <input type="number" className="form-control" value={line.doseQty} onChange={e => updateRxLine(index, { doseQty: e.target.value })} placeholder="2" />
                     </div>
                     <div style={{ flex: "0 1 100px" }}>
                       <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Unit</label>
