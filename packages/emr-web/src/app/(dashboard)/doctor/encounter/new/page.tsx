@@ -119,6 +119,7 @@ export default function NewEncounterPage() {
     { label: "SCD", present: false, details: "" },
     { label: "Epilepsy", present: false, details: "" },
   ]);
+  const [otherMedicalConditions, setOtherMedicalConditions] = useState("");
 
   const [pastProcedures, setPastProcedures] = useState([{ procedure: "", date: "", treatment: "" }]);
 
@@ -244,7 +245,14 @@ export default function NewEncounterPage() {
               if (obGyn.gynHistory) setGynHistory(obGyn.gynHistory);
             }
 
-            if (data.pastMedicalHistory) setPastConditions(data.pastMedicalHistory);
+            if (data.pastMedicalHistory) {
+              if (Array.isArray(data.pastMedicalHistory)) {
+                setPastConditions(data.pastMedicalHistory);
+              } else {
+                if (data.pastMedicalHistory.conditions) setPastConditions(data.pastMedicalHistory.conditions);
+                if (data.pastMedicalHistory.other) setOtherMedicalConditions(data.pastMedicalHistory.other);
+              }
+            }
             if (data.pastSurgicalHistory) setPastProcedures(data.pastSurgicalHistory);
 
             if (data.medicationHistory) setMedications(data.medicationHistory);
@@ -355,7 +363,7 @@ export default function NewEncounterPage() {
       historyOfPresentingComplaint: hpc,
       reviewOfSystems: ros,
       ...functionalImpact,
-      pastMedicalHistory: pastConditions,
+      pastMedicalHistory: { conditions: pastConditions, other: otherMedicalConditions },
       pastSurgicalHistory: pastProcedures,
       medicationHistory: medications,
       allergyHistory: allergies,
@@ -442,6 +450,7 @@ export default function NewEncounterPage() {
       pastMiscarriages,
       gynHistory,
       pastConditions,
+      otherMedicalConditions,
       pastProcedures,
       medications,
       allergies,
@@ -464,7 +473,7 @@ export default function NewEncounterPage() {
     patientId, visitId, consultationType, consultationPlace, historySource, isObstetric,
     complaints, hpc, ros, functionalImpact, recentEvents, obsStatus, indexPregnancy,
     obsRiskFactors, pastPregComps, pastDeliveries, pastMiscarriages, gynHistory,
-    pastConditions, pastProcedures, medications, allergies, familyHistory, socialHistory,
+    pastConditions, otherMedicalConditions, pastProcedures, medications, allergies, familyHistory, socialHistory,
     generalExam, sysExams, problemList, differentials, managementPlanList, rxLines,
     invOrders, radOrders, selectedProcedures, admissionWardId
   ]);
@@ -490,6 +499,7 @@ export default function NewEncounterPage() {
     if (data.pastMiscarriages) setPastMiscarriages(data.pastMiscarriages);
     if (data.gynHistory) setGynHistory(data.gynHistory);
     if (data.pastConditions) setPastConditions(data.pastConditions);
+    if (data.otherMedicalConditions !== undefined) setOtherMedicalConditions(data.otherMedicalConditions);
     if (data.pastProcedures) setPastProcedures(data.pastProcedures);
     if (data.medications !== undefined) setMedications(data.medications);
     if (data.allergies !== undefined) setAllergies(data.allergies);
@@ -1022,6 +1032,10 @@ export default function NewEncounterPage() {
                         )}
                       </div>
                     ))}
+                    <div style={{ marginTop: 8 }}>
+                      <label className="form-label" style={{ marginBottom: 8 }}>Other Medical Conditions</label>
+                      <textarea className="form-control" rows={3} value={otherMedicalConditions} onChange={(e) => setOtherMedicalConditions(e.target.value)} placeholder="Enter any other medical conditions not listed above..." />
+                    </div>
                   </div>
                 </div>
               </Section>
