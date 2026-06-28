@@ -294,7 +294,7 @@ router.post(
         await sendHmoAuthorizationRequest(hmoCompanyId, membershipNo, `${patient.firstName} ${patient.lastName}`, descriptions, message);
       } catch (err: any) {
         console.error("[HMO] Failed to send authorization request to Evolution API:", err.message);
-        return res.status(500).json({ error: "Failed to send authorization request to WhatsApp. Please resend." });
+        return res.status(500).json({ error: `Evolution API Error: ${err.message}` });
       }
 
     const createdAuths: any[] = [];
