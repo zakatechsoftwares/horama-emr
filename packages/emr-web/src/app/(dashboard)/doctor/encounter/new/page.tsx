@@ -1198,7 +1198,7 @@ export default function NewEncounterPage() {
                             </select>
                           </td>
                           <td style={{ padding: "6px 8px", width: 50 }}>
-                            {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setInvOrders((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                            {invOrders.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setInvOrders((p) => p.filter((_, j) => j !== i))}>✕</button>}
                           </td>
                         </tr>
                       ))}
@@ -1240,7 +1240,7 @@ export default function NewEncounterPage() {
                             </select>
                           </td>
                           <td style={{ padding: "6px 8px", width: 50 }}>
-                            {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRadOrders((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                            {radOrders.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRadOrders((p) => p.filter((_, j) => j !== i))}>✕</button>}
                           </td>
                         </tr>
                       ))}
@@ -1303,7 +1303,7 @@ export default function NewEncounterPage() {
                             </select>
                           </td>
                           <td style={{ padding: "6px 8px" }}>
-                            {i > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRxLines((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                            {rxLines.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRxLines((p) => p.filter((_, j) => j !== i))}>✕</button>}
                           </td>
                         </tr>
                       ))}
