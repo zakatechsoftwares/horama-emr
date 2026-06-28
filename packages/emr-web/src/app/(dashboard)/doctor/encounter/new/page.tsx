@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
-import { calculatePrescriptionQuantity, splitDose } from "@/lib/prescriptionUtils";
+import { calculatePrescriptionQuantity, splitDose, splitDuration } from "@/lib/prescriptionUtils";
 
 // ── Checkbox Pill helper ─────────────────────────────────────────────────────
 function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -136,7 +136,7 @@ export default function NewEncounterPage() {
   const [managementPlanList, setManagementPlanList] = useState([{ plan: "" }]);
 
   // Drug prescription state
-  const [rxLines, setRxLines] = useState([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }]);
+  const [rxLines, setRxLines] = useState([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }]);
   const [pharmacyDrugs, setPharmacyDrugs] = useState<any[]>([]);
 
   const updateRxLine = (index: number, fields: Partial<typeof rxLines[0]>) => {
@@ -145,10 +145,11 @@ export default function NewEncounterPage() {
         if (j !== index) return line;
         const updated = { ...line, ...fields };
         const combinedDose = `${updated.doseQty || ""} ${updated.doseUnit || ""}`.trim();
+        const combinedDuration = `${updated.durationQty || ""} ${updated.durationUnit || ""}`.trim();
         updated.quantity = calculatePrescriptionQuantity(
           combinedDose,
           updated.frequency,
-          updated.duration
+          combinedDuration
         );
         return updated;
       })
@@ -285,13 +286,15 @@ export default function NewEncounterPage() {
             if (data.prescriptions && data.prescriptions.length > 0) {
               const lines = data.prescriptions.flatMap((p: any) => p.lines.map((l: any) => {
                 const { doseQty, doseUnit } = splitDose(l.dose || "");
+                const { durationQty, durationUnit } = splitDuration(l.duration || "");
                 return {
                   drugItemId: l.drugItemId || "",
                   drugName: l.drugName || "",
                   doseQty,
                   doseUnit,
                   frequency: l.frequency || "",
-                  duration: l.duration || "",
+                  durationQty,
+                  durationUnit,
                   quantity: l.quantity || 1,
                   route: l.route || "oral"
                 };
@@ -540,7 +543,7 @@ export default function NewEncounterPage() {
         drugName: l.drugName,
         dose: `${l.doseQty} ${l.doseUnit}`.trim(),
         frequency: l.frequency,
-        duration: l.duration,
+        duration: `${l.durationQty} ${l.durationUnit}`.trim(),
         quantity: l.quantity,
         route: l.route
       }));
@@ -1307,7 +1310,29 @@ export default function NewEncounterPage() {
                               <option value="PRN">PRN (As needed)</option>
                             </select>
                           </td>
-                          <td style={{ padding: "6px 8px" }}><input className="form-control" value={line.duration} onChange={(e) => updateRxLine(i, { duration: e.target.value })} placeholder="5 days" /></td>
+                          <td style={{ padding: "6px 8px" }}>
+                            <div style={{ display: "flex", gap: 6 }}>
+                              <input
+                                type="number"
+                                className="form-control"
+                                value={line.durationQty}
+                                onChange={(e) => updateRxLine(i, { durationQty: e.target.value })}
+                                placeholder="5"
+                                style={{ flex: 1, minWidth: 50 }}
+                              />
+                              <select
+                                className="form-control"
+                                value={line.durationUnit}
+                                onChange={(e) => updateRxLine(i, { durationUnit: e.target.value })}
+                                style={{ width: 85, flexShrink: 0 }}
+                              >
+                                <option value="days">days</option>
+                                <option value="weeks">weeks</option>
+                                <option value="months">months</option>
+                                <option value="doses">doses</option>
+                              </select>
+                            </div>
+                          </td>
                           <td style={{ padding: "6px 8px" }}>
                             <select className="form-control" value={line.route} onChange={(e) => updateRxLine(i, { route: e.target.value })}>
                               {["oral", "IV", "IM", "SC", "topical", "inhalation", "sublingual", "rectal"].map((r) => <option key={r} value={r}>{r}</option>)}
@@ -1321,7 +1346,7 @@ export default function NewEncounterPage() {
                     </tbody>
                   </table>
                 </div>
-                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setRxLines((p) => [...p, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }])}>+ Add Drug</button>
+                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setRxLines((p) => [...p, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }])}>+ Add Drug</button>
               </Section>
 
               <Section title="Procedures" icon="🩺">

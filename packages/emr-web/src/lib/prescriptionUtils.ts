@@ -123,3 +123,23 @@ export function splitDose(dose: string): { doseQty: string; doseUnit: string } {
     doseUnit: "mg"
   };
 }
+
+/**
+ * Splits a combined duration string back into value (quantity) and unit components.
+ * Example: "5 days" -> { durationQty: "5", durationUnit: "days" }
+ *          "2 weeks" -> { durationQty: "2", durationUnit: "weeks" }
+ */
+export function splitDuration(duration: string): { durationQty: string; durationUnit: string } {
+  const norm = (duration || "").trim();
+  const match = norm.match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
+  if (match) {
+    return {
+      durationQty: match[1],
+      durationUnit: match[2] || "days"
+    };
+  }
+  return {
+    durationQty: norm,
+    durationUnit: "days"
+  };
+}

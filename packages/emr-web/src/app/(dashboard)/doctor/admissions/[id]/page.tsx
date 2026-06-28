@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
-import { calculatePrescriptionQuantity, splitDose } from "@/lib/prescriptionUtils";
+import { calculatePrescriptionQuantity, splitDose, splitDuration } from "@/lib/prescriptionUtils";
 
 // ── Checkbox Pill helper ─────────────────────────────────────────────────────
 function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -77,7 +77,7 @@ export default function DoctorWardRoundPage() {
   const [managementPlanList, setManagementPlanList] = useState([{ plan: "" }]);
 
   // Drug prescription state
-  const [rxLines, setRxLines] = useState([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }]);
+  const [rxLines, setRxLines] = useState([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }]);
   const [pharmacyDrugs, setPharmacyDrugs] = useState<any[]>([]);
 
   const updateRxLine = (index: number, fields: Partial<typeof rxLines[0]>) => {
@@ -86,10 +86,11 @@ export default function DoctorWardRoundPage() {
         if (j !== index) return line;
         const updated = { ...line, ...fields };
         const combinedDose = `${updated.doseQty || ""} ${updated.doseUnit || ""}`.trim();
+        const combinedDuration = `${updated.durationQty || ""} ${updated.durationUnit || ""}`.trim();
         updated.quantity = calculatePrescriptionQuantity(
           combinedDose,
           updated.frequency,
-          updated.duration
+          combinedDuration
         );
         return updated;
       })
@@ -284,25 +285,17 @@ export default function DoctorWardRoundPage() {
               if (l.startsWith("Assessment:")) return false;
               if (l.startsWith("Plan:")) return false;
               if (l.startsWith("Differentials:")) return false;
-              return true;
-            })
-            .map((line: string) => ({ plan: line }));
-          
-          if (cleanLines.length > 0) {
-            setManagementPlanList(cleanLines);
-          }
-        }
-
-        if (draft.procedures) setSelectedProcedures(draft.procedures);
-
         if (draft.draftPrescriptions) {
           const mappedLines = (draft.draftPrescriptions || []).map((l: any) => {
-            if (l.doseQty !== undefined) return l;
+            if (l.doseQty !== undefined && l.durationQty !== undefined) return l;
             const { doseQty, doseUnit } = splitDose(l.dose || "");
+            const { durationQty, durationUnit } = splitDuration(l.duration || "");
             return {
               ...l,
               doseQty,
-              doseUnit
+              doseUnit,
+              durationQty,
+              durationUnit
             };
           });
           setRxLines(mappedLines);
@@ -400,7 +393,7 @@ export default function DoctorWardRoundPage() {
         drugName: l.drugName,
         dose: `${l.doseQty} ${l.doseUnit}`.trim(),
         frequency: l.frequency,
-        duration: l.duration,
+        duration: `${l.durationQty} ${l.durationUnit}`.trim(),
         quantity: l.quantity,
         route: l.route
       }));
@@ -427,7 +420,7 @@ export default function DoctorWardRoundPage() {
       setProblemList([{ problem: "" }]);
       setDifferentials([{ diagnosis: "" }]);
       setManagementPlanList([{ plan: "" }]);
-      setRxLines([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }]);
+      setRxLines([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }]);
       setInvOrders([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
       setSelectedProcedures([]);
       setCurrentProcId("");
@@ -471,7 +464,7 @@ export default function DoctorWardRoundPage() {
         drugName: l.drugName,
         dose: `${l.doseQty} ${l.doseUnit}`.trim(),
         frequency: l.frequency,
-        duration: l.duration,
+        duration: `${l.durationQty} ${l.durationUnit}`.trim(),
         quantity: l.quantity,
         route: l.route
       }));
@@ -513,7 +506,7 @@ export default function DoctorWardRoundPage() {
       setOpSurgeon(""); setOpAnaesthetist(""); setOpAssistant(""); setOpPeriOpNurse("");
       setOpPreOpDx(""); setOpPostOpDx(""); setOpProcedure(""); setOpFindings(""); setOpProcedureDetails(""); setOpSpecimenSample(""); setOpEbl("");
       setManagementPlanList([{ plan: "" }]);
-      setRxLines([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }]);
+      setRxLines([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }]);
       setInvOrders([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
       refetchOpNotes();
       
@@ -841,7 +834,29 @@ export default function DoctorWardRoundPage() {
                                   <option value="PRN">PRN (As needed)</option>
                                 </select>
                               </td>
-                              <td style={{ padding: "6px 8px" }}><input className="form-control" value={line.duration} onChange={(e) => updateRxLine(i, { duration: e.target.value })} placeholder="5 days" /></td>
+                              <td style={{ padding: "6px 8px" }}>
+                                <div style={{ display: "flex", gap: 6 }}>
+                                  <input
+                                    type="number"
+                                    className="form-control"
+                                    value={line.durationQty}
+                                    onChange={(e) => updateRxLine(i, { durationQty: e.target.value })}
+                                    placeholder="5"
+                                    style={{ flex: 1, minWidth: 50 }}
+                                  />
+                                  <select
+                                    className="form-control"
+                                    value={line.durationUnit}
+                                    onChange={(e) => updateRxLine(i, { durationUnit: e.target.value })}
+                                    style={{ width: 85, flexShrink: 0 }}
+                                  >
+                                    <option value="days">days</option>
+                                    <option value="weeks">weeks</option>
+                                    <option value="months">months</option>
+                                    <option value="doses">doses</option>
+                                  </select>
+                                </div>
+                              </td>
                               <td style={{ padding: "6px 8px" }}>
                                 <select className="form-control" value={line.route} onChange={(e) => updateRxLine(i, { route: e.target.value })}>
                                   {["oral", "IV", "IM", "SC", "topical", "inhalation", "sublingual", "rectal"].map((r) => <option key={r} value={r}>{r}</option>)}
@@ -855,7 +870,7 @@ export default function DoctorWardRoundPage() {
                         </tbody>
                       </table>
                     </div>
-                    <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setRxLines((p) => [...p, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }])}>+ Add Drug</button>
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setRxLines((p) => [...p, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }])}>+ Add Drug</button>
                   </Section>
 
                   <Section title="Procedures" icon="🩺">
@@ -1292,7 +1307,15 @@ export default function DoctorWardRoundPage() {
                     </div>
                     <div style={{ flex: "1 1 100px" }}>
                       <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Duration</label>
-                      <input type="text" className="form-control" value={line.duration} onChange={e => updateRxLine(index, { duration: e.target.value })} placeholder="e.g. 5 days" />
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <input type="number" className="form-control" value={line.durationQty} onChange={e => updateRxLine(index, { durationQty: e.target.value })} placeholder="5" style={{ flex: 1 }} />
+                        <select className="form-control" value={line.durationUnit} onChange={e => updateRxLine(index, { durationUnit: e.target.value })} style={{ width: 85 }}>
+                          <option value="days">days</option>
+                          <option value="weeks">weeks</option>
+                          <option value="months">months</option>
+                          <option value="doses">doses</option>
+                        </select>
+                      </div>
                     </div>
                     <div style={{ flex: "0 1 100px" }}>
                       <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Route</label>
@@ -1314,7 +1337,7 @@ export default function DoctorWardRoundPage() {
                     )}
                   </div>
                 ))}
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRxLines([...rxLines, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", duration: "", quantity: 1, route: "oral" }])}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRxLines([...rxLines, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }])}>
                   + Add Medication
                 </button>
               </div>
