@@ -141,7 +141,7 @@ export const sendHmoAuthorizationRequest = async (
         text: messageBody
       }
     }),
-    signal: AbortSignal.timeout(5000)
+    signal: AbortSignal.timeout(105000)
   });
 
   if (!response.ok) {

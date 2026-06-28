@@ -104,6 +104,7 @@ export default function InvoicePage() {
   const [hmoAuthDraft, setHmoAuthDraft] = useState("");
   const [hmoAuthServices, setHmoAuthServices] = useState<any[]>([]);
   const [sendingHmoAuth, setSendingHmoAuth] = useState(false);
+  const [hmoAuthFailed, setHmoAuthFailed] = useState(false);
 
   const { data: inv } = useQuery<Invoice>({
     queryKey: ["invoice", id],
@@ -325,6 +326,7 @@ export default function InvoicePage() {
 
   const submitWhatsAppAuth = async () => {
     setSendingHmoAuth(true);
+    setHmoAuthFailed(false);
     try {
       const res = await api.post("/hmo/request-authorization", {
         patientId: inv!.patient.id,
@@ -333,11 +335,7 @@ export default function InvoicePage() {
         services: hmoAuthServices,
         message: hmoAuthDraft
       });
-      if (res.data?.warning) {
-        alert(`Note: ${res.data.warning}\n\nAuthorization was recorded, and simulation (if enabled) will still proceed. This page will refresh automatically.`);
-      } else {
-        alert(`Authorization requested via WhatsApp for ${hmoAuthServices.length} services! The HMO will reply shortly. This page will automatically refresh when their reply arrives.`);
-      }
+      alert(`Authorization requested via WhatsApp for ${hmoAuthServices.length} services! The HMO will reply shortly. This page will automatically refresh when their reply arrives.`);
       setShowHmoAuthModal(false);
       // Poll every 5 seconds to pick up REVIEW_REQUIRED status
       const poll = setInterval(() => {
@@ -347,6 +345,7 @@ export default function InvoicePage() {
       qc.invalidateQueries({ queryKey: ["invoice", id] });
     } catch (e: any) {
       alert("Failed to request auth: " + (e.response?.data?.error || e.message));
+      setHmoAuthFailed(true);
     } finally {
       setSendingHmoAuth(false);
     }
@@ -436,7 +435,7 @@ export default function InvoicePage() {
                 Cancel
               </button>
               <button className="btn btn-primary" onClick={submitWhatsAppAuth} disabled={sendingHmoAuth}>
-                {sendingHmoAuth ? "Sending..." : "Send WhatsApp Request"}
+                {sendingHmoAuth ? "Sending..." : hmoAuthFailed ? "Resend to WhatsApp" : "Send WhatsApp Request"}
               </button>
             </div>
           </div>

@@ -28,6 +28,8 @@ export default function HmoAuthPage() {
   const [hmoCompanyId, setHmoCompanyId] = useState("");
   const [membershipNo, setMembershipNo] = useState("");
   const [serviceDescription, setServiceDescription] = useState("");
+  const [sendingHmoAuth, setSendingHmoAuth] = useState(false);
+  const [hmoAuthFailed, setHmoAuthFailed] = useState(false);
 
   const { data: authorizations = [], refetch } = useQuery<HmoAuthorization[]>({
     queryKey: ["hmo-authorizations"],
@@ -45,20 +47,27 @@ export default function HmoAuthPage() {
       alert("All fields are required");
       return;
     }
-    const res = await api.post("/hmo/request-authorization", {
-      patientId,
-      hmoCompanyId,
-      membershipNo,
-      services: [{ description: serviceDescription }],
-    });
-    if (res.data?.warning) {
-      alert(`Note: ${res.data.warning}`);
+    setSendingHmoAuth(true);
+    setHmoAuthFailed(false);
+    try {
+      await api.post("/hmo/request-authorization", {
+        patientId,
+        hmoCompanyId,
+        membershipNo,
+        services: [{ description: serviceDescription }],
+      });
+      alert("Authorization requested via WhatsApp!");
+      qc.invalidateQueries({ queryKey: ["hmo-authorizations"] });
+      setShowForm(false);
+      setPatientId("");
+      setMembershipNo("");
+      setServiceDescription("");
+    } catch (e: any) {
+      alert("Failed to request auth: " + (e.response?.data?.error || e.message));
+      setHmoAuthFailed(true);
+    } finally {
+      setSendingHmoAuth(false);
     }
-    qc.invalidateQueries({ queryKey: ["hmo-authorizations"] });
-    setShowForm(false);
-    setPatientId("");
-    setMembershipNo("");
-    setServiceDescription("");
   };
 
   const pending = authorizations.filter((a) => !a.verificationCode);
@@ -112,7 +121,9 @@ export default function HmoAuthPage() {
               </div>
             </div>
             <div style={{ display: "flex", gap: 12, marginTop: 16 }}>
-              <button className="btn btn-primary" onClick={handleRequestAuth}>📲 Send WhatsApp Request</button>
+              <button className="btn btn-primary" onClick={handleRequestAuth} disabled={sendingHmoAuth}>
+                {sendingHmoAuth ? "Sending..." : hmoAuthFailed ? "Resend to WhatsApp" : "Send WhatsApp Request"}
+              </button>
               <button className="btn btn-secondary" onClick={() => setShowForm(false)}>Cancel</button>
             </div>
           </div>

@@ -290,12 +290,11 @@ router.post(
     if (!patient) return res.status(404).json({ error: "Patient not found" });
 
       const descriptions = services.map((s: any) => s.description);
-      let warning: string | undefined;
       try {
         await sendHmoAuthorizationRequest(hmoCompanyId, membershipNo, `${patient.firstName} ${patient.lastName}`, descriptions, message);
       } catch (err: any) {
         console.error("[HMO] Failed to send authorization request to Evolution API:", err.message);
-        warning = "HMO authorization message could not be sent to WhatsApp, but the request was recorded.";
+        return res.status(500).json({ error: "Failed to send authorization request to WhatsApp. Please resend." });
       }
 
     const createdAuths: any[] = [];
@@ -356,7 +355,7 @@ router.post(
       }, 100);
     }
 
-      return res.status(201).json({ auths: createdAuths, warning });
+      return res.status(201).json(createdAuths);
     } catch (error: any) {
       console.error("[HMO Request Auth Error]", error);
       return res.status(500).json({ error: "Internal server error during authorization request" });
