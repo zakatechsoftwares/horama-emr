@@ -132,13 +132,11 @@ export const sendHmoAuthorizationRequest = async (
     },
     body: JSON.stringify({
       number: whatsappNumber,
+      text: messageBody,
       options: {
         delay: 1200,
         presence: "composing",
         linkPreview: false
-      },
-      textMessage: {
-        text: messageBody
       }
     }),
     signal: AbortSignal.timeout(105000)
