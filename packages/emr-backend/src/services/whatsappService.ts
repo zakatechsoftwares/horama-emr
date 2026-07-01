@@ -74,15 +74,14 @@ export const sendWhatsappDocument = async (phoneNumber: string, base64Pdf: strin
     },
     body: JSON.stringify({
       number: whatsappNumber,
+      mediatype: "document",
+      mimetype: "application/pdf",
+      fileName: fileName,
+      caption: caption || "",
+      media: base64Pdf,
       options: {
         delay: 1200,
         presence: "composing"
-      },
-      mediaMessage: {
-        mediatype: "document",
-        fileName: fileName,
-        caption: caption || "",
-        media: base64Pdf
       }
     })
   });
