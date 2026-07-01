@@ -1,17 +1,28 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
-export function Tab3Visits({ booking }: { booking: any }) {
+export function Tab3Visits({ booking, patientId }: { booking: any, patientId: string }) {
   const queryClient = useQueryClient();
   const [showModal, setShowModal] = useState(false);
+  
+  // Fetch today's visit for vitals to pre-fill
+  const { data: patientVisits = [] } = useQuery({
+    queryKey: ["patient-visits", patientId],
+    queryFn: () => api.get(`/visits?patientId=${patientId}`).then(r => r.data),
+  });
+
+  const activeVisit = patientVisits[0];
+  const latestVitals = activeVisit?.vitalSigns?.[0] || null;
+
   const [formData, setFormData] = useState({
     visitDate: new Date().toISOString().split("T")[0],
     fundalHeightCm: "",
     lie: "",
     presentationPosition: "",
+    presentationOther: "",
     descent: "",
     fetalHeartSounds: "",
     bpMmhg: "",
@@ -22,6 +33,15 @@ export function Tab3Visits({ booking }: { booking: any }) {
     pcv: "",
     remarks: ""
   });
+
+  const handleOpenModal = () => {
+    setFormData({
+      ...formData,
+      bpMmhg: latestVitals ? `${latestVitals.bloodPressureSystolic || ""}/${latestVitals.bloodPressureDiastolic || ""}` : "",
+      weightKg: latestVitals?.weight ? String(latestVitals.weight) : "",
+    });
+    setShowModal(true);
+  };
 
   const visits = booking.followupVisits || [];
 
@@ -45,8 +65,8 @@ export function Tab3Visits({ booking }: { booking: any }) {
     ga: v.gestationalAgeDays ? Math.floor(v.gestationalAgeDays / 7) : 0,
     fundalHeight: v.fundalHeightCm,
     weight: v.weightKg,
-    systolic: v.bpMmhg ? parseInt(v.bpMmhg.split("/")[0]) : null,
-    diastolic: v.bpMmhg ? parseInt(v.bpMmhg.split("/")[1]) : null,
+    systolic: v.bpMmhg && v.bpMmhg.includes('/') ? parseInt(v.bpMmhg.split("/")[0]) : null,
+    diastolic: v.bpMmhg && v.bpMmhg.includes('/') ? parseInt(v.bpMmhg.split("/")[1]) : null,
   })).sort((a: any, b: any) => a.ga - b.ga);
 
   return (
@@ -56,7 +76,7 @@ export function Tab3Visits({ booking }: { booking: any }) {
       <div className="glass" style={{ padding: "20px 24px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "16px", alignItems: "center" }}>
           <h3 className="section-title" style={{ margin: 0 }}>Follow-up Visits</h3>
-          <button className="btn btn-primary btn-sm" onClick={() => setShowModal(true)}>+ Record Visit</button>
+          <button className="btn btn-primary btn-sm" onClick={handleOpenModal}>+ Record Visit</button>
         </div>
 
         <div style={{ overflowX: "auto" }}>
@@ -83,9 +103,9 @@ export function Tab3Visits({ booking }: { booking: any }) {
                   <td>{new Date(v.visitDate).toLocaleDateString()}</td>
                   <td>{v.gestationalAgeDays ? `${Math.floor(v.gestationalAgeDays/7)}w ${v.gestationalAgeDays%7}d` : "—"}</td>
                   <td>{v.fundalHeightCm || "—"} cm</td>
-                  <td>{v.lie} / {v.presentationPosition}</td>
+                  <td>{v.lie} / {v.presentationPosition === "Others" ? v.presentationOther : v.presentationPosition}</td>
                   <td>{v.fetalHeartSounds || "—"}</td>
-                  <td style={{ color: v.bpMmhg && parseInt(v.bpMmhg.split("/")[0]) >= 160 ? "var(--red-400)" : "inherit" }}>
+                  <td style={{ color: v.bpMmhg && v.bpMmhg.includes('/') && parseInt(v.bpMmhg.split("/")[0]) >= 160 ? "var(--red-400)" : "inherit" }}>
                     {v.bpMmhg || "—"}
                   </td>
                   <td>{v.weightKg || "—"}</td>
@@ -138,52 +158,114 @@ export function Tab3Visits({ booking }: { booking: any }) {
       {/* Modal */}
       {showModal && (
         <div className="modal-backdrop">
-          <div className="glass modal-content" style={{ width: "600px", padding: "24px" }}>
+          <div className="glass modal-content animate-fade-up" style={{ width: "800px", padding: "24px", maxHeight: "90vh", overflowY: "auto" }}>
             <h3 className="section-title">Record Follow-up Visit</h3>
             <form onSubmit={handleSave} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "16px" }}>
+              
               <div>
                 <label className="form-label">Visit Date</label>
-                <input type="date" className="form-control" value={formData.visitDate} onChange={e => setFormData({...formData, visitDate: e.target.value})} required />
+                <input type="date" className="form-control" value={formData.visitDate} readOnly style={{ background: "rgba(0,0,0,0.2)", color: "var(--text-muted)" }} />
               </div>
               <div>
                 <label className="form-label">BP (mmHg)</label>
                 <input type="text" className="form-control" placeholder="120/80" value={formData.bpMmhg} onChange={e => setFormData({...formData, bpMmhg: e.target.value})} />
+                <small style={{ color: "var(--text-muted)" }}>Pre-filled from Triage</small>
               </div>
               <div>
                 <label className="form-label">Weight (kg)</label>
                 <input type="number" step="0.1" className="form-control" value={formData.weightKg} onChange={e => setFormData({...formData, weightKg: e.target.value})} />
+                <small style={{ color: "var(--text-muted)" }}>Pre-filled from Triage</small>
               </div>
               <div>
                 <label className="form-label">Fundal Height (cm)</label>
-                <input type="number" className="form-control" value={formData.fundalHeightCm} onChange={e => setFormData({...formData, fundalHeightCm: e.target.value})} />
+                <select className="form-control" value={formData.fundalHeightCm} onChange={e => setFormData({...formData, fundalHeightCm: e.target.value})}>
+                  <option value="">Select...</option>
+                  {Array.from({length: 87}, (_, i) => i + 14).map(num => <option key={num} value={num}>{num}</option>)}
+                </select>
               </div>
               <div>
                 <label className="form-label">Lie</label>
-                <input type="text" className="form-control" value={formData.lie} onChange={e => setFormData({...formData, lie: e.target.value})} />
+                <select className="form-control" value={formData.lie} onChange={e => setFormData({...formData, lie: e.target.value})}>
+                  <option value="">Select...</option>
+                  <option value="Longitudinal">Longitudinal</option>
+                  <option value="Transverse">Transverse</option>
+                  <option value="Oblique">Oblique</option>
+                </select>
               </div>
               <div>
                 <label className="form-label">Presentation</label>
-                <input type="text" className="form-control" value={formData.presentationPosition} onChange={e => setFormData({...formData, presentationPosition: e.target.value})} />
+                <select className="form-control" value={formData.presentationPosition} onChange={e => {
+                  setFormData({...formData, presentationPosition: e.target.value});
+                  if (e.target.value !== "Others") setFormData(prev => ({...prev, presentationOther: ""}));
+                }}>
+                  <option value="">Select...</option>
+                  <option value="Cephalic">Cephalic</option>
+                  <option value="Breech">Breech</option>
+                  <option value="Shoulder">Shoulder</option>
+                  <option value="Hand">Hand</option>
+                  <option value="Cord">Cord</option>
+                  <option value="Others">Others</option>
+                </select>
+                {formData.presentationPosition === "Others" && (
+                  <input type="text" className="form-control" style={{ marginTop: 8 }} placeholder="Specify other presentation..." value={formData.presentationOther} onChange={e => setFormData({...formData, presentationOther: e.target.value})} />
+                )}
               </div>
               <div>
                 <label className="form-label">Descent</label>
-                <input type="text" className="form-control" value={formData.descent} onChange={e => setFormData({...formData, descent: e.target.value})} />
+                <select className="form-control" value={formData.descent} onChange={e => setFormData({...formData, descent: e.target.value})}>
+                  <option value="">Select...</option>
+                  {Array.from({length: 6}, (_, i) => i).map(num => <option key={num} value={num}>{num}/5</option>)}
+                </select>
               </div>
               <div>
                 <label className="form-label">Fetal Heart Sounds</label>
-                <input type="text" className="form-control" value={formData.fetalHeartSounds} onChange={e => setFormData({...formData, fetalHeartSounds: e.target.value})} />
+                <select className="form-control" value={formData.fetalHeartSounds} onChange={e => setFormData({...formData, fetalHeartSounds: e.target.value})}>
+                  <option value="">Select...</option>
+                  <option value="Not heard">Not heard</option>
+                  <option value="Heard and regular">Heard and regular</option>
+                  <option value="Heard and irregular">Heard and irregular</option>
+                </select>
               </div>
               <div>
                 <label className="form-label">Urine Protein</label>
-                <input type="text" className="form-control" placeholder="Nil / +" value={formData.urineProtein} onChange={e => setFormData({...formData, urineProtein: e.target.value})} />
+                <select className="form-control" value={formData.urineProtein} onChange={e => setFormData({...formData, urineProtein: e.target.value})}>
+                  <option value="">Select...</option>
+                  <option value="-">-</option>
+                  <option value="1+">1+</option>
+                  <option value="2+">2+</option>
+                  <option value="3+">3+</option>
+                  <option value="4+">4+</option>
+                </select>
               </div>
               <div>
                 <label className="form-label">Urine Sugar</label>
-                <input type="text" className="form-control" placeholder="Nil / +" value={formData.urineSugar} onChange={e => setFormData({...formData, urineSugar: e.target.value})} />
+                <select className="form-control" value={formData.urineSugar} onChange={e => setFormData({...formData, urineSugar: e.target.value})}>
+                  <option value="">Select...</option>
+                  <option value="-">-</option>
+                  <option value="1+">1+</option>
+                  <option value="2+">2+</option>
+                  <option value="3+">3+</option>
+                  <option value="4+">4+</option>
+                </select>
               </div>
               <div style={{ gridColumn: "span 2" }}>
                 <label className="form-label">Remarks (IPT, TT, etc.)</label>
                 <input type="text" className="form-control" value={formData.remarks} onChange={e => setFormData({...formData, remarks: e.target.value})} />
+              </div>
+
+              {/* Integrations */}
+              <div style={{ gridColumn: "span 2", marginTop: 16, borderTop: "1px solid var(--border-color)", paddingTop: 16 }}>
+                <h4 style={{ marginBottom: 12 }}>Prescriptions & Investigations</h4>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                  <div>
+                    <label className="form-label">Investigations Order</label>
+                    <textarea className="form-control" rows={3} placeholder="Add investigations..."></textarea>
+                  </div>
+                  <div>
+                    <label className="form-label">Prescription Orders</label>
+                    <textarea className="form-control" rows={3} placeholder="Add prescriptions (e.g. Iron, Folic Acid)..."></textarea>
+                  </div>
+                </div>
               </div>
 
               <div style={{ gridColumn: "span 2", display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "16px" }}>

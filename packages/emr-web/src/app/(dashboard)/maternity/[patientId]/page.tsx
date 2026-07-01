@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { useParams } from "next/navigation";
+import { useState, useEffect } from "react";
+import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -12,7 +12,17 @@ import { Tab4Pelvic } from "./components/Tab4Pelvic";
 export default function MaternityPatientBinder() {
   const { patientId } = useParams();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState(1);
+  const [showRestoreBanner, setShowRestoreBanner] = useState(false);
+  const [cachedDraft, setCachedDraft] = useState<any>(null);
+
+  // Global State for all tabs
+  const [bookingData, setBookingData] = useState<any>({});
+  const [medicalHistory, setMedicalHistory] = useState<any>({});
+  const [primaryAssessment, setPrimaryAssessment] = useState<any>({});
+  const [pelvicAssessment, setPelvicAssessment] = useState<any>({});
+  const [previousPregnancies, setPreviousPregnancies] = useState<any[]>([]);
 
   // 1. Fetch Patient
   const { data: patient, isLoading: loadingPatient } = useQuery({
@@ -35,18 +45,113 @@ export default function MaternityPatientBinder() {
     enabled: !!activeBookingMeta?.id
   });
 
+  // Load from DB initially
+  useEffect(() => {
+    if (bookingDetails) {
+      setBookingData(bookingDetails);
+      setMedicalHistory(bookingDetails.medicalHistory || {});
+      setPrimaryAssessment(bookingDetails.primaryAssessment || {});
+      setPelvicAssessment(bookingDetails.pelvicAssessment || {});
+      setPreviousPregnancies(bookingDetails.previousPregnancies || []);
+    }
+  }, [bookingDetails]);
+
+  // Draft Handling
+  useEffect(() => {
+    if (!patientId || !activeBookingMeta?.id) return;
+    const key = `emr_draft_anc_${patientId}_${activeBookingMeta.id}`;
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Date.now() - parsed.timestamp < 24 * 60 * 60 * 1000) {
+          setCachedDraft(parsed);
+          setShowRestoreBanner(true);
+        } else {
+          localStorage.removeItem(key);
+        }
+      } catch (e) { }
+    }
+  }, [patientId, activeBookingMeta?.id]);
+
+  useEffect(() => {
+    if (!patientId || !activeBookingMeta?.id) return;
+    const hasData = Object.keys(medicalHistory).length > 0 || Object.keys(primaryAssessment).length > 0;
+    if (!hasData) return;
+    
+    const draft = {
+      timestamp: Date.now(),
+      medicalHistory,
+      primaryAssessment,
+      pelvicAssessment,
+      previousPregnancies
+    };
+    localStorage.setItem(`emr_draft_anc_${patientId}_${activeBookingMeta.id}`, JSON.stringify(draft));
+  }, [medicalHistory, primaryAssessment, pelvicAssessment, previousPregnancies, patientId, activeBookingMeta?.id]);
+
+  const handleRestoreDraft = () => {
+    if (!cachedDraft) return;
+    if (cachedDraft.medicalHistory) setMedicalHistory(cachedDraft.medicalHistory);
+    if (cachedDraft.primaryAssessment) setPrimaryAssessment(cachedDraft.primaryAssessment);
+    if (cachedDraft.pelvicAssessment) setPelvicAssessment(cachedDraft.pelvicAssessment);
+    if (cachedDraft.previousPregnancies) setPreviousPregnancies(cachedDraft.previousPregnancies);
+    setShowRestoreBanner(false);
+  };
+
+  const handleDiscardDraft = () => {
+    if (patientId && activeBookingMeta?.id) {
+      localStorage.removeItem(`emr_draft_anc_${patientId}_${activeBookingMeta.id}`);
+    }
+    setShowRestoreBanner(false);
+    // Reload from DB
+    if (bookingDetails) {
+      setMedicalHistory(bookingDetails.medicalHistory || {});
+      setPrimaryAssessment(bookingDetails.primaryAssessment || {});
+      setPelvicAssessment(bookingDetails.pelvicAssessment || {});
+      setPreviousPregnancies(bookingDetails.previousPregnancies || []);
+    }
+  };
+
   const createBookingMutation = useMutation({
     mutationFn: (data: any) => api.post("/maternity/bookings", data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["anc-bookings", patientId] });
-    }
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["anc-bookings", patientId] })
   });
 
-  if (loadingPatient || loadingBooking) return <div style={{ padding: 40 }}>Loading...</div>;
+  const [saving, setSaving] = useState(false);
 
+  const handleSaveDraftOnly = () => {
+    // Already auto-saved to localStorage, but we can flash a success toast
+    alert("Draft saved locally!");
+  };
+
+  const handleSubmit = async () => {
+    if (!activeBookingMeta?.id) return;
+    setSaving(true);
+    try {
+      if (Object.keys(medicalHistory).length > 0) {
+        await api.post("/maternity/medical-history", { bookingId: activeBookingMeta.id, ...medicalHistory });
+      }
+      if (Object.keys(primaryAssessment).length > 0) {
+        await api.post("/maternity/primary-assessment", { bookingId: activeBookingMeta.id, ...primaryAssessment });
+      }
+      if (Object.keys(pelvicAssessment).length > 0) {
+        await api.post("/maternity/pelvic-assessment", { bookingId: activeBookingMeta.id, ...pelvicAssessment });
+      }
+      
+      // Clear draft
+      localStorage.removeItem(`emr_draft_anc_${patientId}_${activeBookingMeta.id}`);
+      queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
+      alert("ANC Profile Submitted Successfully");
+    } catch (e) {
+      alert("Error submitting ANC profile");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loadingPatient || loadingBooking) return <div style={{ padding: 40 }}>Loading...</div>;
   if (!patient) return <div style={{ padding: 40 }}>Patient not found.</div>;
 
-  // Render "Create Booking" if none exists
   if (!activeBookingMeta) {
     return (
       <>
@@ -54,14 +159,8 @@ export default function MaternityPatientBinder() {
         <div className="page-content" style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "60vh" }}>
           <div className="glass" style={{ padding: "40px", textAlign: "center", maxWidth: "500px" }}>
             <h2 style={{ marginBottom: "16px" }}>Not Enrolled in ANC</h2>
-            <p style={{ color: "var(--text-muted)", marginBottom: "24px" }}>
-              This patient does not have an active Antenatal Care booking.
-            </p>
-            <button 
-              className="btn btn-primary" 
-              onClick={() => createBookingMutation.mutate({ patientId })}
-              disabled={createBookingMutation.isPending}
-            >
+            <p style={{ color: "var(--text-muted)", marginBottom: "24px" }}>This patient does not have an active Antenatal Care booking.</p>
+            <button className="btn btn-primary" onClick={() => createBookingMutation.mutate({ patientId })} disabled={createBookingMutation.isPending}>
               {createBookingMutation.isPending ? "Registering..." : "Start ANC Booking"}
             </button>
           </div>
@@ -70,70 +169,77 @@ export default function MaternityPatientBinder() {
     );
   }
 
-  // --- Determine High Risk Flags ---
   const flags = [];
-  const pAss = bookingDetails?.primaryAssessment;
+  const pAss = primaryAssessment;
   if (pAss?.bp && parseInt(pAss.bp.split('/')[0]) >= 160) flags.push({ label: "High BP", color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
-  if (bookingDetails?.medicalHistory?.fhSickleCell) flags.push({ label: "Sickle Cell Risk", color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
+  if (medicalHistory?.fhSickleCell) flags.push({ label: "Sickle Cell Risk", color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
   if (pAss?.noOfFetuses > 1) flags.push({ label: "Multiple Gestation", color: "var(--amber-400)", bg: "rgba(245,158,11,0.1)" });
-  const latestV = bookingDetails?.followupVisits?.slice(-1)[0];
-  if (latestV?.bpMmhg && parseInt(latestV.bpMmhg.split('/')[0]) >= 160) flags.push({ label: "Severe Hypertension", color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
+  if (pAss?.riskAssessmentStatus === "High risk") flags.push({ label: "High Risk Assessment", color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
+
+  const tabs = ["1. Booking & History", "2. Primary Assessment", "3. Follow-up Visits", "4. Pelvic & Postnatal"];
 
   return (
     <>
       <TopBar title="ANC Patient Binder" />
-      <div className="page-content">
+      <div className="page-content page-with-bottom-bar">
         
         {/* PATIENT HEADER */}
         <div className="glass animate-fade-up" style={{ padding: "24px", marginBottom: "24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
-            <h2 style={{ fontSize: "1.5rem", fontWeight: 700, margin: 0 }}>
-              {patient.firstName} {patient.lastName}
-            </h2>
+            <h2 style={{ fontSize: "1.5rem", fontWeight: 700, margin: 0 }}>{patient.firstName} {patient.lastName}</h2>
             <div style={{ color: "var(--text-muted)", marginTop: "4px" }}>
               {patient.hospitalNumber} | <strong>{activeBookingMeta.ancNumber}</strong>
             </div>
-            
             {flags.length > 0 && (
               <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
                 {flags.map((f, i) => (
-                  <span key={i} style={{ background: f.bg, color: f.color, padding: "4px 8px", borderRadius: 4, fontSize: "0.85rem", fontWeight: 600 }}>
-                    {f.label}
-                  </span>
+                  <span key={i} style={{ background: f.bg, color: f.color, padding: "4px 8px", borderRadius: 4, fontSize: "0.85rem", fontWeight: 600 }}>{f.label}</span>
                 ))}
               </div>
             )}
           </div>
           <div style={{ textAlign: "right" }}>
-            <div style={{ fontSize: "1.8rem", fontWeight: 700, color: "var(--teal-400)" }}>
-              {activeBookingMeta.egaAtBooking || "—"}
-            </div>
-            <div style={{ color: "var(--text-muted)" }}>
-              EDD: {activeBookingMeta.edd ? new Date(activeBookingMeta.edd).toLocaleDateString() : "—"}
-            </div>
+            <div style={{ fontSize: "1.8rem", fontWeight: 700, color: "var(--teal-400)" }}>{activeBookingMeta.egaAtBooking || "—"}</div>
+            <div style={{ color: "var(--text-muted)" }}>EDD: {activeBookingMeta.edd ? new Date(activeBookingMeta.edd).toLocaleDateString() : "—"}</div>
           </div>
         </div>
 
-        {/* TABS */}
-        <div style={{ display: "flex", gap: "16px", marginBottom: "24px", borderBottom: "1px solid var(--border-color)" }}>
-          {["1. Booking & History", "2. Primary Assessment", "3. Follow-up Visits", "4. Pelvic & Postnatal"].map((label, idx) => (
-            <button
-              key={idx}
-              onClick={() => setActiveTab(idx + 1)}
-              style={{
-                background: "transparent",
-                border: "none",
-                padding: "12px 16px",
-                color: activeTab === idx + 1 ? "var(--teal-400)" : "var(--text-muted)",
-                fontWeight: activeTab === idx + 1 ? 600 : 400,
-                borderBottom: activeTab === idx + 1 ? "2px solid var(--teal-400)" : "2px solid transparent",
-                cursor: "pointer",
-                transition: "all 0.2s"
-              }}
-            >
-              {label}
-            </button>
-          ))}
+        {showRestoreBanner && cachedDraft && (
+          <div className="glass" style={{ padding: "14px 20px", marginBottom: 24, borderLeft: "4px solid var(--amber-500)", display: "flex", alignItems: "center", gap: 16, background: "rgba(245,158,11,0.06)" }}>
+            <span style={{ fontSize: "1.2rem" }}>⚠️</span>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 700, color: "var(--amber-400)", fontSize: "0.9rem" }}>Unsaved Changes Detected</div>
+              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 2 }}>We found an unsaved backup of this form from {new Date(cachedDraft.timestamp).toLocaleTimeString()}.</div>
+            </div>
+            <div style={{ display: "flex", gap: 12 }}>
+              <button className="btn btn-primary btn-sm" onClick={handleRestoreDraft}>⚡ Restore Draft</button>
+              <button className="btn btn-secondary btn-sm" onClick={handleDiscardDraft}>Discard</button>
+            </div>
+          </div>
+        )}
+
+        {/* TABS HEADER with Submit Button integrated as requested */}
+        <div style={{ display: "flex", gap: "16px", marginBottom: "24px", borderBottom: "1px solid var(--border-color)", alignItems: "center" }}>
+          <div style={{ display: "flex", gap: "16px", flex: 1 }}>
+            {tabs.map((label, idx) => (
+              <button
+                key={idx}
+                onClick={() => setActiveTab(idx + 1)}
+                style={{
+                  background: "transparent", border: "none", padding: "12px 16px",
+                  color: activeTab === idx + 1 ? "var(--teal-400)" : "var(--text-muted)",
+                  fontWeight: activeTab === idx + 1 ? 600 : 400,
+                  borderBottom: activeTab === idx + 1 ? "2px solid var(--teal-400)" : "2px solid transparent",
+                  cursor: "pointer", transition: "all 0.2s"
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button className="btn btn-primary" onClick={handleSubmit} disabled={saving} style={{ padding: "6px 20px", marginBottom: "8px" }}>
+            {saving ? "Submitting..." : "Submit ANC Profile"}
+          </button>
         </div>
 
         {/* TAB CONTENT */}
@@ -141,12 +247,52 @@ export default function MaternityPatientBinder() {
           <div style={{ padding: 40, textAlign: "center" }}>Loading booking details...</div>
         ) : (
           <div className="animate-fade-up">
-            {activeTab === 1 && <Tab1Booking booking={bookingDetails} patientId={patient.id} />}
-            {activeTab === 2 && <Tab2Assessment booking={bookingDetails} patientId={patient.id} />}
-            {activeTab === 3 && <Tab3Visits booking={bookingDetails} />}
-            {activeTab === 4 && <Tab4Pelvic booking={bookingDetails} patientId={patient.id} />}
+            {activeTab === 1 && <Tab1Booking 
+                booking={bookingData} setBooking={setBookingData}
+                medicalHistory={medicalHistory} setMedicalHistory={setMedicalHistory}
+                previousPregnancies={previousPregnancies} setPreviousPregnancies={setPreviousPregnancies}
+                patientId={patient.id} onSaveDraft={handleSaveDraftOnly} />}
+                
+            {activeTab === 2 && <Tab2Assessment 
+                primaryAssessment={primaryAssessment} setPrimaryAssessment={setPrimaryAssessment}
+                patientId={patient.id} onSaveDraft={handleSaveDraftOnly} />}
+                
+            {activeTab === 3 && <Tab3Visits 
+                booking={bookingDetails} patientId={patient.id} />}
+                
+            {activeTab === 4 && <Tab4Pelvic 
+                pelvicAssessment={pelvicAssessment} setPelvicAssessment={setPelvicAssessment}
+                onSaveDraft={handleSaveDraftOnly} />}
           </div>
         )}
+      </div>
+
+      {/* FOOTER NAVIGATION */}
+      <div className="bottom-action-bar">
+        <div style={{ maxWidth: 1200, margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div>
+            {activeTab > 1 && (
+              <button className="btn btn-secondary" onClick={() => setActiveTab(activeTab - 1)}>
+                ← Previous
+              </button>
+            )}
+          </div>
+          <div style={{ display: "flex", gap: 12 }}>
+            <button className="btn btn-secondary" onClick={handleSaveDraftOnly}>
+              Save Draft
+            </button>
+            {activeTab < 4 && (
+              <button className="btn btn-primary" onClick={() => setActiveTab(activeTab + 1)}>
+                Next →
+              </button>
+            )}
+            {activeTab === 4 && (
+              <button className="btn btn-primary" onClick={handleSubmit} disabled={saving}>
+                {saving ? "Submitting..." : "Submit ANC Profile"}
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </>
   );

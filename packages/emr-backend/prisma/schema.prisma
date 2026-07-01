@@ -1118,10 +1118,15 @@ model AncMedicalHistory {
   id                       String     @id @default(uuid())
   bookingId                String     @unique
   hypertension             Boolean    @default(false)
+  hypertensionDetails      String?
   chestDisease             Boolean    @default(false)
+  chestDiseaseDetails      String?
   kidneyDisease            Boolean    @default(false)
+  kidneyDiseaseDetails     String?
   bloodTransfusion         Boolean    @default(false)
+  bloodTransfusionDetails  String?
   diabetesMellitus         Boolean    @default(false)
+  diabetesMellitusDetails  String?
   otherPastHistory         String?
   
   fhMultiplePregnancy      Boolean    @default(false)
@@ -1168,16 +1173,15 @@ model AncPrimaryAssessment {
   vaginalDischarge         String?
   urinarySymptoms          String?
   fever                    String?
+  drainageOfLiquor         String?
+  reducedFetalMovement     String?
   otherComplaints          String?
+  
   generalCondition         String?
   pallor                   String?
   jaundice                 String?
   oedema                   String?
-  breasts                  String?
   
-  // Note: Vitals are fetched from the clinical VitalSigns model, 
-  // but we may store specific values here at booking for historical record if needed,
-  // or just omit and query the visit vitals. We'll store them for the specific ANC context.
   pulse                    String?
   bp                       String?
   temperature              String?
@@ -1191,6 +1195,7 @@ model AncPrimaryAssessment {
   noOfFetuses              Int?       @default(1)
   lie                      String?
   presentation             String?
+  presentationOther        String?
   position                 String?
   descent                  String?
   fetalHeartSounds         String?
@@ -1201,6 +1206,7 @@ model AncPrimaryAssessment {
   vaginalExamination       String?
   otherAbnormalities       String?
 
+  riskAssessmentStatus     String?
   riskAssessmentComments   String?
   assessedById             String?
 
@@ -1218,6 +1224,7 @@ model AncFollowupVisit {
   fundalHeightCm           Float?
   lie                      String?
   presentationPosition     String?
+  presentationOther        String?
   descent                  String?
   fetalHeartSounds         String?
   bpMmhg                   String?
