@@ -74,61 +74,6 @@ export function Tab4Pelvic({ pelvicAssessment, setPelvicAssessment, onSaveDraft 
         </div>
       </div>
 
-      {/* SECTION 2: Postnatal Visits */}
-      <div className="glass" style={{ padding: "20px 24px" }}>
-        <h3 className="section-title" style={{ marginBottom: "16px" }}>2. Postnatal Visits</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-          <div>
-            <label className="form-label">Postnatal Date</label>
-            <input type="date" className="form-control" value={pelvicAssessment.postnatalDate ? new Date(pelvicAssessment.postnatalDate).toISOString().split("T")[0] : ""} onChange={e => handlePChange("postnatalDate", e.target.value)} />
-          </div>
-          <div>
-            <label className="form-label">Blood Pressure (mmHg)</label>
-            <input type="text" className="form-control" value={pelvicAssessment.postnatalBp || ""} onChange={e => handlePChange("postnatalBp", e.target.value)} />
-          </div>
-          <div style={{ gridColumn: "span 2" }}>
-            <label className="form-label">Complaints</label>
-            <input type="text" className="form-control" value={pelvicAssessment.postnatalComplaints || ""} onChange={e => handlePChange("postnatalComplaints", e.target.value)} />
-          </div>
-          <div>
-            <label className="form-label">Abdomen</label>
-            <input type="text" className="form-control" value={pelvicAssessment.postnatalAbdomen || ""} onChange={e => handlePChange("postnatalAbdomen", e.target.value)} />
-          </div>
-          <div>
-            <label className="form-label">Vaginal Exam</label>
-            <input type="text" className="form-control" value={pelvicAssessment.postnatalVaginalExam || ""} onChange={e => handlePChange("postnatalVaginalExam", e.target.value)} />
-          </div>
-          <div>
-            <label className="form-label">Family Planning Choice</label>
-            <input type="text" className="form-control" value={pelvicAssessment.postnatalFamilyPlanning || ""} onChange={e => handlePChange("postnatalFamilyPlanning", e.target.value)} />
-          </div>
-        </div>
-
-        <h4 style={{ marginTop: "24px", marginBottom: "16px" }}>Baby Assessment</h4>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-          <div>
-            <label className="form-label">Sex</label>
-            <select className="form-control" value={pelvicAssessment.babySex || ""} onChange={e => handlePChange("babySex", e.target.value)}>
-               <option value="">Select...</option>
-               <option value="Male">Male</option>
-               <option value="Female">Female</option>
-            </select>
-          </div>
-          <div>
-            <label className="form-label">Birth Weight (kg)</label>
-            <input type="number" step="0.1" className="form-control" value={pelvicAssessment.babyWeight || ""} onChange={e => handlePChange("babyWeight", e.target.value)} />
-          </div>
-          <div style={{ gridColumn: "span 2" }}>
-            <label className="form-label">General Assessment</label>
-            <input type="text" className="form-control" value={pelvicAssessment.babyGeneralAssessment || ""} onChange={e => handlePChange("babyGeneralAssessment", e.target.value)} />
-          </div>
-        </div>
-      </div>
-
-      <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <button className="btn btn-secondary" onClick={onSaveDraft}>Save Draft</button>
-      </div>
-
     </div>
   );
 }

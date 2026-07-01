@@ -1180,7 +1180,8 @@ model AncPrimaryAssessment {
   generalCondition         String?
   pallor                   String?
   jaundice                 String?
-  oedema                   String?
+  pedalOedema              String?
+  pedalOedemaDetails       String?
   
   pulse                    String?
   bp                       String?

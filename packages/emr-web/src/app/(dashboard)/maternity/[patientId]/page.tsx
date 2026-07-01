@@ -8,6 +8,7 @@ import { Tab1Booking } from "./components/Tab1Booking";
 import { Tab2Assessment } from "./components/Tab2Assessment";
 import { Tab3Visits } from "./components/Tab3Visits";
 import { Tab4Pelvic } from "./components/Tab4Pelvic";
+import { Tab5Postnatal } from "./components/Tab5Postnatal";
 
 export default function MaternityPatientBinder() {
   const { patientId } = useParams();
@@ -120,8 +121,24 @@ export default function MaternityPatientBinder() {
   const [saving, setSaving] = useState(false);
 
   const handleSaveDraftOnly = () => {
-    // Already auto-saved to localStorage, but we can flash a success toast
     alert("Draft saved locally!");
+  };
+
+  const submitOrdersForModule = async (moduleData: any, notes: string) => {
+    if (moduleData?.rxLines?.length > 0 || moduleData?.invOrders?.length > 0 || moduleData?.admissionWardId || moduleData?.selectedProcedures?.length > 0) {
+      const encRes = await api.post("/encounters/draft", { patientId });
+      const encounterId = encRes.data.id;
+      
+      if (moduleData.rxLines?.length > 0) {
+         await api.post("/prescriptions", { encounterId, patientId, lines: moduleData.rxLines, notes: `${notes} prescriptions` });
+      }
+      if (moduleData.invOrders?.length > 0) {
+         await api.post("/investigations", { encounterId, patientId, orders: moduleData.invOrders });
+      }
+      if (moduleData.admissionWardId) {
+         await api.post("/admissions", { encounterId, patientId, wardId: moduleData.admissionWardId, notes: `${notes} Admission Request` });
+      }
+    }
   };
 
   const handleSubmit = async () => {
@@ -133,9 +150,11 @@ export default function MaternityPatientBinder() {
       }
       if (Object.keys(primaryAssessment).length > 0) {
         await api.post("/maternity/primary-assessment", { bookingId: activeBookingMeta.id, ...primaryAssessment });
+        await submitOrdersForModule(primaryAssessment, "Primary Assessment");
       }
       if (Object.keys(pelvicAssessment).length > 0) {
         await api.post("/maternity/pelvic-assessment", { bookingId: activeBookingMeta.id, ...pelvicAssessment });
+        await submitOrdersForModule(pelvicAssessment, "Postnatal Assessment");
       }
       
       // Clear draft
@@ -176,7 +195,7 @@ export default function MaternityPatientBinder() {
   if (pAss?.noOfFetuses > 1) flags.push({ label: "Multiple Gestation", color: "var(--amber-400)", bg: "rgba(245,158,11,0.1)" });
   if (pAss?.riskAssessmentStatus === "High risk") flags.push({ label: "High Risk Assessment", color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
 
-  const tabs = ["1. Booking & History", "2. Primary Assessment", "3. Follow-up Visits", "4. Pelvic & Postnatal"];
+  const tabs = ["1. Booking & History", "2. Primary Assessment", "3. Follow-up Visits", "4. Clinical Pelvimetry", "5. Postnatal"];
 
   return (
     <>
@@ -220,13 +239,13 @@ export default function MaternityPatientBinder() {
 
         {/* TABS HEADER with Submit Button integrated as requested */}
         <div style={{ display: "flex", gap: "16px", marginBottom: "24px", borderBottom: "1px solid var(--border-color)", alignItems: "center" }}>
-          <div style={{ display: "flex", gap: "16px", flex: 1 }}>
+          <div style={{ display: "flex", gap: "16px", flex: 1, overflowX: "auto" }}>
             {tabs.map((label, idx) => (
               <button
                 key={idx}
                 onClick={() => setActiveTab(idx + 1)}
                 style={{
-                  background: "transparent", border: "none", padding: "12px 16px",
+                  background: "transparent", border: "none", padding: "12px 16px", whiteSpace: "nowrap",
                   color: activeTab === idx + 1 ? "var(--teal-400)" : "var(--text-muted)",
                   fontWeight: activeTab === idx + 1 ? 600 : 400,
                   borderBottom: activeTab === idx + 1 ? "2px solid var(--teal-400)" : "2px solid transparent",
@@ -237,7 +256,7 @@ export default function MaternityPatientBinder() {
               </button>
             ))}
           </div>
-          <button className="btn btn-primary" onClick={handleSubmit} disabled={saving} style={{ padding: "6px 20px", marginBottom: "8px" }}>
+          <button className="btn btn-primary" onClick={handleSubmit} disabled={saving} style={{ padding: "6px 20px", marginBottom: "8px", flexShrink: 0 }}>
             {saving ? "Submitting..." : "Submit ANC Profile"}
           </button>
         </div>
@@ -263,6 +282,10 @@ export default function MaternityPatientBinder() {
             {activeTab === 4 && <Tab4Pelvic 
                 pelvicAssessment={pelvicAssessment} setPelvicAssessment={setPelvicAssessment}
                 onSaveDraft={handleSaveDraftOnly} />}
+
+            {activeTab === 5 && <Tab5Postnatal 
+                pelvicAssessment={pelvicAssessment} setPelvicAssessment={setPelvicAssessment}
+                patientId={patient.id} onSaveDraft={handleSaveDraftOnly} />}
           </div>
         )}
       </div>
@@ -278,15 +301,15 @@ export default function MaternityPatientBinder() {
             )}
           </div>
           <div style={{ display: "flex", gap: 12 }}>
-            <button className="btn btn-secondary" onClick={handleSaveDraftOnly}>
-              Save Draft
+            <button className="btn btn-secondary" onClick={() => {}}>
+              {/* Dummy space, removing Save Draft as requested */}
             </button>
-            {activeTab < 4 && (
+            {activeTab < 5 && (
               <button className="btn btn-primary" onClick={() => setActiveTab(activeTab + 1)}>
                 Next →
               </button>
             )}
-            {activeTab === 4 && (
+            {activeTab === 5 && (
               <button className="btn btn-primary" onClick={handleSubmit} disabled={saving}>
                 {saving ? "Submitting..." : "Submit ANC Profile"}
               </button>

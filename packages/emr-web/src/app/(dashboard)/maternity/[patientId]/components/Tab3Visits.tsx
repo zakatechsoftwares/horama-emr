@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { ConsultationOrders } from "./ConsultationOrders";
 
 export function Tab3Visits({ booking, patientId }: { booking: any, patientId: string }) {
   const queryClient = useQueryClient();
@@ -31,7 +32,11 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
     urineProtein: "",
     urineSugar: "",
     pcv: "",
-    remarks: ""
+    remarks: "",
+    rxLines: [],
+    invOrders: [],
+    selectedProcedures: [],
+    admissionWardId: ""
   });
 
   const handleOpenModal = () => {
@@ -54,9 +59,37 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
     }
   });
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    addVisitMutation.mutate({ bookingId: booking.id, ...formData });
+    try {
+      // 1. Save Visit
+      const res = await api.post("/maternity/visits", { bookingId: booking.id, ...formData });
+      
+      // 2. Process Orders if any exist
+      if (formData.rxLines.length > 0 || formData.invOrders.length > 0 || formData.admissionWardId || formData.selectedProcedures.length > 0) {
+        // Create an encounter to attach these orders to
+        const encRes = await api.post("/encounters/draft", { patientId });
+        const encounterId = encRes.data.id;
+        
+        if (formData.rxLines.length > 0) {
+           await api.post("/prescriptions", { encounterId, patientId, lines: formData.rxLines, notes: "Follow-up visit prescriptions" });
+        }
+        if (formData.invOrders.length > 0) {
+           await api.post("/investigations", { encounterId, patientId, orders: formData.invOrders });
+        }
+        if (formData.admissionWardId) {
+           await api.post("/admissions", { encounterId, patientId, wardId: formData.admissionWardId, notes: "ANC Admission Request" });
+        }
+        // Assuming procedures might be saved to the encounter or billed
+      }
+
+      queryClient.invalidateQueries({ queryKey: ["anc-booking", booking.id] });
+      setShowModal(false);
+      alert("Visit and orders recorded successfully");
+    } catch (err) {
+      console.error(err);
+      alert("Failed to save visit completely");
+    }
   };
 
   // Chart Data Formatting
@@ -255,17 +288,17 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
 
               {/* Integrations */}
               <div style={{ gridColumn: "span 2", marginTop: 16, borderTop: "1px solid var(--border-color)", paddingTop: 16 }}>
-                <h4 style={{ marginBottom: 12 }}>Prescriptions & Investigations</h4>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                  <div>
-                    <label className="form-label">Investigations Order</label>
-                    <textarea className="form-control" rows={3} placeholder="Add investigations..."></textarea>
-                  </div>
-                  <div>
-                    <label className="form-label">Prescription Orders</label>
-                    <textarea className="form-control" rows={3} placeholder="Add prescriptions (e.g. Iron, Folic Acid)..."></textarea>
-                  </div>
-                </div>
+                <h4 style={{ marginBottom: 12 }}>Follow-up Prescriptions & Investigations</h4>
+                <ConsultationOrders 
+                  rxLines={formData.rxLines} 
+                  setRxLines={(val: any) => setFormData({...formData, rxLines: typeof val === "function" ? val(formData.rxLines) : val})}
+                  invOrders={formData.invOrders} 
+                  setInvOrders={(val: any) => setFormData({...formData, invOrders: typeof val === "function" ? val(formData.invOrders) : val})}
+                  selectedProcedures={formData.selectedProcedures} 
+                  setSelectedProcedures={(val: any) => setFormData({...formData, selectedProcedures: typeof val === "function" ? val(formData.selectedProcedures) : val})}
+                  admissionWardId={formData.admissionWardId} 
+                  setAdmissionWardId={(val: string) => setFormData({...formData, admissionWardId: val})}
+                />
               </div>
 
               <div style={{ gridColumn: "span 2", display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "16px" }}>

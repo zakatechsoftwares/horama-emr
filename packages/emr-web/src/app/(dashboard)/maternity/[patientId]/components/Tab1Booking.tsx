@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 
 const PMH_FIELDS = [
   { key: "hypertension", label: "Hypertension", detailKey: "hypertensionDetails" },
@@ -25,6 +26,37 @@ export function Tab1Booking({
 
   // Update Medical History helper
   const handleMhChange = (key: string, val: any) => setMedicalHistory({ ...medicalHistory, [key]: val });
+  
+  const [showPregModal, setShowPregModal] = useState(false);
+  const [pregForm, setPregForm] = useState({
+    dateOfBirth: "",
+    durationOfPregnancy: "",
+    pregnancyLabourPuerperium: "Uncomplicated",
+    pregnancyLabourPuerperiumDetails: "",
+    modeOfDelivery: "SVD",
+    birthWeight: "",
+    sex: "Male",
+    statusOfChild: "Alive"
+  });
+
+  const handleAddPregnancy = (e: React.FormEvent) => {
+    e.preventDefault();
+    const newPreg = {
+      id: "draft-" + Date.now(),
+      orderNumber: previousPregnancies.length + 1,
+      dateOfBirth: pregForm.dateOfBirth,
+      durationOfPregnancy: pregForm.durationOfPregnancy,
+      pregnancyLabourPuerperium: pregForm.pregnancyLabourPuerperium === "Complicated" 
+        ? `Complicated: ${pregForm.pregnancyLabourPuerperiumDetails}` 
+        : "Uncomplicated",
+      modeOfDelivery: pregForm.modeOfDelivery,
+      birthWeight: pregForm.birthWeight,
+      sex: pregForm.sex,
+      statusOfChild: pregForm.statusOfChild
+    };
+    setPreviousPregnancies([...previousPregnancies, newPreg]);
+    setShowPregModal(false);
+  };
   
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
@@ -97,10 +129,10 @@ export function Tab1Booking({
       
       {/* 3. Previous Pregnancies */}
       <div className="glass" style={{ padding: "20px 24px" }}>
-        <h3 className="section-title" style={{ marginBottom: "16px" }}>Previous Pregnancies</h3>
-        <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginBottom: "16px" }}>
-          Note: To modify the previous pregnancies table, please use the standalone Obstetric History module which saves instantly to the database.
-        </p>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+          <h3 className="section-title" style={{ margin: 0 }}>Previous Pregnancies</h3>
+          <button className="btn btn-primary btn-sm" onClick={() => setShowPregModal(true)}>+ Add Pregnancy</button>
+        </div>
         <div style={{ overflowX: "auto" }}>
           <table className="emr-table">
             <thead>
@@ -119,9 +151,9 @@ export function Tab1Booking({
               {previousPregnancies.length === 0 && (
                 <tr><td colSpan={8} style={{ textAlign: "center", padding: "24px", color: "var(--text-muted)" }}>No previous pregnancies recorded.</td></tr>
               )}
-              {previousPregnancies.map((p: any) => (
-                <tr key={p.id}>
-                  <td>{p.orderNumber}</td>
+              {previousPregnancies.map((p: any, idx: number) => (
+                <tr key={p.id || idx}>
+                  <td>{p.orderNumber || idx + 1}</td>
                   <td>{p.dateOfBirth ? new Date(p.dateOfBirth).getFullYear() : "—"}</td>
                   <td>{p.durationOfPregnancy}</td>
                   <td>{p.pregnancyLabourPuerperium}</td>
@@ -136,9 +168,63 @@ export function Tab1Booking({
         </div>
       </div>
 
-      <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <button className="btn btn-secondary" onClick={onSaveDraft}>Save Draft</button>
-      </div>
+      {showPregModal && (
+        <div className="modal-backdrop">
+          <div className="glass modal-content animate-fade-up" style={{ width: "600px", padding: "24px" }}>
+            <h3 className="section-title">Add Previous Pregnancy</h3>
+            <form onSubmit={handleAddPregnancy} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "16px" }}>
+              <div>
+                <label className="form-label">Date/Year of Delivery</label>
+                <input type="date" className="form-control" required value={pregForm.dateOfBirth} onChange={e => setPregForm({...pregForm, dateOfBirth: e.target.value})} />
+              </div>
+              <div>
+                <label className="form-label">Duration of Pregnancy (Weeks)</label>
+                <input type="number" className="form-control" value={pregForm.durationOfPregnancy} onChange={e => setPregForm({...pregForm, durationOfPregnancy: e.target.value})} />
+              </div>
+              <div>
+                <label className="form-label">Pregnancy, Labour & Puerperium</label>
+                <select className="form-control" value={pregForm.pregnancyLabourPuerperium} onChange={e => setPregForm({...pregForm, pregnancyLabourPuerperium: e.target.value})}>
+                  <option value="Uncomplicated">Uncomplicated</option>
+                  <option value="Complicated">Complicated</option>
+                </select>
+                {pregForm.pregnancyLabourPuerperium === "Complicated" && (
+                  <input type="text" className="form-control" placeholder="Specify complications..." style={{ marginTop: 8 }} value={pregForm.pregnancyLabourPuerperiumDetails} onChange={e => setPregForm({...pregForm, pregnancyLabourPuerperiumDetails: e.target.value})} />
+                )}
+              </div>
+              <div>
+                <label className="form-label">Mode of Delivery</label>
+                <select className="form-control" value={pregForm.modeOfDelivery} onChange={e => setPregForm({...pregForm, modeOfDelivery: e.target.value})}>
+                  <option value="SVD">SVD</option>
+                  <option value="CS">Caesarean Section (CS)</option>
+                  <option value="Instrumental">Instrumental</option>
+                </select>
+              </div>
+              <div>
+                <label className="form-label">Birth Weight (kg)</label>
+                <input type="number" step="0.1" className="form-control" value={pregForm.birthWeight} onChange={e => setPregForm({...pregForm, birthWeight: e.target.value})} />
+              </div>
+              <div>
+                <label className="form-label">Sex</label>
+                <select className="form-control" value={pregForm.sex} onChange={e => setPregForm({...pregForm, sex: e.target.value})}>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                </select>
+              </div>
+              <div>
+                <label className="form-label">Status of Child</label>
+                <select className="form-control" value={pregForm.statusOfChild} onChange={e => setPregForm({...pregForm, statusOfChild: e.target.value})}>
+                  <option value="Alive">Alive</option>
+                  <option value="Dead">Dead</option>
+                </select>
+              </div>
+              <div style={{ gridColumn: "span 2", display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "16px" }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowPregModal(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">Add Pregnancy</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
     </div>
   );

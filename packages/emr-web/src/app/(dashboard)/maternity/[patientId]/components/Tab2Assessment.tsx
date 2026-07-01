@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { ConsultationOrders } from "./ConsultationOrders";
 
 const SYMPTOMS = [
   { key: "bleeding", label: "Bleeding" },
@@ -112,16 +113,36 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
                <option value="Poor">Poor</option>
              </select>
            </div>
-           {["pallor", "jaundice", "oedema"].map(f => (
-             <div key={f}>
-               <label className="form-label" style={{ textTransform: "capitalize" }}>{f}</label>
-               <select className="form-control" value={primaryAssessment[f] || ""} onChange={e => handlePAChange(f, e.target.value)}>
-                 <option value="">Select...</option>
-                 <option value="Present">Present</option>
-                 <option value="Absent">Absent</option>
-               </select>
-             </div>
-           ))}
+           <div>
+             <label className="form-label">Pallor</label>
+             <select className="form-control" value={primaryAssessment.pallor || ""} onChange={e => handlePAChange("pallor", e.target.value)}>
+               <option value="">Select...</option>
+               <option value="Pale">Pale</option>
+               <option value="Not pale">Not pale</option>
+             </select>
+           </div>
+           <div>
+             <label className="form-label">Jaundice</label>
+             <select className="form-control" value={primaryAssessment.jaundice || ""} onChange={e => handlePAChange("jaundice", e.target.value)}>
+               <option value="">Select...</option>
+               <option value="Jaundiced">Jaundiced</option>
+               <option value="Not jaundiced">Not jaundiced</option>
+             </select>
+           </div>
+           <div>
+             <label className="form-label">Pedal Edema</label>
+             <select className="form-control" value={primaryAssessment.pedalOedema || ""} onChange={e => {
+                handlePAChange("pedalOedema", e.target.value);
+                if (e.target.value !== "Yes") handlePAChange("pedalOedemaDetails", "");
+             }}>
+               <option value="">Select...</option>
+               <option value="Yes">Yes</option>
+               <option value="No">No</option>
+             </select>
+             {primaryAssessment.pedalOedema === "Yes" && (
+                <input type="text" className="form-control" style={{ marginTop: 8 }} placeholder="Specify severity/details..." value={primaryAssessment.pedalOedemaDetails || ""} onChange={e => handlePAChange("pedalOedemaDetails", e.target.value)} />
+             )}
+           </div>
         </div>
       </div>
 
@@ -192,25 +213,19 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
         </div>
       </div>
 
-      {/* Booking Investigations and Prescriptions UI (Dummy elements matching Consultation Note style) */}
-      <div className="glass" style={{ padding: "20px 24px" }}>
-        <h3 className="section-title" style={{ marginBottom: "16px" }}>Booking Investigations & Prescriptions</h3>
-        <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginBottom: "16px" }}>
-          (These will be submitted alongside the full ANC profile)
-        </p>
-        <div style={{ display: "grid", gap: 16 }}>
-          <div>
-            <label className="form-label">Investigations Order</label>
-            <select className="form-control" multiple size={4}>
-              {services.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            <small style={{ color: "var(--text-muted)" }}>Hold Ctrl/Cmd to select multiple routine investigations (e.g., FBC, Blood Group, HIV, Urinalysis)</small>
-          </div>
-          <div>
-            <label className="form-label">Prescription Orders</label>
-            <textarea className="form-control" rows={3} placeholder="Enter prescription notes or selected items (e.g. Folic Acid, Ferrous Sulphate, IPT)"></textarea>
-          </div>
-        </div>
+      {/* Booking Investigations and Prescriptions UI */}
+      <div style={{ marginTop: 24 }}>
+        <h3 className="section-title" style={{ marginBottom: "16px", paddingLeft: 8 }}>Booking Investigations & Prescriptions</h3>
+        <ConsultationOrders 
+          rxLines={primaryAssessment.rxLines || []} 
+          setRxLines={(lines: any) => handlePAChange("rxLines", typeof lines === "function" ? lines(primaryAssessment.rxLines || []) : lines)}
+          invOrders={primaryAssessment.invOrders || []} 
+          setInvOrders={(lines: any) => handlePAChange("invOrders", typeof lines === "function" ? lines(primaryAssessment.invOrders || []) : lines)}
+          selectedProcedures={primaryAssessment.selectedProcedures || []} 
+          setSelectedProcedures={(lines: any) => handlePAChange("selectedProcedures", typeof lines === "function" ? lines(primaryAssessment.selectedProcedures || []) : lines)}
+          admissionWardId={primaryAssessment.admissionWardId || ""} 
+          setAdmissionWardId={(val: string) => handlePAChange("admissionWardId", val)}
+        />
       </div>
 
       {/* Risk Assessment */}
@@ -233,10 +248,6 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
             <textarea className="form-control" rows={3} placeholder="Summarise overall high risk factors..." value={primaryAssessment.riskAssessmentComments || ""} onChange={e => handlePAChange("riskAssessmentComments", e.target.value)}></textarea>
           </div>
         )}
-      </div>
-
-      <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <button className="btn btn-secondary" onClick={onSaveDraft}>Save Draft</button>
       </div>
 
     </div>
