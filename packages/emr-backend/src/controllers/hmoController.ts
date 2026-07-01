@@ -53,7 +53,15 @@ router.post("/webhook", async (req, res) => {
       if (data && data.key && !data.key.fromMe) {
         fromNumber = data.key.remoteJid?.split('@')[0] || ""; // e.g. "2348065410021"
         const msg = data.message;
-        textBody = msg?.conversation || msg?.extendedTextMessage?.text || "";
+        textBody = msg?.conversation || 
+                   msg?.extendedTextMessage?.text || 
+                   msg?.imageMessage?.caption || 
+                   msg?.documentMessage?.caption || 
+                   msg?.videoMessage?.caption || 
+                   msg?.buttonsResponseMessage?.selectedDisplayText || 
+                   msg?.templateButtonReplyMessage?.selectedDisplayText || 
+                   msg?.listResponseMessage?.title || 
+                   "";
       }
     } 
     // Fallback: Meta Graph API format (if they revert back later)
