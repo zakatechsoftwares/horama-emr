@@ -106,6 +106,7 @@ model Patient {
   hmoCompany            HmoCompany?        @relation(fields: [hmoCompanyId], references: [id])
   registeredBy          User?              @relation(fields: [registeredById], references: [id])
   visits                Visit[]
+  pregnancyProfiles     PregnancyProfile[]
 
   @@map("patients")
 }
@@ -1078,4 +1079,100 @@ model SupplierPurchaseOrderLine {
   drugItem                DrugItem              @relation(fields: [drugItemId], references: [id])
 
   @@map("supplier_purchase_order_lines")
+}
+
+enum PregnancyStatus {
+  ACTIVE
+  DELIVERED
+  DISCHARGED
+  ABORTED
+}
+
+model PregnancyProfile {
+  id               String            @id @default(uuid())
+  patientId        String
+  gravida          Int               @default(1)
+  para             Int               @default(0)
+  abortions        Int               @default(0)
+  living           Int               @default(0)
+  lmp              DateTime?
+  edd              DateTime?
+  bloodGroup       String?
+  rhesus           String?
+  genotype         String?
+  hivStatus        String?
+  status           PregnancyStatus   @default(ACTIVE)
+  notes            String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  patient          Patient           @relation(fields: [patientId], references: [id])
+  antenatalVisits  AntenatalVisit[]
+  deliveryRecord   DeliveryRecord?
+  postpartumVisits PostpartumVisit[]
+
+  @@map("pregnancy_profiles")
+}
+
+model AntenatalVisit {
+  id                  String           @id @default(uuid())
+  pregnancyProfileId  String
+  date                DateTime         @default(now())
+  gestationalAgeWeeks Float?
+  weight              Float?
+  bloodPressure       String?
+  fundalHeight        Float?
+  fetalHeartRate      Int?
+  presentation        String?
+  lie                 String?
+  urinalysis          String?
+  hemoglobin          Float?
+  notes               String?
+  nextAppointmentDate DateTime?
+  seenById            String?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  pregnancyProfile    PregnancyProfile @relation(fields: [pregnancyProfileId], references: [id], onDelete: Cascade)
+
+  @@map("antenatal_visits")
+}
+
+model DeliveryRecord {
+  id                    String           @id @default(uuid())
+  pregnancyProfileId    String           @unique
+  laborOnset            DateTime?
+  membraneRuptureTime   DateTime?
+  deliveryDate          DateTime?
+  modeOfDelivery        String?
+  babySex               String?
+  birthWeight           Float?
+  apgar1                Int?
+  apgar5                Int?
+  resuscitationNeeded   Boolean          @default(false)
+  maternalComplications String?
+  notes                 String?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  pregnancyProfile      PregnancyProfile @relation(fields: [pregnancyProfileId], references: [id], onDelete: Cascade)
+
+  @@map("delivery_records")
+}
+
+model PostpartumVisit {
+  id                      String           @id @default(uuid())
+  pregnancyProfileId      String
+  date                    DateTime         @default(now())
+  fundus                  String?
+  lochia                  String?
+  breastfeedingStatus     String?
+  familyPlanningDiscussed Boolean          @default(false)
+  notes                   String?
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+
+  pregnancyProfile        PregnancyProfile @relation(fields: [pregnancyProfileId], references: [id], onDelete: Cascade)
+
+  @@map("postpartum_visits")
 }

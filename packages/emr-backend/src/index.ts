@@ -39,6 +39,8 @@ import { startAppointmentRemindersCron } from "./services/appointmentReminderSer
 dotenv.config();
 
 const PORT = Number(process.env.PORT || 4001);
+import maternityRoutes from "./controllers/maternityController";
+
 const app = express();
 const server = http.createServer(app);
 
@@ -96,6 +98,7 @@ app.use("/api/claims", claimsRoutes);
 app.use("/api/family", familyRoutes);
 app.use("/api/audit-logs", auditLogsRoutes);
 app.use("/api/requisitions", requisitionsRoutes);
+app.use("/api/maternity", maternityRoutes);
 app.use("/api/operation-notes", operationNotesRoutes);
 app.use("/api/whatsapp", whatsappRoutes);
 app.use("/api/appointments", appointmentsRoutes);

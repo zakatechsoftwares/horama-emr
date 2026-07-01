@@ -221,3 +221,74 @@ export interface InvestigationOrderDto {
   urgency?: "ROUTINE" | "URGENT" | "STAT";
   notes?: string;
 }
+
+export enum PregnancyStatus {
+  ACTIVE = "ACTIVE",
+  DELIVERED = "DELIVERED",
+  DISCHARGED = "DISCHARGED",
+  ABORTED = "ABORTED",
+}
+
+export interface PregnancyProfileDto {
+  id: string;
+  patientId: string;
+  gravida: number;
+  para: number;
+  abortions: number;
+  living: number;
+  lmp: string | null;
+  edd: string | null;
+  bloodGroup: string | null;
+  rhesus: string | null;
+  genotype: string | null;
+  hivStatus: string | null;
+  status: PregnancyStatus;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AntenatalVisitDto {
+  id: string;
+  pregnancyProfileId: string;
+  date: string;
+  gestationalAgeWeeks: number | null;
+  weight: number | null;
+  bloodPressure: string | null;
+  fundalHeight: number | null;
+  fetalHeartRate: number | null;
+  presentation: string | null;
+  lie: string | null;
+  urinalysis: string | null;
+  hemoglobin: number | null;
+  notes: string | null;
+  nextAppointmentDate: string | null;
+  seenById: string | null;
+}
+
+export interface DeliveryRecordDto {
+  id: string;
+  pregnancyProfileId: string;
+  laborOnset: string | null;
+  membraneRuptureTime: string | null;
+  deliveryDate: string | null;
+  modeOfDelivery: string | null;
+  babySex: string | null;
+  birthWeight: number | null;
+  apgar1: number | null;
+  apgar5: number | null;
+  resuscitationNeeded: boolean;
+  maternalComplications: string | null;
+  notes: string | null;
+}
+
+export interface PostpartumVisitDto {
+  id: string;
+  pregnancyProfileId: string;
+  date: string;
+  fundus: string | null;
+  lochia: string | null;
+  breastfeedingStatus: string | null;
+  familyPlanningDiscussed: boolean;
+  notes: string | null;
+}
