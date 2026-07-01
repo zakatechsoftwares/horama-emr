@@ -1,309 +1,153 @@
 "use client";
-import { useState, use } from "react";
+import { useState } from "react";
+import { useParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
-import { PregnancyProfileDto } from "@emr/shared";
-import { useRouter } from "next/navigation";
+import { Tab1Booking } from "./components/Tab1Booking";
+import { Tab2Assessment } from "./components/Tab2Assessment";
+import { Tab3Visits } from "./components/Tab3Visits";
+import { Tab4Pelvic } from "./components/Tab4Pelvic";
 
-export default function PatientMaternityPage({ params }: { params: Promise<{ patientId: string }> }) {
-  const resolvedParams = use(params);
-  const patientId = resolvedParams.patientId;
-  const router = useRouter();
+export default function MaternityPatientBinder() {
+  const { patientId } = useParams();
   const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState(1);
 
-  const [activeTab, setActiveTab] = useState<"PROFILE" | "ANC" | "INTRAPARTUM" | "POSTPARTUM">("PROFILE");
-  const [showNewProfileModal, setShowNewProfileModal] = useState(false);
-
-  // Fetch Patient Info
-  const { data: patient } = useQuery({
+  // 1. Fetch Patient
+  const { data: patient, isLoading: loadingPatient } = useQuery({
     queryKey: ["patient", patientId],
     queryFn: () => api.get(`/patients/${patientId}`).then((r) => r.data),
   });
 
-  // Fetch all pregnancy profiles for this patient
-  const { data: profiles = [], isLoading } = useQuery<any[]>({
-    queryKey: ["maternity-profiles", patientId],
-    queryFn: () => api.get(`/maternity/profiles/${patientId}`).then((r) => r.data),
+  // 2. Fetch Active Booking
+  const { data: bookings = [], isLoading: loadingBooking } = useQuery({
+    queryKey: ["anc-bookings", patientId],
+    queryFn: () => api.get(`/maternity/bookings/patient/${patientId}`).then((r) => r.data),
   });
 
-  const activeProfile = profiles[0]; // Most recent profile
+  const activeBookingMeta = bookings.find((b: any) => b.status === "ACTIVE") || bookings[0];
 
-  const createProfileMutation = useMutation({
-    mutationFn: (data: any) => api.post("/maternity/profiles", { ...data, patientId }),
+  // 3. If active booking, fetch full booking details
+  const { data: bookingDetails } = useQuery({
+    queryKey: ["anc-booking", activeBookingMeta?.id],
+    queryFn: () => api.get(`/maternity/bookings/${activeBookingMeta.id}`).then((r) => r.data),
+    enabled: !!activeBookingMeta?.id
+  });
+
+  const createBookingMutation = useMutation({
+    mutationFn: (data: any) => api.post("/maternity/bookings", data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["maternity-profiles", patientId] });
-      setShowNewProfileModal(false);
+      queryClient.invalidateQueries({ queryKey: ["anc-bookings", patientId] });
     }
   });
 
-  const handleCreateProfile = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    createProfileMutation.mutate({
-      gravida: Number(fd.get("gravida")),
-      para: Number(fd.get("para")),
-      abortions: Number(fd.get("abortions")),
-      living: Number(fd.get("living")),
-      lmp: fd.get("lmp") || null,
-      edd: fd.get("edd") || null,
-      bloodGroup: fd.get("bloodGroup") || null,
-      rhesus: fd.get("rhesus") || null,
-      genotype: fd.get("genotype") || null,
-      hivStatus: fd.get("hivStatus") || null,
-      notes: fd.get("notes") || null,
-    });
-  };
+  if (loadingPatient || loadingBooking) return <div style={{ padding: 40 }}>Loading...</div>;
+
+  if (!patient) return <div style={{ padding: 40 }}>Patient not found.</div>;
+
+  // Render "Create Booking" if none exists
+  if (!activeBookingMeta) {
+    return (
+      <>
+        <TopBar title={`ANC Booking: ${patient.firstName} ${patient.lastName}`} />
+        <div className="page-content" style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "60vh" }}>
+          <div className="glass" style={{ padding: "40px", textAlign: "center", maxWidth: "500px" }}>
+            <h2 style={{ marginBottom: "16px" }}>Not Enrolled in ANC</h2>
+            <p style={{ color: "var(--text-muted)", marginBottom: "24px" }}>
+              This patient does not have an active Antenatal Care booking.
+            </p>
+            <button 
+              className="btn btn-primary" 
+              onClick={() => createBookingMutation.mutate({ patientId })}
+              disabled={createBookingMutation.isPending}
+            >
+              {createBookingMutation.isPending ? "Registering..." : "Start ANC Booking"}
+            </button>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  // --- Determine High Risk Flags ---
+  const flags = [];
+  const pAss = bookingDetails?.primaryAssessment;
+  if (pAss?.bp && parseInt(pAss.bp.split('/')[0]) >= 160) flags.push({ label: "High BP", color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
+  if (bookingDetails?.medicalHistory?.fhSickleCell) flags.push({ label: "Sickle Cell Risk", color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
+  if (pAss?.noOfFetuses > 1) flags.push({ label: "Multiple Gestation", color: "var(--amber-400)", bg: "rgba(245,158,11,0.1)" });
+  const latestV = bookingDetails?.followupVisits?.slice(-1)[0];
+  if (latestV?.bpMmhg && parseInt(latestV.bpMmhg.split('/')[0]) >= 160) flags.push({ label: "Severe Hypertension", color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
 
   return (
     <>
-      <TopBar title={`Maternity Folder: ${patient?.firstName || ""} ${patient?.lastName || ""}`} subtitle={patient?.hospitalNumber || "Loading..."} />
-      
+      <TopBar title="ANC Patient Binder" />
       <div className="page-content">
-        <button onClick={() => router.back()} className="btn btn-secondary btn-sm mb-4">← Back</button>
         
-        {!isLoading && profiles.length === 0 && (
-          <div className="glass text-center p-8 animate-fade-up">
-            <h3 style={{ fontSize: "1.2rem", fontWeight: 600, marginBottom: "8px" }}>No Maternity Records Found</h3>
-            <p style={{ color: "var(--text-muted)", marginBottom: "20px" }}>This patient does not have any pregnancy profiles.</p>
-            <button onClick={() => setShowNewProfileModal(true)} className="btn btn-primary">
-              Register for ANC (New Profile)
-            </button>
+        {/* PATIENT HEADER */}
+        <div className="glass animate-fade-up" style={{ padding: "24px", marginBottom: "24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div>
+            <h2 style={{ fontSize: "1.5rem", fontWeight: 700, margin: 0 }}>
+              {patient.firstName} {patient.lastName}
+            </h2>
+            <div style={{ color: "var(--text-muted)", marginTop: "4px" }}>
+              {patient.hospitalNumber} | <strong>{activeBookingMeta.ancNumber}</strong>
+            </div>
+            
+            {flags.length > 0 && (
+              <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+                {flags.map((f, i) => (
+                  <span key={i} style={{ background: f.bg, color: f.color, padding: "4px 8px", borderRadius: 4, fontSize: "0.85rem", fontWeight: 600 }}>
+                    {f.label}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
-        )}
-
-        {activeProfile && (
-          <div className="glass animate-fade-up">
-            <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div>
-                <div style={{ fontSize: "1.25rem", fontWeight: 700 }}>Pregnancy Profile</div>
-                <div style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
-                  Status: <span className="status-badge" style={{ marginLeft: 8 }}>{activeProfile.status}</span>
-                </div>
-              </div>
-              <button 
-                onClick={() => setShowNewProfileModal(true)} 
-                className="btn btn-secondary btn-sm"
-                disabled={activeProfile.status === "ACTIVE"}
-              >
-                Start New Pregnancy
-              </button>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ fontSize: "1.8rem", fontWeight: 700, color: "var(--teal-400)" }}>
+              {activeBookingMeta.egaAtBooking || "—"}
             </div>
-
-            {/* TABS */}
-            <div style={{ display: "flex", borderBottom: "1px solid var(--border-color)" }}>
-              {["PROFILE", "ANC", "INTRAPARTUM", "POSTPARTUM"].map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveTab(tab as any)}
-                  style={{
-                    padding: "16px 24px",
-                    background: "none",
-                    border: "none",
-                    borderBottom: activeTab === tab ? "2px solid var(--primary-color)" : "2px solid transparent",
-                    color: activeTab === tab ? "var(--primary-color)" : "var(--text-muted)",
-                    fontWeight: activeTab === tab ? 600 : 500,
-                    cursor: "pointer",
-                    fontSize: "0.95rem"
-                  }}
-                >
-                  {tab === "PROFILE" ? "Profile & Vitals" : tab === "ANC" ? "Antenatal Visits" : tab === "INTRAPARTUM" ? "Labor & Delivery" : "Postnatal"}
-                </button>
-              ))}
+            <div style={{ color: "var(--text-muted)" }}>
+              EDD: {activeBookingMeta.edd ? new Date(activeBookingMeta.edd).toLocaleDateString() : "—"}
             </div>
-
-            {/* TAB CONTENT */}
-            <div style={{ padding: "24px" }}>
-              {activeTab === "PROFILE" && (
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px" }}>
-                  <div>
-                    <h4 style={{ marginBottom: 16, fontWeight: 600 }}>Obstetric History</h4>
-                    <table className="emr-table">
-                      <tbody>
-                        <tr><td style={{ color: "var(--text-muted)", width: 150 }}>Gravida</td><td style={{ fontWeight: 600 }}>{activeProfile.gravida}</td></tr>
-                        <tr><td style={{ color: "var(--text-muted)" }}>Para</td><td style={{ fontWeight: 600 }}>{activeProfile.para}</td></tr>
-                        <tr><td style={{ color: "var(--text-muted)" }}>Abortions</td><td style={{ fontWeight: 600 }}>{activeProfile.abortions}</td></tr>
-                        <tr><td style={{ color: "var(--text-muted)" }}>Living Children</td><td style={{ fontWeight: 600 }}>{activeProfile.living}</td></tr>
-                      </tbody>
-                    </table>
-                  </div>
-                  <div>
-                    <h4 style={{ marginBottom: 16, fontWeight: 600 }}>Current Pregnancy Details</h4>
-                    <table className="emr-table">
-                      <tbody>
-                        <tr><td style={{ color: "var(--text-muted)", width: 150 }}>LMP</td><td style={{ fontWeight: 600 }}>{activeProfile.lmp ? new Date(activeProfile.lmp).toLocaleDateString() : "—"}</td></tr>
-                        <tr><td style={{ color: "var(--text-muted)" }}>EDD</td><td style={{ fontWeight: 600 }}>{activeProfile.edd ? new Date(activeProfile.edd).toLocaleDateString() : "—"}</td></tr>
-                        <tr><td style={{ color: "var(--text-muted)" }}>Blood Group / Rh</td><td style={{ fontWeight: 600 }}>{activeProfile.bloodGroup || "—"} {activeProfile.rhesus}</td></tr>
-                        <tr><td style={{ color: "var(--text-muted)" }}>Genotype</td><td style={{ fontWeight: 600 }}>{activeProfile.genotype || "—"}</td></tr>
-                        <tr><td style={{ color: "var(--text-muted)" }}>HIV Status</td><td style={{ fontWeight: 600 }}>{activeProfile.hivStatus || "—"}</td></tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {activeTab === "ANC" && (
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
-                    <h4 style={{ fontWeight: 600 }}>Antenatal Visits</h4>
-                  </div>
-                  {activeProfile.antenatalVisits?.length > 0 ? (
-                    <div style={{ overflowX: "auto" }}>
-                      <table className="emr-table">
-                        <thead>
-                          <tr>
-                            <th>Date</th>
-                            <th>EGA (Wks)</th>
-                            <th>BP (mmHg)</th>
-                            <th>Weight (kg)</th>
-                            <th>Fundal Ht (cm)</th>
-                            <th>FHR (bpm)</th>
-                            <th>Presentation</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {activeProfile.antenatalVisits.map((v: any) => (
-                            <tr key={v.id}>
-                              <td>{new Date(v.date).toLocaleDateString()}</td>
-                              <td>{v.gestationalAgeWeeks || "—"}</td>
-                              <td>{v.bloodPressure || "—"}</td>
-                              <td>{v.weight || "—"}</td>
-                              <td>{v.fundalHeight || "—"}</td>
-                              <td>{v.fetalHeartRate || "—"}</td>
-                              <td>{v.presentation || "—"}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <p style={{ color: "var(--text-muted)" }}>No ANC visits recorded yet.</p>
-                  )}
-                </div>
-              )}
-
-              {activeTab === "INTRAPARTUM" && (
-                <div>
-                  <h4 style={{ marginBottom: 16, fontWeight: 600 }}>Delivery Record</h4>
-                  {activeProfile.deliveryRecord ? (
-                    <table className="emr-table" style={{ width: "100%", maxWidth: 600 }}>
-                      <tbody>
-                        <tr><td style={{ color: "var(--text-muted)", width: 200 }}>Delivery Date</td><td style={{ fontWeight: 600 }}>{activeProfile.deliveryRecord.deliveryDate ? new Date(activeProfile.deliveryRecord.deliveryDate).toLocaleString() : "—"}</td></tr>
-                        <tr><td style={{ color: "var(--text-muted)" }}>Mode of Delivery</td><td style={{ fontWeight: 600 }}>{activeProfile.deliveryRecord.modeOfDelivery || "—"}</td></tr>
-                        <tr><td style={{ color: "var(--text-muted)" }}>Baby Sex</td><td style={{ fontWeight: 600 }}>{activeProfile.deliveryRecord.babySex || "—"}</td></tr>
-                        <tr><td style={{ color: "var(--text-muted)" }}>Birth Weight (kg)</td><td style={{ fontWeight: 600 }}>{activeProfile.deliveryRecord.birthWeight || "—"}</td></tr>
-                        <tr><td style={{ color: "var(--text-muted)" }}>APGAR Score</td><td style={{ fontWeight: 600 }}>1m: {activeProfile.deliveryRecord.apgar1 || "—"} | 5m: {activeProfile.deliveryRecord.apgar5 || "—"}</td></tr>
-                        <tr><td style={{ color: "var(--text-muted)" }}>Maternal Complications</td><td style={{ fontWeight: 600 }}>{activeProfile.deliveryRecord.maternalComplications || "None"}</td></tr>
-                      </tbody>
-                    </table>
-                  ) : (
-                    <p style={{ color: "var(--text-muted)" }}>No delivery record yet.</p>
-                  )}
-                </div>
-              )}
-
-              {activeTab === "POSTPARTUM" && (
-                <div>
-                  <h4 style={{ marginBottom: 16, fontWeight: 600 }}>Postnatal Visits</h4>
-                  {activeProfile.postpartumVisits?.length > 0 ? (
-                    <table className="emr-table">
-                      <thead>
-                        <tr>
-                          <th>Date</th>
-                          <th>Fundus</th>
-                          <th>Lochia</th>
-                          <th>Breastfeeding</th>
-                          <th>Notes</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {activeProfile.postpartumVisits.map((v: any) => (
-                          <tr key={v.id}>
-                            <td>{new Date(v.date).toLocaleDateString()}</td>
-                            <td>{v.fundus || "—"}</td>
-                            <td>{v.lochia || "—"}</td>
-                            <td>{v.breastfeedingStatus || "—"}</td>
-                            <td>{v.notes || "—"}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  ) : (
-                    <p style={{ color: "var(--text-muted)" }}>No postnatal visits recorded yet.</p>
-                  )}
-                </div>
-              )}
-
-            </div>
-          </div>
-        )}
-
-      </div>
-
-      {/* New Profile Modal */}
-      {showNewProfileModal && (
-        <div className="modal-overlay">
-          <div className="modal-content animate-zoom-in" style={{ maxWidth: 600 }}>
-            <h3 style={{ fontSize: "1.2rem", fontWeight: 600, marginBottom: 16 }}>Register New Pregnancy</h3>
-            <form onSubmit={handleCreateProfile} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                <div>
-                  <label className="form-label">Gravida (Total Pregnancies)</label>
-                  <input type="number" name="gravida" className="form-control" defaultValue={1} required />
-                </div>
-                <div>
-                  <label className="form-label">Para (Viable Births)</label>
-                  <input type="number" name="para" className="form-control" defaultValue={0} required />
-                </div>
-                <div>
-                  <label className="form-label">Abortions/Miscarriages</label>
-                  <input type="number" name="abortions" className="form-control" defaultValue={0} required />
-                </div>
-                <div>
-                  <label className="form-label">Living Children</label>
-                  <input type="number" name="living" className="form-control" defaultValue={0} required />
-                </div>
-                <div>
-                  <label className="form-label">LMP (Last Menstrual Period)</label>
-                  <input type="date" name="lmp" className="form-control" />
-                </div>
-                <div>
-                  <label className="form-label">EDD (Estimated Delivery Date)</label>
-                  <input type="date" name="edd" className="form-control" />
-                </div>
-                <div>
-                  <label className="form-label">Blood Group</label>
-                  <select name="bloodGroup" className="form-control">
-                    <option value="">Select...</option>
-                    <option value="A">A</option>
-                    <option value="B">B</option>
-                    <option value="AB">AB</option>
-                    <option value="O">O</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="form-label">Rhesus Factor</label>
-                  <select name="rhesus" className="form-control">
-                    <option value="">Select...</option>
-                    <option value="+">Positive (+)</option>
-                    <option value="-">Negative (-)</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="form-label">Notes</label>
-                <textarea name="notes" className="form-control" rows={3}></textarea>
-              </div>
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 16 }}>
-                <button type="button" onClick={() => setShowNewProfileModal(false)} className="btn btn-secondary">Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={createProfileMutation.isPending}>
-                  {createProfileMutation.isPending ? "Creating..." : "Create Profile"}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
-      )}
+
+        {/* TABS */}
+        <div style={{ display: "flex", gap: "16px", marginBottom: "24px", borderBottom: "1px solid var(--border-color)" }}>
+          {["1. Booking & History", "2. Primary Assessment", "3. Follow-up Visits", "4. Pelvic & Postnatal"].map((label, idx) => (
+            <button
+              key={idx}
+              onClick={() => setActiveTab(idx + 1)}
+              style={{
+                background: "transparent",
+                border: "none",
+                padding: "12px 16px",
+                color: activeTab === idx + 1 ? "var(--teal-400)" : "var(--text-muted)",
+                fontWeight: activeTab === idx + 1 ? 600 : 400,
+                borderBottom: activeTab === idx + 1 ? "2px solid var(--teal-400)" : "2px solid transparent",
+                cursor: "pointer",
+                transition: "all 0.2s"
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* TAB CONTENT */}
+        {!bookingDetails ? (
+          <div style={{ padding: 40, textAlign: "center" }}>Loading booking details...</div>
+        ) : (
+          <div className="animate-fade-up">
+            {activeTab === 1 && <Tab1Booking booking={bookingDetails} patientId={patient.id} />}
+            {activeTab === 2 && <Tab2Assessment booking={bookingDetails} patientId={patient.id} />}
+            {activeTab === 3 && <Tab3Visits booking={bookingDetails} />}
+            {activeTab === 4 && <Tab4Pelvic booking={bookingDetails} patientId={patient.id} />}
+          </div>
+        )}
+      </div>
     </>
   );
 }

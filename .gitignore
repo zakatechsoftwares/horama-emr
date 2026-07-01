@@ -6,3 +6,7 @@ dist/
 .env.production
 prisma/migrations/
 *.tsbuildinfo
+ANC Module Implementation Plan
+anc_plan_clean.txt
+ANC Module Implementation Plan.docx
+anc_plan.txt

@@ -106,7 +106,7 @@ model Patient {
   hmoCompany            HmoCompany?        @relation(fields: [hmoCompanyId], references: [id])
   registeredBy          User?              @relation(fields: [registeredById], references: [id])
   visits                Visit[]
-  pregnancyProfiles     PregnancyProfile[]
+  ancBookings           AncBooking[]
 
   @@map("patients")
 }
@@ -1081,98 +1081,193 @@ model SupplierPurchaseOrderLine {
   @@map("supplier_purchase_order_lines")
 }
 
-enum PregnancyStatus {
-  ACTIVE
-  DELIVERED
-  DISCHARGED
-  ABORTED
+model AncBooking {
+  id                 String    @id @default(uuid())
+  patientId          String
+  bookingDate        DateTime  @default(now())
+  ancNumber          String    @unique // e.g. ANC/2026/0001
+  consultant         String?
+  husbandName        String?
+  husbandOccupation  String?
+  husbandAddress     String?
+  husbandPhone       String?
+  gravida            Int       @default(1)
+  para               Int       @default(0)
+  miscarriages       Int       @default(0)
+  livingChildren     Int       @default(0)
+  lmp                DateTime?
+  edd                DateTime?
+  egaAtBooking       String?   // e.g. "28 weeks 3 days"
+  status             String    @default("ACTIVE") // ACTIVE, DELIVERED, DISCHARGED
+  bookingOfficerId   String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  patient            Patient   @relation(fields: [patientId], references: [id])
+  
+  medicalHistory     AncMedicalHistory?
+  previousPregnancies AncPreviousPregnancy[]
+  primaryAssessment  AncPrimaryAssessment?
+  followupVisits     AncFollowupVisit[]
+  pelvicAssessment   AncPelvicAssessment?
+
+  @@map("anc_bookings")
 }
 
-model PregnancyProfile {
-  id               String            @id @default(uuid())
-  patientId        String
-  gravida          Int               @default(1)
-  para             Int               @default(0)
-  abortions        Int               @default(0)
-  living           Int               @default(0)
-  lmp              DateTime?
-  edd              DateTime?
-  bloodGroup       String?
-  rhesus           String?
-  genotype         String?
-  hivStatus        String?
-  status           PregnancyStatus   @default(ACTIVE)
-  notes            String?
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
+model AncMedicalHistory {
+  id                       String     @id @default(uuid())
+  bookingId                String     @unique
+  hypertension             Boolean    @default(false)
+  chestDisease             Boolean    @default(false)
+  kidneyDisease            Boolean    @default(false)
+  bloodTransfusion         Boolean    @default(false)
+  diabetesMellitus         Boolean    @default(false)
+  otherPastHistory         String?
+  
+  fhMultiplePregnancy      Boolean    @default(false)
+  fhMultipleRelation       String?
+  fhDiabetes               Boolean    @default(false)
+  fhDiabetesRelation       String?
+  fhHypertension           Boolean    @default(false)
+  fhHypertensionRelation   String?
+  fhHeartDisease           Boolean    @default(false)
+  fhHeartRelation          String?
+  fhSickleCell             Boolean    @default(false)
+  fhSickleCellRelation     String?
+  fhOther                  String?
+  fhOtherRelation          String?
 
-  patient          Patient           @relation(fields: [patientId], references: [id])
-  antenatalVisits  AntenatalVisit[]
-  deliveryRecord   DeliveryRecord?
-  postpartumVisits PostpartumVisit[]
+  booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
-  @@map("pregnancy_profiles")
+  @@map("anc_medical_history")
 }
 
-model AntenatalVisit {
-  id                  String           @id @default(uuid())
-  pregnancyProfileId  String
-  date                DateTime         @default(now())
-  gestationalAgeWeeks Float?
-  weight              Float?
-  bloodPressure       String?
-  fundalHeight        Float?
-  fetalHeartRate      Int?
-  presentation        String?
-  lie                 String?
-  urinalysis          String?
-  hemoglobin          Float?
-  notes               String?
-  nextAppointmentDate DateTime?
-  seenById            String?
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+model AncPreviousPregnancy {
+  id                       String     @id @default(uuid())
+  bookingId                String
+  orderNumber              Int
+  dateOfBirth              DateTime?
+  durationOfPregnancy      String?
+  pregnancyLabourPuerperium String?
+  modeOfDelivery           String?
+  placeOfBirth             String?
+  birthWeight              String?
+  sex                      String?
+  statusOfChild            String?    // Alive, Stillbirth Early, Neonatal death, etc.
 
-  pregnancyProfile    PregnancyProfile @relation(fields: [pregnancyProfileId], references: [id], onDelete: Cascade)
+  booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
-  @@map("antenatal_visits")
+  @@map("anc_previous_pregnancies")
 }
 
-model DeliveryRecord {
-  id                    String           @id @default(uuid())
-  pregnancyProfileId    String           @unique
-  laborOnset            DateTime?
-  membraneRuptureTime   DateTime?
-  deliveryDate          DateTime?
-  modeOfDelivery        String?
-  babySex               String?
-  birthWeight           Float?
-  apgar1                Int?
-  apgar5                Int?
-  resuscitationNeeded   Boolean          @default(false)
-  maternalComplications String?
-  notes                 String?
-  createdAt             DateTime         @default(now())
-  updatedAt             DateTime         @updatedAt
+model AncPrimaryAssessment {
+  id                       String     @id @default(uuid())
+  bookingId                String     @unique
+  assessmentDate           DateTime   @default(now())
+  bleeding                 String?
+  vaginalDischarge         String?
+  urinarySymptoms          String?
+  fever                    String?
+  otherComplaints          String?
+  generalCondition         String?
+  pallor                   String?
+  jaundice                 String?
+  oedema                   String?
+  breasts                  String?
+  
+  // Note: Vitals are fetched from the clinical VitalSigns model, 
+  // but we may store specific values here at booking for historical record if needed,
+  // or just omit and query the visit vitals. We'll store them for the specific ANC context.
+  pulse                    String?
+  bp                       String?
+  temperature              String?
+  respiratoryRate          String?
+  heightCm                 Float?
+  weightKg                 Float?
+  bmi                      Float?
 
-  pregnancyProfile      PregnancyProfile @relation(fields: [pregnancyProfileId], references: [id], onDelete: Cascade)
+  abdomen                  String?
+  fundalHeightCm           Float?
+  noOfFetuses              Int?       @default(1)
+  lie                      String?
+  presentation             String?
+  position                 String?
+  descent                  String?
+  fetalHeartSounds         String?
+  liver                    String?
+  spleen                   String?
+  kidneys                  String?
 
-  @@map("delivery_records")
+  vaginalExamination       String?
+  otherAbnormalities       String?
+
+  riskAssessmentComments   String?
+  assessedById             String?
+
+  booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("anc_primary_assessments")
 }
 
-model PostpartumVisit {
-  id                      String           @id @default(uuid())
-  pregnancyProfileId      String
-  date                    DateTime         @default(now())
-  fundus                  String?
-  lochia                  String?
-  breastfeedingStatus     String?
-  familyPlanningDiscussed Boolean          @default(false)
-  notes                   String?
-  createdAt               DateTime         @default(now())
-  updatedAt               DateTime         @updatedAt
+model AncFollowupVisit {
+  id                       String     @id @default(uuid())
+  bookingId                String
+  visitDate                DateTime   @default(now())
+  visitNumber              Int
+  gestationalAgeDays       Int?       // e.g., 198 days (28 weeks 2 days)
+  fundalHeightCm           Float?
+  lie                      String?
+  presentationPosition     String?
+  descent                  String?
+  fetalHeartSounds         String?
+  bpMmhg                   String?
+  weightKg                 Float?
+  oedema                   String?
+  urineProtein             String?
+  urineSugar               String?
+  pcv                      String?
+  remarks                  String?
+  nextAppointmentDate      DateTime?
+  seenById                 String?
+  signature                String?
 
-  pregnancyProfile        PregnancyProfile @relation(fields: [pregnancyProfileId], references: [id], onDelete: Cascade)
+  booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
-  @@map("postpartum_visits")
+  @@map("anc_followup_visits")
+}
+
+model AncPelvicAssessment {
+  id                       String     @id @default(uuid())
+  bookingId                String     @unique
+  assessmentDate           DateTime   @default(now())
+  promontory               String?
+  sacrum                   String?
+  sideWalls                String?
+  ischialSpines            String?
+  subPubicAngle            String?
+  coccyx                   String?
+  interTuberousDiameter    String?
+  softTissues              String?
+  overallAssessment        String?
+  instruction              String?
+  assessedByName           String?
+  assessedByRank           String?
+
+  postnatalDate            DateTime?
+  postnatalBp              String?
+  postnatalComplaints      String?
+  postnatalAbdomen         String?
+  postnatalVaginalExam     String?
+  postnatalPapSmear        String?
+  postnatalFamilyPlanning  String?
+  
+  babySex                  String?
+  babyWeight               Float?
+  babyGeneralAssessment    String?
+  babyImmunization         String?
+  feeding                  String?
+
+  booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("anc_pelvic_assessments")
 }

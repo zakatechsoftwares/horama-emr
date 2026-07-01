@@ -222,73 +222,153 @@ export interface InvestigationOrderDto {
   notes?: string;
 }
 
-export enum PregnancyStatus {
-  ACTIVE = "ACTIVE",
-  DELIVERED = "DELIVERED",
-  DISCHARGED = "DISCHARGED",
-  ABORTED = "ABORTED",
-}
-
-export interface PregnancyProfileDto {
+export interface AncBookingDto {
   id: string;
   patientId: string;
+  bookingDate: string;
+  ancNumber: string;
+  consultant: string | null;
+  husbandName: string | null;
+  husbandOccupation: string | null;
+  husbandAddress: string | null;
+  husbandPhone: string | null;
   gravida: number;
   para: number;
-  abortions: number;
-  living: number;
+  miscarriages: number;
+  livingChildren: number;
   lmp: string | null;
   edd: string | null;
-  bloodGroup: string | null;
-  rhesus: string | null;
-  genotype: string | null;
-  hivStatus: string | null;
-  status: PregnancyStatus;
-  notes: string | null;
+  egaAtBooking: string | null;
+  status: string;
+  bookingOfficerId: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface AntenatalVisitDto {
+export interface AncMedicalHistoryDto {
   id: string;
-  pregnancyProfileId: string;
-  date: string;
-  gestationalAgeWeeks: number | null;
-  weight: number | null;
-  bloodPressure: string | null;
-  fundalHeight: number | null;
-  fetalHeartRate: number | null;
-  presentation: string | null;
+  bookingId: string;
+  hypertension: boolean;
+  chestDisease: boolean;
+  kidneyDisease: boolean;
+  bloodTransfusion: boolean;
+  diabetesMellitus: boolean;
+  otherPastHistory: string | null;
+  fhMultiplePregnancy: boolean;
+  fhMultipleRelation: string | null;
+  fhDiabetes: boolean;
+  fhDiabetesRelation: string | null;
+  fhHypertension: boolean;
+  fhHypertensionRelation: string | null;
+  fhHeartDisease: boolean;
+  fhHeartRelation: string | null;
+  fhSickleCell: boolean;
+  fhSickleCellRelation: string | null;
+  fhOther: string | null;
+  fhOtherRelation: string | null;
+}
+
+export interface AncPreviousPregnancyDto {
+  id: string;
+  bookingId: string;
+  orderNumber: number;
+  dateOfBirth: string | null;
+  durationOfPregnancy: string | null;
+  pregnancyLabourPuerperium: string | null;
+  modeOfDelivery: string | null;
+  placeOfBirth: string | null;
+  birthWeight: string | null;
+  sex: string | null;
+  statusOfChild: string | null;
+}
+
+export interface AncPrimaryAssessmentDto {
+  id: string;
+  bookingId: string;
+  assessmentDate: string;
+  bleeding: string | null;
+  vaginalDischarge: string | null;
+  urinarySymptoms: string | null;
+  fever: string | null;
+  otherComplaints: string | null;
+  generalCondition: string | null;
+  pallor: string | null;
+  jaundice: string | null;
+  oedema: string | null;
+  breasts: string | null;
+  pulse: string | null;
+  bp: string | null;
+  temperature: string | null;
+  respiratoryRate: string | null;
+  heightCm: number | null;
+  weightKg: number | null;
+  bmi: number | null;
+  abdomen: string | null;
+  fundalHeightCm: number | null;
+  noOfFetuses: number | null;
   lie: string | null;
-  urinalysis: string | null;
-  hemoglobin: number | null;
-  notes: string | null;
+  presentation: string | null;
+  position: string | null;
+  descent: string | null;
+  fetalHeartSounds: string | null;
+  liver: string | null;
+  spleen: string | null;
+  kidneys: string | null;
+  vaginalExamination: string | null;
+  otherAbnormalities: string | null;
+  riskAssessmentComments: string | null;
+  assessedById: string | null;
+}
+
+export interface AncFollowupVisitDto {
+  id: string;
+  bookingId: string;
+  visitDate: string;
+  visitNumber: number;
+  gestationalAgeDays: number | null;
+  fundalHeightCm: number | null;
+  lie: string | null;
+  presentationPosition: string | null;
+  descent: string | null;
+  fetalHeartSounds: string | null;
+  bpMmhg: string | null;
+  weightKg: number | null;
+  oedema: string | null;
+  urineProtein: string | null;
+  urineSugar: string | null;
+  pcv: string | null;
+  remarks: string | null;
   nextAppointmentDate: string | null;
   seenById: string | null;
+  signature: string | null;
 }
 
-export interface DeliveryRecordDto {
+export interface AncPelvicAssessmentDto {
   id: string;
-  pregnancyProfileId: string;
-  laborOnset: string | null;
-  membraneRuptureTime: string | null;
-  deliveryDate: string | null;
-  modeOfDelivery: string | null;
+  bookingId: string;
+  assessmentDate: string;
+  promontory: string | null;
+  sacrum: string | null;
+  sideWalls: string | null;
+  ischialSpines: string | null;
+  subPubicAngle: string | null;
+  coccyx: string | null;
+  interTuberousDiameter: string | null;
+  softTissues: string | null;
+  overallAssessment: string | null;
+  instruction: string | null;
+  assessedByName: string | null;
+  assessedByRank: string | null;
+  postnatalDate: string | null;
+  postnatalBp: string | null;
+  postnatalComplaints: string | null;
+  postnatalAbdomen: string | null;
+  postnatalVaginalExam: string | null;
+  postnatalPapSmear: string | null;
+  postnatalFamilyPlanning: string | null;
   babySex: string | null;
-  birthWeight: number | null;
-  apgar1: number | null;
-  apgar5: number | null;
-  resuscitationNeeded: boolean;
-  maternalComplications: string | null;
-  notes: string | null;
-}
-
-export interface PostpartumVisitDto {
-  id: string;
-  pregnancyProfileId: string;
-  date: string;
-  fundus: string | null;
-  lochia: string | null;
-  breastfeedingStatus: string | null;
-  familyPlanningDiscussed: boolean;
-  notes: string | null;
+  babyWeight: number | null;
+  babyGeneralAssessment: string | null;
+  babyImmunization: string | null;
+  feeding: string | null;
 }

@@ -3,36 +3,35 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
-import { PregnancyProfileDto } from "@emr/shared";
+import { AncBookingDto } from "@emr/shared";
 
-interface ProfileWithPatient extends PregnancyProfileDto {
+interface BookingWithPatient extends AncBookingDto {
   patient: {
     firstName: string;
     lastName: string;
     hospitalNumber: string;
     phone: string | null;
   };
-  antenatalVisits: any[];
+  followupVisits: any[];
 }
 
 export default function MaternityDashboardPage() {
-  const { data: profiles = [], isLoading } = useQuery<ProfileWithPatient[]>({
-    queryKey: ["maternity-active"],
-    queryFn: () => api.get("/maternity/active").then((r) => r.data),
+  const { data: bookings = [], isLoading } = useQuery<BookingWithPatient[]>({
+    queryKey: ["anc-active-bookings"],
+    queryFn: () => api.get("/maternity/bookings/active").then((r) => r.data),
   });
 
   return (
     <>
-      <TopBar title="Maternity Clinic" subtitle="Manage Antenatal, Intrapartum, and Postpartum records" />
+      <TopBar title="Maternity Clinic" subtitle="Manage Antenatal Care (ANC) Bookings" />
       <div className="page-content">
         <div className="glass animate-fade-up">
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
               <div className="section-title">Active ANC Patients</div>
-              <div className="section-subtitle">Patients currently enrolled in the Maternity program</div>
+              <div className="section-subtitle">Patients currently booked for Antenatal Care</div>
             </div>
             <div>
-              {/* Optional: Add button to link a new ANC patient from the Master Index */}
               <Link href="/doctor/patients" className="btn btn-secondary">
                 Search Patient Index
               </Link>
@@ -43,10 +42,10 @@ export default function MaternityDashboardPage() {
             <table className="emr-table">
               <thead>
                 <tr>
-                  <th>Hospital No.</th>
-                  <th>Patient Name</th>
+                  <th>ANC No.</th>
+                  <th>Patient Details</th>
                   <th>GPAL</th>
-                  <th>EDD</th>
+                  <th>EGA / EDD</th>
                   <th>Last Visit</th>
                   <th>Status</th>
                   <th>Actions</th>
@@ -54,34 +53,38 @@ export default function MaternityDashboardPage() {
               </thead>
               <tbody>
                 {isLoading && (
-                  <tr><td colSpan={7} style={{ textAlign: "center", padding: "48px 0" }}>Loading ANC patients...</td></tr>
+                  <tr><td colSpan={7} style={{ textAlign: "center", padding: "48px 0" }}>Loading ANC bookings...</td></tr>
                 )}
-                {!isLoading && profiles.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active maternity profiles found.</td></tr>
+                {!isLoading && bookings.length === 0 && (
+                  <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active ANC bookings found.</td></tr>
                 )}
-                {profiles.map((p) => {
-                  const lastVisit = p.antenatalVisits?.[0];
+                {bookings.map((b) => {
+                  const lastVisit = b.followupVisits?.[0];
                   return (
-                    <tr key={p.id}>
-                      <td style={{ fontWeight: 600, color: "var(--teal-400)" }}>{p.patient.hospitalNumber}</td>
-                      <td style={{ fontWeight: 600 }}>{p.patient.firstName} {p.patient.lastName}</td>
+                    <tr key={b.id}>
+                      <td style={{ fontWeight: 600, color: "var(--teal-400)" }}>{b.ancNumber}</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{b.patient.firstName} {b.patient.lastName}</div>
+                        <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>{b.patient.hospitalNumber}</div>
+                      </td>
                       <td>
                         <span style={{ padding: "4px 8px", background: "rgba(255,255,255,0.05)", borderRadius: 6, fontSize: "0.85rem" }}>
-                          G{p.gravida} P{p.para}
+                          G{b.gravida} P{b.para}
                         </span>
                       </td>
                       <td>
-                        {p.edd ? new Date(p.edd).toLocaleDateString() : <span style={{ color: "var(--text-muted)" }}>Not Set</span>}
+                        <div style={{ fontWeight: 600 }}>{b.egaAtBooking || "—"}</div>
+                        <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>EDD: {b.edd ? new Date(b.edd).toLocaleDateString() : "—"}</div>
                       </td>
                       <td>
-                        {lastVisit ? new Date(lastVisit.date).toLocaleDateString() : <span style={{ color: "var(--text-muted)" }}>No visits</span>}
+                        {lastVisit ? new Date(lastVisit.visitDate).toLocaleDateString() : <span style={{ color: "var(--text-muted)" }}>No follow-ups</span>}
                       </td>
                       <td>
-                        <span className="status-badge status-active">{p.status}</span>
+                        <span className="status-badge status-active">{b.status}</span>
                       </td>
                       <td>
-                        <Link href={`/maternity/${p.patientId}`} className="btn btn-primary btn-sm">
-                          Open Folder
+                        <Link href={`/maternity/${b.patientId}`} className="btn btn-primary btn-sm">
+                          ANC Folder
                         </Link>
                       </td>
                     </tr>
