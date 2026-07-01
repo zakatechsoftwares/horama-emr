@@ -2,7 +2,11 @@ import prisma from '../lib/prisma';
 
 // Helper to format WhatsApp numbers correctly (Meta expects digits only with country code, e.g. 2348033333333)
 export const formatWhatsappNumber = (num: string) => {
-  return num.replace(/\D/g, "");
+  const digits = num.replace(/\D/g, "");
+  if (digits.startsWith("0") && digits.length === 11) {
+    return "234" + digits.slice(1);
+  }
+  return digits;
 };
 
 export const sendWhatsappMessage = async (phoneNumber: string, messageBody: string) => {
