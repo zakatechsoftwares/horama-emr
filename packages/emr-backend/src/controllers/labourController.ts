@@ -1,0 +1,258 @@
+import { Router, Request, Response } from "express";
+import { PrismaClient } from "@prisma/client";
+import { authenticate } from "../middleware/auth";
+import { wsManager } from "../lib/wsManager";
+import { NotificationType } from "@emr/shared";
+import { evaluateAlerts } from "../utils/labourAlertEngine";
+
+const prisma = new PrismaClient();
+const router = Router();
+
+// 1. Admit patient to Labour Ward (Create record)
+router.post("/records", authenticate, async (req: Request, res: Response) => {
+  try {
+    const data = req.body;
+    const user = (req as any).user;
+
+    const newRecord = await prisma.labourRecord.create({
+      data: {
+        ...data,
+        createdById: user.id,
+      },
+    });
+
+    wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "NEW_LABOUR_RECORD", recordId: newRecord.id });
+    res.status(201).json(newRecord);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// 13. Get all active labour patients (Dashboard)
+router.get("/active", authenticate, async (req: Request, res: Response) => {
+  try {
+    const activeRecords = await prisma.labourRecord.findMany({
+      where: { status: "ACTIVE" },
+      include: {
+        patient: true,
+        observations: {
+          orderBy: { observationTime: 'desc' },
+          take: 1,
+        },
+        alertLogs: {
+          where: { acknowledgedAt: null },
+        }
+      },
+    });
+
+    res.json(activeRecords);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 2. Get all records for a patient
+router.get("/records/patient/:patientId", authenticate, async (req: Request, res: Response) => {
+  try {
+    const records = await prisma.labourRecord.findMany({
+      where: { patientId: req.params.patientId },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(records);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 3. Get single labour record
+router.get("/records/:labourId", authenticate, async (req: Request, res: Response) => {
+  try {
+    const record = await prisma.labourRecord.findUnique({
+      where: { id: req.params.labourId },
+      include: {
+        patient: true,
+        observations: {
+          orderBy: { observationTime: 'asc' },
+        },
+        alertLogs: {
+          orderBy: { triggeredAt: 'asc' },
+        },
+        deliveryOutcome: true,
+      },
+    });
+    if (!record) return res.status(404).json({ error: "Not found" });
+    res.json(record);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 4. Update labour record
+router.put("/records/:labourId", authenticate, async (req: Request, res: Response) => {
+  try {
+    const updated = await prisma.labourRecord.update({
+      where: { id: req.params.labourId },
+      data: req.body,
+    });
+    wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "UPDATE_LABOUR_RECORD", recordId: updated.id });
+    res.json(updated);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// 5. Add new observation
+router.post("/records/:labourId/observations", authenticate, async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    const labourId = req.params.labourId;
+    const obsData = req.body;
+
+    const record = await prisma.labourRecord.findUnique({
+      where: { id: labourId },
+      include: { observations: { orderBy: { observationTime: 'asc' } } },
+    });
+
+    if (!record) return res.status(404).json({ error: "Labour record not found" });
+
+    // evaluate alerts before saving
+    const triggeredAlerts = evaluateAlerts(obsData, record.observations, record.activeLabourDiagnosisTime);
+
+    const newObs = await prisma.labourObservation.create({
+      data: {
+        ...obsData,
+        labourRecordId: labourId,
+        recordedById: user.id,
+        alertsTriggered: triggeredAlerts,
+        alertActioned: triggeredAlerts.length === 0, // auto-action if no alerts
+      },
+    });
+
+    // Write to alert log
+    if (triggeredAlerts.length > 0) {
+      await prisma.labourAlertLog.createMany({
+        data: triggeredAlerts.map(alert => ({
+          labourRecordId: labourId,
+          observationId: newObs.id,
+          alertCode: alert.alertCode,
+          alertDescription: alert.alertDescription,
+          parameter: alert.parameter,
+          observedValue: alert.observedValue,
+          alertThreshold: alert.alertThreshold,
+        })),
+      });
+    }
+
+    wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "NEW_OBSERVATION", recordId: labourId, observationId: newObs.id });
+    res.status(201).json({ observation: newObs, alerts: triggeredAlerts });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// 8. Document action on alert
+router.post("/alerts/:observationId/action", authenticate, async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    const observationId = req.params.observationId;
+    const actionData = req.body;
+
+    // Update the observation as actioned
+    const updatedObs = await prisma.labourObservation.update({
+      where: { id: observationId },
+      data: {
+        alertActioned: true,
+        alertActionNotes: actionData.notes || actionData.actionTaken,
+        alertActionedById: user.id,
+        alertActionedAt: new Date(),
+      },
+    });
+
+    // Update the individual alert logs for this observation
+    await prisma.labourAlertLog.updateMany({
+      where: { observationId },
+      data: {
+        acknowledgedById: user.id,
+        acknowledgedAt: new Date(),
+        actionTaken: actionData.actionTaken,
+        escalatedToDoctor: actionData.escalatedToDoctor || false,
+      },
+    });
+
+    wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "ALERT_ACTIONED", recordId: updatedObs.labourRecordId });
+    res.json(updatedObs);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// 10. Record Delivery
+router.post("/delivery", authenticate, async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    const data = req.body;
+    
+    // Auto-create baby patient if required
+    let babyPatientId = null;
+    if (data.babyOutcome !== "Stillbirth (Macerated)") {
+      // Very basic patient creation for the baby
+      const baby = await prisma.patient.create({
+        data: {
+          hospitalNumber: `BABY-${Date.now()}`,
+          firstName: "Baby of",
+          lastName: data.motherLastName || "Unknown",
+          gender: data.babySex === "Male" ? "MALE" : data.babySex === "Female" ? "FEMALE" : "OTHER",
+          registeredById: user.id,
+        }
+      });
+      babyPatientId = baby.id;
+    }
+
+    const { motherLastName, ...deliveryData } = data; // strip auxiliary field
+
+    const delivery = await prisma.labourDeliveryOutcome.create({
+      data: {
+        ...deliveryData,
+        babyPatientId,
+        deliveredById: user.id,
+      },
+    });
+
+    // Update labour record status
+    await prisma.labourRecord.update({
+      where: { id: data.labourRecordId },
+      data: { status: "DELIVERED", deliveryTime: new Date() },
+    });
+
+    wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "DELIVERY_RECORDED", recordId: data.labourRecordId });
+    res.status(201).json(delivery);
+  } catch (err: any) {
+    console.error(err);
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// 15. Start new Guide
+router.post("/records/:labourId/new-guide", authenticate, async (req: Request, res: Response) => {
+  try {
+    const record = await prisma.labourRecord.findUnique({ where: { id: req.params.labourId } });
+    if (!record) return res.status(404).json({ error: "Not found" });
+
+    // Exclude unique properties before copy
+    const { id, createdAt, updatedAt, guideNumber, status, deliveryTime, ...rest } = record;
+
+    const newRecord = await prisma.labourRecord.create({
+      data: {
+        ...rest,
+        guideNumber: guideNumber + 1,
+      }
+    });
+
+    wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "NEW_GUIDE", recordId: newRecord.id });
+    res.status(201).json(newRecord);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+export default router;

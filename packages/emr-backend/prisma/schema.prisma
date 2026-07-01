@@ -55,6 +55,13 @@ model User {
   appointments            Appointment[]              @relation("doctorAppointments")
   supplierPurchaseOrders  SupplierPurchaseOrder[]    @relation("poCreatedBy")
 
+  labourRecordsCreated    LabourRecord[]             @relation("labourCreatedBy")
+  labourRecordsAttended   LabourRecord[]             @relation("labourMidwife")
+  labourRecordsAsDoctor   LabourRecord[]             @relation("labourDoctor")
+  labourObservations      LabourObservation[]        @relation("observationRecordedBy")
+  labourAlertsActioned    LabourAlertLog[]           @relation("alertActionedBy")
+  deliveriesRecorded      LabourDeliveryOutcome[]    @relation("deliveredBy")
+
   @@map("users")
 }
 
@@ -107,6 +114,9 @@ model Patient {
   registeredBy          User?              @relation(fields: [registeredById], references: [id])
   visits                Visit[]
   ancBookings           AncBooking[]
+
+  labourRecords         LabourRecord[]             @relation("patientLabourRecords")
+  bornInDeliveries      LabourDeliveryOutcome[]    @relation("babyDeliveryRecord")
 
   @@map("patients")
 }
@@ -358,6 +368,8 @@ model Admission {
   progressNotes      Encounter[]       @relation("AdmissionEncounters")
   inpatientVitals    InpatientVitals[]
   operationNotes     OperationNote[]   @relation("AdmissionOperationNotes")
+
+  labourRecords      LabourRecord[]
 
   @@map("admissions")
 }
@@ -989,6 +1001,7 @@ enum NotificationType {
   CREDIT_LIMIT_ALERT
   GENERAL
   PURCHASE_REQUISITION
+  LABOUR_UPDATE
 }
 
 model OperationNote {
@@ -1110,6 +1123,8 @@ model AncBooking {
   primaryAssessment  AncPrimaryAssessment?
   followupVisits     AncFollowupVisit[]
   pelvicAssessment   AncPelvicAssessment?
+
+  labourRecords      LabourRecord[]
 
   @@map("anc_bookings")
 }
@@ -1278,4 +1293,159 @@ model AncPelvicAssessment {
   booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
   @@map("anc_pelvic_assessments")
+}
+
+model LabourRecord {
+  id                        String       @id @default(uuid())
+  patientId                 String
+  ancBookingId              String?
+  admissionId               String?
+  name                      String       @db.VarChar(200)
+  parity                    String       @db.VarChar(20)
+  labourOnsetTime           DateTime
+  labourOnsetType           String       @db.VarChar(50)
+  activeLabourDiagnosisTime DateTime
+  romDate                   DateTime?    @db.Date
+  romTime                   DateTime?    @db.Time
+  romType                   String?      @db.VarChar(50)
+  riskFactors               String?      @db.Text
+  guideNumber               Int          @default(1)
+  status                    String       @default("ACTIVE") // ACTIVE, DELIVERED, TRANSFERRED, ABANDONED
+  deliveryTime              DateTime?
+  createdById               String
+  attendingMidwifeId        String?
+  attendingDoctorId         String?
+  wardBed                   String?      @db.VarChar(50)
+  createdAt                 DateTime     @default(now())
+  updatedAt                 DateTime     @updatedAt
+
+  patient                   Patient      @relation("patientLabourRecords", fields: [patientId], references: [id])
+  ancBooking                AncBooking?  @relation(fields: [ancBookingId], references: [id])
+  admission                 Admission?   @relation(fields: [admissionId], references: [id])
+  createdBy                 User         @relation("labourCreatedBy", fields: [createdById], references: [id])
+  attendingMidwife          User?        @relation("labourMidwife", fields: [attendingMidwifeId], references: [id])
+  attendingDoctor           User?        @relation("labourDoctor", fields: [attendingDoctorId], references: [id])
+
+  observations              LabourObservation[]
+  deliveryOutcome           LabourDeliveryOutcome?
+  alertLogs                 LabourAlertLog[]
+
+  @@map("labour_records")
+}
+
+model LabourObservation {
+  id                       String       @id @default(uuid())
+  labourRecordId           String
+  observationTime          DateTime
+  hourNumber               Int
+  recordedById             String
+  initials                 String       @db.VarChar(10)
+  
+  // LABOUR PROGRESS
+  cervicalDilatationCm     Int?
+  stage                    String?      @db.VarChar(20) // ACTIVE_FIRST, SECOND, THIRD
+  pushingBegun             Boolean?
+  fetalDescent             Int?
+
+  // FETAL WELLBEING
+  fhrBaseline              Int?
+  fhrDeceleration          String?      @db.VarChar(20) // None, E, L, V
+  amnioticFluid            String?      @db.VarChar(20) // I, C, M, B
+  fetalPosition            String?      @db.VarChar(20) // A, P, T
+  caput                    String?      @db.VarChar(20) // None, +, ++, +++
+  moulding                 String?      @db.VarChar(20) // None, +, ++, +++
+
+  // CONTRACTIONS
+  contractionsPer10Min     Int?
+  contractionDurationSec   Int?
+
+  // MATERNAL VITALS
+  pulseBpm                 Int?
+  systolicBp               Int?
+  diastolicBp              Int?
+  temperatureC             Decimal?     @db.Decimal(4, 1)
+  urineProtein             String?      @db.VarChar(20) // None, +, ++, +++
+  urineAcetone             String?      @db.VarChar(20) // None, +, ++, +++
+
+  // MEDICATION
+  oxytocinUnitsPerLitre    Int?
+  oxytocinDropsPerMin      Int?
+  medicine                 String?      @db.Text
+  ivFluids                 String?      @db.Text
+
+  // SHARED DECISION-MAKING
+  birthCompanion           String?      @db.VarChar(10) // Y, N, D, U
+  painRelief               String?      @db.VarChar(10) // Y, N, D, U
+  oralFluids               String?      @db.VarChar(10) // Y, N, D, U
+  posture                  String?      @db.VarChar(20) // SP, MO, other
+
+  // ALERTS
+  alertsTriggered          Json?
+  alertActioned            Boolean      @default(false)
+  alertActionNotes         String?      @db.Text
+  alertActionedById        String?
+  alertActionedAt          DateTime?
+
+  labourRecord             LabourRecord @relation(fields: [labourRecordId], references: [id], onDelete: Cascade)
+  recordedBy               User         @relation("observationRecordedBy", fields: [recordedById], references: [id])
+  alertLogs                LabourAlertLog[]
+
+  @@map("labour_observations")
+}
+
+model LabourDeliveryOutcome {
+  id                       String       @id @default(uuid())
+  labourRecordId           String       @unique
+  deliveryDatetime         DateTime
+  modeOfDelivery           String       @db.VarChar(100)
+  indication               String?      @db.Text
+  deliveredById            String
+  secondStageDurationMin   Int?
+  thirdStageManagement     String?      @db.Text
+  placentaDeliveryTime     DateTime?
+  bloodLossMl              Int?
+  perineum                 String?      @db.Text
+  complications            String?      @db.Text
+  
+  babyPatientId            String?      @unique
+  babyBirthWeightG         Decimal?     @db.Decimal(6, 2)
+  babySex                  String?      @db.VarChar(10)
+  babyApgar1Min            Int?
+  babyApgar5Min            Int?
+  babyApgar10Min           Int?
+  babyResuscitation        Boolean?
+  babyOutcome              String       @db.VarChar(100)
+  
+  immediatePostnatalBp     String?      @db.VarChar(20)
+  immediatePostnatalPulse  Int?
+  notes                    String?      @db.Text
+
+  labourRecord             LabourRecord @relation(fields: [labourRecordId], references: [id], onDelete: Cascade)
+  deliveredBy              User         @relation("deliveredBy", fields: [deliveredById], references: [id])
+  babyPatient              Patient?     @relation("babyDeliveryRecord", fields: [babyPatientId], references: [id])
+
+  @@map("labour_delivery_outcome")
+}
+
+model LabourAlertLog {
+  id                       String       @id @default(uuid())
+  labourRecordId           String
+  observationId            String
+  alertCode                String       @db.VarChar(50)
+  alertDescription         String       @db.Text
+  parameter                String       @db.VarChar(100)
+  observedValue            String       @db.VarChar(50)
+  alertThreshold           String       @db.VarChar(100)
+  triggeredAt              DateTime     @default(now())
+  
+  acknowledgedById         String?
+  acknowledgedAt           DateTime?
+  actionTaken              String?      @db.Text
+  escalatedToDoctor        Boolean      @default(false)
+
+  labourRecord             LabourRecord @relation(fields: [labourRecordId], references: [id], onDelete: Cascade)
+  observation              LabourObservation @relation(fields: [observationId], references: [id], onDelete: Cascade)
+  acknowledgedBy           User?        @relation("alertActionedBy", fields: [acknowledgedById], references: [id])
+
+  @@map("labour_alerts_log")
 }

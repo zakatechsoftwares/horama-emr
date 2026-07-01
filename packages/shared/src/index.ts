@@ -144,6 +144,7 @@ export enum NotificationType {
   APPROVAL_REQUEST = "APPROVAL_REQUEST",
   CREDIT_LIMIT_ALERT = "CREDIT_LIMIT_ALERT",
   GENERAL = "GENERAL",
+  LABOUR_UPDATE = "LABOUR_UPDATE",
 }
 
 export enum ServiceCategory {
@@ -371,4 +372,111 @@ export interface AncPelvicAssessmentDto {
   babyGeneralAssessment: string | null;
   babyImmunization: string | null;
   feeding: string | null;
+}
+
+export interface LabourRecordDto {
+  id: string;
+  patientId: string;
+  ancBookingId: string | null;
+  admissionId: string | null;
+  name: string;
+  parity: string;
+  labourOnsetTime: string;
+  labourOnsetType: string;
+  activeLabourDiagnosisTime: string;
+  romDate: string | null;
+  romTime: string | null;
+  romType: string | null;
+  riskFactors: string | null;
+  guideNumber: number;
+  status: string;
+  deliveryTime: string | null;
+  createdById: string;
+  attendingMidwifeId: string | null;
+  attendingDoctorId: string | null;
+  wardBed: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LabourObservationDto {
+  id: string;
+  labourRecordId: string;
+  observationTime: string;
+  hourNumber: number;
+  recordedById: string;
+  initials: string;
+  cervicalDilatationCm: number | null;
+  stage: string | null;
+  pushingBegun: boolean | null;
+  fetalDescent: number | null;
+  fhrBaseline: number | null;
+  fhrDeceleration: string | null;
+  amnioticFluid: string | null;
+  fetalPosition: string | null;
+  caput: string | null;
+  moulding: string | null;
+  contractionsPer10Min: number | null;
+  contractionDurationSec: number | null;
+  pulseBpm: number | null;
+  systolicBp: number | null;
+  diastolicBp: number | null;
+  temperatureC: number | null;
+  urineProtein: string | null;
+  urineAcetone: string | null;
+  oxytocinUnitsPerLitre: number | null;
+  oxytocinDropsPerMin: number | null;
+  medicine: string | null;
+  ivFluids: string | null;
+  birthCompanion: string | null;
+  painRelief: string | null;
+  oralFluids: string | null;
+  posture: string | null;
+  alertsTriggered: any | null;
+  alertActioned: boolean;
+  alertActionNotes: string | null;
+  alertActionedById: string | null;
+  alertActionedAt: string | null;
+}
+
+export interface LabourDeliveryOutcomeDto {
+  id: string;
+  labourRecordId: string;
+  deliveryDatetime: string;
+  modeOfDelivery: string;
+  indication: string | null;
+  deliveredById: string;
+  secondStageDurationMin: number | null;
+  thirdStageManagement: string | null;
+  placentaDeliveryTime: string | null;
+  bloodLossMl: number | null;
+  perineum: string | null;
+  complications: string | null;
+  babyPatientId: string | null;
+  babyBirthWeightG: number | null;
+  babySex: string | null;
+  babyApgar1Min: number | null;
+  babyApgar5Min: number | null;
+  babyApgar10Min: number | null;
+  babyResuscitation: boolean | null;
+  babyOutcome: string;
+  immediatePostnatalBp: string | null;
+  immediatePostnatalPulse: number | null;
+  notes: string | null;
+}
+
+export interface LabourAlertLogDto {
+  id: string;
+  labourRecordId: string;
+  observationId: string;
+  alertCode: string;
+  alertDescription: string;
+  parameter: string;
+  observedValue: string;
+  alertThreshold: string;
+  triggeredAt: string;
+  acknowledgedById: string | null;
+  acknowledgedAt: string | null;
+  actionTaken: string | null;
+  escalatedToDoctor: boolean;
 }

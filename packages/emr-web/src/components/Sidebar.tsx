@@ -20,6 +20,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   [UserRole.NURSE]: [
     { label: "Dashboard / Queue", href: "/nurse", icon: "🏠" },
     { label: "Maternity Clinic", href: "/maternity", icon: "🤰" },
+    { label: "Labour Ward", href: "/labour", icon: "👶" },
     { label: "Ward Rounds", href: "/nurse/ward", icon: "🛏️" },
     { label: "Admissions", href: "/nurse/admissions", icon: "🏥" },
     { label: "Requisitions", href: "/nurse/requisitions", icon: "🛒" },
@@ -28,6 +29,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Dashboard", href: "/doctor", icon: "🏠" },
     { label: "My Queue", href: "/doctor/queue", icon: "👤" },
     { label: "Maternity Clinic", href: "/maternity", icon: "🤰" },
+    { label: "Labour Ward", href: "/labour", icon: "👶" },
     { label: "Patients", href: "/doctor/patients", icon: "🗂️" },
     { label: "Pending Results", href: "/doctor/results", icon: "🧪" },
     { label: "Radiology Queue", href: "/radiology/queue", icon: "🩻" },
@@ -80,6 +82,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   [UserRole.ADMIN]: [
     { label: "Dashboard", href: "/admin", icon: "🏠" },
     { label: "Maternity Clinic", href: "/maternity", icon: "🤰" },
+    { label: "Labour Ward", href: "/labour", icon: "👶" },
     { label: "Staff Users", href: "/admin/users", icon: "👥" },
     { label: "Service Prices", href: "/admin/services", icon: "💲" },
     { label: "HMO Companies", href: "/admin/hmo", icon: "🏥" },
