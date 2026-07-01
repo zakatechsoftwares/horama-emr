@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authenticate } from "../middleware/authMiddleware";
-import prisma from "../prisma";
+import prisma from "../lib/prisma";
 import { calculateEDD, calculateEGA, calculateGestationalAgeDays } from "../utils/ancCalculators";
 
 const router = Router();
