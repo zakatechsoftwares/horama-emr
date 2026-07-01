@@ -4,12 +4,14 @@ import React, { useEffect, useState } from "react";
 import { getActiveLabourRecords } from "@/lib/api/labour";
 import { Plus, ArrowRight, AlertCircle } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import AdmitLabourPatientModal from "./AdmitLabourPatientModal";
 
 export default function LabourDashboard() {
   const [records, setRecords] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAdmitModalOpen, setIsAdmitModalOpen] = useState(false);
+  const pathname = usePathname();
 
   const fetchRecords = async () => {
     try {
@@ -89,7 +91,7 @@ export default function LabourDashboard() {
                     </td>
                     <td className="p-4">
                       <Link
-                        href={`/labour/${r.id}`}
+                        href={`${pathname}/${r.id}`}
                         className="flex items-center gap-1 text-blue-600 hover:text-blue-800 font-medium transition-colors"
                       >
                         Open Guide <ArrowRight size={16} />

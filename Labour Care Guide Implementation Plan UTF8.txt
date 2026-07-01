@@ -1,0 +1,1148 @@
+﻿
+EMR SYSTEM
+Intrapartum Care Module
+Implementation Plan & Developer Prompt
+Based on the WHO Labour Care Guide (2021 Edition)
+
+ 
+
+
+July 1, 2026
+For Developer Use  ·  Confidential
+
+1. Module Overview
+This document provides the complete implementation plan for the Intrapartum Care module of the hospital EMR system. The module digitises the WHO Labour Care Guide (2021), transforming the paper-based 12-hour active labour monitoring chart into a real-time, alert-driven digital clinical tool for midwives and doctors managing women in active labour.
+
+What the WHO Labour Care Guide Covers
+Patient Header:  Name, parity, labour onset time, active labour diagnosis date/time.
+Labour Progress (plotted chart):  Cervical dilatation (X) and fetal descent (O) plotted against time across 12 hours. Alert thresholds per dilatation level.
+Fetal Wellbeing:  Fetal heart rate (baseline, decelerations), amniotic fluid, fetal position, caput, moulding.
+Uterine Contractions:  Frequency per 10 minutes and duration (seconds).
+Maternal Vitals:  Pulse, systolic BP, diastolic BP, temperature, urine (protein, acetone).
+Medication & IV Fluids:  Oxytocin (units/litre, drops/min), other medicines, IV fluids.
+Shared Decision-Making:  Birth companion (Y/N/D), pain relief (Y/N/D), oral fluids (Y/N/D), posture.
+Supportive Care:  Ongoing documentation of support provided.
+Alert System:  Named alert thresholds for every parameter — clinician circles any reading meeting the alert criteria and documents action taken.
+Rupture of Membranes:  Date, time, and risk factor recording.
+
+
+Integration with Existing EMR Modules
+Links to the ANC module — patient's antenatal history, risk factors, EDD, and parity are pre-loaded automatically.
+Links to the inpatient module — admission to the labour ward creates the Labour Care Guide automatically.
+Lab investigations ordered during labour (e.g., FBC, group and crossmatch) route to the lab queue.
+Drugs ordered (oxytocin, antibiotics, antihypertensives) route to the pharmacy queue and are added to the inpatient running invoice.
+Delivery outcome feeds into the postnatal module and the baby's new patient record.
+Billing — all labour ward services auto-generate invoice line items.
+
+
+Key Design Principle — The Time-Series Architecture
+The WHO Labour Care Guide is fundamentally a TIME-SERIES chart. Observations are recorded at fixed intervals (typically every 30 minutes for fetal heart rate and contractions, every 4 hours for vaginal examination).
+In the database, each set of observations at a point in time is stored as one row in the labour_observations table, linked to the parent labour_record.
+The frontend renders these rows as a real-time chart — plotting X for cervical dilatation and O for descent against the time axis, exactly as on the paper form.
+Alert logic runs automatically on every observation save — any value meeting an alert threshold triggers an immediate on-screen notification to the senior midwife or doctor.
+
+
+2. Database Schema
+The intrapartum module requires four database tables. All link to the central patients table and to the ANC booking record where one exists.
+
+Table 1  —  labour_records  (Master Labour Record — One Per Delivery)
+
+
+One row per labour episode per patient. A new row is created when active labour is diagnosed or when the patient is admitted to the labour ward.
+
+Field Name
+Type
+Description
+
+id
+UUID PK
+Primary key for this labour episode
+
+patient_id
+UUID FK
+Links to patients.id
+
+anc_booking_id
+UUID FK NULL
+Links to anc_bookings.id if patient has ANC records
+
+admission_id
+UUID FK NULL
+Links to inpatient admissions.id
+
+name
+VARCHAR(200)
+Patient full name (denormalised for quick access on chart)
+
+parity
+VARCHAR(20)
+e.g. P0, P1, P2+ (gravida/para at time of labour)
+
+labour_onset_time
+TIMESTAMPTZ
+Date and time labour started (spontaneous or induced)
+
+labour_onset_type
+VARCHAR(50)
+Spontaneous / Induced / Augmented
+
+active_labour_diagnosis_time
+TIMESTAMPTZ
+Date and time active labour was diagnosed (≥4cm + regular contractions)
+
+rom_date
+DATE
+Date of rupture of membranes
+
+rom_time
+TIME
+Time of rupture of membranes
+
+rom_type
+VARCHAR(50)
+Spontaneous (SROM) / Artificial (AROM)
+
+risk_factors
+TEXT
+Risk factors noted at admission or during labour
+
+guide_number
+INTEGER
+Which Labour Care Guide this is (1, 2, 3…) if labour exceeds 12 hours
+
+status
+ENUM
+ACTIVE / DELIVERED / TRANSFERRED / ABANDONED
+
+delivery_time
+TIMESTAMPTZ NULL
+Time of delivery — set when status changes to DELIVERED
+
+created_by
+UUID FK
+FK to users.id — midwife who created the record
+
+attending_midwife
+UUID FK NULL
+Primary midwife managing this labour
+
+attending_doctor
+UUID FK NULL
+Doctor responsible for this labour
+
+ward_bed
+VARCHAR(50)
+Labour ward bed / room assignment
+
+created_at
+TIMESTAMPTZ
+Timestamp of record creation
+
+updated_at
+TIMESTAMPTZ
+Last update timestamp
+
+
+Table 2  —  labour_observations  (Time-Series Readings — Many Per Labour Record)
+
+
+This is the most important table. One row = one set of observations at one point in time. Rows are inserted approximately every 30 minutes during active labour. These rows are what get plotted on the chart in the frontend.
+
+Field Name
+Type
+Description
+
+id
+UUID PK
+Primary key
+
+labour_record_id
+UUID FK
+FK to labour_records.id
+
+observation_time
+TIMESTAMPTZ
+Exact date and time of this observation
+
+hour_number
+INTEGER
+Hour 1–12 on the current Labour Care Guide (auto-calculated from active labour diagnosis time)
+
+recorded_by
+UUID FK
+FK to users.id
+
+initials
+VARCHAR(10)
+Clinician initials for this time slot
+
+-- LABOUR PROGRESS --
+
+
+
+cervical_dilatation_cm
+INTEGER NULL
+Cervical dilatation in cm (0–10). Only entered on vaginal examination (typically every 4 hours).
+
+stage
+VARCHAR(20)
+ACTIVE_FIRST / SECOND / THIRD
+
+pushing_begun
+BOOLEAN NULL
+TRUE when second stage pushing begins — shows 'P' on chart
+
+fetal_descent
+INTEGER NULL
+Station: 0, 1, 2, 3, 4, 5 (fifths above ischial spines)
+
+-- FETAL WELLBEING --
+
+
+
+fhr_baseline
+INTEGER NULL
+Fetal heart rate baseline (bpm) — alert if <110 or ≥160
+
+fhr_deceleration
+VARCHAR(20) NULL
+None / E (Early) / L (Late) / V (Variable) — alert if L
+
+amniotic_fluid
+VARCHAR(20) NULL
+I (Intact) / C (Clear) / M (Meconium) / B (Blood) — alert if M+++ or B
+
+fetal_position
+VARCHAR(20) NULL
+A (Anterior) / P (Posterior) / T (Transverse) — alert if P or T
+
+caput
+VARCHAR(20) NULL
+None / + / ++ / +++ — alert if +++
+
+moulding
+VARCHAR(20) NULL
+None / + / ++ / +++ — alert if +++
+
+-- CONTRACTIONS --
+
+
+
+contractions_per_10min
+INTEGER NULL
+Number of contractions in 10 minutes — alert if ≤2 or >5
+
+contraction_duration_sec
+INTEGER NULL
+Duration of contractions in seconds — alert if <20 or >60
+
+-- MATERNAL VITALS --
+
+
+
+pulse_bpm
+INTEGER NULL
+Maternal pulse rate — alert if <60 or ≥120
+
+systolic_bp
+INTEGER NULL
+Systolic blood pressure mmHg — alert if <80 or ≥140
+
+diastolic_bp
+INTEGER NULL
+Diastolic blood pressure mmHg — alert if ≥90
+
+temperature_c
+DECIMAL(4,1) NULL
+Temperature in Celsius — alert if <35.0 or ≥37.5
+
+urine_protein
+VARCHAR(20) NULL
+None / + / ++ / +++ — alert if ++
+
+urine_acetone
+VARCHAR(20) NULL
+None / + / ++ / +++ — alert if ++
+
+-- MEDICATION --
+
+
+
+oxytocin_units_per_litre
+INTEGER NULL
+Oxytocin concentration (units/litre of IV fluid)
+
+oxytocin_drops_per_min
+INTEGER NULL
+Oxytocin infusion rate (drops per minute)
+
+medicine
+TEXT NULL
+Other medicines given at this time
+
+iv_fluids
+TEXT NULL
+IV fluids running at this time
+
+-- SHARED DECISION-MAKING --
+
+
+
+birth_companion
+VARCHAR(10) NULL
+Y / N / D (Declined) / U (Unknown)
+
+pain_relief
+VARCHAR(10) NULL
+Y / N / D / U
+
+oral_fluids
+VARCHAR(10) NULL
+Y / N / D / U
+
+posture
+VARCHAR(20) NULL
+SP (Supine) / MO (Mobile) / other
+
+-- ALERTS --
+
+
+
+alerts_triggered
+JSONB NULL
+Array of alert codes triggered at this observation time
+
+alert_actioned
+BOOLEAN
+Whether a senior midwife or doctor has acknowledged and acted
+
+alert_action_notes
+TEXT NULL
+Notes on action taken in response to alerts
+
+alert_actioned_by
+UUID FK NULL
+FK to users.id — who actioned the alert
+
+alert_actioned_at
+TIMESTAMPTZ NULL
+When the alert was actioned
+
+
+Table 3  —  labour_delivery_outcome  (Delivery Record)
+
+
+One row per delivery, created when the labour record status changes to DELIVERED. Captures the outcome of the delivery and links to the newborn record.
+
+Field Name
+Type
+Description
+
+id
+UUID PK
+Primary key
+
+labour_record_id
+UUID FK
+FK to labour_records.id
+
+delivery_datetime
+TIMESTAMPTZ
+Date and time of delivery
+
+mode_of_delivery
+VARCHAR(100)
+SVD / CS (emergency) / CS (elective) / Forceps / Vacuum
+
+indication
+TEXT NULL
+Indication if operative delivery
+
+delivered_by
+UUID FK
+FK to users.id
+
+second_stage_duration_min
+INTEGER NULL
+Duration of second stage in minutes
+
+third_stage_management
+TEXT NULL
+Active management / Physiological / Drugs given
+
+placenta_delivery_time
+TIMESTAMPTZ NULL
+Time placenta delivered
+
+blood_loss_ml
+INTEGER NULL
+Estimated blood loss in ml
+
+perineum
+TEXT NULL
+Intact / Tear degree 1–4 / Episiotomy
+
+complications
+TEXT NULL
+Any complications during delivery
+
+baby_patient_id
+UUID NULL
+FK to patients.id — new record created for the baby
+
+baby_birth_weight_g
+DECIMAL(6,2) NULL
+Birth weight in grams
+
+baby_sex
+VARCHAR(10) NULL
+Male / Female / Indeterminate
+
+baby_apgar_1min
+INTEGER NULL
+APGAR score at 1 minute
+
+baby_apgar_5min
+INTEGER NULL
+APGAR score at 5 minutes
+
+baby_apgar_10min
+INTEGER NULL
+APGAR score at 10 minutes (if required)
+
+baby_resuscitation
+BOOLEAN NULL
+Whether resuscitation was required
+
+baby_outcome
+VARCHAR(100)
+Live birth / Stillbirth (fresh) / Stillbirth (macerated) / Neonatal death
+
+immediate_postnatal_bp
+VARCHAR(20) NULL
+Mother's BP immediately post-delivery
+
+immediate_postnatal_pulse
+INTEGER NULL
+Mother's pulse post-delivery
+
+notes
+TEXT NULL
+Additional delivery notes
+
+
+Table 4  —  labour_alerts_log  (Permanent Alert Audit Trail)
+
+
+Every alert triggered during labour is permanently logged here, regardless of whether the observation row is later edited. This provides a forensic audit trail of all clinical alerts and the actions taken.
+
+Field Name
+Type
+Description
+
+id
+UUID PK
+Primary key
+
+labour_record_id
+UUID FK
+FK to labour_records.id
+
+observation_id
+UUID FK
+FK to labour_observations.id — which observation triggered this
+
+alert_code
+VARCHAR(50)
+Machine-readable alert code (see alert table in Section 4)
+
+alert_description
+TEXT
+Human-readable alert description
+
+parameter
+VARCHAR(100)
+Which parameter triggered the alert (e.g., systolic_bp)
+
+observed_value
+VARCHAR(50)
+The actual value recorded
+
+alert_threshold
+VARCHAR(100)
+The threshold that was breached
+
+triggered_at
+TIMESTAMPTZ
+When the alert was triggered
+
+acknowledged_by
+UUID FK NULL
+Who acknowledged the alert
+
+acknowledged_at
+TIMESTAMPTZ NULL
+When it was acknowledged
+
+action_taken
+TEXT NULL
+Action documented by the clinician
+
+escalated_to_doctor
+BOOLEAN
+Whether the alert was escalated to the doctor
+
+
+3. Alert Logic — Complete Alert Rules
+The following table defines every alert threshold specified in the WHO Labour Care Guide. The alert engine runs automatically every time a new labour_observations row is saved. Any triggered alert is written to labour_alerts_log AND a real-time WebSocket notification is pushed to the attending midwife's and doctor's screens.
+
+Alert Code
+Parameter
+Trigger Condition
+Clinical Concern
+
+FHR_LOW
+Fetal Heart Rate
+FHR < 110 bpm
+Fetal bradycardia — possible distress
+
+FHR_HIGH
+Fetal Heart Rate
+FHR ≥ 160 bpm
+Fetal tachycardia — infection / distress
+
+FHR_DECEL_LATE
+FHR Decelerations
+Type = L (Late)
+Uteroplacental insufficiency
+
+FLUID_MECONIUM
+Amniotic Fluid
+M+++ (thick meconium)
+Fetal distress / meconium aspiration risk
+
+FLUID_BLOOD
+Amniotic Fluid
+B (blood-stained)
+Placental abruption / placenta praevia risk
+
+POSITION_POSTER
+Fetal Position
+P (Posterior)
+Possible obstructed labour
+
+POSITION_TRANS
+Fetal Position
+T (Transverse)
+Obstructed labour — immediate review
+
+CAPUT_SEVERE
+Caput
++++
+Obstructed labour
+
+MOULDING_SEVERE
+Moulding
++++
+Cephalopelvic disproportion
+
+CONTRACTION_LOW
+Contractions/10min
+≤ 2 in 10 min
+Uterine hypotonus — poor progress risk
+
+CONTRACTION_HIGH
+Contractions/10min
+> 5 in 10 min
+Uterine hyperstimulation — fetal distress risk
+
+CONTRACTION_SHORT
+Contraction duration
+< 20 seconds
+Inadequate uterine activity
+
+CONTRACTION_LONG
+Contraction duration
+> 60 seconds
+Hyperstimulation — fetal distress risk
+
+CERVIX_NO_PROGRESS
+Cervical dilatation
+Time for current dilatation exceeded (see lag table)
+Labour dystocia — consider augmentation or CS
+
+PULSE_LOW
+Maternal pulse
+< 60 bpm
+Maternal bradycardia — cardiac concern
+
+PULSE_HIGH
+Maternal pulse
+≥ 120 bpm
+Maternal tachycardia — haemorrhage / infection
+
+SBP_LOW
+Systolic BP
+< 80 mmHg
+Maternal hypotension — shock
+
+SBP_HIGH
+Systolic BP
+≥ 140 mmHg
+Hypertension — pre-eclampsia / eclampsia risk
+
+DBP_HIGH
+Diastolic BP
+≥ 90 mmHg
+Hypertension — pre-eclampsia risk
+
+TEMP_LOW
+Temperature
+< 35.0°C
+Maternal hypothermia
+
+TEMP_HIGH
+Temperature
+≥ 37.5°C
+Maternal pyrexia — chorioamnionitis risk
+
+URINE_PROTEIN
+Urine protein
+++ or +++
+Pre-eclampsia
+
+URINE_ACETONE
+Urine acetone
+++ or +++
+Ketosis — maternal starvation / distress
+
+LABOUR_12H
+Labour duration
+Labour exceeds 12 hours
+Start new Labour Care Guide — senior review
+
+
+Cervical Dilatation Lag Time Alert — Special Logic
+The WHO Labour Care Guide has a specific alert threshold for labour progress based on cervical dilatation. If labour has been ongoing for longer than the maximum expected time for the current dilatation with no progress, the alert fires:
+
+Cervical Dilatation
+Maximum Time Allowed
+If Exceeded — Alert
+
+5 cm
+≥ 6 hours
+CERVIX_NO_PROGRESS — labour dystocia
+
+6 cm
+≥ 5 hours
+CERVIX_NO_PROGRESS — labour dystocia
+
+7 cm
+≥ 3 hours
+CERVIX_NO_PROGRESS — labour dystocia
+
+8 cm
+≥ 2.5 hours
+CERVIX_NO_PROGRESS — labour dystocia
+
+9 cm
+≥ 2 hours
+CERVIX_NO_PROGRESS — labour dystocia
+
+
+// Cervical dilatation lag time alert logic
+
+const LAG_TIME_HOURS = { 5: 6, 6: 5, 7: 3, 8: 2.5, 9: 2 };
+
+ 
+
+function checkCervixProgress(observations, currentDilatation, activeLaborDiagnosisTime) {
+
+  const lagLimit = LAG_TIME_HOURS[currentDilatation];
+
+  if (!lagLimit) return null; // No lag rule for this dilatation
+
+ 
+
+  // Find the first observation where this dilatation was recorded
+
+  const firstAtThisDilatation = observations
+
+    .filter(o => o.cervical_dilatation_cm === currentDilatation)
+
+    .sort((a, b) => new Date(a.observation_time) - new Date(b.observation_time))[0];
+
+ 
+
+  if (!firstAtThisDilatation) return null;
+
+ 
+
+  const hoursAtThisDilatation = (
+
+    new Date() - new Date(firstAtThisDilatation.observation_time)
+
+  ) / (1000 * 60 * 60);
+
+ 
+
+  if (hoursAtThisDilatation >= lagLimit) {
+
+    return {
+
+      alert_code: 'CERVIX_NO_PROGRESS',
+
+      description: `No progress from ${currentDilatation}cm for ${hoursAtThisDilatation.toFixed(1)} hours. Lag time exceeded.`,
+
+    };
+
+  }
+
+  return null;
+
+}
+
+
+4. API Endpoints
+
+Verb
+Endpoint
+Purpose
+
+POST
+/api/labour/records
+Create a new labour record (admit to labour ward)
+
+GET
+/api/labour/records/:patient_id
+Get all labour records for a patient
+
+GET
+/api/labour/records/:labour_id
+Get single labour record with all observations
+
+PUT
+/api/labour/records/:labour_id
+Update labour record (e.g., update status, assign midwife)
+
+POST
+/api/labour/records/:labour_id/observations
+Add a new time-point observation row
+
+GET
+/api/labour/records/:labour_id/observations
+Get all observations (for chart rendering)
+
+PUT
+/api/labour/observations/:observation_id
+Correct an observation (with audit trail)
+
+POST
+/api/labour/alerts/:observation_id/action
+Document action taken on an alert
+
+GET
+/api/labour/alerts/:labour_id
+Get all alerts for a labour record
+
+POST
+/api/labour/delivery
+Record delivery outcome and create baby record
+
+GET
+/api/labour/delivery/:labour_id
+Get delivery outcome record
+
+PUT
+/api/labour/delivery/:delivery_id
+Update delivery record
+
+GET
+/api/labour/active
+Get all currently active labour ward patients (dashboard)
+
+GET
+/api/labour/records/:labour_id/chart-data
+Get formatted data for chart rendering
+
+POST
+/api/labour/records/:labour_id/new-guide
+Start a new Labour Care Guide (if labour > 12h)
+
+
+5. Frontend — The Digital Labour Care Guide
+The digital Labour Care Guide is the most visually complex screen in the entire EMR. It must replicate the time-based chart layout of the paper form while adding real-time alert highlighting, automatic calculations, and live updates when a new observation is recorded by any midwife on the ward.
+
+5.1  Labour Ward Dashboard (Overview Screen)
+Before opening an individual patient's Labour Care Guide, the midwife or doctor sees the Labour Ward Dashboard — a live overview of all women currently in active labour:
+One card per patient in active labour, showing: name, parity, hours in active labour, current cervical dilatation, last FHR, last BP, and number of unactioned alerts.
+Cards are colour-coded: green (no alerts), amber (one alert), red (two or more alerts or any critical alert).
+Cards update automatically via WebSocket every time a new observation is saved for any patient.
+Clicking a card opens that patient's full Labour Care Guide.
+'Admit to Labour Ward' button opens the new labour record form.
+
+5.2  Patient Header Bar
+Persistent across the entire Labour Care Guide screen:
+Patient name, hospital number, and parity.
+Labour onset time and active labour diagnosis time.
+Live duration counter: 'In active labour: 3h 22min' — counting up in real time.
+EDD from ANC record if available.
+ROM status: 'Membranes ruptured at 14:30' or 'Membranes intact'.
+Risk factors banner — displayed in amber if any risk factors are documented.
+Unactioned alerts badge — red badge with count of alerts awaiting documentation.
+
+5.3  The Labour Care Guide Chart (Core Component)
+This is the digital equivalent of the paper chart grid. It is a custom interactive chart rendered using a combination of Recharts and SVG drawing:
+
+X-Axis — Time
+12 columns representing Hours 1–12 of active labour, then 1–3 for second stage.
+Each column is subdivided into 30-minute intervals for vital signs and FHR recording.
+Time labels show the actual clock time (e.g., 14:00, 14:30, 15:00) based on the active labour diagnosis time.
+
+Left Y-Axis — Cervical Dilatation (0–10 cm)
+Scale from 0 to 10 cm on the left.
+Each vaginal examination result is plotted as a bold X at the intersection of time and dilatation.
+A dotted line connects sequential X marks to show progress.
+Lag time zones are shaded in amber — if the X mark falls within the amber zone, the CERVIX_NO_PROGRESS alert fires.
+Second stage is indicated by a P marker when pushing begins.
+
+Right Y-Axis — Fetal Descent (0–5 fifths)
+Scale from 5 (high) to 0 (engaged) on the right.
+Each descent assessment is plotted as a bold O.
+A line connects sequential O marks.
+
+Below the Chart — Observation Grid
+Below the dilatation/descent chart, rows of data are displayed in a grid matching the paper form — one column per time point, one row per parameter:
+
+Row Label
+Values Displayed
+Alert Highlight
+
+FHR Baseline
+Numeric bpm
+Red cell if <110 or ≥160
+
+FHR Deceleration
+E / L / V / None
+Red cell if L (Late)
+
+Amniotic Fluid
+I / C / M / B
+Red cell if M+++ or B
+
+Fetal Position
+A / P / T
+Amber cell if P, red if T
+
+Caput
+None / + / ++ / +++
+Red cell if +++
+
+Moulding
+None / + / ++ / +++
+Red cell if +++
+
+Contractions / 10 min
+Numeric
+Red cell if ≤2 or >5
+
+Contraction Duration (sec)
+Numeric
+Red cell if <20 or >60
+
+Pulse (bpm)
+Numeric
+Red cell if <60 or ≥120
+
+Systolic BP (mmHg)
+Numeric
+Red cell if <80 or ≥140
+
+Diastolic BP (mmHg)
+Numeric
+Red cell if ≥90
+
+Temperature (°C)
+Numeric
+Red cell if <35.0 or ≥37.5
+
+Urine Protein
+None / + / ++
+Red cell if ++
+
+Urine Acetone
+None / + / ++
+Red cell if ++
+
+Oxytocin (U/L, drops/min)
+Numeric / Numeric
+—
+
+Other Medicine
+Free text
+—
+
+IV Fluids
+Free text
+—
+
+Birth Companion
+Y / N / D / U
+—
+
+Pain Relief
+Y / N / D / U
+—
+
+Oral Fluids
+Y / N / D / U
+—
+
+Posture
+SP / MO / other
+Amber if SP (supine)
+
+Initials
+Text
+—
+
+
+5.4  Observation Entry Modal
+When the midwife clicks 'Record Observation' (or taps a time column on mobile), a modal form opens with all observation fields grouped into the same five sections as the paper form:
+Section 1 — Labour Progress: cervical dilatation (only if VE performed), descent, second stage push indicator.
+Section 2 — Fetal Wellbeing: FHR baseline, deceleration type dropdown, amniotic fluid dropdown, position dropdown, caput dropdown, moulding dropdown.
+Section 3 — Contractions: frequency and duration numeric inputs.
+Section 4 — Maternal Vitals: pulse, BP (systolic/diastolic), temperature, urine protein, urine acetone.
+Section 5 — Medication & Shared Decision-Making: oxytocin fields, medicines, IV fluids, companion/pain relief/oral fluids/posture dropdowns.
+Observation time defaults to now but is editable (for retrospective entry within the last 30 minutes).
+On Save: data is posted to the API, alerts are evaluated server-side, alert results are returned in the response, and any triggered alerts are immediately highlighted on the chart.
+
+5.5  Alert Action Panel
+When an alert fires, a red banner appears at the top of the Labour Care Guide:
+Banner shows the alert description — e.g., 'ALERT: FHR 104 bpm (< 110). Senior midwife or doctor notified.'
+'Document Action Taken' button opens a text area where the clinician records what was done.
+Once action is documented and submitted, the alert badge count decreases and the observation row shows a green tick.
+All alert actions are saved to labour_alerts_log — permanent and uneditable.
+Senior midwife and attending doctor receive a WebSocket push notification on their screen.
+
+5.6  12-Hour Continuation
+At Hour 12, the system displays a banner: 'Labour has exceeded 12 hours. Start a new Labour Care Guide.'
+'New Guide' button creates a new guide_number = 2 linked to the same labour_record_id.
+Previous guides remain accessible via a tab: 'Guide 1 | Guide 2'.
+All alerts and observation history from all guides are visible in the alerts log.
+
+5.7  Delivery Recording Screen
+When delivery occurs, the midwife clicks 'Record Delivery' which opens a structured form capturing all fields in labour_delivery_outcome, including APGAR scores, baby weight, sex, mode of delivery, blood loss, and perineum status. On save:
+Labour record status → DELIVERED.
+A new patient record is automatically created for the baby (linked to the mother's patient_id).
+The delivery is added to the inpatient discharge workflow.
+Baby's details are pre-filled into the ANC postnatal section (anc_pelvic_assessment table).
+Delivery billing is added to the mother's invoice.
+
+6. Build Phases
+
+PHASE 1
+Database Tables & Migrations
+
+
+Create all four database tables with correct foreign keys, indexes, and JSONB support for alerts_triggered.
+Index on labour_record_id (all tables), observation_time (labour_observations), triggered_at (labour_alerts_log).
+Write migration scripts.
+Seed database with test labour records for development.
+
+PHASE 2
+Alert Engine — Backend Service
+
+
+Implement evaluateAlerts(observation) function — takes one observation row, returns array of triggered alert objects.
+Implement checkCervixProgress() function for lag time logic.
+Implement writeAlertsLog() — writes each triggered alert to labour_alerts_log.
+Implement emitAlertNotification() — sends WebSocket event to relevant users.
+Unit tests for every alert rule in Section 3 — test each threshold boundary.
+
+PHASE 3
+Backend API — Labour Record & Observations
+
+
+Build all 15 API endpoints from Section 4.
+Observation POST endpoint must call evaluateAlerts() before returning response.
+Build chart-data endpoint — returns observations formatted for frontend chart rendering.
+Implement 12-hour continuation logic.
+Unit tests for all endpoints.
+
+PHASE 4
+Frontend — Labour Ward Dashboard
+
+
+Build the active labour ward overview dashboard.
+Implement patient cards with colour-coded alert status.
+Wire up WebSocket subscription for real-time card updates.
+Build 'Admit to Labour Ward' form — creates new labour_record.
+
+PHASE 5
+Frontend — The Labour Care Guide Chart
+
+
+Build the custom chart component using Recharts and/or SVG.
+Implement X (cervical dilatation) plotting with lag time shading.
+Implement O (descent) plotting.
+Render the observation grid below the chart with alert-colour cell highlighting.
+Implement real-time chart update on new observation via WebSocket.
+
+PHASE 6
+Frontend — Observation Entry & Alert Panel
+
+
+Build the observation entry modal with all five sections.
+Connect to POST /api/labour/records/:id/observations.
+Build alert banner and 'Document Action' workflow.
+Build alert acknowledgement and action submission.
+
+PHASE 7
+Frontend — Delivery Recording & Baby Record
+
+
+Build delivery recording form with APGAR score inputs and outcome fields.
+Implement automatic baby patient record creation.
+Wire delivery outcome to postnatal module and billing module.
+
+PHASE 8
+Integration Testing & Clinical Walkthrough
+
+
+End-to-end test: admit patient → record 6 observations over 12 simulated hours → trigger each alert → document actions → record delivery → verify baby record created.
+Verify WebSocket notifications reach the senior midwife and doctor screens in real time.
+Verify all 24 alert rules trigger correctly at their exact threshold values.
+Verify cervical dilatation lag time alert fires at the correct time for each dilatation level.
+Verify billing line items auto-generate for all labour ward services.
+Print preview — confirm the Labour Care Guide can be printed in a format matching the WHO paper form.
+
+7. WHO Abbreviation Reference
+These abbreviations from the WHO Labour Care Guide are used in the database ENUM values and frontend dropdown options. Your developer must implement these exactly as the WHO defines them:
+
+Code
+Meaning
+
+Y
+Yes
+
+N
+No
+
+D
+Declined (patient declined the option)
+
+U
+Unknown
+
+SP
+Supine posture
+
+MO
+Mobile posture
+
+E
+Early deceleration (FHR)
+
+L
+Late deceleration (FHR) — ALERT
+
+V
+Variable deceleration (FHR)
+
+I
+Intact membranes
+
+C
+Clear amniotic fluid
+
+M
+Meconium-stained amniotic fluid — ALERT if +++
+
+B
+Blood-stained amniotic fluid — ALERT
+
+A
+Anterior fetal position
+
+P
+Posterior fetal position — ALERT
+
+T
+Transverse fetal position — ALERT
+
+P+
+Protein in urine
+
+A+
+Acetone in urine
+
+
+8. Additional Cost to Quote the Client
+
+Item
+Estimated Time
+Additional Cost
+
+Database schema & migrations (4 tables)
+2 days
+₦60,000
+
+Alert engine — all 24 alert rules + lag time logic
+3 days
+₦90,000
+
+Backend API — 15 endpoints
+4 days
+₦120,000
+
+Labour Ward Dashboard (overview screen)
+2 days
+₦60,000
+
+Labour Care Guide chart (X/O plotting, grid, alert highlighting)
+6 days
+₦200,000
+
+Observation entry modal (5 sections)
+3 days
+₦90,000
+
+Alert panel and action documentation workflow
+2 days
+₦60,000
+
+Delivery recording & baby patient record creation
+3 days
+₦90,000
+
+Real-time WebSocket integration for chart & alerts
+2 days
+₦60,000
+
+12-hour continuation (new guide) logic
+1 day
+₦30,000
+
+Integration testing & bug fixes
+3 days
+₦90,000
+
+Print-to-PDF (WHO format)
+1 day
+₦30,000
+
+TOTAL
+~32 working days
+₦980,000
+
+
+Why This Module Costs More Than the ANC Module
+The Labour Care Guide chart is the most technically complex UI component in the entire EMR.
+It requires a custom interactive chart with dual Y-axes, plotted symbols (X and O), lag time shading zones, colour-coded alert cells, and real-time updates — none of which are available off-the-shelf in standard chart libraries.
+The alert engine alone has 24 rules, each requiring precise threshold logic and unit tests.
+The real-time WebSocket architecture means any midwife's observation update is immediately visible on every other screen monitoring that patient — critical for patient safety.
+This module directly impacts maternal and neonatal outcomes — it deserves and requires thorough testing before going live.
+
+
+
