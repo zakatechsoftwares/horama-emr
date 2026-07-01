@@ -78,11 +78,7 @@ export const sendWhatsappDocument = async (phoneNumber: string, base64Pdf: strin
       mimetype: "application/pdf",
       fileName: fileName,
       caption: caption || "",
-      media: base64Pdf,
-      options: {
-        delay: 1200,
-        presence: "composing"
-      }
+      media: base64Pdf
     })
   });
 
