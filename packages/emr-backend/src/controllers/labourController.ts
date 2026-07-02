@@ -1,6 +1,6 @@
 import { Router, Request, Response } from "express";
 import { PrismaClient } from "@prisma/client";
-import { authenticate } from "../middleware/auth";
+import { authenticate } from "../middleware/authMiddleware";
 import { wsManager } from "../lib/wsManager";
 import { NotificationType } from "@emr/shared";
 import { evaluateAlerts } from "../utils/labourAlertEngine";
@@ -55,7 +55,7 @@ router.get("/active", authenticate, async (req: Request, res: Response) => {
 router.get("/records/patient/:patientId", authenticate, async (req: Request, res: Response) => {
   try {
     const records = await prisma.labourRecord.findMany({
-      where: { patientId: req.params.patientId },
+      where: { patientId: req.params.patientId as string },
       orderBy: { createdAt: 'desc' },
     });
     res.json(records);
@@ -68,7 +68,7 @@ router.get("/records/patient/:patientId", authenticate, async (req: Request, res
 router.get("/records/:labourId", authenticate, async (req: Request, res: Response) => {
   try {
     const record = await prisma.labourRecord.findUnique({
-      where: { id: req.params.labourId },
+      where: { id: req.params.labourId as string },
       include: {
         patient: true,
         observations: {
@@ -91,7 +91,7 @@ router.get("/records/:labourId", authenticate, async (req: Request, res: Respons
 router.put("/records/:labourId", authenticate, async (req: Request, res: Response) => {
   try {
     const updated = await prisma.labourRecord.update({
-      where: { id: req.params.labourId },
+      where: { id: req.params.labourId as string },
       data: req.body,
     });
     wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "UPDATE_LABOUR_RECORD", recordId: updated.id });
@@ -109,7 +109,7 @@ router.post("/records/:labourId/observations", authenticate, async (req: Request
     const obsData = req.body;
 
     const record = await prisma.labourRecord.findUnique({
-      where: { id: labourId },
+      where: { id: labourId as string },
       include: { observations: { orderBy: { observationTime: 'asc' } } },
     });
 
@@ -132,7 +132,7 @@ router.post("/records/:labourId/observations", authenticate, async (req: Request
     if (triggeredAlerts.length > 0) {
       await prisma.labourAlertLog.createMany({
         data: triggeredAlerts.map(alert => ({
-          labourRecordId: labourId,
+          labourRecordId: labourId as string,
           observationId: newObs.id,
           alertCode: alert.alertCode,
           alertDescription: alert.alertDescription,
@@ -159,7 +159,7 @@ router.post("/alerts/:observationId/action", authenticate, async (req: Request, 
 
     // Update the observation as actioned
     const updatedObs = await prisma.labourObservation.update({
-      where: { id: observationId },
+      where: { id: observationId as string },
       data: {
         alertActioned: true,
         alertActionNotes: actionData.notes || actionData.actionTaken,
@@ -170,7 +170,7 @@ router.post("/alerts/:observationId/action", authenticate, async (req: Request, 
 
     // Update the individual alert logs for this observation
     await prisma.labourAlertLog.updateMany({
-      where: { observationId },
+      where: { observationId: observationId as string },
       data: {
         acknowledgedById: user.id,
         acknowledgedAt: new Date(),
@@ -235,7 +235,7 @@ router.post("/delivery", authenticate, async (req: Request, res: Response) => {
 // 15. Start new Guide
 router.post("/records/:labourId/new-guide", authenticate, async (req: Request, res: Response) => {
   try {
-    const record = await prisma.labourRecord.findUnique({ where: { id: req.params.labourId } });
+    const record = await prisma.labourRecord.findUnique({ where: { id: req.params.labourId as string } });
     if (!record) return res.status(404).json({ error: "Not found" });
 
     // Exclude unique properties before copy
