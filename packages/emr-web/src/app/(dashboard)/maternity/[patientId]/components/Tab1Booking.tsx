@@ -38,6 +38,14 @@ export function Tab1Booking({
   const handleMhChange = (key: string, val: any) => setMedicalHistory({ ...medicalHistory, [key]: val });
   const handlePAChange = (key: string, val: any) => setPrimaryAssessment({ ...primaryAssessment, [key]: val });
   
+  const [expandedSection, setExpandedSection] = useState({
+    indexPregnancy: false,
+    pmh: false,
+    fh: false
+  });
+
+  const toggleSection = (sec: string) => setExpandedSection((prev: any) => ({ ...prev, [sec]: !prev[sec] }));
+
   const [showPregModal, setShowPregModal] = useState(false);
   const [pregForm, setPregForm] = useState({
     dateOfBirth: "",
@@ -74,102 +82,135 @@ export function Tab1Booking({
       
       {/* 0. History of Index Pregnancy */}
       <div className="glass" style={{ padding: "20px 24px" }}>
-        <h3 className="section-title" style={{ marginBottom: "16px" }}>History of Index Pregnancy</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-          {SYMPTOMS.map(s => {
-             const isChecked = primaryAssessment[`has_${s.key}`];
-             return (
-              <div key={s.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                <label className="checkbox-pill" style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", background: isChecked ? "rgba(26,94,140,0.15)" : "transparent", border: `1px solid ${isChecked ? "var(--teal-500)" : "var(--border-color)"}`, borderRadius: 8 }}>
-                  <input 
-                    type="checkbox" 
-                    checked={!!isChecked} 
-                    onChange={e => {
-                      handlePAChange(`has_${s.key}`, e.target.checked);
-                      if (!e.target.checked) handlePAChange(s.key, "");
-                    }} 
-                  />
-                  {s.label}
-                </label>
-                {isChecked && (
-                  <input 
-                    type="text" 
-                    className="form-control" 
-                    placeholder={`Details about ${s.label.toLowerCase()}...`}
-                    value={primaryAssessment[s.key] || ""}
-                    onChange={e => handlePAChange(s.key, e.target.value)}
-                  />
-                )}
-              </div>
-             )
-          })}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }} onClick={() => toggleSection('indexPregnancy')}>
+          <h3 className="section-title" style={{ margin: 0 }}>History of Index Pregnancy</h3>
+          <button type="button" className="btn btn-secondary btn-sm">{expandedSection.indexPregnancy ? "Fold ▲" : "Open ▼"}</button>
         </div>
+        
+        {expandedSection.indexPregnancy && (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: 20 }}>
+            {SYMPTOMS.map(s => {
+               const isChecked = primaryAssessment[`has_${s.key}`];
+               return (
+                <div key={s.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div 
+                    className="checkbox-pill" 
+                    style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", background: isChecked ? "rgba(26,94,140,0.15)" : "transparent", border: `1px solid ${isChecked ? "var(--teal-500)" : "var(--border-color)"}`, borderRadius: 8 }}
+                    onClick={() => {
+                      const newVal = !isChecked;
+                      handlePAChange(`has_${s.key}`, newVal);
+                      if (!newVal) handlePAChange(s.key, "");
+                    }}
+                  >
+                    <div style={{ width: 16, height: 16, borderRadius: 4, border: `1px solid ${isChecked ? "var(--teal-500)" : "var(--border-color)"}`, background: isChecked ? "var(--teal-500)" : "transparent", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      {isChecked && <span style={{ color: "#fff", fontSize: 10 }}>✓</span>}
+                    </div>
+                    {s.label}
+                  </div>
+                  {isChecked && (
+                    <input 
+                      type="text" 
+                      className="form-control" 
+                      placeholder={`Details about ${s.label.toLowerCase()}...`}
+                      value={primaryAssessment[s.key] || ""}
+                      onChange={e => handlePAChange(s.key, e.target.value)}
+                    />
+                  )}
+                </div>
+               )
+            })}
+          </div>
+        )}
       </div>
 
       {/* 1. Past Medical History */}
       <div className="glass" style={{ padding: "20px 24px" }}>
-        <h3 className="section-title" style={{ marginBottom: "16px" }}>Past Medical History</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-          {PMH_FIELDS.map(f => (
-            <div key={f.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <label className="checkbox-pill" style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", background: medicalHistory[f.key] ? "rgba(26,94,140,0.15)" : "transparent", border: `1px solid ${medicalHistory[f.key] ? "var(--teal-500)" : "var(--border-color)"}`, borderRadius: 8 }}>
-                <input 
-                  type="checkbox" 
-                  checked={!!medicalHistory[f.key]} 
-                  onChange={e => {
-                    handleMhChange(f.key, e.target.checked);
-                    if (!e.target.checked) handleMhChange(f.detailKey, "");
-                  }} 
-                />
-                {f.label}
-              </label>
-              {medicalHistory[f.key] && (
-                <input 
-                  type="text" 
-                  className="form-control" 
-                  placeholder={`Details about ${f.label.toLowerCase()}...`}
-                  value={medicalHistory[f.detailKey] || ""}
-                  onChange={e => handleMhChange(f.detailKey, e.target.value)}
-                />
-              )}
-            </div>
-          ))}
-          <div style={{ gridColumn: "span 2", marginTop: 8 }}>
-            <label className="form-label">Other Past History</label>
-            <input type="text" className="form-control" value={medicalHistory.otherPastHistory || ""} onChange={e => handleMhChange("otherPastHistory", e.target.value)} />
-          </div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }} onClick={() => toggleSection('pmh')}>
+          <h3 className="section-title" style={{ margin: 0 }}>Past Medical History</h3>
+          <button type="button" className="btn btn-secondary btn-sm">{expandedSection.pmh ? "Fold ▲" : "Open ▼"}</button>
         </div>
+        
+        {expandedSection.pmh && (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: 20 }}>
+            {PMH_FIELDS.map(f => {
+              const isChecked = !!medicalHistory[f.key];
+              return (
+              <div key={f.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div 
+                  className="checkbox-pill" 
+                  style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", background: isChecked ? "rgba(26,94,140,0.15)" : "transparent", border: `1px solid ${isChecked ? "var(--teal-500)" : "var(--border-color)"}`, borderRadius: 8 }}
+                  onClick={() => {
+                    const newVal = !isChecked;
+                    handleMhChange(f.key, newVal);
+                    if (!newVal) handleMhChange(f.detailKey, "");
+                  }}
+                >
+                  <div style={{ width: 16, height: 16, borderRadius: 4, border: `1px solid ${isChecked ? "var(--teal-500)" : "var(--border-color)"}`, background: isChecked ? "var(--teal-500)" : "transparent", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    {isChecked && <span style={{ color: "#fff", fontSize: 10 }}>✓</span>}
+                  </div>
+                  {f.label}
+                </div>
+                {isChecked && (
+                  <input 
+                    type="text" 
+                    className="form-control" 
+                    placeholder={`Details about ${f.label.toLowerCase()}...`}
+                    value={medicalHistory[f.detailKey] || ""}
+                    onChange={e => handleMhChange(f.detailKey, e.target.value)}
+                  />
+                )}
+              </div>
+              )
+            })}
+            <div style={{ gridColumn: "span 2", marginTop: 8 }}>
+              <label className="form-label">Other Past History</label>
+              <input type="text" className="form-control" value={medicalHistory.otherPastHistory || ""} onChange={e => handleMhChange("otherPastHistory", e.target.value)} />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 2. Family History */}
       <div className="glass" style={{ padding: "20px 24px" }}>
-        <h3 className="section-title" style={{ marginBottom: "16px" }}>Family History</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-          {FH_FIELDS.map(f => (
-            <div key={f.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <label className="checkbox-pill" style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", background: medicalHistory[f.key] ? "rgba(26,94,140,0.15)" : "transparent", border: `1px solid ${medicalHistory[f.key] ? "var(--teal-500)" : "var(--border-color)"}`, borderRadius: 8 }}>
-                <input 
-                  type="checkbox" 
-                  checked={!!medicalHistory[f.key]} 
-                  onChange={e => {
-                    handleMhChange(f.key, e.target.checked);
-                    if (!e.target.checked) handleMhChange(f.detailKey, "");
-                  }} 
-                />
-                {f.label}
-              </label>
-              {medicalHistory[f.key] && (
-                <input 
-                  type="text" 
-                  className="form-control" 
-                  placeholder={`More details / Relationship...`}
-                  value={medicalHistory[f.detailKey] || ""}
-                  onChange={e => handleMhChange(f.detailKey, e.target.value)}
-                />
-              )}
-            </div>
-          ))}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }} onClick={() => toggleSection('fh')}>
+          <h3 className="section-title" style={{ margin: 0 }}>Family History</h3>
+          <button type="button" className="btn btn-secondary btn-sm">{expandedSection.fh ? "Fold ▲" : "Open ▼"}</button>
         </div>
+        
+        {expandedSection.fh && (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: 20 }}>
+            {FH_FIELDS.map(f => {
+              const isChecked = !!medicalHistory[f.key];
+              return (
+              <div key={f.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div 
+                  className="checkbox-pill" 
+                  style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", background: isChecked ? "rgba(26,94,140,0.15)" : "transparent", border: `1px solid ${isChecked ? "var(--teal-500)" : "var(--border-color)"}`, borderRadius: 8 }}
+                  onClick={() => {
+                    const newVal = !isChecked;
+                    handleMhChange(f.key, newVal);
+                    if (!newVal) handleMhChange(f.detailKey, "");
+                  }}
+                >
+                  <div style={{ width: 16, height: 16, borderRadius: 4, border: `1px solid ${isChecked ? "var(--teal-500)" : "var(--border-color)"}`, background: isChecked ? "var(--teal-500)" : "transparent", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    {isChecked && <span style={{ color: "#fff", fontSize: 10 }}>✓</span>}
+                  </div>
+                  {f.label}
+                </div>
+                {isChecked && (
+                  <input 
+                    type="text" 
+                    className="form-control" 
+                    placeholder={`More details / Relationship...`}
+                    value={medicalHistory[f.detailKey] || ""}
+                    onChange={e => handleMhChange(f.detailKey, e.target.value)}
+                  />
+                )}
+              </div>
+              )
+            })}
+          </div>
+        )}
       </div>
       
       {/* 3. Previous Pregnancies */}
