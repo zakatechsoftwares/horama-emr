@@ -4,14 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { ConsultationOrders } from "./ConsultationOrders";
 
-const SYMPTOMS = [
-  { key: "bleeding", label: "Bleeding" },
-  { key: "vaginalDischarge", label: "Vaginal Discharge" },
-  { key: "urinarySymptoms", label: "Urinary Symptoms" },
-  { key: "fever", label: "Fever" },
-  { key: "drainageOfLiquor", label: "Drainage of Liquor" },
-  { key: "reducedFetalMovement", label: "Reduced Fetal Movement" }
-];
+
 
 export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patientId, onSaveDraft }: any) {
   const handlePAChange = (key: string, val: any) => setPrimaryAssessment({ ...primaryAssessment, [key]: val });
@@ -66,39 +59,6 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
         )}
       </div>
 
-      {/* History of Index Pregnancy */}
-      <div className="glass" style={{ padding: "20px 24px" }}>
-        <h3 className="section-title" style={{ marginBottom: "16px" }}>History of Index Pregnancy</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-          {SYMPTOMS.map(s => {
-             const isChecked = primaryAssessment[`has_${s.key}`];
-             return (
-              <div key={s.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                <label className="checkbox-pill" style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", background: isChecked ? "rgba(26,94,140,0.15)" : "transparent", border: `1px solid ${isChecked ? "var(--teal-500)" : "var(--border-color)"}`, borderRadius: 8 }}>
-                  <input 
-                    type="checkbox" 
-                    checked={!!isChecked} 
-                    onChange={e => {
-                      handlePAChange(`has_${s.key}`, e.target.checked);
-                      if (!e.target.checked) handlePAChange(s.key, "");
-                    }} 
-                  />
-                  {s.label}
-                </label>
-                {isChecked && (
-                  <input 
-                    type="text" 
-                    className="form-control" 
-                    placeholder={`Details about ${s.label.toLowerCase()}...`}
-                    value={primaryAssessment[s.key] || ""}
-                    onChange={e => handlePAChange(s.key, e.target.value)}
-                  />
-                )}
-              </div>
-             )
-          })}
-        </div>
-      </div>
 
       {/* Physical Examination */}
       <div className="glass" style={{ padding: "20px 24px" }}>
@@ -213,21 +173,6 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
         </div>
       </div>
 
-      {/* Booking Investigations and Prescriptions UI */}
-      <div style={{ marginTop: 24 }}>
-        <h3 className="section-title" style={{ marginBottom: "16px", paddingLeft: 8 }}>Booking Investigations & Prescriptions</h3>
-        <ConsultationOrders 
-          rxLines={primaryAssessment.rxLines || []} 
-          setRxLines={(lines: any) => handlePAChange("rxLines", typeof lines === "function" ? lines(primaryAssessment.rxLines || []) : lines)}
-          invOrders={primaryAssessment.invOrders || []} 
-          setInvOrders={(lines: any) => handlePAChange("invOrders", typeof lines === "function" ? lines(primaryAssessment.invOrders || []) : lines)}
-          selectedProcedures={primaryAssessment.selectedProcedures || []} 
-          setSelectedProcedures={(lines: any) => handlePAChange("selectedProcedures", typeof lines === "function" ? lines(primaryAssessment.selectedProcedures || []) : lines)}
-          admissionWardId={primaryAssessment.admissionWardId || ""} 
-          setAdmissionWardId={(val: string) => handlePAChange("admissionWardId", val)}
-        />
-      </div>
-
       {/* Risk Assessment */}
       <div className="glass" style={{ padding: "20px 24px" }}>
         <h3 className="section-title" style={{ marginBottom: "16px" }}>Risk Assessment</h3>
@@ -248,6 +193,21 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
             <textarea className="form-control" rows={3} placeholder="Summarise overall high risk factors..." value={primaryAssessment.riskAssessmentComments || ""} onChange={e => handlePAChange("riskAssessmentComments", e.target.value)}></textarea>
           </div>
         )}
+      </div>
+
+      {/* Booking Investigations and Prescriptions UI */}
+      <div style={{ marginTop: 24 }}>
+        <h3 className="section-title" style={{ marginBottom: "16px", paddingLeft: 8 }}>Booking Investigations & Prescriptions</h3>
+        <ConsultationOrders 
+          rxLines={primaryAssessment.rxLines || []} 
+          setRxLines={(lines: any) => handlePAChange("rxLines", typeof lines === "function" ? lines(primaryAssessment.rxLines || []) : lines)}
+          invOrders={primaryAssessment.invOrders || []} 
+          setInvOrders={(lines: any) => handlePAChange("invOrders", typeof lines === "function" ? lines(primaryAssessment.invOrders || []) : lines)}
+          selectedProcedures={primaryAssessment.selectedProcedures || []} 
+          setSelectedProcedures={(lines: any) => handlePAChange("selectedProcedures", typeof lines === "function" ? lines(primaryAssessment.selectedProcedures || []) : lines)}
+          admissionWardId={primaryAssessment.admissionWardId || ""} 
+          setAdmissionWardId={(val: string) => handlePAChange("admissionWardId", val)}
+        />
       </div>
 
     </div>

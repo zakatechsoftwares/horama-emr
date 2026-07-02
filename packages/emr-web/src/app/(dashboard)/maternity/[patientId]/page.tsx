@@ -270,6 +270,7 @@ export default function MaternityPatientBinder() {
                 booking={bookingData} setBooking={setBookingData}
                 medicalHistory={medicalHistory} setMedicalHistory={setMedicalHistory}
                 previousPregnancies={previousPregnancies} setPreviousPregnancies={setPreviousPregnancies}
+                primaryAssessment={primaryAssessment} setPrimaryAssessment={setPrimaryAssessment}
                 patientId={patient.id} onSaveDraft={handleSaveDraftOnly} />}
                 
             {activeTab === 2 && <Tab2Assessment 

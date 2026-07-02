@@ -17,15 +17,26 @@ const FH_FIELDS = [
   { key: "fhCardiacDisease", label: "Cardiac Disease", detailKey: "fhCardiacDiseaseDetails" },
 ];
 
+const SYMPTOMS = [
+  { key: "bleeding", label: "Bleeding" },
+  { key: "vaginalDischarge", label: "Vaginal Discharge" },
+  { key: "urinarySymptoms", label: "Urinary Symptoms" },
+  { key: "fever", label: "Fever" },
+  { key: "drainageOfLiquor", label: "Drainage of Liquor" },
+  { key: "reducedFetalMovement", label: "Reduced Fetal Movement" }
+];
+
 export function Tab1Booking({ 
   booking, setBooking,
   medicalHistory, setMedicalHistory,
   previousPregnancies, setPreviousPregnancies,
+  primaryAssessment, setPrimaryAssessment,
   patientId, onSaveDraft 
 }: any) {
 
   // Update Medical History helper
   const handleMhChange = (key: string, val: any) => setMedicalHistory({ ...medicalHistory, [key]: val });
+  const handlePAChange = (key: string, val: any) => setPrimaryAssessment({ ...primaryAssessment, [key]: val });
   
   const [showPregModal, setShowPregModal] = useState(false);
   const [pregForm, setPregForm] = useState({
@@ -61,6 +72,40 @@ export function Tab1Booking({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
       
+      {/* 0. History of Index Pregnancy */}
+      <div className="glass" style={{ padding: "20px 24px" }}>
+        <h3 className="section-title" style={{ marginBottom: "16px" }}>History of Index Pregnancy</h3>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+          {SYMPTOMS.map(s => {
+             const isChecked = primaryAssessment[`has_${s.key}`];
+             return (
+              <div key={s.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <label className="checkbox-pill" style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", background: isChecked ? "rgba(26,94,140,0.15)" : "transparent", border: `1px solid ${isChecked ? "var(--teal-500)" : "var(--border-color)"}`, borderRadius: 8 }}>
+                  <input 
+                    type="checkbox" 
+                    checked={!!isChecked} 
+                    onChange={e => {
+                      handlePAChange(`has_${s.key}`, e.target.checked);
+                      if (!e.target.checked) handlePAChange(s.key, "");
+                    }} 
+                  />
+                  {s.label}
+                </label>
+                {isChecked && (
+                  <input 
+                    type="text" 
+                    className="form-control" 
+                    placeholder={`Details about ${s.label.toLowerCase()}...`}
+                    value={primaryAssessment[s.key] || ""}
+                    onChange={e => handlePAChange(s.key, e.target.value)}
+                  />
+                )}
+              </div>
+             )
+          })}
+        </div>
+      </div>
+
       {/* 1. Past Medical History */}
       <div className="glass" style={{ padding: "20px 24px" }}>
         <h3 className="section-title" style={{ marginBottom: "16px" }}>Past Medical History</h3>
