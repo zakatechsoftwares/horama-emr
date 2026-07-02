@@ -87,76 +87,76 @@ export default function LabourObservationModal({ labourId, latestObs, onClose, o
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col">
-        <div className="flex justify-between items-center p-6 border-b">
-          <h2 className="text-xl font-bold text-gray-800">Add Labour Observation</h2>
-          <button onClick={onClose} className="text-gray-500 hover:text-gray-700">
+    <div className="modal-backdrop">
+      <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: "1000px", display: "flex", flexDirection: "column", maxHeight: "90vh", padding: 0 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
+          <h2 className="section-title" style={{ margin: 0 }}>Add Labour Observation</h2>
+          <button onClick={onClose} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer" }}>
             <X size={24} />
           </button>
         </div>
 
-        <div className="overflow-y-auto p-6 flex-1">
-          {error && <div className="mb-4 p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
+        <div style={{ overflowY: "auto", padding: "24px", flex: 1 }}>
+          {error && <div style={{ marginBottom: "16px", padding: "12px", background: "rgba(255, 71, 87, 0.1)", color: "var(--red-400)", borderRadius: "8px", fontSize: "0.875rem" }}>{error}</div>}
           
-          <form id="obs-form" onSubmit={handleSubmit} className="space-y-8">
+          <form id="obs-form" onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "32px" }}>
             
             {/* Meta */}
-            <div className="grid grid-cols-3 gap-4">
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Time</label>
-                <input type="datetime-local" name="observationTime" value={formData.observationTime} onChange={handleChange} required className="w-full border rounded-md p-2" />
+                <label className="form-label">Time</label>
+                <input type="datetime-local" name="observationTime" value={formData.observationTime} onChange={handleChange} required className="form-control" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Hour #</label>
-                <input type="number" name="hourNumber" value={formData.hourNumber} onChange={handleChange} required min={1} className="w-full border rounded-md p-2" />
+                <label className="form-label">Hour #</label>
+                <input type="number" name="hourNumber" value={formData.hourNumber} onChange={handleChange} required min={1} className="form-control" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Provider Initials</label>
-                <input type="text" name="initials" value={formData.initials} onChange={handleChange} required maxLength={10} className="w-full border rounded-md p-2 uppercase" />
+                <label className="form-label">Provider Initials</label>
+                <input type="text" name="initials" value={formData.initials} onChange={handleChange} required maxLength={10} className="form-control" style={{ textTransform: "uppercase" }} />
               </div>
             </div>
 
             {/* Labour Progress */}
-            <div className="bg-blue-50/50 p-4 rounded-lg border border-blue-100">
-              <h3 className="font-semibold text-blue-800 mb-3">Labour Progress</h3>
-              <div className="grid grid-cols-4 gap-4">
+            <div style={{ background: "rgba(59, 130, 246, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(59, 130, 246, 0.2)" }}>
+              <h3 className="section-title" style={{ color: "var(--primary-color)", fontSize: "1rem", marginBottom: "16px" }}>Labour Progress</h3>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px" }}>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Dilatation (cm)</label>
-                  <input type="number" name="cervicalDilatationCm" value={formData.cervicalDilatationCm} onChange={handleChange} min={0} max={10} className="w-full border rounded-md p-2" />
+                  <label className="form-label">Dilatation (cm)</label>
+                  <input type="number" name="cervicalDilatationCm" value={formData.cervicalDilatationCm} onChange={handleChange} min={0} max={10} className="form-control" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Stage</label>
-                  <select name="stage" value={formData.stage} onChange={handleChange} className="w-full border rounded-md p-2">
+                  <label className="form-label">Stage</label>
+                  <select name="stage" value={formData.stage} onChange={handleChange} className="form-control">
                     <option value="ACTIVE_FIRST">Active First Stage</option>
                     <option value="SECOND">Second Stage</option>
                     <option value="THIRD">Third Stage</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Fetal Descent (5ths)</label>
-                  <input type="number" name="fetalDescent" value={formData.fetalDescent} onChange={handleChange} min={0} max={5} className="w-full border rounded-md p-2" />
+                  <label className="form-label">Fetal Descent (5ths)</label>
+                  <input type="number" name="fetalDescent" value={formData.fetalDescent} onChange={handleChange} min={0} max={5} className="form-control" />
                 </div>
-                <div className="flex items-end pb-2">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="checkbox" name="pushingBegun" checked={formData.pushingBegun} onChange={handleChange} className="w-4 h-4 text-blue-600 rounded" />
-                    <span className="text-sm font-medium text-gray-700">Pushing Begun</span>
+                <div style={{ display: "flex", alignItems: "flex-end", paddingBottom: "10px" }}>
+                  <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+                    <input type="checkbox" name="pushingBegun" checked={formData.pushingBegun} onChange={handleChange} style={{ width: "18px", height: "18px" }} />
+                    <span style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--text-color)" }}>Pushing Begun</span>
                   </label>
                 </div>
               </div>
             </div>
 
             {/* Fetal Wellbeing */}
-            <div className="bg-green-50/50 p-4 rounded-lg border border-green-100">
-              <h3 className="font-semibold text-green-800 mb-3">Fetal Wellbeing</h3>
-              <div className="grid grid-cols-3 gap-4 mb-4">
+            <div style={{ background: "rgba(16, 185, 129, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(16, 185, 129, 0.2)" }}>
+              <h3 className="section-title" style={{ color: "var(--green-500)", fontSize: "1rem", marginBottom: "16px" }}>Fetal Wellbeing</h3>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px", marginBottom: "16px" }}>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">FHR Baseline</label>
-                  <input type="number" name="fhrBaseline" value={formData.fhrBaseline} onChange={handleChange} min={60} max={220} className="w-full border rounded-md p-2" />
+                  <label className="form-label">FHR Baseline</label>
+                  <input type="number" name="fhrBaseline" value={formData.fhrBaseline} onChange={handleChange} min={60} max={220} className="form-control" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">FHR Decelerations</label>
-                  <select name="fhrDeceleration" value={formData.fhrDeceleration} onChange={handleChange} className="w-full border rounded-md p-2">
+                  <label className="form-label">FHR Decelerations</label>
+                  <select name="fhrDeceleration" value={formData.fhrDeceleration} onChange={handleChange} className="form-control">
                     <option value="None">None</option>
                     <option value="E">Early (E)</option>
                     <option value="V">Variable (V)</option>
@@ -164,8 +164,8 @@ export default function LabourObservationModal({ labourId, latestObs, onClose, o
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Amniotic Fluid</label>
-                  <select name="amnioticFluid" value={formData.amnioticFluid} onChange={handleChange} className="w-full border rounded-md p-2">
+                  <label className="form-label">Amniotic Fluid</label>
+                  <select name="amnioticFluid" value={formData.amnioticFluid} onChange={handleChange} className="form-control">
                     <option value="I">Intact (I)</option>
                     <option value="C">Clear (C)</option>
                     <option value="M">Meconium (M)</option>
@@ -174,18 +174,18 @@ export default function LabourObservationModal({ labourId, latestObs, onClose, o
                   </select>
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-4">
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Fetal Position</label>
-                  <select name="fetalPosition" value={formData.fetalPosition} onChange={handleChange} className="w-full border rounded-md p-2">
+                  <label className="form-label">Fetal Position</label>
+                  <select name="fetalPosition" value={formData.fetalPosition} onChange={handleChange} className="form-control">
                     <option value="A">Anterior (A)</option>
                     <option value="T">Transverse (T)</option>
                     <option value="P">Posterior (P)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Caput</label>
-                  <select name="caput" value={formData.caput} onChange={handleChange} className="w-full border rounded-md p-2">
+                  <label className="form-label">Caput</label>
+                  <select name="caput" value={formData.caput} onChange={handleChange} className="form-control">
                     <option value="None">None</option>
                     <option value="+">+</option>
                     <option value="++">++</option>
@@ -193,8 +193,8 @@ export default function LabourObservationModal({ labourId, latestObs, onClose, o
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Moulding</label>
-                  <select name="moulding" value={formData.moulding} onChange={handleChange} className="w-full border rounded-md p-2">
+                  <label className="form-label">Moulding</label>
+                  <select name="moulding" value={formData.moulding} onChange={handleChange} className="form-control">
                     <option value="None">None</option>
                     <option value="+">+</option>
                     <option value="++">++</option>
@@ -205,45 +205,45 @@ export default function LabourObservationModal({ labourId, latestObs, onClose, o
             </div>
 
             {/* Contractions */}
-            <div className="bg-purple-50/50 p-4 rounded-lg border border-purple-100">
-              <h3 className="font-semibold text-purple-800 mb-3">Contractions</h3>
-              <div className="grid grid-cols-2 gap-4">
+            <div style={{ background: "rgba(139, 92, 246, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(139, 92, 246, 0.2)" }}>
+              <h3 className="section-title" style={{ color: "var(--primary-color)", fontSize: "1rem", marginBottom: "16px" }}>Contractions</h3>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "16px" }}>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Freq per 10 mins</label>
-                  <input type="number" name="contractionsPer10Min" value={formData.contractionsPer10Min} onChange={handleChange} min={0} max={10} className="w-full border rounded-md p-2" />
+                  <label className="form-label">Freq per 10 mins</label>
+                  <input type="number" name="contractionsPer10Min" value={formData.contractionsPer10Min} onChange={handleChange} min={0} max={10} className="form-control" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Duration (secs)</label>
-                  <input type="number" name="contractionDurationSec" value={formData.contractionDurationSec} onChange={handleChange} min={0} max={120} className="w-full border rounded-md p-2" />
+                  <label className="form-label">Duration (secs)</label>
+                  <input type="number" name="contractionDurationSec" value={formData.contractionDurationSec} onChange={handleChange} min={0} max={120} className="form-control" />
                 </div>
               </div>
             </div>
 
             {/* Maternal Vitals */}
-            <div className="bg-orange-50/50 p-4 rounded-lg border border-orange-100">
-              <h3 className="font-semibold text-orange-800 mb-3">Maternal Vitals & Urine</h3>
-              <div className="grid grid-cols-4 gap-4 mb-4">
+            <div style={{ background: "rgba(249, 115, 22, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(249, 115, 22, 0.2)" }}>
+              <h3 className="section-title" style={{ color: "var(--red-400)", fontSize: "1rem", marginBottom: "16px" }}>Maternal Vitals & Urine</h3>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px", marginBottom: "16px" }}>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Pulse (bpm)</label>
-                  <input type="number" name="pulseBpm" value={formData.pulseBpm} onChange={handleChange} className="w-full border rounded-md p-2" />
+                  <label className="form-label">Pulse (bpm)</label>
+                  <input type="number" name="pulseBpm" value={formData.pulseBpm} onChange={handleChange} className="form-control" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Systolic BP</label>
-                  <input type="number" name="systolicBp" value={formData.systolicBp} onChange={handleChange} className="w-full border rounded-md p-2" />
+                  <label className="form-label">Systolic BP</label>
+                  <input type="number" name="systolicBp" value={formData.systolicBp} onChange={handleChange} className="form-control" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Diastolic BP</label>
-                  <input type="number" name="diastolicBp" value={formData.diastolicBp} onChange={handleChange} className="w-full border rounded-md p-2" />
+                  <label className="form-label">Diastolic BP</label>
+                  <input type="number" name="diastolicBp" value={formData.diastolicBp} onChange={handleChange} className="form-control" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Temp (°C)</label>
-                  <input type="number" step="0.1" name="temperatureC" value={formData.temperatureC} onChange={handleChange} className="w-full border rounded-md p-2" />
+                  <label className="form-label">Temp (°C)</label>
+                  <input type="number" step="0.1" name="temperatureC" value={formData.temperatureC} onChange={handleChange} className="form-control" />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "16px" }}>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Urine Protein</label>
-                  <select name="urineProtein" value={formData.urineProtein} onChange={handleChange} className="w-full border rounded-md p-2">
+                  <label className="form-label">Urine Protein</label>
+                  <select name="urineProtein" value={formData.urineProtein} onChange={handleChange} className="form-control">
                     <option value="None">None</option>
                     <option value="+">+</option>
                     <option value="++">++</option>
@@ -251,8 +251,8 @@ export default function LabourObservationModal({ labourId, latestObs, onClose, o
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Urine Acetone</label>
-                  <select name="urineAcetone" value={formData.urineAcetone} onChange={handleChange} className="w-full border rounded-md p-2">
+                  <label className="form-label">Urine Acetone</label>
+                  <select name="urineAcetone" value={formData.urineAcetone} onChange={handleChange} className="form-control">
                     <option value="None">None</option>
                     <option value="+">+</option>
                     <option value="++">++</option>
@@ -263,36 +263,36 @@ export default function LabourObservationModal({ labourId, latestObs, onClose, o
             </div>
 
             {/* Shared Decision Making & Meds */}
-            <div className="grid grid-cols-2 gap-8">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "32px" }}>
               <div>
-                <h3 className="font-semibold text-gray-800 mb-3 border-b pb-2">Shared Decision Making</h3>
-                <div className="grid grid-cols-2 gap-4">
+                <h3 className="section-title" style={{ fontSize: "1rem", marginBottom: "16px", paddingBottom: "8px", borderBottom: "1px solid var(--border-color)" }}>Shared Decision Making</h3>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Birth Companion</label>
-                    <select name="birthCompanion" value={formData.birthCompanion} onChange={handleChange} className="w-full border rounded-md p-2">
+                    <label className="form-label">Birth Companion</label>
+                    <select name="birthCompanion" value={formData.birthCompanion} onChange={handleChange} className="form-control">
                       <option value="Y">Yes (Y)</option>
                       <option value="N">No (N)</option>
                       <option value="D">Declined (D)</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Pain Relief</label>
-                    <select name="painRelief" value={formData.painRelief} onChange={handleChange} className="w-full border rounded-md p-2">
+                    <label className="form-label">Pain Relief</label>
+                    <select name="painRelief" value={formData.painRelief} onChange={handleChange} className="form-control">
                       <option value="Y">Yes (Y)</option>
                       <option value="N">No (N)</option>
                       <option value="D">Declined (D)</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Oral Fluids</label>
-                    <select name="oralFluids" value={formData.oralFluids} onChange={handleChange} className="w-full border rounded-md p-2">
+                    <label className="form-label">Oral Fluids</label>
+                    <select name="oralFluids" value={formData.oralFluids} onChange={handleChange} className="form-control">
                       <option value="Y">Yes (Y)</option>
                       <option value="N">No (N)</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Posture</label>
-                    <select name="posture" value={formData.posture} onChange={handleChange} className="w-full border rounded-md p-2">
+                    <label className="form-label">Posture</label>
+                    <select name="posture" value={formData.posture} onChange={handleChange} className="form-control">
                       <option value="MO">Mobile (MO)</option>
                       <option value="SP">Supine (SP)</option>
                       <option value="other">Other</option>
@@ -302,25 +302,25 @@ export default function LabourObservationModal({ labourId, latestObs, onClose, o
               </div>
               
               <div>
-                <h3 className="font-semibold text-gray-800 mb-3 border-b pb-2">Medications</h3>
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
+                <h3 className="section-title" style={{ fontSize: "1rem", marginBottom: "16px", paddingBottom: "8px", borderBottom: "1px solid var(--border-color)" }}>Medications</h3>
+                <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Oxytocin (U/L)</label>
-                      <input type="number" name="oxytocinUnitsPerLitre" value={formData.oxytocinUnitsPerLitre} onChange={handleChange} className="w-full border rounded-md p-2" />
+                      <label className="form-label">Oxytocin (U/L)</label>
+                      <input type="number" name="oxytocinUnitsPerLitre" value={formData.oxytocinUnitsPerLitre} onChange={handleChange} className="form-control" />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Oxytocin (drops/min)</label>
-                      <input type="number" name="oxytocinDropsPerMin" value={formData.oxytocinDropsPerMin} onChange={handleChange} className="w-full border rounded-md p-2" />
+                      <label className="form-label">Oxytocin (drops/min)</label>
+                      <input type="number" name="oxytocinDropsPerMin" value={formData.oxytocinDropsPerMin} onChange={handleChange} className="form-control" />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Other Meds</label>
-                    <input type="text" name="medicine" value={formData.medicine} onChange={handleChange} className="w-full border rounded-md p-2" />
+                    <label className="form-label">Other Meds</label>
+                    <input type="text" name="medicine" value={formData.medicine} onChange={handleChange} className="form-control" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">IV Fluids</label>
-                    <input type="text" name="ivFluids" value={formData.ivFluids} onChange={handleChange} className="w-full border rounded-md p-2" />
+                    <label className="form-label">IV Fluids</label>
+                    <input type="text" name="ivFluids" value={formData.ivFluids} onChange={handleChange} className="form-control" />
                   </div>
                 </div>
               </div>
@@ -329,9 +329,9 @@ export default function LabourObservationModal({ labourId, latestObs, onClose, o
           </form>
         </div>
 
-        <div className="p-6 border-t bg-gray-50 flex justify-end gap-3">
-          <button onClick={onClose} className="px-4 py-2 border rounded-md hover:bg-gray-100 transition">Cancel</button>
-          <button type="submit" form="obs-form" disabled={loading} className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition font-medium disabled:opacity-50">
+        <div style={{ padding: "20px 24px", borderTop: "1px solid var(--border-color)", background: "rgba(0,0,0,0.1)", display: "flex", justifyContent: "flex-end", gap: "12px" }}>
+          <button onClick={onClose} className="btn btn-secondary">Cancel</button>
+          <button type="submit" form="obs-form" disabled={loading} className="btn btn-primary">
             {loading ? "Saving..." : "Save Observation"}
           </button>
         </div>

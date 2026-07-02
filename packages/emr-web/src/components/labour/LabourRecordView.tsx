@@ -47,57 +47,68 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
     }
   };
 
-  if (loading) return <div className="p-8 animate-pulse text-gray-500">Loading record...</div>;
-  if (!record) return <div className="p-8 text-red-500">Record not found.</div>;
+  if (loading) return <div style={{ padding: "32px", animation: "pulse 2s infinite", color: "var(--text-muted)", textAlign: "center" }}>Loading record...</div>;
+  if (!record) return <div style={{ padding: "32px", color: "var(--red-500)", textAlign: "center" }}>Record not found.</div>;
 
   const unacknowledgedAlerts = record.alertLogs?.filter((a: any) => !a.acknowledgedAt) || [];
 
   return (
-    <div className="space-y-6">
+    <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "16px", marginBottom: "8px" }}>
+        <button onClick={() => window.history.back()} className="btn btn-secondary" style={{ padding: "8px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        </button>
+        <h1 className="page-header" style={{ margin: 0 }}>Labour Record</h1>
+      </div>
+
       {/* Header Summary */}
-      <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-100 flex justify-between items-start">
+      <div className="glass" style={{ padding: "24px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "16px", flexWrap: "wrap" }}>
         <div>
-          <h1 className="text-2xl font-bold text-gray-800">{record.name}</h1>
-          <div className="flex gap-4 mt-2 text-sm text-gray-600">
-            <span><strong>Hospital No:</strong> {record.patient?.hospitalNumber}</span>
-            <span><strong>Parity:</strong> {record.parity}</span>
-            <span><strong>Status:</strong> {record.status}</span>
-            <span><strong>Guide #:</strong> {record.guideNumber}</span>
+          <h1 className="page-header" style={{ margin: 0, fontSize: "1.5rem" }}>{record.name}</h1>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", marginTop: "8px", fontSize: "0.875rem", color: "var(--text-muted)" }}>
+            <span><strong style={{ color: "var(--text-color)" }}>Hospital No:</strong> {record.patient?.hospitalNumber}</span>
+            <span><strong style={{ color: "var(--text-color)" }}>Parity:</strong> {record.parity}</span>
+            <span><strong style={{ color: "var(--text-color)" }}>Status:</strong> {record.status}</span>
+            <span><strong style={{ color: "var(--text-color)" }}>Guide #:</strong> {record.guideNumber}</span>
           </div>
-          <div className="flex gap-4 mt-1 text-sm text-gray-600">
-            <span><strong>Active Labour Diagnosis:</strong> {new Date(record.activeLabourDiagnosisTime).toLocaleString()}</span>
-            <span><strong>ROM:</strong> {record.romType} {record.romDate ? new Date(record.romDate).toLocaleDateString() : ""}</span>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", marginTop: "4px", fontSize: "0.875rem", color: "var(--text-muted)" }}>
+            <span><strong style={{ color: "var(--text-color)" }}>Active Labour Diagnosis:</strong> {new Date(record.activeLabourDiagnosisTime).toLocaleString()}</span>
+            <span><strong style={{ color: "var(--text-color)" }}>ROM:</strong> {record.romType} {record.romDate ? new Date(record.romDate).toLocaleDateString() : ""}</span>
           </div>
           {record.riskFactors && (
-            <div className="mt-2 text-sm text-red-600 font-medium">
+            <div style={{ marginTop: "8px", fontSize: "0.875rem", color: "var(--red-400)", fontWeight: 600, background: "rgba(255, 71, 87, 0.1)", padding: "4px 8px", borderRadius: "4px", width: "fit-content" }}>
               Risk Factors: {record.riskFactors}
             </div>
           )}
         </div>
         
         {record.status === "ACTIVE" && (
-          <div className="flex gap-2">
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
             <button
               onClick={handlePrint}
-              className="flex items-center gap-2 bg-gray-600 text-white px-4 py-2 rounded-md hover:bg-gray-700 transition"
+              className="btn btn-secondary"
+              style={{ display: "flex", alignItems: "center", gap: "8px" }}
             >
               <Printer size={16} /> Print
             </button>
             <button
               onClick={() => setIsObsModalOpen(true)}
-              className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition"
+              className="btn btn-primary"
+              style={{ display: "flex", alignItems: "center", gap: "8px" }}
             >
               <Plus size={16} /> Add Observation
             </button>
             <button
               onClick={() => setIsDeliveryModalOpen(true)}
-              className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 transition"
+              className="btn btn-success"
+              style={{ display: "flex", alignItems: "center", gap: "8px" }}
             >
               <Baby size={16} /> Record Delivery
             </button>
             <button
               onClick={handleStartNewGuide}
-              className="flex items-center gap-2 border border-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-50 transition"
+              className="btn btn-secondary"
+              style={{ display: "flex", alignItems: "center", gap: "8px" }}
             >
               <Activity size={16} /> New Guide
             </button>
@@ -111,8 +122,8 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
       )}
 
       {/* Chart Section */}
-      <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-100">
-        <h2 className="text-xl font-bold text-gray-800 mb-4">Labour Care Guide Chart</h2>
+      <div className="glass" style={{ padding: "24px" }}>
+        <h2 className="section-title" style={{ marginBottom: "16px" }}>Labour Care Guide Chart</h2>
         <LabourCareGuideChart observations={record.observations || []} activeTime={record.activeLabourDiagnosisTime} />
       </div>
 
@@ -143,7 +154,7 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
       )}
 
       {/* Hidden Print Content */}
-      <div className="hidden">
+      <div style={{ display: "none" }}>
         <PrintLabourRecord ref={printRef} record={record} />
       </div>
     </div>

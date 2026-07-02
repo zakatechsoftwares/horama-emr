@@ -27,26 +27,27 @@ export default function LabourAlertsPanel({ alerts, onActioned }: { alerts: any[
   };
 
   return (
-    <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-      <div className="flex items-center gap-2 text-red-800 font-bold mb-4">
+    <div style={{ background: "rgba(255, 71, 87, 0.05)", border: "1px solid rgba(255, 71, 87, 0.2)", borderRadius: "12px", padding: "16px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "var(--red-500)", fontWeight: 700, marginBottom: "16px" }}>
         <AlertCircle size={20} />
         <span>Action Required: Clinical Alerts Triggered</span>
       </div>
 
-      <div className="space-y-3">
+      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
         {alerts.map((alert: any) => (
-          <div key={alert.id} className="bg-white p-3 rounded border border-red-100 flex items-center justify-between">
+          <div key={alert.id} className="glass" style={{ padding: "12px", borderRadius: "8px", border: "1px solid rgba(255, 71, 87, 0.1)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "16px" }}>
             <div>
-              <div className="font-semibold text-gray-800">{alert.alertDescription}</div>
-              <div className="text-sm text-gray-600 mt-1">
-                <span className="font-medium mr-2">Parameter:</span> {alert.parameter}
-                <span className="font-medium ml-4 mr-2">Value:</span> <span className="text-red-600 font-bold">{alert.observedValue}</span>
-                <span className="font-medium ml-4 mr-2">Threshold:</span> {alert.alertThreshold}
+              <div style={{ fontWeight: 600, color: "var(--text-color)" }}>{alert.alertDescription}</div>
+              <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginTop: "4px" }}>
+                <span style={{ fontWeight: 500, marginRight: "8px", color: "var(--text-color)" }}>Parameter:</span> {alert.parameter}
+                <span style={{ fontWeight: 500, marginLeft: "16px", marginRight: "8px", color: "var(--text-color)" }}>Value:</span> <span style={{ color: "var(--red-500)", fontWeight: 700 }}>{alert.observedValue}</span>
+                <span style={{ fontWeight: 500, marginLeft: "16px", marginRight: "8px", color: "var(--text-color)" }}>Threshold:</span> {alert.alertThreshold}
               </div>
             </div>
             <button
               onClick={() => setSelectedAlert(alert)}
-              className="px-4 py-2 bg-red-100 text-red-700 hover:bg-red-200 rounded text-sm font-medium transition"
+              className="btn btn-secondary"
+              style={{ color: "var(--red-500)", borderColor: "rgba(255, 71, 87, 0.2)" }}
             >
               Document Action
             </button>
@@ -55,46 +56,47 @@ export default function LabourAlertsPanel({ alerts, onActioned }: { alerts: any[
       </div>
 
       {selectedAlert && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-lg overflow-hidden">
-            <div className="p-4 border-b bg-red-50">
-              <h3 className="font-bold text-red-800">Action Alert: {selectedAlert.alertDescription}</h3>
+        <div className="modal-backdrop">
+          <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: "500px", padding: 0 }}>
+            <div style={{ padding: "16px", borderBottom: "1px solid var(--border-color)", background: "rgba(255, 71, 87, 0.05)" }}>
+              <h3 style={{ fontWeight: 700, margin: 0, color: "var(--red-500)" }}>Action Alert: {selectedAlert.alertDescription}</h3>
             </div>
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleSubmit} style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Action Taken</label>
+                <label className="form-label">Action Taken</label>
                 <textarea
                   required
                   rows={3}
                   value={actionData.actionTaken}
                   onChange={(e) => setActionData({ ...actionData, actionTaken: e.target.value })}
                   placeholder="Describe the clinical action taken..."
-                  className="w-full border rounded-md p-2"
+                  className="form-control"
                 />
               </div>
-              <div className="flex items-center gap-2">
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <input
                   type="checkbox"
                   id="escalate"
                   checked={actionData.escalatedToDoctor}
                   onChange={(e) => setActionData({ ...actionData, escalatedToDoctor: e.target.checked })}
-                  className="rounded border-gray-300 text-red-600"
+                  style={{ width: "18px", height: "18px", cursor: "pointer" }}
                 />
-                <label htmlFor="escalate" className="text-sm text-gray-700">Escalate to Doctor / Notify Medical Officer</label>
+                <label htmlFor="escalate" style={{ fontSize: "0.875rem", color: "var(--text-color)", cursor: "pointer" }}>Escalate to Doctor / Notify Medical Officer</label>
               </div>
               
-              <div className="pt-4 flex justify-end gap-3 border-t">
+              <div style={{ paddingTop: "16px", display: "flex", justifyContent: "flex-end", gap: "12px", borderTop: "1px solid var(--border-color)" }}>
                 <button
                   type="button"
                   onClick={() => setSelectedAlert(null)}
-                  className="px-4 py-2 border rounded hover:bg-gray-50"
+                  className="btn btn-secondary"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 flex items-center gap-2"
+                  className="btn btn-primary"
+                  style={{ background: "var(--red-500)", borderColor: "var(--red-500)", display: "flex", alignItems: "center", gap: "8px" }}
                 >
                   <Check size={16} /> {loading ? "Saving..." : "Save Action"}
                 </button>

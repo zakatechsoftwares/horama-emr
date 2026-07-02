@@ -61,26 +61,26 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
-        <div className="flex justify-between items-center p-6 border-b">
-          <h2 className="text-xl font-bold text-gray-800">Admit to Labour Ward</h2>
-          <button onClick={onClose} className="text-gray-500 hover:text-gray-700">
+    <div className="modal-backdrop">
+      <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: "800px", display: "flex", flexDirection: "column", maxHeight: "90vh", padding: 0 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
+          <h2 className="section-title" style={{ margin: 0 }}>Admit to Labour Ward</h2>
+          <button onClick={onClose} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer" }}>
             <X size={24} />
           </button>
         </div>
 
-        <div className="overflow-y-auto p-6 flex-1">
-          {error && <div className="mb-4 p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
+        <div style={{ overflowY: "auto", padding: "24px", flex: 1 }}>
+          {error && <div style={{ marginBottom: "16px", padding: "12px", background: "rgba(255, 71, 87, 0.1)", color: "var(--red-400)", borderRadius: "8px", fontSize: "0.875rem" }}>{error}</div>}
           
-          <form id="admit-form" onSubmit={handleSubmit} className="space-y-4">
+          <form id="admit-form" onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Select Patient</label>
+              <label className="form-label">Select Patient</label>
               <select
                 required
                 value={formData.patientId}
                 onChange={(e) => setFormData({...formData, patientId: e.target.value})}
-                className="w-full border rounded-md p-2 bg-gray-50"
+                className="form-control"
               >
                 <option value="">-- Select Patient --</option>
                 {patients.map(p => (
@@ -91,25 +91,25 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
               </select>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Parity</label>
+                <label className="form-label">Parity</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. 2+0"
                   value={formData.parity}
                   onChange={(e) => setFormData({...formData, parity: e.target.value})}
-                  className="w-full border rounded-md p-2"
+                  className="form-control"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Type of Labour Onset</label>
+                <label className="form-label">Type of Labour Onset</label>
                 <select
                   required
                   value={formData.labourOnsetType}
                   onChange={(e) => setFormData({...formData, labourOnsetType: e.target.value})}
-                  className="w-full border rounded-md p-2"
+                  className="form-control"
                 >
                   <option value="Spontaneous">Spontaneous</option>
                   <option value="Induced">Induced</option>
@@ -118,38 +118,38 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Labour Onset Time</label>
+                <label className="form-label">Labour Onset Time</label>
                 <input
                   type="datetime-local"
                   required
                   value={formData.labourOnsetTime}
                   onChange={(e) => setFormData({...formData, labourOnsetTime: e.target.value})}
-                  className="w-full border rounded-md p-2"
+                  className="form-control"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Active Labour Diagnosis</label>
+                <label className="form-label">Active Labour Diagnosis</label>
                 <input
                   type="datetime-local"
                   required
                   value={formData.activeLabourDiagnosisTime}
                   onChange={(e) => setFormData({...formData, activeLabourDiagnosisTime: e.target.value})}
-                  className="w-full border rounded-md p-2"
+                  className="form-control"
                 />
               </div>
             </div>
 
-            <div className="border-t pt-4 mt-4">
-              <h3 className="font-medium mb-3">Membranes Status</h3>
-              <div className="grid grid-cols-3 gap-4">
+            <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: "16px", marginTop: "16px" }}>
+              <h3 className="section-title" style={{ fontSize: "1rem", marginBottom: "12px" }}>Membranes Status</h3>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">ROM Type</label>
+                  <label className="form-label">ROM Type</label>
                   <select
                     value={formData.romType}
                     onChange={(e) => setFormData({...formData, romType: e.target.value})}
-                    className="w-full border rounded-md p-2"
+                    className="form-control"
                   >
                     <option value="Intact">Intact</option>
                     <option value="Spontaneous">Spontaneous</option>
@@ -159,21 +159,21 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
                 {formData.romType !== "Intact" && (
                   <>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">ROM Date</label>
+                      <label className="form-label">ROM Date</label>
                       <input
                         type="date"
                         value={formData.romDate}
                         onChange={(e) => setFormData({...formData, romDate: e.target.value})}
-                        className="w-full border rounded-md p-2"
+                        className="form-control"
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">ROM Time</label>
+                      <label className="form-label">ROM Time</label>
                       <input
                         type="time"
                         value={formData.romTime}
                         onChange={(e) => setFormData({...formData, romTime: e.target.value})}
-                        className="w-full border rounded-md p-2"
+                        className="form-control"
                       />
                     </div>
                   </>
@@ -181,23 +181,23 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
               </div>
             </div>
 
-            <div className="border-t pt-4 mt-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Risk Factors (Comma separated)</label>
+            <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: "16px", marginTop: "16px" }}>
+              <label className="form-label">Risk Factors (Comma separated)</label>
               <textarea
                 rows={2}
                 placeholder="e.g. Previous CS, Gestational Diabetes"
                 value={formData.riskFactors}
                 onChange={(e) => setFormData({...formData, riskFactors: e.target.value})}
-                className="w-full border rounded-md p-2"
+                className="form-control"
               />
             </div>
           </form>
         </div>
 
-        <div className="p-6 border-t bg-gray-50 flex justify-end gap-3">
+        <div style={{ padding: "20px 24px", borderTop: "1px solid var(--border-color)", background: "rgba(0,0,0,0.1)", display: "flex", justifyContent: "flex-end", gap: "12px" }}>
           <button
             onClick={onClose}
-            className="px-4 py-2 border rounded-md hover:bg-gray-100 transition"
+            className="btn btn-secondary"
           >
             Cancel
           </button>
@@ -205,7 +205,7 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
             type="submit"
             form="admit-form"
             disabled={loading}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition disabled:opacity-50"
+            className="btn btn-primary"
           >
             {loading ? "Admitting..." : "Admit to Labour Ward"}
           </button>
