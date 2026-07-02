@@ -7,7 +7,6 @@ import { ConsultationOrders } from "./ConsultationOrders";
 
 export function Tab3Visits({ booking, patientId }: { booking: any, patientId: string }) {
   const queryClient = useQueryClient();
-  const [showModal, setShowModal] = useState(false);
   
   // Fetch today's visit for vitals to pre-fill
   const { data: patientVisits = [] } = useQuery({
@@ -39,14 +38,17 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
     admissionWardId: ""
   });
 
-  const handleOpenModal = () => {
-    setFormData({
-      ...formData,
-      bpMmhg: latestVitals ? `${latestVitals.bloodPressureSystolic || ""}/${latestVitals.bloodPressureDiastolic || ""}` : "",
-      weightKg: latestVitals?.weight ? String(latestVitals.weight) : "",
-    });
-    setShowModal(true);
-  };
+  // Pre-fill vitals once they are loaded
+  import { useEffect } from "react";
+  useEffect(() => {
+    if (latestVitals && !formData.bpMmhg && !formData.weightKg) {
+      setFormData(prev => ({
+        ...prev,
+        bpMmhg: `${latestVitals.bloodPressureSystolic || ""}/${latestVitals.bloodPressureDiastolic || ""}`,
+        weightKg: latestVitals?.weight ? String(latestVitals.weight) : "",
+      }));
+    }
+  }, [latestVitals]);
 
   const visits = booking.followupVisits || [];
 
@@ -54,7 +56,6 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
     mutationFn: (data: any) => api.post("/maternity/visits", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["anc-booking", booking.id] });
-      setShowModal(false);
       alert("Visit recorded successfully");
     }
   });
@@ -84,8 +85,28 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
       }
 
       queryClient.invalidateQueries({ queryKey: ["anc-booking", booking.id] });
-      setShowModal(false);
       alert("Visit and orders recorded successfully");
+      // Reset form
+      setFormData({
+        visitDate: new Date().toISOString().split("T")[0],
+        fundalHeightCm: "",
+        lie: "",
+        presentationPosition: "",
+        presentationOther: "",
+        descent: "",
+        fetalHeartSounds: "",
+        bpMmhg: latestVitals ? `${latestVitals.bloodPressureSystolic || ""}/${latestVitals.bloodPressureDiastolic || ""}` : "",
+        weightKg: latestVitals?.weight ? String(latestVitals.weight) : "",
+        oedema: "",
+        urineProtein: "",
+        urineSugar: "",
+        pcv: "",
+        remarks: "",
+        rxLines: [],
+        invOrders: [],
+        selectedProcedures: [],
+        admissionWardId: ""
+      });
     } catch (err) {
       console.error(err);
       alert("Failed to save visit completely");
@@ -105,11 +126,127 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
       
+      {/* Record Follow-up Visit Inline Form */}
+      <div className="glass" style={{ padding: "20px 24px" }}>
+        <h3 className="section-title">Record Follow-up Visit</h3>
+        <form onSubmit={handleSave} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "16px" }}>
+          
+          <div>
+            <label className="form-label">Visit Date</label>
+            <input type="date" className="form-control" value={formData.visitDate} readOnly style={{ background: "rgba(0,0,0,0.2)", color: "var(--text-muted)" }} />
+          </div>
+          <div>
+            <label className="form-label">BP (mmHg)</label>
+            <input type="text" className="form-control" placeholder="120/80" value={formData.bpMmhg} onChange={e => setFormData({...formData, bpMmhg: e.target.value})} />
+            <small style={{ color: "var(--text-muted)" }}>Pre-filled from Triage</small>
+          </div>
+          <div>
+            <label className="form-label">Weight (kg)</label>
+            <input type="number" step="0.1" className="form-control" value={formData.weightKg} onChange={e => setFormData({...formData, weightKg: e.target.value})} />
+            <small style={{ color: "var(--text-muted)" }}>Pre-filled from Triage</small>
+          </div>
+          <div>
+            <label className="form-label">Fundal Height (cm)</label>
+            <select className="form-control" value={formData.fundalHeightCm} onChange={e => setFormData({...formData, fundalHeightCm: e.target.value})}>
+              <option value="">Select...</option>
+              {Array.from({length: 87}, (_, i) => i + 14).map(num => <option key={num} value={num}>{num}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="form-label">Lie</label>
+            <select className="form-control" value={formData.lie} onChange={e => setFormData({...formData, lie: e.target.value})}>
+              <option value="">Select...</option>
+              <option value="Longitudinal">Longitudinal</option>
+              <option value="Transverse">Transverse</option>
+              <option value="Oblique">Oblique</option>
+            </select>
+          </div>
+          <div>
+            <label className="form-label">Presentation</label>
+            <select className="form-control" value={formData.presentationPosition} onChange={e => {
+              setFormData({...formData, presentationPosition: e.target.value});
+              if (e.target.value !== "Others") setFormData(prev => ({...prev, presentationOther: ""}));
+            }}>
+              <option value="">Select...</option>
+              <option value="Cephalic">Cephalic</option>
+              <option value="Breech">Breech</option>
+              <option value="Shoulder">Shoulder</option>
+              <option value="Hand">Hand</option>
+              <option value="Cord">Cord</option>
+              <option value="Others">Others</option>
+            </select>
+            {formData.presentationPosition === "Others" && (
+              <input type="text" className="form-control" style={{ marginTop: 8 }} placeholder="Specify other presentation..." value={formData.presentationOther} onChange={e => setFormData({...formData, presentationOther: e.target.value})} />
+            )}
+          </div>
+          <div>
+            <label className="form-label">Descent</label>
+            <select className="form-control" value={formData.descent} onChange={e => setFormData({...formData, descent: e.target.value})}>
+              <option value="">Select...</option>
+              {Array.from({length: 6}, (_, i) => i).map(num => <option key={num} value={num}>{num}/5</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="form-label">Fetal Heart Sounds</label>
+            <select className="form-control" value={formData.fetalHeartSounds} onChange={e => setFormData({...formData, fetalHeartSounds: e.target.value})}>
+              <option value="">Select...</option>
+              <option value="Not heard">Not heard</option>
+              <option value="Heard and regular">Heard and regular</option>
+              <option value="Heard and irregular">Heard and irregular</option>
+            </select>
+          </div>
+          <div>
+            <label className="form-label">Urine Protein</label>
+            <select className="form-control" value={formData.urineProtein} onChange={e => setFormData({...formData, urineProtein: e.target.value})}>
+              <option value="">Select...</option>
+              <option value="-">-</option>
+              <option value="1+">1+</option>
+              <option value="2+">2+</option>
+              <option value="3+">3+</option>
+              <option value="4+">4+</option>
+            </select>
+          </div>
+          <div>
+            <label className="form-label">Urine Sugar</label>
+            <select className="form-control" value={formData.urineSugar} onChange={e => setFormData({...formData, urineSugar: e.target.value})}>
+              <option value="">Select...</option>
+              <option value="-">-</option>
+              <option value="1+">1+</option>
+              <option value="2+">2+</option>
+              <option value="3+">3+</option>
+              <option value="4+">4+</option>
+            </select>
+          </div>
+          <div style={{ gridColumn: "span 2" }}>
+            <label className="form-label">Remarks (IPT, TT, etc.)</label>
+            <input type="text" className="form-control" value={formData.remarks} onChange={e => setFormData({...formData, remarks: e.target.value})} />
+          </div>
+
+          {/* Integrations */}
+          <div style={{ gridColumn: "span 2", marginTop: 16, borderTop: "1px solid var(--border-color)", paddingTop: 16 }}>
+            <h4 style={{ marginBottom: 12 }}>Follow-up Prescriptions & Investigations</h4>
+            <ConsultationOrders 
+              rxLines={formData.rxLines} 
+              setRxLines={(val: any) => setFormData({...formData, rxLines: typeof val === "function" ? val(formData.rxLines) : val})}
+              invOrders={formData.invOrders} 
+              setInvOrders={(val: any) => setFormData({...formData, invOrders: typeof val === "function" ? val(formData.invOrders) : val})}
+              selectedProcedures={formData.selectedProcedures} 
+              setSelectedProcedures={(val: any) => setFormData({...formData, selectedProcedures: typeof val === "function" ? val(formData.selectedProcedures) : val})}
+              admissionWardId={formData.admissionWardId} 
+              setAdmissionWardId={(val: string) => setFormData({...formData, admissionWardId: val})}
+            />
+          </div>
+
+          <div style={{ gridColumn: "span 2", display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "16px" }}>
+            <button type="submit" className="btn btn-primary btn-lg" disabled={addVisitMutation.isPending}>Save Follow-up Visit</button>
+          </div>
+        </form>
+      </div>
+
       {/* Visits Table */}
       <div className="glass" style={{ padding: "20px 24px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "16px", alignItems: "center" }}>
-          <h3 className="section-title" style={{ margin: 0 }}>Follow-up Visits</h3>
-          <button className="btn btn-primary btn-sm" onClick={handleOpenModal}>+ Record Visit</button>
+          <h3 className="section-title" style={{ margin: 0 }}>Follow-up Visits History</h3>
         </div>
 
         <div style={{ overflowX: "auto" }}>
@@ -188,127 +325,7 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
         </div>
       )}
 
-      {/* Modal */}
-      {showModal && (
-        <div className="modal-backdrop">
-          <div className="glass modal-content animate-fade-up" style={{ width: "800px", padding: "24px", maxHeight: "90vh", overflowY: "auto" }}>
-            <h3 className="section-title">Record Follow-up Visit</h3>
-            <form onSubmit={handleSave} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "16px" }}>
-              
-              <div>
-                <label className="form-label">Visit Date</label>
-                <input type="date" className="form-control" value={formData.visitDate} readOnly style={{ background: "rgba(0,0,0,0.2)", color: "var(--text-muted)" }} />
-              </div>
-              <div>
-                <label className="form-label">BP (mmHg)</label>
-                <input type="text" className="form-control" placeholder="120/80" value={formData.bpMmhg} onChange={e => setFormData({...formData, bpMmhg: e.target.value})} />
-                <small style={{ color: "var(--text-muted)" }}>Pre-filled from Triage</small>
-              </div>
-              <div>
-                <label className="form-label">Weight (kg)</label>
-                <input type="number" step="0.1" className="form-control" value={formData.weightKg} onChange={e => setFormData({...formData, weightKg: e.target.value})} />
-                <small style={{ color: "var(--text-muted)" }}>Pre-filled from Triage</small>
-              </div>
-              <div>
-                <label className="form-label">Fundal Height (cm)</label>
-                <select className="form-control" value={formData.fundalHeightCm} onChange={e => setFormData({...formData, fundalHeightCm: e.target.value})}>
-                  <option value="">Select...</option>
-                  {Array.from({length: 87}, (_, i) => i + 14).map(num => <option key={num} value={num}>{num}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="form-label">Lie</label>
-                <select className="form-control" value={formData.lie} onChange={e => setFormData({...formData, lie: e.target.value})}>
-                  <option value="">Select...</option>
-                  <option value="Longitudinal">Longitudinal</option>
-                  <option value="Transverse">Transverse</option>
-                  <option value="Oblique">Oblique</option>
-                </select>
-              </div>
-              <div>
-                <label className="form-label">Presentation</label>
-                <select className="form-control" value={formData.presentationPosition} onChange={e => {
-                  setFormData({...formData, presentationPosition: e.target.value});
-                  if (e.target.value !== "Others") setFormData(prev => ({...prev, presentationOther: ""}));
-                }}>
-                  <option value="">Select...</option>
-                  <option value="Cephalic">Cephalic</option>
-                  <option value="Breech">Breech</option>
-                  <option value="Shoulder">Shoulder</option>
-                  <option value="Hand">Hand</option>
-                  <option value="Cord">Cord</option>
-                  <option value="Others">Others</option>
-                </select>
-                {formData.presentationPosition === "Others" && (
-                  <input type="text" className="form-control" style={{ marginTop: 8 }} placeholder="Specify other presentation..." value={formData.presentationOther} onChange={e => setFormData({...formData, presentationOther: e.target.value})} />
-                )}
-              </div>
-              <div>
-                <label className="form-label">Descent</label>
-                <select className="form-control" value={formData.descent} onChange={e => setFormData({...formData, descent: e.target.value})}>
-                  <option value="">Select...</option>
-                  {Array.from({length: 6}, (_, i) => i).map(num => <option key={num} value={num}>{num}/5</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="form-label">Fetal Heart Sounds</label>
-                <select className="form-control" value={formData.fetalHeartSounds} onChange={e => setFormData({...formData, fetalHeartSounds: e.target.value})}>
-                  <option value="">Select...</option>
-                  <option value="Not heard">Not heard</option>
-                  <option value="Heard and regular">Heard and regular</option>
-                  <option value="Heard and irregular">Heard and irregular</option>
-                </select>
-              </div>
-              <div>
-                <label className="form-label">Urine Protein</label>
-                <select className="form-control" value={formData.urineProtein} onChange={e => setFormData({...formData, urineProtein: e.target.value})}>
-                  <option value="">Select...</option>
-                  <option value="-">-</option>
-                  <option value="1+">1+</option>
-                  <option value="2+">2+</option>
-                  <option value="3+">3+</option>
-                  <option value="4+">4+</option>
-                </select>
-              </div>
-              <div>
-                <label className="form-label">Urine Sugar</label>
-                <select className="form-control" value={formData.urineSugar} onChange={e => setFormData({...formData, urineSugar: e.target.value})}>
-                  <option value="">Select...</option>
-                  <option value="-">-</option>
-                  <option value="1+">1+</option>
-                  <option value="2+">2+</option>
-                  <option value="3+">3+</option>
-                  <option value="4+">4+</option>
-                </select>
-              </div>
-              <div style={{ gridColumn: "span 2" }}>
-                <label className="form-label">Remarks (IPT, TT, etc.)</label>
-                <input type="text" className="form-control" value={formData.remarks} onChange={e => setFormData({...formData, remarks: e.target.value})} />
-              </div>
 
-              {/* Integrations */}
-              <div style={{ gridColumn: "span 2", marginTop: 16, borderTop: "1px solid var(--border-color)", paddingTop: 16 }}>
-                <h4 style={{ marginBottom: 12 }}>Follow-up Prescriptions & Investigations</h4>
-                <ConsultationOrders 
-                  rxLines={formData.rxLines} 
-                  setRxLines={(val: any) => setFormData({...formData, rxLines: typeof val === "function" ? val(formData.rxLines) : val})}
-                  invOrders={formData.invOrders} 
-                  setInvOrders={(val: any) => setFormData({...formData, invOrders: typeof val === "function" ? val(formData.invOrders) : val})}
-                  selectedProcedures={formData.selectedProcedures} 
-                  setSelectedProcedures={(val: any) => setFormData({...formData, selectedProcedures: typeof val === "function" ? val(formData.selectedProcedures) : val})}
-                  admissionWardId={formData.admissionWardId} 
-                  setAdmissionWardId={(val: string) => setFormData({...formData, admissionWardId: val})}
-                />
-              </div>
-
-              <div style={{ gridColumn: "span 2", display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "16px" }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={addVisitMutation.isPending}>Save Visit</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
