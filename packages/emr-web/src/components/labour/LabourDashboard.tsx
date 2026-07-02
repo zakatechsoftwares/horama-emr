@@ -30,8 +30,7 @@ export default function LabourDashboard() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h1 className="page-header" style={{ margin: 0 }}>Labour Ward Dashboard</h1>
+      <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
         <button
           onClick={() => setIsAdmitModalOpen(true)}
           className="btn btn-primary"

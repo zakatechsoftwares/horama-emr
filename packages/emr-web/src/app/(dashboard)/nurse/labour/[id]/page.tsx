@@ -1,7 +1,15 @@
 import LabourRecordView from "@/components/labour/LabourRecordView";
+import { TopBar } from "@/components/TopBar";
 import React from "react";
 
 export default async function NurseLabourRecordPage(props: any) {
   const params = await props.params;
-  return <LabourRecordView labourId={params.id} />;
+  return (
+    <>
+      <TopBar title="Labour Record" subtitle={`ID: ${params.id}`} />
+      <div className="page-content">
+        <LabourRecordView labourId={params.id} />
+      </div>
+    </>
+  );
 }
