@@ -5,9 +5,11 @@ import { getActiveLabourRecords } from "@/lib/api/labour";
 import { Plus, ArrowRight, AlertCircle } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAuthStore } from "@/store/authStore";
 import AdmitLabourPatientModal from "./AdmitLabourPatientModal";
 
 export default function LabourDashboard() {
+  const { user } = useAuthStore();
   const [records, setRecords] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAdmitModalOpen, setIsAdmitModalOpen] = useState(false);
@@ -30,16 +32,18 @@ export default function LabourDashboard() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-      <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
-        <button
-          onClick={() => setIsAdmitModalOpen(true)}
-          className="btn btn-primary"
-          style={{ display: "flex", alignItems: "center", gap: "8px" }}
-        >
-          <Plus size={18} />
-          Admit Patient
-        </button>
-      </div>
+      {user?.role === "DOCTOR" && (
+        <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
+          <button
+            onClick={() => setIsAdmitModalOpen(true)}
+            className="btn btn-primary"
+            style={{ display: "flex", alignItems: "center", gap: "8px" }}
+          >
+            <Plus size={18} />
+            Admit Patient
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="glass" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}>

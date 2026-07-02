@@ -36,16 +36,7 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
     fetchRecord();
   }, [labourId]);
 
-  const handleStartNewGuide = async () => {
-    if (!confirm("Are you sure you want to start a new Labour Care Guide for this patient?")) return;
-    try {
-      await startNewGuide(labourId);
-      // Ideally redirect to the new guide ID, but since it requires fetching, we'll just reload the page or alert
-      alert("New guide started. Please return to dashboard to select it.");
-    } catch (err) {
-      console.error(err);
-    }
-  };
+
 
   if (loading) return <div style={{ padding: "32px", animation: "pulse 2s infinite", color: "var(--text-muted)", textAlign: "center" }}>Loading record...</div>;
   if (!record) return <div style={{ padding: "32px", color: "var(--red-500)", textAlign: "center" }}>Record not found.</div>;
@@ -81,38 +72,32 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
           )}
         </div>
         
-        {record.status === "ACTIVE" && (
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-            <button
-              onClick={handlePrint}
-              className="btn btn-secondary"
-              style={{ display: "flex", alignItems: "center", gap: "8px" }}
-            >
-              <Printer size={16} /> Print
-            </button>
-            <button
-              onClick={() => setIsObsModalOpen(true)}
-              className="btn btn-primary"
-              style={{ display: "flex", alignItems: "center", gap: "8px" }}
-            >
-              <Plus size={16} /> Add Observation
-            </button>
-            <button
-              onClick={() => setIsDeliveryModalOpen(true)}
-              className="btn btn-success"
-              style={{ display: "flex", alignItems: "center", gap: "8px" }}
-            >
-              <Baby size={16} /> Record Delivery
-            </button>
-            <button
-              onClick={handleStartNewGuide}
-              className="btn btn-secondary"
-              style={{ display: "flex", alignItems: "center", gap: "8px" }}
-            >
-              <Activity size={16} /> New Guide
-            </button>
-          </div>
-        )}
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <button
+            onClick={handlePrint}
+            className="btn btn-secondary"
+            style={{ display: "flex", alignItems: "center", gap: "8px" }}
+          >
+            <Printer size={16} /> Print
+          </button>
+          
+          <button
+            onClick={() => setIsObsModalOpen(true)}
+            className="btn btn-primary"
+            style={{ display: "flex", alignItems: "center", gap: "8px", opacity: record.status !== "ACTIVE" ? 0.5 : 1, cursor: record.status !== "ACTIVE" ? "not-allowed" : "pointer" }}
+            disabled={record.status !== "ACTIVE"}
+          >
+            <Plus size={16} /> Add Observation
+          </button>
+          <button
+            onClick={() => setIsDeliveryModalOpen(true)}
+            className="btn btn-success"
+            style={{ display: "flex", alignItems: "center", gap: "8px", opacity: record.status !== "ACTIVE" ? 0.5 : 1, cursor: record.status !== "ACTIVE" ? "not-allowed" : "pointer" }}
+            disabled={record.status !== "ACTIVE"}
+          >
+            <Baby size={16} /> Record Delivery
+          </button>
+        </div>
       </div>
 
       {/* Alerts Panel */}
@@ -131,6 +116,7 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
         <LabourObservationModal 
           labourId={labourId} 
           latestObs={record.observations?.[record.observations.length - 1]}
+          firstObs={record.observations?.[0]}
           onClose={() => setIsObsModalOpen(false)} 
           onSuccess={() => {
             setIsObsModalOpen(false);

@@ -21,6 +21,47 @@ router.post("/records", authenticate, async (req: Request, res: Response) => {
       },
     });
 
+    // Synchronize with Inpatient Module: Move or admit to Maternity Ward
+    const maternityWard = await prisma.ward.findFirst({ where: { name: { contains: "Maternity", mode: "insensitive" } } }) 
+                       || await prisma.ward.findFirst({ where: { name: { contains: "Female", mode: "insensitive" } } });
+    
+    if (maternityWard) {
+      const activeAdmission = await prisma.admission.findFirst({
+        where: { patientId: data.patientId, status: "ACTIVE" }
+      });
+
+      if (activeAdmission) {
+        // Transfer existing admission to maternity ward
+        await prisma.admission.update({
+          where: { id: activeAdmission.id },
+          data: { wardId: maternityWard.id }
+        });
+      } else {
+        // Create new encounter and admission
+        const encounter = await prisma.encounter.create({
+          data: {
+            patientId: data.patientId,
+            doctorId: user.id,
+            type: "INPATIENT",
+            status: "SUBMITTED",
+            consultationType: "Labour Admission",
+          }
+        });
+
+        await prisma.admission.create({
+          data: {
+            patientId: data.patientId,
+            encounterId: encounter.id,
+            wardId: maternityWard.id,
+            admittedById: user.id,
+            status: "ACTIVE",
+            admissionType: "Emergency",
+            admissionDiagnosis: "Labour"
+          }
+        });
+      }
+    }
+
     wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "NEW_LABOUR_RECORD", recordId: newRecord.id });
     res.status(201).json(newRecord);
   } catch (err: any) {

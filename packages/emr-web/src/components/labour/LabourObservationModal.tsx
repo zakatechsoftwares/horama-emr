@@ -2,16 +2,27 @@
 
 import React, { useState } from "react";
 import { X } from "lucide-react";
-import { addObservation } from "@/lib/api/labour";
+import { useAuthStore } from "@/store/authStore";
 
-export default function LabourObservationModal({ labourId, latestObs, onClose, onSuccess }: { labourId: string, latestObs?: any, onClose: () => void, onSuccess: () => void }) {
+export default function LabourObservationModal({ labourId, latestObs, firstObs, onClose, onSuccess }: { labourId: string, latestObs?: any, firstObs?: any, onClose: () => void, onSuccess: () => void }) {
+  const { user } = useAuthStore();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const calcHourNumber = latestObs ? latestObs.hourNumber + 1 : 1;
+  let calcObservationTime = new Date().toISOString().slice(0, 16);
+  if (firstObs) {
+    const firstTime = new Date(firstObs.observationTime);
+    firstTime.setHours(firstTime.getHours() + (calcHourNumber - firstObs.hourNumber));
+    calcObservationTime = firstTime.toISOString().slice(0, 16);
+  }
+
+  const isFullyDilated = latestObs?.cervicalDilatationCm === 10;
+
   const [formData, setFormData] = useState({
-    observationTime: new Date().toISOString().slice(0, 16),
-    hourNumber: latestObs ? latestObs.hourNumber + 1 : 1,
-    initials: "",
+    observationTime: calcObservationTime,
+    hourNumber: calcHourNumber,
+    initials: user ? `${user.firstName?.charAt(0) || ""}${user.lastName?.charAt(0) || ""}`.toUpperCase() : "",
     
     // Progress
     cervicalDilatationCm: "",
@@ -105,11 +116,11 @@ export default function LabourObservationModal({ labourId, latestObs, onClose, o
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
               <div>
                 <label className="form-label">Time</label>
-                <input type="datetime-local" name="observationTime" value={formData.observationTime} onChange={handleChange} required className="form-control" />
+                <input type="datetime-local" name="observationTime" value={formData.observationTime} onChange={handleChange} required readOnly className="form-control" style={{ background: "rgba(0,0,0,0.05)", cursor: "not-allowed" }} />
               </div>
               <div>
                 <label className="form-label">Hour #</label>
-                <input type="number" name="hourNumber" value={formData.hourNumber} onChange={handleChange} required min={1} className="form-control" />
+                <input type="number" name="hourNumber" value={formData.hourNumber} onChange={handleChange} required min={1} readOnly className="form-control" style={{ background: "rgba(0,0,0,0.05)", cursor: "not-allowed" }} />
               </div>
               <div>
                 <label className="form-label">Provider Initials</label>
@@ -121,21 +132,26 @@ export default function LabourObservationModal({ labourId, latestObs, onClose, o
             <div style={{ background: "rgba(59, 130, 246, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(59, 130, 246, 0.2)" }}>
               <h3 className="section-title" style={{ color: "var(--primary-color)", fontSize: "1rem", marginBottom: "16px" }}>Labour Progress</h3>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px" }}>
-                <div>
-                  <label className="form-label">Dilatation (cm)</label>
-                  <input type="number" name="cervicalDilatationCm" value={formData.cervicalDilatationCm} onChange={handleChange} min={0} max={10} className="form-control" />
-                </div>
+                {!isFullyDilated && (
+                  <div>
+                    <label className="form-label">Dilatation (cm)</label>
+                    <input type="number" name="cervicalDilatationCm" value={formData.cervicalDilatationCm} onChange={handleChange} min={5} max={10} className="form-control" />
+                  </div>
+                )}
                 <div>
                   <label className="form-label">Stage</label>
                   <select name="stage" value={formData.stage} onChange={handleChange} className="form-control">
-                    <option value="ACTIVE_FIRST">Active First Stage</option>
+                    {!isFullyDilated && <option value="ACTIVE_FIRST">Active First Stage</option>}
                     <option value="SECOND">Second Stage</option>
                     <option value="THIRD">Third Stage</option>
                   </select>
                 </div>
                 <div>
                   <label className="form-label">Fetal Descent (5ths)</label>
-                  <input type="number" name="fetalDescent" value={formData.fetalDescent} onChange={handleChange} min={0} max={5} className="form-control" />
+                  <select name="fetalDescent" value={formData.fetalDescent} onChange={handleChange} className="form-control">
+                    <option value="">- Select -</option>
+                    {[0, 1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}
+                  </select>
                 </div>
                 <div style={{ display: "flex", alignItems: "flex-end", paddingBottom: "10px" }}>
                   <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
@@ -210,7 +226,10 @@ export default function LabourObservationModal({ labourId, latestObs, onClose, o
               <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "16px" }}>
                 <div>
                   <label className="form-label">Freq per 10 mins</label>
-                  <input type="number" name="contractionsPer10Min" value={formData.contractionsPer10Min} onChange={handleChange} min={0} max={10} className="form-control" />
+                  <select name="contractionsPer10Min" value={formData.contractionsPer10Min} onChange={handleChange} className="form-control">
+                    <option value="">- Select -</option>
+                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <option key={n} value={n}>{n}</option>)}
+                  </select>
                 </div>
                 <div>
                   <label className="form-label">Duration (secs)</label>

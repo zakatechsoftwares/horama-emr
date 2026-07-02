@@ -29,9 +29,9 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
   });
 
   useEffect(() => {
-    // Fetch recent female patients
-    api.get("/patients?gender=FEMALE")
-      .then(res => setPatients(res.data?.data || []))
+    // Fetch recent female patients that are not already in active labour
+    api.get("/patients?gender=FEMALE&excludeActiveLabour=true")
+      .then(res => setPatients(res.data?.data || res.data || [])) // handle both potential structures based on patientController
       .catch(err => console.error(err));
   }, []);
 
