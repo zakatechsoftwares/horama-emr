@@ -53,13 +53,26 @@ export function Tab1Booking({
     pregnancyLabourPuerperium: "Uncomplicated",
     pregnancyLabourPuerperiumDetails: "",
     modeOfDelivery: "SVD",
+    modeOfDeliveryDetails: "",
     birthWeight: "",
     sex: "Male",
-    statusOfChild: "Alive"
+    statusOfChild: "Alive",
+    statusOfChildDetails: ""
   });
 
   const handleAddPregnancy = (e: React.FormEvent) => {
     e.preventDefault();
+
+    let modStr = pregForm.modeOfDelivery;
+    if ((modStr === "CS" || modStr === "Instrumental") && pregForm.modeOfDeliveryDetails) {
+      modStr += `: ${pregForm.modeOfDeliveryDetails}`;
+    }
+    
+    let childStatusStr = pregForm.statusOfChild;
+    if (childStatusStr === "Dead" && pregForm.statusOfChildDetails) {
+      childStatusStr += `: ${pregForm.statusOfChildDetails}`;
+    }
+
     const newPreg = {
       id: "draft-" + Date.now(),
       orderNumber: previousPregnancies.length + 1,
@@ -68,10 +81,10 @@ export function Tab1Booking({
       pregnancyLabourPuerperium: pregForm.pregnancyLabourPuerperium === "Complicated" 
         ? `Complicated: ${pregForm.pregnancyLabourPuerperiumDetails}` 
         : "Uncomplicated",
-      modeOfDelivery: pregForm.modeOfDelivery,
+      modeOfDelivery: modStr,
       birthWeight: pregForm.birthWeight,
       sex: pregForm.sex,
-      statusOfChild: pregForm.statusOfChild
+      statusOfChild: childStatusStr
     };
     setPreviousPregnancies([...previousPregnancies, newPreg]);
     setShowPregModal(false);
@@ -284,6 +297,9 @@ export function Tab1Booking({
                   <option value="CS">Caesarean Section (CS)</option>
                   <option value="Instrumental">Instrumental</option>
                 </select>
+                {(pregForm.modeOfDelivery === "CS" || pregForm.modeOfDelivery === "Instrumental") && (
+                  <input type="text" className="form-control" placeholder={`Specify ${pregForm.modeOfDelivery} details...`} style={{ marginTop: 8 }} value={pregForm.modeOfDeliveryDetails} onChange={e => setPregForm({...pregForm, modeOfDeliveryDetails: e.target.value})} />
+                )}
               </div>
               <div>
                 <label className="form-label">Birth Weight (kg)</label>
@@ -302,6 +318,9 @@ export function Tab1Booking({
                   <option value="Alive">Alive</option>
                   <option value="Dead">Dead</option>
                 </select>
+                {pregForm.statusOfChild === "Dead" && (
+                  <input type="text" className="form-control" placeholder="Specify details..." style={{ marginTop: 8 }} value={pregForm.statusOfChildDetails} onChange={e => setPregForm({...pregForm, statusOfChildDetails: e.target.value})} />
+                )}
               </div>
               <div style={{ gridColumn: "span 2", display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "16px" }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setShowPregModal(false)}>Cancel</button>
