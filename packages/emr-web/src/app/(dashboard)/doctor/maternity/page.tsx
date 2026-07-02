@@ -83,7 +83,7 @@ export default function MaternityDashboardPage() {
                         <span className="status-badge status-active">{b.status}</span>
                       </td>
                       <td>
-                        <Link href={`/maternity/${b.patientId}`} className="btn btn-primary btn-sm">
+                        <Link href={`/doctor/maternity/${b.patientId}`} className="btn btn-primary btn-sm">
                           ANC Folder
                         </Link>
                       </td>

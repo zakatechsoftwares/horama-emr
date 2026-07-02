@@ -94,7 +94,7 @@ export default function DoctorPatientProfilePage() {
           <div style={{ display: "flex", gap: 10 }}>
             <button 
               className="btn btn-secondary"
-              onClick={() => router.push(`/maternity/${patient.id}`)}
+              onClick={() => router.push(`/doctor/maternity/${patient.id}`)}
               style={{ fontWeight: 600 }}
             >
               Maternity Folder
