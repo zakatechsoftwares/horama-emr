@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
@@ -39,7 +39,6 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
   });
 
   // Pre-fill vitals once they are loaded
-  import { useEffect } from "react";
   useEffect(() => {
     if (latestVitals && !formData.bpMmhg && !formData.weightKg) {
       setFormData(prev => ({
