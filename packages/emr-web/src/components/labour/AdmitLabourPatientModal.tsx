@@ -31,7 +31,7 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
   useEffect(() => {
     // Fetch recent female patients
     api.get("/patients?gender=FEMALE")
-      .then(res => setPatients(res.data || res))
+      .then(res => setPatients(res.data?.data || []))
       .catch(err => console.error(err));
   }, []);
 
