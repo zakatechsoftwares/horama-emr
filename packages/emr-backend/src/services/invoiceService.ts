@@ -173,7 +173,11 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     },
   });
 
-  // Broadcast to cashier
+  // Broadcast to appropriate roles based on payment type
+  const targetRoles = encounter.patient.paymentType === "INSURANCE" 
+    ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT] 
+    : [UserRole.CASHIER, UserRole.ACCOUNTANT];
+
   wsManager.broadcast(
     NotificationType.INVOICE_GENERATED,
     {
@@ -182,7 +186,7 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
       patientName: `${encounter.patient.firstName} ${encounter.patient.lastName}`,
       amount: totalAmount,
     },
-    [UserRole.CASHIER, UserRole.ACCOUNTANT]
+    targetRoles
   );
 
   // If totalAmount is 0 (free encounter), instantly update admission

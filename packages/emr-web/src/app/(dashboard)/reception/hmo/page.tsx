@@ -5,6 +5,8 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { Eye } from "lucide-react";
+import { useWebSocket } from "@/hooks/useWebSocket";
+import { NotificationType } from "@emr/shared";
 
 interface Invoice {
   id: string;
@@ -27,6 +29,8 @@ export default function HmoDashboard() {
     queryFn: () => api.get("/hmo/invoices").then((r) => r.data),
     refetchInterval: 20_000,
   });
+
+  useWebSocket({ [NotificationType.INVOICE_GENERATED]: () => refetch() });
 
   const statusColor: Record<string, string> = { ISSUED: "badge-amber", PARTIAL: "badge-teal", PAID: "badge-green", WAIVED: "badge-slate" };
 

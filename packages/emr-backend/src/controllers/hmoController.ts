@@ -434,6 +434,8 @@ router.patch(
 
 
 import nodemailer from "nodemailer";
+import { wsManager } from "../lib/wsManager";
+import { NotificationType, UserRole } from "@emr/shared";
 
 // GET /api/hmo/invoices
 router.get("/invoices", authenticate, async (req: AuthRequest, res: Response) => {
@@ -510,6 +512,18 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
           where: { id: { in: rejectedLineIds } },
           data: { invoiceId: newInvoice.id }
         });
+
+        // Broadcast the new out of pocket invoice to the cashier
+        wsManager.broadcast(
+          NotificationType.INVOICE_GENERATED,
+          {
+            invoiceId: newInvoice.id,
+            invoiceNo: newInvoice.invoiceNo,
+            patientName: `${invoice.patient.firstName} ${invoice.patient.lastName}`,
+            amount: outOfPocketTotal,
+          },
+          [UserRole.CASHIER, UserRole.ACCOUNTANT]
+        );
       }
 
       // 4. Recalculate original insurance invoice
