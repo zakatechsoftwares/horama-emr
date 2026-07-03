@@ -565,52 +565,57 @@ router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, r
     const hmoEmail = invoice.patient.hmoCompany?.contactEmail;
     const targetEmail = hmoEmail && hmoEmail.includes("@") ? hmoEmail : process.env.HMO_TEST_EMAIL;
 
-    // No credentials set – log and return graceful mock response
-    if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
-      console.log("[HMO Email] No GMAIL credentials in env – mocking success.");
-      return res.json({ success: true, mocked: true, message: "Email logged (no SMTP credentials configured)" });
-    }
-
     // No target email available
     if (!targetEmail) {
       return res.status(400).json({ 
-        error: "No email address configured for this HMO company. Please update the HMO company record with a valid contactEmail." 
+        error: "No email address configured for this HMO company. Please update the HMO company record with a valid Contact Email." 
       });
     }
-
-    // Gmail App Passwords are displayed with spaces (xxxx xxxx xxxx xxxx) but must be used without spaces
-    const appPassword = (process.env.GMAIL_APP_PASSWORD as string).replace(/\s/g, "");
-
-    const transporter = nodemailer.createTransport({
-      host: "smtp.gmail.com",
-      port: 587,
-      secure: false, // TLS (STARTTLS)
-      family: 4,     // Force IPv4 – Railway does not support IPv6 outbound
-      auth: {
-        user: process.env.GMAIL_USER,
-        pass: appPassword,  // spaces stripped from App Password
-      },
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
-    } as any);
 
     const mailSubject = emailSubject || 
       `Authorization Request: ${invoice.patient.firstName} ${invoice.patient.lastName} (${invoice.patient.hospitalNumber})`;
 
-    await transporter.sendMail({
-      from: `"Horama Specialist Hospital" <${process.env.GMAIL_USER}>`,
-      to: targetEmail,
-      subject: mailSubject,
-      text: text,
-    });
+    // ── Resend API (HTTPS, works on Railway) ─────────────────────────────────
+    // Railway blocks all outbound SMTP ports (25, 465, 587).
+    // Resend sends via HTTPS (port 443) which is always open.
+    // Sign up free at https://resend.com → get API key → add RESEND_API_KEY to Railway env vars.
+    if (!process.env.RESEND_API_KEY) {
+      // No API key yet – log the email content and return mock success so the UI doesn't break
+      console.log(`[HMO Email MOCK] To: ${targetEmail}\nSubject: ${mailSubject}\n\n${text}`);
+      return res.json({ 
+        success: true, 
+        mocked: true, 
+        message: "Email logged to server console (RESEND_API_KEY not configured). Add it to Railway env vars to enable real sending." 
+      });
+    }
 
-    res.json({ success: true, sentTo: targetEmail });
+    const fromAddress = process.env.RESEND_FROM_EMAIL || "noreply@horama.hospital";
+
+    const { default: axios } = await import("axios");
+    const response = await axios.post(
+      "https://api.resend.com/emails",
+      {
+        from: `Horama Specialist Hospital <${fromAddress}>`,
+        to: [targetEmail],
+        subject: mailSubject,
+        text: text,
+      },
+      {
+        headers: {
+          "Authorization": `Bearer ${process.env.RESEND_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        timeout: 15000,
+      }
+    );
+
+    console.log(`[HMO Email] Sent to ${targetEmail}, Resend ID: ${response.data?.id}`);
+    res.json({ success: true, sentTo: targetEmail, messageId: response.data?.id });
   } catch (err: any) {
-    console.error("[HMO Email] Send failed:", err.message);
-    // Return a user-friendly error, not a raw 500
+    const detail = err.response?.data?.message || err.message;
+    console.error("[HMO Email] Send failed:", detail);
     res.status(502).json({ 
-      error: `Email could not be sent: ${err.message}. Please check SMTP credentials and network connectivity.` 
+      error: `Email could not be sent: ${detail}` 
     });
   }
 });
