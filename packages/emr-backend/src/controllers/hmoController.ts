@@ -551,7 +551,7 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
 router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const invoiceId = req.params.id as string;
-    const { text } = req.body;
+    const { text, subject: emailSubject } = req.body;
     
     if (!text) return res.status(400).json({ error: "Email text is required" });
 
@@ -563,32 +563,51 @@ router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, r
     if (!invoice) return res.status(404).json({ error: "Invoice not found" });
 
     const hmoEmail = invoice.patient.hmoCompany?.whatsappNumber;
-    const targetEmail = hmoEmail && hmoEmail.includes("@") ? hmoEmail : process.env.HMO_TEST_EMAIL || "test-hmo@example.com";
+    const targetEmail = hmoEmail && hmoEmail.includes("@") ? hmoEmail : process.env.HMO_TEST_EMAIL;
 
-    // Check if credentials exist
+    // No credentials set – log and return graceful mock response
     if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
-      console.log("Mocking email send. No GMAIL_USER in env.");
-      return res.json({ success: true, mocked: true });
+      console.log("[HMO Email] No GMAIL credentials in env – mocking success.");
+      return res.json({ success: true, mocked: true, message: "Email logged (no SMTP credentials configured)" });
+    }
+
+    // No target email available
+    if (!targetEmail) {
+      return res.status(400).json({ 
+        error: "No email address configured for this HMO company. Please set an email in HMO settings or configure HMO_TEST_EMAIL." 
+      });
     }
 
     const transporter = nodemailer.createTransport({
-      service: "gmail",
+      host: "smtp.gmail.com",
+      port: 587,
+      secure: false, // TLS (STARTTLS)
       auth: {
         user: process.env.GMAIL_USER,
         pass: process.env.GMAIL_APP_PASSWORD,
-      }
-    });
+      },
+      connectionTimeout: 10000,  // 10 seconds
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
+    } as any);
+
+    const mailSubject = emailSubject || 
+      `Authorization Request: ${invoice.patient.firstName} ${invoice.patient.lastName} (${invoice.patient.hospitalNumber})`;
 
     await transporter.sendMail({
       from: `"Horama Specialist Hospital" <${process.env.GMAIL_USER}>`,
       to: targetEmail,
-      subject: `Authorization Request: ${invoice.patient.firstName} ${invoice.patient.lastName} (${invoice.patient.hospitalNumber})`,
+      subject: mailSubject,
       text: text,
     });
 
-    res.json({ success: true });
+    res.json({ success: true, sentTo: targetEmail });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    console.error("[HMO Email] Send failed:", err.message);
+    // Return a user-friendly error, not a raw 500
+    res.status(502).json({ 
+      error: `Email could not be sent: ${err.message}. Please check SMTP credentials and network connectivity.` 
+    });
   }
 });
 
