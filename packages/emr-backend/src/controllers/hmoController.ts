@@ -541,7 +541,7 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
     });
 
     if (approvedLineIds && approvedLineIds.length > 0 && invoice.encounterId) {
-      await broadcastClearedServicesForEncounter(invoice.encounterId);
+      await broadcastClearedServicesForEncounter(invoice.encounterId, false);
     }
 
     res.json({ success: true });

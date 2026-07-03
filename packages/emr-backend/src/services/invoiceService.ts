@@ -218,7 +218,7 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
  * Broadcasts WebSocket notifications for prescriptions and investigations
  * ONLY when an invoice is fully cleared.
  */
-export async function broadcastClearedServicesForEncounter(encounterId: string): Promise<void> {
+export async function broadcastClearedServicesForEncounter(encounterId: string, forceClearInvoice: boolean = true): Promise<void> {
   const enc = await prisma.encounter.findUnique({
     where: { id: encounterId },
     include: {
@@ -230,7 +230,7 @@ export async function broadcastClearedServicesForEncounter(encounterId: string):
   });
   if (!enc) return;
 
-  if (enc.invoice) {
+  if (enc.invoice && forceClearInvoice) {
     await prisma.invoice.update({
       where: { id: enc.invoice.id },
       data: { isClearedToQueue: true }
