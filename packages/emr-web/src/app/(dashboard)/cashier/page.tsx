@@ -37,8 +37,14 @@ export default function CashierPage() {
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
   const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED">("PENDING");
-  const pendingInvoices = invoices.filter(inv => !inv.isClearedToQueue && !inv.isClearedForInpatient);
-  const clearedInvoices = invoices.filter(inv => inv.isClearedToQueue || inv.isClearedForInpatient);
+  
+  const frontendFilteredInvoices = invoices.filter(inv => {
+    if (paymentTypeFilter) return inv.paymentType === paymentTypeFilter;
+    return inv.paymentType !== "INSURANCE";
+  });
+
+  const pendingInvoices = frontendFilteredInvoices.filter(inv => !inv.isClearedToQueue && !inv.isClearedForInpatient);
+  const clearedInvoices = frontendFilteredInvoices.filter(inv => inv.isClearedToQueue || inv.isClearedForInpatient);
   const displayedInvoices = activeTab === "PENDING" ? pendingInvoices : clearedInvoices;
 
   return (
