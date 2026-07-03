@@ -4,7 +4,9 @@ import { authenticate, authorize, AuthRequest } from "../middleware/authMiddlewa
 import { UserRole, NotificationType } from "@emr/shared";
 import { sendHmoAuthorizationRequest, simulateHmoReply } from "../services/whatsappService";
 import { recalculateInsuranceInvoice } from "../services/invoiceService";
+import { generateInvoiceNumber } from "../services/numberService";
 import { wsManager } from "../lib/wsManager";
+import nodemailer from "nodemailer";
 
 import fs from "fs";
 import path from "path";
@@ -431,12 +433,6 @@ router.patch(
 
 );
 
-
-
-import nodemailer from "nodemailer";
-import { wsManager } from "../lib/wsManager";
-import { NotificationType, UserRole } from "@emr/shared";
-
 // GET /api/hmo/invoices
 router.get("/invoices", authenticate, async (req: AuthRequest, res: Response) => {
   try {
@@ -462,90 +458,86 @@ router.get("/invoices", authenticate, async (req: AuthRequest, res: Response) =>
 // POST /api/hmo/invoices/:id/approve
 router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params;
+    const invoiceId = req.params.id as string;
     const { approvedLineIds, rejectedLineIds } = req.body;
     
     const invoice = await prisma.invoice.findUnique({
-      where: { id },
-      include: { lines: true, patient: true }
+      where: { id: invoiceId },
+      include: { lines: true }
     });
 
     if (!invoice) return res.status(404).json({ error: "Invoice not found" });
 
-    await prisma.$transaction(async (tx) => {
-      // 1. Mark Approved lines
-      if (approvedLineIds && approvedLineIds.length > 0) {
-        await tx.invoiceLine.updateMany({
-          where: { id: { in: approvedLineIds } },
-          data: { approvalStatus: "APPROVED" }
-        });
-      }
+    const patientData = await prisma.patient.findUnique({ where: { id: invoice.patientId } });
 
-      // 2. Mark Rejected lines
-      if (rejectedLineIds && rejectedLineIds.length > 0) {
-        await tx.invoiceLine.updateMany({
-          where: { id: { in: rejectedLineIds } },
-          data: { approvalStatus: "REJECTED" }
-        });
-      }
+    // 1. Mark Approved lines
+    if (approvedLineIds && approvedLineIds.length > 0) {
+      await prisma.invoiceLine.updateMany({
+        where: { id: { in: approvedLineIds as string[] } },
+        data: { approvalStatus: "APPROVED" }
+      });
+    }
 
-      // 3. Move rejected lines to a new OUT_OF_POCKET invoice
-      if (rejectedLineIds && rejectedLineIds.length > 0) {
-        const rejectedLines = invoice.lines.filter(l => rejectedLineIds.includes(l.id));
-        const outOfPocketTotal = rejectedLines.reduce((acc, l) => acc + Number(l.totalPrice), 0);
+    // 2. Mark Rejected lines
+    if (rejectedLineIds && rejectedLineIds.length > 0) {
+      await prisma.invoiceLine.updateMany({
+        where: { id: { in: rejectedLineIds as string[] } },
+        data: { approvalStatus: "REJECTED" }
+      });
+    }
 
-        const newInvoice = await tx.invoice.create({
-          data: {
-            patientId: invoice.patientId,
-            encounterId: invoice.encounterId,
-            totalAmount: outOfPocketTotal,
-            netAmount: outOfPocketTotal,
-            balanceDue: outOfPocketTotal,
-            paymentType: "OUT_OF_POCKET",
-            status: "ISSUED",
-            notes: "Created from rejected HMO items"
-          }
-        });
+    // 3. Move rejected lines to a new OUT_OF_POCKET invoice
+    if (rejectedLineIds && rejectedLineIds.length > 0) {
+      const rejectedLines = invoice.lines.filter((l) => (rejectedLineIds as string[]).includes(l.id));
+      const outOfPocketTotal = rejectedLines.reduce((acc: number, l: any) => acc + Number(l.totalPrice), 0);
 
-        // Re-link lines to new invoice
-        await tx.invoiceLine.updateMany({
-          where: { id: { in: rejectedLineIds } },
-          data: { invoiceId: newInvoice.id }
-        });
-
-        // Broadcast the new out of pocket invoice to the cashier
-        wsManager.broadcast(
-          NotificationType.INVOICE_GENERATED,
-          {
-            invoiceId: newInvoice.id,
-            invoiceNo: newInvoice.invoiceNo,
-            patientName: `${invoice.patient.firstName} ${invoice.patient.lastName}`,
-            amount: outOfPocketTotal,
-          },
-          [UserRole.CASHIER, UserRole.ACCOUNTANT]
-        );
-      }
-
-      // 4. Recalculate original insurance invoice
-      const remainingLines = await tx.invoiceLine.findMany({ where: { invoiceId: id } });
-      const newTotal = remainingLines.reduce((acc, l) => acc + Number(l.totalPrice), 0);
-
-      const allApproved = remainingLines.every(l => l.approvalStatus === "APPROVED");
-      
-      await tx.invoice.update({
-        where: { id },
+      const invoiceNo = await generateInvoiceNumber();
+      const newInvoice = await prisma.invoice.create({
         data: {
-          totalAmount: newTotal,
-          netAmount: newTotal,
-          balanceDue: newTotal,
-          status: allApproved ? "PAID" : invoice.status,
-          isClearedToQueue: allApproved,
+          invoiceNo,
+          patientId: invoice.patientId,
+          encounterId: invoice.encounterId,
+          totalAmount: outOfPocketTotal,
+          netAmount: outOfPocketTotal,
+          balanceDue: outOfPocketTotal,
+          paymentType: "OUT_OF_POCKET",
+          status: "ISSUED",
+          notes: "Created from rejected HMO items"
         }
       });
-      
-      if (allApproved && invoice.encounterId) {
-         // Optionally, trigger broadcastClearedServicesForEncounter here if needed.
-         // Or just rely on the existing workflow.
+
+      // Re-link lines to new invoice
+      await prisma.invoiceLine.updateMany({
+        where: { id: { in: rejectedLineIds as string[] } },
+        data: { invoiceId: newInvoice.id }
+      });
+
+      // Broadcast the new out of pocket invoice to the cashier
+      wsManager.broadcast(
+        NotificationType.INVOICE_GENERATED,
+        {
+          invoiceId: newInvoice.id,
+          invoiceNo: newInvoice.invoiceNo,
+          patientName: `${patientData?.firstName ?? ""} ${patientData?.lastName ?? ""}`,
+          amount: outOfPocketTotal,
+        },
+        [UserRole.CASHIER, UserRole.ACCOUNTANT]
+      );
+    }
+
+    // 4. Recalculate original insurance invoice
+    const remainingLines = await prisma.invoiceLine.findMany({ where: { invoiceId: invoiceId } });
+    const newTotal = remainingLines.reduce((acc: number, l: any) => acc + Number(l.totalPrice), 0);
+    const allApproved = remainingLines.every((l: any) => l.approvalStatus === "APPROVED");
+    
+    await prisma.invoice.update({
+      where: { id: invoiceId },
+      data: {
+        totalAmount: newTotal,
+        netAmount: newTotal,
+        balanceDue: newTotal,
+        status: allApproved ? "PAID" : invoice.status,
+        isClearedToQueue: allApproved,
       }
     });
 
@@ -558,21 +550,26 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
 // POST /api/hmo/invoices/:id/send-email
 router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params;
+    const invoiceId = req.params.id as string;
     const { text } = req.body;
     
     if (!text) return res.status(400).json({ error: "Email text is required" });
 
     const invoice = await prisma.invoice.findUnique({
-      where: { id },
+      where: { id: invoiceId },
       include: { patient: { include: { hmoCompany: true } } }
     });
 
     if (!invoice) return res.status(404).json({ error: "Invoice not found" });
 
-    const hmoEmail = invoice.patient.hmoCompany?.whatsappNumber; // We can use the same field or add a new one. For now, assuming email is stored or hardcoded.
-    // In a real scenario, HmoCompany needs an `email` field. Let's just send to a test email if none exists.
+    const hmoEmail = invoice.patient.hmoCompany?.whatsappNumber;
     const targetEmail = hmoEmail && hmoEmail.includes("@") ? hmoEmail : process.env.HMO_TEST_EMAIL || "test-hmo@example.com";
+
+    // Check if credentials exist
+    if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
+      console.log("Mocking email send. No GMAIL_USER in env.");
+      return res.json({ success: true, mocked: true });
+    }
 
     const transporter = nodemailer.createTransport({
       service: "gmail",
@@ -581,13 +578,6 @@ router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, r
         pass: process.env.GMAIL_APP_PASSWORD,
       }
     });
-
-    // Check if credentials exist
-    if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
-      // For demo purposes, we will mock success if env vars aren't set yet.
-      console.log("Mocking email send. No GMAIL_USER in env.");
-      return res.json({ success: true, mocked: true });
-    }
 
     await transporter.sendMail({
       from: `"Horama Specialist Hospital" <${process.env.GMAIL_USER}>`,

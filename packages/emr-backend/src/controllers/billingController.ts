@@ -48,7 +48,7 @@ router.get("/invoices", async (req: AuthRequest, res: Response) => {
 });
 
 // GET /api/billing/cashier-invoices  <-- Dedicated cashier endpoint, always excludes INSURANCE
-router.get("/cashier-invoices", authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+router.get("/cashier-invoices", async (req: AuthRequest, res: Response) => {
   const { status, patientId, paymentType, page = "1", limit = "20" } = req.query as Record<string, string>;
   const skip = (parseInt(page) - 1) * parseInt(limit);
 
