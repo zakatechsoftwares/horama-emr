@@ -47,6 +47,39 @@ router.get("/invoices", async (req: AuthRequest, res: Response) => {
   return res.json({ data: invoices, total, page: parseInt(page) });
 });
 
+// GET /api/billing/cashier-invoices  <-- Dedicated cashier endpoint, always excludes INSURANCE
+router.get("/cashier-invoices", authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { status, patientId, paymentType, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const skip = (parseInt(page) - 1) * parseInt(limit);
+
+  const where: any = {
+    // Always exclude INSURANCE – handled by HMO desk
+    paymentType: paymentType ? paymentType : { not: "INSURANCE" }
+  };
+  if (status) where.status = status.includes(',') ? { in: status.split(',') } : status;
+  if (patientId) where.patientId = patientId;
+
+  const [invoices, total] = await Promise.all([
+    prisma.invoice.findMany({
+      where,
+      skip,
+      take: parseInt(limit),
+      orderBy: { createdAt: "desc" },
+      include: {
+        patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, paymentType: true, hmoCompany: true } },
+        lines: true,
+        payments: true,
+        discountRequest: true,
+        partPaymentRequest: true,
+        exemptionRequest: true,
+      },
+    }),
+    prisma.invoice.count({ where }),
+  ]);
+
+  return res.json({ data: invoices, total, page: parseInt(page) });
+});
+
 // GET /api/billing/invoices/:id
 router.get("/invoices/:id", async (req: AuthRequest, res: Response) => {
   const invoice = await prisma.invoice.findUnique({

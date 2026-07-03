@@ -26,7 +26,7 @@ export default function CashierPage() {
   const [paymentTypeFilter, setPaymentTypeFilter] = useState<string>("");
   const { data: invoices = [], refetch } = useQuery<Invoice[]>({
     queryKey: ["cashier-invoices", paymentTypeFilter],
-    queryFn: () => api.get(`/billing/invoices?status=ISSUED,PARTIAL${paymentTypeFilter ? `&paymentType=${paymentTypeFilter}` : "&excludePaymentType=INSURANCE"}`).then((r) => r.data.data),
+    queryFn: () => api.get(`/billing/cashier-invoices?status=ISSUED,PARTIAL${paymentTypeFilter ? `&paymentType=${paymentTypeFilter}` : ""}`).then((r) => r.data.data),
     refetchInterval: 20_000,
   });
 
