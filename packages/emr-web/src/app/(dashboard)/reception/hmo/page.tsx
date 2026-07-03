@@ -21,6 +21,7 @@ interface Invoice {
   patient: { firstName: string; lastName: string; hospitalNumber: string; hmoCompany?: { name: string } };
   isClearedToQueue?: boolean;
   isClearedForInpatient?: boolean;
+  lines?: any[];
 }
 
 export default function HmoDashboard() {
@@ -37,8 +38,8 @@ export default function HmoDashboard() {
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
   const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED">("PENDING");
-  const pendingInvoices = invoices.filter(inv => !inv.isClearedToQueue && !inv.isClearedForInpatient);
-  const clearedInvoices = invoices.filter(inv => inv.isClearedToQueue || inv.isClearedForInpatient);
+  const pendingInvoices = invoices.filter(inv => inv.lines?.some((l: any) => l.approvalStatus === "PENDING") || (!inv.isClearedToQueue && !inv.isClearedForInpatient));
+  const clearedInvoices = invoices.filter(inv => !inv.lines?.some((l: any) => l.approvalStatus === "PENDING") && (inv.isClearedToQueue || inv.isClearedForInpatient || inv.status === "PAID"));
   const displayedInvoices = activeTab === "PENDING" ? pendingInvoices : clearedInvoices;
 
   return (
