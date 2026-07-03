@@ -496,7 +496,6 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
         data: {
           invoiceNo,
           patientId: invoice.patientId,
-          encounterId: invoice.encounterId,
           totalAmount: outOfPocketTotal,
           netAmount: outOfPocketTotal,
           balanceDue: outOfPocketTotal,
