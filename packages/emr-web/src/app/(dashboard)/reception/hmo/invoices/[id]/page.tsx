@@ -210,18 +210,18 @@ export default function HmoInvoicePage() {
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               {emailLogs.map((log) => (
-                <div 
+                  <div 
                   key={log.id} 
                   style={{ 
                     padding: 16, 
                     borderRadius: 8, 
-                    backgroundColor: log.type === "SENT" ? "rgba(0, 150, 255, 0.05)" : "rgba(0, 200, 100, 0.05)",
-                    border: `1px solid ${log.type === "SENT" ? "rgba(0, 150, 255, 0.2)" : "rgba(0, 200, 100, 0.2)"}`,
-                    borderLeft: `4px solid ${log.type === "SENT" ? "var(--teal-400)" : "var(--primary-color)"}`
+                    backgroundColor: log.type === "SENT" ? "rgba(0, 150, 255, 0.05)" : "rgba(139, 92, 246, 0.05)",
+                    border: `1px solid ${log.type === "SENT" ? "rgba(0, 150, 255, 0.2)" : "rgba(139, 92, 246, 0.2)"}`,
+                    borderLeft: `4px solid ${log.type === "SENT" ? "var(--teal-400)" : "var(--violet-400)"}`
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-                    <div style={{ fontWeight: 600, color: log.type === "SENT" ? "var(--teal-400)" : "var(--primary-color)" }}>
+                    <div style={{ fontWeight: 600, color: log.type === "SENT" ? "var(--teal-400)" : "var(--violet-400)" }}>
                       {log.type === "SENT" ? "You Sent (Authorization Request)" : "HMO Replied"}
                     </div>
                     <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
