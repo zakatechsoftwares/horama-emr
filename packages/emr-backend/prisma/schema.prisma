@@ -517,6 +517,7 @@ model Invoice {
   exemptionRequest       ExemptionRequest?
   insuranceClaim         InsuranceClaim?
   lines                  InvoiceLine[]
+  emailLogs              HmoEmailLog[]
   encounter              Encounter?              @relation(fields: [encounterId], references: [id])
   patient                Patient                 @relation(fields: [patientId], references: [id])
   moniepointTransactions MoniepointTransaction[]
@@ -1449,4 +1450,16 @@ model LabourAlertLog {
   acknowledgedBy           User?        @relation("alertActionedBy", fields: [acknowledgedById], references: [id])
 
   @@map("labour_alerts_log")
+}
+
+model HmoEmailLog {
+  id          String   @id @default(uuid())
+  invoiceId   String
+  type        String   // "SENT" or "RECEIVED"
+  subject     String
+  body        String   @db.Text
+  createdAt   DateTime @default(now())
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id])
+
+  @@map("hmo_email_logs")
 }

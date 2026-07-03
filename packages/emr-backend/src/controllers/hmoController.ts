@@ -573,13 +573,19 @@ router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, r
     }
 
     const mailSubject = emailSubject || 
-      `Authorization Request: ${invoice.patient.firstName} ${invoice.patient.lastName} (${invoice.patient.hospitalNumber})`;
+      `Authorization Request: ${invoice.patient.firstName} ${invoice.patient.lastName} (${invoice.patient.hospitalNumber}) [INV-${invoice.invoiceNo}]`;
 
     // ── Gmail API (HTTPS, works on Railway) ─────────────────────────────────
     // Railway blocks all outbound SMTP ports (25, 465, 587).
     // The Gmail API uses HTTPS (port 443) which is always open.
     if (!process.env.GMAIL_USER || !process.env.GMAIL_CLIENT_ID || !process.env.GMAIL_CLIENT_SECRET || !process.env.GMAIL_REFRESH_TOKEN) {
       console.log(`[HMO Email MOCK] To: ${targetEmail}\nSubject: ${mailSubject}\n\n${text}`);
+      
+      // Log mock to DB
+      await prisma.hmoEmailLog.create({
+        data: { invoiceId, type: "SENT", subject: mailSubject, body: text }
+      });
+
       return res.json({ 
         success: true, 
         mocked: true, 
@@ -627,6 +633,11 @@ router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, r
       },
     });
 
+    // Log the sent email to the database
+    await prisma.hmoEmailLog.create({
+      data: { invoiceId, type: "SENT", subject: mailSubject, body: text }
+    });
+
     console.log(`[HMO Email] Sent to ${targetEmail} via Gmail API, Message ID: ${response.data.id}`);
     res.json({ success: true, sentTo: targetEmail, messageId: response.data.id });
   } catch (err: any) {
@@ -636,6 +647,21 @@ router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, r
     res.status(502).json({ 
       error: `Email could not be sent: ${detail}` 
     });
+  }
+});
+
+// GET /api/hmo/invoices/:id/email-logs
+router.get("/invoices/:id/email-logs", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const invoiceId = req.params.id as string;
+    const logs = await prisma.hmoEmailLog.findMany({
+      where: { invoiceId },
+      orderBy: { createdAt: "asc" }
+    });
+    res.json(logs);
+  } catch (error) {
+    console.error("[HMO Email] Fetch logs failed:", error);
+    res.status(500).json({ error: "Failed to fetch email logs" });
   }
 });
 

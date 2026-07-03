@@ -15,6 +15,14 @@ interface InvoiceLine {
   approvalStatus: string;
 }
 
+interface HmoEmailLog {
+  id: string;
+  type: "SENT" | "RECEIVED";
+  subject: string;
+  body: string;
+  createdAt: string;
+}
+
 interface Invoice {
   id: string;
   invoiceNo: string;
@@ -33,6 +41,11 @@ export default function HmoInvoicePage() {
   const { data: inv } = useQuery<Invoice>({
     queryKey: ["hmo-invoice", id],
     queryFn: () => api.get(`/billing/invoices/${id}`).then((r) => r.data),
+  });
+
+  const { data: emailLogs = [] } = useQuery<HmoEmailLog[]>({
+    queryKey: ["hmo-email-logs", id],
+    queryFn: () => api.get(`/hmo/invoices/${id}/email-logs`).then((r) => r.data),
   });
 
   const [reviewState, setReviewState] = useState<Record<string, "APPROVED" | "REJECTED" | null>>({});
@@ -187,6 +200,48 @@ export default function HmoInvoicePage() {
             </button>
           </div>
 
+        </div>
+
+        {/* Communication History Section */}
+        <div className="glass animate-fade-up" style={{ padding: 32, marginTop: 24 }}>
+          <h3 style={{ fontSize: "1.2rem", fontWeight: 700, marginBottom: 16 }}>Communication History</h3>
+          {emailLogs.length === 0 ? (
+            <div style={{ color: "var(--text-muted)", fontStyle: "italic" }}>No communications yet.</div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {emailLogs.map((log) => (
+                <div 
+                  key={log.id} 
+                  style={{ 
+                    padding: 16, 
+                    borderRadius: 8, 
+                    backgroundColor: log.type === "SENT" ? "rgba(0, 150, 255, 0.05)" : "rgba(0, 200, 100, 0.05)",
+                    border: `1px solid ${log.type === "SENT" ? "rgba(0, 150, 255, 0.2)" : "rgba(0, 200, 100, 0.2)"}`,
+                    borderLeft: `4px solid ${log.type === "SENT" ? "var(--teal-400)" : "var(--primary-color)"}`
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+                    <div style={{ fontWeight: 600, color: log.type === "SENT" ? "var(--teal-400)" : "var(--primary-color)" }}>
+                      {log.type === "SENT" ? "You Sent (Authorization Request)" : "HMO Replied"}
+                    </div>
+                    <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                      {new Date(log.createdAt).toLocaleString()}
+                    </div>
+                  </div>
+                  <div style={{ fontSize: "0.9rem", fontWeight: 500, marginBottom: 8 }}>Subject: {log.subject}</div>
+                  <pre style={{ 
+                    margin: 0, 
+                    whiteSpace: "pre-wrap", 
+                    fontFamily: "inherit",
+                    fontSize: "0.9rem",
+                    color: "var(--text-color)"
+                  }}>
+                    {log.body}
+                  </pre>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

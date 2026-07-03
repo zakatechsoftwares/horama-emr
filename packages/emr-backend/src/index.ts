@@ -35,6 +35,7 @@ import appointmentsRoutes from "./controllers/appointmentsController";
 import { startStockAlertCron } from "./services/stockAlertService";
 import { startDraftCleanupCron } from "./services/draftCleanupService";
 import { startAppointmentRemindersCron } from "./services/appointmentReminderService";
+import { startGmailListener } from "./services/gmailListener";
 
 dotenv.config();
 
@@ -112,6 +113,7 @@ app.use(errorHandler);
 startStockAlertCron();
 startDraftCleanupCron();
 startAppointmentRemindersCron();
+startGmailListener();
 
 // ── Start ────────────────────────────────────────────────────────────────────
 server.listen(Number(PORT), "0.0.0.0", () => {
