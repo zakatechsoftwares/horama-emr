@@ -1,4 +1,4 @@
-# Dockerfile.backend
+# Dockerfile.backend  [cache-bust: 2026-07-03]
 FROM node:20-slim AS builder
 
 RUN apt-get update -y && apt-get install -y openssl

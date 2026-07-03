@@ -13,10 +13,13 @@ router.get("/invoices", async (req: AuthRequest, res: Response) => {
   const { status, patientId, paymentType, excludePaymentType, page = "1", limit = "20" } = req.query as Record<string, string>;
   const skip = (parseInt(page) - 1) * parseInt(limit);
 
+  console.log(`[billing/invoices] paymentType=${paymentType} excludePaymentType=${excludePaymentType}`);
+
   const where: any = {};
   if (status) where.status = status.includes(',') ? { in: status.split(',') } : status;
   if (patientId) where.patientId = patientId;
   
+  // Always exclude INSURANCE from cashier unless explicitly requesting by paymentType
   if (paymentType) {
     where.paymentType = paymentType.includes(',') ? { in: paymentType.split(',') } : paymentType;
   } else if (excludePaymentType) {
