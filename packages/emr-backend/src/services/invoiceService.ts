@@ -145,7 +145,7 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
       }
       lines.push({
         drugItemId: line.drugItemId ?? undefined,
-        description: `${line.drugName} ${line.dose} x${line.quantity}`,
+        description: `${line.drugName} ${line.dose} (${line.frequency} for ${line.duration}) x${line.quantity}`,
         quantity: line.quantity,
         unitPrice: unitPrice,
         totalPrice: unitPrice * line.quantity,
