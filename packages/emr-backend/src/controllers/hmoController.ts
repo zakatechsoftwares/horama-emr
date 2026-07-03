@@ -562,7 +562,7 @@ router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, r
 
     if (!invoice) return res.status(404).json({ error: "Invoice not found" });
 
-    const hmoEmail = invoice.patient.hmoCompany?.whatsappNumber;
+    const hmoEmail = invoice.patient.hmoCompany?.contactEmail;
     const targetEmail = hmoEmail && hmoEmail.includes("@") ? hmoEmail : process.env.HMO_TEST_EMAIL;
 
     // No credentials set – log and return graceful mock response
@@ -574,9 +574,12 @@ router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, r
     // No target email available
     if (!targetEmail) {
       return res.status(400).json({ 
-        error: "No email address configured for this HMO company. Please set an email in HMO settings or configure HMO_TEST_EMAIL." 
+        error: "No email address configured for this HMO company. Please update the HMO company record with a valid contactEmail." 
       });
     }
+
+    // Gmail App Passwords are displayed with spaces (xxxx xxxx xxxx xxxx) but must be used without spaces
+    const appPassword = (process.env.GMAIL_APP_PASSWORD as string).replace(/\s/g, "");
 
     const transporter = nodemailer.createTransport({
       host: "smtp.gmail.com",
@@ -584,7 +587,7 @@ router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, r
       secure: false, // TLS (STARTTLS)
       auth: {
         user: process.env.GMAIL_USER,
-        pass: process.env.GMAIL_APP_PASSWORD,
+        pass: appPassword,  // spaces stripped from App Password
       },
       connectionTimeout: 10000,  // 10 seconds
       greetingTimeout: 10000,
