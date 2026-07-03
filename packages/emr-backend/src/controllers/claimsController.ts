@@ -34,7 +34,7 @@ router.get("/monthly", async (req: AuthRequest, res: Response) => {
 // POST /api/claims/monthly
 router.post(
   "/monthly",
-  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN),
+  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN, UserRole.RECEPTIONIST),
   async (req: AuthRequest, res: Response) => {
     const { hmoCompanyId, period, claimLines, claimAmount, insurerName } = req.body;
     
@@ -60,7 +60,7 @@ router.post(
 // PATCH /api/claims/:id/submit
 router.patch(
   "/:id/submit",
-  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN),
+  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN, UserRole.RECEPTIONIST),
   async (req: AuthRequest, res: Response) => {
     const claim = await prisma.insuranceClaim.update({
       where: { id: req.params.id as string },
@@ -82,5 +82,37 @@ router.patch(
     return res.json(claim);
   }
 );
+
+// GET /api/claims/monthly/approved-lines
+// Fetches all approved invoice lines for a specific HMO to auto-fill the claims table
+router.get("/monthly/approved-lines", async (req: AuthRequest, res: Response) => {
+  try {
+    const { hmoCompanyId } = req.query as Record<string, string>;
+    if (!hmoCompanyId) return res.status(400).json({ error: "hmoCompanyId required" });
+
+    const lines = await prisma.invoiceLine.findMany({
+      where: {
+        approvalStatus: "APPROVED",
+        invoice: {
+          paymentType: "INSURANCE",
+          patient: { hmoCompanyId }
+        }
+      },
+      include: {
+        invoice: { select: { invoiceNo: true, patient: { select: { firstName: true, lastName: true } } } }
+      }
+    });
+
+    const formattedLines = lines.map(l => ({
+      serviceDescription: `${l.description} (${l.invoice.patient.firstName} ${l.invoice.patient.lastName})`,
+      authCode: `INV-${l.invoice.invoiceNo}`, // Can use invoice number as reference since we don't have explicit auth codes in this flow
+      amount: Number(l.totalPrice)
+    }));
+
+    res.json(formattedLines);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 export default router;

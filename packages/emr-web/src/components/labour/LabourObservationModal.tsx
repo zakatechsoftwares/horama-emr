@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { X } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
+import { api } from "@/lib/api";
 
 export default function LabourObservationModal({ labourId, latestObs, firstObs, onClose, onSuccess }: { labourId: string, latestObs?: any, firstObs?: any, onClose: () => void, onSuccess: () => void }) {
   const { user } = useAuthStore();
@@ -89,7 +90,7 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
         else payload[f] = Number(payload[f]);
       });
 
-      await addObservation(labourId, payload);
+      await api.post(`/labour/${labourId}/observations`, payload);
       onSuccess();
     } catch (err: any) {
       setError(err.message || "Failed to add observation");
