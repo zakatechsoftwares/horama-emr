@@ -23,7 +23,7 @@ export const startGmailListener = () => {
       // Check if we are actually expecting any replies
       const pendingInvoicesCount = await prisma.invoice.count({
         where: {
-          status: "DRAFT",
+          status: { in: ["ISSUED", "PARTIAL"] },
           paymentType: "INSURANCE",
           emailLogs: {
             some: {
