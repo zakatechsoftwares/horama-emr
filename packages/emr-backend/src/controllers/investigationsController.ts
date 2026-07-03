@@ -150,7 +150,7 @@ router.get("/dashboard", async (req: AuthRequest, res: Response) => {
     const invoice = inv.encounter?.invoice;
     if (invoice?.paymentType === "INSURANCE") {
       const iLine = invoice.lines.find((il: any) => il.serviceId === inv.serviceId);
-      if (iLine?.hmoAuthorization?.status === "AUTHORIZED") return true;
+      if (iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED") return true;
     }
     return false;
   };
@@ -227,7 +227,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     const invoice = inv.encounter?.invoice;
     if (invoice?.paymentType === "INSURANCE") {
       const iLine = invoice.lines.find(il => il.serviceId === inv.serviceId);
-      if (iLine?.hmoAuthorization?.status === "AUTHORIZED") return true;
+      if (iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED") return true;
     }
     
     return false;

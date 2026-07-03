@@ -129,7 +129,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
             (line.drugItemId && il.drugItemId === line.drugItemId) ||
             (!line.drugItemId && !il.drugItemId && il.description.includes(line.drugName))
           );
-          return iLine?.hmoAuthorization?.status === "AUTHORIZED";
+          return iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED";
         });
       } else {
         // Not insurance and not cleared = empty
@@ -191,7 +191,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
             (line.drugItemId && il.drugItemId === line.drugItemId) ||
             (!line.drugItemId && !il.drugItemId && il.description.includes(line.drugName))
           );
-          return iLine?.hmoAuthorization?.status === "AUTHORIZED";
+          return iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED";
         });
       } else {
         validLines = [];

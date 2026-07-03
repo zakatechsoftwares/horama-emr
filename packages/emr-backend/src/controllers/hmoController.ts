@@ -3,7 +3,7 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole, NotificationType } from "@emr/shared";
 import { sendHmoAuthorizationRequest, simulateHmoReply } from "../services/whatsappService";
-import { recalculateInsuranceInvoice } from "../services/invoiceService";
+import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter } from "../services/invoiceService";
 import { generateInvoiceNumber } from "../services/numberService";
 import { wsManager } from "../lib/wsManager";
 import nodemailer from "nodemailer";
@@ -539,6 +539,10 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
         isClearedToQueue: allApproved,
       }
     });
+
+    if (approvedLineIds && approvedLineIds.length > 0 && invoice.encounterId) {
+      await broadcastClearedServicesForEncounter(invoice.encounterId);
+    }
 
     res.json({ success: true });
   } catch (err: any) {

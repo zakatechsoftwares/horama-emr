@@ -214,7 +214,7 @@ router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (
         (line.drugItemId && il.drugItemId === line.drugItemId) ||
         (!line.drugItemId && !il.drugItemId && il.description.includes(line.drugName))
       );
-      if (iLine?.hmoAuthorization?.status !== "AUTHORIZED") {
+      if (iLine?.hmoAuthorization?.status !== "AUTHORIZED" && iLine?.approvalStatus !== "APPROVED") {
         return res.status(400).json({ error: "This item has not been authorized by the HMO yet." });
       }
     } else {
@@ -351,7 +351,7 @@ router.post("/dispense-all", authorize(UserRole.PHARMACIST, UserRole.ADMIN), asy
     if (!invoice?.isClearedToQueue) {
       if (invoice?.paymentType === "INSURANCE") {
         const iLine = invoice.lines.find((il: any) => il.drugItemId === line.drugItemId);
-        if (iLine?.hmoAuthorization?.status !== "AUTHORIZED") {
+        if (iLine?.hmoAuthorization?.status !== "AUTHORIZED" && iLine?.approvalStatus !== "APPROVED") {
           continue; // skip unauthorized lines
         }
       } else {
@@ -472,7 +472,7 @@ router.get(
         if (invoice?.paymentType === "INSURANCE") {
           validLines = prescription.lines.filter(line => {
             const iLine = invoice.lines.find((il: any) => il.drugItemId === line.drugItemId);
-            return iLine?.hmoAuthorization?.status === "AUTHORIZED";
+            return iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED";
           });
         } else {
           validLines = [];
