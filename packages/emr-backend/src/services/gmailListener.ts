@@ -19,6 +19,24 @@ export const startGmailListener = () => {
   // Run every 2 minutes
   cron.schedule("*/2 * * * *", async () => {
     try {
+      // Check if we are actually expecting any replies
+      const pendingInvoicesCount = await prisma.invoice.count({
+        where: {
+          status: "DRAFT",
+          paymentType: "INSURANCE",
+          emailLogs: {
+            some: {
+              type: "SENT"
+            }
+          }
+        }
+      });
+
+      if (pendingInvoicesCount === 0) {
+        // No pending HMO invoices with sent emails. Skip polling.
+        return;
+      }
+
       const oAuth2Client = new google.auth.OAuth2(
         process.env.GMAIL_CLIENT_ID,
         process.env.GMAIL_CLIENT_SECRET,
