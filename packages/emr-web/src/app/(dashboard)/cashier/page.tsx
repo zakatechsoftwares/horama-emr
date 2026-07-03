@@ -26,7 +26,7 @@ export default function CashierPage() {
   const [paymentTypeFilter, setPaymentTypeFilter] = useState<string>("");
   const { data: invoices = [], refetch } = useQuery<Invoice[]>({
     queryKey: ["cashier-invoices", paymentTypeFilter],
-    queryFn: () => api.get(`/billing/invoices?status=ISSUED,PARTIAL${paymentTypeFilter ? `&paymentType=${paymentTypeFilter}` : ""}`).then((r) => r.data.data),
+    queryFn: () => api.get(`/billing/invoices?status=ISSUED,PARTIAL${paymentTypeFilter ? `&paymentType=${paymentTypeFilter}` : "&excludePaymentType=INSURANCE"}`).then((r) => r.data.data),
     refetchInterval: 20_000,
   });
 
@@ -59,10 +59,6 @@ export default function CashierPage() {
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>{s.label}</div>
             </div>
           ))}
-          <div className="glass animate-fade-up" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 12 }}>
-            <Link href="/cashier/hmo" className="btn btn-secondary" style={{ width: "100%", justifyContent: "center" }}>🏥 HMO Auth Centre</Link>
-            <Link href="/cashier/claims" className="btn btn-secondary" style={{ width: "100%", justifyContent: "center" }}>📄 HMO Monthly Claims</Link>
-          </div>
         </div>
 
         <div className="glass animate-fade-up">
@@ -85,7 +81,6 @@ export default function CashierPage() {
               <select className="form-control" value={paymentTypeFilter} onChange={e => setPaymentTypeFilter(e.target.value)} style={{ minWidth: 180 }}>
                 <option value="">All Payment Types</option>
                 <option value="OUT_OF_POCKET">Out of Pocket</option>
-                <option value="INSURANCE">Insurance (HMO)</option>
                 <option value="FAMILY_DEFERRED">Family / Deferred</option>
               </select>
               <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
