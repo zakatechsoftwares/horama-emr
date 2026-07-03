@@ -575,44 +575,63 @@ router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, r
     const mailSubject = emailSubject || 
       `Authorization Request: ${invoice.patient.firstName} ${invoice.patient.lastName} (${invoice.patient.hospitalNumber})`;
 
-    // ── Resend API (HTTPS, works on Railway) ─────────────────────────────────
+    // ── Gmail API (HTTPS, works on Railway) ─────────────────────────────────
     // Railway blocks all outbound SMTP ports (25, 465, 587).
-    // Resend sends via HTTPS (port 443) which is always open.
-    // Sign up free at https://resend.com → get API key → add RESEND_API_KEY to Railway env vars.
-    if (!process.env.RESEND_API_KEY) {
-      // No API key yet – log the email content and return mock success so the UI doesn't break
+    // The Gmail API uses HTTPS (port 443) which is always open.
+    if (!process.env.GMAIL_USER || !process.env.GMAIL_CLIENT_ID || !process.env.GMAIL_CLIENT_SECRET || !process.env.GMAIL_REFRESH_TOKEN) {
       console.log(`[HMO Email MOCK] To: ${targetEmail}\nSubject: ${mailSubject}\n\n${text}`);
       return res.json({ 
         success: true, 
         mocked: true, 
-        message: "Email logged to server console (RESEND_API_KEY not configured). Add it to Railway env vars to enable real sending." 
+        message: "Email logged to server console (Gmail API credentials not fully configured)." 
       });
     }
 
-    const fromAddress = process.env.RESEND_FROM_EMAIL || "noreply@horama.hospital";
+    const { google } = await import("googleapis");
 
-    const { default: axios } = await import("axios");
-    const response = await axios.post(
-      "https://api.resend.com/emails",
-      {
-        from: `Horama Specialist Hospital <${fromAddress}>`,
-        to: [targetEmail],
-        subject: mailSubject,
-        text: text,
-      },
-      {
-        headers: {
-          "Authorization": `Bearer ${process.env.RESEND_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        timeout: 15000,
-      }
+    const oAuth2Client = new google.auth.OAuth2(
+      process.env.GMAIL_CLIENT_ID,
+      process.env.GMAIL_CLIENT_SECRET,
+      "https://developers.google.com/oauthplayground"
     );
 
-    console.log(`[HMO Email] Sent to ${targetEmail}, Resend ID: ${response.data?.id}`);
-    res.json({ success: true, sentTo: targetEmail, messageId: response.data?.id });
+    oAuth2Client.setCredentials({ refresh_token: process.env.GMAIL_REFRESH_TOKEN });
+
+    const gmail = google.gmail({ version: "v1", auth: oAuth2Client });
+    const fromAddress = process.env.GMAIL_USER;
+
+    // Construct raw email message (RFC 2822 format)
+    const utf8Subject = `=?utf-8?B?${Buffer.from(mailSubject).toString("base64")}?=`;
+    const messageParts = [
+      `From: "Horama Specialist Hospital" <${fromAddress}>`,
+      `To: ${targetEmail}`,
+      `Subject: ${utf8Subject}`,
+      "Content-Type: text/plain; charset=utf-8",
+      "MIME-Version: 1.0",
+      "",
+      text
+    ];
+    const message = messageParts.join("\n");
+
+    // Encode in base64url format
+    const encodedMessage = Buffer.from(message)
+      .toString("base64")
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+
+    const response = await gmail.users.messages.send({
+      userId: "me",
+      requestBody: {
+        raw: encodedMessage,
+      },
+    });
+
+    console.log(`[HMO Email] Sent to ${targetEmail} via Gmail API, Message ID: ${response.data.id}`);
+    res.json({ success: true, sentTo: targetEmail, messageId: response.data.id });
   } catch (err: any) {
-    const detail = err.response?.data?.message || err.message;
+    // If it's a Google API error, it might be nested
+    const detail = err.response?.data?.error?.message || err.message;
     console.error("[HMO Email] Send failed:", detail);
     res.status(502).json({ 
       error: `Email could not be sent: ${detail}` 
