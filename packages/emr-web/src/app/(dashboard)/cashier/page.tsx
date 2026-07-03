@@ -38,13 +38,8 @@ export default function CashierPage() {
 
   const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED">("PENDING");
   
-  const frontendFilteredInvoices = invoices.filter(inv => {
-    if (paymentTypeFilter) return inv.paymentType === paymentTypeFilter;
-    return inv.paymentType !== "INSURANCE";
-  });
-
-  const pendingInvoices = frontendFilteredInvoices.filter(inv => !inv.isClearedToQueue && !inv.isClearedForInpatient);
-  const clearedInvoices = frontendFilteredInvoices.filter(inv => inv.isClearedToQueue || inv.isClearedForInpatient);
+  const pendingInvoices = invoices.filter(inv => !inv.isClearedToQueue && !inv.isClearedForInpatient);
+  const clearedInvoices = invoices.filter(inv => inv.isClearedToQueue || inv.isClearedForInpatient);
   const displayedInvoices = activeTab === "PENDING" ? pendingInvoices : clearedInvoices;
 
   return (
