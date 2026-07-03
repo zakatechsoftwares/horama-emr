@@ -227,7 +227,13 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     const invoice = inv.encounter?.invoice;
     if (invoice?.paymentType === "INSURANCE") {
       const iLine = invoice.lines.find(il => il.serviceId === inv.serviceId);
+      console.log(`[INV QUEUE] Investigation ${inv.id} (${inv.service?.name}): serviceId=${inv.serviceId}, matchingInvoiceLine=${iLine ? `id=${iLine.id}, approvalStatus=${iLine.approvalStatus}, hmoAuth=${iLine.hmoAuthorization?.status}` : 'NOT_FOUND'}, invoiceLineCount=${invoice.lines.length}`);
       if (iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED") return true;
+    } else if (invoice) {
+      // Non-insurance, not cleared
+      console.log(`[INV QUEUE] Investigation ${inv.id}: filtered out (paymentType=${invoice.paymentType}, isClearedToQueue=${invoice.isClearedToQueue})`);
+    } else {
+      console.log(`[INV QUEUE] Investigation ${inv.id}: no invoice found on encounter`);
     }
     
     return false;

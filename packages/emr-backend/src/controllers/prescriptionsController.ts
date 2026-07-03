@@ -129,6 +129,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
             (line.drugItemId && il.drugItemId === line.drugItemId) ||
             (!line.drugItemId && !il.drugItemId && il.description.includes(line.drugName))
           );
+          console.log(`[RX QUEUE] Prescription ${prescription.id}, drug "${line.drugName}": drugItemId=${line.drugItemId}, matchingInvoiceLine=${iLine ? `id=${iLine.id}, approvalStatus=${iLine.approvalStatus}, hmoAuth=${iLine.hmoAuthorization?.status}` : 'NOT_FOUND'}`);
           return iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED";
         });
       } else {

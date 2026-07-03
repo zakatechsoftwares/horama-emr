@@ -461,12 +461,18 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
     const invoiceId = req.params.id as string;
     const { approvedLineIds, rejectedLineIds } = req.body;
     
+    console.log(`[HMO APPROVE] Starting review for invoice ${invoiceId}`);
+    console.log(`[HMO APPROVE] Approved line IDs: ${JSON.stringify(approvedLineIds)}`);
+    console.log(`[HMO APPROVE] Rejected line IDs: ${JSON.stringify(rejectedLineIds)}`);
+
     const invoice = await prisma.invoice.findUnique({
       where: { id: invoiceId },
       include: { lines: true }
     });
 
     if (!invoice) return res.status(404).json({ error: "Invoice not found" });
+
+    console.log(`[HMO APPROVE] Invoice found: encounterId=${invoice.encounterId}, paymentType=${invoice.paymentType}, totalLines=${invoice.lines.length}`);
 
     const patientData = await prisma.patient.findUnique({ where: { id: invoice.patientId } });
 
@@ -476,6 +482,7 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
         where: { id: { in: approvedLineIds as string[] } },
         data: { approvalStatus: "APPROVED" }
       });
+      console.log(`[HMO APPROVE] Marked ${approvedLineIds.length} lines as APPROVED`);
     }
 
     // 2. Mark Rejected lines
@@ -529,6 +536,10 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
     const newTotal = remainingLines.reduce((acc: number, l: any) => acc + Number(l.totalPrice), 0);
     const allApproved = remainingLines.every((l: any) => l.approvalStatus === "APPROVED");
     
+    console.log(`[HMO APPROVE] Remaining lines on original invoice: ${remainingLines.length}`);
+    console.log(`[HMO APPROVE] Remaining line statuses: ${JSON.stringify(remainingLines.map(l => ({ id: l.id, desc: l.description, approvalStatus: l.approvalStatus })))}`);
+    console.log(`[HMO APPROVE] All approved: ${allApproved}, new total: ${newTotal}`);
+
     await prisma.invoice.update({
       where: { id: invoiceId },
       data: {
@@ -540,8 +551,13 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
       }
     });
 
+    console.log(`[HMO APPROVE] Invoice updated: status=${allApproved ? "PAID" : invoice.status}, isClearedToQueue=${allApproved}`);
+
     if (approvedLineIds && approvedLineIds.length > 0 && invoice.encounterId) {
+      console.log(`[HMO APPROVE] Broadcasting cleared services for encounter ${invoice.encounterId}`);
       await broadcastClearedServicesForEncounter(invoice.encounterId, false);
+    } else {
+      console.log(`[HMO APPROVE] Skipping broadcast: approvedLineIds=${approvedLineIds?.length}, encounterId=${invoice.encounterId}`);
     }
 
     res.json({ success: true });
