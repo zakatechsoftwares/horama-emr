@@ -2,6 +2,7 @@ import cron from "node-cron";
 import { google } from "googleapis";
 import { prisma } from "../lib/prisma";
 import { wsManager } from "../lib/wsManager";
+import { NotificationType, UserRole } from "@emr/shared";
 
 export const startGmailListener = () => {
   if (
@@ -120,23 +121,27 @@ export const startGmailListener = () => {
               },
             });
 
-            // Create a Notification for the RECEPTIONIST
-            const notif = await prisma.notification.create({
-              data: {
-                type: "SYSTEM_ALERT",
-                title: "HMO Reply Received",
-                message: `An HMO has replied to Authorization Request for Invoice #${invoiceNo}.`,
-                userId: null, // Broadcast to role
-                role: "RECEPTIONIST",
-                link: `/reception/hmo/invoices/${invoice.id}`,
-              },
-            });
+            // Find all receptionists to create notifications
+            const receptionists = await prisma.user.findMany({ where: { role: "RECEPTIONIST" } });
+            
+            if (receptionists.length > 0) {
+              await prisma.notification.createMany({
+                data: receptionists.map(r => ({
+                  userId: r.id,
+                  type: "GENERAL",
+                  title: "HMO Reply Received",
+                  message: `An HMO has replied to Authorization Request for Invoice #${invoiceNo}.`,
+                  payload: { link: `/reception/hmo/invoices/${invoice.id}` },
+                }))
+              });
+            }
 
             // Trigger Real-time WebSocket event
-            wsManager.broadcastToRole("RECEPTIONIST", {
-              type: "NEW_NOTIFICATION",
-              payload: notif
-            });
+            wsManager.broadcast(NotificationType.GENERAL, {
+              title: "HMO Reply Received",
+              message: `An HMO has replied to Authorization Request for Invoice #${invoiceNo}.`,
+              link: `/reception/hmo/invoices/${invoice.id}`
+            }, [UserRole.RECEPTIONIST]);
 
             console.log(`[Gmail Listener] Processed reply for Invoice ${invoiceNo}`);
           } else {
