@@ -585,11 +585,12 @@ router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, r
       host: "smtp.gmail.com",
       port: 587,
       secure: false, // TLS (STARTTLS)
+      family: 4,     // Force IPv4 – Railway does not support IPv6 outbound
       auth: {
         user: process.env.GMAIL_USER,
         pass: appPassword,  // spaces stripped from App Password
       },
-      connectionTimeout: 10000,  // 10 seconds
+      connectionTimeout: 10000,
       greetingTimeout: 10000,
       socketTimeout: 15000,
     } as any);
