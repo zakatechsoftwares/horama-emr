@@ -51,8 +51,15 @@ const wss = new WebSocketServer({ server, path: "/ws" });
 wsManager.init(wss);
 
 // ── Middleware ──────────────────────────────────────────────────────────────
+const getCorsOrigin = () => {
+  if (process.env.NODE_ENV !== "production") return true;
+  if (!process.env.CORS_ORIGIN) return "http://localhost:3000";
+  const origins = process.env.CORS_ORIGIN.split(",").map(o => o.trim());
+  return origins.length === 1 ? origins[0] : origins;
+};
+
 app.use(cors({
-  origin: process.env.NODE_ENV === "production" ? (process.env.CORS_ORIGIN || "http://localhost:3000") : true,
+  origin: getCorsOrigin(),
   credentials: true,
 }));
 app.use(express.json({
