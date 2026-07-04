@@ -25,7 +25,7 @@ const router = Router();
 // Handle both GET and POST for the webhook (Monnify sends a ping when saving the URL)
 router.all("/moniepoint-webhook", async (req, res) => {
   if (req.method === "GET") {
-    return res.status(200).json({ message: "Webhook endpoint active" });
+    return res.status(200).json({ success: true });
   }
 
   const transactionRef = req.body.eventData?.product?.reference || req.body.eventData?.paymentReference || req.body.transactionRef;
@@ -35,7 +35,7 @@ router.all("/moniepoint-webhook", async (req, res) => {
   // If payload is empty (e.g. test ping from dashboard), just return 200 OK with JSON
   if (!transactionRef || !status) {
     console.log("[Moniepoint Webhook] Received empty/test payload. Returning 200 OK.");
-    return res.status(200).json({ message: "Test payload received" });
+    return res.status(200).json({ success: true });
   }
 
   // Verify signature from Monnify/Moniepoint
@@ -110,7 +110,7 @@ router.all("/moniepoint-webhook", async (req, res) => {
           },
           [UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR],
         );
-        return res.status(200).json({ message: "OK" });
+        return res.status(200).json({ success: true });
       }
 
       if (transaction.invoiceId) {
@@ -236,7 +236,7 @@ router.all("/moniepoint-webhook", async (req, res) => {
         }
       }
     }
-    res.status(200).json({ message: "OK" });
+    res.status(200).json({ success: true });
   } catch (error) {
     console.error("Moniepoint webhook error:", error);
     res.status(500).json({ error: "Error processing webhook" });
