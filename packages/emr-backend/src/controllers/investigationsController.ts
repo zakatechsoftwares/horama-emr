@@ -222,19 +222,21 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
   const filtered = investigations.filter(inv => {
     if (inv.encounter?.status === "DRAFT") return false;
-    if (inv.encounter?.invoice?.isClearedToQueue) return true;
     
     const invoice = inv.encounter?.invoice;
+
+    // For INSURANCE invoices, always check per-line approval.
+    // Don't use isClearedToQueue shortcut because rejected items may have been
+    // moved to a separate OOP invoice — isClearedToQueue would let them through incorrectly.
     if (invoice?.paymentType === "INSURANCE") {
       const iLine = invoice.lines.find(il => il.serviceId === inv.serviceId);
-      console.log(`[INV QUEUE] Investigation ${inv.id} (${inv.service?.name}): serviceId=${inv.serviceId}, matchingInvoiceLine=${iLine ? `id=${iLine.id}, approvalStatus=${iLine.approvalStatus}, hmoAuth=${iLine.hmoAuthorization?.status}` : 'NOT_FOUND'}, invoiceLineCount=${invoice.lines.length}`);
+      console.log(`[INV QUEUE] Investigation ${inv.id} (${inv.service?.name}): serviceId=${inv.serviceId}, matchingInvoiceLine=${iLine ? `id=${iLine.id}, approvalStatus=${iLine.approvalStatus}, hmoAuth=${iLine.hmoAuthorization?.status}` : 'NOT_FOUND (line may have been moved to OOP invoice)'}, invoiceLineCount=${invoice.lines.length}`);
       if (iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED") return true;
-    } else if (invoice) {
-      // Non-insurance, not cleared
-      console.log(`[INV QUEUE] Investigation ${inv.id}: filtered out (paymentType=${invoice.paymentType}, isClearedToQueue=${invoice.isClearedToQueue})`);
-    } else {
-      console.log(`[INV QUEUE] Investigation ${inv.id}: no invoice found on encounter`);
+      return false;
     }
+
+    // For non-insurance invoices, use isClearedToQueue as normal
+    if (invoice?.isClearedToQueue) return true;
     
     return false;
   });

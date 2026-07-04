@@ -120,22 +120,22 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     const invoice = prescription.encounter?.invoice;
     let validLines = prescription.lines;
 
-    // If the invoice is not entirely cleared, check for insurance approvals
-    if (!invoice?.isClearedToQueue) {
-      if (invoice?.paymentType === "INSURANCE") {
-        validLines = prescription.lines.filter(line => {
-          // Find the matching invoice line
-          const iLine = invoice.lines.find((il: any) => 
-            (line.drugItemId && il.drugItemId === line.drugItemId) ||
-            (!line.drugItemId && !il.drugItemId && il.description.includes(line.drugName))
-          );
-          console.log(`[RX QUEUE] Prescription ${prescription.id}, drug "${line.drugName}": drugItemId=${line.drugItemId}, matchingInvoiceLine=${iLine ? `id=${iLine.id}, approvalStatus=${iLine.approvalStatus}, hmoAuth=${iLine.hmoAuthorization?.status}` : 'NOT_FOUND'}`);
-          return iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED";
-        });
-      } else {
-        // Not insurance and not cleared = empty
-        validLines = [];
-      }
+    // For INSURANCE invoices, always check per-line approval regardless of isClearedToQueue.
+    // Rejected items may have been moved to a separate OOP invoice — isClearedToQueue
+    // on the remaining insurance invoice would incorrectly let them through.
+    if (invoice?.paymentType === "INSURANCE") {
+      validLines = prescription.lines.filter(line => {
+        // Find the matching invoice line on the INSURANCE invoice
+        const iLine = invoice.lines.find((il: any) => 
+          (line.drugItemId && il.drugItemId === line.drugItemId) ||
+          (!line.drugItemId && !il.drugItemId && il.description.includes(line.drugName))
+        );
+        console.log(`[RX QUEUE] Prescription ${prescription.id}, drug "${line.drugName}": drugItemId=${line.drugItemId}, matchingInvoiceLine=${iLine ? `id=${iLine.id}, approvalStatus=${iLine.approvalStatus}, hmoAuth=${iLine.hmoAuthorization?.status}` : 'NOT_FOUND (line may have been moved to OOP invoice)'}`);
+        return iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED";
+      });
+    } else if (!invoice?.isClearedToQueue) {
+      // Non-insurance and not cleared = empty
+      validLines = [];
     }
 
     // Filter out dispensed/cancelled lines unless we are explicitly looking at the DISPENSED queue
@@ -185,18 +185,17 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
   let validLines = p.lines;
 
   if (p.encounter?.status !== "DRAFT") {
-    if (!invoice?.isClearedToQueue) {
-      if (invoice?.paymentType === "INSURANCE") {
-        validLines = p.lines.filter(line => {
-          const iLine = invoice.lines.find((il: any) => 
-            (line.drugItemId && il.drugItemId === line.drugItemId) ||
-            (!line.drugItemId && !il.drugItemId && il.description.includes(line.drugName))
-          );
-          return iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED";
-        });
-      } else {
-        validLines = [];
-      }
+    // For INSURANCE invoices, always check per-line approval
+    if (invoice?.paymentType === "INSURANCE") {
+      validLines = p.lines.filter(line => {
+        const iLine = invoice.lines.find((il: any) => 
+          (line.drugItemId && il.drugItemId === line.drugItemId) ||
+          (!line.drugItemId && !il.drugItemId && il.description.includes(line.drugName))
+        );
+        return iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED";
+      });
+    } else if (!invoice?.isClearedToQueue) {
+      validLines = [];
     }
   }
 
