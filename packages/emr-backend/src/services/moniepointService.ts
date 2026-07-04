@@ -78,7 +78,8 @@ export const generatePaymentLink = async (invoiceId: string | null, amount: numb
   if (!contractCode || contractCode === "your_moniepoint_contract_code_here" || contractCode === "12345678") {
     throw new Error("MONIEPOINT_CONTRACT_CODE is not configured. Please retrieve it from your Monnify/Moniepoint Dashboard (Settings > API Keys & Webhooks) and add it to your .env file.");
   }
-  const redirectUrl = process.env.MONIEPOINT_REDIRECT_URL || "http://localhost:3000/payments/callback";
+  const fallbackOrigin = process.env.CORS_ORIGIN || "http://localhost:3000";
+  const redirectUrl = process.env.MONIEPOINT_REDIRECT_URL || `${fallbackOrigin}/payments/callback`;
 
   const transactionRef = `MNP-LNK-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
 
