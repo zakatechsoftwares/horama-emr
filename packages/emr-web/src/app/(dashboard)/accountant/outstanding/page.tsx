@@ -35,13 +35,13 @@ export default function AccountantOutstandingPage() {
   // Filter invoices to only those with a balance due, and optionally apply search
   const invoices: Invoice[] = data?.data || [];
   const outstanding = invoices.filter(inv =>
-    inv.balanceDue > 0 && 
+    Number(inv.balanceDue) > 0 && 
     ((inv.patient.firstName + ' ' + inv.patient.lastName).toLowerCase().includes(search.toLowerCase()) || 
      inv.patient.hospitalNumber.toLowerCase().includes(search.toLowerCase()) ||
      inv.invoiceNo.toLowerCase().includes(search.toLowerCase()))
   );
 
-  const totalOutstandingAmount = outstanding.reduce((sum, inv) => sum + inv.balanceDue, 0);
+  const totalOutstandingAmount = outstanding.reduce((sum, inv) => sum + Number(inv.balanceDue), 0);
 
   return (
     <>
@@ -110,9 +110,9 @@ export default function AccountantOutstandingPage() {
                       </Link>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.patient.hospitalNumber}</div>
                     </td>
-                    <td>₦{inv.totalAmount.toLocaleString()}</td>
-                    <td>₦{inv.paidAmount.toLocaleString()}</td>
-                    <td style={{ fontWeight: 700, color: "var(--amber-400)" }}>₦{inv.balanceDue.toLocaleString()}</td>
+                    <td>₦{Number(inv.totalAmount).toLocaleString()}</td>
+                    <td>₦{Number(inv.paidAmount).toLocaleString()}</td>
+                    <td style={{ fontWeight: 700, color: "var(--amber-400)" }}>₦{Number(inv.balanceDue).toLocaleString()}</td>
                     <td>{new Date(inv.createdAt).toLocaleDateString()}</td>
                     <td>
                       <div style={{ display: "flex", gap: 8 }}>
