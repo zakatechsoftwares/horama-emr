@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { PayrollView } from "../../accountant/payroll/page";
+import { PayrollView } from "@/components/PayrollView";
 import WorkersSettings from "./WorkersSettings";
 import { TopBar } from "@/components/TopBar";
 
