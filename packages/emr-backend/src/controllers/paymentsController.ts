@@ -185,6 +185,37 @@ router.post("/moniepoint-webhook", async (req, res) => {
                 [UserRole.NURSE],
               );
             }
+
+            if (updatedInvoice.paymentType !== "INSURANCE") {
+              await broadcastClearedServicesForEncounter(updatedInvoice.encounterId);
+            }
+          } else if (updatedInvoice?.encounterId) {
+            // Check if this payment fulfills an approved part-payment
+            const approvedPartPayment = updatedInvoice.partPaymentRequest?.status === "APPROVED" ? updatedInvoice.partPaymentRequest : null;
+            if (approvedPartPayment && Number(updatedInvoice.paidAmount) >= Number(approvedPartPayment.amountNow)) {
+              await broadcastClearedServicesForEncounter(updatedInvoice.encounterId);
+            }
+          }
+
+          // Handle OOP invoices created from HMO rejected items
+          if (updatedInvoice && Number(updatedInvoice.balanceDue) <= 0 && !updatedInvoice.encounterId && updatedInvoice.notes) {
+            try {
+              const noteData = JSON.parse(updatedInvoice.notes);
+              if (noteData.source === "HMO_REJECTED" && noteData.sourceEncounterId) {
+                console.log(`[Moniepoint Webhook] OOP invoice ${updatedInvoice.id} from HMO rejection fully paid. Routing items to queues for encounter ${noteData.sourceEncounterId}`);
+                await prisma.invoiceLine.updateMany({
+                  where: { invoiceId: updatedInvoice.id },
+                  data: { approvalStatus: "APPROVED" }
+                });
+                await prisma.invoice.update({
+                  where: { id: updatedInvoice.id },
+                  data: { isClearedToQueue: true }
+                });
+                await broadcastClearedServicesForEncounter(noteData.sourceEncounterId, false);
+              }
+            } catch (e) {
+              // notes is not JSON, ignore
+            }
           }
         }
       }
