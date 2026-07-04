@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import PayrollPage from "../../accountant/payroll/page";
+import { PayrollView } from "../../accountant/payroll/page";
 import WorkersSettings from "./WorkersSettings";
 import { TopBar } from "@/components/TopBar";
 
@@ -27,7 +27,7 @@ export default function ProprietorPayrollWrapper() {
         
         {activeTab === "payroll" ? (
           <div style={{ marginTop: "-24px" }}>
-            <PayrollPage hideTopBar={true} />
+            <PayrollView hideTopBar={true} />
           </div>
         ) : (
           <WorkersSettings />

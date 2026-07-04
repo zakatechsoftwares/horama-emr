@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 
-export default function PayrollPage({ hideTopBar }: { hideTopBar?: boolean }) {
+export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const [selectedMonth, setSelectedMonth] = useState(() => {
@@ -193,4 +193,8 @@ export default function PayrollPage({ hideTopBar }: { hideTopBar?: boolean }) {
       )}
     </>
   );
+}
+
+export default function PayrollPage() {
+  return <PayrollView />;
 }
