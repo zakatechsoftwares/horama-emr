@@ -383,6 +383,31 @@ router.post(
       }
     }
 
+    // Handle OOP invoices created from HMO rejected items (no encounterId on the invoice itself)
+    if (newBalance <= 0 && !invoice.encounterId && invoice.notes) {
+      try {
+        const noteData = JSON.parse(invoice.notes);
+        if (noteData.source === "HMO_REJECTED" && noteData.sourceEncounterId) {
+          console.log(`[PAYMENT] OOP invoice ${invoice.id} from HMO rejection fully paid. Routing items to queues for encounter ${noteData.sourceEncounterId}`);
+          
+          // Mark the OOP invoice lines as APPROVED and mark the invoice as cleared
+          await prisma.invoiceLine.updateMany({
+            where: { invoiceId: invoice.id },
+            data: { approvalStatus: "APPROVED" }
+          });
+          await prisma.invoice.update({
+            where: { id: invoice.id },
+            data: { isClearedToQueue: true }
+          });
+
+          // Broadcast to pharmacy/lab so their queues refresh
+          await broadcastClearedServicesForEncounter(noteData.sourceEncounterId, false);
+        }
+      } catch (e) {
+        // notes is not JSON, ignore
+      }
+    }
+
     wsManager.broadcast(
       NotificationType.PAYMENT_RECEIVED,
       {

@@ -220,29 +220,46 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     },
   });
 
-  const filtered = investigations.filter(inv => {
-    if (inv.encounter?.status === "DRAFT") return false;
+  const filtered = await Promise.all(investigations.map(async (inv) => {
+    if (inv.encounter?.status === "DRAFT") return null;
     
     const invoice = inv.encounter?.invoice;
 
     // For INSURANCE invoices, always check per-line approval.
-    // Don't use isClearedToQueue shortcut because rejected items may have been
-    // moved to a separate OOP invoice — isClearedToQueue would let them through incorrectly.
     if (invoice?.paymentType === "INSURANCE") {
       const iLine = invoice.lines.find(il => il.serviceId === inv.serviceId);
-      console.log(`[INV QUEUE] Investigation ${inv.id} (${inv.service?.name}): serviceId=${inv.serviceId}, matchingInvoiceLine=${iLine ? `id=${iLine.id}, approvalStatus=${iLine.approvalStatus}, hmoAuth=${iLine.hmoAuthorization?.status}` : 'NOT_FOUND (line may have been moved to OOP invoice)'}, invoiceLineCount=${invoice.lines.length}`);
-      if (iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED") return true;
-      return false;
+      if (iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED") return inv;
+      
+      // Line not found on insurance invoice — it may have been rejected and moved to an OOP invoice.
+      // Check if a cleared OOP invoice for this patient has this service line.
+      if (!iLine) {
+        const clearedOopLine = await prisma.invoiceLine.findFirst({
+          where: {
+            serviceId: inv.serviceId,
+            approvalStatus: "APPROVED",
+            invoice: {
+              patientId: inv.patientId,
+              paymentType: "OUT_OF_POCKET",
+              isClearedToQueue: true,
+              notes: { contains: "HMO_REJECTED" }
+            }
+          }
+        });
+        if (clearedOopLine) return inv;
+      }
+      return null;
     }
 
     // For non-insurance invoices, use isClearedToQueue as normal
-    if (invoice?.isClearedToQueue) return true;
+    if (invoice?.isClearedToQueue) return inv;
     
-    return false;
-  });
+    return null;
+  }));
 
-  const final = filtered.map(inv => {
-    const { encounter, ...rest } = inv;
+  const validFiltered = filtered.filter(Boolean);
+
+  const final = validFiltered.map(inv => {
+    const { encounter, ...rest } = inv as any;
     const { invoice, ...encounterRest } = encounter as any;
     return { ...rest, encounter: encounterRest };
   });

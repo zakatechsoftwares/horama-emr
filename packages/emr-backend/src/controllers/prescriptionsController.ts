@@ -114,25 +114,59 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     },
   });
 
-  const filteredPrescriptions = prescriptions.reduce((acc: any[], prescription) => {
-    if (prescription.encounter?.status === "DRAFT") return acc;
+  const filteredPrescriptions: any[] = [];
+  for (const prescription of prescriptions) {
+    if (prescription.encounter?.status === "DRAFT") continue;
     
     const invoice = prescription.encounter?.invoice;
     let validLines = prescription.lines;
 
-    // For INSURANCE invoices, always check per-line approval regardless of isClearedToQueue.
-    // Rejected items may have been moved to a separate OOP invoice — isClearedToQueue
-    // on the remaining insurance invoice would incorrectly let them through.
+    // For INSURANCE invoices, always check per-line approval.
     if (invoice?.paymentType === "INSURANCE") {
-      validLines = prescription.lines.filter(line => {
-        // Find the matching invoice line on the INSURANCE invoice
+      const validLinePromises = prescription.lines.map(async (line: any) => {
+        // Check the INSURANCE invoice first
         const iLine = invoice.lines.find((il: any) => 
           (line.drugItemId && il.drugItemId === line.drugItemId) ||
           (!line.drugItemId && !il.drugItemId && il.description.includes(line.drugName))
         );
-        console.log(`[RX QUEUE] Prescription ${prescription.id}, drug "${line.drugName}": drugItemId=${line.drugItemId}, matchingInvoiceLine=${iLine ? `id=${iLine.id}, approvalStatus=${iLine.approvalStatus}, hmoAuth=${iLine.hmoAuthorization?.status}` : 'NOT_FOUND (line may have been moved to OOP invoice)'}`);
-        return iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED";
+        if (iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED") return line;
+        
+        // Line not found on insurance invoice — check if a cleared OOP invoice has it
+        if (!iLine && line.drugItemId) {
+          const clearedOopLine = await prisma.invoiceLine.findFirst({
+            where: {
+              drugItemId: line.drugItemId,
+              approvalStatus: "APPROVED",
+              invoice: {
+                patientId: prescription.patientId,
+                paymentType: "OUT_OF_POCKET",
+                isClearedToQueue: true,
+                notes: { contains: "HMO_REJECTED" }
+              }
+            }
+          });
+          if (clearedOopLine) return line;
+        }
+        // Fallback: check by drug name in description
+        if (!iLine && !line.drugItemId) {
+          const clearedOopLine = await prisma.invoiceLine.findFirst({
+            where: {
+              description: { contains: line.drugName },
+              approvalStatus: "APPROVED",
+              invoice: {
+                patientId: prescription.patientId,
+                paymentType: "OUT_OF_POCKET",
+                isClearedToQueue: true,
+                notes: { contains: "HMO_REJECTED" }
+              }
+            }
+          });
+          if (clearedOopLine) return line;
+        }
+        return null;
       });
+      const results = await Promise.all(validLinePromises);
+      validLines = results.filter(Boolean);
     } else if (!invoice?.isClearedToQueue) {
       // Non-insurance and not cleared = empty
       validLines = [];
@@ -145,11 +179,9 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
     // Only include the prescription if it has at least one valid line
     if (validLines.length > 0) {
-      acc.push({ ...prescription, lines: validLines });
+      filteredPrescriptions.push({ ...prescription, lines: validLines });
     }
-
-    return acc;
-  }, []);
+  }
 
   const final = filteredPrescriptions.map(p => {
     const { encounter, ...rest } = p;
@@ -187,13 +219,49 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
   if (p.encounter?.status !== "DRAFT") {
     // For INSURANCE invoices, always check per-line approval
     if (invoice?.paymentType === "INSURANCE") {
-      validLines = p.lines.filter(line => {
+      const validLinePromises = p.lines.map(async (line: any) => {
         const iLine = invoice.lines.find((il: any) => 
           (line.drugItemId && il.drugItemId === line.drugItemId) ||
           (!line.drugItemId && !il.drugItemId && il.description.includes(line.drugName))
         );
-        return iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED";
+        if (iLine?.hmoAuthorization?.status === "AUTHORIZED" || iLine?.approvalStatus === "APPROVED") return line;
+
+        // Line not found on insurance invoice — check if a cleared OOP invoice has it
+        if (!iLine && line.drugItemId) {
+          const clearedOopLine = await prisma.invoiceLine.findFirst({
+            where: {
+              drugItemId: line.drugItemId,
+              approvalStatus: "APPROVED",
+              invoice: {
+                patientId: p.patientId,
+                paymentType: "OUT_OF_POCKET",
+                isClearedToQueue: true,
+                notes: { contains: "HMO_REJECTED" }
+              }
+            }
+          });
+          if (clearedOopLine) return line;
+        }
+        // Fallback: check by drug name in description
+        if (!iLine && !line.drugItemId) {
+          const clearedOopLine = await prisma.invoiceLine.findFirst({
+            where: {
+              description: { contains: line.drugName },
+              approvalStatus: "APPROVED",
+              invoice: {
+                patientId: p.patientId,
+                paymentType: "OUT_OF_POCKET",
+                isClearedToQueue: true,
+                notes: { contains: "HMO_REJECTED" }
+              }
+            }
+          });
+          if (clearedOopLine) return line;
+        }
+        return null;
       });
+      const results = await Promise.all(validLinePromises);
+      validLines = results.filter(Boolean) as any[];
     } else if (!invoice?.isClearedToQueue) {
       validLines = [];
     }

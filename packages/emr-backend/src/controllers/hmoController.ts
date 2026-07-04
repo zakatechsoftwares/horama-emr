@@ -508,14 +508,17 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
           balanceDue: outOfPocketTotal,
           paymentType: "OUT_OF_POCKET",
           status: "ISSUED",
-          notes: "Created from rejected HMO items"
+          issuedAt: new Date(),
+          // Store source encounter ID so payment processing can route items to queues after cashier clears
+          notes: JSON.stringify({ source: "HMO_REJECTED", sourceEncounterId: invoice.encounterId })
         }
       });
 
-      // Re-link lines to new invoice
+      // Re-link lines to new invoice AND reset approvalStatus to PENDING
+      // so the cashier sees them as normal billable items (not marked "REJECTED")
       await prisma.invoiceLine.updateMany({
         where: { id: { in: rejectedLineIds as string[] } },
-        data: { invoiceId: newInvoice.id }
+        data: { invoiceId: newInvoice.id, approvalStatus: "PENDING" }
       });
 
       // Broadcast the new out of pocket invoice to the cashier
