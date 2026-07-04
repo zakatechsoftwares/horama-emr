@@ -28,8 +28,10 @@ router.post("/moniepoint-webhook", async (req, res) => {
   const status = req.body.eventData?.paymentStatus || req.body.status;
   const amountPaid = req.body.eventData?.amountPaid || req.body.amountPaid;
 
-  if (!transactionRef || !status)
-    return res.status(400).send("Invalid payload");
+  if (!transactionRef || !status) {
+    console.log("[Moniepoint Webhook] Received ping or invalid payload, returning 200 OK to satisfy Monnify dashboard validation", req.body);
+    return res.status(200).send("OK");
+  }
 
   // Verify signature from Monnify/Moniepoint
   const signature = req.headers["monnify-signature"] as string;
