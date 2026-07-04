@@ -48,14 +48,18 @@ function fmt(n: number) {
 export default function AccountantInvoicesPage() {
   const [status, setStatus] = useState("");
   const [paymentType, setPaymentType] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [page, setPage] = useState(1);
 
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ["accountant-invoices", status, paymentType, page],
+    queryKey: ["accountant-invoices", status, paymentType, startDate, endDate, page],
     queryFn: () => {
       const params = new URLSearchParams();
       if (status) params.set("status", status);
       if (paymentType) params.set("paymentType", paymentType);
+      if (startDate) params.set("startDate", startDate);
+      if (endDate) params.set("endDate", endDate);
       params.set("page", String(page));
       params.set("limit", "25");
       return api.get(`/billing/invoices?${params.toString()}`).then((r) => r.data);
@@ -90,6 +94,14 @@ export default function AccountantInvoicesPage() {
               <option value="INSURANCE">Insurance / HMO</option>
               <option value="FAMILY_DEFERRED">Family / Deferred</option>
             </select>
+          </div>
+          <div>
+            <label className="form-label">From</label>
+            <input type="date" className="form-control" value={startDate} onChange={(e) => { setStartDate(e.target.value); setPage(1); }} />
+          </div>
+          <div>
+            <label className="form-label">To</label>
+            <input type="date" className="form-control" value={endDate} onChange={(e) => { setEndDate(e.target.value); setPage(1); }} />
           </div>
           <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
         </div>

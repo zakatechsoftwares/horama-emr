@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { CommentsModal } from "@/components/CommentsModal";
+import { useAuthStore } from "@/store/authStore";
 
 interface Requisition {
   id: string;
@@ -18,6 +20,7 @@ interface Requisition {
   requestedBy: { firstName: string; lastName: string; role: string };
   reviewedBy?: { firstName: string; lastName: string } | null;
   reviewNotes?: string | null;
+  comments?: any[];
 }
 
 const DEPARTMENTS = ["ALL", "NURSING", "PHARMACY", "LABORATORY"];
@@ -30,6 +33,8 @@ export default function ProprietorRequisitionsPage() {
   const [selectedReq, setSelectedReq] = useState<Requisition | null>(null);
   const [reviewNotes, setReviewNotes] = useState("");
   const [reviewing, setReviewing] = useState(false);
+  const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+  const { user } = useAuthStore();
 
   // Filters
   const [filterDept, setFilterDept] = useState("ALL");
@@ -209,6 +214,13 @@ export default function ProprietorRequisitionsPage() {
                           ) : (
                             <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Done</span>
                           )}
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            style={{ marginLeft: 8 }}
+                            onClick={() => setActiveCommentId(req.id)}
+                          >
+                            💬 ({req.comments?.length || 0})
+                          </button>
                         </td>
                       </tr>
                     );
@@ -267,6 +279,15 @@ export default function ProprietorRequisitionsPage() {
           </div>
         )}
       </div>
+
+      {activeCommentId && (
+        <CommentsModal 
+          isOpen={true} 
+          onClose={() => setActiveCommentId(null)} 
+          entityId={activeCommentId} 
+          entityType="requisitions" 
+        />
+      )}
     </>
   );
 }

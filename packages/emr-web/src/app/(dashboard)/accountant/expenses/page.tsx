@@ -1,0 +1,188 @@
+"use client";
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { TopBar } from "@/components/TopBar";
+import { useAuthStore } from "@/store/authStore";
+import { CommentsModal } from "@/components/CommentsModal";
+
+export default function ExpensesPage() {
+  const { user } = useAuthStore();
+  const queryClient = useQueryClient();
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+  const [formData, setFormData] = useState({ amount: "", category: "SUPPLIES", description: "", date: "" });
+
+  const { data: expenses, isLoading } = useQuery({
+    queryKey: ["finance-expenses"],
+    queryFn: () => api.get("/finance/expenses").then((r) => r.data),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (data: any) => api.post("/finance/expenses", data).then(r => r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["finance-expenses"] });
+      setIsModalOpen(false);
+      setFormData({ amount: "", category: "SUPPLIES", description: "", date: "" });
+    }
+  });
+
+  const payMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/finance/expenses/${id}/pay`).then(r => r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["finance-expenses"] });
+      alert("Payment authorized successfully!");
+    },
+    onError: (err: any) => alert(err.response?.data?.error || "Payment failed")
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.delete(`/finance/expenses/${id}`).then(r => r.data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["finance-expenses"] })
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    createMutation.mutate({
+      ...formData,
+      amount: parseFloat(formData.amount),
+    });
+  };
+
+  const fmt = (n: number) => `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
+
+  return (
+    <>
+      <TopBar title="Hospital Expenses" subtitle="Manage and track hospital expenditures" />
+      <div className="page-content">
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 20 }}>
+          <button className="btn btn-primary" onClick={() => setIsModalOpen(true)}>+ Log Expense</button>
+        </div>
+
+        <div className="glass table-container animate-fade-up">
+          {isLoading ? (
+            <div style={{ padding: 40, textAlign: "center" }}>Loading expenses...</div>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Category</th>
+                  <th>Description</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Recorded By</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(expenses || []).map((exp: any) => (
+                  <tr key={exp.id}>
+                    <td>{new Date(exp.date).toLocaleDateString()}</td>
+                    <td><span className="badge badge-slate">{exp.category}</span></td>
+                    <td style={{ maxWidth: 200, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {exp.description}
+                    </td>
+                    <td style={{ fontWeight: 600 }}>{fmt(exp.amount)}</td>
+                    <td>
+                      <span className={`badge ${exp.status === 'PAID' ? 'badge-green' : exp.status === 'APPROVED' ? 'badge-amber' : 'badge-slate'}`}>
+                        {exp.status}
+                      </span>
+                    </td>
+                    <td>{exp.recordedBy?.firstName} {exp.recordedBy?.lastName}</td>
+                    <td>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        {exp.status === "DRAFT" && user?.role === "PROPRIETOR" && (
+                          <button 
+                            className="btn btn-primary" 
+                            style={{ padding: "4px 8px", fontSize: "0.8rem" }}
+                            onClick={() => {
+                              if (confirm("Authorize payment from Moniepoint?")) payMutation.mutate(exp.id);
+                            }}
+                          >
+                            Authorize Payment
+                          </button>
+                        )}
+                        <button 
+                          className="btn btn-secondary" 
+                          style={{ padding: "4px 8px", fontSize: "0.8rem" }}
+                          onClick={() => setActiveCommentId(exp.id)}
+                        >
+                          Comments ({exp.comments?.length || 0})
+                        </button>
+                        {exp.status === "DRAFT" && (
+                          <button 
+                            className="btn btn-danger" 
+                            style={{ padding: "4px 8px", fontSize: "0.8rem" }}
+                            onClick={() => {
+                              if (confirm("Delete this draft?")) deleteMutation.mutate(exp.id);
+                            }}
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {expenses?.length === 0 && (
+                  <tr><td colSpan={7} style={{ textAlign: "center", padding: 20 }}>No expenses found.</td></tr>
+                )}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      {isModalOpen && (
+        <div className="modal-overlay">
+          <div className="modal-content animate-zoom-in">
+            <h2 style={{ marginTop: 0, marginBottom: 20 }}>Log New Expense</h2>
+            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div>
+                <label className="form-label">Date (Optional)</label>
+                <input type="date" className="form-control" value={formData.date} onChange={e => setFormData({ ...formData, date: e.target.value })} />
+              </div>
+              <div>
+                <label className="form-label">Category</label>
+                <input type="text" className="form-control" list="expense-categories" value={formData.category} onChange={e => setFormData({ ...formData, category: e.target.value })} required />
+                <datalist id="expense-categories">
+                  <option value="UTILITIES" />
+                  <option value="MAINTENANCE" />
+                  <option value="SUPPLIES" />
+                  <option value="MARKETING" />
+                  <option value="TAXES" />
+                  <option value="OTHER" />
+                </datalist>
+              </div>
+              <div>
+                <label className="form-label">Amount (₦)</label>
+                <input type="number" className="form-control" min="0" step="0.01" value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} required />
+              </div>
+              <div>
+                <label className="form-label">Description</label>
+                <textarea className="form-control" rows={3} value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} required />
+              </div>
+              
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 12 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setIsModalOpen(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary" disabled={createMutation.isPending}>
+                  {createMutation.isPending ? "Saving..." : "Save Draft"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      
+      {activeCommentId && (
+        <CommentsModal 
+          isOpen={true} 
+          onClose={() => setActiveCommentId(null)} 
+          entityId={activeCommentId} 
+          entityType="expenses" 
+        />
+      )}
+    </>
+  );
+}

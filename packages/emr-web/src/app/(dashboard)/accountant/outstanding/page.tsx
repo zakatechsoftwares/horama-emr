@@ -98,26 +98,47 @@ export default function AccountantOutstandingPage() {
                 {isLoading && (
                   <tr><td colSpan={7} style={{ textAlign: "center", padding: "48px 0" }}>Loading outstanding invoices...</td></tr>
                 )}
-                {!isLoading && outstanding.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No outstanding invoices found.</td></tr>
+                {outstanding.length === 0 && !isLoading && (
+                  <tr><td colSpan={7} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No outstanding debts matching your criteria.</td></tr>
                 )}
-                {outstanding.map((inv) => (
+                {outstanding.map(inv => (
                   <tr key={inv.id}>
-                    <td style={{ color: "var(--teal-400)", fontWeight: 600 }}>{inv.invoiceNo}</td>
+                    <td style={{ fontWeight: 600 }}>{inv.invoiceNo}</td>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{inv.patient.firstName} {inv.patient.lastName}</div>
+                      <Link href={`/accountant/patients/${inv.patient.id}`} style={{ fontWeight: 600, color: "var(--teal-400)" }}>
+                        {inv.patient.firstName} {inv.patient.lastName}
+                      </Link>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.patient.hospitalNumber}</div>
                     </td>
-                    <td style={{ fontWeight: 600 }}>₦{inv.netAmount.toLocaleString()}</td>
-                    <td style={{ color: "var(--text-muted)" }}>₦{inv.paidAmount.toLocaleString()}</td>
+                    <td>₦{inv.totalAmount.toLocaleString()}</td>
+                    <td>₦{inv.paidAmount.toLocaleString()}</td>
                     <td style={{ fontWeight: 700, color: "var(--amber-400)" }}>₦{inv.balanceDue.toLocaleString()}</td>
-                    <td style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>
-                      {new Date(inv.createdAt).toLocaleDateString()}
-                    </td>
+                    <td>{new Date(inv.createdAt).toLocaleDateString()}</td>
                     <td>
-                      <Link href={`/cashier/invoices/${inv.id}`} className="btn btn-secondary btn-sm">
-                        View Details
-                      </Link>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <Link href={`/accountant/invoices/${inv.id}`} className="btn btn-secondary" style={{ padding: "4px 8px", fontSize: "0.75rem" }}>
+                          View
+                        </Link>
+                        <button 
+                          className="btn btn-primary" 
+                          style={{ padding: "4px 8px", fontSize: "0.75rem" }}
+                          onClick={async (e) => {
+                            e.currentTarget.disabled = true;
+                            e.currentTarget.textContent = "Sending...";
+                            try {
+                              const res = await api.post(`/billing/invoices/${inv.id}/remind`);
+                              alert("Reminders sent successfully!\n" + JSON.stringify(res.data.results));
+                            } catch (err: any) {
+                              alert(err.response?.data?.error || "Failed to send reminder");
+                            } finally {
+                              e.currentTarget.disabled = false;
+                              e.currentTarget.textContent = "Send Reminder";
+                            }
+                          }}
+                        >
+                          Send Reminder
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

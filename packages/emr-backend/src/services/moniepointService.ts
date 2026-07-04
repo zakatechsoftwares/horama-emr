@@ -306,3 +306,44 @@ export const handleWebhookCallback = async (transactionRef: string, status: "PAI
 
   return updatedTx;
 };
+
+// 3. Disbursements (Payouts)
+export const disburseFunds = async (amount: number, bankCode: string, accountNumber: string, narration: string, reference: string) => {
+  if (checkIfMock()) {
+    console.log(`[Moniepoint MOCK] Simulated disbursement of NGN ${amount} to account ${accountNumber} (Bank: ${bankCode})`);
+    return { success: true, reference, status: "SUCCESS" };
+  }
+
+  const { accessToken, baseUrl } = await getAccessToken();
+  const sourceAccountNumber = process.env.MONIEPOINT_WALLET_ACCOUNT || "1234567890"; // Wallet to debit
+
+  console.log(`[Moniepoint API] Executing single transfer of NGN ${amount} to ${accountNumber} (Bank: ${bankCode})`);
+  const response = await fetch(`${baseUrl}/api/v2/disbursements/single`, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${accessToken}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      amount,
+      reference,
+      narration,
+      destinationBankCode: bankCode,
+      destinationAccountNumber: accountNumber,
+      currency: "NGN",
+      sourceAccountNumber
+    })
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`Moniepoint Disbursement API failed: ${response.statusText} - ${errText}`);
+  }
+
+  const data = (await response.json()) as any;
+  if (!data.requestSuccessful || data.responseCode !== "0") {
+    throw new Error(`Moniepoint Disbursement API error: ${data.responseMessage}`);
+  }
+
+  return { success: true, reference, status: data.responseBody.status };
+};

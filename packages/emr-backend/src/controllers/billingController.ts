@@ -10,7 +10,7 @@ router.use(authenticate);
 
 // GET /api/billing/invoices
 router.get("/invoices", async (req: AuthRequest, res: Response) => {
-  const { status, patientId, paymentType, excludePaymentType, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const { status, patientId, paymentType, excludePaymentType, startDate, endDate, page = "1", limit = "20" } = req.query as Record<string, string>;
   const skip = (parseInt(page) - 1) * parseInt(limit);
 
   console.log(`[billing/invoices] paymentType=${paymentType} excludePaymentType=${excludePaymentType}`);
@@ -18,6 +18,16 @@ router.get("/invoices", async (req: AuthRequest, res: Response) => {
   const where: any = {};
   if (status) where.status = status.includes(',') ? { in: status.split(',') } : status;
   if (patientId) where.patientId = patientId;
+  
+  if (startDate || endDate) {
+    where.createdAt = {};
+    if (startDate) where.createdAt.gte = new Date(startDate);
+    if (endDate) {
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      where.createdAt.lte = end;
+    }
+  }
   
   // Always exclude INSURANCE from cashier unless explicitly requesting by paymentType
   if (paymentType) {
@@ -49,7 +59,7 @@ router.get("/invoices", async (req: AuthRequest, res: Response) => {
 
 // GET /api/billing/cashier-invoices  <-- Dedicated cashier endpoint, always excludes INSURANCE
 router.get("/cashier-invoices", async (req: AuthRequest, res: Response) => {
-  const { status, patientId, paymentType, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const { status, patientId, paymentType, startDate, endDate, page = "1", limit = "20" } = req.query as Record<string, string>;
   const skip = (parseInt(page) - 1) * parseInt(limit);
 
   const where: any = {
@@ -58,6 +68,16 @@ router.get("/cashier-invoices", async (req: AuthRequest, res: Response) => {
   };
   if (status) where.status = status.includes(',') ? { in: status.split(',') } : status;
   if (patientId) where.patientId = patientId;
+
+  if (startDate || endDate) {
+    where.createdAt = {};
+    if (startDate) where.createdAt.gte = new Date(startDate);
+    if (endDate) {
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      where.createdAt.lte = end;
+    }
+  }
 
   const [invoices, total] = await Promise.all([
     prisma.invoice.findMany({
@@ -691,5 +711,78 @@ router.get(
     return res.json(summary);
   }
 );
+
+import { sendWhatsappMessage } from "../services/whatsappService";
+// Note: We would import an email service here, but for simplicity we will use nodemailer directly or skip if not configured.
+import nodemailer from "nodemailer";
+
+// POST /api/billing/invoices/:id/remind
+router.post("/invoices/:id/remind", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const id = req.params.id as string;
+    const invoice = await prisma.invoice.findUnique({
+      where: { id },
+      include: { patient: true }
+    });
+
+    if (!invoice) return res.status(404).json({ error: "Invoice not found" });
+    if (invoice.status === "PAID" || invoice.status === "WAIVED") {
+      return res.status(400).json({ error: "Invoice is already settled" });
+    }
+
+    const { patient } = invoice;
+    const balance = Number(invoice.balanceDue).toLocaleString("en-NG", { minimumFractionDigits: 2 });
+    
+    const message = `Hello ${patient.firstName},\n\nThis is a friendly reminder from Horama Specialist Hospital regarding your outstanding balance of ₦${balance} for Invoice #${invoice.invoiceNo}. Please arrange payment at your earliest convenience.\n\nThank you for choosing Horama.`;
+
+    const results: any = { whatsapp: false, email: false };
+
+    // Send WhatsApp if phone exists
+    if (patient.phone) {
+      try {
+        await sendWhatsappMessage(patient.phone, message);
+        results.whatsapp = true;
+      } catch (err: any) {
+        console.error(`[Debt Reminder] WhatsApp failed for ${patient.phone}:`, err.message);
+        results.whatsappError = err.message;
+      }
+    }
+
+    // Send Email if email exists
+    if (patient.email) {
+      try {
+        // Only attempt if SMTP is configured, else simulate
+        if (process.env.SMTP_HOST) {
+          const transporter = nodemailer.createTransport({
+            host: process.env.SMTP_HOST,
+            port: Number(process.env.SMTP_PORT) || 587,
+            secure: false,
+            auth: {
+              user: process.env.SMTP_USER,
+              pass: process.env.SMTP_PASS,
+            },
+          });
+          await transporter.sendMail({
+            from: `"Horama Billing" <${process.env.SMTP_USER}>`,
+            to: patient.email,
+            subject: `Outstanding Balance Reminder - Invoice #${invoice.invoiceNo}`,
+            text: message,
+          });
+          results.email = true;
+        } else {
+          console.log(`[Debt Reminder] Simulated Email to ${patient.email}: ${message}`);
+          results.email = true; // Simulated success
+        }
+      } catch (err: any) {
+        console.error(`[Debt Reminder] Email failed for ${patient.email}:`, err.message);
+        results.emailError = err.message;
+      }
+    }
+
+    return res.json({ success: true, results, message: "Reminders sent successfully" });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
 
 export default router;

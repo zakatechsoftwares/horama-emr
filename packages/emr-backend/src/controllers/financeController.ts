@@ -1,0 +1,341 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import bcrypt from "bcryptjs";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { UserRole } from "@emr/shared";
+
+const router = Router();
+
+router.use(authenticate);
+
+// ----------------------------------------------------------------------
+// EXPENSES
+// ----------------------------------------------------------------------
+
+// GET /api/finance/expenses
+router.get("/expenses", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const expenses = await prisma.expense.findMany({
+      include: {
+        recordedBy: { select: { firstName: true, lastName: true } },
+        approvedBy: { select: { firstName: true, lastName: true } },
+        comments: {
+          include: { user: { select: { firstName: true, lastName: true, role: true } } },
+          orderBy: { createdAt: "asc" }
+        }
+      },
+      orderBy: { date: "desc" }
+    });
+    res.json(expenses);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/finance/expenses
+router.post("/expenses", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const { amount, category, description, date } = req.body;
+    
+    if (!amount || !category || !description) {
+      return res.status(400).json({ error: "Amount, category, and description are required" });
+    }
+
+    const expense = await prisma.expense.create({
+      data: {
+        amount,
+        category,
+        description,
+        date: date ? new Date(date) : new Date(),
+        status: "DRAFT",
+        recordedById: req.user!.id
+      }
+    });
+
+    res.status(201).json(expense);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/finance/expenses/:id/pay
+// Only the Proprietor can authorize and mark an expense as PAID
+router.post("/expenses/:id/pay", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const id = req.params.id as string;
+    
+    const expense = await prisma.expense.findUnique({ where: { id } });
+    if (!expense) return res.status(404).json({ error: "Expense not found" });
+    if (expense.status === "PAID") return res.status(400).json({ error: "Expense is already paid" });
+
+    const updated = await prisma.expense.update({
+      where: { id },
+      data: {
+        status: "PAID",
+        approvedById: req.user!.id
+      }
+    });
+
+    res.json(updated);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/finance/expenses/:id/comments
+router.post("/expenses/:id/comments", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const id = req.params.id as string;
+    const { comment } = req.body;
+    
+    if (!comment) return res.status(400).json({ error: "Comment is required" });
+
+    const expense = await prisma.expense.findUnique({ where: { id } });
+    if (!expense) return res.status(404).json({ error: "Expense not found" });
+
+    const newComment = await prisma.expenseComment.create({
+      data: {
+        expenseId: id,
+        userId: req.user!.id,
+        comment
+      },
+      include: { user: { select: { firstName: true, lastName: true, role: true } } }
+    });
+
+    res.status(201).json(newComment);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// DELETE /api/finance/expenses/:id
+router.delete("/expenses/:id", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const id = req.params.id as string;
+    const expense = await prisma.expense.findUnique({ where: { id } });
+    if (!expense) return res.status(404).json({ error: "Expense not found" });
+    if (expense.status === "PAID") return res.status(400).json({ error: "Cannot delete a paid expense" });
+
+    await prisma.expense.delete({ where: { id } });
+    res.json({ success: true });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+
+// ----------------------------------------------------------------------
+// PAYROLL
+// ----------------------------------------------------------------------
+
+// GET /api/finance/payroll
+router.get("/payroll", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const payroll = await prisma.payroll.findMany({
+      include: {
+        user: { select: { firstName: true, lastName: true, role: true } },
+        approvedBy: { select: { firstName: true, lastName: true } }
+      },
+      orderBy: { monthYear: "desc" }
+    });
+    res.json(payroll);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// GET /api/finance/payroll/workers
+// Proprietor only: get all active users with their salary and bank details
+router.get("/payroll/workers", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const users = await prisma.user.findMany({
+      where: { isActive: true },
+      select: { id: true, firstName: true, lastName: true, role: true, baseSalary: true, bankCode: true, bankAccountNumber: true },
+      orderBy: { firstName: "asc" }
+    });
+    res.json(users);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/finance/payroll/generate
+// Generate draft payroll for all active users for a specific month
+router.post("/payroll/generate", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const { monthYear } = req.body; // format: "YYYY-MM"
+    if (!monthYear) return res.status(400).json({ error: "monthYear is required (YYYY-MM)" });
+
+    const activeUsers = await prisma.user.findMany({ where: { isActive: true } });
+    
+    const results = [];
+    for (const user of activeUsers) {
+      // Create a draft payroll entry if it doesn't exist
+      const existing = await prisma.payroll.findUnique({
+        where: { userId_monthYear: { userId: user.id, monthYear } }
+      });
+
+      if (!existing) {
+        const draft = await prisma.payroll.create({
+          data: {
+            userId: user.id,
+            monthYear,
+            baseSalary: user.baseSalary || 0,
+            bonuses: 0,
+            deductions: 0,
+            netPay: user.baseSalary || 0,
+            status: "DRAFT"
+          }
+        });
+        results.push(draft);
+      }
+    }
+
+    res.json({ message: "Payroll generation complete", newlyCreated: results.length });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// PUT /api/finance/payroll/:id
+// Update salary amounts
+router.put("/payroll/:id", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const id = req.params.id as string;
+    const { baseSalary, bonuses, deductions } = req.body;
+
+    const payroll = await prisma.payroll.findUnique({ where: { id } });
+    if (!payroll) return res.status(404).json({ error: "Payroll not found" });
+    if (payroll.status === "PAID") return res.status(400).json({ error: "Cannot modify a paid payroll entry" });
+
+    const base = Number(baseSalary || payroll.baseSalary);
+    const bonus = Number(bonuses || payroll.bonuses);
+    const deduct = Number(deductions || payroll.deductions);
+    const netPay = base + bonus - deduct;
+
+    const updated = await prisma.payroll.update({
+      where: { id },
+      data: {
+        baseSalary: base,
+        bonuses: bonus,
+        deductions: deduct,
+        netPay: netPay
+      }
+    });
+
+    res.json(updated);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// PUT /api/finance/payroll/salary/:userId
+// Proprietor only: set a user's base salary and bank details
+router.put("/payroll/salary/:userId", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.params.userId as string;
+    const { baseSalary, bankCode, bankAccountNumber } = req.body;
+    
+    const user = await prisma.user.update({
+      where: { id: userId },
+      data: { 
+        baseSalary: baseSalary !== undefined ? Number(baseSalary) : undefined,
+        bankCode,
+        bankAccountNumber
+      }
+    });
+    
+    res.json(user);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/finance/set-pin
+// Proprietor only: set transaction PIN
+router.post("/set-pin", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const { pin } = req.body;
+    if (!pin || pin.length < 4) return res.status(400).json({ error: "PIN must be at least 4 characters." });
+
+    const hashedPin = await bcrypt.hash(pin, 10);
+    await prisma.user.update({
+      where: { id: req.user!.id },
+      data: { transactionPin: hashedPin }
+    });
+
+    res.json({ success: true });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/finance/payroll/:monthYear/pay
+// Only the Proprietor can authorize and mark an entire month's payroll as PAID
+router.post("/payroll/:monthYear/pay", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const monthYear = req.params.monthYear as string;
+    const { authPin } = req.body;
+    
+    if (!authPin) return res.status(400).json({ error: "Transaction PIN is required to authorize payouts." });
+
+    const proprietor = await prisma.user.findUnique({ where: { id: req.user!.id } });
+    if (!proprietor?.transactionPin) {
+      return res.status(400).json({ error: "Transaction PIN not set. Please set up your PIN first." });
+    }
+
+    const isMatch = await bcrypt.compare(authPin, proprietor.transactionPin);
+    if (!isMatch) {
+      return res.status(401).json({ error: "Invalid Transaction PIN." });
+    }
+
+    // Find all DRAFT or APPROVED payroll entries for this month
+    const entries = await prisma.payroll.findMany({
+      where: { monthYear, status: { in: ["DRAFT", "APPROVED"] } },
+      include: { user: true }
+    });
+
+    if (entries.length === 0) {
+      return res.status(400).json({ error: "No pending payroll entries found for this month." });
+    }
+
+    // Process disbursements
+    let successCount = 0;
+    const { disburseFunds } = require("../services/moniepointService");
+
+    for (const entry of entries) {
+      // If amount is zero or bank details missing, skip transfer but mark as paid
+      if (Number(entry.netPay) > 0 && entry.user.bankAccountNumber && entry.user.bankCode) {
+        try {
+          const ref = `PAYROLL-${entry.id}-${Date.now()}`;
+          await disburseFunds(
+            Number(entry.netPay), 
+            entry.user.bankCode, 
+            entry.user.bankAccountNumber, 
+            `Salary ${monthYear}`, 
+            ref
+          );
+        } catch (err: any) {
+          console.error(`Failed to disburse to ${entry.user.firstName}: ${err.message}`);
+          // Should we fail the entire batch or continue? We'll throw to abort the transaction.
+          throw new Error(`Disbursement failed for ${entry.user.firstName}: ${err.message}`);
+        }
+      }
+
+      await prisma.payroll.update({
+        where: { id: entry.id },
+        data: {
+          status: "PAID",
+          approvedById: req.user!.id
+        }
+      });
+      successCount++;
+    }
+
+    res.json({ success: true, count: successCount });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+export default router;

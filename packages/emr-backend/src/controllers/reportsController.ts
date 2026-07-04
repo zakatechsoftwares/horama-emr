@@ -19,7 +19,7 @@ router.get("/revenue", async (req: AuthRequest, res: Response) => {
   const { from, to } = req.query as Record<string, string>;
   const range = dateRange(from, to);
 
-  const [totalPaid, byMethod, byDay, outstanding, topDebtorsRaw, negativeFamilies] = await Promise.all([
+  const [totalPaid, byMethod, byDay, outstanding, topDebtorsRaw, negativeFamilies, expenses, payroll] = await Promise.all([
     // Total collected
     prisma.payment.aggregate({ _sum: { amount: true }, where: { paidAt: range } }),
 
@@ -57,7 +57,13 @@ router.get("/revenue", async (req: AuthRequest, res: Response) => {
     prisma.familyProfile.aggregate({
       _sum: { accountBalance: true },
       where: { accountBalance: { lt: 0 } }
-    })
+    }),
+    
+    // Expenses (PAID)
+    prisma.expense.aggregate({ _sum: { amount: true }, where: { date: range, status: "PAID" } }),
+    
+    // Payroll (PAID)
+    prisma.payroll.aggregate({ _sum: { netPay: true }, where: { updatedAt: range, status: "PAID" } })
   ]);
 
   // Resolve patient details for top debtors
@@ -81,8 +87,15 @@ router.get("/revenue", async (req: AuthRequest, res: Response) => {
   const totalFamilyDebt = Math.abs(Number(negativeFamilies._sum.accountBalance || 0));
   const totalOutstanding = Number(outstanding._sum.balanceDue || 0) + totalFamilyDebt;
 
+  const totalExpenses = Number(expenses._sum.amount || 0);
+  const totalPayroll = Number(payroll._sum.netPay || 0);
+  const netProfit = Number(totalPaid._sum.amount || 0) - (totalExpenses + totalPayroll);
+
   return res.json({
     totalCollected: totalPaid._sum.amount || 0,
+    totalExpenses,
+    totalPayroll,
+    netProfit,
     byMethod,
     byDay,
     totalOutstanding,

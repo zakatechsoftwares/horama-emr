@@ -32,6 +32,7 @@ import auditLogsRoutes from "./controllers/auditLogsController";
 import requisitionsRoutes from "./controllers/requisitionsController";
 import operationNotesRoutes from "./controllers/operationNotesController";
 import appointmentsRoutes from "./controllers/appointmentsController";
+import financeRoutes from "./controllers/financeController";
 import { startStockAlertCron } from "./services/stockAlertService";
 import { startDraftCleanupCron } from "./services/draftCleanupService";
 import { startAppointmentRemindersCron } from "./services/appointmentReminderService";
@@ -110,6 +111,7 @@ app.use("/api/requisitions", requisitionsRoutes);
 app.use("/api/maternity", maternityRoutes);
 app.use("/api/labour", labourRoutes);
 app.use("/api/operation-notes", operationNotesRoutes);
+app.use("/api/finance", financeRoutes);
 app.use("/api/whatsapp", whatsappRoutes);
 app.use("/api/appointments", appointmentsRoutes);
 

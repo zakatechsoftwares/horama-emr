@@ -40,22 +40,41 @@ export default function AccountantReportsPage() {
     value: d._sum.amount,
   })) || [];
 
+  const exportToCSV = () => {
+    if (!revData) return;
+    const headers = ["Date", "Revenue Amount"];
+    const rows = revenueTrend.map((r: any) => `${r.date},${r.amount}`);
+    const csv = [headers.join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Revenue_Report_${dateRange.from}_to_${dateRange.to}.csv`;
+    a.click();
+  };
+
   return (
     <>
       <TopBar title="Financial Reports" subtitle="Detailed revenue and activity analytics" />
       <div className="page-content">
 
         {/* Filters */}
-        <div className="glass" style={{ padding: "16px 24px", marginBottom: 24, display: "flex", gap: 16, alignItems: "flex-end" }}>
-          <div>
-            <label className="form-label">From</label>
-            <input type="date" name="from" className="form-control" value={dateRange.from} onChange={handleRangeChange} />
+        <div className="glass" style={{ padding: "16px 24px", marginBottom: 24, display: "flex", gap: 16, alignItems: "flex-end", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", gap: 16, alignItems: "flex-end" }}>
+            <div>
+              <label className="form-label">From</label>
+              <input type="date" name="from" className="form-control" value={dateRange.from} onChange={handleRangeChange} />
+            </div>
+            <div>
+              <label className="form-label">To</label>
+              <input type="date" name="to" className="form-control" value={dateRange.to} onChange={handleRangeChange} />
+            </div>
+            <button className="btn btn-primary">Update</button>
           </div>
-          <div>
-            <label className="form-label">To</label>
-            <input type="date" name="to" className="form-control" value={dateRange.to} onChange={handleRangeChange} />
+          <div style={{ display: "flex", gap: 8 }}>
+            <button className="btn btn-secondary" onClick={exportToCSV}>⬇ Export CSV</button>
+            <button className="btn btn-secondary" onClick={() => window.print()}>🖨 Print PDF</button>
           </div>
-          <button className="btn btn-primary">Update</button>
         </div>
 
         {isLoading ? (
@@ -63,26 +82,30 @@ export default function AccountantReportsPage() {
         ) : (
           <>
             {/* KPIs */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 20, marginBottom: 24 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 20, marginBottom: 24 }}>
               <div className="glass animate-fade-up" style={{ padding: 20 }}>
                 <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Total Revenue</div>
-                <div style={{ fontSize: "2rem", fontWeight: 700, color: "var(--teal-400)" }}>
+                <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--teal-400)" }}>
                   ₦{(revData?.totalCollected || 0).toLocaleString()}
                 </div>
               </div>
               <div className="glass animate-fade-up" style={{ padding: 20, animationDelay: "50ms" }}>
-                <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Total Outstanding</div>
-                <div style={{ fontSize: "2rem", fontWeight: 700, color: "var(--amber-400)" }}>
-                  ₦{(revData?.totalOutstanding || 0).toLocaleString()}
+                <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Expenses & Payroll</div>
+                <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--red-400)" }}>
+                  ₦{((revData?.totalExpenses || 0) + (revData?.totalPayroll || 0)).toLocaleString()}
                 </div>
               </div>
               <div className="glass animate-fade-up" style={{ padding: 20, animationDelay: "100ms" }}>
-                <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Total Encounters</div>
-                <div style={{ fontSize: "2rem", fontWeight: 700 }}>{actData?.encounters || 0}</div>
+                <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Net Profit</div>
+                <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--green-400)" }}>
+                  ₦{(revData?.netProfit || 0).toLocaleString()}
+                </div>
               </div>
               <div className="glass animate-fade-up" style={{ padding: 20, animationDelay: "150ms" }}>
-                <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>New Admissions</div>
-                <div style={{ fontSize: "2rem", fontWeight: 700 }}>{actData?.admissions || 0}</div>
+                <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Total Outstanding</div>
+                <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--amber-400)" }}>
+                  ₦{(revData?.totalOutstanding || 0).toLocaleString()}
+                </div>
               </div>
             </div>
 

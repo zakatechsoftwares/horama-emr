@@ -17,6 +17,7 @@ model User {
   lastName                String
   role                    UserRole
   phone                   String?
+  transactionPin          String?
   isActive                Boolean                    @default(true)
   createdAt               DateTime                   @default(now())
   updatedAt               DateTime                   @updatedAt
@@ -61,6 +62,17 @@ model User {
   labourObservations      LabourObservation[]        @relation("observationRecordedBy")
   labourAlertsActioned    LabourAlertLog[]           @relation("alertActionedBy")
   deliveriesRecorded      LabourDeliveryOutcome[]    @relation("deliveredBy")
+  
+  expensesRecorded        Expense[]                  @relation("expenseRecordedBy")
+  expensesApproved        Expense[]                  @relation("expenseApprovedBy")
+  payrolls                Payroll[]                  @relation("payrollUser")
+  payrollsApproved        Payroll[]                  @relation("payrollApprovedBy")
+  
+  baseSalary              Decimal?                   @default(0) @db.Decimal(12, 2)
+  bankCode                String?
+  bankAccountNumber       String?
+  expenseComments         ExpenseComment[]
+  requisitionComments     RequisitionComment[]
 
   @@map("users")
 }
@@ -814,6 +826,7 @@ model PurchaseRequisition {
   priority        String         @default("NORMAL")
   requestedBy     User           @relation("requisitionRequester", fields: [requestedById], references: [id])
   reviewedBy      User?          @relation("requisitionReviewer", fields: [reviewedById], references: [id])
+  comments        RequisitionComment[]
 
   @@map("purchase_requisitions")
 }
@@ -1462,4 +1475,86 @@ model HmoEmailLog {
   invoice     Invoice  @relation(fields: [invoiceId], references: [id])
 
   @@map("hmo_email_logs")
+}
+
+enum ExpenseStatus {
+  DRAFT
+  APPROVED
+  PAID
+  CANCELLED
+}
+
+enum PayrollStatus {
+  DRAFT
+  APPROVED
+  PAID
+  CANCELLED
+}
+
+model Expense {
+  id             String        @id @default(uuid())
+  amount         Decimal       @db.Decimal(12, 2)
+  category       String
+  description    String        @db.Text
+  date           DateTime      @default(now())
+  status         ExpenseStatus @default(DRAFT)
+  
+  recordedById   String
+  approvedById   String?
+  
+  recordedBy     User          @relation("expenseRecordedBy", fields: [recordedById], references: [id])
+  approvedBy     User?         @relation("expenseApprovedBy", fields: [approvedById], references: [id])
+  comments       ExpenseComment[]
+
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@map("expenses")
+}
+
+model Payroll {
+  id             String        @id @default(uuid())
+  userId         String
+  monthYear      String        // e.g. "2026-07"
+  
+  baseSalary     Decimal       @db.Decimal(12, 2)
+  bonuses        Decimal       @default(0) @db.Decimal(12, 2)
+  deductions     Decimal       @default(0) @db.Decimal(12, 2)
+  netPay         Decimal       @db.Decimal(12, 2)
+  
+  status         PayrollStatus @default(DRAFT)
+  approvedById   String?
+  
+  user           User          @relation("payrollUser", fields: [userId], references: [id])
+  approvedBy     User?         @relation("payrollApprovedBy", fields: [approvedById], references: [id])
+
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([userId, monthYear])
+  @@map("payrolls")
+}
+
+model ExpenseComment {
+  id              String   @id @default(uuid())
+  expenseId       String
+  userId          String
+  comment         String
+  createdAt       DateTime @default(now())
+  expense         Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user            User     @relation(fields: [userId], references: [id])
+
+  @@map("expense_comments")
+}
+
+model RequisitionComment {
+  id              String               @id @default(uuid())
+  requisitionId   String
+  userId          String
+  comment         String
+  createdAt       DateTime             @default(now())
+  requisition     PurchaseRequisition  @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+  user            User                 @relation(fields: [userId], references: [id])
+
+  @@map("requisition_comments")
 }

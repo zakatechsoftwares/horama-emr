@@ -22,8 +22,8 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
   let whereClause: any = {};
 
-  if (user.role === UserRole.PROPRIETOR || user.role === UserRole.ADMIN) {
-    // Proprietor/Admin see everything, with optional filters
+  if (user.role === UserRole.PROPRIETOR || user.role === UserRole.ADMIN || user.role === UserRole.ACCOUNTANT) {
+    // Proprietor/Admin/Accountant see everything, with optional filters
     if (status) whereClause.status = status;
     if (department) whereClause.department = department;
     if (priority) whereClause.priority = priority;
@@ -45,6 +45,10 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     include: {
       requestedBy: { select: { firstName: true, lastName: true, role: true } },
       reviewedBy: { select: { firstName: true, lastName: true } },
+      comments: {
+        include: { user: { select: { firstName: true, lastName: true, role: true } } },
+        orderBy: { createdAt: "asc" }
+      }
     },
   });
 
@@ -97,6 +101,33 @@ router.post(
     return res.status(201).json(requisition);
   }
 );
+
+// ── POST Requisition Comments ───────────────────────────────────────────────
+
+router.post("/:id/comments", async (req: AuthRequest, res: Response) => {
+  try {
+    const id = req.params.id as string;
+    const { comment } = req.body;
+    
+    if (!comment) return res.status(400).json({ error: "Comment is required" });
+
+    const requisition = await prisma.purchaseRequisition.findUnique({ where: { id } });
+    if (!requisition) return res.status(404).json({ error: "Requisition not found" });
+
+    const newComment = await prisma.requisitionComment.create({
+      data: {
+        requisitionId: id,
+        userId: req.user!.id,
+        comment
+      },
+      include: { user: { select: { firstName: true, lastName: true, role: true } } }
+    });
+
+    res.status(201).json(newComment);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
 
 // ── PATCH Review Requisition ────────────────────────────────────────────────
 
