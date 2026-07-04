@@ -215,13 +215,13 @@ export default function HmoInvoicePage() {
                   style={{ 
                     padding: 16, 
                     borderRadius: 8, 
-                    backgroundColor: log.type === "SENT" ? "rgba(0, 150, 255, 0.05)" : "rgba(139, 92, 246, 0.05)",
-                    border: `1px solid ${log.type === "SENT" ? "rgba(0, 150, 255, 0.2)" : "rgba(139, 92, 246, 0.2)"}`,
-                    borderLeft: `4px solid ${log.type === "SENT" ? "var(--teal-400)" : "var(--violet-400)"}`
+                    backgroundColor: log.type === "SENT" ? "rgba(59, 130, 246, 0.08)" : "rgba(245, 158, 11, 0.08)",
+                    border: `1px solid ${log.type === "SENT" ? "rgba(59, 130, 246, 0.3)" : "rgba(245, 158, 11, 0.3)"}`,
+                    borderLeft: `4px solid ${log.type === "SENT" ? "var(--blue-400)" : "var(--amber-400)"}`
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-                    <div style={{ fontWeight: 600, color: log.type === "SENT" ? "var(--teal-400)" : "var(--violet-400)" }}>
+                    <div style={{ fontWeight: 600, color: log.type === "SENT" ? "var(--blue-400)" : "var(--amber-400)" }}>
                       {log.type === "SENT" ? "You Sent (Authorization Request)" : "HMO Replied"}
                     </div>
                     <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
