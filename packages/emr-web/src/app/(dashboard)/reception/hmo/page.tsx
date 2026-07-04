@@ -38,8 +38,13 @@ export default function HmoDashboard() {
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
   const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED">("PENDING");
-  const pendingInvoices = invoices.filter(inv => inv.lines?.some((l: any) => l.approvalStatus === "PENDING") || (!inv.isClearedToQueue && !inv.isClearedForInpatient));
-  const clearedInvoices = invoices.filter(inv => !inv.lines?.some((l: any) => l.approvalStatus === "PENDING") && (inv.isClearedToQueue || inv.isClearedForInpatient || inv.status === "PAID"));
+  
+  // Invoices require authorization if they have at least one line that is still PENDING
+  const pendingInvoices = invoices.filter(inv => inv.lines && inv.lines.length > 0 && inv.lines.some((l: any) => l.approvalStatus === "PENDING"));
+  
+  // Invoices are cleared/authorized if they have NO pending lines (all lines are APPROVED or REJECTED, or the invoice has no lines left)
+  const clearedInvoices = invoices.filter(inv => !inv.lines || inv.lines.length === 0 || !inv.lines.some((l: any) => l.approvalStatus === "PENDING"));
+  
   const displayedInvoices = activeTab === "PENDING" ? pendingInvoices : clearedInvoices;
 
   return (
