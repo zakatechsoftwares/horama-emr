@@ -22,15 +22,20 @@ import {
 
 const router = Router();
 
-// POST /api/payments/moniepoint-webhook (Public webhook callback from Monnify/Moniepoint)
-router.post("/moniepoint-webhook", async (req, res) => {
+// Handle both GET and POST for the webhook (Monnify sends a ping when saving the URL)
+router.all("/moniepoint-webhook", async (req, res) => {
+  if (req.method === "GET") {
+    return res.status(200).send("OK - Webhook endpoint active");
+  }
+
   const transactionRef = req.body.eventData?.product?.reference || req.body.eventData?.paymentReference || req.body.transactionRef;
   const status = req.body.eventData?.paymentStatus || req.body.status;
   const amountPaid = req.body.eventData?.amountPaid || req.body.amountPaid;
 
+  // If payload is empty (e.g. test ping from dashboard), just return 200 OK
   if (!transactionRef || !status) {
-    console.log("[Moniepoint Webhook] Received ping or invalid payload, returning 200 OK to satisfy Monnify dashboard validation", req.body);
-    return res.status(200).send("OK");
+    console.log("[Moniepoint Webhook] Received empty/test payload. Returning 200 OK.");
+    return res.status(200).send("OK - Test payload received");
   }
 
   // Verify signature from Monnify/Moniepoint
