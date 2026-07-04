@@ -155,6 +155,7 @@ router.all("/moniepoint-webhook", async (req, res) => {
           // Fetch the fully updated invoice to check final balance
           const updatedInvoice = await prisma.invoice.findUnique({
             where: { id: invoice.id },
+            include: { partPaymentRequest: true }
           });
 
           // Notify Cashier and Proprietor
