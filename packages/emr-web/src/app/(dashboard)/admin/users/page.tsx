@@ -16,7 +16,7 @@ interface User {
   createdAt: string;
 }
 
-const ROLES = ["ADMIN", "DOCTOR", "NURSE", "PHARMACIST", "RECEPTIONIST", "CASHIER", "ACCOUNTANT", "PROPRIETOR", "LAB_TECHNICIAN"];
+const ROLES = ["ADMIN", "DOCTOR", "NURSE", "PHARMACIST", "PHARMACY_TECH", "RECEPTIONIST", "CASHIER", "ACCOUNTANT", "PROPRIETOR", "LAB_TECHNICIAN", "RADIOLOGIST"];
 
 export default function AdminUsersPage() {
   const qc = useQueryClient();

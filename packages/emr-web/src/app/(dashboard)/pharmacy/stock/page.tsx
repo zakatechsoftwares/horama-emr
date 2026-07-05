@@ -4,6 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
+import { useAuthStore } from "@/store/authStore";
+import { UserRole } from "@emr/shared";
 
 interface Drug {
   id: string;
@@ -34,6 +36,8 @@ function ModalOverlay({ children }: { children: React.ReactNode }) {
 
 export default function PharmacyStockPage() {
   const qc = useQueryClient();
+  const { user } = useAuthStore();
+  const isTech = user?.role === UserRole.PHARMACY_TECH;
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [showInactive, setShowInactive] = useState(false);
@@ -428,9 +432,13 @@ export default function PharmacyStockPage() {
                       </td>
                       <td>
                         <div style={{ display: "flex", gap: 4 }}>
-                          <button className="btn btn-secondary btn-sm" onClick={() => { setEditDrug(drug); setActionError(""); }} title="Edit drug details">✏️</button>
-                          <button className="btn btn-secondary btn-sm" onClick={() => { setReceiveDrug(drug); setActionError(""); }} title="Receive stock">📦</button>
-                          <button className="btn btn-secondary btn-sm" onClick={() => { setTransferDrug(drug); setActionError(""); }} title="Transfer to shop" disabled={storeQty === 0}>→ Shop</button>
+                          {!isTech && (
+                            <>
+                              <button className="btn btn-secondary btn-sm" onClick={() => { setEditDrug(drug); setActionError(""); }} title="Edit drug details">✏️</button>
+                              <button className="btn btn-secondary btn-sm" onClick={() => { setReceiveDrug(drug); setActionError(""); }} title="Receive stock">📦</button>
+                              <button className="btn btn-secondary btn-sm" onClick={() => { setTransferDrug(drug); setActionError(""); }} title="Transfer to shop" disabled={storeQty === 0}>→ Shop</button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

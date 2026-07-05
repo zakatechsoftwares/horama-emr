@@ -19,7 +19,7 @@ router.get("/drugs", async (_req, res: Response) => {
 });
 
 // GET /api/pharmacy/drugs/all (including inactive)
-router.get("/drugs/all", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (_req, res: Response) => {
+router.get("/drugs/all", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, UserRole.ADMIN), async (_req, res: Response) => {
   const drugs = await prisma.drugItem.findMany({
     include: { shopStock: true, storeStock: true },
     orderBy: { genericName: "asc" },
@@ -173,7 +173,7 @@ router.post("/transfer", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (
 // ── Dispense ─────────────────────────────────────────────────────────────────
 
 // POST /api/pharmacy/dispense
-router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   const { prescriptionLineId, quantity, batchNumber, expiryDate, notes, sellingPrice } = req.body;
   if (!prescriptionLineId || !quantity) {
     return res.status(400).json({ error: "prescriptionLineId and quantity are required" });
@@ -205,6 +205,14 @@ router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (
   }
   if (line.status === "CANCELLED") {
     return res.status(400).json({ error: "This drug has been discontinued and cannot be dispensed." });
+  }
+
+  // Anti-Fraud Validation: Prevent over-dispensing
+  const remainingQty = line.quantity - line.dispensedQty;
+  if (quantity > remainingQty) {
+    return res.status(400).json({ 
+      error: `Fraud Prevention: You cannot dispense more than the prescribed and paid amount. Maximum allowed is ${remainingQty}.` 
+    });
   }
 
   const invoice = line.prescription?.encounter?.invoice;
@@ -322,7 +330,7 @@ router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (
 });
 
 // POST /api/pharmacy/dispense-all — dispense all pending lines on a prescription
-router.post("/dispense-all", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+router.post("/dispense-all", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   const { prescriptionId } = req.body;
   if (!prescriptionId) return res.status(400).json({ error: "prescriptionId required" });
 
@@ -411,7 +419,7 @@ router.post("/dispense-all", authorize(UserRole.PHARMACIST, UserRole.ADMIN), asy
 // ── Stock Alerts ─────────────────────────────────────────────────────────────
 
 // GET /api/pharmacy/alerts
-router.get("/alerts", authorize(UserRole.PHARMACIST, UserRole.DOCTOR, UserRole.ADMIN), async (_req, res: Response) => {
+router.get("/alerts", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, UserRole.DOCTOR, UserRole.ADMIN), async (_req, res: Response) => {
   const alerts = await prisma.stockAlert.findMany({
     where: { resolvedAt: null },
     include: { drugItem: { select: { genericName: true, strength: true, form: true } } },
@@ -423,7 +431,7 @@ router.get("/alerts", authorize(UserRole.PHARMACIST, UserRole.DOCTOR, UserRole.A
 // PATCH /api/pharmacy/alerts/:id/resolve
 router.patch(
   "/alerts/:id/resolve",
-  authorize(UserRole.PHARMACIST, UserRole.ADMIN),
+  authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, UserRole.ADMIN),
   async (_req, res: Response) => {
     const alert = await prisma.stockAlert.update({
       where: { id: (_req.params.id as string) },
@@ -438,7 +446,7 @@ router.patch(
 // GET /api/pharmacy/dashboard
 router.get(
   "/dashboard",
-  authorize(UserRole.PHARMACIST, UserRole.DOCTOR, UserRole.ADMIN, UserRole.PROPRIETOR),
+  authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, UserRole.DOCTOR, UserRole.ADMIN, UserRole.PROPRIETOR),
   async (_req, res: Response) => {
     const [shopStock, storeStock, nearExpiryCount, alertCount, allPendingRx, dispensedToday] = await Promise.all([
       prisma.shopStock.findMany({

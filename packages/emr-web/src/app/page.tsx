@@ -15,6 +15,7 @@ const ROLE_HOME: Record<UserRole, string> = {
   [UserRole.RECEPTIONIST]: "/reception",
   [UserRole.LAB_TECHNICIAN]: "/laboratory",
   [UserRole.RADIOLOGIST]: "/radiology",
+  [UserRole.PHARMACY_TECH]: "/pharmacy",
 };
 
 export default function HomePage() {

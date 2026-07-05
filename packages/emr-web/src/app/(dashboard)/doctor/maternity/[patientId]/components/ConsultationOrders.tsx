@@ -26,12 +26,15 @@ export function ConsultationOrders({
       prev.map((line: any, j: number) => {
         if (j !== index) return line;
         const updated = { ...line, ...fields };
+        const drug = pharmacyDrugs.find(d => d.id === updated.drugItemId);
         const combinedDose = `${updated.doseQty || ""} ${updated.doseUnit || ""}`.trim();
         const combinedDuration = `${updated.durationQty || ""} ${updated.durationUnit || ""}`.trim();
         updated.quantity = calculatePrescriptionQuantity(
           combinedDose,
           updated.frequency,
-          combinedDuration
+          combinedDuration,
+          drug?.strength,
+          drug?.form
         );
         return updated;
       })

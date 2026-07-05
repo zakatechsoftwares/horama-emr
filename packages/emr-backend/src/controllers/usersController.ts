@@ -44,6 +44,7 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
       [UserRole.PROPRIETOR]: "OWN",
       [UserRole.LAB_TECHNICIAN]: "LAB",
       [UserRole.RADIOLOGIST]: "RAD",
+      [UserRole.PHARMACY_TECH]: "PHT",
     };
     const count = await prisma.user.count({ where: { role } });
     const staffId = `${rolePrefix[role as UserRole]}-${String(count + 1).padStart(3, "0")}`;

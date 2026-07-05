@@ -2,41 +2,66 @@
  * Automatically calculates the quantity of a prescription line
  * based on the dose, frequency, and duration strings.
  */
-export function calculatePrescriptionQuantity(dose: string, frequency: string, duration: string): number {
+export function calculatePrescriptionQuantity(dose: string, frequency: string, duration: string, drugStrength?: string, drugForm?: string): number {
   let doseMultiplier = 1;
   let freqMultiplier = 1;
   let durationDays = 1;
+
+  // Helper to normalize weight-based units to mg for comparison
+  const normalizeToMg = (amount: number, unit: string) => {
+    if (unit === "g") return amount * 1000;
+    if (unit === "mcg" || unit === "microgram") return amount / 1000;
+    return amount;
+  };
 
   // 1. Parse Dose
   const normDose = (dose || "").toLowerCase().trim();
   
   // Look for explicit unit counts like "2 tabs", "1 capsule", "3 sachet", etc.
-  const explicitUnitMatch = normDose.match(/(\d+(?:\.\d+)?)\s*(?:tab|tablet|cap|capsule|pill|unit|puff|drop|vial|ampoule|sachet)s?/i);
+  const explicitUnitMatch = normDose.match(/(\d+(?:\.\d+)?)\s*(?:tab|tablet|cap|capsule|pill|unit|puff|vial|ampoule|sachet)s?/i);
   
   if (explicitUnitMatch) {
     doseMultiplier = parseFloat(explicitUnitMatch[1]);
   } else {
-    // If it's just a number, e.g. "2" or "1.5"
-    const justNumberMatch = normDose.match(/^(\d+(?:\.\d+)?)$/);
-    if (justNumberMatch) {
-      doseMultiplier = parseFloat(justNumberMatch[1]);
-    } else {
-      // If it's a strength like "500mg" or "1g" or "10ml", default to 1 unit.
-      const strengthMatch = normDose.match(/^(\d+(?:\.\d+)?)\s*(?:mg|g|mcg|ml|l|%|iu|microgram)s?/i);
-      if (strengthMatch) {
-        doseMultiplier = 1;
-      } else {
-        // Check if it starts with a number (e.g. "2 daily")
-        const startNumberMatch = normDose.match(/^(\d+(?:\.\d+)?)/);
-        if (startNumberMatch) {
-          const numVal = parseFloat(startNumberMatch[1]);
-          if (numVal <= 10) {
-            doseMultiplier = numVal;
-          } else {
-            doseMultiplier = 1;
+    // Check if it's a strength format like mg, g, ml, iu, drops
+    const strengthMatch = normDose.match(/^(\d+(?:\.\d+)?)\s*(mg|g|mcg|ml|l|%|iu|microgram|drop)s?/i);
+    if (strengthMatch) {
+      const prescribedAmount = parseFloat(strengthMatch[1]);
+      const prescribedUnit = strengthMatch[2].toLowerCase();
+      
+      const isWeight = ["mg", "g", "mcg", "microgram"].includes(prescribedUnit);
+
+      if (isWeight && drugStrength) {
+        // Look for the weight in the drug's strength (e.g., "500mg" or "250mg/5ml")
+        const drugStrMatch = drugStrength.toLowerCase().match(/(\d+(?:\.\d+)?)\s*(mg|g|mcg|microgram)s?/i);
+        if (drugStrMatch) {
+          const formAmount = parseFloat(drugStrMatch[1]);
+          const formUnit = drugStrMatch[2];
+          
+          const prescribedMg = normalizeToMg(prescribedAmount, prescribedUnit);
+          const formMg = normalizeToMg(formAmount, formUnit);
+          
+          if (formMg > 0) {
+            doseMultiplier = prescribedMg / formMg;
           }
-        } else {
-          doseMultiplier = 1;
+        }
+      } else if (prescribedUnit === "iu" && drugStrength) {
+        const drugStrMatch = drugStrength.toLowerCase().match(/(\d+(?:\.\d+)?)\s*(iu)s?/i);
+        if (drugStrMatch) {
+          const formAmount = parseFloat(drugStrMatch[1]);
+          if (formAmount > 0) {
+            doseMultiplier = prescribedAmount / formAmount;
+          }
+        }
+      }
+      // For liquids (ml, l, drop), we leave doseMultiplier = 1, and override final quantity later.
+    } else {
+      // Check if it starts with a number (e.g. "2 daily")
+      const startNumberMatch = normDose.match(/^(\d+(?:\.\d+)?)/);
+      if (startNumberMatch) {
+        const numVal = parseFloat(startNumberMatch[1]);
+        if (numVal <= 10) {
+          doseMultiplier = numVal;
         }
       }
     }
@@ -100,7 +125,22 @@ export function calculatePrescriptionQuantity(dose: string, frequency: string, d
     }
   }
 
-  const qty = Math.ceil(doseMultiplier * freqMultiplier * durationDays);
+  let qty = Math.ceil(doseMultiplier * freqMultiplier * durationDays);
+
+  // 5. Override for Liquids, Drops, and Topicals
+  if (drugForm) {
+     const formNorm = drugForm.toUpperCase();
+     if (["SYRUP", "SUSPENSION", "SOLUTION", "DROPS", "CREAM", "OINTMENT", "LOTION", "INHALER"].includes(formNorm)) {
+        qty = 1;
+     }
+  } else {
+     // Fallback if form is unknown but unit is clearly liquid/drop
+     const strengthMatch = normDose.match(/^(\d+(?:\.\d+)?)\s*(ml|l|drop)s?/i);
+     if (strengthMatch) {
+        qty = 1;
+     }
+  }
+
   return qty > 0 ? qty : 1;
 }
 

@@ -44,6 +44,13 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Requisitions", href: "/pharmacy/requisitions", icon: "🛒" },
     { label: "Analytics", href: "/pharmacy/dashboard", icon: "📊" },
   ],
+  [UserRole.PHARMACY_TECH]: [
+    { label: "Dashboard", href: "/pharmacy", icon: "🏠" },
+    { label: "Prescription Queue", href: "/pharmacy/queue", icon: "💊" },
+    { label: "Stock Management", href: "/pharmacy/stock", icon: "📦" },
+    { label: "Stock Alerts", href: "/pharmacy/alerts", icon: "⚠️" },
+    { label: "Analytics", href: "/pharmacy/dashboard", icon: "📊" },
+  ],
   [UserRole.LAB_TECHNICIAN]: [
     { label: "Dashboard", href: "/laboratory", icon: "🏠" },
     { label: "Test Queue", href: "/laboratory/queue", icon: "🔬" },
@@ -108,6 +115,7 @@ const ROLE_LABEL: Record<UserRole, string> = {
   [UserRole.PROPRIETOR]: "Proprietor",
   [UserRole.LAB_TECHNICIAN]: "Lab Technician",
   [UserRole.RADIOLOGIST]: "Radiologist",
+  [UserRole.PHARMACY_TECH]: "Pharmacy Technician",
 };
 
 export function Sidebar() {
