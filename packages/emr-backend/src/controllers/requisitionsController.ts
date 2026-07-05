@@ -22,7 +22,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
   let whereClause: any = {};
 
-  if (user.role === UserRole.PROPRIETOR || user.role === UserRole.ADMIN || user.role === UserRole.ACCOUNTANT) {
+  if (user.role === UserRole.PROPRIETOR || user.role === UserRole.ACCOUNTANT) {
     // Proprietor/Admin/Accountant see everything, with optional filters
     if (status) whereClause.status = status;
     if (department) whereClause.department = department;
@@ -59,7 +59,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
 router.post(
   "/",
-  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE, UserRole.ADMIN),
+  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE),
   async (req: AuthRequest, res: Response) => {
     const { department, itemDescription, quantity, estimatedCost, reason, priority } = req.body;
 
@@ -95,7 +95,7 @@ router.post(
         message: `${requisition.requestedBy.firstName} ${requisition.requestedBy.lastName} (${department}) requested ${quantity}x ${itemDescription}${isUrgent ? " — URGENT" : ""}`,
         requisitionId: requisition.id,
       },
-      [UserRole.PROPRIETOR, UserRole.ADMIN]
+      [UserRole.PROPRIETOR]
     );
 
     return res.status(201).json(requisition);
@@ -133,7 +133,7 @@ router.post("/:id/comments", async (req: AuthRequest, res: Response) => {
 
 router.patch(
   "/:id/review",
-  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  authorize(UserRole.PROPRIETOR),
   async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     const { status, reviewNotes } = req.body;
@@ -185,7 +185,7 @@ router.patch(
 
 router.patch(
   "/:id/deliver",
-  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE, UserRole.ADMIN),
+  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE),
   async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
 
@@ -217,7 +217,7 @@ router.patch(
         message: `${existing.quantity}x ${existing.itemDescription} (${existing.department}) has been received.`,
         requisitionId: existing.id,
       },
-      [UserRole.PROPRIETOR, UserRole.ADMIN]
+      [UserRole.PROPRIETOR]
     );
 
     return res.json(updated);
