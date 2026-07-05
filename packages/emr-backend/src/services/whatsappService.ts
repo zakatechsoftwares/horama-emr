@@ -33,9 +33,7 @@ export const sendWhatsappMessage = async (phoneNumber: string, messageBody: stri
         presence: "composing",
         linkPreview: true
       },
-      textMessage: {
-        text: messageBody
-      }
+      text: messageBody
     })
   });
 
@@ -131,9 +129,7 @@ export const sendHmoAuthorizationRequest = async (
     },
     body: JSON.stringify({
       number: whatsappNumber,
-      textMessage: {
-        text: messageBody
-      },
+      text: messageBody,
       options: {
         delay: 1200,
         presence: "composing",
