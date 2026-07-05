@@ -11,7 +11,7 @@ router.use(authenticate);
 const ROLE_TO_DEPARTMENT: Partial<Record<UserRole, string>> = {
   [UserRole.NURSE]: "NURSING",
   [UserRole.PHARMACIST]: "PHARMACY",
-  [UserRole.LAB_TECHNICIAN]: "LABORATORY",
+  [UserRole.LAB_SCIENTIST]: "LABORATORY",
 };
 
 // ── GET Requisitions ────────────────────────────────────────────────────────
@@ -59,7 +59,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
 router.post(
   "/",
-  authorize(UserRole.PHARMACIST, UserRole.LAB_TECHNICIAN, UserRole.NURSE, UserRole.ADMIN),
+  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { department, itemDescription, quantity, estimatedCost, reason, priority } = req.body;
 
@@ -185,7 +185,7 @@ router.patch(
 
 router.patch(
   "/:id/deliver",
-  authorize(UserRole.PHARMACIST, UserRole.LAB_TECHNICIAN, UserRole.NURSE, UserRole.ADMIN),
+  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
 

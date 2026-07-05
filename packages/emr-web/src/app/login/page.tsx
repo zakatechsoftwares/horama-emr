@@ -14,6 +14,7 @@ const ROLE_HOME: Record<UserRole, string> = {
   [UserRole.PHARMACIST]: "/pharmacy",
   [UserRole.RECEPTIONIST]: "/reception",
   [UserRole.LAB_TECHNICIAN]: "/laboratory",
+  [UserRole.LAB_SCIENTIST]: "/laboratory",
   [UserRole.RADIOLOGIST]: "/radiology",
   [UserRole.PHARMACY_TECH]: "/pharmacy",
 };

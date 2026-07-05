@@ -54,6 +54,10 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   [UserRole.LAB_TECHNICIAN]: [
     { label: "Dashboard", href: "/laboratory", icon: "🏠" },
     { label: "Test Queue", href: "/laboratory/queue", icon: "🔬" },
+  ],
+  [UserRole.LAB_SCIENTIST]: [
+    { label: "Dashboard", href: "/laboratory", icon: "🏠" },
+    { label: "Test Queue", href: "/laboratory/queue", icon: "🔬" },
     { label: "Requisitions", href: "/laboratory/requisitions", icon: "🛒" },
   ],
   [UserRole.RADIOLOGIST]: [
@@ -114,6 +118,7 @@ const ROLE_LABEL: Record<UserRole, string> = {
   [UserRole.ACCOUNTANT]: "Accountant",
   [UserRole.PROPRIETOR]: "Proprietor",
   [UserRole.LAB_TECHNICIAN]: "Lab Technician",
+  [UserRole.LAB_SCIENTIST]: "Laboratory Scientist",
   [UserRole.RADIOLOGIST]: "Radiologist",
   [UserRole.PHARMACY_TECH]: "Pharmacy Technician",
 };

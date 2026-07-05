@@ -17,7 +17,7 @@ router.get("/parameters", async (req: AuthRequest, res: Response) => {
   return res.json(params);
 });
 
-router.post("/parameters", authorize(UserRole.LAB_TECHNICIAN, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+router.post("/parameters", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   const { name, unit, refRange } = req.body;
   if (!name) return res.status(400).json({ error: "Name is required" });
   
@@ -34,7 +34,7 @@ router.post("/parameters", authorize(UserRole.LAB_TECHNICIAN, UserRole.ADMIN), a
   }
 });
 
-router.patch("/parameters/:id", authorize(UserRole.LAB_TECHNICIAN, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+router.patch("/parameters/:id", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   const { name, unit, refRange } = req.body;
   try {
     const param = await prisma.labParameter.update({
@@ -50,7 +50,7 @@ router.patch("/parameters/:id", authorize(UserRole.LAB_TECHNICIAN, UserRole.ADMI
   }
 });
 
-router.delete("/parameters/:id", authorize(UserRole.LAB_TECHNICIAN, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+router.delete("/parameters/:id", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
     await prisma.labParameter.delete({ where: { id: req.params.id as string } });
     return res.json({ success: true });
@@ -117,7 +117,7 @@ router.post(
           hospitalNumber: patient?.hospitalNumber,
           count: created.length,
         },
-        [UserRole.LAB_TECHNICIAN, UserRole.RADIOLOGIST]
+        [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST]
       );
     }
 
@@ -290,7 +290,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
 // PATCH /api/investigations/:id/result — lab tech enters result
 router.patch(
   "/:id/result",
-  authorize(UserRole.LAB_TECHNICIAN, UserRole.RADIOLOGIST, UserRole.DOCTOR, UserRole.ADMIN),
+  authorize(UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST, UserRole.DOCTOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { result, resultData } = req.body;
     if (!result) return res.status(400).json({ error: "result is required" });

@@ -261,7 +261,7 @@ export async function broadcastClearedServicesForEncounter(encounterId: string, 
         hospitalNumber: enc.patient.hospitalNumber,
         count: enc.investigations.length,
       },
-      [UserRole.LAB_TECHNICIAN, UserRole.RADIOLOGIST]
+      [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST]
     );
   }
 }
@@ -403,7 +403,7 @@ export async function recalculateInsuranceInvoice(invoiceId: string): Promise<vo
             hospitalNumber: enc.patient.hospitalNumber,
             count: enc.investigations.length,
           },
-          [UserRole.LAB_TECHNICIAN, UserRole.RADIOLOGIST]
+          [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST]
         );
       }
     }

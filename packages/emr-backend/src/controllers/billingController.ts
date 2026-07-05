@@ -561,7 +561,7 @@ router.patch(
     wsManager.broadcast(
       NotificationType.GENERAL,
       { title: "Ward Clearance Approved", message: `Invoice ${request.invoice.invoiceNo} has been cleared for inpatient services.`, invoiceId: request.invoiceId },
-      [UserRole.PHARMACIST, UserRole.LAB_TECHNICIAN, UserRole.CASHIER]
+      [UserRole.PHARMACIST, UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.CASHIER]
     );
 
     if (request.invoice.encounterId) {

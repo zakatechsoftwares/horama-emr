@@ -1,5 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
+import { useAuthStore } from "@/store/authStore";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
@@ -18,6 +19,7 @@ interface Investigation {
 }
 
 export default function LaboratoryPage() {
+  const { user } = useAuthStore();
   const { data: queue = [], refetch } = useQuery<Investigation[]>({
     queryKey: ["lab-queue"],
     queryFn: () => api.get("/investigations?status=PENDING&category=INVESTIGATION").then((r) => r.data),
@@ -76,7 +78,11 @@ export default function LaboratoryPage() {
                     <td style={{ color: "var(--text-muted)" }}>{inv.encounter?.doctor ? inv.encounter.doctor.firstName + ' ' + inv.encounter.doctor.lastName : '—'}</td>
                     <td><span className={`badge ${urgencyColor[inv.urgency as keyof typeof urgencyColor] || "badge-slate"}`}>{inv.urgency}</span></td>
                     <td style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{new Date(inv.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</td>
-                    <td><Link href={`/laboratory/result/${inv.id}`} className="btn btn-primary btn-sm">📝 Enter Result</Link></td>
+                    <td>
+                      {user?.role !== "LAB_TECHNICIAN" && (
+                        <Link href={`/laboratory/result/${inv.id}`} className="btn btn-primary btn-sm">📝 Enter Result</Link>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

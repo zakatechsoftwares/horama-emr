@@ -22,7 +22,7 @@ const ROLE_COLORS: Record<string, string> = {
   ADMIN: "badge-red", DOCTOR: "badge-teal", NURSE: "badge-teal",
   PHARMACIST: "badge-green", PHARMACY_TECH: "badge-green", RECEPTIONIST: "badge-slate",
   CASHIER: "badge-amber", ACCOUNTANT: "badge-amber",
-  PROPRIETOR: "badge-red", LAB_TECHNICIAN: "badge-green",
+  PROPRIETOR: "badge-red", LAB_TECHNICIAN: "badge-green", LAB_SCIENTIST: "badge-green",
   RADIOLOGIST: "badge-slate"
 };
 

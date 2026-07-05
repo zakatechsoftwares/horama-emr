@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -16,7 +16,7 @@ interface User {
   createdAt: string;
 }
 
-const ROLES = ["ADMIN", "DOCTOR", "NURSE", "PHARMACIST", "PHARMACY_TECH", "RECEPTIONIST", "CASHIER", "ACCOUNTANT", "PROPRIETOR", "LAB_TECHNICIAN", "RADIOLOGIST"];
+const ROLES = ["ADMIN", "DOCTOR", "NURSE", "PHARMACIST", "PHARMACY_TECH", "RECEPTIONIST", "CASHIER", "ACCOUNTANT", "PROPRIETOR", "LAB_TECHNICIAN", "LAB_SCIENTIST", "RADIOLOGIST"];
 
 export default function AdminUsersPage() {
   const qc = useQueryClient();
