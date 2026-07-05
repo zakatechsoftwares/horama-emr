@@ -20,9 +20,10 @@ interface User {
 
 const ROLE_COLORS: Record<string, string> = {
   ADMIN: "badge-red", DOCTOR: "badge-teal", NURSE: "badge-teal",
-  PHARMACIST: "badge-green", RECEPTIONIST: "badge-slate",
+  PHARMACIST: "badge-green", PHARMACY_TECH: "badge-green", RECEPTIONIST: "badge-slate",
   CASHIER: "badge-amber", ACCOUNTANT: "badge-amber",
   PROPRIETOR: "badge-red", LAB_TECHNICIAN: "badge-green",
+  RADIOLOGIST: "badge-slate"
 };
 
 export default function AdminPage() {
