@@ -8,8 +8,8 @@ interface PrintableLabReportProps {
 export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabReportProps>(
   ({ labResult }, ref) => {
     const { user } = useAuthStore();
-    const inv = labResult.invoice;
-    const patient = inv.patient;
+    const patient = labResult.encounter?.patient || labResult.patient;
+    if (!patient) return null;
 
     return (
       <div ref={ref} style={{ padding: "40px 50px", fontFamily: "'Inter', sans-serif", color: "#000", background: "#fff", minHeight: "100vh" }}>
@@ -25,8 +25,8 @@ export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabR
           </div>
           <div style={{ textAlign: "right" }}>
             <h2 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700, color: "#333", textTransform: "uppercase", letterSpacing: 1 }}>Lab Report</h2>
-            <div style={{ fontSize: "1rem", fontWeight: 600, marginTop: 8 }}>#{inv.invoiceNo}</div>
-            <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Report Date: {new Date(labResult.completedAt || labResult.createdAt).toLocaleDateString()}</div>
+            <div style={{ fontSize: "1rem", fontWeight: 600, marginTop: 8 }}>#{labResult.encounter?.invoice?.invoiceNo || labResult.id.slice(0,8)}</div>
+            <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Report Date: {new Date(labResult.resultedAt || labResult.createdAt).toLocaleDateString()}</div>
           </div>
         </div>
 
@@ -106,11 +106,10 @@ export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabR
           </div>
         )}
 
-        {/* Pathologist Signature */}
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 40 }}>
           <div style={{ textAlign: "center", width: "250px" }}>
             <div style={{ borderBottom: "1px solid #000", height: 40, marginBottom: 8 }}></div>
-            <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>{labResult.performedBy?.firstName} {labResult.performedBy?.lastName}</div>
+            <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>{labResult.tech?.firstName || labResult.orderedBy?.firstName} {labResult.tech?.lastName || labResult.orderedBy?.lastName}</div>
             <div style={{ fontSize: "0.8rem", color: "#555" }}>Pathologist / Lab Scientist</div>
           </div>
         </div>

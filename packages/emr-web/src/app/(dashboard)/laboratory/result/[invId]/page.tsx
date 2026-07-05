@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useReactToPrint } from "react-to-print";
@@ -69,6 +69,7 @@ function getTemplateForService(serviceName: string) {
 export default function LabResultPage() {
   const { invId } = useParams<{ invId: string }>();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { user } = useAuthStore();
   
   const [result, setResult] = useState("");
@@ -194,6 +195,7 @@ export default function LabResultPage() {
         reviewRequested 
       });
       setShowConfirmModal(false);
+      queryClient.invalidateQueries({ queryKey: ["lab-queue"] });
       router.push("/laboratory/queue");
     } catch (err: any) {
       setError(err.response?.data?.error || "Failed to save result");
