@@ -15,7 +15,13 @@ router.post("/send-document", async (req, res) => {
     if (!base64) return res.status(400).json({ error: "Base64 document data is required" });
     if (!filename) return res.status(400).json({ error: "Filename is required" });
 
-    const result = await sendWhatsappDocument(phone, base64, filename, caption);
+    // Evolution API requires raw base64 only (no data URI prefix)
+    let cleanBase64 = base64;
+    if (base64.includes(",")) {
+      cleanBase64 = base64.split(",")[1];
+    }
+
+    const result = await sendWhatsappDocument(phone, cleanBase64, filename, caption);
     res.json(result);
   } catch (error: any) {
     console.error("Error sending WhatsApp document:", error.message);
