@@ -68,6 +68,7 @@ export enum PrescriptionStatus {
 export enum InvestigationStatus {
   PENDING = "PENDING",
   IN_PROGRESS = "IN_PROGRESS",
+  PARTIAL = "PARTIAL",
   COMPLETED = "COMPLETED",
   CANCELLED = "CANCELLED",
 }
@@ -147,6 +148,7 @@ export enum NotificationType {
   CREDIT_LIMIT_ALERT = "CREDIT_LIMIT_ALERT",
   GENERAL = "GENERAL",
   LABOUR_UPDATE = "LABOUR_UPDATE",
+  SYSTEM_MESSAGE = "SYSTEM_MESSAGE",
 }
 
 export enum ServiceCategory {

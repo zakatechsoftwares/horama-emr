@@ -195,9 +195,11 @@ router.get("/dashboard", async (req: AuthRequest, res: Response) => {
 router.get("/", async (req: AuthRequest, res: Response) => {
   const { status, patientId, category } = req.query as Record<string, string>;
 
+  const statusFilter = status ? (status.includes(",") ? { in: status.split(",") } : status) : undefined;
+
   const investigations = await prisma.investigation.findMany({
     where: {
-      status: (status as any) || "PENDING",
+      ...(statusFilter ? { status: statusFilter as any } : (status ? { status: status as any } : { status: "PENDING" })),
       patientId: patientId || undefined,
       ...(category ? { service: { category: category as any } } : {}),
     },
@@ -290,19 +292,41 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
 // PATCH /api/investigations/:id/result — lab tech enters result
 router.patch(
   "/:id/result",
-  authorize(UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST, UserRole.DOCTOR, UserRole.ADMIN),
+  authorize(UserRole.LAB_SCIENTIST, UserRole.LAB_TECHNICIAN, UserRole.RADIOLOGIST, UserRole.DOCTOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
-    const { result, resultData } = req.body;
-    if (!result) return res.status(400).json({ error: "result is required" });
+    const { result, resultData, isPartial, reviewRequested } = req.body;
+    
+    // Allow empty result string if resultData is provided for partial saves
+    if (!result && !resultData) return res.status(400).json({ error: "result or resultData is required" });
+
+    const currentInv = await prisma.investigation.findUnique({ where: { id: req.params.id as string } });
+    if (!currentInv) return res.status(404).json({ error: "Investigation not found" });
+
+    // Block editing if already completed and not disputed
+    if (currentInv.status === "COMPLETED" && !currentInv.isDisputed && req.user!.role !== UserRole.ADMIN && req.user!.role !== UserRole.DOCTOR) {
+      return res.status(403).json({ error: "Cannot edit a completed result unless it is disputed by the doctor." });
+    }
+
+    const newStatus = isPartial ? "PARTIAL" : "COMPLETED";
+    
+    // If a lab scientist is updating a result that had a review requested, mark it reviewed
+    let reviewedByScientist = currentInv.reviewedByScientist;
+    if (req.user!.role === UserRole.LAB_SCIENTIST && currentInv.reviewRequested) {
+      reviewedByScientist = true;
+    }
 
     const inv = await prisma.investigation.update({
       where: { id: (req.params.id as string) },
       data: {
-        result,
+        result: result || currentInv.result,
         resultData,
-        status: "COMPLETED",
+        status: newStatus,
         techId: req.user!.id,
         resultedAt: new Date(),
+        reviewRequested: reviewRequested ?? currentInv.reviewRequested,
+        reviewedByScientist,
+        isDisputed: false,
+        disputeReply: null,
       },
       include: {
         encounter: {
@@ -314,18 +338,19 @@ router.patch(
       },
     });
 
-    // Notify the doctor
-    if (inv.orderedById) {
+    // Notify the doctor only if the result is completed (or was updated while disputed)
+    if (inv.orderedById && newStatus === "COMPLETED") {
       wsManager.sendToUser(inv.orderedById, NotificationType.RESULT_AVAILABLE, {
         investigationId: inv.id,
         testName: inv.service.name,
         patientName: `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`,
         result: inv.result,
+        message: currentInv.isDisputed ? "Lab responded with updated results." : "New result available."
       });
     }
 
-    // Notify the patient via WhatsApp if phone number exists
-    if (inv.encounter.patient.phone) {
+    // Notify the patient via WhatsApp if phone number exists and it's completed
+    if (inv.encounter.patient.phone && newStatus === "COMPLETED" && !currentInv.isDisputed) {
       const patientPhone = inv.encounter.patient.phone;
       const patientName = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`;
       const testName = inv.service.name;
@@ -334,6 +359,70 @@ router.patch(
       
       sendWhatsappMessage(patientPhone, messageBody).catch(err => {
         console.error(`[WhatsApp] Failed to send lab result notification to ${patientPhone}:`, err);
+      });
+    }
+
+    return res.json(inv);
+  }
+);
+
+// POST /api/investigations/:id/dispute — doctor disputes result
+router.post(
+  "/:id/dispute",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { reason } = req.body;
+    if (!reason) return res.status(400).json({ error: "Dispute reason is required" });
+
+    const currentInv = await prisma.investigation.findUnique({ where: { id: req.params.id as string } });
+    if (!currentInv) return res.status(404).json({ error: "Investigation not found" });
+
+    const inv = await prisma.investigation.update({
+      where: { id: currentInv.id },
+      data: {
+        isDisputed: true,
+        disputeReason: reason,
+      },
+      include: {
+        service: { select: { name: true } },
+        encounter: { include: { patient: { select: { firstName: true, lastName: true } } } }
+      }
+    });
+
+    // Notify lab scientists and technicians
+    wsManager.broadcast(NotificationType.SYSTEM_MESSAGE, {
+      message: `Doctor disputed result for ${inv.service.name} (Patient: ${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}). Reason: ${reason}`
+    }, [UserRole.LAB_SCIENTIST, UserRole.LAB_TECHNICIAN]);
+
+    return res.json(inv);
+  }
+);
+
+// POST /api/investigations/:id/reply-dispute — lab replies to dispute without necessarily changing result
+router.post(
+  "/:id/reply-dispute",
+  authorize(UserRole.LAB_SCIENTIST, UserRole.LAB_TECHNICIAN, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { reply } = req.body;
+    if (!reply) return res.status(400).json({ error: "Reply is required" });
+
+    const currentInv = await prisma.investigation.findUnique({ where: { id: req.params.id as string } });
+    if (!currentInv) return res.status(404).json({ error: "Investigation not found" });
+
+    const inv = await prisma.investigation.update({
+      where: { id: currentInv.id },
+      data: {
+        disputeReply: reply,
+        isDisputed: false, // resolve dispute when replying, or we can keep it open. Let's resolve it.
+      },
+      include: {
+        service: { select: { name: true } },
+      }
+    });
+
+    if (currentInv.orderedById) {
+      wsManager.sendToUser(currentInv.orderedById, NotificationType.SYSTEM_MESSAGE, {
+        message: `Lab replied to dispute for ${inv.service.name}: ${reply}`
       });
     }
 

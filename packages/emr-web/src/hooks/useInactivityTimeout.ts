@@ -8,6 +8,9 @@ export function useInactivityTimeout(timeoutMinutes: number = 7) {
 
   useEffect(() => {
     if (!user) return;
+    
+    // Exempt LAB_TECHNICIAN and LAB_SCIENTIST from auto-logout
+    if (user.role === "LAB_TECHNICIAN" || user.role === "LAB_SCIENTIST") return;
 
     const timeoutMs = timeoutMinutes * 60 * 1000;
 

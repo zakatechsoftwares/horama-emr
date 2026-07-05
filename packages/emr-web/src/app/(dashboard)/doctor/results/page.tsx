@@ -10,18 +10,23 @@ interface Investigation {
   resultData: any;
   resultedAt: string;
   notes: string | null;
+  isDisputed: boolean;
+  disputeReason: string | null;
+  disputeReply: string | null;
   service: { name: string };
   encounter: {
-    patient: { id: string; firstName: string; lastName: string; hospitalNumber: string;
-    };
+    patient: { id: string; firstName: string; lastName: string; hospitalNumber: string; };
     doctor: { firstName: string; lastName: string } | null;
   };
 }
 
 export default function DoctorResultsPage() {
   const [searchQuery, setSearchQuery] = useState("");
+  const [disputingId, setDisputingId] = useState<string | null>(null);
+  const [disputeReason, setDisputeReason] = useState("");
+  const [submittingDispute, setSubmittingDispute] = useState(false);
 
-  const { data: investigations = [], isLoading } = useQuery<Investigation[]>({
+  const { data: investigations = [], isLoading, refetch } = useQuery<Investigation[]>({
     queryKey: ["doctor-results"],
     queryFn: () => api.get(`/investigations?status=COMPLETED`).then((r) => r.data),
     refetchInterval: 30_000,
@@ -32,6 +37,21 @@ export default function DoctorResultsPage() {
     const name = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`.toLowerCase();
     return name.includes(searchQuery.toLowerCase());
   });
+
+  const handleDispute = async (id: string) => {
+    if (!disputeReason.trim()) return;
+    setSubmittingDispute(true);
+    try {
+      await api.post(`/investigations/${id}/dispute`, { reason: disputeReason });
+      setDisputingId(null);
+      setDisputeReason("");
+      refetch();
+    } catch (err: any) {
+      alert("Failed to dispute result");
+    } finally {
+      setSubmittingDispute(false);
+    }
+  };
 
   return (
     <>
@@ -62,7 +82,7 @@ export default function DoctorResultsPage() {
                   <th>Test Name</th>
                   <th>Result</th>
                   <th>Result Date</th>
-                  <th>Notes</th>
+                  <th>Action / Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -110,31 +130,54 @@ export default function DoctorResultsPage() {
                                 ))}
                               </tbody>
                             </table>
-                          ) : inv.resultData.template ? (
-                            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                              <tbody>
-                                {Object.entries(inv.resultData.data || {}).map(([key, val]) => (
-                                  <tr key={key} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-                                    <td style={{ padding: "4px 0", color: "var(--text-muted)" }}>
-                                      {key.toUpperCase().replace(/_/g, " ")}
-                                    </td>
-                                    <td style={{ padding: "4px 0", fontWeight: 600, textAlign: "right" }}>
-                                      {val as string}
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
                           ) : (
                             <pre style={{ whiteSpace: "pre-wrap", margin: 0, fontFamily: "inherit" }}>{JSON.stringify(inv.resultData, null, 2)}</pre>
                           )}
+                        </div>
+                      )}
+                      {inv.notes && (
+                        <div style={{ marginTop: 8, fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                          <strong>Notes:</strong> {inv.notes}
                         </div>
                       )}
                     </td>
                     <td style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>
                       {new Date(inv.resultedAt).toLocaleString()}
                     </td>
-                    <td style={{ color: "var(--text-muted)" }}>{inv.notes || "—"}</td>
+                    <td>
+                      {inv.isDisputed ? (
+                        <div style={{ background: "rgba(239, 68, 68, 0.1)", border: "1px solid var(--red-400)", padding: 12, borderRadius: 8 }}>
+                          <div style={{ color: "var(--red-400)", fontWeight: 600, fontSize: "0.85rem", marginBottom: 4 }}>Disputed</div>
+                          <div style={{ fontSize: "0.8rem", marginBottom: 8 }}><strong>Reason:</strong> {inv.disputeReason}</div>
+                          {inv.disputeReply && (
+                            <div style={{ fontSize: "0.8rem", background: "rgba(255,255,255,0.05)", padding: 8, borderRadius: 4 }}>
+                              <strong>Lab Reply:</strong> {inv.disputeReply}
+                            </div>
+                          )}
+                        </div>
+                      ) : disputingId === inv.id ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                          <input 
+                            className="form-control" 
+                            placeholder="Reason for dispute..." 
+                            value={disputeReason} 
+                            onChange={e => setDisputeReason(e.target.value)} 
+                          />
+                          <div style={{ display: "flex", gap: 8 }}>
+                            <button className="btn btn-primary btn-sm" onClick={() => handleDispute(inv.id)} disabled={submittingDispute}>
+                              Submit
+                            </button>
+                            <button className="btn btn-secondary btn-sm" onClick={() => { setDisputingId(null); setDisputeReason(""); }}>
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button className="btn btn-secondary btn-sm" onClick={() => setDisputingId(inv.id)} style={{ color: "var(--red-400)", borderColor: "var(--red-400)" }}>
+                          Dispute Result
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

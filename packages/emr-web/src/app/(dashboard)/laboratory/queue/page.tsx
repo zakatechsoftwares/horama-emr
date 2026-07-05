@@ -1,4 +1,4 @@
-"use client";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { api } from "@/lib/api";
@@ -14,77 +14,178 @@ interface Investigation {
   notes: string | null;
   result: string | null;
   createdAt: string;
+  isDisputed: boolean;
+  reviewRequested: boolean;
+  reviewedByScientist: boolean;
   service: { name: string };
-  encounter: { id: string; patient: { firstName: string; lastName: string; hospitalNumber: string }; doctor?: { firstName: string; lastName: string } };
+  encounter: { 
+    id: string; 
+    patient: { id: string; firstName: string; lastName: string; hospitalNumber: string }; 
+    doctor?: { firstName: string; lastName: string } 
+  };
 }
 
 export default function LaboratoryPage() {
   const { user } = useAuthStore();
+  const [activeTab, setActiveTab] = useState<"pending" | "partial" | "completed">("pending");
+  const [expandedPatients, setExpandedPatients] = useState<string[]>([]);
+
+  const toggleExpand = (patientId: string) => {
+    setExpandedPatients(prev => 
+      prev.includes(patientId) ? prev.filter(p => p !== patientId) : [...prev, patientId]
+    );
+  };
+
+  const statusQuery = activeTab === "pending" ? "PENDING" : activeTab === "partial" ? "PARTIAL" : "COMPLETED";
+
   const { data: queue = [], refetch } = useQuery<Investigation[]>({
-    queryKey: ["lab-queue"],
-    queryFn: () => api.get("/investigations?status=PENDING&category=INVESTIGATION").then((r) => r.data),
+    queryKey: ["lab-queue", activeTab],
+    queryFn: () => api.get(`/investigations?status=${statusQuery}&category=INVESTIGATION`).then((r) => r.data),
     refetchInterval: 20_000,
   });
 
   useWebSocket({ [NotificationType.INVESTIGATION_ORDERED]: () => refetch() });
+  useWebSocket({ [NotificationType.SYSTEM_MESSAGE]: () => refetch() });
 
   const urgencyColor = { STAT: "badge-red", URGENT: "badge-amber", ROUTINE: "badge-slate" };
 
+  const groupedQueue = queue.reduce((acc, inv) => {
+    const pId = inv.encounter.patient.id;
+    if (!acc[pId]) {
+      acc[pId] = {
+        patient: inv.encounter.patient,
+        doctor: inv.encounter.doctor,
+        urgency: inv.urgency,
+        createdAt: inv.createdAt,
+        investigations: []
+      };
+    }
+    if (inv.urgency === "STAT" || (inv.urgency === "URGENT" && acc[pId].urgency !== "STAT")) {
+      acc[pId].urgency = inv.urgency;
+    }
+    acc[pId].investigations.push(inv);
+    return acc;
+  }, {} as Record<string, any>);
+
+  const patients = Object.values(groupedQueue).sort((a, b) => {
+    if (a.urgency === "STAT" && b.urgency !== "STAT") return -1;
+    if (b.urgency === "STAT" && a.urgency !== "STAT") return 1;
+    if (a.urgency === "URGENT" && b.urgency === "ROUTINE") return -1;
+    if (b.urgency === "URGENT" && a.urgency === "ROUTINE") return 1;
+    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  });
+
   return (
     <>
-      <TopBar title="Laboratory" subtitle="Investigation queue & result entry" />
+      <TopBar title="Laboratory Queue" subtitle="Manage test requests and results" />
       <div className="page-content">
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
-          {[
-            { label: "Pending Tests", value: queue.length, icon: "🔬", color: "var(--amber-400)" },
-            { label: "STAT", value: queue.filter((q) => q.urgency === "STAT").length, icon: "🚨", color: "var(--red-400)" },
-            { label: "Urgent", value: queue.filter((q) => q.urgency === "URGENT").length, icon: "⚡", color: "var(--amber-400)" },
-          ].map((s) => (
-            <div key={s.label} className="glass stat-card animate-fade-up">
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-                <span style={{ fontSize: "1.5rem" }}>{s.icon}</span>
-                <span style={{ fontSize: "2.25rem", fontWeight: 800, color: s.color }}>{s.value}</span>
-              </div>
-              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>{s.label}</div>
-            </div>
-          ))}
+        <div style={{ display: "flex", gap: "12px", marginBottom: "24px", borderBottom: "1px solid var(--border-color)", paddingBottom: "12px" }}>
+          <button 
+            className={`btn ${activeTab === "pending" ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => setActiveTab("pending")}
+          >
+            Pending / Incomplete
+          </button>
+          <button 
+            className={`btn ${activeTab === "partial" ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => setActiveTab("partial")}
+          >
+            Partially Completed
+          </button>
+          <button 
+            className={`btn ${activeTab === "completed" ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => setActiveTab("completed")}
+          >
+            Completed Results
+          </button>
         </div>
 
         <div className="glass animate-fade-up">
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
-              <div className="section-title">Investigation Queue ({queue.length})</div>
-              <div className="section-subtitle">STAT → Urgent → Routine order</div>
+              <div className="section-title">{activeTab === "pending" ? "Pending Requests" : activeTab === "partial" ? "Partial Results" : "Completed Results"} ({patients.length} patients)</div>
+              <div className="section-subtitle">Click a patient to view requested tests</div>
             </div>
-            <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
           </div>
+          
           <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
               <thead>
-                <tr><th>Test</th><th>Patient</th><th>Requesting Doctor</th><th>Urgency</th><th>Time</th><th>Action</th></tr>
+                <tr>
+                  <th style={{ width: "40px" }}></th>
+                  <th>Patient Name</th>
+                  <th>Hospital Number</th>
+                  <th>Requesting Doctor</th>
+                  <th>Tests Count</th>
+                  <th>Highest Urgency</th>
+                </tr>
               </thead>
               <tbody>
-                {queue.length === 0 && (
-                  <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>🎉 Lab queue is clear</td></tr>
+                {patients.length === 0 && (
+                  <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No records found in this queue.</td></tr>
                 )}
-                {queue.map((inv) => (
-                  <tr key={inv.id}>
-                    <td>{inv.service.name}</td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName}</div>
-                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.encounter.patient.hospitalNumber}</div>
-                    </td>
-                    <td style={{ color: "var(--text-muted)" }}>{inv.encounter?.doctor ? inv.encounter.doctor.firstName + ' ' + inv.encounter.doctor.lastName : '—'}</td>
-                    <td><span className={`badge ${urgencyColor[inv.urgency as keyof typeof urgencyColor] || "badge-slate"}`}>{inv.urgency}</span></td>
-                    <td style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{new Date(inv.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</td>
-                    <td>
-                      {user?.role !== "LAB_TECHNICIAN" && (
-                        <Link href={`/laboratory/result/${inv.id}`} className="btn btn-primary btn-sm">📝 Enter Result</Link>
+                {patients.map((group) => {
+                  const isExpanded = expandedPatients.includes(group.patient.id);
+                  return (
+                    <React.Fragment key={group.patient.id}>
+                      <tr 
+                        onClick={() => toggleExpand(group.patient.id)} 
+                        style={{ cursor: "pointer", background: isExpanded ? "var(--bg-secondary)" : "transparent" }}
+                      >
+                        <td style={{ textAlign: "center", fontSize: "12px" }}>{isExpanded ? "▼" : "▶"}</td>
+                        <td style={{ fontWeight: 600 }}>{group.patient.firstName} {group.patient.lastName}</td>
+                        <td style={{ color: "var(--text-muted)" }}>{group.patient.hospitalNumber}</td>
+                        <td style={{ color: "var(--text-muted)" }}>{group.doctor ? group.doctor.firstName + ' ' + group.doctor.lastName : '—'}</td>
+                        <td><span className="badge badge-slate">{group.investigations.length} Tests</span></td>
+                        <td><span className={`badge ${urgencyColor[group.urgency as keyof typeof urgencyColor] || "badge-slate"}`}>{group.urgency}</span></td>
+                      </tr>
+                      {isExpanded && (
+                        <tr>
+                          <td colSpan={6} style={{ padding: 0 }}>
+                            <div style={{ padding: "16px 24px 16px 48px", background: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)" }}>
+                              <table className="emr-table" style={{ background: "var(--bg-primary)", borderRadius: "8px", overflow: "hidden" }}>
+                                <thead>
+                                  <tr>
+                                    <th>Specific Test</th>
+                                    <th>Status</th>
+                                    <th>Notes</th>
+                                    <th>Action</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {group.investigations.map((inv: Investigation) => (
+                                    <tr key={inv.id}>
+                                      <td style={{ fontWeight: 500 }}>
+                                        {inv.service.name}
+                                        {inv.isDisputed && <span className="badge badge-red" style={{ marginLeft: "8px" }}>Disputed</span>}
+                                        {inv.reviewRequested && !inv.reviewedByScientist && <span className="badge badge-amber" style={{ marginLeft: "8px" }}>Review Requested</span>}
+                                      </td>
+                                      <td>
+                                        <span className={`badge ${inv.status === 'COMPLETED' ? 'badge-green' : inv.status === 'PARTIAL' ? 'badge-amber' : 'badge-slate'}`}>
+                                          {inv.status}
+                                        </span>
+                                      </td>
+                                      <td style={{ color: "var(--text-muted)", fontSize: "0.85rem", maxWidth: "200px", textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap" }}>
+                                        {inv.notes || "—"}
+                                      </td>
+                                      <td>
+                                        <Link href={`/laboratory/result/${inv.id}`} className="btn btn-primary btn-sm">
+                                          {inv.status === 'COMPLETED' ? (inv.isDisputed ? 'Respond to Dispute' : 'View') : 'Enter Result'}
+                                        </Link>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </td>
+                        </tr>
                       )}
-                    </td>
-                  </tr>
-                ))}
+                    </React.Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

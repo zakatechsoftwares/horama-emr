@@ -324,6 +324,11 @@ model Investigation {
   result      String?
   resultData  Json?
   resultedAt  DateTime?
+  isDisputed          Boolean  @default(false)
+  disputeReason       String?
+  disputeReply        String?
+  reviewRequested     Boolean  @default(false)
+  reviewedByScientist Boolean  @default(false)
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   encounter   Encounter           @relation(fields: [encounterId], references: [id])
@@ -919,6 +924,7 @@ enum PrescriptionStatus {
 enum InvestigationStatus {
   PENDING
   IN_PROGRESS
+  PARTIAL
   COMPLETED
   CANCELLED
 }

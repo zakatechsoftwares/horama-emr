@@ -1,13 +1,15 @@
 "use client";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
-import { useRef } from "react";
 import { useReactToPrint } from "react-to-print";
 import { PrintableLabReport } from "@/components/print/PrintableLabReport";
+import { useAuthStore } from "@/store/authStore";
+import { UserRole } from "@emr/shared";
 
+// ... (keep the same LAB_TEMPLATES and getTemplateForService)
 const LAB_TEMPLATES: Record<string, { key: string; label: string; unit: string; refRange: string }[]> = {
   "Full Blood Count (FBC)": [
     { key: "wbc", label: "White Blood Cells (WBC)", unit: "× 10⁹/L", refRange: "4.0 – 11.0" },
@@ -67,17 +69,23 @@ function getTemplateForService(serviceName: string) {
 export default function LabResultPage() {
   const { invId } = useParams<{ invId: string }>();
   const router = useRouter();
+  const { user } = useAuthStore();
   
   const [result, setResult] = useState("");
   const [useStructured, setUseStructured] = useState(false);
   const [parameters, setParameters] = useState<{ name: string; value: string; unit: string; refRange: string; isCustom?: boolean }[]>([]);
   const [rawTextData, setRawTextData] = useState("");
   const [selectedParamKey, setSelectedParamKey] = useState("");
+  const [reviewRequested, setReviewRequested] = useState(false);
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
 
-  const { data: inv } = useQuery({
+  const [disputeReply, setDisputeReply] = useState("");
+  const [replyingToDispute, setReplyingToDispute] = useState(false);
+
+  const { data: inv, refetch } = useQuery({
     queryKey: ["investigation", invId],
     queryFn: () => api.get(`/investigations/${invId}`).then((r) => r.data),
   });
@@ -99,11 +107,20 @@ export default function LabResultPage() {
   }, [dbParams]);
 
   useEffect(() => {
-    if (template && ALL_STANDARD_PARAMS.length > 0) {
-      setUseStructured(true);
-      setParameters((prev) => {
-        if (prev.length > 0) return prev;
-        return template.fields.map((f) => {
+    if (inv) {
+      if (inv.result) setResult(inv.result);
+      if (inv.reviewRequested) setReviewRequested(inv.reviewRequested);
+      if (inv.resultData) {
+        if (typeof inv.resultData === 'string') {
+          setUseStructured(false);
+          setRawTextData(inv.resultData);
+        } else if (inv.resultData.parameters) {
+          setUseStructured(true);
+          setParameters(inv.resultData.parameters);
+        }
+      } else if (template && ALL_STANDARD_PARAMS.length > 0) {
+        setUseStructured(true);
+        setParameters(template.fields.map((f) => {
           const dbMatch = ALL_STANDARD_PARAMS.find(db => db.label.toLowerCase() === f.label.toLowerCase());
           return {
             name: f.label,
@@ -111,10 +128,10 @@ export default function LabResultPage() {
             unit: dbMatch ? dbMatch.unit : f.unit,
             refRange: dbMatch ? dbMatch.refRange : f.refRange,
           };
-        });
-      });
+        }));
+      }
     }
-  }, [template, ALL_STANDARD_PARAMS]);
+  }, [inv, template, ALL_STANDARD_PARAMS]);
 
   const handleSelectParam = (paramKey: string) => {
     if (!paramKey) return;
@@ -130,21 +147,24 @@ export default function LabResultPage() {
     setSelectedParamKey("");
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const isPartial = useMemo(() => {
+    if (!useStructured) return !rawTextData.trim();
+    return parameters.some(p => !p.value || p.value.trim() === "");
+  }, [useStructured, parameters, rawTextData]);
+
+  const confirmSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!result.trim()) {
-      setError("Result summary is required");
+    if (!result.trim() && !useStructured && !rawTextData.trim()) {
+      setError("Result summary or details must be provided");
       return;
     }
-    
+    setShowConfirmModal(true);
+  };
+
+  const submitFinalResult = async () => {
     let finalResultData: any = rawTextData;
 
     if (useStructured) {
-      if (parameters.length === 0) {
-        setError("Please add at least one parameter or switch off structured mode");
-        return;
-      }
-
       const dataDict: Record<string, string> = {};
       parameters.forEach((p) => {
         const key = p.name.toLowerCase().replace(/[^a-z0-9]/g, "_");
@@ -167,12 +187,33 @@ export default function LabResultPage() {
     setLoading(true);
     setError("");
     try {
-      await api.patch(`/investigations/${invId}/result`, { result, resultData: finalResultData });
+      await api.patch(`/investigations/${invId}/result`, { 
+        result, 
+        resultData: finalResultData,
+        isPartial,
+        reviewRequested 
+      });
+      setShowConfirmModal(false);
       router.push("/laboratory/queue");
     } catch (err: any) {
       setError(err.response?.data?.error || "Failed to save result");
+      setShowConfirmModal(false);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDisputeReply = async () => {
+    if (!disputeReply.trim()) return;
+    setReplyingToDispute(true);
+    try {
+      await api.post(`/investigations/${invId}/reply-dispute`, { reply: disputeReply });
+      refetch();
+      setDisputeReply("");
+    } catch (err: any) {
+      alert("Failed to reply to dispute");
+    } finally {
+      setReplyingToDispute(false);
     }
   };
 
@@ -182,64 +223,13 @@ export default function LabResultPage() {
     documentTitle: `LabReport-${inv?.invoiceNo || invId}`,
   });
 
-  const [sharingDoc, setSharingDoc] = useState(false);
-  const handleShareWhatsappDocument = async () => {
-    const patient = inv?.encounter?.patient || inv?.invoice?.patient;
-    if (!patient?.phone) {
-      alert("Patient does not have a phone number registered.");
-      return;
-    }
-    
-    try {
-      setSharingDoc(true);
-      const html2pdf = (await import("html2pdf.js")).default;
-      const element = printRef.current;
-      if (!element) throw new Error("Document not ready");
-  
-      const clone = element.cloneNode(true) as HTMLElement;
-      clone.style.display = "block";
-      clone.style.position = "absolute";
-      clone.style.left = "-9999px";
-      document.body.appendChild(clone);
-  
-      const opt = {
-        margin:       10,
-        filename:     `LabReport-${inv?.invoiceNo || invId}.pdf`,
-        image:        { type: 'jpeg' as const, quality: 0.98 },
-        html2canvas:  { scale: 2, useCORS: true },
-        jsPDF:        { unit: 'mm' as const, format: 'a4' as const, orientation: 'portrait' as const }
-      };
-  
-      const pdfBase64 = await html2pdf().set(opt).from(clone).outputPdf('datauristring');
-      document.body.removeChild(clone);
-  
-      await api.post("/whatsapp/send-document", {
-        phone: patient.phone,
-        base64: pdfBase64,
-        filename: `LabReport-${inv?.invoiceNo || invId}.pdf`,
-        caption: `Hello ${patient.firstName}, please find attached your Laboratory Report from Horama Specialist Hospital.`
-      });
-  
-      alert("Lab Report PDF sent successfully via WhatsApp!");
-    } catch (error: any) {
-      alert("Failed to send document: " + (error.response?.data?.error || error.message));
-    } finally {
-      setSharingDoc(false);
-    }
-  };
-
-  const urgencyColor: Record<string, string> = {
-    STAT: "badge-red",
-    URGENT: "badge-amber",
-    ROUTINE: "badge-slate",
-  };
-
   const isCompleted = inv?.status === "COMPLETED";
+  const canEdit = !isCompleted || inv?.isDisputed || user?.role === "ADMIN" || user?.role === "DOCTOR";
 
   return (
     <>
       <TopBar
-        title={isCompleted ? "Completed Investigation Result" : "Enter Investigation Result"}
+        title={isCompleted && !inv?.isDisputed ? "Completed Investigation Result" : "Enter Investigation Result"}
         subtitle={inv ? `${inv.service?.name} — ${inv.encounter?.patient ? inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName : ''}` : "Loading..."}
       />
       <div className="page-content">
@@ -255,14 +245,31 @@ export default function LabResultPage() {
             <button className="btn btn-secondary" onClick={() => handlePrint()} style={{ borderColor: "var(--border-color)", background: "rgba(255,255,255,0.03)" }}>
               🖨️ Print / Save PDF
             </button>
-            <button className="btn btn-secondary" onClick={handleShareWhatsappDocument} disabled={sharingDoc} style={{ borderColor: "var(--border-color)", background: "rgba(255,255,255,0.03)", color: "var(--teal-400)" }}>
-              {sharingDoc ? "⏳ Sending..." : "📱 Share via WhatsApp"}
-            </button>
+          </div>
+        )}
+
+        {inv?.isDisputed && (
+          <div style={{ padding: 20, background: "rgba(239, 68, 68, 0.1)", border: "1px solid var(--red-400)", borderRadius: "var(--radius-md)", marginBottom: 24 }}>
+            <h4 style={{ color: "var(--red-400)", marginTop: 0, marginBottom: 8 }}>⚠️ Doctor Disputed This Result</h4>
+            <p style={{ margin: 0, marginBottom: 16 }}><strong>Reason:</strong> {inv.disputeReason}</p>
+            
+            <div style={{ display: "flex", gap: 8 }}>
+              <input 
+                className="form-control" 
+                placeholder="Type a reply to the doctor..." 
+                value={disputeReply} 
+                onChange={e => setDisputeReply(e.target.value)} 
+                style={{ flex: 1 }}
+              />
+              <button className="btn btn-primary" onClick={handleDisputeReply} disabled={replyingToDispute}>
+                {replyingToDispute ? "Sending..." : "Send Reply"}
+              </button>
+            </div>
+            <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 8 }}>Or update the result below to automatically clear the dispute.</p>
           </div>
         )}
 
         <div className="glass animate-fade-up" style={{ maxWidth: 800, padding: 28 }}>
-          {/* Investigation info */}
           {inv && (
             <div
               style={{
@@ -288,210 +295,125 @@ export default function LabResultPage() {
                     Patient: {inv.encounter?.patient ? inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName : ''} (
                     {inv.encounter?.patient?.hospitalNumber})
                   </div>
-                  {inv.encounter?.doctor && (
-                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
-                      Requesting doctor: Dr. {inv.encounter.doctor.firstName + ' ' + inv.encounter.doctor.lastName}
-                    </div>
-                  )}
-                  {inv.notes && (
-                    <div
-                      style={{
-                        marginTop: 8,
-                        fontSize: "0.8rem",
-                        color: "var(--text-secondary)",
-                        padding: "6px 10px",
-                        background: "rgba(255,255,255,0.04)",
-                        borderRadius: "var(--radius-sm)",
-                      }}
-                    >
-                      📝 {inv.notes}
-                    </div>
-                  )}
                 </div>
-                <span
-                  className={`badge ${urgencyColor[inv.urgency] || "badge-slate"}`}
-                >
-                  {inv.urgency}
-                </span>
+                <span className={`badge badge-slate`}>{inv.urgency}</span>
               </div>
             </div>
           )}
 
           {error && (
-            <div
-              style={{
-                padding: "12px 16px",
-                background: "rgba(239,68,68,0.12)",
-                border: "1px solid rgba(239,68,68,0.2)",
-                borderRadius: "var(--radius-md)",
-                color: "var(--red-400)",
-                marginBottom: 20,
-                fontSize: "0.875rem",
-              }}
-            >
+            <div style={{ padding: 16, background: "rgba(239,68,68,0.12)", color: "var(--red-400)", marginBottom: 20 }}>
               ⚠️ {error}
             </div>
           )}
 
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={confirmSubmit}>
             <div style={{ marginBottom: 24 }}>
-              <label className="form-label">Result Summary *</label>
+              <label className="form-label">Result Summary</label>
               <input
                 className="form-control"
-                value={isCompleted ? inv.result : result}
+                value={result}
                 onChange={(e) => setResult(e.target.value)}
-                placeholder="e.g. Negative / Within normal limits / Abnormal FBC..."
-                required
-                disabled={isCompleted}
+                placeholder="e.g. Negative / Within normal limits"
+                disabled={!canEdit}
               />
             </div>
 
             <div style={{ marginBottom: 24 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
                 <label className="form-label" style={{ margin: 0 }}>Detailed Parameters / Findings</label>
-                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.8rem", cursor: "pointer", color: "var(--teal-400)", fontWeight: 600 }}>
-                  <input type="checkbox" checked={useStructured} onChange={(e) => setUseStructured(e.target.checked)} />
-                  Use Structured Parameters
-                </label>
+                {canEdit && (
+                  <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.8rem", cursor: "pointer", color: "var(--teal-400)", fontWeight: 600 }}>
+                    <input type="checkbox" checked={useStructured} onChange={(e) => setUseStructured(e.target.checked)} />
+                    Use Structured Parameters
+                  </label>
+                )}
               </div>
 
               {useStructured ? (
-                <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", overflow: "hidden", padding: 20 }}>
-                  
-                  {/* Parameter Controls */}
-                  <div style={{ display: "flex", gap: 16, marginBottom: 20, flexWrap: "wrap", alignItems: "flex-end" }}>
-                    <div style={{ flex: 1, minWidth: 200 }}>
-                      <label className="form-label">Select Standard Parameter</label>
-                      <select 
-                        className="form-control" 
-                        value={selectedParamKey} 
-                        onChange={(e) => handleSelectParam(e.target.value)}
-                      >
-                        <option value="">-- Choose standard parameter --</option>
-                        {ALL_STANDARD_PARAMS
-                          .filter((f) => !parameters.some((p) => p.name === f.label))
-                          .map((f) => (
-                            <option key={f.key} value={f.key}>
-                              {f.label} {f.unit && `(${f.unit})`}
-                            </option>
-                          ))}
+                <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", padding: 20 }}>
+                  {canEdit && (
+                    <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
+                      <select className="form-control" value={selectedParamKey} onChange={(e) => handleSelectParam(e.target.value)}>
+                        <option value="">-- Add standard parameter --</option>
+                        {ALL_STANDARD_PARAMS.filter(f => !parameters.some(p => p.name === f.label)).map(f => (
+                          <option key={f.key} value={f.key}>{f.label}</option>
+                        ))}
                       </select>
                     </div>
-
-                    <div style={{ display: "flex", alignItems: "flex-end", flex: 1, minWidth: 200 }}>
-                      <button 
-                        type="button" 
-                        className="btn btn-secondary" 
-                        onClick={() => router.push("/laboratory/parameters")}
-                        style={{ width: "100%", justifyContent: "center" }}
-                      >
-                        ➕ Manage / Add Standard Parameters
-                      </button>
-                    </div>
-                  </div>
-
-                  {parameters.length === 0 ? (
-                    <div style={{ padding: "32px 0", textAlign: "center", color: "var(--text-muted)", border: "1px dashed var(--border-color)", borderRadius: "var(--radius-md)" }}>
-                      No parameters added yet. Select from the dropdown above.
-                    </div>
-                  ) : (
-                    <div style={{ overflowX: "auto" }}>
-                      <table className="emr-table" style={{ margin: 0 }}>
-                        <thead>
-                          <tr>
-                            <th>Parameter</th>
-                            <th style={{ width: 140 }}>Value</th>
-                            <th style={{ width: 110 }}>Unit</th>
-                            <th style={{ width: 130 }}>Ref. Range</th>
-                            <th style={{ width: 50 }}></th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {parameters.map((p, idx) => (
-                            <tr key={idx}>
-                              <td>
-                                <span style={{ fontWeight: 600 }}>{p.name}</span>
-                              </td>
-                              <td>
-                                <input 
-                                  type="text" 
-                                  className="form-control" 
-                                  style={{ padding: "6px 10px", fontSize: "0.875rem" }}
-                                  value={p.value}
-                                  onChange={(e) => setParameters(prev => prev.map((x, j) => j === idx ? { ...x, value: e.target.value } : x))}
-                                  placeholder="Value"
-                                  required
-                                />
-                              </td>
-                              <td>
-                                <input 
-                                  type="text" 
-                                  className="form-control" 
-                                  style={{ padding: "6px 10px", fontSize: "0.875rem" }}
-                                  value={p.unit}
-                                  onChange={(e) => setParameters(prev => prev.map((x, j) => j === idx ? { ...x, unit: e.target.value } : x))}
-                                  placeholder="Unit"
-                                />
-                              </td>
-                              <td>
-                                <input 
-                                  type="text" 
-                                  className="form-control" 
-                                  style={{ padding: "6px 10px", fontSize: "0.875rem" }}
-                                  value={p.refRange}
-                                  onChange={(e) => setParameters(prev => prev.map((x, j) => j === idx ? { ...x, refRange: e.target.value } : x))}
-                                  placeholder="Ref. Range"
-                                />
-                              </td>
-                              <td>
-                                <button 
-                                  type="button" 
-                                  className="btn btn-danger btn-sm" 
-                                  style={{ padding: "6px 10px" }}
-                                  onClick={() => setParameters(prev => prev.filter((_, j) => j !== idx))}
-                                >
-                                  ✕
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
                   )}
+
+                  <table className="emr-table">
+                    <thead><tr><th>Parameter</th><th>Value</th><th>Unit</th><th>Range</th>{canEdit && <th></th>}</tr></thead>
+                    <tbody>
+                      {parameters.map((p, idx) => (
+                        <tr key={idx}>
+                          <td>{p.name}</td>
+                          <td>
+                            <input 
+                              type="text" className="form-control" value={p.value}
+                              onChange={e => setParameters(prev => prev.map((x, j) => j === idx ? { ...x, value: e.target.value } : x))}
+                              disabled={!canEdit}
+                            />
+                          </td>
+                          <td>{p.unit}</td>
+                          <td>{p.refRange}</td>
+                          {canEdit && <td><button type="button" className="btn btn-danger btn-sm" onClick={() => setParameters(prev => prev.filter((_, j) => j !== idx))}>✕</button></td>}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               ) : (
                 <textarea
-                  className="form-control"
-                  rows={10}
-                  value={rawTextData}
-                  onChange={(e) => setRawTextData(e.target.value)}
-                  placeholder={`Enter detailed lab findings, parameters, or paste report here...`}
+                  className="form-control" rows={10} value={rawTextData}
+                  onChange={(e) => setRawTextData(e.target.value)} disabled={!canEdit}
                 />
               )}
             </div>
 
-            <div style={{ display: "flex", gap: 12 }}>
-              {!isCompleted && (
-                <button
-                  type="submit"
-                  className="btn btn-primary btn-lg"
-                  disabled={loading}
-                >
-                  {loading ? "Saving..." : "✅ Submit Result & Notify Doctor"}
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn btn-secondary btn-lg"
-                onClick={() => router.back()}
-              >
-                Cancel
-              </button>
-            </div>
+            {canEdit && (
+              <>
+                {user?.role === "LAB_TECHNICIAN" && (
+                  <div style={{ marginBottom: 24 }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                      <input type="checkbox" checked={reviewRequested} onChange={e => setReviewRequested(e.target.checked)} />
+                      Request review from Lab Scientist
+                    </label>
+                  </div>
+                )}
+
+                <div style={{ display: "flex", gap: 12 }}>
+                  <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
+                    {isPartial ? "💾 Save Partial Result" : "✅ Submit Completed Result"}
+                  </button>
+                  <button type="button" className="btn btn-secondary btn-lg" onClick={() => router.back()}>Cancel</button>
+                </div>
+              </>
+            )}
           </form>
         </div>
       </div>
+
+      {showConfirmModal && (
+        <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}>
+          <div style={{ background: "var(--bg-primary)", padding: 32, borderRadius: 12, maxWidth: 500, width: "100%" }}>
+            <h3 style={{ marginTop: 0 }}>Confirm Result Submission</h3>
+            <p>You are about to save this result. {isPartial ? "It will be saved as PARTIAL." : "It will be marked as COMPLETED and sent to the doctor."}</p>
+            {reviewRequested && <p style={{ color: "var(--amber-400)" }}>⚠️ You have requested a review from a Lab Scientist.</p>}
+            
+            <div style={{ background: "var(--bg-tertiary)", padding: 16, borderRadius: 8, margin: "20px 0", maxHeight: 200, overflowY: "auto" }}>
+              <strong>Summary:</strong> {result || "N/A"}<br/><br/>
+              {useStructured ? parameters.map(p => <div key={p.name}>{p.name}: {p.value || "(empty)"} {p.unit}</div>) : rawTextData}
+            </div>
+
+            <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
+              <button className="btn btn-secondary" onClick={() => setShowConfirmModal(false)}>Back to Edit</button>
+              <button className="btn btn-primary" onClick={submitFinalResult}>Confirm & Submit</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
