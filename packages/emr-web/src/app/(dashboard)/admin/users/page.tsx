@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -114,7 +114,7 @@ export default function AdminUsersPage() {
                   </div>
                   <div>
                     <label className="form-label">Password {editUser ? "(Cannot edit here)" : "*"}</label>
-                    <input type="password" className="form-control" value={form.password} onChange={setF("password")} required={!editUser} disabled={!!editUser} placeholder={editUser ? "••••••••" : "Temp Password"} autoComplete="new-password" />
+                    <input type="password" className="form-control" value={form.password} onChange={setF("password")} required={!editUser} disabled={!!editUser} placeholder={editUser ? "â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" : "Temp Password"} autoComplete="new-password" />
                   </div>
                   <div>
                     <label className="form-label">System Role *</label>
@@ -129,12 +129,12 @@ export default function AdminUsersPage() {
                 </div>
                 {error && (
                   <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", color: "var(--red-400)", borderRadius: "var(--radius-sm)", marginBottom: 16, fontSize: "0.875rem" }}>
-                    ⚠️ {error}
+                    âš ï¸ {error}
                   </div>
                 )}
                 <div style={{ display: "flex", gap: 10 }}>
                   <button type="submit" className="btn btn-primary" disabled={saving}>
-                    {saving ? "Saving..." : editUser ? "✅ Update Staff" : "✅ Create Staff"}
+                    {saving ? "Saving..." : editUser ? "âœ… Update Staff" : "âœ… Create Staff"}
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)} disabled={saving}>Cancel</button>
                 </div>
@@ -205,7 +205,3 @@ export default function AdminUsersPage() {
     </>
   );
 }
-/ /  
- t r i g g e r  
- H M R  
- 
