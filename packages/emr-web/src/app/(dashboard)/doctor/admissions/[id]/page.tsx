@@ -767,7 +767,7 @@ export default function DoctorWardRoundPage() {
                                   setInvOrders((p) => p.map((x, j) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
                                 }}>
                                   <option value="">Select investigation...</option>
-                                  {services.filter((s) => s.category === "INVESTIGATION" || s.category === "RADIOLOGY").map((s) => (
+                                  {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY").map((s) => (
                                     <option key={s.id} value={s.id} disabled={invOrders.some((x, idx) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                                   ))}
                                 </select>
@@ -1365,7 +1365,7 @@ export default function DoctorWardRoundPage() {
                       setInvOrders(newOrders);
                     }}>
                       <option value="">Select investigation...</option>
-                      {services.filter(s => s.category === "INVESTIGATION" || s.category === "RADIOLOGY").map(s => (
+                      {services.filter(s => s.category === "LABORATORY" || s.category === "RADIOLOGY").map(s => (
                         <option key={s.id} value={s.id} disabled={invOrders.some((x, idx) => idx !== index && x.serviceId === s.id)}>{s.name} (₦{Number(s.price).toLocaleString()})</option>
                       ))}
                     </select>

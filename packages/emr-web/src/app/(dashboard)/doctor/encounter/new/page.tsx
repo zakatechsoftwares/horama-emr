@@ -311,7 +311,7 @@ export default function NewEncounterPage() {
 
             if (data.investigations && data.investigations.length > 0) {
               const mergedInvestigations = data.investigations
-                .filter((inv: any) => inv.service?.category === "INVESTIGATION" || inv.service?.category === "RADIOLOGY")
+                .filter((inv: any) => inv.service?.category === "LABORATORY" || inv.service?.category === "RADIOLOGY")
                 .map((inv: any) => ({
                   serviceId: inv.serviceId || "",
                   serviceName: inv.service?.name || "",
@@ -1193,7 +1193,7 @@ export default function NewEncounterPage() {
                               setInvOrders((p) => p.map((x, j) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
                             }}>
                               <option value="">Select lab test...</option>
-                              {services.filter((s) => s.category === "INVESTIGATION" || s.category === "RADIOLOGY").map((s) => (
+                              {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY").map((s) => (
                                 <option key={s.id} value={s.id} disabled={invOrders.some((x, idx) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                               ))}
                             </select>

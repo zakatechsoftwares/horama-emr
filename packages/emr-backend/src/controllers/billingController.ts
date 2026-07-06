@@ -692,6 +692,9 @@ router.get(
 
       for (const enc of allEncounters) {
         if (enc.invoice) {
+          if (enc.invoice.paymentType === "INSURANCE" && !enc.invoice.isClearedToQueue) {
+            continue;
+          }
           cumulativeTotal += Number(enc.invoice.totalAmount);
           cumulativePaid += Number(enc.invoice.paidAmount);
           cumulativeBalance += Number(enc.invoice.balanceDue);

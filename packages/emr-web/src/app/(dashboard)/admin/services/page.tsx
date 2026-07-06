@@ -14,7 +14,7 @@ interface Service {
   isActive: boolean;
 }
 
-const CATEGORIES = ["CONSULTATION", "PROCEDURE", "INVESTIGATION", "NURSING", "WARD", "OTHER"];
+const CATEGORIES = ["CONSULTATION", "PROCEDURE", "LABORATORY", "RADIOLOGY", "NURSING", "WARD", "OTHER"];
 
 export default function AdminServicesPage() {
   const qc = useQueryClient();

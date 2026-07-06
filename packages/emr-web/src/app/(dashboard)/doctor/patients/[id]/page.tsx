@@ -169,6 +169,75 @@ export default function DoctorPatientProfilePage() {
           </div>
         </div>
 
+        {/* Past Clinical Encounters */}
+        {patient.encounters?.length > 0 && (
+          <div className="glass animate-fade-up" style={{ marginTop: 20, padding: "24px" }}>
+            <div className="section-title" style={{ marginBottom: 16 }}>Past Clinical Encounters (Progress Notes)</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {patient.encounters.filter((e: any) => e.status !== "DRAFT").map((enc: any) => (
+                <div key={enc.id} style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", borderRadius: 8, padding: 16 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12, borderBottom: "1px solid rgba(255,255,255,0.05)", paddingBottom: 8 }}>
+                    <div>
+                      <span style={{ fontWeight: 600, color: "var(--teal-400)" }}>{new Date(enc.createdAt).toLocaleDateString("en-GB")}</span>
+                      <span style={{ marginLeft: 12, fontSize: "0.85rem", color: "var(--text-muted)" }}>{enc.type} • {enc.consultationType || "General"}</span>
+                    </div>
+                    <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                      Dr. {enc.doctor ? enc.doctor.firstName + " " + enc.doctor.lastName : "Unknown"}
+                    </div>
+                  </div>
+                  
+                  {enc.historyOfPresentingComplaint && (
+                    <div style={{ marginBottom: 12 }}>
+                      <strong style={{ fontSize: "0.8rem", textTransform: "uppercase", color: "var(--text-secondary)" }}>History:</strong>
+                      <div style={{ fontSize: "0.9rem", marginTop: 4 }}>{enc.historyOfPresentingComplaint}</div>
+                    </div>
+                  )}
+
+                  {enc.problemList && Array.isArray(enc.problemList) && enc.problemList.length > 0 && (
+                    <div style={{ marginBottom: 12 }}>
+                      <strong style={{ fontSize: "0.8rem", textTransform: "uppercase", color: "var(--text-secondary)" }}>Problem List / Diagnosis:</strong>
+                      <ul style={{ margin: "4px 0 0 0", paddingLeft: 20, fontSize: "0.9rem" }}>
+                        {enc.problemList.map((p: any, i: number) => <li key={i}>{p.diagnosis || p.name || p}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  {enc.investigations && enc.investigations.length > 0 && (
+                    <div style={{ marginBottom: 12 }}>
+                      <strong style={{ fontSize: "0.8rem", textTransform: "uppercase", color: "var(--teal-500)" }}>Investigation Results:</strong>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+                        {enc.investigations.map((inv: any) => (
+                          <div key={inv.id} style={{ background: "rgba(20, 184, 166, 0.05)", padding: "10px 14px", borderRadius: 6, border: "1px solid rgba(20, 184, 166, 0.1)" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                              <strong style={{ fontSize: "0.85rem" }}>{inv.service?.name}</strong>
+                              <span className={`badge ${inv.status === "COMPLETED" ? "badge-green" : "badge-amber"}`} style={{ fontSize: "0.7rem" }}>{inv.status}</span>
+                            </div>
+                            {inv.status === "COMPLETED" && (
+                              <div style={{ fontSize: "0.85rem", color: "var(--text-primary)" }}>
+                                {inv.result || "(No summary provided)"}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {enc.managementPlan && (
+                    <div style={{ marginTop: 12 }}>
+                      <strong style={{ fontSize: "0.8rem", textTransform: "uppercase", color: "var(--text-secondary)" }}>Management Plan:</strong>
+                      <div style={{ fontSize: "0.9rem", marginTop: 4 }}>{enc.managementPlan}</div>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {patient.encounters.filter((e: any) => e.status !== "DRAFT").length === 0 && (
+                <div style={{ color: "var(--text-muted)", fontSize: "0.9rem", fontStyle: "italic" }}>No completed clinical notes available.</div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Recent Visits */}
         {patient.visits?.length > 0 && (
           <div className="glass animate-fade-up" style={{ marginTop: 20, overflow: "hidden" }}>

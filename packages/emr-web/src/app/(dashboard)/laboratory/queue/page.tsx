@@ -28,7 +28,7 @@ interface Investigation {
 
 export default function LaboratoryPage() {
   const { user } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<"pending" | "partial" | "completed">("pending");
+  const [activeTab, setActiveTab] = useState<"pending" | "partial" | "completed" | "disputed">("pending");
   const [expandedPatients, setExpandedPatients] = useState<string[]>([]);
 
   const toggleExpand = (patientId: string) => {
@@ -38,10 +38,11 @@ export default function LaboratoryPage() {
   };
 
   const statusQuery = activeTab === "pending" ? "PENDING" : activeTab === "partial" ? "PARTIAL" : "COMPLETED";
+  const disputedQuery = activeTab === "disputed" ? "&isDisputed=true" : "";
 
   const { data: queue = [], refetch } = useQuery<Investigation[]>({
     queryKey: ["lab-queue", activeTab],
-    queryFn: () => api.get(`/investigations?status=${statusQuery}&category=INVESTIGATION`).then((r) => r.data),
+    queryFn: () => api.get(`/investigations?status=${statusQuery}&category=INVESTIGATION${disputedQuery}`).then((r) => r.data),
     refetchInterval: 20_000,
   });
 
@@ -100,12 +101,22 @@ export default function LaboratoryPage() {
           >
             Completed Results
           </button>
+          <button 
+            className={`btn ${activeTab === "disputed" ? "btn-primary" : "btn-secondary"}`}
+            onClick={() => setActiveTab("disputed")}
+            style={{ position: "relative" }}
+          >
+            Disputed Results
+            {activeTab !== "disputed" && queue.some(q => q.isDisputed) && (
+              <span style={{ position: "absolute", top: -4, right: -4, width: 10, height: 10, background: "var(--red-500)", borderRadius: "50%" }}></span>
+            )}
+          </button>
         </div>
 
         <div className="glass animate-fade-up">
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
-              <div className="section-title">{activeTab === "pending" ? "Pending Requests" : activeTab === "partial" ? "Partial Results" : "Completed Results"} ({patients.length} patients)</div>
+              <div className="section-title">{activeTab === "pending" ? "Pending Requests" : activeTab === "partial" ? "Partial Results" : activeTab === "disputed" ? "Disputed Results" : "Completed Results"} ({patients.length} patients)</div>
               <div className="section-subtitle">Click a patient to view requested tests</div>
             </div>
             <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>

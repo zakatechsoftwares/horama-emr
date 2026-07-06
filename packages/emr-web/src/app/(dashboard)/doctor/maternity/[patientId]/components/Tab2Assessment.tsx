@@ -23,7 +23,7 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
 
   const [services, setServices] = useState<any[]>([]);
   useEffect(() => {
-    api.get("/services").then(r => setServices(r.data.filter((s:any) => s.category === "INVESTIGATION" || s.category === "RADIOLOGY")));
+    api.get("/services").then(r => setServices(r.data.filter((s:any) => s.category === "LABORATORY" || s.category === "RADIOLOGY")));
   }, []);
 
   return (

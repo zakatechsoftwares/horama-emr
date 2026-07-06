@@ -112,7 +112,11 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
         take: 10,
         select: {
           id: true, type: true, status: true, consultationType: true,
+          problemList: true, managementPlan: true, historyOfPresentingComplaint: true,
           createdAt: true, doctor: { select: { firstName: true, lastName: true } },
+          investigations: {
+            select: { id: true, urgency: true, status: true, result: true, resultedAt: true, service: { select: { name: true } } }
+          }
         },
       },
       invoices: {

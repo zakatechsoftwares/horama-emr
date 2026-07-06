@@ -93,27 +93,28 @@ export default function HmoDashboard() {
           <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
               <thead>
-                <tr><th>Invoice No.</th><th>Patient</th><th>HMO Company</th><th>Total</th><th>Status</th><th>Actions</th></tr>
+                <tr><th>Date Raised</th><th>Invoice No.</th><th>Patient</th><th>HMO Company</th><th>Total</th><th>Status</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 {displayedInvoices.length === 0 && (
-                  <tr><td colSpan={6} style={{ textAlign: "center", padding: 32, color: "var(--text-muted)" }}>No invoices found</td></tr>
+                  <tr><td colSpan={7} style={{ textAlign: "center", padding: 32, color: "var(--text-muted)" }}>No invoices found</td></tr>
                 )}
-                {displayedInvoices.map(inv => (
+                {displayedInvoices.map((inv) => (
                   <tr key={inv.id}>
-                    <td style={{ fontWeight: 600 }}>#{inv.invoiceNo}</td>
+                    <td>{new Date(inv.createdAt).toLocaleDateString("en-GB")}</td>
+                    <td style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{inv.invoiceNo}</td>
                     <td>
-                      <div style={{ fontWeight: 500 }}>{inv.patient.firstName} {inv.patient.lastName}</div>
+                      <div style={{ fontWeight: 600 }}>{inv.patient.firstName} {inv.patient.lastName}</div>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.patient.hospitalNumber}</div>
                     </td>
+                    <td>{inv.patient.hmoCompany?.name || "—"}</td>
+                    <td style={{ fontWeight: 700 }}>{fmt(inv.totalAmount)}</td>
                     <td>
-                      <span className="badge badge-slate">{inv.patient.hmoCompany?.name || "Unknown HMO"}</span>
+                      <span className={`badge ${statusColor[inv.status] || "badge-slate"}`}>{inv.status}</span>
                     </td>
-                    <td style={{ fontWeight: 600 }}>{fmt(inv.totalAmount)}</td>
-                    <td><span className={`badge ${statusColor[inv.status] || "badge-slate"}`}>{inv.status}</span></td>
                     <td>
-                      <Link href={`/reception/hmo/invoices/${inv.id}`} className="btn btn-primary btn-sm" style={{ padding: "4px 8px", fontSize: "0.75rem" }}>
-                        <Eye size={14} style={{ marginRight: 4 }}/> Review
+                      <Link href={`/reception/hmo/invoices/${inv.id}`} className="btn btn-secondary btn-sm" style={{ display: "inline-flex", gap: 6 }}>
+                        <Eye size={16} /> Review
                       </Link>
                     </td>
                   </tr>

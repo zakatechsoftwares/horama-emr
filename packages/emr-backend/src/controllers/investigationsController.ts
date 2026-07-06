@@ -193,7 +193,7 @@ router.get("/dashboard", async (req: AuthRequest, res: Response) => {
 
 // GET /api/investigations — queue
 router.get("/", async (req: AuthRequest, res: Response) => {
-  const { status, patientId, category } = req.query as Record<string, string>;
+  const { status, patientId, category, isDisputed } = req.query as Record<string, string>;
 
   const statusFilter = status ? (status.includes(",") ? { in: status.split(",") } : status) : undefined;
 
@@ -202,6 +202,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
       ...(statusFilter ? { status: statusFilter as any } : (status ? { status: status as any } : { status: "PENDING" })),
       patientId: patientId || undefined,
       ...(category ? { service: { category: category as any } } : {}),
+      ...(isDisputed === "true" ? { isDisputed: true } : {}),
     },
     orderBy: [{ urgency: "asc" }, { createdAt: "asc" }],
     include: {

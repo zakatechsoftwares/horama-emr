@@ -65,7 +65,7 @@ export function ConsultationOrders({
                       setInvOrders((p: any) => p.map((x: any, j: number) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
                     }}>
                       <option value="">Select test or scan...</option>
-                      {services.filter((s) => s.category === "INVESTIGATION" || s.category === "RADIOLOGY").map((s) => (
+                      {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY").map((s) => (
                         <option key={s.id} value={s.id} disabled={invOrders.some((x: any, idx: number) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                       ))}
                     </select>

@@ -16,7 +16,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
   return res.json(services);
 });
 
-const VALID_CATEGORIES = ["CONSULTATION", "PROCEDURE", "INVESTIGATION", "NURSING", "WARD", "OTHER"];
+const VALID_CATEGORIES = ["CONSULTATION", "PROCEDURE", "LABORATORY", "RADIOLOGY", "NURSING", "WARD", "OTHER"];
 
 // POST /api/services — admin creates
 router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {

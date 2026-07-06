@@ -251,23 +251,44 @@ export default function LabResultPage() {
         )}
 
         {inv?.isDisputed && (
-          <div style={{ padding: 20, background: "rgba(239, 68, 68, 0.1)", border: "1px solid var(--red-400)", borderRadius: "var(--radius-md)", marginBottom: 24 }}>
-            <h4 style={{ color: "var(--red-400)", marginTop: 0, marginBottom: 8 }}>⚠️ Doctor Disputed This Result</h4>
-            <p style={{ margin: 0, marginBottom: 16 }}><strong>Reason:</strong> {inv.disputeReason}</p>
+          <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 24, borderLeft: "4px solid var(--red-400)" }}>
+            <h3 style={{ color: "var(--red-400)", marginTop: 0, display: "flex", alignItems: "center", gap: 8 }}>
+              <span>⚠️</span> Result Disputed by Doctor
+            </h3>
             
-            <div style={{ display: "flex", gap: 8 }}>
-              <input 
-                className="form-control" 
-                placeholder="Type a reply to the doctor..." 
-                value={disputeReply} 
-                onChange={e => setDisputeReply(e.target.value)} 
-                style={{ flex: 1 }}
-              />
-              <button className="btn btn-primary" onClick={handleDisputeReply} disabled={replyingToDispute}>
-                {replyingToDispute ? "Sending..." : "Send Reply"}
-              </button>
+            <div style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 20 }}>
+              {/* Doctor's Dispute Reason */}
+              <div style={{ alignSelf: "flex-start", background: "rgba(239, 68, 68, 0.1)", padding: "12px 16px", borderRadius: "12px 12px 12px 0", maxWidth: "80%", border: "1px solid rgba(239, 68, 68, 0.2)" }}>
+                <div style={{ fontSize: "0.75rem", color: "var(--red-400)", fontWeight: 700, marginBottom: 4 }}>DOCTOR ({inv.encounter?.doctor?.firstName} {inv.encounter?.doctor?.lastName})</div>
+                <div style={{ color: "var(--text-primary)" }}>{inv.disputeReason}</div>
+              </div>
+
+              {/* Lab's Reply */}
+              {inv.disputeReply && (
+                <div style={{ alignSelf: "flex-end", background: "rgba(20, 184, 166, 0.1)", padding: "12px 16px", borderRadius: "12px 12px 0 12px", maxWidth: "80%", border: "1px solid rgba(20, 184, 166, 0.2)" }}>
+                  <div style={{ fontSize: "0.75rem", color: "var(--teal-400)", fontWeight: 700, marginBottom: 4 }}>LABORATORY</div>
+                  <div style={{ color: "var(--text-primary)" }}>{inv.disputeReply}</div>
+                </div>
+              )}
             </div>
-            <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 8 }}>Or update the result below to automatically clear the dispute.</p>
+
+            {canEdit && (
+              <div style={{ marginTop: 24, borderTop: "1px solid rgba(255,255,255,0.05)", paddingTop: 16 }}>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input 
+                    className="form-control" 
+                    placeholder="Type a reply to the doctor..." 
+                    value={disputeReply} 
+                    onChange={e => setDisputeReply(e.target.value)} 
+                    style={{ flex: 1 }}
+                  />
+                  <button className="btn btn-primary" onClick={handleDisputeReply} disabled={replyingToDispute}>
+                    {replyingToDispute ? "Sending..." : "Send Reply"}
+                  </button>
+                </div>
+                <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 8 }}>Or update the result below to automatically clear the dispute.</p>
+              </div>
+            )}
           </div>
         )}
 
