@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { api } from "@/lib/api";
@@ -46,8 +46,50 @@ export default function LaboratoryPage() {
     refetchInterval: 20_000,
   });
 
-  useWebSocket({ [NotificationType.INVESTIGATION_ORDERED]: () => refetch() });
-  useWebSocket({ [NotificationType.SYSTEM_MESSAGE]: () => refetch() });
+  const alertLabStaff = useCallback((title: string, body: string) => {
+    // 1. Audio Chime (Web Audio API)
+    try {
+      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioContext) {
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, ctx.currentTime); // High pitch A5
+        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => osc.stop(), 400);
+      }
+    } catch (e) {}
+
+    // 2. Browser Push Notification
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+      new Notification(title, { body });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && "Notification" in window) {
+      if (Notification.permission === "default") {
+        Notification.requestPermission();
+      }
+    }
+  }, []);
+
+  useWebSocket({ 
+    [NotificationType.INVESTIGATION_ORDERED]: () => {
+      refetch();
+      alertLabStaff("New Lab Request", "A doctor has requested a new laboratory test.");
+    },
+    [NotificationType.SYSTEM_MESSAGE]: (payload: any) => {
+      refetch();
+      if (payload?.message && typeof payload.message === "string" && payload.message.toLowerCase().includes("dispute")) {
+        alertLabStaff("Result Disputed", "A doctor has disputed a laboratory result.");
+      }
+    }
+  });
 
   const urgencyColor = { STAT: "badge-red", URGENT: "badge-amber", ROUTINE: "badge-slate" };
 
