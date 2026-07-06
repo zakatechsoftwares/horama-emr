@@ -212,9 +212,13 @@ export default function DoctorPatientProfilePage() {
                               <strong style={{ fontSize: "0.85rem" }}>{inv.service?.name}</strong>
                               <span className={`badge ${inv.status === "COMPLETED" ? "badge-green" : "badge-amber"}`} style={{ fontSize: "0.7rem" }}>{inv.status}</span>
                             </div>
-                            {(inv.status === "COMPLETED" || inv.status === "PARTIAL") && (
+                            {(inv.status === "COMPLETED" || inv.status === "PARTIAL") ? (
                               <div style={{ fontSize: "0.85rem", color: "var(--text-primary)" }}>
                                 {inv.result || "(No summary provided)"}
+                              </div>
+                            ) : (
+                              <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", fontStyle: "italic" }}>
+                                Awaiting result...
                               </div>
                             )}
                           </div>
