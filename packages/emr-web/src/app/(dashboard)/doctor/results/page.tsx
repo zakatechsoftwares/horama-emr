@@ -28,7 +28,7 @@ export default function DoctorResultsPage() {
 
   const { data: investigations = [], isLoading, refetch } = useQuery<Investigation[]>({
     queryKey: ["doctor-results"],
-    queryFn: () => api.get(`/investigations?status=COMPLETED`).then((r) => r.data),
+    queryFn: () => api.get(`/investigations?status=COMPLETED,PARTIAL`).then((r) => r.data),
     refetchInterval: 30_000,
   });
 
