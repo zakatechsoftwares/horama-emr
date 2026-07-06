@@ -8,18 +8,52 @@ import { NotificationType } from "@emr/shared";
 import Link from "next/link";
 
 export default function CashierInpatientsPage() {
-  const { data: admissions = [], refetch, isLoading } = useQuery({
+  const { data: rawAdmissions = [], refetch, isLoading } = useQuery({
     queryKey: ["cashier-inpatients"],
     queryFn: () => api.get("/billing/inpatient-summary").then((r) => r.data),
     refetchInterval: 30_000,
   });
+
+  const groupedPatients = Object.values(rawAdmissions.reduce((acc: any, adm: any) => {
+    const pId = adm.patient.id;
+    if (!acc[pId]) {
+      acc[pId] = {
+        id: pId, // Using patient ID as the row identifier
+        patient: adm.patient,
+        ward: adm.ward,
+        bed: adm.bed,
+        admissionDate: adm.admissionDate,
+        cumulativeTotal: 0,
+        cumulativePaid: 0,
+        cumulativeBalance: 0,
+        invoices: []
+      };
+    } else {
+      // Keep the most recent admission's ward/bed
+      if (new Date(adm.admissionDate) > new Date(acc[pId].admissionDate)) {
+        acc[pId].ward = adm.ward;
+        acc[pId].bed = adm.bed;
+        acc[pId].admissionDate = adm.admissionDate;
+      }
+    }
+    acc[pId].cumulativeTotal += adm.cumulativeTotal;
+    acc[pId].cumulativePaid += adm.cumulativePaid;
+    acc[pId].cumulativeBalance += adm.cumulativeBalance;
+    acc[pId].invoices.push(...adm.invoices);
+    return acc;
+  }, {})).map((p: any) => {
+    // Sort combined invoices by newest first
+    p.invoices.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return p;
+  });
+
 
   useWebSocket({
     [NotificationType.GENERAL]: () => refetch(),
     [NotificationType.INVOICE_GENERATED]: () => refetch(),
   });
 
-  const [selectedAdmission, setSelectedAdmission] = useState<any>(null);
+  const [selectedPatient, setSelectedPatient] = useState<any>(null);
   const [requestingClearance, setRequestingClearance] = useState<string | null>(null);
   const [clearanceReason, setClearanceReason] = useState("");
 
@@ -49,7 +83,7 @@ export default function CashierInpatientsPage() {
           <div className="glass stat-card animate-fade-up">
             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8 }}>
               <span style={{ fontSize: "1.5rem" }}>🛏️</span>
-              <span style={{ fontSize: "2rem", fontWeight: 800, color: "var(--teal-400)" }}>{admissions.length}</span>
+              <span style={{ fontSize: "2rem", fontWeight: 800, color: "var(--teal-400)" }}>{groupedPatients.length}</span>
             </div>
             <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>Active Admissions</div>
           </div>
@@ -57,7 +91,7 @@ export default function CashierInpatientsPage() {
             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8 }}>
               <span style={{ fontSize: "1.5rem" }}>💰</span>
               <span style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--red-400)" }}>
-                {fmt(admissions.reduce((sum: number, adm: any) => sum + adm.cumulativeBalance, 0))}
+                {fmt(groupedPatients.reduce((sum: number, p: any) => sum + p.cumulativeBalance, 0))}
               </span>
             </div>
             <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>Total Inpatient Debt</div>
@@ -87,26 +121,26 @@ export default function CashierInpatientsPage() {
               </thead>
               <tbody>
                 {isLoading && <tr><td colSpan={7} style={{ textAlign: "center", padding: 20 }}>Loading...</td></tr>}
-                {!isLoading && admissions.length === 0 && (
+                {!isLoading && groupedPatients.length === 0 && (
                   <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active admissions found.</td></tr>
                 )}
-                {admissions.map((adm: any) => (
-                  <tr key={adm.id} style={{ background: selectedAdmission?.id === adm.id ? "rgba(255,255,255,0.03)" : undefined }}>
+                {groupedPatients.map((patientRecord: any) => (
+                  <tr key={patientRecord.id} style={{ background: selectedPatient?.id === patientRecord.id ? "rgba(255,255,255,0.03)" : undefined }}>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
-                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.patient.hospitalNumber}</div>
+                      <div style={{ fontWeight: 600 }}>{patientRecord.patient.firstName} {patientRecord.patient.lastName}</div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{patientRecord.patient.hospitalNumber}</div>
                     </td>
                     <td>
-                      <div>{adm.ward?.name || "Unassigned"}</div>
-                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.bed?.bedNo || "No bed"}</div>
+                      <div>{patientRecord.ward?.name || "Unassigned"}</div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{patientRecord.bed?.bedNo || "No bed"}</div>
                     </td>
-                    <td style={{ color: "var(--text-secondary)" }}>{new Date(adm.admissionDate).toLocaleDateString()}</td>
-                    <td style={{ color: "var(--text-secondary)" }}>{fmt(adm.cumulativeTotal)}</td>
-                    <td style={{ color: "var(--green-400)" }}>{fmt(adm.cumulativePaid)}</td>
-                    <td style={{ color: adm.cumulativeBalance > 0 ? "var(--red-400)" : "var(--green-400)", fontWeight: 700 }}>{fmt(adm.cumulativeBalance)}</td>
+                    <td style={{ color: "var(--text-secondary)" }}>{new Date(patientRecord.admissionDate).toLocaleDateString()}</td>
+                    <td style={{ color: "var(--text-secondary)" }}>{fmt(patientRecord.cumulativeTotal)}</td>
+                    <td style={{ color: "var(--green-400)" }}>{fmt(patientRecord.cumulativePaid)}</td>
+                    <td style={{ color: patientRecord.cumulativeBalance > 0 ? "var(--red-400)" : "var(--green-400)", fontWeight: 700 }}>{fmt(patientRecord.cumulativeBalance)}</td>
                     <td>
-                      <button className="btn btn-primary btn-sm" onClick={() => setSelectedAdmission(adm)}>
-                        {selectedAdmission?.id === adm.id ? "Selected" : "View Invoices"}
+                      <button className="btn btn-primary btn-sm" onClick={() => setSelectedPatient(patientRecord)}>
+                        {selectedPatient?.id === patientRecord.id ? "Selected" : "View Invoices"}
                       </button>
                     </td>
                   </tr>
@@ -116,14 +150,14 @@ export default function CashierInpatientsPage() {
           </div>
         </div>
 
-        {selectedAdmission && (
+        {selectedPatient && (
           <div className="glass animate-fade-up" style={{ marginTop: 24 }}>
             <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div>
-                <h3 style={{ margin: 0 }}>Invoices for {selectedAdmission.patient.firstName} {selectedAdmission.patient.lastName}</h3>
+                <h3 style={{ margin: 0 }}>Invoices for {selectedPatient.patient.firstName} {selectedPatient.patient.lastName}</h3>
                 <div className="section-subtitle">Manage part payments and clearances</div>
               </div>
-              <button className="btn btn-secondary btn-sm" onClick={() => setSelectedAdmission(null)}>✕ Close</button>
+              <button className="btn btn-secondary btn-sm" onClick={() => setSelectedPatient(null)}>✕ Close</button>
             </div>
             <div style={{ overflowX: "auto" }}>
               <table className="emr-table">
@@ -138,10 +172,10 @@ export default function CashierInpatientsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {selectedAdmission.invoices.length === 0 && (
+                  {selectedPatient.invoices.length === 0 && (
                     <tr><td colSpan={6} style={{ textAlign: "center", padding: 20 }}>No invoices generated yet.</td></tr>
                   )}
-                  {selectedAdmission.invoices.map((inv: any) => {
+                  {selectedPatient.invoices.map((inv: any) => {
                     const isPendingClearance = inv.wardClearanceRequest?.status === "PENDING";
                     const isCleared = inv.isClearedForInpatient;
                     return (
