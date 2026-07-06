@@ -42,7 +42,7 @@ export default function LaboratoryPage() {
 
   const { data: queue = [], refetch } = useQuery<Investigation[]>({
     queryKey: ["lab-queue", activeTab],
-    queryFn: () => api.get(`/investigations?status=${statusQuery}&category=INVESTIGATION${disputedQuery}`).then((r) => r.data),
+    queryFn: () => api.get(`/investigations?status=${statusQuery}&category=LABORATORY${disputedQuery}`).then((r) => r.data),
     refetchInterval: 20_000,
   });
 

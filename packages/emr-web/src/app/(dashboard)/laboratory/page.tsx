@@ -17,7 +17,7 @@ interface DashboardStats {
 export default function LaboratoryDashboard() {
   const { data: stats, refetch } = useQuery<DashboardStats>({
     queryKey: ["lab-dashboard"],
-    queryFn: () => api.get("/investigations/dashboard?category=INVESTIGATION").then((r) => r.data),
+    queryFn: () => api.get("/investigations/dashboard?category=LABORATORY").then((r) => r.data),
     refetchInterval: 30_000,
   });
 
