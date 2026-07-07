@@ -221,7 +221,7 @@ export default function PharmacyStockPage() {
                     <input type="number" className="form-control" value={drugForm.strength} onChange={setD("strength")} placeholder="e.g. 500" />
                   </div>
                   <div>
-                    <label className="form-label">Unit *</label>
+                    <label className="form-label">Dispensing Unit *</label>
                     <select className="form-control" value={drugForm.unit} onChange={setD("unit")}>
                       {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                     </select>
@@ -283,7 +283,7 @@ export default function PharmacyStockPage() {
                     <input type="number" className="form-control" value={editDrug.strength || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, strength: e.target.value } : p)} placeholder="e.g. 500" />
                   </div>
                   <div>
-                    <label className="form-label">Unit *</label>
+                    <label className="form-label">Dispensing Unit *</label>
                     <select className="form-control" value={editDrug.unit} onChange={(e) => setEditDrug((p) => p ? { ...p, unit: e.target.value } : p)}>
                       {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                     </select>
