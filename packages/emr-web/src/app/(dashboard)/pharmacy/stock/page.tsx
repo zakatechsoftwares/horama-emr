@@ -291,7 +291,7 @@ export default function PharmacyStockPage() {
                   </div>
                   <div>
                     <label className="form-label">Conv. Factor</label>
-                    <input type="number" className="form-control" value={editDrug.conversionFactor || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, conversionFactor: e.target.value } : p)} min={0} step="0.01" />
+                    <input type="number" className="form-control" value={editDrug.conversionFactor || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, conversionFactor: e.target.value ? parseFloat(e.target.value) : null } : p)} min={0} step="0.01" />
                   </div>
                   <div>
                     <label className="form-label">Minimum Stock</label>
