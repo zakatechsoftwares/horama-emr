@@ -241,16 +241,15 @@ export default function PharmacyStockPage() {
                       {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                     </select>
                   </div>
-                  <div>
-                    <label className="form-label">Base Unit (Optional)</label>
-                    <select className="form-control" value={drugForm.baseUnit || ""} onChange={setD("baseUnit")}>
-                      <option value="">— None —</option>
-                      {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="form-label">Conv. Factor (e.g. 10 tabs/card)</label>
-                    <input type="number" className="form-control" value={drugForm.conversionFactor || ""} onChange={setD("conversionFactor")} min={0} step="0.01" />
+                  <div style={{ gridColumn: "span 2" }}>
+                    <label className="form-label">Quantity per Dispensing Unit (e.g. 10 tablets)</label>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <input type="number" className="form-control" style={{ flex: 1 }} value={drugForm.conversionFactor || ""} onChange={setD("conversionFactor")} min={0} step="0.01" placeholder="Quantity" />
+                      <select className="form-control" style={{ width: 120 }} value={drugForm.baseUnit || ""} onChange={setD("baseUnit")}>
+                        <option value="">— Unit —</option>
+                        {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                      </select>
+                    </div>
                   </div>
                   <div>
                     <label className="form-label">Minimum Stock</label>
@@ -308,16 +307,15 @@ export default function PharmacyStockPage() {
                       {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                     </select>
                   </div>
-                  <div>
-                    <label className="form-label">Base Unit (Optional)</label>
-                    <select className="form-control" value={editDrug.baseUnit || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, baseUnit: e.target.value } : p)}>
-                      <option value="">— None —</option>
-                      {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="form-label">Conv. Factor</label>
-                    <input type="number" className="form-control" value={editDrug.conversionFactor || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, conversionFactor: e.target.value ? parseFloat(e.target.value) : null } : p)} min={0} step="0.01" />
+                  <div style={{ gridColumn: "span 2" }}>
+                    <label className="form-label">Quantity per Dispensing Unit (e.g. 10 tablets)</label>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <input type="number" className="form-control" style={{ flex: 1 }} value={editDrug.conversionFactor || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, conversionFactor: e.target.value ? parseFloat(e.target.value) : null } : p)} min={0} step="0.01" placeholder="Quantity" />
+                      <select className="form-control" style={{ width: 120 }} value={editDrug.baseUnit || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, baseUnit: e.target.value } : p)}>
+                        <option value="">— Unit —</option>
+                        {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                      </select>
+                    </div>
                   </div>
                   <div>
                     <label className="form-label">Minimum Stock</label>
