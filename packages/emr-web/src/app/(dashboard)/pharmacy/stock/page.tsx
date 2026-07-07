@@ -256,7 +256,7 @@ export default function PharmacyStockPage() {
                     <input type="number" className="form-control" value={drugForm.minimumStock} onChange={setD("minimumStock")} min={1} />
                   </div>
                   <div style={{ gridColumn: "span 2" }}>
-                    <label className="form-label">Selling Price (₦ per unit) <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>— used for invoicing</span></label>
+                    <label className="form-label">Selling Price (₦ per dispensing unit) <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>— used for invoicing</span></label>
                     <input type="number" className="form-control" value={drugForm.sellingPrice} onChange={setD("sellingPrice")} placeholder="0.00" min={0} step="0.01" />
                   </div>
                 </div>
@@ -322,7 +322,7 @@ export default function PharmacyStockPage() {
                     <input type="number" className="form-control" value={editDrug.minimumStock} onChange={(e) => setEditDrug((p) => p ? { ...p, minimumStock: parseInt(e.target.value) || 0 } : p)} />
                   </div>
                   <div style={{ gridColumn: "span 2" }}>
-                    <label className="form-label">Selling Price (₦ per unit)</label>
+                    <label className="form-label">Selling Price (₦ per dispensing unit) <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>— used for invoicing</span></label>
                     <input type="number" className="form-control" value={editDrug.sellingPrice || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, sellingPrice: e.target.value } : p)} placeholder="0.00" step="0.01" />
                   </div>
                   <div style={{ gridColumn: "span 2" }}>
