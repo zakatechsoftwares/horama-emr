@@ -228,7 +228,10 @@ export default function PharmacyStockPage() {
                   </div>
                   <div>
                     <label className="form-label">Base Unit (Optional)</label>
-                    <input className="form-control" value={drugForm.baseUnit || ""} onChange={setD("baseUnit")} placeholder="e.g. TABLET" />
+                    <select className="form-control" value={drugForm.baseUnit || ""} onChange={setD("baseUnit")}>
+                      <option value="">— None —</option>
+                      {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                    </select>
                   </div>
                   <div>
                     <label className="form-label">Conv. Factor (e.g. 10 tabs/card)</label>
@@ -287,7 +290,10 @@ export default function PharmacyStockPage() {
                   </div>
                   <div>
                     <label className="form-label">Base Unit (Optional)</label>
-                    <input className="form-control" value={editDrug.baseUnit || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, baseUnit: e.target.value } : p)} placeholder="e.g. TABLET" />
+                    <select className="form-control" value={editDrug.baseUnit || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, baseUnit: e.target.value } : p)}>
+                      <option value="">— None —</option>
+                      {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                    </select>
                   </div>
                   <div>
                     <label className="form-label">Conv. Factor</label>
