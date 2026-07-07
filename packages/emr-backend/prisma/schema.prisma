@@ -415,6 +415,8 @@ model DrugItem {
   form              DrugForm
   strength          String?
   unit              String
+  baseUnit          String?
+  conversionFactor  Float?
   minimumStock      Int                @default(10)
   sellingPrice      Decimal?           @db.Decimal(12, 2)
   category          String?

@@ -1278,7 +1278,11 @@ export default function NewEncounterPage() {
                             }}>
                               <option value="">Select drug...</option>
                               {pharmacyDrugs.map(drug => (
-                                <option key={drug.id} value={drug.id} disabled={rxLines.some((x, idx) => idx !== i && x.drugItemId === drug.id)}>{drug.genericName} {drug.strength && `(${drug.strength})`} {(drug as any).price ? `— ₦${Number((drug as any).price).toLocaleString()}` : ""}</option>
+                                <option key={drug.id} value={drug.id} disabled={rxLines.some((x, idx) => idx !== i && x.drugItemId === drug.id)}>
+                                  {drug.genericName} {drug.strength && `(${drug.strength})`}
+                                  {(drug as any).conversionFactor ? ` [Sold per ${drug.unit}, 1 = ${(drug as any).conversionFactor} ${(drug as any).baseUnit || 'units'}]` : ` [Sold per ${drug.unit}]`}
+                                  {(drug as any).price ? ` — ₦${Number((drug as any).price).toLocaleString()}` : ""}
+                                </option>
                               ))}
                             </select>
                           </td>

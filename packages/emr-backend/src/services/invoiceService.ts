@@ -137,18 +137,23 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   for (const prescription of encounter.prescriptions) {
     for (const line of prescription.lines) {
       let unitPrice = 0;
+      let billedQuantity = line.quantity;
+
       if (line.drugItemId) {
         const drug = await prisma.drugItem.findUnique({ where: { id: line.drugItemId } });
         if (drug && drug.sellingPrice) {
           unitPrice = Number(drug.sellingPrice);
+          if (drug.conversionFactor && drug.conversionFactor > 0) {
+            billedQuantity = Math.ceil(line.quantity / drug.conversionFactor);
+          }
         }
       }
       lines.push({
         drugItemId: line.drugItemId ?? undefined,
         description: `${line.drugName} ${line.dose} (${line.frequency} for ${line.duration}) x${line.quantity}`,
-        quantity: line.quantity,
+        quantity: billedQuantity,
         unitPrice: unitPrice,
-        totalPrice: unitPrice * line.quantity,
+        totalPrice: unitPrice * billedQuantity,
       });
     }
   }

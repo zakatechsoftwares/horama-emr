@@ -225,6 +225,14 @@ export default function PharmacyStockPage() {
                     </select>
                   </div>
                   <div>
+                    <label className="form-label">Base Unit (Optional)</label>
+                    <input className="form-control" value={drugForm.baseUnit || ""} onChange={setD("baseUnit")} placeholder="e.g. TABLET" />
+                  </div>
+                  <div>
+                    <label className="form-label">Conv. Factor (e.g. 10 tabs/card)</label>
+                    <input type="number" className="form-control" value={drugForm.conversionFactor || ""} onChange={setD("conversionFactor")} min={0} step="0.01" />
+                  </div>
+                  <div>
                     <label className="form-label">Minimum Stock</label>
                     <input type="number" className="form-control" value={drugForm.minimumStock} onChange={setD("minimumStock")} min={1} />
                   </div>
@@ -274,6 +282,14 @@ export default function PharmacyStockPage() {
                     <select className="form-control" value={editDrug.unit} onChange={(e) => setEditDrug((p) => p ? { ...p, unit: e.target.value } : p)}>
                       {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                     </select>
+                  </div>
+                  <div>
+                    <label className="form-label">Base Unit (Optional)</label>
+                    <input className="form-control" value={editDrug.baseUnit || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, baseUnit: e.target.value } : p)} placeholder="e.g. TABLET" />
+                  </div>
+                  <div>
+                    <label className="form-label">Conv. Factor</label>
+                    <input type="number" className="form-control" value={editDrug.conversionFactor || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, conversionFactor: e.target.value } : p)} min={0} step="0.01" />
                   </div>
                   <div>
                     <label className="form-label">Minimum Stock</label>

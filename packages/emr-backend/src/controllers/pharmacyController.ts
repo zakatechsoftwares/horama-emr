@@ -29,7 +29,7 @@ router.get("/drugs/all", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
 
 // POST /api/pharmacy/drugs
 router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { genericName, brandName, form, strength, unit, minimumStock, sellingPrice, category } = req.body;
+  const { genericName, brandName, form, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category } = req.body;
   if (!genericName || !form || !unit) {
     return res.status(400).json({ error: "genericName, form, unit are required" });
   }
@@ -41,6 +41,8 @@ router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req
       form: (form as string).toUpperCase() as any,
       strength: strength || null,
       unit,
+      baseUnit: baseUnit || null,
+      conversionFactor: conversionFactor ? parseFloat(conversionFactor) : null,
       minimumStock: minimumStock || 10,
       sellingPrice: sellingPrice ? parseFloat(sellingPrice) : null,
       category: category || null,
@@ -54,7 +56,7 @@ router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req
 
 // PATCH /api/pharmacy/drugs/:id
 router.patch("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { genericName, brandName, strength, unit, minimumStock, sellingPrice, category, isActive } = req.body;
+  const { genericName, brandName, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category, isActive } = req.body;
   const drug = await prisma.drugItem.update({
     where: { id: req.params.id as string },
     data: {
@@ -62,6 +64,8 @@ router.patch("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async
       ...(brandName !== undefined && { brandName }),
       ...(strength !== undefined && { strength }),
       ...(unit !== undefined && { unit }),
+      ...(baseUnit !== undefined && { baseUnit }),
+      ...(conversionFactor !== undefined && { conversionFactor: conversionFactor ? parseFloat(conversionFactor) : null }),
       ...(minimumStock !== undefined && { minimumStock: parseInt(minimumStock) }),
       ...(sellingPrice !== undefined && { sellingPrice: sellingPrice ? parseFloat(sellingPrice) : null }),
       ...(category !== undefined && { category }),
