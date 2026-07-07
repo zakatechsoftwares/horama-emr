@@ -14,6 +14,8 @@ interface Drug {
   form: string;
   strength: string | null;
   unit: string;
+  baseUnit?: string | null;
+  conversionFactor?: number | null;
   minimumStock: number;
   sellingPrice: string | null;
   category: string | null;
@@ -49,7 +51,7 @@ export default function PharmacyStockPage() {
   const [transferDrug, setTransferDrug] = useState<Drug | null>(null);
 
   // Form states
-  const [drugForm, setDrugForm] = useState({ genericName: "", brandName: "", form: "TABLET", strength: "", unit: "tablet", minimumStock: "10", sellingPrice: "", category: "" });
+  const [drugForm, setDrugForm] = useState({ genericName: "", brandName: "", form: "TABLET", strength: "", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
   const [receiveForm, setReceiveForm] = useState({ quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "" });
   const [transferQty, setTransferQty] = useState("");
   const [actionError, setActionError] = useState("");
@@ -95,7 +97,7 @@ export default function PharmacyStockPage() {
       await api.post("/pharmacy/drugs", { ...drugForm, minimumStock: parseInt(drugForm.minimumStock), sellingPrice: drugForm.sellingPrice || null });
       qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
       setShowAddDrug(false);
-      setDrugForm({ genericName: "", brandName: "", form: "TABLET", strength: "", unit: "tablet", minimumStock: "10", sellingPrice: "", category: "" });
+      setDrugForm({ genericName: "", brandName: "", form: "TABLET", strength: "", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
     } catch (err: any) { setActionError(err.response?.data?.error || "Failed to add drug"); }
     finally { setActionLoading(false); }
   };
