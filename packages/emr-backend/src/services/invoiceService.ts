@@ -143,8 +143,37 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
         const drug = await prisma.drugItem.findUnique({ where: { id: line.drugItemId } });
         if (drug && drug.sellingPrice) {
           unitPrice = Number(drug.sellingPrice);
+          
+          // Parse dose string to extract unit
+          let doseUnit = "";
+          if (line.dose) {
+            const match = line.dose.match(/[\d.]+\s*(.*)/);
+            if (match) doseUnit = match[1].toLowerCase().trim();
+          }
+
+          // Parse strength string to extract value and unit
+          let strengthValue = 1;
+          let strengthUnit = "";
+          if (drug.strength) {
+            const match = drug.strength.match(/^([\d.]+)\s*(.*)/);
+            if (match) {
+              strengthValue = parseFloat(match[1]) || 1;
+              strengthUnit = match[2].toLowerCase().trim();
+            }
+          }
+
+          // Check if dose unit matches the numerator of the strength unit
+          const strengthNumerator = strengthUnit.split('/')[0].trim();
+          let baseUnitsRequired = line.quantity;
+          
+          if (doseUnit && strengthNumerator && doseUnit === strengthNumerator) {
+             baseUnitsRequired = line.quantity / strengthValue;
+          }
+
           if (drug.conversionFactor && drug.conversionFactor > 0) {
-            billedQuantity = Math.ceil(line.quantity / drug.conversionFactor);
+            billedQuantity = Math.ceil(baseUnitsRequired / drug.conversionFactor);
+          } else {
+            billedQuantity = Math.ceil(baseUnitsRequired);
           }
         }
       }

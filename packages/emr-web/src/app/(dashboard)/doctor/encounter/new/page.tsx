@@ -541,17 +541,28 @@ export default function NewEncounterPage() {
     try {
       await saveDraft();
 
+      const freqMultipliers: Record<string, number> = { "STAT": 1, "OD": 1, "BD": 2, "TDS": 3, "QDS": 4, "PRN": 1 };
+      const durationMultipliers: Record<string, number> = { "days": 1, "weeks": 7, "months": 30, "doses": 1 };
+
       // Save prescriptions (even if empty, to clear drafts if cleared)
       const validRx = rxLines.filter((l) => l.drugItemId && l.doseQty);
-      const mappedRx = validRx.map((l) => ({
-        drugItemId: l.drugItemId,
-        drugName: l.drugName,
-        dose: `${l.doseQty} ${l.doseUnit}`.trim(),
-        frequency: l.frequency,
-        duration: `${l.durationQty} ${l.durationUnit}`.trim(),
-        quantity: l.quantity,
-        route: l.route
-      }));
+      const mappedRx = validRx.map((l) => {
+        const d = parseFloat(l.doseQty) || 1;
+        const f = freqMultipliers[l.frequency] || 1;
+        const dur = parseFloat(l.durationQty) || 1;
+        const mult = durationMultipliers[l.durationUnit] || 1;
+        const rawQuantity = l.durationUnit === "doses" ? (d * dur) : (d * f * dur * mult);
+        const quantity = Math.ceil(rawQuantity);
+        return {
+          drugItemId: l.drugItemId,
+          drugName: l.drugName,
+          dose: `${l.doseQty} ${l.doseUnit}`.trim(),
+          frequency: l.frequency,
+          duration: `${l.durationQty} ${l.durationUnit}`.trim(),
+          quantity,
+          route: l.route
+        };
+      });
       await api.post("/prescriptions", { encounterId, patientId, lines: mappedRx });
 
       // Save investigations and radiology
@@ -593,17 +604,28 @@ export default function NewEncounterPage() {
     try {
       await saveDraft();
 
+      const freqMultipliers: Record<string, number> = { "STAT": 1, "OD": 1, "BD": 2, "TDS": 3, "QDS": 4, "PRN": 1 };
+      const durationMultipliers: Record<string, number> = { "days": 1, "weeks": 7, "months": 30, "doses": 1 };
+
       // Create prescriptions
       const validRx = rxLines.filter((l) => l.drugItemId && l.doseQty);
-      const mappedRx = validRx.map((l) => ({
-        drugItemId: l.drugItemId,
-        drugName: l.drugName,
-        dose: `${l.doseQty} ${l.doseUnit}`.trim(),
-        frequency: l.frequency,
-        duration: `${l.durationQty} ${l.durationUnit}`.trim(),
-        quantity: l.quantity,
-        route: l.route
-      }));
+      const mappedRx = validRx.map((l) => {
+        const d = parseFloat(l.doseQty) || 1;
+        const f = freqMultipliers[l.frequency] || 1;
+        const dur = parseFloat(l.durationQty) || 1;
+        const mult = durationMultipliers[l.durationUnit] || 1;
+        const rawQuantity = l.durationUnit === "doses" ? (d * dur) : (d * f * dur * mult);
+        const quantity = Math.ceil(rawQuantity);
+        return {
+          drugItemId: l.drugItemId,
+          drugName: l.drugName,
+          dose: `${l.doseQty} ${l.doseUnit}`.trim(),
+          frequency: l.frequency,
+          duration: `${l.durationQty} ${l.durationUnit}`.trim(),
+          quantity,
+          route: l.route
+        };
+      });
       await api.post("/prescriptions", { encounterId, patientId, lines: mappedRx });
 
       // Create investigations and radiology
