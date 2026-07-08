@@ -57,7 +57,7 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   }
 
   // Fallback to default check if not found
-  if (!consultService) {
+  if (!consultService && encounter.type !== "DIRECT_LAB") {
     const consultCode =
       encounter.type === "EMERGENCY"
         ? "CONS-EMR"

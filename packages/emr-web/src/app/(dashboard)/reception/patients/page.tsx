@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
+import { DirectLabOrderModal } from "./DirectLabOrderModal";
 
 interface Patient { id: string; hospitalNumber: string; firstName: string; lastName: string;
   dob: string | null;
@@ -19,6 +20,7 @@ interface Patient { id: string; hospitalNumber: string; firstName: string; lastN
 export default function PatientSearchPage() {
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
+  const [labOrderPatient, setLabOrderPatient] = useState<{ id: string; firstName: string; lastName: string } | null>(null);
 
   const { data, isFetching } = useQuery({
     queryKey: ["patients", search],
@@ -142,19 +144,28 @@ export default function PatientSearchPage() {
                           View
                         </Link>
                         {(!p.visits || p.visits.length === 0) ? (
-                          <button
-                            className="btn btn-primary btn-sm"
-                            onClick={async () => {
-                              try {
-                                await api.post("/visits", { patientId: p.id, type: "OUTPATIENT", doctorId: null });
-                                window.location.href = "/reception";
-                              } catch (err: any) {
-                                alert(err.response?.data?.error || "Failed to check in patient");
-                              }
-                            }}
-                          >
-                            Check In
-                          </button>
+                          <>
+                            <button
+                              className="btn btn-primary btn-sm"
+                              onClick={async () => {
+                                try {
+                                  await api.post("/visits", { patientId: p.id, type: "OUTPATIENT", doctorId: null });
+                                  window.location.href = "/reception";
+                                } catch (err: any) {
+                                  alert(err.response?.data?.error || "Failed to check in patient");
+                                }
+                              }}
+                            >
+                              Check In
+                            </button>
+                            <button 
+                              className="btn btn-secondary btn-sm"
+                              style={{ borderColor: "var(--teal-500)", color: "var(--teal-400)" }}
+                              onClick={() => setLabOrderPatient(p)}
+                            >
+                              🧪 Lab Order
+                            </button>
+                          </>
                         ) : (
                           <span className="badge badge-amber" style={{ alignSelf: "center", fontSize: "0.7rem", padding: "4px 8px" }}>In Queue</span>
                         )}
@@ -167,6 +178,17 @@ export default function PatientSearchPage() {
           </div>
         </div>
       </div>
+      
+      {labOrderPatient && (
+        <DirectLabOrderModal 
+          patient={labOrderPatient} 
+          onClose={() => setLabOrderPatient(null)} 
+          onSuccess={() => {
+            setLabOrderPatient(null);
+            window.location.href = "/reception"; // Redirect to main reception dashboard to see queue
+          }}
+        />
+      )}
     </>
   );
 }

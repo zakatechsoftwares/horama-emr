@@ -200,6 +200,7 @@ model Encounter {
   status                       EncounterStatus   @default(DRAFT)
   consultationPlace            ConsultationPlace @default(CLINIC)
   consultationType             String?
+  referringClinic              String?
   historySource                String?
   isObstetric                  Boolean           @default(false)
   gravida                      Int?
@@ -902,6 +903,7 @@ enum EncounterType {
   OUTPATIENT
   INPATIENT
   EMERGENCY
+  DIRECT_LAB
 }
 
 enum EncounterStatus {

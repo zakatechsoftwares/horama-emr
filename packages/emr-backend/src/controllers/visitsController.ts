@@ -3,6 +3,7 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { wsManager } from "../lib/wsManager";
 import { NotificationType, UserRole } from "@emr/shared";
+import { generateInvoiceForEncounter } from "../services/invoiceService";
 
 const router = Router();
 router.use(authenticate);
@@ -177,6 +178,71 @@ router.post(
   }
 );
 
+// POST /api/visits/direct-lab — reception creates a walk-in lab visit and encounter
+router.post(
+  "/direct-lab",
+  authorize(UserRole.RECEPTIONIST, UserRole.ADMIN, UserRole.CASHIER),
+  async (req: AuthRequest, res: Response) => {
+    const { patientId, referringClinic, serviceIds } = req.body;
+    
+    if (!patientId || !serviceIds || serviceIds.length === 0) {
+      return res.status(400).json({ error: "patientId and at least one serviceId required" });
+    }
+
+    // Create a visit that skips the doctor and goes straight to WAITING_PAYMENT
+    const startOfDay = new Date(new Date().toDateString());
+    const endOfDay = new Date(startOfDay);
+    endOfDay.setDate(endOfDay.getDate() + 1);
+
+    const todayCount = await prisma.visit.count({
+      where: { visitDate: { gte: startOfDay, lt: endOfDay } },
+    });
+
+    const visit = await prisma.visit.create({
+      data: {
+        patientId,
+        type: "OUTPATIENT",
+        status: "WAITING_PAYMENT",
+        queueNumber: todayCount + 1,
+      },
+    });
+
+    // Create a DIRECT_LAB encounter
+    const encounter = await prisma.encounter.create({
+      data: {
+        patientId,
+        visitId: visit.id,
+        createdById: req.user!.id,
+        type: "DIRECT_LAB",
+        status: "SUBMITTED",
+        referringClinic: referringClinic || null,
+      }
+    });
+
+    // Create investigations
+    const investigations = serviceIds.map((serviceId: string) => ({
+      encounterId: encounter.id,
+      patientId,
+      serviceId,
+      urgency: "ROUTINE"
+    }));
+
+    await prisma.investigation.createMany({
+      data: investigations
+    });
+
+    // Generate invoice
+    await generateInvoiceForEncounter(encounter.id);
+
+    wsManager.broadcast(
+      NotificationType.QUEUE_UPDATE,
+      { action: "NEW_VISIT", visit },
+      [UserRole.CASHIER, UserRole.RECEPTIONIST]
+    );
+
+    return res.status(201).json({ visit, encounter });
+  }
+);
 
 // PATCH /api/visits/:id — update status (nurse/doctor)
 router.patch("/:id", async (req: AuthRequest, res: Response) => {
