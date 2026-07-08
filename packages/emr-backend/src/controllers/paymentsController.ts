@@ -203,12 +203,20 @@ router.all("/moniepoint-webhook", async (req, res) => {
             }
 
             if (updatedInvoice.paymentType !== "INSURANCE") {
+              await prisma.invoice.update({
+                where: { id: updatedInvoice.id },
+                data: { isClearedToQueue: true }
+              });
               await broadcastClearedServicesForEncounter(updatedInvoice.encounterId);
             }
           } else if (updatedInvoice?.encounterId) {
             // Check if this payment fulfills an approved part-payment
             const approvedPartPayment = updatedInvoice.partPaymentRequest?.status === "APPROVED" ? updatedInvoice.partPaymentRequest : null;
             if (approvedPartPayment && Number(updatedInvoice.paidAmount) >= Number(approvedPartPayment.amountNow)) {
+              await prisma.invoice.update({
+                where: { id: updatedInvoice.id },
+                data: { isClearedToQueue: true }
+              });
               await broadcastClearedServicesForEncounter(updatedInvoice.encounterId);
             }
           }
@@ -412,6 +420,10 @@ router.post(
       }
 
       if (invoice.paymentType !== "INSURANCE") {
+        await prisma.invoice.update({
+          where: { id: invoiceId },
+          data: { isClearedToQueue: true }
+        });
         await broadcastClearedServicesForEncounter(invoice.encounterId);
       }
     } else if (invoice.encounterId) {
@@ -425,6 +437,11 @@ router.post(
         approvedPartPayment &&
         newPaid >= Number(approvedPartPayment.amountNow)
       ) {
+        // Explicitly clear the invoice so it moves to Cleared queue
+        await prisma.invoice.update({
+          where: { id: invoiceId },
+          data: { isClearedToQueue: true }
+        });
         // Broadcast the services because the part payment is met!
         await broadcastClearedServicesForEncounter(invoice.encounterId);
       }
