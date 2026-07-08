@@ -28,17 +28,13 @@ export const sendWhatsappMessage = async (phoneNumber: string, messageBody: stri
     },
     body: JSON.stringify({
       number: whatsappNumber,
-      options: {
-        delay: 1200,
-        presence: "composing",
-        linkPreview: true
-      },
       text: messageBody
     })
   });
 
   if (!response.ok) {
     const errText = await response.text();
+    console.error(`Evolution API 500 Error details: ${errText}`);
     throw new Error(`Evolution API request failed: ${response.statusText} - ${errText}`);
   }
 
