@@ -177,68 +177,64 @@ router.all("/moniepoint-webhook", async (req, res) => {
             [UserRole.CASHIER, UserRole.PROPRIETOR, UserRole.ACCOUNTANT]
           );
 
-          // Check if this payment completes an Admission fee
-          if (updatedInvoice && Number(updatedInvoice.balanceDue) <= 0 && updatedInvoice.encounterId) {
-            const admission = await prisma.admission.findFirst({
-              where: {
-                encounterId: updatedInvoice.encounterId,
-                status: "PENDING_PAYMENT",
-              },
-            });
-            if (admission) {
-              await prisma.admission.update({
-                where: { id: admission.id },
-                data: { status: "PENDING_BED_ASSIGNMENT" },
-              });
-              // Notify nurses
-              wsManager.broadcast(
-                NotificationType.GENERAL,
-                {
-                  title: "New Admission Ready",
-                  message: `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has paid the admission fee and needs a bed assignment.`,
-                  admissionId: admission.id,
-                },
-                [UserRole.NURSE],
-              );
-            }
+          const isFullyPaid = updatedInvoice && Number(updatedInvoice.balanceDue) <= 0;
+          const newPaidAmount = updatedInvoice ? Number(updatedInvoice.paidAmount) : 0;
+          const approvedPartPayment = updatedInvoice?.partPaymentRequest?.status === "APPROVED" ? updatedInvoice.partPaymentRequest : null;
+          const isPartPaymentFulfilled = approvedPartPayment && newPaidAmount >= Number(approvedPartPayment.amountNow);
 
+          if (updatedInvoice && (isFullyPaid || isPartPaymentFulfilled)) {
             if (updatedInvoice.paymentType !== "INSURANCE") {
               await prisma.invoice.update({
                 where: { id: updatedInvoice.id },
                 data: { isClearedToQueue: true }
               });
-              await broadcastClearedServicesForEncounter(updatedInvoice.encounterId);
             }
-          } else if (updatedInvoice?.encounterId) {
-            // Check if this payment fulfills an approved part-payment
-            const approvedPartPayment = updatedInvoice.partPaymentRequest?.status === "APPROVED" ? updatedInvoice.partPaymentRequest : null;
-            if (approvedPartPayment && Number(updatedInvoice.paidAmount) >= Number(approvedPartPayment.amountNow)) {
-              await prisma.invoice.update({
-                where: { id: updatedInvoice.id },
-                data: { isClearedToQueue: true }
-              });
-              await broadcastClearedServicesForEncounter(updatedInvoice.encounterId);
-            }
-          }
 
-          // Handle OOP invoices created from HMO rejected items
-          if (updatedInvoice && Number(updatedInvoice.balanceDue) <= 0 && !updatedInvoice.encounterId && updatedInvoice.notes) {
-            try {
-              const noteData = JSON.parse(updatedInvoice.notes);
-              if (noteData.source === "HMO_REJECTED" && noteData.sourceEncounterId) {
-                console.log(`[Moniepoint Webhook] OOP invoice ${updatedInvoice.id} from HMO rejection fully paid. Routing items to queues for encounter ${noteData.sourceEncounterId}`);
-                await prisma.invoiceLine.updateMany({
-                  where: { invoiceId: updatedInvoice.id },
-                  data: { approvalStatus: "APPROVED" }
+            if (updatedInvoice.encounterId) {
+              if (isFullyPaid) {
+                // Check if this payment completes an Admission fee
+                const admission = await prisma.admission.findFirst({
+                  where: {
+                    encounterId: updatedInvoice.encounterId,
+                    status: "PENDING_PAYMENT",
+                  },
                 });
-                await prisma.invoice.update({
-                  where: { id: updatedInvoice.id },
-                  data: { isClearedToQueue: true }
-                });
-                await broadcastClearedServicesForEncounter(noteData.sourceEncounterId, false);
+                if (admission) {
+                  await prisma.admission.update({
+                    where: { id: admission.id },
+                    data: { status: "PENDING_BED_ASSIGNMENT" },
+                  });
+                  // Notify nurses
+                  wsManager.broadcast(
+                    NotificationType.GENERAL,
+                    {
+                      title: "New Admission Ready",
+                      message: `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has paid the admission fee and needs a bed assignment.`,
+                      admissionId: admission.id,
+                    },
+                    [UserRole.NURSE],
+                  );
+                }
               }
-            } catch (e) {
-              // notes is not JSON, ignore
+
+              if (updatedInvoice.paymentType !== "INSURANCE") {
+                await broadcastClearedServicesForEncounter(updatedInvoice.encounterId);
+              }
+            } else if (isFullyPaid && updatedInvoice.notes) {
+              // Handle OOP invoices created from HMO rejected items
+              try {
+                const noteData = JSON.parse(updatedInvoice.notes);
+                if (noteData.source === "HMO_REJECTED" && noteData.sourceEncounterId) {
+                  console.log(`[Moniepoint Webhook] OOP invoice ${updatedInvoice.id} from HMO rejection fully paid. Routing items to queues for encounter ${noteData.sourceEncounterId}`);
+                  await prisma.invoiceLine.updateMany({
+                    where: { invoiceId: updatedInvoice.id },
+                    data: { approvalStatus: "APPROVED" }
+                  });
+                  await broadcastClearedServicesForEncounter(noteData.sourceEncounterId, false);
+                }
+              } catch (e) {
+                // notes is not JSON, ignore
+              }
             }
           }
         }
@@ -397,78 +393,61 @@ router.post(
       });
     }
 
-    // Check if this payment completes an Admission fee
-    if (newBalance <= 0 && invoice.encounterId) {
-      const admission = await prisma.admission.findFirst({
-        where: { encounterId: invoice.encounterId, status: "PENDING_PAYMENT" },
-      });
-      if (admission) {
-        await prisma.admission.update({
-          where: { id: admission.id },
-          data: { status: "PENDING_BED_ASSIGNMENT" },
-        });
-        // Notify nurses
-        wsManager.broadcast(
-          NotificationType.GENERAL,
-          {
-            title: "New Admission Ready",
-            message: `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has paid the admission fee and needs a bed assignment.`,
-            admissionId: admission.id,
-          },
-          [UserRole.NURSE],
-        );
-      }
+    // Check if this payment completes the invoice or fulfills an approved part-payment
+    const newPaidAmount = invoice.paymentType === "INSURANCE" ? Number(invoice.paidAmount) : Number(invoice.paidAmount) + parseFloat(amount);
+    const isFullyPaid = newBalance <= 0;
+    const approvedPartPayment = invoice.partPaymentRequest?.status === "APPROVED" ? invoice.partPaymentRequest : null;
+    const isPartPaymentFulfilled = approvedPartPayment && newPaidAmount >= Number(approvedPartPayment.amountNow);
 
+    if (isFullyPaid || isPartPaymentFulfilled) {
       if (invoice.paymentType !== "INSURANCE") {
         await prisma.invoice.update({
           where: { id: invoiceId },
           data: { isClearedToQueue: true }
         });
-        await broadcastClearedServicesForEncounter(invoice.encounterId);
       }
-    } else if (invoice.encounterId) {
-      // Check if this payment fulfills an approved part-payment
-      const newPaid = Number(invoice.paidAmount) + parseFloat(amount);
-      const approvedPartPayment =
-        invoice.partPaymentRequest?.status === "APPROVED"
-          ? invoice.partPaymentRequest
-          : null;
-      if (
-        approvedPartPayment &&
-        newPaid >= Number(approvedPartPayment.amountNow)
-      ) {
-        // Explicitly clear the invoice so it moves to Cleared queue
-        await prisma.invoice.update({
-          where: { id: invoiceId },
-          data: { isClearedToQueue: true }
-        });
-        // Broadcast the services because the part payment is met!
-        await broadcastClearedServicesForEncounter(invoice.encounterId);
-      }
-    }
 
-    // Handle OOP invoices created from HMO rejected items (no encounterId on the invoice itself)
-    if (newBalance <= 0 && !invoice.encounterId && invoice.notes) {
-      try {
-        const noteData = JSON.parse(invoice.notes);
-        if (noteData.source === "HMO_REJECTED" && noteData.sourceEncounterId) {
-          console.log(`[PAYMENT] OOP invoice ${invoice.id} from HMO rejection fully paid. Routing items to queues for encounter ${noteData.sourceEncounterId}`);
-          
-          // Mark the OOP invoice lines as APPROVED and mark the invoice as cleared
-          await prisma.invoiceLine.updateMany({
-            where: { invoiceId: invoice.id },
-            data: { approvalStatus: "APPROVED" }
+      if (invoice.encounterId) {
+        if (isFullyPaid) {
+          const admission = await prisma.admission.findFirst({
+            where: { encounterId: invoice.encounterId, status: "PENDING_PAYMENT" },
           });
-          await prisma.invoice.update({
-            where: { id: invoice.id },
-            data: { isClearedToQueue: true }
-          });
-
-          // Broadcast to pharmacy/lab so their queues refresh
-          await broadcastClearedServicesForEncounter(noteData.sourceEncounterId, false);
+          if (admission) {
+            await prisma.admission.update({
+              where: { id: admission.id },
+              data: { status: "PENDING_BED_ASSIGNMENT" },
+            });
+            // Notify nurses
+            wsManager.broadcast(
+              NotificationType.GENERAL,
+              {
+                title: "New Admission Ready",
+                message: `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has paid the admission fee and needs a bed assignment.`,
+                admissionId: admission.id,
+              },
+              [UserRole.NURSE],
+            );
+          }
         }
-      } catch (e) {
-        // notes is not JSON, ignore
+        
+        if (invoice.paymentType !== "INSURANCE") {
+          await broadcastClearedServicesForEncounter(invoice.encounterId);
+        }
+      } else if (isFullyPaid && invoice.notes) {
+        // Handle OOP invoices created from HMO rejected items (no encounterId on the invoice itself)
+        try {
+          const noteData = JSON.parse(invoice.notes);
+          if (noteData.source === "HMO_REJECTED" && noteData.sourceEncounterId) {
+            console.log(`[PAYMENT] OOP invoice ${invoice.id} from HMO rejection fully paid. Routing items to queues for encounter ${noteData.sourceEncounterId}`);
+            await prisma.invoiceLine.updateMany({
+              where: { invoiceId: invoice.id },
+              data: { approvalStatus: "APPROVED" }
+            });
+            await broadcastClearedServicesForEncounter(noteData.sourceEncounterId, false);
+          }
+        } catch (e) {
+          // notes is not JSON, ignore
+        }
       }
     }
 
