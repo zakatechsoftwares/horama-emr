@@ -8,6 +8,7 @@ import { format, parse, startOfWeek, getDay } from "date-fns";
 import { enUS } from "date-fns/locale/en-US";
 import "react-big-calendar/lib/css/react-big-calendar.css";
 import { useAuthStore } from "@/store/authStore";
+import toast from "react-hot-toast";
 
 const locales = {
   "en-US": enUS,
@@ -66,21 +67,21 @@ export default function DoctorAppointmentsPage() {
     mutationFn: ({ id, status }: { id: string; status: string }) => api.patch(`/appointments/${id}`, { status }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["doctor-appointments"] });
-      alert("Appointment updated");
+      toast.success("Appointment updated");
       setSelectedEvent(null);
     },
-    onError: (err: any) => alert(err.response?.data?.error || "Failed to update appointment"),
+    onError: (err: any) => toast.error(err.response?.data?.error || "Failed to update appointment"),
   });
 
   const createMutation = useMutation({
     mutationFn: (newAppt: any) => api.post("/appointments", newAppt),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["doctor-appointments"] });
-      alert("Appointment scheduled successfully");
+      toast.success("Appointment scheduled successfully");
       setIsBooking(false);
       setForm({ patientId: "", reason: "", notes: "" });
     },
-    onError: (err: any) => alert(err.response?.data?.error || "Failed to schedule appointment"),
+    onError: (err: any) => toast.error(err.response?.data?.error || "Failed to schedule appointment"),
   });
 
   if (isLoading) return <div className="p-8 flex justify-center">Loading...</div>;
@@ -176,7 +177,7 @@ export default function DoctorAppointmentsPage() {
               <div className="modal-actions" style={{ justifyContent: "space-between" }}>
                 <button className="btn btn-secondary" onClick={() => setIsBooking(false)} disabled={createMutation.isPending}>Cancel</button>
                 <button className="btn btn-primary" onClick={() => {
-                  if (!form.patientId || !form.reason) return alert("Please fill in required fields");
+                  if (!form.patientId || !form.reason) return toast.error("Please fill in required fields");
                   createMutation.mutate({
                     patientId: form.patientId,
                     doctorId: user?.id,

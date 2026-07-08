@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import toast from "react-hot-toast";
 
 interface ClaimLine {
   serviceDescription: string;
@@ -81,7 +82,7 @@ export default function ClaimsPage() {
 
   const handleSubmitClaim = async () => {
     if (!selectedCompanyId || !period || claimLines.length === 0) {
-      alert("Company, period, and at least one service line are required");
+      toast("Company, period, and at least one service line are required");
       return;
     }
     const company = companies.find((c) => c.id === selectedCompanyId);

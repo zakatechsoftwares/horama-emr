@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import toast from "react-hot-toast";
 
 interface Bed {
   id: string;
@@ -120,7 +121,7 @@ export default function AdminWardsPage() {
   const handleDeleteWard = async (ward: Ward) => {
     const hasActiveAdmissions = ward.beds.some((b) => b.status === "OCCUPIED");
     if (hasActiveAdmissions) {
-      alert("Cannot delete ward while there are active patient admissions.");
+      toast.error("Cannot delete ward while there are active patient admissions.");
       return;
     }
 
@@ -133,7 +134,7 @@ export default function AdminWardsPage() {
       await api.delete(`/wards/${ward.id}`);
       qc.invalidateQueries({ queryKey: ["admin-wards"] });
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to delete ward");
+      toast.error(err.response?.data?.error || "Failed to delete ward");
     }
   };
 
@@ -145,7 +146,7 @@ export default function AdminWardsPage() {
       await api.post(`/wards/${wardId}/beds`, { bedNo: bedNo.trim() });
       qc.invalidateQueries({ queryKey: ["admin-wards"] });
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to add bed");
+      toast.error(err.response?.data?.error || "Failed to add bed");
     }
   };
 
@@ -157,13 +158,13 @@ export default function AdminWardsPage() {
       await api.patch(`/wards/${wardId}/beds/${bed.id}`, { bedNo: newBedNo.trim() });
       qc.invalidateQueries({ queryKey: ["admin-wards"] });
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to edit bed");
+      toast.error(err.response?.data?.error || "Failed to edit bed");
     }
   };
 
   const handleDeleteBed = async (wardId: string, bed: Bed) => {
     if (bed.status === "OCCUPIED") {
-      alert("Cannot delete an occupied bed.");
+      toast.error("Cannot delete an occupied bed.");
       return;
     }
 
@@ -174,7 +175,7 @@ export default function AdminWardsPage() {
       await api.delete(`/wards/${wardId}/beds/${bed.id}`);
       qc.invalidateQueries({ queryKey: ["admin-wards"] });
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to delete bed");
+      toast.error(err.response?.data?.error || "Failed to delete bed");
     }
   };
 

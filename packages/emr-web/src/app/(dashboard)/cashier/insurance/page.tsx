@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import toast from "react-hot-toast";
 
 interface InsuranceClaim {
   id: string;
@@ -148,7 +149,7 @@ export default function CashierInsurancePage() {
                               lines: claim.invoice.lines || []
                             };
                             window.dispatchEvent(new CustomEvent("EMR_CLAIM_SELECTED", { detail }));
-                            alert(`Claim details for ${detail.patientName} sent to HMO Extension!`);
+                            toast(`Claim details for ${detail.patientName} sent to HMO Extension!`);
                           }}
                         >
                           Send to HMO Extension

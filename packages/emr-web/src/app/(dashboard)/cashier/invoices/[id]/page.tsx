@@ -10,6 +10,7 @@ import { useReactToPrint } from "react-to-print";
 import { PrintableInvoice } from "@/components/print/PrintableInvoice";
 import { UserRole, NotificationType } from "@emr/shared";
 import { useWebSocket } from "@/hooks/useWebSocket";
+import toast from "react-hot-toast";
 
 interface HmoAuth {
   id: string;
@@ -126,7 +127,7 @@ export default function InvoicePage() {
     try {
       if (payMethod === "POS") {
         await api.post("/payments/moniepoint-pos", { invoiceId: id, amount: parseFloat(payAmount) });
-        alert("Payment request pushed to Moniepoint POS Terminal. Waiting for card insert...");
+        toast("Payment request pushed to Moniepoint POS Terminal. Waiting for card insert...");
       } else if (payMethod === "BANK_TRANSFER") {
         const res = await api.post("/payments/moniepoint-transfer", { invoiceId: id, amount: parseFloat(payAmount) });
         setTransferData({
@@ -208,7 +209,7 @@ export default function InvoicePage() {
   const [sharingDoc, setSharingDoc] = useState(false);
   const handleShareWhatsappDocument = async () => {
     if (!inv?.patient?.phone) {
-      alert("Patient does not have a phone number registered.");
+      toast("Patient does not have a phone number registered.");
       return;
     }
     
@@ -243,9 +244,9 @@ export default function InvoicePage() {
         caption: `Hello ${inv.patient.firstName}, please find attached your invoice from Horama Specialist Hospital.`
       });
   
-      alert("Invoice PDF sent successfully via WhatsApp!");
+      toast.success("Invoice PDF sent successfully via WhatsApp!");
     } catch (error: any) {
-      alert("Failed to send document: " + (error.response?.data?.error || error.message));
+      toast.error("Failed to send document: " + (error.response?.data?.error || error.message));
     } finally {
       setSharingDoc(false);
     }
@@ -255,7 +256,7 @@ export default function InvoicePage() {
 
   const handleWhatsAppLink = async () => {
     if (!inv?.patient.phone) {
-      alert("Patient does not have a phone number registered.");
+      toast("Patient does not have a phone number registered.");
       return;
     }
     
@@ -267,9 +268,9 @@ export default function InvoicePage() {
         amount: amountToPay,
         phone: inv.patient.phone
       });
-      alert("Payment link sent successfully via WhatsApp!");
+      toast.success("Payment link sent successfully via WhatsApp!");
     } catch (e: any) {
-      alert("Failed to send WhatsApp link: " + (e.response?.data?.error || e.message));
+      toast.error("Failed to send WhatsApp link: " + (e.response?.data?.error || e.message));
     } finally {
       setSendingWhatsapp(false);
     }
@@ -282,20 +283,20 @@ export default function InvoicePage() {
       setMoniepointLink(res.data.paymentUrl);
       window.open(res.data.paymentUrl, "_blank");
     } catch (e: any) {
-      alert("Failed to generate link: " + (e.response?.data?.error || e.message));
+      toast.error("Failed to generate link: " + (e.response?.data?.error || e.message));
     }
   };
 
   const handleWhatsAppAuth = () => {
     if (!inv?.patient.hmoCompany?.id || !inv?.patient.hospitalNumber) {
-      alert("Patient HMO info is missing");
+      toast.error("Patient HMO info is missing");
       return;
     }
     const linesToAuth = inv.lines.filter(l =>
       !l.hmoAuthorization || l.hmoAuthorization.status === "PENDING" || !l.hmoAuthorization.verificationCode
     );
     if (linesToAuth.length === 0) {
-      alert("All lines are already authorized.");
+      toast("All lines are already authorized.");
       return;
     }
 
@@ -335,7 +336,7 @@ export default function InvoicePage() {
         services: hmoAuthServices,
         message: hmoAuthDraft
       });
-      alert(`Authorization requested via WhatsApp for ${hmoAuthServices.length} services! The HMO will reply shortly. This page will automatically refresh when their reply arrives.`);
+      toast(`Authorization requested via WhatsApp for ${hmoAuthServices.length} services! The HMO will reply shortly. This page will automatically refresh when their reply arrives.`);
       setShowHmoAuthModal(false);
       // Poll every 5 seconds to pick up REVIEW_REQUIRED status
       const poll = setInterval(() => {
@@ -344,7 +345,7 @@ export default function InvoicePage() {
       setTimeout(() => clearInterval(poll), 60000); // Stop polling after 60s
       qc.invalidateQueries({ queryKey: ["invoice", id] });
     } catch (e: any) {
-      alert("Failed to request auth: " + (e.response?.data?.error || e.message));
+      toast.error("Failed to request auth: " + (e.response?.data?.error || e.message));
       setHmoAuthFailed(true);
     } finally {
       setSendingHmoAuth(false);
@@ -363,9 +364,9 @@ export default function InvoicePage() {
       await api.patch("/hmo/authorizations/batch-update", { updates });
       qc.invalidateQueries({ queryKey: ["invoice", id] });
       setHmoReviewCodes({});
-      alert("Authorizations saved successfully!");
+      toast.success("Authorizations saved successfully!");
     } catch (e: any) {
-      alert("Failed to save: " + (e.response?.data?.error || e.message));
+      toast.error("Failed to save: " + (e.response?.data?.error || e.message));
     } finally {
       setSavingAuth(false);
     }

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import toast from "react-hot-toast";
 
 interface User {
   id: string;
@@ -79,7 +80,7 @@ export default function AdminUsersPage() {
       await api.delete(`/users/${u.id}`);
       qc.invalidateQueries({ queryKey: ["admin-users"] });
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to delete user.");
+      toast.error(err.response?.data?.error || "Failed to delete user.");
     }
   };
 

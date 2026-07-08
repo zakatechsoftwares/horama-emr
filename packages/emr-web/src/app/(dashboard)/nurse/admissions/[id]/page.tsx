@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import toast from "react-hot-toast";
 
 export default function NurseChartingPage() {
   const params = useParams();
@@ -55,7 +56,7 @@ export default function NurseChartingPage() {
         oralFluid: "", ivFluid: "", urineOutput: "", drainOutput: "", bowels: "", notes: ""
       });
     } catch (err) {
-      alert("Failed to save vitals");
+      toast.error("Failed to save vitals");
     } finally {
       setSavingVitals(false);
     }
@@ -65,9 +66,9 @@ export default function NurseChartingPage() {
     try {
       await api.post(`/inpatient/mar/${lineId}`, { status: "GIVEN" });
       refetchPrescriptions();
-      alert("Dose recorded successfully");
+      toast.success("Dose recorded successfully");
     } catch (err) {
-      alert("Failed to record dose");
+      toast.error("Failed to record dose");
     }
   };
 
@@ -78,7 +79,7 @@ export default function NurseChartingPage() {
       await api.patch(`/inpatient/admissions/${admissionId}/prescriptions/lines/${lineId}`, { action: "ADD_COMMENT", comment });
       refetchPrescriptions();
     } catch (err) {
-      alert("Failed to add comment");
+      toast.error("Failed to add comment");
     }
   };
 

@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { CommentsModal } from "@/components/CommentsModal";
 import { useAuthStore } from "@/store/authStore";
+import toast from "react-hot-toast";
 
 interface Requisition {
   id: string;
@@ -70,7 +71,7 @@ export default function ProprietorRequisitionsPage() {
       setReviewNotes("");
       fetchRequisitions();
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to update requisition");
+      toast.error(err.response?.data?.error || "Failed to update requisition");
     } finally {
       setReviewing(false);
     }

@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
+import toast from "react-hot-toast";
 
 interface Admission {
   id: string;
@@ -62,7 +63,7 @@ export default function AdmissionsPage() {
       refetchPending();
       refetchActive();
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to assign bed");
+      toast.error(err.response?.data?.error || "Failed to assign bed");
     } finally {
       setAssigning(false);
     }

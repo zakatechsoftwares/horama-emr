@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
+import toast from "react-hot-toast";
 
 export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
   const { user } = useAuthStore();
@@ -24,7 +25,7 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
     mutationFn: (monthYear: string) => api.post("/finance/payroll/generate", { monthYear }).then(r => r.data),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["finance-payroll"] });
-      alert(`Payroll generated successfully! Created ${data.newlyCreated} new draft entries.`);
+      toast.success(`Payroll generated successfully! Created ${data.newlyCreated} new draft entries.`);
     }
   });
 
@@ -38,11 +39,11 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
     mutationFn: (data: { monthYear: string, authPin: string }) => api.post(`/finance/payroll/${data.monthYear}/pay`, data).then(r => r.data),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["finance-payroll"] });
-      alert(`Payment authorized and disbursements queued successfully for ${data.count} staff members!`);
+      toast.success(`Payment authorized and disbursements queued successfully for ${data.count} staff members!`);
       setPinModalOpen(false);
       setAuthPin("");
     },
-    onError: (err: any) => alert(err.response?.data?.error || "Payment authorization failed")
+    onError: (err: any) => toast.error(err.response?.data?.error || "Payment authorization failed")
   });
 
   const filteredPayroll = (payroll || []).filter((p: any) => p.monthYear === selectedMonth);

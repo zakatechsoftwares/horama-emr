@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import toast from "react-hot-toast";
 
 interface HmoAuthorization {
   id: string;
@@ -44,7 +45,7 @@ export default function HmoAuthPage() {
 
   const handleRequestAuth = async () => {
     if (!patientId || !hmoCompanyId || !membershipNo || !serviceDescription) {
-      alert("All fields are required");
+      toast("All fields are required");
       return;
     }
     setSendingHmoAuth(true);
@@ -56,14 +57,14 @@ export default function HmoAuthPage() {
         membershipNo,
         services: [{ description: serviceDescription }],
       });
-      alert("Authorization requested via WhatsApp!");
+      toast("Authorization requested via WhatsApp!");
       qc.invalidateQueries({ queryKey: ["hmo-authorizations"] });
       setShowForm(false);
       setPatientId("");
       setMembershipNo("");
       setServiceDescription("");
     } catch (e: any) {
-      alert("Failed to request auth: " + (e.response?.data?.error || e.message));
+      toast.error("Failed to request auth: " + (e.response?.data?.error || e.message));
       setHmoAuthFailed(true);
     } finally {
       setSendingHmoAuth(false);

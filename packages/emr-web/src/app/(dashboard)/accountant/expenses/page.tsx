@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 import { CommentsModal } from "@/components/CommentsModal";
+import toast from "react-hot-toast";
 
 export default function ExpensesPage() {
   const { user } = useAuthStore();
@@ -31,9 +32,9 @@ export default function ExpensesPage() {
     mutationFn: (id: string) => api.post(`/finance/expenses/${id}/pay`).then(r => r.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["finance-expenses"] });
-      alert("Payment authorized successfully!");
+      toast.success("Payment authorized successfully!");
     },
-    onError: (err: any) => alert(err.response?.data?.error || "Payment failed")
+    onError: (err: any) => toast.error(err.response?.data?.error || "Payment failed")
   });
 
   const deleteMutation = useMutation({

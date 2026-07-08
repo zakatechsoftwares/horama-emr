@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
+import toast from "react-hot-toast";
 
 interface Patient { id: string; hospitalNumber: string; firstName: string; lastName: string;
   dob: string | null;
@@ -50,7 +51,7 @@ export default function DoctorPatientsPage() {
       const visit = res.data;
       router.push(`/doctor/encounter/new?patientId=${patientId}&visitId=${visit.id}`);
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to start encounter");
+      toast.error(err.response?.data?.error || "Failed to start encounter");
     } finally {
       setCheckingIn(null);
     }

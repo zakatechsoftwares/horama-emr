@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import toast from "react-hot-toast";
 
 interface FamilyProfile {
   id: string;
@@ -71,7 +72,7 @@ export default function FamilyProfilesPage() {
       await api.delete(`/family/${family.id}`);
       qc.invalidateQueries({ queryKey: ["family-profiles"] });
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to delete family profile.");
+      toast.error(err.response?.data?.error || "Failed to delete family profile.");
     }
   };
 

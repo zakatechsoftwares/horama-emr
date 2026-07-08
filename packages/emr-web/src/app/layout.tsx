@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Providers } from "./providers";
+import { Toaster } from "react-hot-toast";
 
 export const metadata: Metadata = {
   title: { default: "Horama Specialist Hospital EMR", template: "%s | Horama Specialist Hospital" },
@@ -16,6 +17,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <Providers>{children}</Providers>
+        <Toaster position="top-right" toastOptions={{
+          style: { background: "var(--glass-bg)", color: "var(--text)", border: "1px solid var(--border-color)", backdropFilter: "blur(12px)" },
+          success: { iconTheme: { primary: "var(--green-400)", secondary: "#000" } },
+          error: { iconTheme: { primary: "var(--red-400)", secondary: "#fff" } }
+        }} />
       </body>
     </html>
   );

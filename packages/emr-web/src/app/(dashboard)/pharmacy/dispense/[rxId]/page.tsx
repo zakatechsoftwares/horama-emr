@@ -4,6 +4,7 @@ import { useRouter, useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 
 interface PrescriptionLine {
   id: string;
@@ -48,8 +49,16 @@ export default function DispensePage() {
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [dispensing, setDispensing] = useState<Record<string, boolean>>({});
   const [dispensingAll, setDispensingAll] = useState(false);
+  const [activeScanLine, setActiveScanLine] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  useBarcodeScanner((barcode) => {
+    if (activeScanLine) {
+      setBatches(p => ({ ...p, [activeScanLine]: barcode }));
+      setActiveScanLine(null);
+    }
+  }, !!activeScanLine);
 
   const { data: rx, isLoading } = useQuery<Prescription>({
     queryKey: ["prescription", rxId],
@@ -252,13 +261,28 @@ export default function DispensePage() {
                         />
                       </div>
                       <div>
-                        <label className="form-label">Batch No. <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>(optional)</span></label>
-                        <input
-                          className="form-control"
-                          value={batches[line.id] || ""}
-                          onChange={(e) => setBatches((p) => ({ ...p, [line.id]: e.target.value }))}
-                          placeholder="Batch number"
-                        />
+                        <label className="form-label" style={{ display: "flex", justifyContent: "space-between" }}>
+                          <span>Batch No. <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>(optional)</span></span>
+                          <span style={{ fontSize: "0.75rem", color: "var(--amber-500)", fontWeight: 600 }}>Scanner Only</span>
+                        </label>
+                        <div style={{ position: "relative" }}>
+                          <input
+                            className="form-control"
+                            value={batches[line.id] || ""}
+                            readOnly
+                            onFocus={() => setActiveScanLine(line.id)}
+                            onBlur={() => setTimeout(() => setActiveScanLine(null), 200)}
+                            placeholder={activeScanLine === line.id ? "Scanning..." : "Click to Scan"}
+                            style={{
+                              backgroundColor: activeScanLine === line.id ? "rgba(34,197,94,0.1)" : "rgba(255,255,255,0.03)",
+                              borderColor: activeScanLine === line.id ? "var(--green-400)" : "var(--border-color)",
+                              cursor: "pointer"
+                            }}
+                          />
+                          {batches[line.id] && (
+                            <button type="button" onClick={() => setBatches(p => ({ ...p, [line.id]: "" }))} style={{ position: "absolute", right: 10, top: 10, background: "transparent", border: "none", color: "var(--red-400)", cursor: "pointer" }}>✕</button>
+                          )}
+                        </div>
                       </div>
                       <div>
                         <label className="form-label">Unit Price (₦) <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>(for invoice)</span></label>

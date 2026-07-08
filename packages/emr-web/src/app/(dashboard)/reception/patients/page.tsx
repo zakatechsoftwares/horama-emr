@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { DirectLabOrderModal } from "./DirectLabOrderModal";
+import toast from "react-hot-toast";
 
 interface Patient { id: string; hospitalNumber: string; firstName: string; lastName: string;
   dob: string | null;
@@ -152,7 +153,7 @@ export default function PatientSearchPage() {
                                   await api.post("/visits", { patientId: p.id, type: "OUTPATIENT", doctorId: null });
                                   window.location.href = "/reception";
                                 } catch (err: any) {
-                                  alert(err.response?.data?.error || "Failed to check in patient");
+                                  toast.error(err.response?.data?.error || "Failed to check in patient");
                                 }
                               }}
                             >

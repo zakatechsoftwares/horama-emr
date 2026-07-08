@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import toast from "react-hot-toast";
 
 interface LabParameter {
   id: string;
@@ -46,7 +47,7 @@ export default function LabParametersPage() {
   const deleteMut = useMutation({
     mutationFn: (id: string) => api.delete(`/investigations/parameters/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["lab-parameters"] }),
-    onError: () => alert("Failed to delete parameter"),
+    onError: () => toast.error("Failed to delete parameter"),
   });
 
   const handleSubmit = (e: React.FormEvent) => {

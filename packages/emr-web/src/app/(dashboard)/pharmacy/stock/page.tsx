@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { useAuthStore } from "@/store/authStore";
 import { UserRole } from "@emr/shared";
+import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 
 interface Drug {
   id: string;
@@ -52,6 +53,7 @@ export default function PharmacyStockPage() {
   const [editDrug, setEditDrug] = useState<Drug | null>(null);
   const [receiveDrug, setReceiveDrug] = useState<Drug | null>(null);
   const [transferDrug, setTransferDrug] = useState<Drug | null>(null);
+  const [editItem, setEditItem] = useState<any>(null);
 
   // Form states
   const [drugForm, setDrugForm] = useState({ genericName: "", brandName: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
@@ -59,6 +61,14 @@ export default function PharmacyStockPage() {
   const [transferQty, setTransferQty] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+
+  useBarcodeScanner((barcode) => {
+    if (receiveDrug) {
+      setReceiveForm((p) => ({ ...p, batchNumber: barcode }));
+    } else if (editItem) {
+      setEditItem((p: any) => ({ ...p, batchNumber: barcode }));
+    }
+  }, !!receiveDrug || !!editItem);
 
   const { data: drugs = [], refetch } = useQuery<Drug[]>({
     queryKey: ["pharmacy-drugs-all"],
@@ -359,8 +369,16 @@ export default function PharmacyStockPage() {
                     <input type="number" className="form-control" value={receiveForm.unitCost} onChange={(e) => setReceiveForm((p) => ({ ...p, unitCost: e.target.value }))} required placeholder="0.00" step="0.01" />
                   </div>
                   <div>
-                    <label className="form-label">Batch Number *</label>
-                    <input className="form-control" value={receiveForm.batchNumber} onChange={(e) => setReceiveForm((p) => ({ ...p, batchNumber: e.target.value }))} required placeholder="Batch / lot number" />
+                    <label className="form-label" style={{ display: "flex", justifyContent: "space-between" }}>
+                      <span>Batch Number *</span>
+                      <span style={{ fontSize: "0.75rem", color: "var(--amber-500)", fontWeight: 600 }}>Scanner Only</span>
+                    </label>
+                    <div style={{ position: "relative" }}>
+                      <input className="form-control" value={receiveForm.batchNumber} readOnly required placeholder="Focus & Scan Barcode..." style={{ backgroundColor: "rgba(255,255,255,0.03)", cursor: "not-allowed" }} />
+                      {receiveForm.batchNumber && (
+                        <button type="button" onClick={() => setReceiveForm(p => ({ ...p, batchNumber: "" }))} style={{ position: "absolute", right: 10, top: 10, background: "transparent", border: "none", color: "var(--red-400)", cursor: "pointer" }}>✕</button>
+                      )}
+                    </div>
                   </div>
                   <div>
                     <label className="form-label">Expiry Date *</label>

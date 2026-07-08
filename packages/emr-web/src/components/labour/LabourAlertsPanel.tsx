@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { actionAlert } from "@/lib/api/labour";
 import { AlertCircle, Check } from "lucide-react";
+import toast from "react-hot-toast";
 
 export default function LabourAlertsPanel({ alerts, onActioned }: { alerts: any[], onActioned: () => void }) {
   const [selectedAlert, setSelectedAlert] = useState<any>(null);
@@ -20,7 +21,7 @@ export default function LabourAlertsPanel({ alerts, onActioned }: { alerts: any[
       onActioned();
     } catch (err) {
       console.error(err);
-      alert("Failed to action alert");
+      toast.error("Failed to action alert");
     } finally {
       setLoading(false);
     }

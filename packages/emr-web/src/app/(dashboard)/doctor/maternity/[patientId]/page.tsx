@@ -9,6 +9,7 @@ import { Tab2Assessment } from "./components/Tab2Assessment";
 import { Tab3Visits } from "./components/Tab3Visits";
 import { Tab4Pelvic } from "./components/Tab4Pelvic";
 import { Tab5Postnatal } from "./components/Tab5Postnatal";
+import toast from "react-hot-toast";
 
 export default function MaternityPatientBinder() {
   const { patientId } = useParams();
@@ -121,7 +122,7 @@ export default function MaternityPatientBinder() {
   const [saving, setSaving] = useState(false);
 
   const handleSaveDraftOnly = () => {
-    alert("Draft saved locally!");
+    toast.success("Draft saved locally!");
   };
 
   const submitOrdersForModule = async (moduleData: any, notes: string) => {
@@ -160,9 +161,9 @@ export default function MaternityPatientBinder() {
       // Clear draft
       localStorage.removeItem(`emr_draft_anc_${patientId}_${activeBookingMeta.id}`);
       queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
-      alert("ANC Profile Submitted Successfully");
+      toast.success("ANC Profile Submitted Successfully");
     } catch (e) {
-      alert("Error submitting ANC profile");
+      toast.error("Error submitting ANC profile");
     } finally {
       setSaving(false);
     }

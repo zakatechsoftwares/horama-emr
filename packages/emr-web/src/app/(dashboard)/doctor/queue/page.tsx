@@ -7,6 +7,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
 
 interface Visit {
   id: string;
@@ -45,7 +46,7 @@ export default function DoctorQueuePage() {
       await api.patch(`/visits/${visitId}`, { status: "WITH_DOCTOR" });
       router.push(`/doctor/encounter/new?patientId=${patientId}&visitId=${visitId}`);
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to start consultation");
+      toast.error(err.response?.data?.error || "Failed to start consultation");
     }
   };
 

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import toast from "react-hot-toast";
 
 interface Investigation {
   id: string;
@@ -47,7 +48,7 @@ export default function DoctorResultsPage() {
       setDisputeReason("");
       refetch();
     } catch (err: any) {
-      alert("Failed to dispute result");
+      toast.error("Failed to dispute result");
     } finally {
       setSubmittingDispute(false);
     }

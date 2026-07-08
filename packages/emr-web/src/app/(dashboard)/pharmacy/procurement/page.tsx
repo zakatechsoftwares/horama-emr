@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { format } from "date-fns";
 import Link from "next/link";
+import toast from "react-hot-toast";
 
 interface Drug {
   id: string;
@@ -73,7 +74,7 @@ export default function PharmacyProcurementPage() {
       setNotes("");
       setLines([]);
     },
-    onError: (err: any) => alert(err.response?.data?.error || "Failed to create PO"),
+    onError: (err: any) => toast.error(err.response?.data?.error || "Failed to create PO"),
   });
 
   const updateStatusMutation = useMutation({
@@ -81,10 +82,10 @@ export default function PharmacyProcurementPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["pharmacy-pos"] });
       qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
-      alert("PO updated successfully");
+      toast.success("PO updated successfully");
       setViewPo(null);
     },
-    onError: (err: any) => alert(err.response?.data?.error || "Failed to update PO"),
+    onError: (err: any) => toast.error(err.response?.data?.error || "Failed to update PO"),
   });
 
   const handleAddLine = () => {
@@ -101,7 +102,7 @@ export default function PharmacyProcurementPage() {
   };
 
   const handleSubmit = () => {
-    if (!supplierName || lines.length === 0) return alert("Supplier name and at least 1 item are required");
+    if (!supplierName || lines.length === 0) return toast("Supplier name and at least 1 item are required");
     createMutation.mutate({
       supplierName,
       expectedDelivery: expectedDelivery || null,

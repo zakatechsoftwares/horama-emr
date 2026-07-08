@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { Calendar, dateFnsLocalizer, View, Views } from "react-big-calendar";
 import { format, parse, startOfWeek, getDay } from "date-fns";
 import { enUS } from "date-fns/locale/en-US";
+import toast from "react-hot-toast";
 import "react-big-calendar/lib/css/react-big-calendar.css";
 
 const locales = {
@@ -68,10 +69,10 @@ export default function ReceptionAppointmentsPage() {
     mutationFn: ({ id, status }: { id: string; status: string }) => api.patch(`/appointments/${id}`, { status }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["all-appointments"] });
-      alert("Appointment updated");
+      toast.success("Appointment updated");
       setSelectedEvent(null);
     },
-    onError: (err: any) => alert(err.response?.data?.error || "Failed to update appointment"),
+    onError: (err: any) => toast.error(err.response?.data?.error || "Failed to update appointment"),
   });
 
   // Doctor handles booking as requested: "only the doctor should be able to schedule appointment. the receptionist should only be able to view appointment"
@@ -96,7 +97,7 @@ export default function ReceptionAppointmentsPage() {
             selectable
             onSelectEvent={(event) => setSelectedEvent(event.resource)}
             onSelectSlot={() => {
-              alert("Only Doctors can schedule appointments.");
+              toast("Only Doctors can schedule appointments.");
             }}
             step={30}
             timeslots={2}

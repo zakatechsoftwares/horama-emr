@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import toast from "react-hot-toast";
 
 export default function WorkersSettings() {
   const queryClient = useQueryClient();
@@ -24,10 +25,10 @@ export default function WorkersSettings() {
   const pinMutation = useMutation({
     mutationFn: (pin: string) => api.post(`/finance/set-pin`, { pin }).then(r => r.data),
     onSuccess: () => {
-      alert("Transaction PIN successfully updated!");
+      toast.success("Transaction PIN successfully updated!");
       setNewPin("");
     },
-    onError: (err: any) => alert(err.response?.data?.error || "Failed to set PIN")
+    onError: (err: any) => toast.error(err.response?.data?.error || "Failed to set PIN")
   });
 
   const handleEdit = (w: any) => {

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
+import toast from "react-hot-toast";
 
 interface Invoice {
   id: string;
@@ -127,9 +128,9 @@ export default function AccountantOutstandingPage() {
                             e.currentTarget.textContent = "Sending...";
                             try {
                               const res = await api.post(`/billing/invoices/${inv.id}/remind`);
-                              alert("Reminders sent successfully!\n" + JSON.stringify(res.data.results));
+                              toast.success("Reminders sent successfully!\n" + JSON.stringify(res.data.results));
                             } catch (err: any) {
-                              alert(err.response?.data?.error || "Failed to send reminder");
+                              toast.error(err.response?.data?.error || "Failed to send reminder");
                             } finally {
                               e.currentTarget.disabled = false;
                               e.currentTarget.textContent = "Send Reminder";

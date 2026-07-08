@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 import { calculatePrescriptionQuantity, splitDose, splitDuration } from "@/lib/prescriptionUtils";
+import toast from "react-hot-toast";
 
 // ── Checkbox Pill helper ─────────────────────────────────────────────────────
 function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -205,7 +206,7 @@ export default function DoctorWardRoundPage() {
       });
       refetchPrescriptions();
     } catch (err) {
-      alert("Failed to update prescription line");
+      toast.error("Failed to update prescription line");
     }
   };
 
@@ -215,7 +216,7 @@ export default function DoctorWardRoundPage() {
       await api.patch(`/inpatient/admissions/${admissionId}/prescriptions/lines/${lineId}`, { action: "DISCONTINUE" });
       refetchPrescriptions();
     } catch (err) {
-      alert("Failed to discontinue medication");
+      toast.error("Failed to discontinue medication");
     }
   };
 
@@ -225,7 +226,7 @@ export default function DoctorWardRoundPage() {
       await api.patch(`/inpatient/admissions/${admissionId}/prescriptions/lines/${lineId}`, { action: "RECOMMENCE" });
       refetchPrescriptions();
     } catch (err) {
-      alert("Failed to recommence medication");
+      toast.error("Failed to recommence medication");
     }
   };
 
@@ -337,7 +338,7 @@ export default function DoctorWardRoundPage() {
 
 
   const saveDraft = async () => {
-    if (!admission?.encounterId) return alert("Admission is missing encounterId");
+    if (!admission?.encounterId) return toast.error("Admission is missing encounterId");
     setSaving(true);
     try {
       const validRx = rxLines.filter((l) => l.drugItemId && l.doseQty);
@@ -365,7 +366,7 @@ export default function DoctorWardRoundPage() {
 
       router.push("/doctor/inpatients");
     } catch (err) {
-      alert("Failed to save progress note draft");
+      toast.error("Failed to save progress note draft");
       console.error(err);
     } finally {
       setSaving(false);
@@ -374,7 +375,7 @@ export default function DoctorWardRoundPage() {
 
   const submitRound = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!admission?.encounterId) return alert("Admission is missing encounterId");
+    if (!admission?.encounterId) return toast.error("Admission is missing encounterId");
     
     setSaving(true);
     try {
@@ -442,7 +443,7 @@ export default function DoctorWardRoundPage() {
       refetchRounds();
       setActiveTab("history");
     } catch (err) {
-      alert("Failed to save progress note");
+      toast.error("Failed to save progress note");
       console.error(err);
     } finally {
       setSaving(false);
@@ -451,7 +452,7 @@ export default function DoctorWardRoundPage() {
 
   const submitOperationNote = async () => {
     if (!opSurgeon || !opPreOpDx || !opPostOpDx || !opProcedure || !opFindings || !opProcedureDetails) {
-      alert("Please fill in all required Operation Note fields (Surgeon, Diagnoses, Procedure, Findings, Details).");
+      toast.error("Please fill in all required Operation Note fields (Surgeon, Diagnoses, Procedure, Findings, Details).");
       return;
     }
     try {
@@ -513,7 +514,7 @@ export default function DoctorWardRoundPage() {
         estimatedBloodLossMl: opEbl,
       });
 
-      alert("Operation Note and Post-Op orders submitted successfully.");
+      toast.success("Operation Note and Post-Op orders submitted successfully.");
       
       // Reset State
       setOpSurgeon(""); setOpAnaesthetist(""); setOpAssistant(""); setOpPeriOpNurse("");
@@ -525,7 +526,7 @@ export default function DoctorWardRoundPage() {
       
     } catch (err) {
       console.error(err);
-      alert("Failed to submit Operation Note.");
+      toast.error("Failed to submit Operation Note.");
     } finally {
       setOpSubmitting(false);
     }

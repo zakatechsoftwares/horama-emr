@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { ArrowLeft, Check, X, Mail } from "lucide-react";
+import toast from "react-hot-toast";
 
 interface InvoiceLine {
   id: string;
@@ -71,7 +72,7 @@ export default function HmoInvoicePage() {
     const rejectedLineIds = Object.keys(reviewState).filter(k => reviewState[k] === "REJECTED");
     
     if (approvedLineIds.length === 0 && rejectedLineIds.length === 0) {
-      alert("Please mark at least one line as Approved or Rejected.");
+      toast.error("Please mark at least one line as Approved or Rejected.");
       return;
     }
 
@@ -80,12 +81,12 @@ export default function HmoInvoicePage() {
     setSubmitting(true);
     try {
       await api.post(`/hmo/invoices/${id}/approve`, { approvedLineIds, rejectedLineIds });
-      alert("Invoice review submitted successfully.");
+      toast.success("Invoice review submitted successfully.");
       qc.invalidateQueries({ queryKey: ["hmo-invoices"] });
       qc.invalidateQueries({ queryKey: ["hmo-invoice", id] });
       router.push("/reception/hmo");
     } catch (e: any) {
-      alert("Failed to submit review: " + (e.response?.data?.error || e.message));
+      toast.error("Failed to submit review: " + (e.response?.data?.error || e.message));
     } finally {
       setSubmitting(false);
     }
@@ -106,10 +107,10 @@ export default function HmoInvoicePage() {
     setSendingEmail(true);
     try {
       await api.post(`/hmo/invoices/${id}/send-email`, { text: emailText });
-      alert("Email sent successfully!");
+      toast.success("Email sent successfully!");
       setShowEmailModal(false);
     } catch (e: any) {
-      alert("Failed to send email: " + (e.response?.data?.error || e.message));
+      toast.error("Failed to send email: " + (e.response?.data?.error || e.message));
     } finally {
       setSendingEmail(false);
     }

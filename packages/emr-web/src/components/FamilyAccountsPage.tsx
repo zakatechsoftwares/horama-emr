@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
+import toast from "react-hot-toast";
 
 interface FamilyProfile {
   id: string;
@@ -72,7 +73,7 @@ export function FamilyAccountsPage() {
           familyProfileId: depositFamily.id,
           amount: parseFloat(amount),
         });
-        alert("Deposit request pushed to Moniepoint POS Terminal. Waiting for card insert...");
+        toast("Deposit request pushed to Moniepoint POS Terminal. Waiting for card insert...");
         
         // Wait and refetch
         setTimeout(() => {
@@ -111,7 +112,7 @@ export function FamilyAccountsPage() {
       await api.delete(`/family/${familyId}/members/${patientId}`);
       qc.invalidateQueries({ queryKey: ["family-profiles"] });
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to remove member");
+      toast.error(err.response?.data?.error || "Failed to remove member");
     }
   };
 
@@ -121,7 +122,7 @@ export function FamilyAccountsPage() {
       await api.delete(`/family/${familyId}`);
       qc.invalidateQueries({ queryKey: ["family-profiles"] });
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to delete family");
+      toast.error(err.response?.data?.error || "Failed to delete family");
     }
   };
 
@@ -177,11 +178,11 @@ export function FamilyAccountsPage() {
                 </button>
                 <button type="button" className="btn btn-primary" style={{ background: "var(--green-600)", borderColor: "var(--green-500)" }} onClick={async () => {
                   if (!depositFamily?.contactPhone) {
-                    alert("Family does not have a contact phone number registered.");
+                    toast("Family does not have a contact phone number registered.");
                     return;
                   }
                   if (!amount) {
-                    alert("Please enter a deposit amount first.");
+                    toast.error("Please enter a deposit amount first.");
                     return;
                   }
                   setSaving(true);
@@ -191,9 +192,9 @@ export function FamilyAccountsPage() {
                       amount: parseFloat(amount),
                       phone: depositFamily.contactPhone
                     });
-                    alert("Payment link sent successfully via WhatsApp!");
+                    toast.success("Payment link sent successfully via WhatsApp!");
                   } catch (e: any) {
-                    alert("Failed to send WhatsApp link: " + (e.response?.data?.error || e.message));
+                    toast.error("Failed to send WhatsApp link: " + (e.response?.data?.error || e.message));
                   } finally {
                     setSaving(false);
                   }

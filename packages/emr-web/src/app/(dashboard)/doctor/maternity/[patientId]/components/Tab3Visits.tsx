@@ -4,6 +4,7 @@ import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { ConsultationOrders } from "./ConsultationOrders";
+import toast from "react-hot-toast";
 
 export function Tab3Visits({ booking, patientId }: { booking: any, patientId: string }) {
   const queryClient = useQueryClient();
@@ -55,7 +56,7 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
     mutationFn: (data: any) => api.post("/maternity/visits", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["anc-booking", booking.id] });
-      alert("Visit recorded successfully");
+      toast.success("Visit recorded successfully");
     }
   });
 
@@ -84,7 +85,7 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
       }
 
       queryClient.invalidateQueries({ queryKey: ["anc-booking", booking.id] });
-      alert("Visit and orders recorded successfully");
+      toast.success("Visit and orders recorded successfully");
       // Reset form
       setFormData({
         visitDate: new Date().toISOString().split("T")[0],
@@ -108,7 +109,7 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
       });
     } catch (err) {
       console.error(err);
-      alert("Failed to save visit completely");
+      toast.error("Failed to save visit completely");
     }
   };
 

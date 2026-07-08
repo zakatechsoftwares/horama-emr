@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
+import toast from "react-hot-toast";
 
 interface Requisition {
   id: string;
@@ -69,7 +70,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
       setPriority("NORMAL");
       fetchRequisitions();
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to submit requisition");
+      toast.error(err.response?.data?.error || "Failed to submit requisition");
     }
   };
 
@@ -80,7 +81,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
       await api.patch(`/requisitions/${id}/deliver`, {});
       fetchRequisitions();
     } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to mark as delivered");
+      toast.error(err.response?.data?.error || "Failed to mark as delivered");
     } finally {
       setDelivering(null);
     }

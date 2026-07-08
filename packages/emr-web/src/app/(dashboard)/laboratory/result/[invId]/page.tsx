@@ -8,6 +8,7 @@ import { useReactToPrint } from "react-to-print";
 import { PrintableLabReport } from "@/components/print/PrintableLabReport";
 import { useAuthStore } from "@/store/authStore";
 import { UserRole } from "@emr/shared";
+import toast from "react-hot-toast";
 
 // ... (keep the same LAB_TEMPLATES and getTemplateForService)
 const LAB_TEMPLATES: Record<string, { key: string; label: string; unit: string; refRange: string }[]> = {
@@ -213,7 +214,7 @@ export default function LabResultPage() {
       refetch();
       setDisputeReply("");
     } catch (err: any) {
-      alert("Failed to reply to dispute");
+      toast.error("Failed to reply to dispute");
     } finally {
       setReplyingToDispute(false);
     }

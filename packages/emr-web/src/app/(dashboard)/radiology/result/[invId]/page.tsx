@@ -7,6 +7,7 @@ import { TopBar } from "@/components/TopBar";
 import { useRef } from "react";
 import { useReactToPrint } from "react-to-print";
 import { PrintableRadiologyReport } from "@/components/print/PrintableRadiologyReport";
+import toast from "react-hot-toast";
 
 export default function RadiologyResultPage() {
   const { invId } = useParams<{ invId: string }>();
@@ -57,7 +58,7 @@ export default function RadiologyResultPage() {
   const handleShareWhatsappDocument = async () => {
     const patient = inv?.encounter?.patient || inv?.invoice?.patient;
     if (!patient?.phone) {
-      alert("Patient does not have a phone number registered.");
+      toast("Patient does not have a phone number registered.");
       return;
     }
     
@@ -91,9 +92,9 @@ export default function RadiologyResultPage() {
         caption: `Hello ${patient.firstName}, please find attached your Radiology Report from Horama Specialist Hospital.`
       });
   
-      alert("Radiology Report PDF sent successfully via WhatsApp!");
+      toast.success("Radiology Report PDF sent successfully via WhatsApp!");
     } catch (error: any) {
-      alert("Failed to send document: " + (error.response?.data?.error || error.message));
+      toast.error("Failed to send document: " + (error.response?.data?.error || error.message));
     } finally {
       setSharingDoc(false);
     }

@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import toast from "react-hot-toast";
 
 interface ClaimLine {
   serviceDescription: string;
@@ -63,7 +64,7 @@ export default function ReceptionClaimsPage() {
 
   const loadAuthorizationsAsLines = () => {
     if (approvedLines.length === 0) {
-      alert("No approved services found for this HMO.");
+      toast("No approved services found for this HMO.");
       return;
     }
     setClaimLines(approvedLines);
@@ -71,7 +72,7 @@ export default function ReceptionClaimsPage() {
 
   const handleSubmitClaim = async () => {
     if (!selectedCompanyId || !period || claimLines.length === 0) {
-      alert("Company, period, and at least one service line are required");
+      toast("Company, period, and at least one service line are required");
       return;
     }
     const company = companies.find((c) => c.id === selectedCompanyId);

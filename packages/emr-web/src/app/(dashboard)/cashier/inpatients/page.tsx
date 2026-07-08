@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
+import toast from "react-hot-toast";
 
 export default function CashierInpatientsPage() {
   const { data: rawAdmissions = [], refetch, isLoading } = useQuery({
@@ -61,17 +62,17 @@ export default function CashierInpatientsPage() {
 
   const handleRequestClearance = async (invoiceId: string) => {
     if (!clearanceReason.trim()) {
-      alert("Please provide a reason for the clearance request");
+      toast.error("Please provide a reason for the clearance request");
       return;
     }
     try {
       await api.post("/billing/ward-clearance-request", { invoiceId, reason: clearanceReason });
-      alert("Clearance request sent to Proprietor");
+      toast("Clearance request sent to Proprietor");
       setRequestingClearance(null);
       setClearanceReason("");
       refetch();
     } catch (e: any) {
-      alert(e.response?.data?.error || "Failed to send request");
+      toast.error(e.response?.data?.error || "Failed to send request");
     }
   };
 
