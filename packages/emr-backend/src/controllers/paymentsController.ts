@@ -707,9 +707,19 @@ router.post(
 
     const message = `Hello ${invoice.patient.firstName}, here is your payment link for Invoice ${invoice.invoiceNo} (Amount: ₦${parseFloat(amount).toLocaleString()}): \n\n${result.paymentUrl}\n\nThank you for choosing Horama Specialist Hospital.`;
 
-    await sendWhatsappMessage(phone, message);
+    let whatsappError: string | null = null;
+    try {
+      await sendWhatsappMessage(phone, message);
+    } catch (err: any) {
+      console.error("[WhatsApp] Failed to send payment link:", err?.message || err);
+      whatsappError = err?.message || "WhatsApp send failed";
+    }
 
-    return res.status(200).json({ success: true, paymentUrl: result.paymentUrl });
+    return res.status(200).json({
+      success: !whatsappError,
+      paymentUrl: result.paymentUrl,
+      whatsappError,
+    });
   },
 );
 
@@ -738,9 +748,19 @@ router.post(
 
     const message = `Hello, here is the payment link to deposit ₦${parseFloat(amount).toLocaleString()} into the ${family.familyName} Family Account: \n\n${result.paymentUrl}\n\nThank you for choosing Horama Specialist Hospital.`;
 
-    await sendWhatsappMessage(phone, message);
+    let whatsappError: string | null = null;
+    try {
+      await sendWhatsappMessage(phone, message);
+    } catch (err: any) {
+      console.error("[WhatsApp] Failed to send family payment link:", err?.message || err);
+      whatsappError = err?.message || "WhatsApp send failed";
+    }
 
-    return res.status(200).json({ success: true, paymentUrl: result.paymentUrl });
+    return res.status(200).json({
+      success: !whatsappError,
+      paymentUrl: result.paymentUrl,
+      whatsappError,
+    });
   },
 );
 

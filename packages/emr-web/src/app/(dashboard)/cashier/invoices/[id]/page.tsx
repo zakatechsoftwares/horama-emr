@@ -263,12 +263,22 @@ export default function InvoicePage() {
     setSendingWhatsapp(true);
     try {
       const amountToPay = payAmount ? parseFloat(payAmount) : inv?.balanceDue;
-      await api.post("/payments/send-whatsapp-link", { 
+      const res = await api.post("/payments/send-whatsapp-link", { 
         invoiceId: id, 
         amount: amountToPay,
         phone: inv.patient.phone
       });
-      toast.success("Payment link sent successfully via WhatsApp!");
+      
+      if (res.data.whatsappError) {
+        // Payment link generated but WhatsApp delivery failed
+        setMoniepointLink(res.data.paymentUrl);
+        toast.error(
+          `WhatsApp delivery failed: ${res.data.whatsappError}\n\nPayment link generated — copy it below to share manually.`,
+          { duration: 8000 }
+        );
+      } else {
+        toast.success("Payment link sent successfully via WhatsApp!");
+      }
     } catch (e: any) {
       toast.error("Failed to send WhatsApp link: " + (e.response?.data?.error || e.message));
     } finally {
