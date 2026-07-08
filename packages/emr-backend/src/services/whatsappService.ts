@@ -1,11 +1,25 @@
 import prisma from '../lib/prisma';
 
-// Helper to format WhatsApp numbers correctly (Meta expects digits only with country code, e.g. 2348033333333)
+// Helper to format WhatsApp numbers correctly (Evolution API expects digits only with country code, e.g. 2348033333333)
 export const formatWhatsappNumber = (num: string) => {
   const digits = num.replace(/\D/g, "");
+
+  // Already has Nigerian country code (13 digits: 2348xxxxxxxxx)
+  if (digits.startsWith("234") && digits.length === 13) {
+    return digits;
+  }
+
+  // 11-digit Nigerian number with leading 0 (08xxxxxxxxx → 2348xxxxxxxxx)
   if (digits.startsWith("0") && digits.length === 11) {
     return "234" + digits.slice(1);
   }
+
+  // 10-digit Nigerian number without leading 0 (8xxxxxxxxx → 2348xxxxxxxxx)
+  if (digits.length === 10 && /^[789]/.test(digits)) {
+    return "234" + digits;
+  }
+
+  // Return digits as-is if already international or unrecognised format
   return digits;
 };
 
