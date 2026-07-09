@@ -209,6 +209,13 @@ router.patch(
       paymentType, hmoCompanyId, familyProfileId, insurancePolicyNo, creditLimit,
     } = req.body;
 
+    if (phone) {
+      const existingPhone = await prisma.patient.findFirst({ where: { phone } });
+      if (existingPhone && existingPhone.id !== req.params.id) {
+        return res.status(400).json({ error: `Phone number ${phone} is already registered to ${existingPhone.firstName} ${existingPhone.lastName} (${existingPhone.hospitalNumber}).` });
+      }
+    }
+
     const patient = await prisma.patient.update({
       where: { id: (req.params.id as string) },
       data: {
