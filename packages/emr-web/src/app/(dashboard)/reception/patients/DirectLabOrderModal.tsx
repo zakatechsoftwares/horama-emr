@@ -13,20 +13,28 @@ export function DirectLabOrderModal({
 }) {
   const [services, setServices] = useState<any[]>([]);
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
+  const [currentSelection, setCurrentSelection] = useState("");
   const [referringClinic, setReferringClinic] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api.get("/services?category=Laboratory").then((res) => {
-      setServices(res.data.services || []);
+    api.get("/services").then((res) => {
+      // res.data is an array. Filter for LABORATORY tests
+      const labServices = (res.data || []).filter((s: any) => s.category === "LABORATORY");
+      setServices(labServices);
     }).catch(console.error);
   }, []);
 
-  const toggleService = (id: string) => {
-    setSelectedServiceIds((prev) =>
-      prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]
-    );
+  const handleAddService = () => {
+    if (currentSelection && !selectedServiceIds.includes(currentSelection)) {
+      setSelectedServiceIds((prev) => [...prev, currentSelection]);
+      setCurrentSelection(""); // reset
+    }
+  };
+
+  const removeService = (id: string) => {
+    setSelectedServiceIds((prev) => prev.filter((s) => s !== id));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -76,19 +84,42 @@ export function DirectLabOrderModal({
 
           <div style={{ marginBottom: 16 }}>
             <label className="form-label">Select Laboratory Tests</label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", maxHeight: "300px", overflowY: "auto", padding: "10px", border: "1px solid var(--border-color)", borderRadius: "8px" }}>
-              {services.map(s => (
-                <label key={s.id} style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer", fontSize: "0.9rem" }}>
-                  <input 
-                    type="checkbox" 
-                    checked={selectedServiceIds.includes(s.id)}
-                    onChange={() => toggleService(s.id)}
-                  />
-                  <span>{s.name} <span style={{ color: "var(--teal-400)" }}>(₦{Number(s.price).toLocaleString()})</span></span>
-                </label>
-              ))}
-              {services.length === 0 && <div style={{ color: "var(--text-muted)" }}>Loading services...</div>}
+            <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
+              <select 
+                className="form-control" 
+                value={currentSelection} 
+                onChange={(e) => setCurrentSelection(e.target.value)}
+                style={{ flex: 1 }}
+              >
+                <option value="">-- Choose a lab test --</option>
+                {services.map(s => (
+                  <option key={s.id} value={s.id} disabled={selectedServiceIds.includes(s.id)}>
+                    {s.name} (₦{Number(s.price).toLocaleString()})
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="btn btn-secondary" onClick={handleAddService} disabled={!currentSelection}>
+                Add
+              </button>
             </div>
+
+            {selectedServiceIds.length > 0 && (
+              <div style={{ border: "1px solid var(--border-color)", borderRadius: "8px", overflow: "hidden" }}>
+                {selectedServiceIds.map((id) => {
+                  const s = services.find(x => x.id === id);
+                  if (!s) return null;
+                  return (
+                    <div key={id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", borderBottom: "1px solid var(--border-color)" }}>
+                      <span>{s.name}</span>
+                      <button type="button" onClick={() => removeService(id)} style={{ background: "none", border: "none", color: "var(--red-400)", cursor: "pointer", fontWeight: 700 }}>
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {services.length === 0 && <div style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginTop: 8 }}>Loading services...</div>}
           </div>
 
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 24 }}>
