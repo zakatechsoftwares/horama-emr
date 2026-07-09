@@ -37,16 +37,14 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Inpatients", href: "/doctor/inpatients", icon: "🛏️" },
   ],
   [UserRole.PHARMACIST]: [
-    { label: "Dashboard", href: "/pharmacy", icon: "🏠" },
-    { label: "Prescription Queue", href: "/pharmacy/queue", icon: "💊" },
+    { label: "Dashboard & Queue", href: "/pharmacy", icon: "🏠" },
     { label: "Stock Management", href: "/pharmacy/stock", icon: "📦" },
     { label: "Stock Alerts", href: "/pharmacy/alerts", icon: "⚠️" },
     { label: "Requisitions", href: "/pharmacy/requisitions", icon: "🛒" },
     { label: "Analytics", href: "/pharmacy/dashboard", icon: "📊" },
   ],
   [UserRole.PHARMACY_TECH]: [
-    { label: "Dashboard", href: "/pharmacy", icon: "🏠" },
-    { label: "Prescription Queue", href: "/pharmacy/queue", icon: "💊" },
+    { label: "Dashboard & Queue", href: "/pharmacy", icon: "🏠" },
     { label: "Stock Management", href: "/pharmacy/stock", icon: "📦" },
     { label: "Stock Alerts", href: "/pharmacy/alerts", icon: "⚠️" },
     { label: "Analytics", href: "/pharmacy/dashboard", icon: "📊" },
