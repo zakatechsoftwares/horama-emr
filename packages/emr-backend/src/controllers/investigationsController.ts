@@ -360,42 +360,6 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
   return res.json(inv);
 });
 
-// POST /api/investigations/:id/re-run — lab scientist requests a re-run
-router.post(
-  "/:id/re-run",
-  authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN),
-  async (req: AuthRequest, res: Response) => {
-    const { reason } = req.body;
-    if (!reason) return res.status(400).json({ error: "Reason for re-run is required" });
-
-    const currentInv = await prisma.investigation.findUnique({ where: { id: req.params.id as string } });
-    if (!currentInv) return res.status(404).json({ error: "Investigation not found" });
-
-    const inv = await prisma.investigation.update({
-      where: { id: req.params.id as string },
-      data: {
-        status: "PENDING",
-        reRunRequested: true,
-        reRunReason: reason,
-        reviewRequested: false, // clear the review request since we are rejecting it
-      },
-      include: {
-        encounter: {
-          include: { patient: { select: { firstName: true, lastName: true, phone: true } } }
-        },
-        service: true
-      }
-    });
-
-    wsManager.broadcast(NotificationType.SYSTEM_MESSAGE, {
-      title: "Re-run Requested",
-      message: `Re-run requested for ${inv.service?.name}`,
-    });
-
-    return res.json(inv);
-  }
-);
-
 // PATCH /api/investigations/:id/result — lab tech enters result
 router.patch(
   "/:id/result",
@@ -434,8 +398,6 @@ router.patch(
         reviewedByScientist,
         isDisputed: false,
         disputeReply: null,
-        reRunRequested: false,
-        reRunReason: null,
       },
       include: {
         encounter: {

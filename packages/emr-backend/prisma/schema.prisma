@@ -330,8 +330,6 @@ model Investigation {
   disputeReply        String?
   reviewRequested     Boolean  @default(false)
   reviewedByScientist Boolean  @default(false)
-  reRunRequested      Boolean  @default(false)
-  reRunReason         String?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   encounter   Encounter           @relation(fields: [encounterId], references: [id])
