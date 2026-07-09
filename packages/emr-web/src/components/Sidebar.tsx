@@ -54,9 +54,10 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Test Queue", href: "/laboratory/queue", icon: "🔬" },
   ],
   [UserRole.LAB_SCIENTIST]: [
-    { label: "Dashboard", href: "/laboratory", icon: "🏠" },
+    { label: "Dashboard", href: "/laboratory", icon: "📊" },
     { label: "Test Queue", href: "/laboratory/queue", icon: "🔬" },
-    { label: "Requisitions", href: "/laboratory/requisitions", icon: "🛒" },
+    { label: "Requisitions", href: "/laboratory/requisitions", icon: "📝" },
+    { label: "Results Archive", href: "/laboratory/archive", icon: "🗄️" },
   ],
   [UserRole.RADIOLOGIST]: [
     { label: "Dashboard", href: "/radiology", icon: "🏠" },

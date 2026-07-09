@@ -191,6 +191,76 @@ router.get("/dashboard", async (req: AuthRequest, res: Response) => {
   });
 });
 
+// GET /api/investigations/archive
+router.get("/archive", async (req: AuthRequest, res: Response) => {
+  const { search, startDate, endDate, page = "1", limit = "50" } = req.query as Record<string, string>;
+
+  const pageNum = parseInt(page, 10);
+  const limitNum = parseInt(limit, 10);
+  const skip = (pageNum - 1) * limitNum;
+
+  const whereClause: any = {
+    status: "COMPLETED",
+    service: { category: "LABORATORY" }
+  };
+
+  if (search) {
+    whereClause.encounter = {
+      patient: {
+        OR: [
+          { firstName: { contains: search, mode: "insensitive" } },
+          { lastName: { contains: search, mode: "insensitive" } },
+          { hospitalNumber: { contains: search, mode: "insensitive" } },
+          { phone: { contains: search } }
+        ]
+      }
+    };
+  }
+
+  if (startDate || endDate) {
+    whereClause.resultedAt = {};
+    if (startDate) {
+      const s = new Date(startDate);
+      s.setHours(0, 0, 0, 0);
+      whereClause.resultedAt.gte = s;
+    }
+    if (endDate) {
+      const e = new Date(endDate);
+      e.setHours(23, 59, 59, 999);
+      whereClause.resultedAt.lte = e;
+    }
+  }
+
+  const [total, investigations] = await Promise.all([
+    prisma.investigation.count({ where: whereClause }),
+    prisma.investigation.findMany({
+      where: whereClause,
+      orderBy: { resultedAt: "desc" },
+      skip,
+      take: limitNum,
+      include: {
+        service: true,
+        encounter: {
+          include: {
+            patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, phone: true } },
+            doctor: { select: { firstName: true, lastName: true } }
+          }
+        }
+      }
+    })
+  ]);
+
+  return res.json({
+    data: investigations,
+    pagination: {
+      total,
+      page: pageNum,
+      limit: limitNum,
+      totalPages: Math.ceil(total / limitNum)
+    }
+  });
+});
+
 // GET /api/investigations — queue
 router.get("/", async (req: AuthRequest, res: Response) => {
   const { status, patientId, category, isDisputed } = req.query as Record<string, string>;
