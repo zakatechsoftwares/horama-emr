@@ -119,7 +119,7 @@ export default function RegisterPatientPage() {
                 </select>
               </Field>
               <Field label="Phone Number *">
-                <input type="number" className="form-control" value={form.phone} onChange={set("phone")} placeholder="08012345678" required />
+                <input type="tel" className="form-control" value={form.phone} onChange={set("phone")} placeholder="08012345678" required />
               </Field>
               <Field label="Email">
                 <input type="email" className="form-control" value={form.email} onChange={set("email")} placeholder="patient@email.com" />
@@ -144,7 +144,7 @@ export default function RegisterPatientPage() {
                 <input className="form-control" value={form.nextOfKinLastName} onChange={set("nextOfKinLastName")} placeholder="Last name" />
               </Field>
               <Field label="Phone Number">
-                <input type="number" className="form-control" value={form.nextOfKinPhone} onChange={set("nextOfKinPhone")} placeholder="08012345678" />
+                <input type="tel" className="form-control" value={form.nextOfKinPhone} onChange={set("nextOfKinPhone")} placeholder="08012345678" />
               </Field>
               <Field label="Relationship">
                 <input className="form-control" value={form.nextOfKinRelationship} onChange={set("nextOfKinRelationship")} placeholder="e.g. Spouse, Parent" />

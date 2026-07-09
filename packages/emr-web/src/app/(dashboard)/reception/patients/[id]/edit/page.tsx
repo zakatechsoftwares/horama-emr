@@ -157,7 +157,7 @@ export default function EditPatientPage() {
                 <input type="date" className="form-control" value={form.dob} onChange={set("dob")} />
               </Field>
               <Field label="Phone Number">
-                <input type="number" className="form-control" value={form.phone} onChange={set("phone")} placeholder="08012345678" />
+                <input type="tel" className="form-control" value={form.phone} onChange={set("phone")} placeholder="08012345678" />
               </Field>
               <Field label="Email">
                 <input type="email" className="form-control" value={form.email} onChange={set("email")} placeholder="patient@email.com" />
@@ -182,7 +182,7 @@ export default function EditPatientPage() {
                 <input className="form-control" value={form.nextOfKinLastName} onChange={set("nextOfKinLastName")} placeholder="Last name" />
               </Field>
               <Field label="Phone Number">
-                <input type="number" className="form-control" value={form.nextOfKinPhone} onChange={set("nextOfKinPhone")} placeholder="08012345678" />
+                <input type="tel" className="form-control" value={form.nextOfKinPhone} onChange={set("nextOfKinPhone")} placeholder="08012345678" />
               </Field>
               <Field label="Relationship">
                 <input className="form-control" value={form.nextOfKinRelationship} onChange={set("nextOfKinRelationship")} placeholder="e.g. Spouse, Parent" />
