@@ -5,6 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 
+import { DirectLabOrderModal } from "../patients/DirectLabOrderModal";
+
 const SectionTitle = ({ children }: { children: React.ReactNode }) => (
   <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--teal-400)", textTransform: "uppercase", letterSpacing: "0.1em", margin: "28px 0 16px", display: "flex", alignItems: "center", gap: 8 }}>
     <div style={{ flex: 1, height: 1, background: "rgba(26,94,140,0.2)" }} />
@@ -26,6 +28,9 @@ export default function RegisterPatientPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [submitType, setSubmitType] = useState<"OUTPATIENT" | "DIRECT_LAB">("OUTPATIENT");
+  const [createdPatient, setCreatedPatient] = useState<{id: string; firstName: string; lastName: string} | null>(null);
+  
   const [form, setForm] = useState({
     firstName: "", lastName: "", dob: "", gender: "", phone: "", address: "", city: "", state: "", email: "",
     nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
@@ -66,11 +71,17 @@ export default function RegisterPatientPage() {
         delete payload.insurancePolicyNo;
       }
       const { data } = await api.post("/patients", payload);
+      
+      if (submitType === "DIRECT_LAB") {
+        setCreatedPatient({ id: data.id, firstName: data.firstName, lastName: data.lastName });
+        setLoading(false);
+        return; // Don't redirect, open modal
+      }
+
       await api.post("/visits", { patientId: data.id, type: "OUTPATIENT" });
       router.push("/reception");
     } catch (err: any) {
       setError(err.response?.data?.error || "Failed to register patient");
-    } finally {
       setLoading(false);
     }
   };
@@ -198,16 +209,27 @@ export default function RegisterPatientPage() {
             )}
 
             <div style={{ marginTop: 32, display: "flex", gap: 12 }}>
-              <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
-                {loading ? "Registering..." : "✅ Register & Check In"}
+              <button type="submit" onClick={() => setSubmitType("OUTPATIENT")} className="btn btn-primary btn-lg" disabled={loading}>
+                {loading && submitType === "OUTPATIENT" ? "Registering..." : "✅ Register & Send to Doctor"}
               </button>
-              <button type="button" className="btn btn-secondary btn-lg" onClick={() => router.back()}>
+              <button type="submit" onClick={() => setSubmitType("DIRECT_LAB")} className="btn btn-secondary btn-lg" disabled={loading} style={{ borderColor: "var(--teal-400)", color: "var(--teal-400)", background: "rgba(45,212,191,0.05)" }}>
+                {loading && submitType === "DIRECT_LAB" ? "Registering..." : "🧪 Register & Direct Lab"}
+              </button>
+              <button type="button" className="btn btn-secondary btn-lg" onClick={() => router.back()} style={{ marginLeft: "auto" }}>
                 Cancel
               </button>
             </div>
           </div>
         </form>
       </div>
+
+      {createdPatient && (
+        <DirectLabOrderModal
+          patient={createdPatient}
+          onClose={() => router.push("/reception")}
+          onSuccess={() => router.push("/reception")}
+        />
+      )}
     </>
   );
 }
