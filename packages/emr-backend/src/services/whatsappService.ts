@@ -42,7 +42,12 @@ export const sendWhatsappMessage = async (phoneNumber: string, messageBody: stri
     },
     body: JSON.stringify({
       number: whatsappNumber,
-      text: messageBody
+      text: messageBody,
+      options: {
+        delay: 1200,
+        presence: "composing",
+        linkPreview: false
+      }
     })
   });
 
