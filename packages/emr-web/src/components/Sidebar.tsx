@@ -68,8 +68,6 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Dashboard", href: "/cashier", icon: "🏠" },
     { label: "Family Accounts", href: "/cashier/family", icon: "👨‍👩‍👧‍👦" },
     { label: "Inpatient Bills", href: "/cashier/inpatients", icon: "🛏️" },
-    { label: "HMO Auth Centre", href: "/cashier/hmo", icon: "🏥" },
-    { label: "Monthly Claims", href: "/cashier/claims", icon: "📄" },
   ],
   [UserRole.ACCOUNTANT]: [
     { label: "Dashboard", href: "/accountant", icon: "🏠" },

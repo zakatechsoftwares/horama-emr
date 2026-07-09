@@ -98,15 +98,6 @@ export default function InvoicePage() {
   const [moniepointLink, setMoniepointLink] = useState("");
   const [transferData, setTransferData] = useState<{bankName: string, accountName: string, accountNumber: string, transactionRef?: string} | null>(null);
 
-  // HMO review state: maps authId → { code, status }
-  const [hmoReviewCodes, setHmoReviewCodes] = useState<Record<string, { code: string; status: string }>>({});
-  const [savingAuth, setSavingAuth] = useState(false);
-  const [showHmoAuthModal, setShowHmoAuthModal] = useState(false);
-  const [hmoAuthDraft, setHmoAuthDraft] = useState("");
-  const [hmoAuthServices, setHmoAuthServices] = useState<any[]>([]);
-  const [sendingHmoAuth, setSendingHmoAuth] = useState(false);
-  const [hmoAuthFailed, setHmoAuthFailed] = useState(false);
-
   const { data: inv } = useQuery<Invoice>({
     queryKey: ["invoice", id],
     queryFn: () => api.get(`/billing/invoices/${id}`).then((r) => r.data),
@@ -294,90 +285,7 @@ export default function InvoicePage() {
     }
   };
 
-  const handleWhatsAppAuth = () => {
-    if (!inv?.patient.hmoCompany?.id || !inv?.patient.hospitalNumber) {
-      toast.error("Patient HMO info is missing");
-      return;
-    }
-    const linesToAuth = inv.lines.filter(l =>
-      !l.hmoAuthorization || l.hmoAuthorization.status === "PENDING" || !l.hmoAuthorization.verificationCode
-    );
-    if (linesToAuth.length === 0) {
-      toast("All lines are already authorized.");
-      return;
-    }
 
-    const services = linesToAuth.map(l => ({
-      invoiceLineId: l.id,
-      description: l.description
-    }));
-
-    setHmoAuthServices(services);
-
-    let diagnosisStr = "Not specified";
-    if (inv.encounter?.differentialDiagnoses && Array.isArray(inv.encounter.differentialDiagnoses) && inv.encounter.differentialDiagnoses.length > 0) {
-      diagnosisStr = inv.encounter.differentialDiagnoses.map((p: any) => p.diagnosis).join(", ");
-    }
-
-    const serviceList = services.map((s, i) => `  ${i + 1}. ${s.description}`).join("\n");
-    
-    const draft = 
-      `Hello ${inv.patient.hmoCompany.name}, we are requesting authorization for:\n` +
-      `Patient: ${inv.patient.firstName} ${inv.patient.lastName} (ID: ${inv.patient.hospitalNumber})\n` +
-      `Diagnosis: ${diagnosisStr}\n\n` +
-      `Services requested:\n${serviceList}\n\n` +
-      `Please reply with an authorization code for each service, or indicate if any are denied.`;
-
-    setHmoAuthDraft(draft);
-    setShowHmoAuthModal(true);
-  };
-
-  const submitWhatsAppAuth = async () => {
-    setSendingHmoAuth(true);
-    setHmoAuthFailed(false);
-    try {
-      const res = await api.post("/hmo/request-authorization", {
-        patientId: inv!.patient.id,
-        hmoCompanyId: inv!.patient.hmoCompany!.id,
-        membershipNo: inv!.patient.hospitalNumber,
-        services: hmoAuthServices,
-        message: hmoAuthDraft
-      });
-      toast(`Authorization requested via WhatsApp for ${hmoAuthServices.length} services! The HMO will reply shortly. This page will automatically refresh when their reply arrives.`);
-      setShowHmoAuthModal(false);
-      // Poll every 5 seconds to pick up REVIEW_REQUIRED status
-      const poll = setInterval(() => {
-        qc.invalidateQueries({ queryKey: ["invoice", id] });
-      }, 5000);
-      setTimeout(() => clearInterval(poll), 60000); // Stop polling after 60s
-      qc.invalidateQueries({ queryKey: ["invoice", id] });
-    } catch (e: any) {
-      toast.error("Failed to request auth: " + (e.response?.data?.error || e.message));
-      setHmoAuthFailed(true);
-    } finally {
-      setSendingHmoAuth(false);
-    }
-  };
-
-  const handleSaveAuthorizations = async () => {
-    const updates = Object.entries(hmoReviewCodes).map(([authId, val]) => ({
-      authId,
-      verificationCode: val.code,
-      status: val.status,
-    }));
-    if (updates.length === 0) return;
-    setSavingAuth(true);
-    try {
-      await api.patch("/hmo/authorizations/batch-update", { updates });
-      qc.invalidateQueries({ queryKey: ["invoice", id] });
-      setHmoReviewCodes({});
-      toast.success("Authorizations saved successfully!");
-    } catch (e: any) {
-      toast.error("Failed to save: " + (e.response?.data?.error || e.message));
-    } finally {
-      setSavingAuth(false);
-    }
-  };
 
   if (!inv) {
     return (
@@ -425,30 +333,6 @@ export default function InvoicePage() {
           </button>
         </div>
 
-        {/* HMO WhatsApp Draft Panel */}
-        {!isProprietor && showHmoAuthModal && (
-          <div className="glass animate-fade-up" style={{ padding: 20, marginBottom: 16, borderLeft: "4px solid var(--violet-400)" }}>
-            <h3 style={{ marginBottom: 12, fontSize: "1.1rem", color: "var(--violet-400)" }}>📱 Edit WhatsApp Message to HMO</h3>
-            <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 12 }}>
-              Review and edit the draft below before sending. The doctor's differential diagnosis has been automatically included.
-            </p>
-            <textarea
-              className="form-control"
-              style={{ width: "100%", height: "200px", resize: "vertical", fontFamily: "monospace", fontSize: "0.85rem", marginBottom: 16 }}
-              value={hmoAuthDraft}
-              onChange={(e) => setHmoAuthDraft(e.target.value)}
-            />
-            <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
-              <button className="btn btn-secondary" onClick={() => setShowHmoAuthModal(false)} disabled={sendingHmoAuth}>
-                Cancel
-              </button>
-              <button className="btn btn-primary" onClick={submitWhatsAppAuth} disabled={sendingHmoAuth}>
-                {sendingHmoAuth ? "Sending..." : hmoAuthFailed ? "Resend to WhatsApp" : "Send WhatsApp Request"}
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Payment Type Banner */}
         <div className="glass animate-fade-up" style={{ padding: "12px 24px", marginBottom: 16, display: "flex", alignItems: "center", gap: 16, borderLeft: `4px solid ${paymentTypeColor[inv.paymentType] || "var(--text-muted)"}` }}>
           <div>
@@ -461,82 +345,7 @@ export default function InvoicePage() {
             )}
           </div>
           <span className={`badge ${statusColor[inv.status] || "badge-slate"}`} style={{ marginLeft: "auto" }}>{inv.status}</span>
-          
-          {isHMO && !isPaid && !isWaived && !isProprietor && inv.lines.some((l: any) => !l.hmoAuthorization || l.hmoAuthorization.status === "PENDING") && (
-            <button className="btn btn-secondary btn-sm" onClick={handleWhatsAppAuth}>
-              📲 Request Auth for All Pending Services
-            </button>
-          )}
         </div>
-
-        {/* HMO Review Panel */}
-        {!isProprietor && inv.lines.some((l: any) => l.hmoAuthorization?.status === "REVIEW_REQUIRED") && (
-          <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 16, borderLeft: "4px solid var(--amber-400)", background: "rgba(251,191,36,0.05)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
-              <div style={{ fontSize: "1.5rem" }}>⚠️</div>
-              <div>
-                <div style={{ fontWeight: 700, color: "var(--amber-400)" }}>HMO Reply Received — Review Required</div>
-                <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>Read the raw message from the HMO below and manually assign the authorization codes.</div>
-              </div>
-            </div>
-
-            {/* Raw Message Box */}
-            <div style={{ padding: 16, background: "rgba(0,0,0,0.2)", borderRadius: "var(--radius-md)", fontFamily: "monospace", fontSize: "0.85rem", whiteSpace: "pre-wrap", color: "var(--text-primary)", marginBottom: 20 }}>
-              {inv.lines.find((l: any) => l.hmoAuthorization?.rawMessage)?.hmoAuthorization?.rawMessage || "No message content found."}
-            </div>
-
-            {/* Service Assignment Table */}
-            <table className="emr-table" style={{ background: "rgba(255,255,255,0.02)", marginBottom: 16 }}>
-              <thead>
-                <tr>
-                  <th>Service Requested</th>
-                  <th style={{ width: 150 }}>Status</th>
-                  <th style={{ width: 200 }}>Auth Code</th>
-                </tr>
-              </thead>
-              <tbody>
-                {inv.lines.filter((l: any) => l.hmoAuthorization?.status === "REVIEW_REQUIRED").map((line: any) => {
-                  const authId = line.hmoAuthorization.id;
-                  const currentReview = hmoReviewCodes[authId] || { status: "AUTHORIZED", code: "" };
-                  
-                  return (
-                    <tr key={authId}>
-                      <td style={{ fontWeight: 500 }}>{line.description}</td>
-                      <td>
-                        <select 
-                          className="form-control" 
-                          style={{ padding: "4px 8px", fontSize: "0.85rem", height: 32 }}
-                          value={currentReview.status}
-                          onChange={(e) => setHmoReviewCodes({ ...hmoReviewCodes, [authId]: { ...currentReview, status: e.target.value } })}
-                        >
-                          <option value="AUTHORIZED">✅ Authorized</option>
-                          <option value="DENIED">⛔ Denied</option>
-                        </select>
-                      </td>
-                      <td>
-                        <input 
-                          type="text" 
-                          className="form-control" 
-                          style={{ padding: "4px 8px", fontSize: "0.85rem", height: 32 }}
-                          placeholder={currentReview.status === "DENIED" ? "N/A" : "Enter Auth Code..."}
-                          value={currentReview.status === "DENIED" ? "" : currentReview.code}
-                          onChange={(e) => setHmoReviewCodes({ ...hmoReviewCodes, [authId]: { ...currentReview, code: e.target.value } })}
-                          disabled={currentReview.status === "DENIED"}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <button className="btn btn-primary" onClick={handleSaveAuthorizations} disabled={savingAuth}>
-                {savingAuth ? "Saving..." : "💾 Save Authorizations"}
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Waived Banner */}
         {isWaived && (
