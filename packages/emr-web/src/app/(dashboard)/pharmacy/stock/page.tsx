@@ -26,7 +26,7 @@ interface Drug {
   strengthUnit?: string;
 }
 
-const DRUG_FORMS = ["TABLET", "CAPSULE", "SYRUP", "SUSPENSION", "INJECTION", "CREAM", "OINTMENT", "DROPS", "INHALER", "SUPPOSITORY"];
+const DRUG_FORMS = ["TABLET", "CAPSULE", "SYRUP", "SUSPENSION", "INJECTION", "CREAM", "OINTMENT", "DROPS", "INHALER", "SUPPOSITORY", "PATCH", "OTHER"];
 const DRUG_CATEGORIES = ["Antibiotic", "Analgesic / Antipyretic", "Antihypertensive", "Antidiabetic", "Antimalarial", "Antiretroviral", "Antifungal", "Antiparasitic", "Cardiovascular", "Respiratory", "Gastrointestinal", "Neurological", "Hormonal", "Vitamin / Supplement", "IV Fluid", "Other"];
 const DRUG_UNITS = ["tablet", "capsule", "vial", "ampoule", "bottle", "sachet", "tube", "bag", "ml", "g", "mg", "patch", "puffs", "device", "suppository", "pessary"];
 const STRENGTH_UNITS = ["mg", "g", "ml", "mg/ml", "g/ml", "IU", "IU/ml", "mcg", "mcg/ml", "%", "mg/tablet", "mg/capsule", "mmol"];
