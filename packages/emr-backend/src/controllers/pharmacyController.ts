@@ -34,6 +34,19 @@ router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req
     return res.status(400).json({ error: "genericName, form, unit are required" });
   }
 
+  const existingDrug = await prisma.drugItem.findFirst({
+    where: {
+      genericName: { equals: genericName, mode: "insensitive" },
+      brandName: brandName ? { equals: brandName, mode: "insensitive" } : null,
+      form: (form as string).toUpperCase() as any,
+      strength: strength || null,
+    }
+  });
+
+  if (existingDrug) {
+    return res.status(400).json({ error: "A drug with this exact Generic Name, Brand Name, Form, and Strength already exists in the formulary." });
+  }
+
   const drug = await prisma.drugItem.create({
     data: {
       genericName,
@@ -57,6 +70,30 @@ router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req
 // PATCH /api/pharmacy/drugs/:id
 router.patch("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   const { genericName, brandName, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category, isActive } = req.body;
+  
+  const currentDrug = await prisma.drugItem.findUnique({ where: { id: req.params.id as string } });
+  if (!currentDrug) return res.status(404).json({ error: "Drug not found" });
+
+  if (genericName !== undefined || brandName !== undefined || strength !== undefined) {
+    const finalGenericName = genericName !== undefined ? genericName : currentDrug.genericName;
+    const finalBrandName = brandName !== undefined ? (brandName || null) : currentDrug.brandName;
+    const finalStrength = strength !== undefined ? (strength || null) : currentDrug.strength;
+
+    const existingDrug = await prisma.drugItem.findFirst({
+      where: {
+        id: { not: req.params.id as string },
+        genericName: { equals: finalGenericName, mode: "insensitive" },
+        brandName: finalBrandName ? { equals: finalBrandName, mode: "insensitive" } : null,
+        form: currentDrug.form,
+        strength: finalStrength,
+      }
+    });
+
+    if (existingDrug) {
+      return res.status(400).json({ error: "Another drug with this exact Generic Name, Brand Name, Form, and Strength already exists." });
+    }
+  }
+
   const drug = await prisma.drugItem.update({
     where: { id: req.params.id as string },
     data: {
