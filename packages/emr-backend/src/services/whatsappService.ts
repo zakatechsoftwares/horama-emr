@@ -48,8 +48,28 @@ export const sendWhatsappMessage = async (phoneNumber: string, messageBody: stri
 
   if (!response.ok) {
     const errText = await response.text();
-    console.error(`Evolution API 500 Error details: ${errText}`);
-    throw new Error(`Evolution API request failed: ${response.statusText} - ${errText}`);
+    console.error(`[Evolution API] Error (${response.status}): ${errText}`);
+
+    // Parse Evolution API error for a user-friendly message
+    let friendlyError = `WhatsApp send failed (${response.status})`;
+    try {
+      const errJson = JSON.parse(errText);
+      const messages: any[] = errJson?.response?.message || [];
+      const notFound = messages.filter((m: any) => m.exists === false);
+      if (notFound.length > 0) {
+        const nums = notFound.map((m: any) => m.number || m.jid?.split("@")[0]).join(", ");
+        friendlyError = `The phone number ${nums} is not registered on WhatsApp. Please update the patient's phone number and try again.`;
+      } else if (errJson?.message) {
+        friendlyError = errJson.message;
+      } else if (errJson?.error) {
+        friendlyError = errJson.error;
+      }
+    } catch {
+      // not JSON — use status text
+      friendlyError = `WhatsApp send failed: ${response.statusText}`;
+    }
+
+    throw new Error(friendlyError);
   }
 
   const data = (await response.json()) as any;

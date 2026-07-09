@@ -270,12 +270,9 @@ export default function InvoicePage() {
       });
       
       if (res.data.whatsappError) {
-        // Payment link generated but WhatsApp delivery failed
+        // Payment link was generated but WhatsApp delivery failed
         setMoniepointLink(res.data.paymentUrl);
-        toast.error(
-          `WhatsApp delivery failed: ${res.data.whatsappError}\n\nPayment link generated — copy it below to share manually.`,
-          { duration: 8000 }
-        );
+        toast.error(res.data.whatsappError, { duration: 10000 });
       } else {
         toast.success("Payment link sent successfully via WhatsApp!");
       }
