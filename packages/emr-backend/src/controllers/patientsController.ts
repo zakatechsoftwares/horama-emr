@@ -143,7 +143,12 @@ router.post(
         paymentType, hmoCompanyId, familyProfileId, insurancePolicyNo, creditLimit,
       } = req.body;
 
-      if (!firstName || !lastName) return res.status(400).json({ error: "Patient first name and last name are required" });
+      if (!firstName || !lastName || !phone) return res.status(400).json({ error: "Patient first name, last name, and phone number are required" });
+
+      const existingPhone = await prisma.patient.findFirst({ where: { phone } });
+      if (existingPhone) {
+        return res.status(400).json({ error: `Patient already exists: A record with phone number ${phone} is already registered to ${existingPhone.firstName} ${existingPhone.lastName} (${existingPhone.hospitalNumber}).` });
+      }
 
       const hospitalNumber = await generateHospitalNumber();
 

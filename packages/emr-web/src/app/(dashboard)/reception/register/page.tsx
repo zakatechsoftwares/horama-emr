@@ -118,8 +118,8 @@ export default function RegisterPatientPage() {
                   <option value="OTHER">Other</option>
                 </select>
               </Field>
-              <Field label="Phone Number">
-                <input type="number" className="form-control" value={form.phone} onChange={set("phone")} placeholder="08012345678" />
+              <Field label="Phone Number *">
+                <input type="number" className="form-control" value={form.phone} onChange={set("phone")} placeholder="08012345678" required />
               </Field>
               <Field label="Email">
                 <input type="email" className="form-control" value={form.email} onChange={set("email")} placeholder="patient@email.com" />
