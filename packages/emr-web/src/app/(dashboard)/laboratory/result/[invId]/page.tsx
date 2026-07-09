@@ -84,6 +84,9 @@ export default function LabResultPage() {
   const [error, setError] = useState("");
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
+  const [reRunReason, setReRunReason] = useState("");
+  const [showReRunModal, setShowReRunModal] = useState(false);
+
   const [disputeReply, setDisputeReply] = useState("");
   const [replyingToDispute, setReplyingToDispute] = useState(false);
 
@@ -107,6 +110,21 @@ export default function LabResultPage() {
       refRange: p.refRange || ""
     })).sort((a, b) => a.label.localeCompare(b.label));
   }, [dbParams]);
+
+  const originallyFilledKeys = useMemo(() => {
+    if (!inv?.resultData?.parameters) return [];
+    return inv.resultData.parameters
+      .filter((p: any) => p.value && p.value.trim() !== "")
+      .map((p: any) => p.name);
+  }, [inv?.resultData]);
+
+  const isLockedForTech = (paramName: string) => {
+    if (user?.role !== UserRole.LAB_TECHNICIAN) return false;
+    if (inv?.reRunRequested) return false;
+    return originallyFilledKeys.includes(paramName);
+  };
+
+  const isTextLockedForTech = user?.role === UserRole.LAB_TECHNICIAN && !inv?.reRunRequested && !!inv?.resultData && typeof inv.resultData === 'string' && inv.resultData.trim() !== "";
 
   useEffect(() => {
     if (inv) {
@@ -220,6 +238,21 @@ export default function LabResultPage() {
     }
   };
 
+  const handleRequestReRun = async () => {
+    if (!reRunReason.trim()) return;
+    setLoading(true);
+    try {
+      await api.post(`/investigations/${invId}/re-run`, { reason: reRunReason });
+      setShowReRunModal(false);
+      toast.success("Re-run requested successfully");
+      router.push("/laboratory/queue");
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to request re-run");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const printRef = useRef<HTMLDivElement>(null);
   const handlePrint = useReactToPrint({
     contentRef: printRef,
@@ -290,6 +323,18 @@ export default function LabResultPage() {
                 <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 8 }}>Or update the result below to automatically clear the dispute.</p>
               </div>
             )}
+          </div>
+        )}
+
+        {inv?.reRunRequested && (
+          <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 24, borderLeft: "4px solid var(--amber-500)" }}>
+            <h3 style={{ color: "var(--amber-500)", marginTop: 0, display: "flex", alignItems: "center", gap: 8 }}>
+              <span>🔄</span> Re-run Requested by Scientist
+            </h3>
+            <div style={{ background: "rgba(245, 158, 11, 0.1)", padding: "12px 16px", borderRadius: "12px", border: "1px solid rgba(245, 158, 11, 0.2)", marginTop: 16 }}>
+              <div style={{ color: "var(--text-primary)" }}>{inv.reRunReason}</div>
+            </div>
+            <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 12 }}>Please update the result parameters to automatically clear this request.</p>
           </div>
         )}
 
@@ -377,12 +422,12 @@ export default function LabResultPage() {
                             <input 
                               type="text" className="form-control" value={p.value}
                               onChange={e => setParameters(prev => prev.map((x, j) => j === idx ? { ...x, value: e.target.value } : x))}
-                              disabled={!canEdit}
+                              disabled={!canEdit || isLockedForTech(p.name)}
                             />
                           </td>
                           <td>{p.unit}</td>
                           <td>{p.refRange}</td>
-                          {canEdit && <td><button type="button" className="btn btn-danger btn-sm" onClick={() => setParameters(prev => prev.filter((_, j) => j !== idx))}>✕</button></td>}
+                          {canEdit && <td><button type="button" className="btn btn-danger btn-sm" onClick={() => setParameters(prev => prev.filter((_, j) => j !== idx))} disabled={isLockedForTech(p.name)}>✕</button></td>}
                         </tr>
                       ))}
                     </tbody>
@@ -391,7 +436,7 @@ export default function LabResultPage() {
               ) : (
                 <textarea
                   className="form-control" rows={10} value={rawTextData}
-                  onChange={(e) => setRawTextData(e.target.value)} disabled={!canEdit}
+                  onChange={(e) => setRawTextData(e.target.value)} disabled={!canEdit || isTextLockedForTech}
                 />
               )}
             </div>
@@ -411,6 +456,11 @@ export default function LabResultPage() {
                   <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
                     {isPartial ? "💾 Save Partial Result" : "✅ Submit Completed Result"}
                   </button>
+                  {inv?.reviewRequested && user?.role === "LAB_SCIENTIST" && (
+                    <button type="button" className="btn btn-danger btn-lg" onClick={() => setShowReRunModal(true)} disabled={loading}>
+                      🔄 Request Re-run
+                    </button>
+                  )}
                   <button type="button" className="btn btn-secondary btn-lg" onClick={() => router.back()}>Cancel</button>
                 </div>
               </>
@@ -434,6 +484,31 @@ export default function LabResultPage() {
             <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
               <button className="btn btn-secondary" onClick={() => setShowConfirmModal(false)}>Back to Edit</button>
               <button className="btn btn-primary" onClick={submitFinalResult}>Confirm & Submit</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showReRunModal && (
+        <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}>
+          <div style={{ background: "var(--bg-primary)", padding: 32, borderRadius: 12, maxWidth: 500, width: "100%" }}>
+            <h3 style={{ marginTop: 0 }}>Request Re-run</h3>
+            <p>Please provide a reason for requesting a re-run. This will send the result back to the lab technician and unlock the fields.</p>
+            
+            <textarea
+              className="form-control"
+              rows={4}
+              placeholder="Reason for re-run..."
+              value={reRunReason}
+              onChange={(e) => setReRunReason(e.target.value)}
+              style={{ width: "100%", marginBottom: 20 }}
+            />
+
+            <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
+              <button className="btn btn-secondary" onClick={() => setShowReRunModal(false)}>Cancel</button>
+              <button className="btn btn-danger" onClick={handleRequestReRun} disabled={!reRunReason.trim() || loading}>
+                {loading ? "Requesting..." : "Request Re-run"}
+              </button>
             </div>
           </div>
         </div>
