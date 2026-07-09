@@ -17,11 +17,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <Providers>{children}</Providers>
-        <Toaster position="top-right" toastOptions={{
-          style: { background: "var(--glass-bg)", color: "var(--text)", border: "1px solid var(--border-color)", backdropFilter: "blur(12px)" },
-          success: { iconTheme: { primary: "var(--green-400)", secondary: "#000" } },
-          error: { iconTheme: { primary: "var(--red-400)", secondary: "#fff" } }
-        }} />
+        <Toaster 
+          position="top-center" 
+          containerStyle={{ top: "50%", bottom: "auto", transform: "translateY(-50%)" }}
+          toastOptions={{
+            style: { background: "var(--glass-bg)", color: "var(--text)", border: "1px solid var(--border-color)", backdropFilter: "blur(12px)" },
+            success: { iconTheme: { primary: "var(--green-400)", secondary: "#000" } },
+            error: { iconTheme: { primary: "var(--red-400)", secondary: "#fff" } }
+          }} 
+        />
       </body>
     </html>
   );
