@@ -226,8 +226,25 @@ export default function LabResultPage() {
     documentTitle: `LabReport-${inv?.invoiceNo || invId}`,
   });
 
+  const handleRerunTest = async () => {
+    const reason = prompt("Enter a reason for requesting a re-run:");
+    if (reason === null) return; // User cancelled
+    
+    setLoading(true);
+    try {
+      await api.post(`/investigations/${invId}/rerun`, { reason });
+      toast.success("Test sent back for re-run");
+      queryClient.invalidateQueries({ queryKey: ["lab-queue"] });
+      router.push("/laboratory/queue");
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to request re-run");
+      setLoading(false);
+    }
+  };
+
   const isCompleted = inv?.status === "COMPLETED";
   const canEdit = !isCompleted || inv?.isDisputed || user?.role === "ADMIN" || user?.role === "DOCTOR";
+  const isScientistReviewing = user?.role === UserRole.LAB_SCIENTIST && inv?.reviewRequested;
 
   return (
     <>
@@ -339,7 +356,7 @@ export default function LabResultPage() {
                 value={result}
                 onChange={(e) => setResult(e.target.value)}
                 placeholder="e.g. Negative / Within normal limits"
-                disabled={!canEdit || (inv?.status === "PARTIAL" && !!inv?.result?.trim())}
+                disabled={!canEdit || (!isScientistReviewing && inv?.status === "PARTIAL" && !!inv?.result?.trim())}
               />
             </div>
 
@@ -371,7 +388,7 @@ export default function LabResultPage() {
                     <thead><tr><th>Parameter</th><th>Value</th><th>Unit</th><th>Range</th>{canEdit && <th></th>}</tr></thead>
                     <tbody>
                       {parameters.map((p, idx) => {
-                        const alreadySaved = inv?.status === "PARTIAL" && inv?.resultData?.parameters?.find((x: any) => x.name === p.name)?.value?.trim();
+                        const alreadySaved = !isScientistReviewing && inv?.status === "PARTIAL" && inv?.resultData?.parameters?.find((x: any) => x.name === p.name)?.value?.trim();
                         return (
                           <tr key={idx}>
                             <td>{p.name}</td>
@@ -395,7 +412,7 @@ export default function LabResultPage() {
                 <textarea
                   className="form-control" rows={10} value={rawTextData}
                   onChange={(e) => setRawTextData(e.target.value)} 
-                  disabled={!canEdit || (inv?.status === "PARTIAL" && typeof inv?.resultData === 'string' && !!inv?.resultData.trim())}
+                  disabled={!canEdit || (!isScientistReviewing && inv?.status === "PARTIAL" && typeof inv?.resultData === 'string' && !!inv?.resultData.trim())}
                 />
               )}
             </div>
@@ -415,6 +432,11 @@ export default function LabResultPage() {
                   <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
                     {isPartial ? "💾 Save Partial Result" : "✅ Submit Completed Result"}
                   </button>
+                  {isScientistReviewing && (
+                    <button type="button" className="btn btn-danger btn-lg" onClick={handleRerunTest} disabled={loading}>
+                      🔄 Request Re-run
+                    </button>
+                  )}
                   <button type="button" className="btn btn-secondary btn-lg" onClick={() => router.back()}>Cancel</button>
                 </div>
               </>

@@ -4,6 +4,7 @@ import { authenticate, authorize, AuthRequest } from "../middleware/authMiddlewa
 import { wsManager } from "../lib/wsManager";
 import { NotificationType, UserRole } from "@emr/shared";
 import { sendWhatsappMessage } from "../services/whatsappService";
+import { Prisma } from "@prisma/client";
 
 const router = Router();
 router.use(authenticate);
@@ -432,6 +433,36 @@ router.patch(
         console.error(`[WhatsApp] Failed to send lab result notification to ${patientPhone}:`, err);
       });
     }
+
+    return res.json(inv);
+  }
+);
+
+// POST /api/investigations/:id/rerun — lab scientist requests rerun
+router.post(
+  "/:id/rerun",
+  authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { reason } = req.body;
+    
+    const currentInv = await prisma.investigation.findUnique({ where: { id: req.params.id as string } });
+    if (!currentInv) return res.status(404).json({ error: "Investigation not found" });
+
+    // Append rerun reason to notes if provided
+    const rerunNote = reason ? `\n[Re-run requested by Scientist]: ${reason}` : `\n[Re-run requested by Scientist]`;
+    const updatedNotes = currentInv.notes ? currentInv.notes + rerunNote : rerunNote.trim();
+
+    const inv = await prisma.investigation.update({
+      where: { id: (req.params.id as string) },
+      data: {
+        status: "PENDING",
+        result: null,
+        resultData: Prisma.DbNull,
+        reviewRequested: false,
+        reviewedByScientist: false,
+        notes: updatedNotes,
+      },
+    });
 
     return res.json(inv);
   }
