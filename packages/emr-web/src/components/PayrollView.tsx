@@ -172,9 +172,12 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
 
       {pinModalOpen && (
         <div className="modal-overlay">
-          <div className="modal-content animate-zoom-in" style={{ maxWidth: 400 }}>
-            <h2 style={{ marginTop: 0 }}>Authorize Payout</h2>
-            <p style={{ color: "var(--text-muted)", marginBottom: 20 }}>
+          <div className="modal-content animate-zoom-in" style={{ maxWidth: 450, padding: 32 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <h2 style={{ margin: 0, fontSize: "1.25rem", color: "var(--text-primary)" }}>Authorize Payout</h2>
+              <button onClick={() => setPinModalOpen(false)} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "1.5rem" }}>&times;</button>
+            </div>
+            <p style={{ color: "var(--text-secondary)", marginBottom: 24, fontSize: "0.95rem", lineHeight: 1.5 }}>
               Enter your Transaction PIN to authorize disbursement of <strong>{fmt(totalNet)}</strong> for {selectedMonth}.
             </p>
             <div style={{ marginBottom: 24 }}>

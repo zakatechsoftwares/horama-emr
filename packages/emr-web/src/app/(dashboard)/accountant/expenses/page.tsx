@@ -155,16 +155,27 @@ export default function ExpensesPage() {
 
       {isModalOpen && (
         <div className="modal-overlay">
-          <div className="modal-content animate-zoom-in">
-            <h2 style={{ marginTop: 0, marginBottom: 20 }}>Log New Expense</h2>
-            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              <div>
-                <label className="form-label">Date (Optional)</label>
-                <input type="date" className="form-control" value={formData.date} onChange={e => setFormData({ ...formData, date: e.target.value })} />
+          <div className="modal-content animate-zoom-in" style={{ maxWidth: 500, padding: 32 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+              <h2 style={{ margin: 0, fontSize: "1.25rem", color: "var(--text-primary)" }}>Log New Expense</h2>
+              <button onClick={() => setIsModalOpen(false)} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "1.5rem" }}>&times;</button>
+            </div>
+            
+            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                <div>
+                  <label className="form-label">Date (Optional)</label>
+                  <input type="date" className="form-control" value={formData.date} onChange={e => setFormData({ ...formData, date: e.target.value })} />
+                </div>
+                <div>
+                  <label className="form-label">Amount (₦)</label>
+                  <input type="number" className="form-control" min="0" step="0.01" value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} required placeholder="e.g. 50000" />
+                </div>
               </div>
+              
               <div>
                 <label className="form-label">Category</label>
-                <input type="text" className="form-control" list="expense-categories" value={formData.category} onChange={e => setFormData({ ...formData, category: e.target.value })} required />
+                <input type="text" className="form-control" list="expense-categories" value={formData.category} onChange={e => setFormData({ ...formData, category: e.target.value })} required placeholder="Select or type category..." />
                 <datalist id="expense-categories">
                   <option value="UTILITIES" />
                   <option value="MAINTENANCE" />
@@ -174,16 +185,13 @@ export default function ExpensesPage() {
                   <option value="OTHER" />
                 </datalist>
               </div>
-              <div>
-                <label className="form-label">Amount (₦)</label>
-                <input type="number" className="form-control" min="0" step="0.01" value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} required />
-              </div>
+              
               <div>
                 <label className="form-label">Description</label>
-                <textarea className="form-control" rows={3} value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} required />
+                <textarea className="form-control" rows={4} value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} required placeholder="What was this expense for?" style={{ resize: "vertical" }} />
               </div>
               
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 12 }}>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 16 }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setIsModalOpen(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={createMutation.isPending}>
                   {createMutation.isPending ? "Saving..." : "Save Draft"}
