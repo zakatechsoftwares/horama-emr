@@ -6,12 +6,20 @@ import toast from "react-hot-toast";
 export default function WorkersSettings() {
   const queryClient = useQueryClient();
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState({ baseSalary: "", bankCode: "", bankAccountNumber: "" });
+  const [editForm, setEditForm] = useState({ baseSalary: "" });
   const [newPin, setNewPin] = useState("");
+  const [searchName, setSearchName] = useState("");
+  const [searchRole, setSearchRole] = useState("");
 
   const { data: workers, isLoading } = useQuery({
     queryKey: ["finance-workers"],
     queryFn: () => api.get("/finance/payroll/workers").then((r) => r.data),
+  });
+
+  const filteredWorkers = (workers || []).filter((w: any) => {
+    const matchName = (w.firstName + " " + w.lastName).toLowerCase().includes(searchName.toLowerCase());
+    const matchRole = w.role.toLowerCase().includes(searchRole.toLowerCase());
+    return matchName && matchRole;
   });
 
   const updateMutation = useMutation({
@@ -34,9 +42,7 @@ export default function WorkersSettings() {
   const handleEdit = (w: any) => {
     setEditingId(w.id);
     setEditForm({
-      baseSalary: w.baseSalary || "",
-      bankCode: w.bankCode || "",
-      bankAccountNumber: w.bankAccountNumber || ""
+      baseSalary: w.baseSalary || ""
     });
   };
 
@@ -76,6 +82,25 @@ export default function WorkersSettings() {
       </div>
 
       <div className="glass table-container animate-fade-up" style={{ animationDelay: "0.1s" }}>
+        <div style={{ padding: "16px 24px", display: "flex", gap: 16, borderBottom: "1px solid var(--border-color)", alignItems: "center" }}>
+          <h3 style={{ margin: 0, flex: 1 }}>Staff Members</h3>
+          <input 
+            type="text" 
+            className="form-control" 
+            placeholder="Search name..." 
+            value={searchName} 
+            onChange={e => setSearchName(e.target.value)}
+            style={{ width: 200 }}
+          />
+          <input 
+            type="text" 
+            className="form-control" 
+            placeholder="Filter role..." 
+            value={searchRole} 
+            onChange={e => setSearchRole(e.target.value)}
+            style={{ width: 150 }}
+          />
+        </div>
         {isLoading ? (
           <div style={{ padding: 40, textAlign: "center" }}>Loading workers...</div>
         ) : (
@@ -84,6 +109,7 @@ export default function WorkersSettings() {
             <tr>
               <th>Staff Member</th>
               <th>Role</th>
+              <th>Status</th>
               <th>Base Salary (₦)</th>
               <th>Bank Code</th>
               <th>Account Number</th>
@@ -91,10 +117,15 @@ export default function WorkersSettings() {
             </tr>
           </thead>
           <tbody>
-            {(workers || []).map((w: any) => (
+            {filteredWorkers.map((w: any) => (
               <tr key={w.id}>
                 <td>{w.firstName} {w.lastName}</td>
                 <td>{w.role}</td>
+                <td>
+                  <span className={`badge ${w.isActive ? 'badge-green' : 'badge-slate'}`}>
+                    {w.isActive ? "Active" : "Inactive"}
+                  </span>
+                </td>
                 {editingId === w.id ? (
                   <>
                     <td>
@@ -105,23 +136,8 @@ export default function WorkersSettings() {
                         onChange={(e) => setEditForm({...editForm, baseSalary: e.target.value})}
                       />
                     </td>
-                    <td>
-                      <input 
-                        type="text" 
-                        className="form-control" 
-                        placeholder="e.g. 033"
-                        value={editForm.bankCode} 
-                        onChange={(e) => setEditForm({...editForm, bankCode: e.target.value})}
-                      />
-                    </td>
-                    <td>
-                      <input 
-                        type="text" 
-                        className="form-control" 
-                        value={editForm.bankAccountNumber} 
-                        onChange={(e) => setEditForm({...editForm, bankAccountNumber: e.target.value})}
-                      />
-                    </td>
+                    <td style={{ color: "var(--text-muted)" }}>{w.bankCode || "-"}</td>
+                    <td style={{ color: "var(--text-muted)" }}>{w.bankAccountNumber || "-"}</td>
                     <td>
                       <button className="btn btn-primary" onClick={() => handleSave(w.id)}>Save</button>
                       <button className="btn btn-secondary" onClick={() => setEditingId(null)} style={{ marginLeft: 8 }}>Cancel</button>
@@ -133,7 +149,7 @@ export default function WorkersSettings() {
                     <td>{w.bankCode || "-"}</td>
                     <td>{w.bankAccountNumber || "-"}</td>
                     <td>
-                      <button className="btn btn-secondary" onClick={() => handleEdit(w)}>Edit</button>
+                      <button className="btn btn-secondary" onClick={() => handleEdit(w)}>Edit Salary</button>
                     </td>
                   </>
                 )}

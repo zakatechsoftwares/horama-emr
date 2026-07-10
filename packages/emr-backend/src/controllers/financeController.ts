@@ -230,19 +230,26 @@ router.put("/payroll/:id", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), 
 });
 
 // PUT /api/finance/payroll/salary/:userId
-// Proprietor only: set a user's base salary and bank details
-router.put("/payroll/salary/:userId", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+// Set a user's base salary (Proprietor) and bank details (Accountant)
+router.put("/payroll/salary/:userId", authorize(UserRole.PROPRIETOR, UserRole.ACCOUNTANT), async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.params.userId as string;
     const { baseSalary, bankCode, bankAccountNumber } = req.body;
     
+    // Only Proprietor can update baseSalary
+    // Only Accountant can update bank details
+    const dataToUpdate: any = {};
+    if (req.user!.role === "PROPRIETOR") {
+      if (baseSalary !== undefined) dataToUpdate.baseSalary = Number(baseSalary);
+    }
+    if (req.user!.role === "ACCOUNTANT") {
+      if (bankCode !== undefined) dataToUpdate.bankCode = bankCode;
+      if (bankAccountNumber !== undefined) dataToUpdate.bankAccountNumber = bankAccountNumber;
+    }
+    
     const user = await prisma.user.update({
       where: { id: userId },
-      data: { 
-        baseSalary: baseSalary !== undefined ? Number(baseSalary) : undefined,
-        bankCode,
-        bankAccountNumber
-      }
+      data: dataToUpdate
     });
     
     res.json(user);
