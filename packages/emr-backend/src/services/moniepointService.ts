@@ -317,7 +317,13 @@ export const disburseFunds = async (amount: number, bankCode: string, accountNum
   const { accessToken, baseUrl } = await getAccessToken();
   const sourceAccountNumber = process.env.MONIEPOINT_WALLET_ACCOUNT || "1234567890"; // Wallet to debit
 
-  console.log(`[Moniepoint API] Executing single transfer of NGN ${amount} to ${accountNumber} (Bank: ${bankCode})`);
+  // If bankCode is actually a Bank Name, map it to NIP code
+  let resolvedBankCode = bankCode;
+  if (BANK_NIP_CODES[bankCode]) {
+    resolvedBankCode = BANK_NIP_CODES[bankCode];
+  }
+
+  console.log(`[Moniepoint API] Executing single transfer of NGN ${amount} to ${accountNumber} (Bank NIP: ${resolvedBankCode})`);
   const response = await fetch(`${baseUrl}/api/v2/disbursements/single`, {
     method: "POST",
     headers: {
@@ -328,7 +334,7 @@ export const disburseFunds = async (amount: number, bankCode: string, accountNum
       amount,
       reference,
       narration,
-      destinationBankCode: bankCode,
+      destinationBankCode: resolvedBankCode,
       destinationAccountNumber: accountNumber,
       currency: "NGN",
       sourceAccountNumber
@@ -346,4 +352,64 @@ export const disburseFunds = async (amount: number, bankCode: string, accountNum
   }
 
   return { success: true, reference, status: data.responseBody.status };
+};
+
+export const BANK_NIP_CODES: Record<string, string> = {
+  "Access Bank": "044",
+  "Citibank": "023",
+  "Ecobank": "050",
+  "FCMB": "214",
+  "Fidelity Bank": "070",
+  "First Bank": "011",
+  "Globus Bank": "103",
+  "GTBank": "058",
+  "Heritage Bank": "030",
+  "Keystone Bank": "082",
+  "Kuda Bank": "50211",
+  "Moniepoint": "50515",
+  "Opay": "100004",
+  "Palmpay": "100033",
+  "Polaris Bank": "076",
+  "PremiumTrust Bank": "105",
+  "Providus Bank": "101",
+  "Stanbic IBTC": "221",
+  "Standard Chartered": "068",
+  "Sterling Bank": "232",
+  "SunTrust Bank": "100",
+  "Taj Bank": "302",
+  "Titan Trust Bank": "102",
+  "UBA": "033",
+  "Union Bank": "032",
+  "Unity Bank": "215",
+  "Wema Bank": "035",
+  "Zenith Bank": "057"
+};
+
+export const validateAccount = async (bankName: string, accountNumber: string) => {
+  if (checkIfMock()) {
+    // Simulated validation
+    if (accountNumber.length !== 10) throw new Error("Account number must be 10 digits");
+    return { accountName: `SIMULATED ACCOUNT (${bankName.toUpperCase()})` };
+  }
+
+  const bankCode = BANK_NIP_CODES[bankName] || bankName;
+
+  const { accessToken, baseUrl } = await getAccessToken();
+  const response = await fetch(`${baseUrl}/api/v1/disbursements/account/validate?accountNumber=${accountNumber}&bankCode=${bankCode}`, {
+    headers: {
+      "Authorization": `Bearer ${accessToken}`
+    }
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`Failed to validate account: ${response.statusText} - ${errText}`);
+  }
+
+  const data = (await response.json()) as any;
+  if (!data.requestSuccessful || !data.responseBody?.accountName) {
+    throw new Error(`Invalid account details: ${data.responseMessage}`);
+  }
+
+  return { accountName: data.responseBody.accountName };
 };

@@ -229,6 +229,24 @@ router.put("/payroll/:id", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), 
   }
 });
 
+import { validateAccount } from "../services/moniepointService";
+
+// POST /api/finance/payroll/validate-account
+// Validate a bank account (Accountant)
+router.post("/payroll/validate-account", authorize(UserRole.ACCOUNTANT), async (req: AuthRequest, res: Response) => {
+  try {
+    const { bankName, accountNumber } = req.body;
+    if (!bankName || !accountNumber) {
+      return res.status(400).json({ error: "bankName and accountNumber are required" });
+    }
+    
+    const result = await validateAccount(bankName, accountNumber);
+    res.json(result);
+  } catch (error: any) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
 // PUT /api/finance/payroll/salary/:userId
 // Set a user's base salary (Proprietor) and bank details (Accountant)
 router.put("/payroll/salary/:userId", authorize(UserRole.PROPRIETOR, UserRole.ACCOUNTANT), async (req: AuthRequest, res: Response) => {

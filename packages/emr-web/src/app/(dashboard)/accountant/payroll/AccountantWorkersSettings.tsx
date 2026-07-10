@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import toast from "react-hot-toast";
 
 export default function AccountantWorkersSettings() {
   const queryClient = useQueryClient();
@@ -8,6 +9,7 @@ export default function AccountantWorkersSettings() {
   const [editForm, setEditForm] = useState({ bankCode: "", bankAccountNumber: "" });
   const [searchName, setSearchName] = useState("");
   const [searchRole, setSearchRole] = useState("");
+  const [verifiedName, setVerifiedName] = useState<string | null>(null);
 
   const { data: workers, isLoading } = useQuery({
     queryKey: ["finance-workers"],
@@ -25,11 +27,32 @@ export default function AccountantWorkersSettings() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["finance-workers"] });
       setEditingId(null);
+      setVerifiedName(null);
     }
   });
 
+  const verifyMutation = useMutation({
+    mutationFn: (data: any) => api.post(`/finance/payroll/validate-account`, data).then(r => r.data),
+    onSuccess: (data) => {
+      setVerifiedName(data.accountName);
+      toast.success("Account verified successfully!");
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.error || "Failed to verify account");
+      setVerifiedName(null);
+    }
+  });
+
+  const handleVerify = () => {
+    if (!editForm.bankCode || !editForm.bankAccountNumber) {
+      return toast.error("Please enter bank name and account number");
+    }
+    verifyMutation.mutate({ bankName: editForm.bankCode, accountNumber: editForm.bankAccountNumber });
+  };
+
   const handleEdit = (w: any) => {
     setEditingId(w.id);
+    setVerifiedName(null);
     setEditForm({
       bankCode: w.bankCode || "",
       bankAccountNumber: w.bankAccountNumber || ""
@@ -99,7 +122,10 @@ export default function AccountantWorkersSettings() {
                       <select
                         className="form-control"
                         value={editForm.bankCode}
-                        onChange={(e) => setEditForm({...editForm, bankCode: e.target.value})}
+                        onChange={(e) => {
+                          setEditForm({...editForm, bankCode: e.target.value});
+                          setVerifiedName(null);
+                        }}
                       >
                         <option value="">Select Bank...</option>
                         <option value="Access Bank">Access Bank</option>
@@ -137,12 +163,28 @@ export default function AccountantWorkersSettings() {
                         type="text" 
                         className="form-control" 
                         value={editForm.bankAccountNumber} 
-                        onChange={(e) => setEditForm({...editForm, bankAccountNumber: e.target.value})}
+                        onChange={(e) => {
+                          setEditForm({...editForm, bankAccountNumber: e.target.value});
+                          setVerifiedName(null);
+                        }}
                       />
+                      {verifiedName && <div style={{ fontSize: '0.8rem', color: 'var(--success-color)', marginTop: 4 }}>✓ {verifiedName}</div>}
                     </td>
                     <td>
-                      <button className="btn btn-primary" onClick={() => handleSave(w.id)}>Save</button>
-                      <button className="btn btn-secondary" onClick={() => setEditingId(null)} style={{ marginLeft: 8 }}>Cancel</button>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button 
+                          className="btn btn-secondary" 
+                          onClick={handleVerify}
+                          disabled={verifyMutation.isPending || !editForm.bankCode || !editForm.bankAccountNumber}
+                        >
+                          {verifyMutation.isPending ? "..." : "Verify"}
+                        </button>
+                        <button className="btn btn-primary" onClick={() => handleSave(w.id)}>Save</button>
+                        <button className="btn btn-secondary" onClick={() => {
+                          setEditingId(null);
+                          setVerifiedName(null);
+                        }}>Cancel</button>
+                      </div>
                     </td>
                   </>
                 ) : (
