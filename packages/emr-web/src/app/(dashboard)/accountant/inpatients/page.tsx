@@ -55,26 +55,16 @@ export default function CashierInpatientsPage() {
   });
 
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
-  const [requestingClearance, setRequestingClearance] = useState<string | null>(null);
-  const [clearanceReason, setClearanceReason] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+
+  const filteredGroupedPatients = groupedPatients.filter((p: any) => {
+    const fullName = `${p.patient.firstName} ${p.patient.lastName}`.toLowerCase();
+    return fullName.includes(searchTerm.toLowerCase());
+  });
 
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
-  const handleRequestClearance = async (invoiceId: string) => {
-    if (!clearanceReason.trim()) {
-      toast.error("Please provide a reason for the clearance request");
-      return;
-    }
-    try {
-      await api.post("/billing/ward-clearance-request", { invoiceId, reason: clearanceReason });
-      toast("Clearance request sent to Proprietor");
-      setRequestingClearance(null);
-      setClearanceReason("");
-      refetch();
-    } catch (e: any) {
-      toast.error(e.response?.data?.error || "Failed to send request");
-    }
-  };
+
 
   return (
     <>
@@ -105,7 +95,17 @@ export default function CashierInpatientsPage() {
               <div className="section-title">Inpatient Billing Accounts</div>
               <div className="section-subtitle">Select an admission to manage its invoices and clearances</div>
             </div>
-            <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
+            <div style={{ display: "flex", gap: 12 }}>
+              <input 
+                type="text" 
+                className="form-control" 
+                placeholder="Search by patient name..." 
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+                style={{ width: 250 }}
+              />
+              <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
+            </div>
           </div>
           <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
@@ -122,10 +122,10 @@ export default function CashierInpatientsPage() {
               </thead>
               <tbody>
                 {isLoading && <tr><td colSpan={7} style={{ textAlign: "center", padding: 20 }}>Loading...</td></tr>}
-                {!isLoading && groupedPatients.length === 0 && (
+                {!isLoading && filteredGroupedPatients.length === 0 && (
                   <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active admissions found.</td></tr>
                 )}
-                {groupedPatients.map((patientRecord: any) => (
+                {filteredGroupedPatients.map((patientRecord: any) => (
                   <tr key={patientRecord.id} style={{ background: selectedPatient?.id === patientRecord.id ? "rgba(255,255,255,0.03)" : undefined }}>
                     <td>
                       <div style={{ fontWeight: 600 }}>{patientRecord.patient.firstName} {patientRecord.patient.lastName}</div>
@@ -201,24 +201,7 @@ export default function CashierInpatientsPage() {
                             {Number(inv.balanceDue) > 0 && (
                               <Link href={`/accountant/invoices/${inv.id}`} className="btn btn-secondary btn-sm">View Bill</Link>
                             )}
-                            {Number(inv.balanceDue) > 0 && !isCleared && !isPendingClearance && (
-                              <button className="btn btn-primary btn-sm" onClick={() => setRequestingClearance(inv.id)}>Request Clearance</button>
-                            )}
                           </div>
-                          {requestingClearance === inv.id && (
-                            <div style={{ marginTop: 8, display: "flex", gap: 6 }}>
-                              <input 
-                                type="text" 
-                                className="form-control" 
-                                placeholder="Reason for delayed payment..." 
-                                style={{ padding: "4px 8px", fontSize: "0.8rem", width: 200 }}
-                                value={clearanceReason}
-                                onChange={e => setClearanceReason(e.target.value)}
-                              />
-                              <button className="btn btn-primary btn-sm" onClick={() => handleRequestClearance(inv.id)}>Send</button>
-                              <button className="btn btn-secondary btn-sm" onClick={() => { setRequestingClearance(null); setClearanceReason(""); }}>Cancel</button>
-                            </div>
-                          )}
                         </td>
                       </tr>
                     );

@@ -57,6 +57,12 @@ export default function CashierInpatientsPage() {
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
   const [requestingClearance, setRequestingClearance] = useState<string | null>(null);
   const [clearanceReason, setClearanceReason] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+
+  const filteredGroupedPatients = groupedPatients.filter((p: any) => {
+    const fullName = `${p.patient.firstName} ${p.patient.lastName}`.toLowerCase();
+    return fullName.includes(searchTerm.toLowerCase());
+  });
 
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
@@ -105,7 +111,17 @@ export default function CashierInpatientsPage() {
               <div className="section-title">Inpatient Billing Accounts</div>
               <div className="section-subtitle">Select an admission to manage its invoices and clearances</div>
             </div>
-            <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
+            <div style={{ display: "flex", gap: 12 }}>
+              <input 
+                type="text" 
+                className="form-control" 
+                placeholder="Search by patient name..." 
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+                style={{ width: 250 }}
+              />
+              <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
+            </div>
           </div>
           <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
@@ -122,10 +138,10 @@ export default function CashierInpatientsPage() {
               </thead>
               <tbody>
                 {isLoading && <tr><td colSpan={7} style={{ textAlign: "center", padding: 20 }}>Loading...</td></tr>}
-                {!isLoading && groupedPatients.length === 0 && (
+                {!isLoading && filteredGroupedPatients.length === 0 && (
                   <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active admissions found.</td></tr>
                 )}
-                {groupedPatients.map((patientRecord: any) => (
+                {filteredGroupedPatients.map((patientRecord: any) => (
                   <tr key={patientRecord.id} style={{ background: selectedPatient?.id === patientRecord.id ? "rgba(255,255,255,0.03)" : undefined }}>
                     <td>
                       <div style={{ fontWeight: 600 }}>{patientRecord.patient.firstName} {patientRecord.patient.lastName}</div>
