@@ -166,6 +166,28 @@ router.patch(
       },
     }) as any;
 
+    if (status === "APPROVED" && existing.estimatedCost && Number(existing.estimatedCost) > 0) {
+      await prisma.expense.create({
+        data: {
+          amount: Number(existing.estimatedCost),
+          category: "SUPPLIES",
+          description: `Requisition: ${existing.quantity}x ${existing.itemDescription} (${existing.department})`,
+          status: "DRAFT",
+          recordedById: req.user!.id,
+          date: new Date(),
+        }
+      });
+      
+      wsManager.broadcast(
+        NotificationType.GENERAL,
+        {
+          title: "New Draft Expense",
+          message: `A new draft expense was auto-generated from an approved requisition (${existing.department}).`,
+        },
+        [UserRole.ACCOUNTANT]
+      );
+    }
+
     // Notify the requester's department role
     wsManager.broadcast(
       NotificationType.GENERAL,
