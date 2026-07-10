@@ -330,6 +330,7 @@ model Investigation {
   disputeReply        String?
   reviewRequested     Boolean  @default(false)
   reviewedByScientist Boolean  @default(false)
+  activityLogs        Json?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   encounter   Encounter           @relation(fields: [encounterId], references: [id])

@@ -387,9 +387,20 @@ router.patch(
       reviewedByScientist = true;
     }
 
+    const newLog = {
+      action: `Result saved (${newStatus})`,
+      date: new Date().toISOString(),
+      userId: req.user!.id,
+      userName: `${req.user!.firstName} ${req.user!.lastName}`,
+      userRole: req.user!.role,
+    };
+    const currentLogs = Array.isArray(currentInv.activityLogs) ? currentInv.activityLogs : [];
+    const updatedLogs = [...currentLogs, newLog];
+
     const inv = await prisma.investigation.update({
       where: { id: (req.params.id as string) },
       data: {
+        activityLogs: updatedLogs,
         result: result || currentInv.result,
         resultData,
         status: newStatus,
@@ -452,9 +463,21 @@ router.post(
     const rerunNote = reason ? `\n[Re-run requested by Scientist]: ${reason}` : `\n[Re-run requested by Scientist]`;
     const updatedNotes = currentInv.notes ? currentInv.notes + rerunNote : rerunNote.trim();
 
+    const newLog = {
+      action: "Re-run requested",
+      reason: reason || undefined,
+      date: new Date().toISOString(),
+      userId: req.user!.id,
+      userName: `${req.user!.firstName} ${req.user!.lastName}`,
+      userRole: req.user!.role,
+    };
+    const currentLogs = Array.isArray(currentInv.activityLogs) ? currentInv.activityLogs : [];
+    const updatedLogs = [...currentLogs, newLog];
+
     const inv = await prisma.investigation.update({
       where: { id: (req.params.id as string) },
       data: {
+        activityLogs: updatedLogs,
         status: "PENDING",
         result: null,
         resultData: Prisma.DbNull,
@@ -479,9 +502,21 @@ router.post(
     const currentInv = await prisma.investigation.findUnique({ where: { id: req.params.id as string } });
     if (!currentInv) return res.status(404).json({ error: "Investigation not found" });
 
+    const newLog = {
+      action: "Doctor disputed result",
+      reason: reason,
+      date: new Date().toISOString(),
+      userId: req.user!.id,
+      userName: `${req.user!.firstName} ${req.user!.lastName}`,
+      userRole: req.user!.role,
+    };
+    const currentLogs = Array.isArray(currentInv.activityLogs) ? currentInv.activityLogs : [];
+    const updatedLogs = [...currentLogs, newLog];
+
     const inv = await prisma.investigation.update({
       where: { id: currentInv.id },
       data: {
+        activityLogs: updatedLogs,
         isDisputed: true,
         disputeReason: reason,
       },
@@ -511,9 +546,21 @@ router.post(
     const currentInv = await prisma.investigation.findUnique({ where: { id: req.params.id as string } });
     if (!currentInv) return res.status(404).json({ error: "Investigation not found" });
 
+    const newLog = {
+      action: "Lab replied to dispute",
+      reason: reply,
+      date: new Date().toISOString(),
+      userId: req.user!.id,
+      userName: `${req.user!.firstName} ${req.user!.lastName}`,
+      userRole: req.user!.role,
+    };
+    const currentLogs = Array.isArray(currentInv.activityLogs) ? currentInv.activityLogs : [];
+    const updatedLogs = [...currentLogs, newLog];
+
     const inv = await prisma.investigation.update({
       where: { id: currentInv.id },
       data: {
+        activityLogs: updatedLogs,
         disputeReply: reply,
         isDisputed: false, // resolve dispute when replying, or we can keep it open. Let's resolve it.
       },

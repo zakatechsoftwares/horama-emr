@@ -443,6 +443,24 @@ export default function LabResultPage() {
             )}
           </form>
         </div>
+        
+        {inv?.activityLogs && Array.isArray(inv.activityLogs) && inv.activityLogs.length > 0 && (
+          <div className="glass animate-fade-up" style={{ maxWidth: 800, padding: 24, marginTop: 24, borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+            <h3 style={{ marginTop: 0, fontSize: "1.1rem" }}>📋 Audit History</h3>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {inv.activityLogs.map((log: any, idx: number) => (
+                <div key={idx} style={{ background: "rgba(255,255,255,0.03)", padding: 12, borderRadius: 8, fontSize: "0.85rem", borderLeft: "3px solid var(--primary-color)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                    <strong style={{ color: "var(--primary-light)" }}>{log.action}</strong>
+                    <span style={{ color: "var(--text-muted)" }}>{new Date(log.date).toLocaleString("en-GB")}</span>
+                  </div>
+                  <div>By: {log.userName} ({log.userRole})</div>
+                  {log.reason && <div style={{ marginTop: 4, fontStyle: "italic", color: "var(--text-muted)" }}>Reason: {log.reason}</div>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {showConfirmModal && (
