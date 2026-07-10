@@ -2,7 +2,8 @@ import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import bcrypt from "bcryptjs";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { UserRole } from "@emr/shared";
+import { UserRole, NotificationType } from "@emr/shared";
+import { wsManager } from "../lib/wsManager";
 
 const router = Router();
 
@@ -222,6 +223,16 @@ router.put("/payroll/:id", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), 
         netPay: netPay
       }
     });
+
+    wsManager.broadcast(
+      NotificationType.GENERAL,
+      {
+        title: "Payroll Updated",
+        message: "A staff payroll entry has been updated.",
+        payrollId: updated.id,
+      },
+      [UserRole.PROPRIETOR, UserRole.ACCOUNTANT]
+    );
 
     res.json(updated);
   } catch (error: any) {

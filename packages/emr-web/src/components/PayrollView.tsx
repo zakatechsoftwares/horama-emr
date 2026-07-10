@@ -4,6 +4,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
+import { useWebSocket } from "@/hooks/useWebSocket";
+import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
 
 export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
@@ -15,6 +17,14 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
   });
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [authPin, setAuthPin] = useState("");
+
+  useWebSocket({
+    [NotificationType.GENERAL]: (data: any) => {
+      if (data.title === "Payroll Updated") {
+        queryClient.invalidateQueries({ queryKey: ["finance-payroll"] });
+      }
+    }
+  });
 
   const { data: payroll, isLoading } = useQuery({
     queryKey: ["finance-payroll"],
