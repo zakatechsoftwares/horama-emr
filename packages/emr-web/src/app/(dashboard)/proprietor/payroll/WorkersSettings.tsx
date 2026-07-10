@@ -111,7 +111,7 @@ export default function WorkersSettings() {
               <th>Role</th>
               <th>Status</th>
               <th>Base Salary (₦)</th>
-              <th>Bank Code</th>
+              <th>Bank Name</th>
               <th>Account Number</th>
               <th>Actions</th>
             </tr>

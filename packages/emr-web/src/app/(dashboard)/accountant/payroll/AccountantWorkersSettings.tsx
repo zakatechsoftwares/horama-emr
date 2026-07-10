@@ -75,7 +75,7 @@ export default function AccountantWorkersSettings() {
               <th>Role</th>
               <th>Status</th>
               <th>Base Salary (₦)</th>
-              <th>Bank Code</th>
+              <th>Bank Name</th>
               <th>Account Number</th>
               <th>Actions</th>
             </tr>
@@ -99,7 +99,7 @@ export default function AccountantWorkersSettings() {
                       <input 
                         type="text" 
                         className="form-control" 
-                        placeholder="e.g. 033"
+                        placeholder="e.g. First Bank"
                         value={editForm.bankCode} 
                         onChange={(e) => setEditForm({...editForm, bankCode: e.target.value})}
                       />
