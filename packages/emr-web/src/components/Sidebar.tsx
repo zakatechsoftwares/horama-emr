@@ -100,7 +100,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Staff Users", href: "/admin/users", icon: "👥" },
     { label: "Service Prices", href: "/admin/services", icon: "💲" },
     { label: "HMO Companies", href: "/admin/hmo", icon: "🏥" },
-    { label: "Family Profiles", href: "/admin/family", icon: "👨‍👩‍👧‍👦" },
+    { label: "Family/Corporate Accounts", href: "/admin/family", icon: "👨‍👩‍👧‍👦" },
     { label: "Wards & Beds", href: "/admin/wards", icon: "🛏️" },
   ],
 };

@@ -235,9 +235,9 @@ export default function EditPatientPage() {
 
             {(form.paymentType === "FAMILY_DEFERRED" || form.paymentType === "FAMILY_ACCOUNT") && (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
-                <Field label="Family Profile *">
+                <Field label="Family/Corporate Account *">
                   <select className="form-control" value={form.familyProfileId} onChange={set("familyProfileId")} required>
-                    <option value="">Select family profile...</option>
+                    <option value="">Select account...</option>
                     {familyProfiles.map((f) => (
                       <option key={f.id} value={f.id}>{f.familyName} {f.creditLimit ? `(Limit: ₦${f.creditLimit})` : ""}</option>
                     ))}

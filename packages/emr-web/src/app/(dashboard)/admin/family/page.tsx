@@ -19,7 +19,7 @@ export default function FamilyProfilesPage() {
   const qc = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [editFamily, setEditFamily] = useState<FamilyProfile | null>(null);
-  const [form, setForm] = useState({ familyName: "", contactPhone: "", contactEmail: "", creditLimit: "" });
+  const [form, setForm] = useState({ familyName: "", contactPhone: "", contactEmail: "", creditLimit: "", accountType: "DEPOSIT" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -33,14 +33,14 @@ export default function FamilyProfilesPage() {
 
   const openAdd = () => {
     setEditFamily(null);
-    setForm({ familyName: "", contactPhone: "", contactEmail: "", creditLimit: "" });
+    setForm({ familyName: "", contactPhone: "", contactEmail: "", creditLimit: "", accountType: "DEPOSIT" });
     setError("");
     setShowForm(true);
   };
 
   const openEdit = (f: FamilyProfile) => {
     setEditFamily(f);
-    setForm({ familyName: f.familyName, contactPhone: f.contactPhone || "", contactEmail: f.contactEmail || "", creditLimit: f.creditLimit ? String(f.creditLimit) : "" });
+    setForm({ familyName: f.familyName, contactPhone: f.contactPhone || "", contactEmail: f.contactEmail || "", creditLimit: f.creditLimit ? String(f.creditLimit) : "", accountType: f.creditLimit ? "DEFERRED" : "DEPOSIT" });
     setError("");
     setShowForm(true);
   };
@@ -50,7 +50,7 @@ export default function FamilyProfilesPage() {
     setError("");
     setSaving(true);
     try {
-      const payload = { ...form, creditLimit: form.creditLimit ? parseFloat(form.creditLimit) : null };
+      const payload = { ...form, creditLimit: form.accountType === "DEFERRED" && form.creditLimit ? parseFloat(form.creditLimit) : null };
       if (editFamily) {
         await api.patch(`/family/${editFamily.id}`, payload);
       } else {
@@ -58,7 +58,7 @@ export default function FamilyProfilesPage() {
       }
       qc.invalidateQueries({ queryKey: ["family-profiles"] });
       setShowForm(false);
-      setForm({ familyName: "", contactPhone: "", contactEmail: "", creditLimit: "" });
+      setForm({ familyName: "", contactPhone: "", contactEmail: "", creditLimit: "", accountType: "DEPOSIT" });
     } catch (err: any) {
       setError(err.response?.data?.error || "Failed to save");
     } finally {
@@ -78,22 +78,35 @@ export default function FamilyProfilesPage() {
 
   return (
     <>
-      <TopBar title="Family Profiles" subtitle="Manage deferred payment family profiles and their credit limits" />
+      <TopBar title="Family / Corporate Accounts" subtitle="Manage deposit and deferred payment profiles" />
       <div className="page-content">
 
         {showForm && (
           <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 20, borderLeft: "4px solid var(--violet-400)" }}>
-            <div style={{ fontWeight: 700, marginBottom: 20 }}>👨‍👩‍👧‍👦 {editFamily ? "Edit Family Profile" : "Add New Family Profile"}</div>
+            <div style={{ fontWeight: 700, marginBottom: 20 }}>👨‍👩‍👧‍👦 {editFamily ? "Edit Account Profile" : "Add New Account Profile"}</div>
             {error && (
               <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", color: "var(--red-400)", borderRadius: "var(--radius-md)", marginBottom: 16, fontSize: "0.85rem" }}>
                 ⚠️ {error}
               </div>
             )}
             <form onSubmit={handleSave}>
+              <div style={{ marginBottom: 20 }}>
+                <label className="form-label">Account Type *</label>
+                <div style={{ display: "flex", gap: 20, marginTop: 8 }}>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                    <input type="radio" name="accountType" value="DEPOSIT" checked={form.accountType === "DEPOSIT"} onChange={() => setForm(p => ({ ...p, accountType: "DEPOSIT" }))} />
+                    Pre-paid Deposit Account
+                  </label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                    <input type="radio" name="accountType" value="DEFERRED" checked={form.accountType === "DEFERRED"} onChange={() => setForm(p => ({ ...p, accountType: "DEFERRED" }))} />
+                    Deferred Payment Account (Credit)
+                  </label>
+                </div>
+              </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
                 <div>
-                  <label className="form-label">Family Name *</label>
-                  <input className="form-control" value={form.familyName} onChange={set("familyName")} placeholder="e.g. The Adeleke Family" required />
+                  <label className="form-label">Account / Family Name *</label>
+                  <input className="form-control" value={form.familyName} onChange={set("familyName")} placeholder="e.g. The Adeleke Family or ACME Corp" required />
                 </div>
                 <div>
                   <label className="form-label">Contact Phone</label>
@@ -103,10 +116,12 @@ export default function FamilyProfilesPage() {
                   <label className="form-label">Contact Email</label>
                   <input type="email" className="form-control" value={form.contactEmail} onChange={set("contactEmail")} placeholder="family@example.com" />
                 </div>
-                <div>
-                  <label className="form-label">Credit Limit (₦)</label>
-                  <input type="number" step="0.01" className="form-control" value={form.creditLimit} onChange={set("creditLimit")} placeholder="e.g. 50000" />
-                </div>
+                {form.accountType === "DEFERRED" && (
+                  <div>
+                    <label className="form-label">Credit Limit (₦) *</label>
+                    <input type="number" step="0.01" className="form-control" value={form.creditLimit} onChange={set("creditLimit")} placeholder="e.g. 50000" required={form.accountType === "DEFERRED"} />
+                  </div>
+                )}
               </div>
               <div style={{ display: "flex", gap: 12 }}>
                 <button type="submit" className="btn btn-primary" disabled={saving}>
@@ -121,8 +136,8 @@ export default function FamilyProfilesPage() {
         <div className="glass animate-fade-up">
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
-              <div className="section-title">Registered Family Profiles</div>
-              <div className="section-subtitle">{`${families.length} famili${families.length !== 1 ? "es" : "y"} on file`}</div>
+              <div className="section-title">Registered Accounts</div>
+              <div className="section-subtitle">{`${families.length} account${families.length !== 1 ? "s" : ""} on file`}</div>
             </div>
             <div style={{ display: "flex", gap: 12 }}>
               <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
@@ -133,7 +148,7 @@ export default function FamilyProfilesPage() {
             <table className="emr-table">
               <thead>
                 <tr>
-                  <th>Family Name</th>
+                  <th>Account Name</th>
                   <th>Contact Phone</th>
                   <th>Contact Email</th>
                   <th>Credit Limit</th>
