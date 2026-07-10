@@ -140,9 +140,9 @@ export default function CashierInpatientsPage() {
                     <td style={{ color: "var(--green-400)" }}>{fmt(patientRecord.cumulativePaid)}</td>
                     <td style={{ color: patientRecord.cumulativeBalance > 0 ? "var(--red-400)" : "var(--green-400)", fontWeight: 700 }}>{fmt(patientRecord.cumulativeBalance)}</td>
                     <td>
-                      <button className="btn btn-primary btn-sm" onClick={() => setSelectedPatient(patientRecord)}>
-                        {selectedPatient?.id === patientRecord.id ? "Selected" : "View Invoices"}
-                      </button>
+                      <Link href={`/accountant/inpatients/${patientRecord.id}`} className="btn btn-primary btn-sm">
+                        View Invoices
+                      </Link>
                     </td>
                   </tr>
                 ))}
@@ -151,66 +151,6 @@ export default function CashierInpatientsPage() {
           </div>
         </div>
 
-        {selectedPatient && (
-          <div className="glass animate-fade-up" style={{ marginTop: 24 }}>
-            <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div>
-                <h3 style={{ margin: 0 }}>Invoices for {selectedPatient.patient.firstName} {selectedPatient.patient.lastName}</h3>
-                <div className="section-subtitle">Manage part payments and clearances</div>
-              </div>
-              <button className="btn btn-secondary btn-sm" onClick={() => setSelectedPatient(null)}>✕ Close</button>
-            </div>
-            <div style={{ overflowX: "auto" }}>
-              <table className="emr-table">
-                <thead>
-                  <tr>
-                    <th>Invoice No.</th>
-                    <th>Type</th>
-                    <th>Date</th>
-                    <th>Balance Due</th>
-                    <th>Clearance Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selectedPatient.invoices.length === 0 && (
-                    <tr><td colSpan={6} style={{ textAlign: "center", padding: 20 }}>No invoices generated yet.</td></tr>
-                  )}
-                  {selectedPatient.invoices.map((inv: any) => {
-                    const isPendingClearance = inv.wardClearanceRequest?.status === "PENDING";
-                    const isCleared = inv.isClearedForInpatient;
-                    return (
-                      <tr key={inv.id}>
-                        <td style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--teal-400)" }}>{inv.invoiceNo}</td>
-                        <td>{inv.encounterType === "EMERGENCY" ? "Emergency / Admission" : "Ward Round"}</td>
-                        <td>{new Date(inv.createdAt).toLocaleString()}</td>
-                        <td style={{ color: Number(inv.balanceDue) > 0 ? "var(--red-400)" : "var(--green-400)", fontWeight: 700 }}>{fmt(inv.balanceDue)}</td>
-                        <td>
-                          {isCleared ? (
-                            <span className="badge badge-green">Cleared for Ward</span>
-                          ) : isPendingClearance ? (
-                            <span className="badge badge-amber">Proprietor Reviewing</span>
-                          ) : Number(inv.balanceDue) <= 0 ? (
-                            <span className="badge badge-green">Paid</span>
-                          ) : (
-                            <span className="badge badge-red">Un-cleared</span>
-                          )}
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", gap: 6 }}>
-                            {Number(inv.balanceDue) > 0 && (
-                              <Link href={`/accountant/invoices/${inv.id}`} className="btn btn-secondary btn-sm">View Bill</Link>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
       </div>
     </>
   );
