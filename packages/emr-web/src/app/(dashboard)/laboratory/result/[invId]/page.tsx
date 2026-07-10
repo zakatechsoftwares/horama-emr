@@ -243,8 +243,8 @@ export default function LabResultPage() {
   };
 
   const isCompleted = inv?.status === "COMPLETED";
-  const canEdit = !isCompleted || inv?.isDisputed || user?.role === "ADMIN" || user?.role === "DOCTOR";
-  const isScientistReviewing = user?.role === UserRole.LAB_SCIENTIST && inv?.reviewRequested;
+  const isScientistReviewing = user?.role === "LAB_SCIENTIST" && inv?.reviewRequested;
+  const canEdit = !isCompleted || inv?.isDisputed || user?.role === "ADMIN" || user?.role === "DOCTOR" || isScientistReviewing;
 
   return (
     <>
