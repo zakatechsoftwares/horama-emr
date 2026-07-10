@@ -7,8 +7,11 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import { useRouter } from "next/navigation";
 
 export default function CashierInpatientsPage() {
+  const router = useRouter();
+  const [navigatingId, setNavigatingId] = useState<string | null>(null);
   const { data: rawAdmissions = [], refetch, isLoading } = useQuery({
     queryKey: ["cashier-inpatients"],
     queryFn: () => api.get("/billing/inpatient-summary").then((r) => r.data),
@@ -156,9 +159,16 @@ export default function CashierInpatientsPage() {
                     <td style={{ color: "var(--green-400)" }}>{fmt(patientRecord.cumulativePaid)}</td>
                     <td style={{ color: patientRecord.cumulativeBalance > 0 ? "var(--red-400)" : "var(--green-400)", fontWeight: 700 }}>{fmt(patientRecord.cumulativeBalance)}</td>
                     <td>
-                      <Link href={`/cashier/inpatients/${patientRecord.id}`} className="btn btn-primary btn-sm">
-                        View Invoices
-                      </Link>
+                      <button 
+                        className="btn btn-primary btn-sm" 
+                        disabled={navigatingId === patientRecord.id}
+                        onClick={() => {
+                          setNavigatingId(patientRecord.id);
+                          router.push(`/cashier/inpatients/${patientRecord.id}`);
+                        }}
+                      >
+                        {navigatingId === patientRecord.id ? "Loading..." : "View Invoices"}
+                      </button>
                     </td>
                   </tr>
                 ))}

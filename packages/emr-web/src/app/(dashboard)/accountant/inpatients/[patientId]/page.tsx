@@ -71,7 +71,7 @@ export default function AccountantInpatientDetailPage() {
       <>
         <TopBar title="Not Found" subtitle="Admission record not found" />
         <div className="page-content">
-          <button className="btn btn-secondary" onClick={() => router.back()}>← Back</button>
+          <button className="btn btn-secondary" onClick={() => router.push("/accountant/inpatients")}>← Back</button>
           <div style={{ marginTop: 24 }}>No active admission found for this patient.</div>
         </div>
       </>
@@ -80,9 +80,9 @@ export default function AccountantInpatientDetailPage() {
 
   return (
     <>
-      <TopBar title={`Invoices: ${selectedPatient.patient.firstName} ${selectedPatient.patient.lastName}`} subtitle="Manage part payments and clearances" />
+      <TopBar title={`Invoices: ${selectedPatient.patient.firstName} ${selectedPatient.patient.lastName}`} subtitle="View part payments and cumulative balances" />
       <div className="page-content">
-        <button className="btn btn-secondary mb-3" onClick={() => router.back()}>← Back to List</button>
+        <button className="btn btn-secondary mb-3" onClick={() => router.push("/accountant/inpatients")}>← Back to List</button>
 
         <div className="glass animate-fade-up">
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
