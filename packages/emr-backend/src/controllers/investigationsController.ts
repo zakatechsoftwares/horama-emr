@@ -332,11 +332,22 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
   const validFiltered = filtered.filter(Boolean);
 
-  const final = validFiltered.map(inv => {
+  const final = validFiltered.reduce((acc, inv) => {
     const { encounter, ...rest } = inv as any;
     const { invoice, ...encounterRest } = encounter as any;
-    return { ...rest, encounter: encounterRest };
-  });
+    
+    let processedRest = { ...rest };
+    const isPendingReview = processedRest.reviewRequested && !processedRest.reviewedByScientist;
+    const isLabStaff = req.user?.role === UserRole.LAB_SCIENTIST || req.user?.role === UserRole.LAB_TECHNICIAN || req.user?.role === UserRole.ADMIN;
+    
+    if (isPendingReview && !isLabStaff) {
+      // Do not return this investigation to the doctor/non-lab staff
+      return acc;
+    }
+
+    acc.push({ ...processedRest, encounter: encounterRest });
+    return acc;
+  }, [] as any[]);
 
   return res.json(final);
 });
@@ -421,8 +432,11 @@ router.patch(
       },
     });
 
-    // Notify the doctor only if the result is completed (or was updated while disputed)
-    if (inv.orderedById && newStatus === "COMPLETED") {
+    const isPendingReview = inv.reviewRequested && !inv.reviewedByScientist;
+    const isFullyCompleted = newStatus === "COMPLETED" && !isPendingReview;
+
+    // Notify the doctor only if the result is fully completed (or was updated while disputed)
+    if (inv.orderedById && isFullyCompleted) {
       wsManager.sendToUser(inv.orderedById, NotificationType.RESULT_AVAILABLE, {
         investigationId: inv.id,
         testName: inv.service.name,
@@ -432,8 +446,8 @@ router.patch(
       });
     }
 
-    // Notify the patient via WhatsApp if phone number exists and it's completed
-    if (inv.encounter.patient.phone && newStatus === "COMPLETED" && !currentInv.isDisputed) {
+    // Notify the patient via WhatsApp if phone number exists and it's fully completed
+    if (inv.encounter.patient.phone && isFullyCompleted && !currentInv.isDisputed) {
       const patientPhone = inv.encounter.patient.phone;
       const patientName = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`;
       const testName = inv.service.name;

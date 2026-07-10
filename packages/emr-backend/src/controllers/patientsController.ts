@@ -115,7 +115,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
           problemList: true, managementPlan: true, historyOfPresentingComplaint: true,
           createdAt: true, doctor: { select: { firstName: true, lastName: true } },
           investigations: {
-            select: { id: true, urgency: true, status: true, result: true, resultedAt: true, service: { select: { name: true } } }
+            select: { id: true, urgency: true, status: true, result: true, resultedAt: true, service: { select: { name: true } }, reviewRequested: true, reviewedByScientist: true }
           }
         },
       },
@@ -128,6 +128,21 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
   });
 
   if (!patient) return res.status(404).json({ error: "Patient not found" });
+
+  const isLabStaff = req.user?.role === UserRole.LAB_SCIENTIST || req.user?.role === UserRole.LAB_TECHNICIAN || req.user?.role === UserRole.ADMIN;
+  if (!isLabStaff) {
+    patient.encounters.forEach(enc => {
+      if (enc.investigations) {
+        enc.investigations.forEach((inv: any) => {
+          if (inv.reviewRequested && !inv.reviewedByScientist) {
+            inv.status = "PENDING";
+            inv.result = null;
+          }
+        });
+      }
+    });
+  }
+
   return res.json(patient);
 });
 
