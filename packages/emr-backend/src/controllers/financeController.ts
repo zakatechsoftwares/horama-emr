@@ -145,8 +145,8 @@ router.get("/payroll", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), asyn
 });
 
 // GET /api/finance/payroll/workers
-// Proprietor only: get all active users with their salary and bank details
-router.get("/payroll/workers", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+// Proprietor and Accountant: get all active users with their salary and bank details
+router.get("/payroll/workers", authorize(UserRole.PROPRIETOR, UserRole.ACCOUNTANT), async (req: AuthRequest, res: Response) => {
   try {
     const users = await prisma.user.findMany({
       where: { isActive: true },
