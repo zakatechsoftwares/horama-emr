@@ -96,13 +96,41 @@ export default function AccountantWorkersSettings() {
                 {editingId === w.id ? (
                   <>
                     <td>
-                      <input 
-                        type="text" 
-                        className="form-control" 
-                        placeholder="e.g. First Bank"
-                        value={editForm.bankCode} 
+                      <select
+                        className="form-control"
+                        value={editForm.bankCode}
                         onChange={(e) => setEditForm({...editForm, bankCode: e.target.value})}
-                      />
+                      >
+                        <option value="">Select Bank...</option>
+                        <option value="Access Bank">Access Bank</option>
+                        <option value="Citibank">Citibank</option>
+                        <option value="Ecobank">Ecobank</option>
+                        <option value="FCMB">FCMB</option>
+                        <option value="Fidelity Bank">Fidelity Bank</option>
+                        <option value="First Bank">First Bank</option>
+                        <option value="Globus Bank">Globus Bank</option>
+                        <option value="GTBank">GTBank</option>
+                        <option value="Heritage Bank">Heritage Bank</option>
+                        <option value="Keystone Bank">Keystone Bank</option>
+                        <option value="Kuda Bank">Kuda Bank</option>
+                        <option value="Moniepoint">Moniepoint</option>
+                        <option value="Opay">Opay</option>
+                        <option value="Palmpay">Palmpay</option>
+                        <option value="Polaris Bank">Polaris Bank</option>
+                        <option value="PremiumTrust Bank">PremiumTrust Bank</option>
+                        <option value="Providus Bank">Providus Bank</option>
+                        <option value="Stanbic IBTC">Stanbic IBTC</option>
+                        <option value="Standard Chartered">Standard Chartered</option>
+                        <option value="Sterling Bank">Sterling Bank</option>
+                        <option value="SunTrust Bank">SunTrust Bank</option>
+                        <option value="Taj Bank">Taj Bank</option>
+                        <option value="Titan Trust Bank">Titan Trust Bank</option>
+                        <option value="UBA">UBA (United Bank for Africa)</option>
+                        <option value="Union Bank">Union Bank</option>
+                        <option value="Unity Bank">Unity Bank</option>
+                        <option value="Wema Bank">Wema Bank</option>
+                        <option value="Zenith Bank">Zenith Bank</option>
+                      </select>
                     </td>
                     <td>
                       <input 
