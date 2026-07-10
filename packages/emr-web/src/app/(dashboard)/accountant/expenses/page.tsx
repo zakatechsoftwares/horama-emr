@@ -52,12 +52,30 @@ export default function ExpensesPage() {
 
   const fmt = (n: number) => `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
+  const totalPaid = (expenses || []).filter((e: any) => e.status === 'PAID').reduce((sum: number, e: any) => sum + e.amount, 0);
+  const totalPending = (expenses || []).filter((e: any) => e.status !== 'PAID').reduce((sum: number, e: any) => sum + e.amount, 0);
+
   return (
     <>
       <TopBar title="Hospital Expenses" subtitle="Manage and track hospital expenditures" />
       <div className="page-content">
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 20 }}>
-          <button className="btn btn-primary" onClick={() => setIsModalOpen(true)}>+ Log Expense</button>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
+          {[
+            { label: "Total Paid Expenses", value: fmt(totalPaid), icon: "💸", color: "var(--red-400)" },
+            { label: "Pending/Draft Expenses", value: fmt(totalPending), icon: "⏳", color: "var(--amber-400)" },
+          ].map((s) => (
+            <div key={s.label} className="glass stat-card animate-fade-up">
+              <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8 }}>
+                <span style={{ fontSize: "1.5rem" }}>{s.icon}</span>
+                <span style={{ fontSize: "1.1rem", fontWeight: 800, color: s.color }}>{s.value}</span>
+              </div>
+              <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>{s.label}</div>
+            </div>
+          ))}
+          <div className="glass animate-fade-up" style={{ padding: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <button className="btn btn-primary" onClick={() => setIsModalOpen(true)} style={{ width: "100%", justifyContent: "center" }}>+ Log Expense</button>
+          </div>
         </div>
 
         <div className="glass table-container animate-fade-up">

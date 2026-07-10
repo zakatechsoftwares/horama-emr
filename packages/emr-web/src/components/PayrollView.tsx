@@ -67,29 +67,38 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
       {!hideTopBar && <TopBar title="Staff Payroll" subtitle="Manage salaries and deductions" />}
       <div className="page-content">
         
-        <div className="glass" style={{ padding: "16px 24px", marginBottom: 24, display: "flex", gap: 16, alignItems: "flex-end", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", gap: 16, alignItems: "flex-end" }}>
-            <div>
-              <label className="form-label">Month</label>
-              <input type="month" className="form-control" value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
+          <div className="glass stat-card animate-fade-up" style={{ display: "flex", flexDirection: "column", gap: 12, padding: 20 }}>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>Month Selection</div>
+            <div style={{ display: "flex", gap: 12 }}>
+              <input type="month" className="form-control" style={{ flex: 1 }} value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} />
+              <button className="btn btn-secondary" onClick={() => generateMutation.mutate(selectedMonth)}>
+                Generate
+              </button>
             </div>
-            <button className="btn btn-secondary" onClick={() => generateMutation.mutate(selectedMonth)}>
-              Generate Drafts
-            </button>
           </div>
-          
-          <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-            <div style={{ textAlign: "right" }}>
-              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Total Net Pay</div>
-              <div style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--teal-400)" }}>{fmt(totalNet)}</div>
+
+          <div className="glass stat-card animate-fade-up">
+            <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8 }}>
+              <span style={{ fontSize: "1.5rem" }}>💰</span>
+              <span style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--teal-400)" }}>{fmt(totalNet)}</span>
             </div>
-            {user?.role === "PROPRIETOR" && !allPaid && filteredPayroll.length > 0 && (
+            <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>Total Net Pay</div>
+          </div>
+
+          <div className="glass animate-fade-up" style={{ padding: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            {user?.role === "PROPRIETOR" && !allPaid && filteredPayroll.length > 0 ? (
               <button 
                 className="btn btn-primary" 
                 onClick={() => setPinModalOpen(true)}
+                style={{ width: "100%", justifyContent: "center" }}
               >
                 Authorize Payouts
               </button>
+            ) : (
+              <div style={{ color: "var(--text-muted)", fontSize: "0.9rem", textAlign: "center", fontWeight: 600 }}>
+                {allPaid ? "✅ All Paid" : "No pending payouts"}
+              </div>
             )}
           </div>
         </div>
