@@ -174,7 +174,7 @@ export default function AccountantInvoicesPage() {
                         </span>
                       </td>
                       <td>
-                        <Link href={`/cashier/invoices/${inv.id}`} className="btn btn-secondary btn-sm">
+                        <Link href={`/accountant/invoices/${inv.id}`} className="btn btn-secondary btn-sm">
                           View
                         </Link>
                       </td>
