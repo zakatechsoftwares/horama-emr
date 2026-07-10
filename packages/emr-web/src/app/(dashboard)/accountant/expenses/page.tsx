@@ -82,7 +82,7 @@ export default function ExpensesPage() {
           {isLoading ? (
             <div style={{ padding: 40, textAlign: "center" }}>Loading expenses...</div>
           ) : (
-            <table className="table">
+            <table className="emr-table">
               <thead>
                 <tr>
                   <th>Date</th>

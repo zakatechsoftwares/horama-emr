@@ -107,7 +107,7 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
           {isLoading ? (
             <div style={{ padding: 40, textAlign: "center" }}>Loading payroll...</div>
           ) : (
-            <table className="table">
+            <table className="emr-table">
               <thead>
                 <tr>
                   <th>Staff Member</th>
