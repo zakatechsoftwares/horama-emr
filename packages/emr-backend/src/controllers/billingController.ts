@@ -745,9 +745,11 @@ router.post("/invoices/:id/remind", authorize(UserRole.ACCOUNTANT, UserRole.PROP
       try {
         await sendWhatsappMessage(patient.phone, message);
         results.whatsapp = true;
+        await prisma.debtReminderLog.create({ data: { invoiceId: id, patientId: patient.id, method: "WHATSAPP", status: "SUCCESS", message } });
       } catch (err: any) {
         console.error(`[Debt Reminder] WhatsApp failed for ${patient.phone}:`, err.message);
         results.whatsappError = err.message;
+        await prisma.debtReminderLog.create({ data: { invoiceId: id, patientId: patient.id, method: "WHATSAPP", status: "FAILED", message: err.message } });
       }
     }
 
@@ -772,17 +774,32 @@ router.post("/invoices/:id/remind", authorize(UserRole.ACCOUNTANT, UserRole.PROP
             text: message,
           });
           results.email = true;
+          await prisma.debtReminderLog.create({ data: { invoiceId: id, patientId: patient.id, method: "EMAIL", status: "SUCCESS", message } });
         } else {
           console.log(`[Debt Reminder] Simulated Email to ${patient.email}: ${message}`);
           results.email = true; // Simulated success
+          await prisma.debtReminderLog.create({ data: { invoiceId: id, patientId: patient.id, method: "EMAIL", status: "SUCCESS", message: "[SIMULATED] " + message } });
         }
       } catch (err: any) {
         console.error(`[Debt Reminder] Email failed for ${patient.email}:`, err.message);
         results.emailError = err.message;
+        await prisma.debtReminderLog.create({ data: { invoiceId: id, patientId: patient.id, method: "EMAIL", status: "FAILED", message: err.message } });
       }
     }
 
     return res.json({ success: true, results, message: "Reminders sent successfully" });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.get("/invoices/:id/reminders", authorize(UserRole.ADMIN, UserRole.PROPRIETOR, UserRole.ACCOUNTANT), async (req, res) => {
+  try {
+    const logs = await prisma.debtReminderLog.findMany({
+      where: { invoiceId: req.params.id },
+      orderBy: { sentAt: "desc" }
+    });
+    return res.json(logs);
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

@@ -26,6 +26,7 @@ interface Invoice {
 
 export default function AccountantOutstandingPage() {
   const [search, setSearch] = useState("");
+  const [activeHistoryInvoice, setActiveHistoryInvoice] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["invoices"],
@@ -139,6 +140,13 @@ export default function AccountantOutstandingPage() {
                         >
                           Send Reminder
                         </button>
+                        <button 
+                          className="btn btn-secondary" 
+                          style={{ padding: "4px 8px", fontSize: "0.75rem" }}
+                          onClick={() => setActiveHistoryInvoice(inv.id)}
+                        >
+                          History
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -148,6 +156,51 @@ export default function AccountantOutstandingPage() {
           </div>
         </div>
       </div>
+
+      {activeHistoryInvoice && (
+        <ReminderHistoryModal 
+          invoiceId={activeHistoryInvoice} 
+          onClose={() => setActiveHistoryInvoice(null)} 
+        />
+      )}
     </>
+  );
+}
+
+function ReminderHistoryModal({ invoiceId, onClose }: { invoiceId: string, onClose: () => void }) {
+  const { data: logs, isLoading } = useQuery({
+    queryKey: ["reminder-history", invoiceId],
+    queryFn: () => api.get(`/billing/invoices/${invoiceId}/reminders`).then(r => r.data)
+  });
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-content animate-zoom-in" style={{ maxWidth: 600, padding: 32 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+          <h2 style={{ margin: 0, fontSize: "1.25rem", color: "var(--text-primary)" }}>Reminder History</h2>
+          <button onClick={onClose} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "1.5rem" }}>&times;</button>
+        </div>
+        {isLoading ? (
+          <div style={{ textAlign: "center", padding: 20 }}>Loading history...</div>
+        ) : (logs || []).length === 0 ? (
+          <div style={{ textAlign: "center", padding: 20, color: "var(--text-muted)" }}>No reminders sent yet.</div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12, maxHeight: 400, overflowY: "auto" }}>
+            {logs.map((log: any) => (
+              <div key={log.id} style={{ padding: 16, border: "1px solid var(--border-color)", borderRadius: 8, background: "rgba(255,255,255,0.02)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+                  <span style={{ fontWeight: 600, fontSize: "0.85rem", color: "var(--teal-400)" }}>{log.method}</span>
+                  <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{new Date(log.sentAt).toLocaleString()}</span>
+                </div>
+                <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: 8 }}>
+                  {log.message}
+                </div>
+                <span className={`badge ${log.status === 'SUCCESS' ? 'badge-green' : 'badge-red'}`}>{log.status}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

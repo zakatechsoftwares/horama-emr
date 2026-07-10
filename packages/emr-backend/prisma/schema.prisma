@@ -129,6 +129,7 @@ model Patient {
 
   labourRecords         LabourRecord[]             @relation("patientLabourRecords")
   bornInDeliveries      LabourDeliveryOutcome[]    @relation("babyDeliveryRecord")
+  debtReminders         DebtReminderLog[]          @relation("patientDebtReminders")
 
   @@map("patients")
 }
@@ -545,8 +546,24 @@ model Invoice {
   partPaymentRequest     PartPaymentRequest?
   payments               Payment[]
   wardClearanceRequest   WardClearanceRequest?
+  debtReminders          DebtReminderLog[]       @relation("invoiceDebtReminders")
 
   @@map("invoices")
+}
+
+model DebtReminderLog {
+  id        String   @id @default(uuid())
+  invoiceId String
+  patientId String
+  method    String   
+  status    String   
+  message   String
+  sentAt    DateTime @default(now())
+  
+  invoice   Invoice  @relation("invoiceDebtReminders", fields: [invoiceId], references: [id])
+  patient   Patient  @relation("patientDebtReminders", fields: [patientId], references: [id])
+
+  @@map("debt_reminder_logs")
 }
 
 model InvoiceLine {
