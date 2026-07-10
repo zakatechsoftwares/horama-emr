@@ -796,7 +796,7 @@ router.post("/invoices/:id/remind", authorize(UserRole.ACCOUNTANT, UserRole.PROP
 router.get("/invoices/:id/reminders", authorize(UserRole.ADMIN, UserRole.PROPRIETOR, UserRole.ACCOUNTANT), async (req, res) => {
   try {
     const logs = await prisma.debtReminderLog.findMany({
-      where: { invoiceId: req.params.id },
+      where: { invoiceId: req.params.id as string },
       orderBy: { sentAt: "desc" }
     });
     return res.json(logs);
