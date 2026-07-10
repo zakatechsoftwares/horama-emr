@@ -74,6 +74,8 @@ export default function InvoicePage() {
     }
   });
   const isProprietor = user?.role === UserRole.PROPRIETOR;
+  const isAccountant = user?.role === UserRole.ACCOUNTANT;
+  const isReadOnlyRole = isProprietor || isAccountant;
 
   const [payMethod, setPayMethod] = useState("CASH");
   const [payAmount, setPayAmount] = useState("");
@@ -497,7 +499,7 @@ export default function InvoicePage() {
             )}
 
             {/* Main payment form */}
-            {!isPaid && !isWaived && !isProprietor && (Number(inv.balanceDue) > 0 || !isHMO) ? (
+            {!isPaid && !isWaived && !isReadOnlyRole && (Number(inv.balanceDue) > 0 || !isHMO) ? (
               <div className="glass animate-fade-up" style={{ padding: 24 }}>
                 <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 20 }}>
                   {inv.isClearedToQueue || inv.isClearedForInpatient ? "Collect Deferred Balance" : "Process Payment"}
@@ -577,7 +579,7 @@ export default function InvoicePage() {
             ) : isWaived ? null : null}
 
             {/* HMO Instructions Panel */}
-            {isHMO && !isPaid && !isWaived && !isProprietor && (
+            {isHMO && !isPaid && !isWaived && !isReadOnlyRole && (
               <div className="glass animate-fade-up" style={{ padding: 20, borderLeft: "3px solid var(--violet-400)" }}>
                 <div style={{ fontWeight: 700, marginBottom: 8 }}>🏥 HMO Billing Instructions</div>
                 <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", lineHeight: 1.6 }}>
@@ -595,7 +597,7 @@ export default function InvoicePage() {
             )}
 
             {/* Request Approvals Panel */}
-            {!isPaid && !isWaived && !isProprietor && (
+            {!isPaid && !isWaived && !isReadOnlyRole && (
               <div className="glass animate-fade-up" style={{ padding: 20 }}>
                 <div style={{ fontWeight: 700, marginBottom: 12, fontSize: "0.875rem" }}>Request Approvals</div>
 
@@ -692,8 +694,8 @@ export default function InvoicePage() {
               </div>
             )}
 
-            <button className="btn btn-secondary" onClick={() => router.push(isProprietor ? "/proprietor/payments" : "/cashier")} style={{ justifyContent: "center" }}>
-              {isProprietor ? "← Back to Payment Logs" : "← Back to Invoices"}
+            <button className="btn btn-secondary" onClick={() => router.push(isProprietor ? "/proprietor/payments" : isAccountant ? "/accountant/invoices" : "/cashier")} style={{ justifyContent: "center" }}>
+              {isProprietor ? "← Back to Payment Logs" : isAccountant ? "← Back to Invoices" : "← Back to Invoices"}
             </button>
           </div>
         </div>

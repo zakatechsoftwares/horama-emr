@@ -252,7 +252,7 @@ router.use(authenticate);
 // POST /api/payments
 router.post(
   "/",
-  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN),
+  authorize(UserRole.CASHIER, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { invoiceId, amount, method, reference, notes } = req.body;
     if (!invoiceId || amount === undefined || amount === null || !method) {
@@ -897,7 +897,7 @@ router.post(
 // POST /api/payments/confirm-moniepoint-transaction
 router.post(
   "/confirm-moniepoint-transaction",
-  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN),
+  authorize(UserRole.CASHIER, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { transactionRef } = req.body;
     if (!transactionRef) return res.status(400).json({ error: "transactionRef is required" });
