@@ -95,7 +95,7 @@ router.patch("/:id/finance-approval", authorize(UserRole.PROPRIETOR, UserRole.AD
       return res.status(400).json({ error: "canApproveFinance must be a boolean" });
     }
     const user = await prisma.user.update({
-      where: { id: req.params.id },
+      where: { id: req.params.id as string },
       data: { canApproveFinance },
       select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, canApproveFinance: true }
     });
