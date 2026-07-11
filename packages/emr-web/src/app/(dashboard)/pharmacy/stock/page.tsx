@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { useAuthStore } from "@/store/authStore";
 import { UserRole } from "@emr/shared";
+import toast from "react-hot-toast";
 
 interface Drug {
   id: string;
@@ -171,7 +172,7 @@ export default function PharmacyStockPage() {
       });
       qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
       setReceiveDrug(null);
-      setReceiveForm({ quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "" });
+      setReceiveForm({ quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" });
     } catch (err: any) { setActionError(err.response?.data?.error || "Failed to receive stock"); }
     finally { setActionLoading(false); }
   };
