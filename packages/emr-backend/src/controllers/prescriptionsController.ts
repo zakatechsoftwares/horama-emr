@@ -96,7 +96,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
       status: (status as any) || "PENDING",
       patientId: patientId || undefined,
     },
-    orderBy: { createdAt: "asc" },
+    orderBy: { createdAt: "desc" },
     include: {
       lines: { include: { drugItem: true } },
       encounter: {
