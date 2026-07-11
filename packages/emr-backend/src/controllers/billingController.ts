@@ -381,16 +381,18 @@ router.patch(
 router.get(
   "/pending-approvals",
   authorizeFinanceApprover,
-  async (_req, res: Response) => {
+  async (req: AuthRequest, res: Response) => {
+    const isProprietorOrAdmin = req.user!.role === UserRole.PROPRIETOR || req.user!.role === UserRole.ADMIN;
+
     const [discounts, partPayments, exemptions, wardClearances, familyApprovals] = await Promise.all([
-      prisma.discountRequest.findMany({
+      isProprietorOrAdmin ? prisma.discountRequest.findMany({
         where: { status: "PENDING" },
         include: {
           invoice: { include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } } },
           requestedBy: { select: { firstName: true, lastName: true } },
         },
         orderBy: { createdAt: "desc" },
-      }),
+      }) : Promise.resolve([]),
       prisma.partPaymentRequest.findMany({
         where: { status: "PENDING" },
         include: {
@@ -399,22 +401,22 @@ router.get(
         },
         orderBy: { createdAt: "desc" },
       }),
-      prisma.exemptionRequest.findMany({
+      isProprietorOrAdmin ? prisma.exemptionRequest.findMany({
         where: { status: "PENDING" },
         include: {
           invoice: { include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } } },
           requestedBy: { select: { firstName: true, lastName: true } },
         },
         orderBy: { createdAt: "desc" },
-      }),
-      prisma.wardClearanceRequest.findMany({
+      }) : Promise.resolve([]),
+      isProprietorOrAdmin ? prisma.wardClearanceRequest.findMany({
         where: { status: "PENDING" },
         include: {
           invoice: { include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } } },
           requestedBy: { select: { firstName: true, lastName: true } },
         },
         orderBy: { createdAt: "desc" },
-      }),
+      }) : Promise.resolve([]),
       prisma.patient.findMany({
         where: { familyApprovalStatus: "PENDING" },
         include: {
