@@ -8,8 +8,8 @@ export default function SettingsPage() {
   return (
     <>
       <TopBar title="Settings" subtitle="Manage hospital settings and configurations" />
-      <SettingsManager />
       <StaffAuthManager />
+      <SettingsManager />
     </>
   );
 }

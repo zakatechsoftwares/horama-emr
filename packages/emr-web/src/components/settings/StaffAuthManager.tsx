@@ -13,6 +13,7 @@ interface UserData {
 }
 
 export function StaffAuthManager() {
+  const [searchQuery, setSearchQuery] = useState("");
   const queryClient = useQueryClient();
   const { data: users, isLoading } = useQuery({
     queryKey: ["users-all"],
@@ -43,6 +44,17 @@ export function StaffAuthManager() {
         Grant specific staff members the authority to approve or reject deferred payments and part-payment requests.
       </p>
 
+      <div style={{ marginBottom: 16 }}>
+        <input 
+          type="text" 
+          className="form-control" 
+          placeholder="Search by name, role, or ID..." 
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          style={{ maxWidth: 400 }}
+        />
+      </div>
+
       <div style={{ overflowX: "auto" }}>
         <table className="emr-table">
           <thead>
@@ -54,7 +66,9 @@ export function StaffAuthManager() {
             </tr>
           </thead>
           <tbody>
-            {eligibleUsers.map(user => (
+            {eligibleUsers.filter(u => 
+              `${u.firstName} ${u.lastName} ${u.role} ${u.staffId}`.toLowerCase().includes(searchQuery.toLowerCase())
+            ).map(user => (
               <tr key={user.id}>
                 <td style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{user.staffId}</td>
                 <td style={{ fontWeight: 600 }}>{user.firstName} {user.lastName}</td>
@@ -79,10 +93,12 @@ export function StaffAuthManager() {
                 </td>
               </tr>
             ))}
-            {eligibleUsers.length === 0 && (
+            {eligibleUsers.filter(u => 
+              `${u.firstName} ${u.lastName} ${u.role} ${u.staffId}`.toLowerCase().includes(searchQuery.toLowerCase())
+            ).length === 0 && (
               <tr>
                 <td colSpan={4} style={{ textAlign: "center", color: "var(--text-muted)", padding: 20 }}>
-                  No eligible staff found.
+                  No staff found matching your search.
                 </td>
               </tr>
             )}

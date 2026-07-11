@@ -650,10 +650,10 @@ export default function InvoicePage() {
                   </div>
                 )}
 
-                {/* Queue Clearance Request */}
+                {/* Ward Clearance Request */}
                 {!showClearance ? (
                   <button className="btn btn-secondary" style={{ width: "100%", justifyContent: "center", marginBottom: 8 }} onClick={() => setShowClearance(true)}>
-                    🔓 Request Queue Clearance
+                    🔓 Request Ward Clearance
                   </button>
                 ) : (
                   <div style={{ marginBottom: 12 }}>
