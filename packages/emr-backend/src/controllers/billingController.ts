@@ -409,14 +409,14 @@ router.get(
         },
         orderBy: { createdAt: "desc" },
       }) : Promise.resolve([]),
-      isProprietorOrAdmin ? prisma.wardClearanceRequest.findMany({
+      prisma.wardClearanceRequest.findMany({
         where: { status: "PENDING" },
         include: {
           invoice: { include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } } },
           requestedBy: { select: { firstName: true, lastName: true } },
         },
         orderBy: { createdAt: "desc" },
-      }) : Promise.resolve([]),
+      }),
       prisma.patient.findMany({
         where: { familyApprovalStatus: "PENDING" },
         include: {
@@ -544,7 +544,7 @@ router.post(
 // PATCH /api/billing/ward-clearance-requests/:id/approve
 router.patch(
   "/ward-clearance-requests/:id/approve",
-  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  authorizeFinanceApprover,
   async (req: AuthRequest, res: Response) => {
     const { reviewNotes } = req.body;
     const request = await prisma.wardClearanceRequest.update({
@@ -601,7 +601,7 @@ router.patch(
 // PATCH /api/billing/ward-clearance-requests/:id/reject
 router.patch(
   "/ward-clearance-requests/:id/reject",
-  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  authorizeFinanceApprover,
   async (req: AuthRequest, res: Response) => {
     const { reviewNotes } = req.body;
     const request = await prisma.wardClearanceRequest.update({
