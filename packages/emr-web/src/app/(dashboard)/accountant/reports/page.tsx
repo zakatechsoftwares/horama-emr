@@ -186,7 +186,7 @@ export default function AccountantReportsPage() {
                     {revData?.topDebtors?.map((p: any) => (
                       <tr key={p.id}>
                         <td style={{ color: "var(--teal-400)", fontWeight: 600 }}>{p.hospitalNumber}</td>
-                        <td style={{ fontWeight: 600 }}>{p.name}</td>
+                        <td style={{ fontWeight: 600 }}>{p.firstName} {p.lastName}</td>
                         <td style={{ fontWeight: 700, color: "var(--amber-400)" }}>₦{p.outstandingBalance.toLocaleString()}</td>
                       </tr>
                     ))}
