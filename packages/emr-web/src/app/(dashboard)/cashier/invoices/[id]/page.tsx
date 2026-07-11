@@ -300,10 +300,15 @@ export default function InvoicePage() {
     );
   }
 
-  const isPaid = inv.status === "PAID";
   const isWaived = inv.status === "WAIVED";
   const isHMO = inv.paymentType === "INSURANCE";
   const isDeferred = inv.paymentType === "FAMILY_DEFERRED";
+
+  const liveNetAmount = Number(inv.totalAmount) - Number(inv.discount || 0);
+  const coveredByHMO = isHMO ? inv.lines.filter((l: any) => l.hmoAuthorization?.status === "AUTHORIZED").reduce((s: number, l: any) => s + Number(l.totalPrice), 0) : 0;
+  const patientTotal = Math.max(0, liveNetAmount - coveredByHMO);
+  const displayBalance = Math.max(0, patientTotal - Number(inv.paidAmount));
+  const isPaid = inv.status === "PAID" && displayBalance <= 0;
   const statusColor: Record<string, string> = {
     ISSUED: "badge-amber", PARTIAL: "badge-teal", PAID: "badge-green", WAIVED: "badge-slate",
   };
@@ -318,7 +323,7 @@ export default function InvoicePage() {
     <>
       <TopBar
         title={`Invoice ${inv.invoiceNo}`}
-        subtitle={`${inv.patient.firstName} {inv.patient.lastName} — ${inv.patient.hospitalNumber}`}
+        subtitle={`${inv.patient.firstName} ${inv.patient.lastName} — ${inv.patient.hospitalNumber}`}
       />
       <div className="page-content">
 
@@ -385,7 +390,7 @@ export default function InvoicePage() {
                 </thead>
                 <tbody>
                   {inv.lines.map((line) => {
-                    const isPatientPays = isHMO && (!line.hmoAuthorization || line.hmoAuthorization.status === "DENIED");
+                    const isPatientPays = isHMO && (line.hmoAuthorization?.status === "DENIED");
                     const isHMOPays = isHMO && line.hmoAuthorization?.status === "AUTHORIZED";
                     return (
                       <tr key={line.id} style={{ background: isPatientPays ? "rgba(239,68,68,0.03)" : "transparent" }}>
@@ -421,22 +426,6 @@ export default function InvoicePage() {
               <div style={{ padding: "16px 24px", borderTop: "1px solid var(--border-color)" }}>
                 <div style={{ maxWidth: 300, marginLeft: "auto" }}>
                   {(() => {
-                    // Always compute netAmount live to avoid stale DB values
-                    const liveNetAmount = Number(inv.totalAmount) - Number(inv.discount || 0);
-
-                    // coveredByHMO = sum of AUTHORIZED line totals
-                    const coveredByHMO = isHMO
-                      ? inv.lines
-                          .filter((l: any) => l.hmoAuthorization?.status === "AUTHORIZED")
-                          .reduce((s: number, l: any) => s + Number(l.totalPrice), 0)
-                      : 0;
-
-                    // Patient out-of-pocket = discounted net minus what HMO covers
-                    const patientTotal = Math.max(0, liveNetAmount - coveredByHMO);
-
-                    // Balance still owed by patient (HMO coverage is not "paid" by patient)
-                    const displayBalance = Math.max(0, patientTotal - Number(inv.paidAmount));
-
                     return [
                       { label: "Invoice Subtotal", value: fmt(inv.totalAmount) },
                       Number(inv.discount) > 0 && { label: "Discount", value: `−${fmt(inv.discount)}`, color: "var(--green-400)" },
@@ -576,7 +565,12 @@ export default function InvoicePage() {
                 <div style={{ fontSize: "2.5rem", marginBottom: 12 }}>✅</div>
                 <div style={{ fontWeight: 700, color: "var(--green-400)" }}>Invoice Fully Paid</div>
               </div>
-            ) : isWaived ? null : null}
+            ) : isWaived ? (
+              <div className="glass animate-fade-up" style={{ padding: 24, textAlign: "center" }}>
+                <div style={{ fontSize: "2.5rem", marginBottom: 12 }}>🛡️</div>
+                <div style={{ fontWeight: 700, color: "var(--slate-400)" }}>Invoice Waived / Exempted</div>
+              </div>
+            ) : null}
 
             {/* HMO Instructions Panel */}
             {isHMO && !isPaid && !isWaived && !isReadOnlyRole && (
