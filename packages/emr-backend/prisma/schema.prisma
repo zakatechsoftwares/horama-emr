@@ -1534,6 +1534,9 @@ model Expense {
   date           DateTime      @default(now())
   status         ExpenseStatus @default(DRAFT)
   
+  supplierBankCode      String?
+  supplierAccountNumber String?
+  
   recordedById   String
   approvedById   String?
   

@@ -56,7 +56,9 @@ export default function PharmacyStockPage() {
 
   // Form states
   const [drugForm, setDrugForm] = useState({ genericName: "", brandName: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
-  const [receiveForm, setReceiveForm] = useState({ quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "" });
+  const [receiveForm, setReceiveForm] = useState({ 
+    quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" 
+  });
   const [transferQty, setTransferQty] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
@@ -371,6 +373,14 @@ export default function PharmacyStockPage() {
                   <div style={{ gridColumn: "span 2" }}>
                     <label className="form-label">Supplier *</label>
                     <input className="form-control" value={receiveForm.supplier} onChange={(e) => setReceiveForm((p) => ({ ...p, supplier: e.target.value }))} required placeholder="Supplier / vendor name" />
+                  </div>
+                  <div>
+                    <label className="form-label">Supplier Bank Code</label>
+                    <input className="form-control" value={receiveForm.supplierBankCode} onChange={(e) => setReceiveForm((p) => ({ ...p, supplierBankCode: e.target.value }))} placeholder="e.g. 058 (GTB)" />
+                  </div>
+                  <div>
+                    <label className="form-label">Supplier Account Number</label>
+                    <input className="form-control" value={receiveForm.supplierAccountNumber} onChange={(e) => setReceiveForm((p) => ({ ...p, supplierAccountNumber: e.target.value }))} placeholder="10-digit account" />
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 10 }}>

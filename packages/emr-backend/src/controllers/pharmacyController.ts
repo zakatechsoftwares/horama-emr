@@ -129,9 +129,19 @@ router.get("/receipts", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (r
 
 // POST /api/pharmacy/receive — goods received into store
 router.post("/receive", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { drugItemId, quantity, batchNumber, expiryDate, unitCost, supplier, notes } = req.body;
+  const { drugItemId, quantity, batchNumber, expiryDate, unitCost, supplier, notes, supplierBankCode, supplierAccountNumber } = req.body;
   if (!drugItemId || !quantity) {
     return res.status(400).json({ error: "drugItemId and quantity are required" });
+  }
+
+  const cost = parseFloat(unitCost);
+  if (isNaN(cost) || cost <= 0) {
+    return res.status(400).json({ error: "A valid unit cost greater than 0 is required for restocking." });
+  }
+
+  const drugItem = await prisma.drugItem.findUnique({ where: { id: drugItemId } });
+  if (!drugItem) {
+    return res.status(404).json({ error: "Drug item not found" });
   }
 
   await prisma.$transaction([
@@ -154,7 +164,18 @@ router.post("/receive", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (r
     }),
     prisma.drugItem.update({
       where: { id: drugItemId },
-      data: { sellingPrice: unitCost ? parseFloat(unitCost) : undefined }
+      data: { sellingPrice: cost }
+    }),
+    prisma.expense.create({
+      data: {
+        amount: cost * quantity,
+        category: "Pharmacy Restock",
+        description: `Restock of ${quantity} units of ${drugItem.genericName} from ${supplier || 'Unknown Supplier'}. Notes: ${notes || ''}`,
+        status: "DRAFT",
+        recordedById: req.user!.id,
+        supplierBankCode,
+        supplierAccountNumber
+      }
     }),
   ]);
 
