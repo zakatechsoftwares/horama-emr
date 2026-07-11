@@ -10,6 +10,7 @@ export interface AuthRequest extends Request {
     name: string;
     firstName?: string;
     lastName?: string;
+    canApproveFinance?: boolean;
   };
 }
 
@@ -32,6 +33,7 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       email: string;
       firstName: string;
       lastName: string;
+      canApproveFinance: boolean;
     };
 
     req.user = {
@@ -41,6 +43,7 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       name: `${payload.firstName || ''} ${payload.lastName || ''}`.trim(),
       firstName: payload.firstName,
       lastName: payload.lastName,
+      canApproveFinance: payload.canApproveFinance,
     };
     next();
   } catch {
@@ -61,4 +64,17 @@ export function authorize(...roles: UserRole[]) {
     }
     next();
   };
+}
+
+/** Finance approver guard */
+export function authorizeFinanceApprover(req: AuthRequest, res: Response, next: NextFunction): void {
+  if (!req.user) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  if (req.user.role === UserRole.PROPRIETOR || req.user.role === UserRole.ADMIN || req.user.canApproveFinance) {
+    next();
+    return;
+  }
+  res.status(403).json({ error: "Insufficient permissions to approve finance requests" });
 }

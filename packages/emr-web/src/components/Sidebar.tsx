@@ -52,6 +52,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   [UserRole.LAB_TECHNICIAN]: [
     { label: "Dashboard", href: "/laboratory", icon: "🏠" },
     { label: "Test Queue", href: "/laboratory/queue", icon: "🔬" },
+    { label: "Results Archive", href: "/laboratory/archive", icon: "🗄️" },
   ],
   [UserRole.LAB_SCIENTIST]: [
     { label: "Dashboard", href: "/laboratory", icon: "📊" },
@@ -83,7 +84,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   ],
   [UserRole.PROPRIETOR]: [
     { label: "Revenue Dashboard", href: "/proprietor", icon: "📈" },
-    { label: "Pending Approvals", href: "/proprietor/approvals", icon: "✅" },
+    { label: "Pending Approvals", href: "/approvals", icon: "✅" },
     { label: "Family Accounts", href: "/proprietor/family", icon: "👨‍👩‍👧‍👦" },
     { label: "Expenses", href: "/proprietor/expenses", icon: "💸" },
     { label: "Payroll", href: "/proprietor/payroll", icon: "👥" },
@@ -129,7 +130,14 @@ export function Sidebar() {
   const pathname = usePathname();
 
   if (!user) return null;
-  const navItems = NAV_BY_ROLE[user.role] || [];
+  const navItems = user ? [...NAV_BY_ROLE[user.role]] : [];
+
+  if (user?.canApproveFinance && user.role !== UserRole.PROPRIETOR && user.role !== UserRole.ADMIN) {
+    // Insert pending approvals link if authorized
+    navItems.splice(1, 0, { label: "Pending Approvals", href: "/approvals", icon: "✅" });
+  }
+
+  const roleLabel = user ? ROLE_LABEL[user.role] : "";
 
   return (
     <>

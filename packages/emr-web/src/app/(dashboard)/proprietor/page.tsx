@@ -130,7 +130,7 @@ export default function ProprietorPage() {
           <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
             <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <div className="section-title">Pending Approvals</div>
-              <Link href="/proprietor/approvals" className="btn btn-secondary btn-sm">View All</Link>
+              <Link href="/approvals" className="btn btn-secondary btn-sm">View All</Link>
             </div>
             <div style={{ padding: "12px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
               {totalPending === 0 && (
@@ -146,7 +146,7 @@ export default function ProprietorPage() {
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{d.invoice?.patient ? d.invoice.patient.firstName + ' ' + d.invoice.patient.lastName : ''} • ₦{Number(d.amount).toLocaleString()}</div>
                       <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 2 }}>{d.reason}</div>
                     </div>
-                    <Link href="/proprietor/approvals" className="btn btn-primary btn-sm">Review</Link>
+                    <Link href="/approvals" className="btn btn-primary btn-sm">Review</Link>
                   </div>
                 </div>
               ))}
@@ -157,7 +157,7 @@ export default function ProprietorPage() {
                       <div style={{ fontWeight: 600, fontSize: "0.85rem" }}>Part-Payment Request</div>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{p.invoice?.patient ? p.invoice.patient.firstName + ' ' + p.invoice.patient.lastName : ''} • Pay ₦{Number(p.amountNow).toLocaleString()} now</div>
                     </div>
-                    <Link href="/proprietor/approvals" className="btn btn-primary btn-sm">Review</Link>
+                    <Link href="/approvals" className="btn btn-primary btn-sm">Review</Link>
                   </div>
                 </div>
               ))}
@@ -169,7 +169,7 @@ export default function ProprietorPage() {
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{w.invoice?.patient ? w.invoice.patient.firstName + ' ' + w.invoice.patient.lastName : ''} • Unpaid: ₦{Number(w.invoice?.balanceDue).toLocaleString()}</div>
                       <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 2 }}>{w.reason}</div>
                     </div>
-                    <Link href="/proprietor/approvals" className="btn btn-primary btn-sm">Review</Link>
+                    <Link href="/approvals" className="btn btn-primary btn-sm">Review</Link>
                   </div>
                 </div>
               ))}

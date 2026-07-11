@@ -15,7 +15,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
   
   const users = await prisma.user.findMany({
     where,
-    select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true, createdAt: true },
+    select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true, canApproveFinance: true, createdAt: true },
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
   });
   return res.json(users);
@@ -53,7 +53,7 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await prisma.user.create({
       data: { staffId, firstName, lastName, email: email.toLowerCase().trim(), passwordHash, role, phone },
-      select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true },
+      select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true, canApproveFinance: true },
     });
 
     return res.status(201).json(user);
@@ -84,6 +84,25 @@ router.delete("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: R
       return res.status(400).json({ error: "Cannot delete this user because they have recorded encounters, invoices, or other data. Please edit them and set to Inactive instead." });
     }
     return res.status(500).json({ error: "Failed to delete user" });
+  }
+});
+
+// PATCH /api/users/:id/finance-approval — Proprietor/Admin only
+router.patch("/:id/finance-approval", authorize(UserRole.PROPRIETOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const { canApproveFinance } = req.body;
+    if (typeof canApproveFinance !== "boolean") {
+      return res.status(400).json({ error: "canApproveFinance must be a boolean" });
+    }
+    const user = await prisma.user.update({
+      where: { id: req.params.id },
+      data: { canApproveFinance },
+      select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, canApproveFinance: true }
+    });
+    return res.json(user);
+  } catch (err: any) {
+    if (err.code === "P2025") return res.status(404).json({ error: "User not found" });
+    return res.status(500).json({ error: "Internal server error" });
   }
 });
 

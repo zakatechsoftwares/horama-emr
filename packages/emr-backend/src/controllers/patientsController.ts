@@ -1,6 +1,6 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
-import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { authenticate, authorize, authorizeFinanceApprover, AuthRequest } from "../middleware/authMiddleware";
 import { generateHospitalNumber } from "../services/numberService";
 import { UserRole, NotificationType } from "@emr/shared";
 import { wsManager } from "../lib/wsManager";
@@ -254,7 +254,7 @@ router.patch(
 // POST /api/patients/:id/approve-family
 router.post(
   "/:id/approve-family",
-  authorize(UserRole.ADMIN, UserRole.PROPRIETOR),
+  authorizeFinanceApprover,
   async (req: AuthRequest, res: Response) => {
     const { status } = req.body; // "APPROVED" or "REJECTED"
     if (!status || !["APPROVED", "REJECTED"].includes(status)) {

@@ -19,6 +19,7 @@ model User {
   phone                   String?
   transactionPin          String?
   isActive                Boolean                    @default(true)
+  canApproveFinance       Boolean                    @default(false)
   createdAt               DateTime                   @default(now())
   updatedAt               DateTime                   @updatedAt
   admissionsCreated       Admission[]

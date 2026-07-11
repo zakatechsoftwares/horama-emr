@@ -11,9 +11,9 @@ const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || "dev-refresh-secret";
 const ACCESS_EXPIRES = process.env.ACCESS_TOKEN_EXPIRES_IN || "15m";
 const REFRESH_EXPIRES = process.env.REFRESH_TOKEN_EXPIRES_IN || "7d";
 
-function signAccess(user: { id: string; role: UserRole; email: string; firstName: string; lastName: string }) {
+function signAccess(user: { id: string; role: UserRole; email: string; firstName: string; lastName: string; canApproveFinance: boolean }) {
   return jwt.sign(
-    { sub: user.id, role: user.role, email: user.email, firstName: user.firstName, lastName: user.lastName },
+    { sub: user.id, role: user.role, email: user.email, firstName: user.firstName, lastName: user.lastName, canApproveFinance: user.canApproveFinance },
     JWT_SECRET,
     { expiresIn: ACCESS_EXPIRES as any }
   );
@@ -79,6 +79,7 @@ router.post("/login", async (req: Request, res: Response) => {
         email: user.email,
         role: user.role,
         staffId: user.staffId,
+        canApproveFinance: user.canApproveFinance,
       },
     });
   } catch (err) {
@@ -149,7 +150,7 @@ router.post("/logout", authenticate, async (req: AuthRequest, res: Response) => 
 router.get("/me", authenticate, async (req: AuthRequest, res: Response) => {
   const user = await prisma.user.findUnique({
     where: { id: req.user!.id },
-    select: { id: true, firstName: true, lastName: true, email: true, role: true, staffId: true, isActive: true },
+    select: { id: true, firstName: true, lastName: true, email: true, role: true, staffId: true, isActive: true, canApproveFinance: true },
   });
   return user ? res.json(user) : res.status(404).json({ error: "User not found" });
 });

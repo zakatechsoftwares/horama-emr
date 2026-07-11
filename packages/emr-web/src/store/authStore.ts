@@ -12,6 +12,7 @@ interface AuthUser {
   email: string;
   role: UserRole;
   staffId: string;
+  canApproveFinance?: boolean;
 }
 
 interface AuthState {

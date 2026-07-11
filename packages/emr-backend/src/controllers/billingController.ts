@@ -1,6 +1,6 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
-import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { authenticate, authorize, authorizeFinanceApprover, AuthRequest } from "../middleware/authMiddleware";
 import { wsManager } from "../lib/wsManager";
 import { NotificationType, UserRole } from "@emr/shared";
 import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter } from "../services/invoiceService";
@@ -265,7 +265,7 @@ router.patch(
 // PATCH /api/billing/part-payment-requests/:id/approve
 router.patch(
   "/part-payment-requests/:id/approve",
-  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  authorizeFinanceApprover,
   async (req: AuthRequest, res: Response) => {
     const { reviewNotes, approvedAmountNow } = req.body;
     
@@ -285,7 +285,7 @@ router.patch(
 // PATCH /api/billing/part-payment-requests/:id/reject
 router.patch(
   "/part-payment-requests/:id/reject",
-  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  authorizeFinanceApprover,
   async (req: AuthRequest, res: Response) => {
     const { reviewNotes } = req.body;
     const request = await prisma.partPaymentRequest.update({
@@ -380,7 +380,7 @@ router.patch(
 // GET /api/billing/pending-approvals — proprietor view
 router.get(
   "/pending-approvals",
-  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  authorizeFinanceApprover,
   async (_req, res: Response) => {
     const [discounts, partPayments, exemptions, wardClearances, familyApprovals] = await Promise.all([
       prisma.discountRequest.findMany({
