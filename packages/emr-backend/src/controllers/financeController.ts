@@ -288,6 +288,26 @@ router.put("/payroll/salary/:userId", authorize(UserRole.PROPRIETOR, UserRole.AC
       data: dataToUpdate
     });
     
+    // Auto-update DRAFT payrolls if base salary was changed
+    if (dataToUpdate.baseSalary !== undefined) {
+      const draftPayrolls = await prisma.payroll.findMany({
+        where: { userId, status: "DRAFT" }
+      });
+      
+      for (const draft of draftPayrolls) {
+        const bonus = Number(draft.bonuses);
+        const deduct = Number(draft.deductions);
+        const base = dataToUpdate.baseSalary;
+        const tax = calculatePAYE2025(base + bonus);
+        const netPay = base + bonus - deduct - tax;
+
+        await prisma.payroll.update({
+          where: { id: draft.id },
+          data: { baseSalary: base, tax, netPay }
+        });
+      }
+    }
+    
     res.json(user);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
