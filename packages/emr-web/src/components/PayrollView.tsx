@@ -125,6 +125,7 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
                   <th>Base Salary (₦)</th>
                   <th>Bonuses (₦)</th>
                   <th>Deductions (₦)</th>
+                  <th>Tax (₦)</th>
                   <th>Net Pay (₦)</th>
                   <th>Status</th>
                 </tr>
@@ -163,6 +164,7 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
                         />
                       )}
                     </td>
+                    <td>{fmt(p.tax || 0)}</td>
                     <td style={{ fontWeight: 600 }}>{fmt(p.netPay)}</td>
                     <td>
                       <span className={`badge ${p.status === 'PAID' ? 'badge-green' : p.status === 'APPROVED' ? 'badge-amber' : 'badge-slate'}`}>

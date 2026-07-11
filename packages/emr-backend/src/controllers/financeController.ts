@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole, NotificationType } from "@emr/shared";
 import { wsManager } from "../lib/wsManager";
-
+import { calculatePAYE2025 } from "../utils/taxCalculator";
 const router = Router();
 
 router.use(authenticate);
@@ -177,14 +177,19 @@ router.post("/payroll/generate", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIE
       });
 
       if (!existing) {
+        const baseSalary = Number(user.baseSalary || 0);
+        const tax = calculatePAYE2025(baseSalary);
+        const netPay = baseSalary - tax;
+
         const draft = await prisma.payroll.create({
           data: {
             userId: user.id,
             monthYear,
-            baseSalary: user.baseSalary || 0,
+            baseSalary: baseSalary,
             bonuses: 0,
             deductions: 0,
-            netPay: user.baseSalary || 0,
+            tax: tax,
+            netPay: netPay,
             status: "DRAFT"
           }
         });
@@ -209,10 +214,11 @@ router.put("/payroll/:id", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), 
     if (!payroll) return res.status(404).json({ error: "Payroll not found" });
     if (payroll.status === "PAID") return res.status(400).json({ error: "Cannot modify a paid payroll entry" });
 
-    const base = Number(baseSalary || payroll.baseSalary);
-    const bonus = Number(bonuses || payroll.bonuses);
-    const deduct = Number(deductions || payroll.deductions);
-    const netPay = base + bonus - deduct;
+    const base = Number(baseSalary !== undefined ? baseSalary : payroll.baseSalary);
+    const bonus = Number(bonuses !== undefined ? bonuses : payroll.bonuses);
+    const deduct = Number(deductions !== undefined ? deductions : payroll.deductions);
+    const tax = calculatePAYE2025(base + bonus);
+    const netPay = base + bonus - deduct - tax;
 
     const updated = await prisma.payroll.update({
       where: { id },
@@ -220,6 +226,7 @@ router.put("/payroll/:id", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), 
         baseSalary: base,
         bonuses: bonus,
         deductions: deduct,
+        tax: tax,
         netPay: netPay
       }
     });
