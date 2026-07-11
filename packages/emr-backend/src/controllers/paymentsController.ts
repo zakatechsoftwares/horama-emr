@@ -260,6 +260,10 @@ router.post(
         .status(400)
         .json({ error: "invoiceId, amount, and method are required" });
     }
+    
+    if (method === "CASH" && (!reference || !reference.trim())) {
+      return res.status(400).json({ error: "Reference or Receipt No is required for cash payments" });
+    }
 
     const invoice = await prisma.invoice.findUniqueOrThrow({
       where: { id: invoiceId },

@@ -114,6 +114,10 @@ export default function InvoicePage() {
       setPayError("Enter a valid amount");
       return;
     }
+    if (payMethod === "CASH" && !payRef.trim()) {
+      setPayError("Reference is required for cash payments");
+      return;
+    }
     setProcessing(true);
     setPayError("");
     setTransferData(null);
@@ -193,11 +197,19 @@ export default function InvoicePage() {
     setClearanceReason("");
   };
 
+  const [isPrinting, setIsPrinting] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
-  const handlePrint = useReactToPrint({
+  const handlePrintFn = useReactToPrint({
     contentRef: printRef,
     documentTitle: `Invoice-${inv?.invoiceNo || id}`,
   });
+  const handlePrint = () => {
+    setIsPrinting(true);
+    setTimeout(() => {
+      handlePrintFn();
+      setIsPrinting(false);
+    }, 500);
+  };
 
   const [sharingDoc, setSharingDoc] = useState(false);
   const handleShareWhatsappDocument = async () => {
@@ -332,8 +344,8 @@ export default function InvoicePage() {
         </div>
 
         <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16, gap: 12 }}>
-          <button className="btn btn-secondary" onClick={() => handlePrint()} style={{ borderColor: "var(--border-color)", background: "rgba(255,255,255,0.03)" }}>
-            🖨️ Print / Save PDF
+          <button className="btn btn-secondary" onClick={() => handlePrint()} style={{ borderColor: "var(--border-color)", background: "rgba(255,255,255,0.03)" }} disabled={isPrinting}>
+            {isPrinting ? <span style={{ display: "inline-block", animation: "spin 1s linear infinite" }}>⏳</span> : "🖨️ Print / Save PDF"}
           </button>
           <button className="btn btn-secondary" onClick={handleShareWhatsappDocument} disabled={sharingDoc} style={{ borderColor: "var(--border-color)", background: "rgba(255,255,255,0.03)", color: "var(--teal-400)" }}>
             {sharingDoc ? "⏳ Sending..." : "📱 Share via WhatsApp"}
@@ -532,10 +544,10 @@ export default function InvoicePage() {
                       )}
                     </select>
                   </div>
-                  {payMethod !== "CASH" && payMethod !== "POS" && payMethod !== "BANK_TRANSFER" && (
+                  {payMethod !== "POS" && payMethod !== "BANK_TRANSFER" && (
                     <div style={{ marginBottom: 14 }}>
-                      <label className="form-label">Reference / Transaction ID</label>
-                      <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." />
+                      <label className="form-label">Reference / Receipt No {payMethod === "CASH" && <span style={{ color: "var(--red-400)" }}>*</span>}</label>
+                      <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference or Receipt No..." required={payMethod === "CASH"} />
                     </div>
                   )}
                   <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0))}>

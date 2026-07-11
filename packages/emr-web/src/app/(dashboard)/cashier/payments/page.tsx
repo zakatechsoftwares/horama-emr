@@ -61,8 +61,11 @@ export default function CashierPaymentsPage() {
 
   useEffect(() => {
     if (isPrinting && selectedPayment) {
-      handlePrintFn();
-      setIsPrinting(false);
+      const timer = setTimeout(() => {
+        handlePrintFn();
+        setIsPrinting(false);
+      }, 500);
+      return () => clearTimeout(timer);
     }
   }, [isPrinting, selectedPayment, handlePrintFn]);
 
@@ -241,8 +244,10 @@ export default function CashierPaymentsPage() {
                           {p.reference || "—"}
                         </td>
                         <td style={{ textAlign: "right" }}>
-                          <button className="btn btn-secondary btn-sm" onClick={() => handlePrintClick(p)}>
-                            🖨️ Print
+                          <button className="btn btn-secondary btn-sm" onClick={() => handlePrintClick(p)} disabled={isPrinting && selectedPayment?.id === p.id}>
+                            {isPrinting && selectedPayment?.id === p.id ? (
+                              <span style={{ display: "inline-block", animation: "spin 1s linear infinite" }}>⏳</span>
+                            ) : "🖨️ Print"}
                           </button>
                         </td>
                       </tr>
