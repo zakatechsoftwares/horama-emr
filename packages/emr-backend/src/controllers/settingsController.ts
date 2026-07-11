@@ -1,7 +1,6 @@
 import { Router, Request, Response } from "express";
 import { PrismaClient } from "@prisma/client";
-import { authorize } from "../middleware/auth";
-import { authenticate } from "../middleware/auth";
+import { authorize, authenticate } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 
 const router = Router();
