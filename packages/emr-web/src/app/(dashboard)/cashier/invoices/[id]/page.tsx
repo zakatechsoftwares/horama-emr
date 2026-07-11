@@ -114,10 +114,6 @@ export default function InvoicePage() {
       setPayError("Enter a valid amount");
       return;
     }
-    if (payMethod === "CASH" && !payRef.trim()) {
-      setPayError("Reference is required for cash payments");
-      return;
-    }
     setProcessing(true);
     setPayError("");
     setTransferData(null);
@@ -544,10 +540,10 @@ export default function InvoicePage() {
                       )}
                     </select>
                   </div>
-                  {payMethod !== "POS" && payMethod !== "BANK_TRANSFER" && (
+                  {payMethod !== "CASH" && payMethod !== "POS" && payMethod !== "BANK_TRANSFER" && (
                     <div style={{ marginBottom: 14 }}>
-                      <label className="form-label">Reference / Receipt No {payMethod === "CASH" && <span style={{ color: "var(--red-400)" }}>*</span>}</label>
-                      <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference or Receipt No..." required={payMethod === "CASH"} />
+                      <label className="form-label">Reference / Transaction ID</label>
+                      <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." />
                     </div>
                   )}
                   <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0))}>

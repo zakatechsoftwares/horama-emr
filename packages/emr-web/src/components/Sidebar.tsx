@@ -93,6 +93,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Requisitions", href: "/proprietor/requisitions", icon: "🛒" },
     { label: "Reports", href: "/proprietor/reports", icon: "📊" },
     { label: "Session Logs", href: "/proprietor/logs", icon: "🔐" },
+    { label: "Settings", href: "/proprietor/settings", icon: "⚙️" },
   ],
   [UserRole.ADMIN]: [
     { label: "Dashboard", href: "/admin", icon: "🏠" },
@@ -103,6 +104,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "HMO Companies", href: "/admin/hmo", icon: "🏥" },
     { label: "Family/Corporate Accounts", href: "/admin/family", icon: "👨‍👩‍👧‍👦" },
     { label: "Wards & Beds", href: "/admin/wards", icon: "🛏️" },
+    { label: "Settings", href: "/admin/settings", icon: "⚙️" },
   ],
 };
 

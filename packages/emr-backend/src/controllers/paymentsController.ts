@@ -254,7 +254,7 @@ router.post(
   "/",
   authorize(UserRole.CASHIER, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
-    const { invoiceId, amount, method, reference, notes } = req.body;
+    let { invoiceId, amount, method, reference, notes } = req.body;
     if (!invoiceId || amount === undefined || amount === null || !method) {
       return res
         .status(400)
@@ -262,7 +262,7 @@ router.post(
     }
     
     if (method === "CASH" && (!reference || !reference.trim())) {
-      return res.status(400).json({ error: "Reference or Receipt No is required for cash payments" });
+      reference = `CASH-${Date.now()}`;
     }
 
     const invoice = await prisma.invoice.findUniqueOrThrow({

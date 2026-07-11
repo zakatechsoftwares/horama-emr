@@ -43,6 +43,7 @@ dotenv.config();
 const PORT = Number(process.env.PORT || 4001);
 import maternityRoutes from "./controllers/maternityController";
 import labourRoutes from "./controllers/labourController";
+import settingsRoutes from "./controllers/settingsController";
 
 const app = express();
 const server = http.createServer(app);
@@ -113,6 +114,7 @@ app.use("/api/labour", labourRoutes);
 app.use("/api/operation-notes", operationNotesRoutes);
 app.use("/api/finance", financeRoutes);
 app.use("/api/whatsapp", whatsappRoutes);
+app.use("/api/settings", settingsRoutes);
 app.use("/api/appointments", appointmentsRoutes);
 
 // ── Error Handler ────────────────────────────────────────────────────────────
