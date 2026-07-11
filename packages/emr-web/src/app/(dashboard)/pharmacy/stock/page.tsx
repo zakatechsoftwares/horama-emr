@@ -62,6 +62,26 @@ export default function PharmacyStockPage() {
   const [transferQty, setTransferQty] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+  const [verifiedName, setVerifiedName] = useState<string | null>(null);
+
+  const verifyMutation = useMutation({
+    mutationFn: (data: any) => api.post(`/finance/payroll/validate-account`, data).then(r => r.data),
+    onSuccess: (data) => {
+      setVerifiedName(data.accountName);
+      toast.success("Account verified successfully!");
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.error || "Failed to verify account");
+      setVerifiedName(null);
+    }
+  });
+
+  const handleVerify = () => {
+    if (!receiveForm.supplierBankCode || !receiveForm.supplierAccountNumber) {
+      return toast.error("Please select a bank and enter account number");
+    }
+    verifyMutation.mutate({ bankName: receiveForm.supplierBankCode, accountNumber: receiveForm.supplierAccountNumber });
+  };
 
 
   const { data: drugs = [], refetch } = useQuery<Drug[]>({
@@ -94,7 +114,11 @@ export default function PharmacyStockPage() {
     return "var(--green-400)";
   };
 
-  const resetAction = () => { setActionError(""); setActionLoading(false); };
+  const resetAction = () => {
+    setActionError("");
+    setActionLoading(false);
+    setVerifiedName(null);
+  };
 
   const handleAddDrug = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -374,13 +398,74 @@ export default function PharmacyStockPage() {
                     <label className="form-label">Supplier *</label>
                     <input className="form-control" value={receiveForm.supplier} onChange={(e) => setReceiveForm((p) => ({ ...p, supplier: e.target.value }))} required placeholder="Supplier / vendor name" />
                   </div>
-                  <div>
-                    <label className="form-label">Supplier Bank Code</label>
-                    <input className="form-control" value={receiveForm.supplierBankCode} onChange={(e) => setReceiveForm((p) => ({ ...p, supplierBankCode: e.target.value }))} placeholder="e.g. 058 (GTB)" />
-                  </div>
-                  <div>
-                    <label className="form-label">Supplier Account Number</label>
-                    <input className="form-control" value={receiveForm.supplierAccountNumber} onChange={(e) => setReceiveForm((p) => ({ ...p, supplierAccountNumber: e.target.value }))} placeholder="10-digit account" />
+                  <div style={{ gridColumn: "span 2" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                      <div>
+                        <label className="form-label">Supplier Bank Name</label>
+                        <select
+                          className="form-control"
+                          value={receiveForm.supplierBankCode}
+                          onChange={(e) => {
+                            setReceiveForm((p) => ({ ...p, supplierBankCode: e.target.value }));
+                            setVerifiedName(null);
+                          }}
+                        >
+                          <option value="">Select Bank...</option>
+                          <option value="Access Bank">Access Bank</option>
+                          <option value="Citibank">Citibank</option>
+                          <option value="Ecobank">Ecobank</option>
+                          <option value="FCMB">FCMB</option>
+                          <option value="Fidelity Bank">Fidelity Bank</option>
+                          <option value="First Bank">First Bank</option>
+                          <option value="Globus Bank">Globus Bank</option>
+                          <option value="GTBank">GTBank</option>
+                          <option value="Heritage Bank">Heritage Bank</option>
+                          <option value="Keystone Bank">Keystone Bank</option>
+                          <option value="Kuda Bank">Kuda Bank</option>
+                          <option value="Moniepoint">Moniepoint</option>
+                          <option value="Opay">Opay</option>
+                          <option value="Palmpay">Palmpay</option>
+                          <option value="Polaris Bank">Polaris Bank</option>
+                          <option value="PremiumTrust Bank">PremiumTrust Bank</option>
+                          <option value="Providus Bank">Providus Bank</option>
+                          <option value="Stanbic IBTC">Stanbic IBTC</option>
+                          <option value="Standard Chartered">Standard Chartered</option>
+                          <option value="Sterling Bank">Sterling Bank</option>
+                          <option value="SunTrust Bank">SunTrust Bank</option>
+                          <option value="Taj Bank">Taj Bank</option>
+                          <option value="Titan Trust Bank">Titan Trust Bank</option>
+                          <option value="UBA">UBA (United Bank for Africa)</option>
+                          <option value="Union Bank">Union Bank</option>
+                          <option value="Unity Bank">Unity Bank</option>
+                          <option value="Wema Bank">Wema Bank</option>
+                          <option value="Zenith Bank">Zenith Bank</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="form-label">Supplier Account Number</label>
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <input 
+                            className="form-control" 
+                            style={{ flex: 1 }}
+                            value={receiveForm.supplierAccountNumber} 
+                            onChange={(e) => {
+                              setReceiveForm((p) => ({ ...p, supplierAccountNumber: e.target.value }));
+                              setVerifiedName(null);
+                            }} 
+                            placeholder="10-digit account" 
+                          />
+                          <button 
+                            type="button"
+                            className="btn btn-secondary" 
+                            onClick={handleVerify}
+                            disabled={verifyMutation.isPending || !receiveForm.supplierBankCode || !receiveForm.supplierAccountNumber}
+                          >
+                            {verifyMutation.isPending ? "..." : "Verify"}
+                          </button>
+                        </div>
+                        {verifiedName && <div style={{ fontSize: '0.8rem', color: 'var(--success-color)', marginTop: 4 }}>✓ {verifiedName}</div>}
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 10 }}>

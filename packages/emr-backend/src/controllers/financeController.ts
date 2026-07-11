@@ -318,8 +318,8 @@ router.put("/payroll/:id", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), 
 import { validateAccount } from "../services/moniepointService";
 
 // POST /api/finance/payroll/validate-account
-// Validate a bank account (Accountant)
-router.post("/payroll/validate-account", authorize(UserRole.ACCOUNTANT), async (req: AuthRequest, res: Response) => {
+// Validate a bank account (Accountant, Pharmacist, etc)
+router.post("/payroll/validate-account", authorize(UserRole.ACCOUNTANT, UserRole.PHARMACIST, UserRole.PROPRIETOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
     const { bankName, accountNumber } = req.body;
     if (!bankName || !accountNumber) {
