@@ -18,6 +18,8 @@ model User {
   role                    UserRole
   phone                   String?
   transactionPin          String?
+  paymentOtp              String?
+  paymentOtpExpiry        DateTime?
   isActive                Boolean                    @default(true)
   canApproveFinance       Boolean                    @default(false)
   createdAt               DateTime                   @default(now())

@@ -333,24 +333,63 @@ router.post("/set-pin", authorize(UserRole.PROPRIETOR), async (req: AuthRequest,
   }
 });
 
+import { sendEmail } from "../services/emailService";
+
+// POST /api/finance/payroll/:monthYear/request-otp
+// Proprietor requests an OTP sent to their email to authorize payroll
+router.post("/payroll/:monthYear/request-otp", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const monthYear = req.params.monthYear as string;
+    const proprietor = await prisma.user.findUnique({ where: { id: req.user!.id } });
+    if (!proprietor) return res.status(404).json({ error: "User not found" });
+
+    // Generate 6-digit OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const hashedOtp = await bcrypt.hash(otp, 10);
+    const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 mins
+
+    await prisma.user.update({
+      where: { id: proprietor.id },
+      data: { paymentOtp: hashedOtp, paymentOtpExpiry: expiry }
+    });
+
+    const msg = `Your Horama EMR Payroll Authorization OTP for ${monthYear} is: ${otp}\n\nIt expires in 5 minutes.`;
+    await sendEmail(proprietor.email, "Payroll Authorization OTP", msg);
+
+    res.json({ success: true, message: "OTP sent to your email." });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // POST /api/finance/payroll/:monthYear/pay
 // Only the Proprietor can authorize and mark an entire month's payroll as PAID
 router.post("/payroll/:monthYear/pay", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
   try {
     const monthYear = req.params.monthYear as string;
-    const { authPin } = req.body;
+    const { otp } = req.body;
     
-    if (!authPin) return res.status(400).json({ error: "Transaction PIN is required to authorize payouts." });
+    if (!otp) return res.status(400).json({ error: "OTP is required to authorize payouts." });
 
     const proprietor = await prisma.user.findUnique({ where: { id: req.user!.id } });
-    if (!proprietor?.transactionPin) {
-      return res.status(400).json({ error: "Transaction PIN not set. Please set up your PIN first." });
+    if (!proprietor?.paymentOtp || !proprietor?.paymentOtpExpiry) {
+      return res.status(400).json({ error: "OTP not requested or expired." });
     }
 
-    const isMatch = await bcrypt.compare(authPin, proprietor.transactionPin);
-    if (!isMatch) {
-      return res.status(401).json({ error: "Invalid Transaction PIN." });
+    if (new Date() > proprietor.paymentOtpExpiry) {
+      return res.status(400).json({ error: "OTP has expired. Please request a new one." });
     }
+
+    const isMatch = await bcrypt.compare(otp, proprietor.paymentOtp);
+    if (!isMatch) {
+      return res.status(401).json({ error: "Invalid OTP." });
+    }
+
+    // Clear OTP after successful validation
+    await prisma.user.update({
+      where: { id: proprietor.id },
+      data: { paymentOtp: null, paymentOtpExpiry: null }
+    });
 
     // Find all DRAFT or APPROVED payroll entries for this month
     const entries = await prisma.payroll.findMany({

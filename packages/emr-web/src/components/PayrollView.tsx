@@ -16,7 +16,7 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
   const [pinModalOpen, setPinModalOpen] = useState(false);
-  const [authPin, setAuthPin] = useState("");
+  const [otp, setOtp] = useState("");
 
   useWebSocket({
     [NotificationType.GENERAL]: (data: any) => {
@@ -46,14 +46,23 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
   });
 
   const payMonthMutation = useMutation({
-    mutationFn: (data: { monthYear: string, authPin: string }) => api.post(`/finance/payroll/${data.monthYear}/pay`, data).then(r => r.data),
+    mutationFn: (data: { monthYear: string, otp: string }) => api.post(`/finance/payroll/${data.monthYear}/pay`, data).then(r => r.data),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["finance-payroll"] });
       toast.success(`Payment authorized and disbursements queued successfully for ${data.count} staff members!`);
       setPinModalOpen(false);
-      setAuthPin("");
+      setOtp("");
     },
     onError: (err: any) => toast.error(err.response?.data?.error || "Payment authorization failed")
+  });
+
+  const requestOtpMutation = useMutation({
+    mutationFn: (monthYear: string) => api.post(`/finance/payroll/${monthYear}/request-otp`).then(r => r.data),
+    onSuccess: () => {
+      toast.success("OTP sent to your email.");
+      setPinModalOpen(true);
+    },
+    onError: (err: any) => toast.error(err.response?.data?.error || "Failed to request OTP")
   });
 
   const filteredPayroll = (payroll || []).filter((p: any) => p.monthYear === selectedMonth);
@@ -100,10 +109,11 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
             {user?.role === "PROPRIETOR" && !allPaid && filteredPayroll.length > 0 ? (
               <button 
                 className="btn btn-primary" 
-                onClick={() => setPinModalOpen(true)}
+                onClick={() => requestOtpMutation.mutate(selectedMonth)}
+                disabled={requestOtpMutation.isPending}
                 style={{ width: "100%", justifyContent: "center" }}
               >
-                Authorize Payouts
+                {requestOtpMutation.isPending ? "Requesting OTP..." : "Authorize Payouts"}
               </button>
             ) : (
               <div style={{ color: "var(--text-muted)", fontSize: "0.9rem", textAlign: "center", fontWeight: 600 }}>
@@ -190,28 +200,38 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
               <button onClick={() => setPinModalOpen(false)} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "1.5rem" }}>&times;</button>
             </div>
             <p style={{ color: "var(--text-secondary)", marginBottom: 24, fontSize: "0.95rem", lineHeight: 1.5 }}>
-              Enter your Transaction PIN to authorize disbursement of <strong>{fmt(totalNet)}</strong> for {selectedMonth}.
+              A 6-digit OTP has been sent to your email. Enter it below to authorize disbursement of <strong>{fmt(totalNet)}</strong> for {selectedMonth}.
             </p>
             <div style={{ marginBottom: 24 }}>
-              <label className="form-label">Transaction PIN</label>
+              <label className="form-label">Email OTP</label>
               <input 
-                type="password" 
+                type="text" 
                 className="form-control" 
-                value={authPin}
-                onChange={e => setAuthPin(e.target.value)}
+                value={otp}
+                onChange={e => setOtp(e.target.value)}
                 autoFocus
-                placeholder="****"
+                placeholder="123456"
               />
             </div>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>
-              <button className="btn btn-secondary" onClick={() => setPinModalOpen(false)}>Cancel</button>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <button 
-                className="btn btn-primary"
-                onClick={() => payMonthMutation.mutate({ monthYear: selectedMonth, authPin })}
-                disabled={!authPin || payMonthMutation.isPending}
+                className="btn btn-secondary" 
+                style={{ background: "transparent", border: "none", color: "var(--teal-400)" }}
+                onClick={() => requestOtpMutation.mutate(selectedMonth)}
+                disabled={requestOtpMutation.isPending}
               >
-                {payMonthMutation.isPending ? "Processing..." : "Authorize"}
+                Resend OTP
               </button>
+              <div style={{ display: "flex", gap: 12 }}>
+                <button className="btn btn-secondary" onClick={() => setPinModalOpen(false)}>Cancel</button>
+                <button 
+                  className="btn btn-primary"
+                  onClick={() => payMonthMutation.mutate({ monthYear: selectedMonth, otp })}
+                  disabled={!otp || payMonthMutation.isPending}
+                >
+                  {payMonthMutation.isPending ? "Processing..." : "Authorize"}
+                </button>
+              </div>
             </div>
           </div>
         </div>
