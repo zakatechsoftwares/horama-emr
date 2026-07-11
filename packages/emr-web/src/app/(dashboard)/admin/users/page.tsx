@@ -26,10 +26,19 @@ export default function AdminUsersPage() {
   const [form, setForm] = useState({ firstName: "", lastName: "", email: "", password: "", role: "RECEPTIONIST", phone: "" });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterRole, setFilterRole] = useState("");
 
   const { data: users = [], isLoading } = useQuery<User[]>({
     queryKey: ["admin-users"],
     queryFn: () => api.get("/users").then((r) => r.data),
+  });
+
+  const filteredUsers = users.filter((u) => {
+    const q = searchQuery.toLowerCase();
+    const matchSearch = !q || u.firstName.toLowerCase().includes(q) || u.lastName.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.staffId.toLowerCase().includes(q);
+    const matchRole = !filterRole || u.role === filterRole;
+    return matchSearch && matchRole;
   });
 
   const openAdd = () => {
@@ -152,6 +161,26 @@ export default function AdminUsersPage() {
           <button className="btn btn-primary" onClick={openAdd}>+ Add Staff Member</button>
         </div>
 
+        <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
+          <input 
+            type="text" 
+            className="form-control" 
+            placeholder="Search by name, email, or ID..." 
+            value={searchQuery} 
+            onChange={(e) => setSearchQuery(e.target.value)} 
+            style={{ flex: 1, maxWidth: 400 }}
+          />
+          <select 
+            className="form-control" 
+            value={filterRole} 
+            onChange={(e) => setFilterRole(e.target.value)} 
+            style={{ width: 200 }}
+          >
+            <option value="">All Roles</option>
+            {ROLES.map((r) => <option key={r} value={r}>{r.replace("_", " ")}</option>)}
+          </select>
+        </div>
+
         <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
           <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
@@ -167,7 +196,7 @@ export default function AdminUsersPage() {
               </thead>
               <tbody>
                 {isLoading && <tr><td colSpan={6} style={{ textAlign: "center", padding: "48px 0" }}>Loading users...</td></tr>}
-                {users.map((u) => (
+                {filteredUsers.map((u) => (
                   <tr key={u.id} style={{ opacity: u.isActive ? 1 : 0.5 }}>
                     <td style={{ fontFamily: "monospace", color: "var(--teal-400)", fontWeight: 600 }}>{u.staffId}</td>
                     <td style={{ fontWeight: 600 }}>{(u.firstName + ' ' + u.lastName)}</td>
