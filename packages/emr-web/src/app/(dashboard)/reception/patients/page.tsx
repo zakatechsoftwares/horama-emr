@@ -118,7 +118,14 @@ export default function PatientSearchPage() {
                     <td style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "var(--teal-400)", fontWeight: 700 }}>
                       {p.hospitalNumber}
                     </td>
-                    <td>{p.firstName} {p.lastName}</td>
+                    <td>
+                      {p.firstName} {p.lastName}
+                      {Number(p.outstandingBalance) > 0 && (
+                        <span style={{ marginLeft: 8, padding: "2px 6px", fontSize: "0.65rem", background: "rgba(225, 29, 72, 0.15)", color: "var(--red-400)", borderRadius: 4, fontWeight: 700 }}>
+                          DEBTOR
+                        </span>
+                      )}
+                    </td>
                     <td>{calcAge(p.dob)}</td>
                     <td style={{ color: "var(--text-muted)" }}>{p.gender || "—"}</td>
                     <td style={{ color: "var(--text-muted)" }}>{p.phone || "—"}</td>

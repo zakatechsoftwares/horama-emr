@@ -61,7 +61,7 @@ export default function SessionLogsPage() {
               <option value="">All Roles</option>
               <option value="DOCTOR">Doctor</option>
               <option value="NURSE">Nurse</option>
-              <option value="RECEPTIONIST">Receptionist</option>
+              <option value="RECEPTIONIST">Health Record Officer</option>
               <option value="CASHIER">Cashier</option>
               <option value="ACCOUNTANT">Accountant</option>
               <option value="PHARMACIST">Pharmacist</option>

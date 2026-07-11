@@ -352,7 +352,7 @@ export default function InvoicePage() {
         <div className="glass animate-fade-up" style={{ padding: "12px 24px", marginBottom: 16, display: "flex", alignItems: "center", gap: 16, borderLeft: `4px solid ${paymentTypeColor[inv.paymentType] || "var(--text-muted)"}` }}>
           <div>
             <span style={{ fontWeight: 700, color: isPendingFamily ? "var(--teal-400)" : paymentTypeColor[inv.paymentType] }}>
-              {inv.paymentType === "INSURANCE" ? "🏥 Insurance (HMO)" : (inv.paymentType === "FAMILY_DEFERRED" || inv.paymentType === "FAMILY_ACCOUNT") && !isPendingFamily ? "📂 Family / Deferred Account" : isPendingFamily ? "💵 Out of Pocket (Pending Family Approval)" : "💵 Out of Pocket"}
+              {inv.paymentType === "INSURANCE" ? "🏥 Insurance (HMO)" : (inv.paymentType === "FAMILY_DEFERRED" || inv.paymentType === "FAMILY_ACCOUNT") && !isPendingFamily ? "📂 Family/Corporate Deferred" : isPendingFamily ? "💵 Out of Pocket (Pending Family Approval)" : "💵 Out of Pocket"}
             </span>
             {isHMO && inv.patient.hmoCompany && <span style={{ marginLeft: 12, fontSize: "0.8rem", color: "var(--text-muted)" }}>Company: <strong>{inv.patient.hmoCompany.name}</strong></span>}
             {(inv.paymentType === "FAMILY_DEFERRED" || inv.paymentType === "FAMILY_ACCOUNT") && inv.patient.familyProfile && !isPendingFamily && (

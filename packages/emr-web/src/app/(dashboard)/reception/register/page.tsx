@@ -158,7 +158,7 @@ export default function RegisterPatientPage() {
               {[
                 { type: "OUT_OF_POCKET", icon: "💵", label: "Out of Pocket", desc: "Pays by cash, POS, or bank transfer. Can request discounts or part-payments." },
                 { type: "INSURANCE", icon: "🏥", label: "Insurance (HMO)", desc: "Covered by insurance. Each service needs a WhatsApp auth code from the HMO." },
-                { type: "FAMILY_DEFERRED", icon: "📂", label: "Family / Deferred", desc: "Bills accumulate up to a credit limit and are paid at a later date." },
+                { type: "FAMILY_DEFERRED", icon: "📂", label: "Family/Corporate Deferred", desc: "Bills accumulate up to a credit limit and are paid at a later date." },
                 { type: "FAMILY_ACCOUNT", icon: "💰", label: "Family Deposit Account", desc: "Pre-paid account. Funds are deducted gradually from a deposited balance. Requires Proprietor approval." },
               ].map((opt) => (
                 <div

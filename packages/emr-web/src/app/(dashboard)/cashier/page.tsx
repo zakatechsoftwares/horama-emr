@@ -82,7 +82,7 @@ export default function CashierPage() {
               <select className="form-control" value={paymentTypeFilter} onChange={e => setPaymentTypeFilter(e.target.value)} style={{ minWidth: 180 }}>
                 <option value="">All Payment Types</option>
                 <option value="OUT_OF_POCKET">Out of Pocket</option>
-                <option value="FAMILY_DEFERRED">Family / Deferred</option>
+                <option value="FAMILY_DEFERRED">Family/Corporate Deferred</option>
               </select>
               <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
             </div>

@@ -92,7 +92,7 @@ export default function AccountantInvoicesPage() {
               <option value="">All Types</option>
               <option value="OUT_OF_POCKET">Out of Pocket</option>
               <option value="INSURANCE">Insurance / HMO</option>
-              <option value="FAMILY_DEFERRED">Family / Deferred</option>
+              <option value="FAMILY_DEFERRED">Family/Corporate Deferred</option>
             </select>
           </div>
           <div>

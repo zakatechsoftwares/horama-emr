@@ -113,7 +113,7 @@ const ROLE_LABEL: Record<UserRole, string> = {
   [UserRole.DOCTOR]: "Doctor",
   [UserRole.NURSE]: "Nurse",
   [UserRole.PHARMACIST]: "Pharmacist",
-  [UserRole.RECEPTIONIST]: "Receptionist",
+  [UserRole.RECEPTIONIST]: "Health Record Officer",
   [UserRole.CASHIER]: "Cashier",
   [UserRole.ACCOUNTANT]: "Accountant",
   [UserRole.PROPRIETOR]: "Proprietor",
