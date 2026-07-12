@@ -12,10 +12,14 @@ export default function ExpensesPage() {
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [otpModalOpen, setOtpModalOpen] = useState(false);
-  const [activeExpenseId, setActiveExpenseId] = useState<string | null>(null);
   const [otp, setOtp] = useState("");
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
   const [formData, setFormData] = useState({ amount: "", category: "SUPPLIES", description: "", date: "" });
+
+  const [selectedExpenseIds, setSelectedExpenseIds] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
 
   const { data: expenses, isLoading } = useQuery({
     queryKey: ["finance-expenses"],
@@ -31,20 +35,20 @@ export default function ExpensesPage() {
     }
   });
 
-  const payMutation = useMutation({
-    mutationFn: (data: { id: string, otp: string }) => api.post(`/finance/expenses/${data.id}/pay`, data).then(r => r.data),
-    onSuccess: () => {
+  const bulkPayMutation = useMutation({
+    mutationFn: (data: { expenseIds: string[], otp: string }) => api.post(`/finance/expenses/bulk-pay`, data).then(r => r.data),
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["finance-expenses"] });
-      toast.success("Payment authorized successfully!");
+      toast.success(`Payment authorized successfully for ${data.count} expenses!`);
       setOtpModalOpen(false);
       setOtp("");
-      setActiveExpenseId(null);
+      setSelectedExpenseIds([]);
     },
     onError: (err: any) => toast.error(err.response?.data?.error || "Payment failed")
   });
 
-  const requestOtpMutation = useMutation({
-    mutationFn: (id: string) => api.post(`/finance/expenses/${id}/request-otp`).then(r => r.data),
+  const bulkRequestOtpMutation = useMutation({
+    mutationFn: (expenseIds: string[]) => api.post(`/finance/expenses/bulk-request-otp`, { expenseIds }).then(r => r.data),
     onSuccess: () => {
       toast.success("OTP sent to your email.");
       setOtpModalOpen(true);
@@ -67,8 +71,33 @@ export default function ExpensesPage() {
 
   const fmt = (n: number) => `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
-  const totalPaid = (expenses || []).filter((e: any) => e.status === 'PAID').reduce((sum: number, e: any) => sum + e.amount, 0);
-  const totalPending = (expenses || []).filter((e: any) => e.status !== 'PAID').reduce((sum: number, e: any) => sum + e.amount, 0);
+  const totalPaid = (expenses || []).filter((e: any) => e.status === 'PAID').reduce((sum: number, e: any) => sum + Number(e.amount), 0);
+  const totalPending = (expenses || []).filter((e: any) => e.status !== 'PAID').reduce((sum: number, e: any) => sum + Number(e.amount), 0);
+
+  const filteredExpenses = (expenses || []).filter((exp: any) => {
+    if (statusFilter !== "ALL" && exp.status !== statusFilter) return false;
+    if (categoryFilter !== "ALL" && exp.category !== categoryFilter) return false;
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase();
+      if (!exp.description?.toLowerCase().includes(query) && 
+          !exp.category?.toLowerCase().includes(query) && 
+          !(exp.recordedBy?.firstName || "").toLowerCase().includes(query) &&
+          !(exp.recordedBy?.lastName || "").toLowerCase().includes(query)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const toggleSelection = (id: string) => {
+    setSelectedExpenseIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  };
+  
+  const toggleAll = () => {
+    const draftIds = filteredExpenses.filter((e: any) => e.status === "DRAFT").map((e: any) => e.id);
+    if (selectedExpenseIds.length === draftIds.length) setSelectedExpenseIds([]);
+    else setSelectedExpenseIds(draftIds);
+  };
 
   return (
     <>
@@ -94,12 +123,57 @@ export default function ExpensesPage() {
         </div>
 
         <div className="glass table-container animate-fade-up">
+          <div style={{ display: "flex", gap: 12, marginBottom: 16, alignItems: "center", flexWrap: "wrap", padding: "16px 16px 0 16px" }}>
+            <input 
+              type="text" 
+              className="form-control" 
+              placeholder="Search expenses..." 
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              style={{ width: 250 }}
+            />
+            <select className="form-control" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={{ width: 150 }}>
+              <option value="ALL">All Statuses</option>
+              <option value="DRAFT">Drafts</option>
+              <option value="APPROVED">Approved</option>
+              <option value="PAID">Paid</option>
+            </select>
+            <select className="form-control" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} style={{ width: 180 }}>
+              <option value="ALL">All Categories</option>
+              <option value="SUPPLIES">Supplies</option>
+              <option value="UTILITIES">Utilities</option>
+              <option value="MAINTENANCE">Maintenance</option>
+              <option value="MARKETING">Marketing</option>
+              <option value="TAXES">Taxes</option>
+              <option value="OTHER">Other</option>
+            </select>
+            <div style={{ flex: 1 }}></div>
+            {user?.role === "PROPRIETOR" && selectedExpenseIds.length > 0 && (
+              <button 
+                className="btn btn-primary animate-fade-up" 
+                onClick={() => bulkRequestOtpMutation.mutate(selectedExpenseIds)}
+                disabled={bulkRequestOtpMutation.isPending}
+              >
+                {bulkRequestOtpMutation.isPending ? "Requesting..." : `Authorize Selected (${selectedExpenseIds.length})`}
+              </button>
+            )}
+          </div>
+
           {isLoading ? (
             <div style={{ padding: 40, textAlign: "center" }}>Loading expenses...</div>
           ) : (
             <table className="emr-table">
               <thead>
                 <tr>
+                  {user?.role === "PROPRIETOR" && (
+                    <th style={{ width: 40 }}>
+                      <input 
+                        type="checkbox" 
+                        checked={selectedExpenseIds.length > 0 && selectedExpenseIds.length === filteredExpenses.filter((e: any) => e.status === "DRAFT").length}
+                        onChange={toggleAll}
+                      />
+                    </th>
+                  )}
                   <th>Date</th>
                   <th>Category</th>
                   <th>Description</th>
@@ -110,8 +184,18 @@ export default function ExpensesPage() {
                 </tr>
               </thead>
               <tbody>
-                {(expenses || []).map((exp: any) => (
+                {filteredExpenses.map((exp: any) => (
                   <tr key={exp.id}>
+                    {user?.role === "PROPRIETOR" && (
+                      <td>
+                        <input 
+                          type="checkbox" 
+                          checked={selectedExpenseIds.includes(exp.id)}
+                          onChange={() => toggleSelection(exp.id)}
+                          disabled={exp.status !== "DRAFT"}
+                        />
+                      </td>
+                    )}
                     <td>{new Date(exp.date).toLocaleDateString()}</td>
                     <td><span className="badge badge-slate">{exp.category}</span></td>
                     <td style={{ maxWidth: 200, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -131,12 +215,12 @@ export default function ExpensesPage() {
                             className="btn btn-primary" 
                             style={{ padding: "4px 8px", fontSize: "0.8rem" }}
                             onClick={() => {
-                              setActiveExpenseId(exp.id);
-                              requestOtpMutation.mutate(exp.id);
+                              setSelectedExpenseIds([exp.id]);
+                              bulkRequestOtpMutation.mutate([exp.id]);
                             }}
-                            disabled={requestOtpMutation.isPending && activeExpenseId === exp.id}
+                            disabled={bulkRequestOtpMutation.isPending && selectedExpenseIds.includes(exp.id)}
                           >
-                            {requestOtpMutation.isPending && activeExpenseId === exp.id ? "Requesting..." : "Authorize Payment"}
+                            Authorize Payment
                           </button>
                         )}
                         <button 
@@ -161,8 +245,8 @@ export default function ExpensesPage() {
                     </td>
                   </tr>
                 ))}
-                {expenses?.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: "center", padding: 20 }}>No expenses found.</td></tr>
+                {filteredExpenses.length === 0 && (
+                  <tr><td colSpan={user?.role === "PROPRIETOR" ? 8 : 7} style={{ textAlign: "center", padding: 20 }}>No expenses found.</td></tr>
                 )}
               </tbody>
             </table>
@@ -228,15 +312,15 @@ export default function ExpensesPage() {
         />
       )}
 
-      {otpModalOpen && activeExpenseId && (
+      {otpModalOpen && selectedExpenseIds.length > 0 && (
         <div className="modal-overlay">
           <div className="modal-content animate-zoom-in" style={{ maxWidth: 450, padding: 32 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-              <h2 style={{ margin: 0, fontSize: "1.25rem", color: "var(--text-primary)" }}>Authorize Expense</h2>
-              <button onClick={() => { setOtpModalOpen(false); setOtp(""); setActiveExpenseId(null); }} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "1.5rem" }}>&times;</button>
+              <h2 style={{ margin: 0, fontSize: "1.25rem", color: "var(--text-primary)" }}>Authorize {selectedExpenseIds.length} Expenses</h2>
+              <button onClick={() => { setOtpModalOpen(false); setOtp(""); }} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "1.5rem" }}>&times;</button>
             </div>
             <p style={{ color: "var(--text-secondary)", marginBottom: 24, fontSize: "0.95rem", lineHeight: 1.5 }}>
-              A 6-digit OTP has been sent to your email. Enter it below to authorize this expense disbursement.
+              A 6-digit OTP has been sent to your email. Enter it below to authorize this bulk expense disbursement.
             </p>
             <div style={{ marginBottom: 24 }}>
               <label className="form-label">Email OTP</label>
@@ -253,19 +337,19 @@ export default function ExpensesPage() {
               <button 
                 className="btn btn-secondary" 
                 style={{ background: "transparent", border: "none", color: "var(--teal-400)" }}
-                onClick={() => requestOtpMutation.mutate(activeExpenseId)}
-                disabled={requestOtpMutation.isPending}
+                onClick={() => bulkRequestOtpMutation.mutate(selectedExpenseIds)}
+                disabled={bulkRequestOtpMutation.isPending}
               >
                 Resend OTP
               </button>
               <div style={{ display: "flex", gap: 12 }}>
-                <button className="btn btn-secondary" onClick={() => { setOtpModalOpen(false); setOtp(""); setActiveExpenseId(null); }}>Cancel</button>
+                <button className="btn btn-secondary" onClick={() => { setOtpModalOpen(false); setOtp(""); }}>Cancel</button>
                 <button 
                   className="btn btn-primary"
-                  onClick={() => payMutation.mutate({ id: activeExpenseId, otp })}
-                  disabled={!otp || payMutation.isPending}
+                  onClick={() => bulkPayMutation.mutate({ expenseIds: selectedExpenseIds, otp })}
+                  disabled={!otp || bulkPayMutation.isPending}
                 >
-                  {payMutation.isPending ? "Processing..." : "Authorize"}
+                  {bulkPayMutation.isPending ? "Processing..." : "Authorize"}
                 </button>
               </div>
             </div>

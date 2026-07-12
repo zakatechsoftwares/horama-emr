@@ -151,6 +151,107 @@ router.post("/expenses/:id/pay", authorize(UserRole.PROPRIETOR), async (req: Aut
   }
 });
 
+// POST /api/finance/expenses/bulk-request-otp
+router.post("/expenses/bulk-request-otp", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const { expenseIds } = req.body;
+    if (!expenseIds || !Array.isArray(expenseIds) || expenseIds.length === 0) {
+      return res.status(400).json({ error: "No expenses selected" });
+    }
+
+    const expenses = await prisma.expense.findMany({ where: { id: { in: expenseIds } } });
+    if (expenses.length === 0) return res.status(404).json({ error: "Expenses not found" });
+
+    const totalAmount = expenses.reduce((sum, exp) => sum + Number(exp.amount), 0);
+
+    const proprietor = await prisma.user.findUnique({ where: { id: req.user!.id } });
+    if (!proprietor) return res.status(404).json({ error: "User not found" });
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const hashedOtp = await bcrypt.hash(otp, 10);
+    const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 mins
+
+    await prisma.user.update({
+      where: { id: proprietor.id },
+      data: { paymentOtp: hashedOtp, paymentOtpExpiry: expiry }
+    });
+
+    const msg = `Your Horama EMR Expense Authorization OTP for ${expenses.length} selected expenses (Total: ₦${totalAmount}) is: ${otp}\n\nIt expires in 5 minutes.`;
+    const { sendEmail } = require("../services/emailService");
+    await sendEmail(proprietor.email, "Bulk Expense Authorization OTP", msg);
+
+    res.json({ success: true, message: "OTP sent to your email." });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST /api/finance/expenses/bulk-pay
+router.post("/expenses/bulk-pay", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const { expenseIds, otp } = req.body;
+    
+    if (!expenseIds || !Array.isArray(expenseIds) || expenseIds.length === 0) {
+      return res.status(400).json({ error: "No expenses selected" });
+    }
+    if (!otp) return res.status(400).json({ error: "OTP is required to authorize payouts." });
+
+    const proprietor = await prisma.user.findUnique({ where: { id: req.user!.id } });
+    if (!proprietor?.paymentOtp || !proprietor?.paymentOtpExpiry) {
+      return res.status(400).json({ error: "OTP not requested or expired." });
+    }
+
+    if (new Date() > proprietor.paymentOtpExpiry) {
+      return res.status(400).json({ error: "OTP has expired. Please request a new one." });
+    }
+
+    const isMatch = await bcrypt.compare(otp, proprietor.paymentOtp);
+    if (!isMatch) {
+      return res.status(401).json({ error: "Invalid OTP." });
+    }
+
+    // Clear OTP after successful validation
+    await prisma.user.update({
+      where: { id: proprietor.id },
+      data: { paymentOtp: null, paymentOtpExpiry: null }
+    });
+
+    const expenses = await prisma.expense.findMany({ where: { id: { in: expenseIds }, status: "DRAFT" } });
+    const { disburseFunds } = require("../services/moniepointService");
+
+    let successCount = 0;
+    for (const expense of expenses) {
+      if (expense.supplierBankCode && expense.supplierAccountNumber) {
+        try {
+          await disburseFunds(
+            Number(expense.amount),
+            expense.supplierBankCode,
+            expense.supplierAccountNumber,
+            expense.description.substring(0, 50),
+            `EXP-${expense.id.substring(0, 8)}`
+          );
+        } catch (transferError: any) {
+          console.error(`Transfer failed for expense ${expense.id}: ${transferError.message}`);
+          continue; // Skip failing ones or throw error based on preference
+        }
+      }
+
+      await prisma.expense.update({
+        where: { id: expense.id },
+        data: {
+          status: "PAID",
+          approvedById: req.user!.id
+        }
+      });
+      successCount++;
+    }
+
+    res.json({ success: true, count: successCount });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // POST /api/finance/expenses/:id/comments
 router.post("/expenses/:id/comments", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
   try {
