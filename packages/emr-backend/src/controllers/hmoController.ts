@@ -459,10 +459,11 @@ router.get("/invoices", authenticate, async (req: AuthRequest, res: Response) =>
 router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const invoiceId = req.params.id as string;
-    const { approvedLineIds, rejectedLineIds } = req.body;
+    const { approvedLineIds, approvedLines, rejectedLineIds } = req.body;
     
     console.log(`[HMO APPROVE] Starting review for invoice ${invoiceId}`);
-    console.log(`[HMO APPROVE] Approved line IDs: ${JSON.stringify(approvedLineIds)}`);
+    console.log(`[HMO APPROVE] Approved lines data:`, approvedLines);
+    console.log(`[HMO APPROVE] Approved line IDs (legacy): ${JSON.stringify(approvedLineIds)}`);
     console.log(`[HMO APPROVE] Rejected line IDs: ${JSON.stringify(rejectedLineIds)}`);
 
     const invoice = await prisma.invoice.findUnique({
@@ -477,7 +478,19 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
     const patientData = await prisma.patient.findUnique({ where: { id: invoice.patientId } });
 
     // 1. Mark Approved lines
-    if (approvedLineIds && approvedLineIds.length > 0) {
+    if (approvedLines && approvedLines.length > 0) {
+      for (const line of approvedLines) {
+        await prisma.invoiceLine.update({
+          where: { id: line.id },
+          data: { 
+            approvalStatus: "APPROVED",
+            authCode: line.authCode || null,
+            authorizedDays: line.authorizedDays || null
+          }
+        });
+      }
+      console.log(`[HMO APPROVE] Marked ${approvedLines.length} lines as APPROVED with auth data`);
+    } else if (approvedLineIds && approvedLineIds.length > 0) {
       await prisma.invoiceLine.updateMany({
         where: { id: { in: approvedLineIds as string[] } },
         data: { approvalStatus: "APPROVED" }
@@ -556,11 +569,12 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
 
     console.log(`[HMO APPROVE] Invoice updated: status=${allApproved ? "PAID" : invoice.status}, isClearedToQueue=${allApproved}`);
 
-    if (approvedLineIds && approvedLineIds.length > 0 && invoice.encounterId) {
+    const hasApprovedLines = (approvedLineIds && approvedLineIds.length > 0) || (approvedLines && approvedLines.length > 0);
+    if (hasApprovedLines && invoice.encounterId) {
       console.log(`[HMO APPROVE] Broadcasting cleared services for encounter ${invoice.encounterId}`);
       await broadcastClearedServicesForEncounter(invoice.encounterId, false);
     } else {
-      console.log(`[HMO APPROVE] Skipping broadcast: approvedLineIds=${approvedLineIds?.length}, encounterId=${invoice.encounterId}`);
+      console.log(`[HMO APPROVE] Skipping broadcast: approvedLines=${hasApprovedLines}, encounterId=${invoice.encounterId}`);
     }
 
     res.json({ success: true });
@@ -684,6 +698,121 @@ router.get("/invoices/:id/email-logs", authenticate, async (req: AuthRequest, re
   } catch (error) {
     console.error("[HMO Email] Fetch logs failed:", error);
     res.status(500).json({ error: "Failed to fetch email logs" });
+  }
+});
+
+// GET /api/hmo/admissions
+router.get("/admissions", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const admissions = await prisma.admission.findMany({
+      where: {
+        status: { not: "DISCHARGED" },
+        patient: { hmoCompanyId: { not: null } }
+      },
+      include: {
+        patient: { include: { hmoCompany: true } },
+        ward: true,
+        bed: true,
+        encounter: {
+          include: {
+            invoice: {
+              include: {
+                lines: {
+                  where: {
+                    description: { startsWith: "Admission Fee" },
+                    approvalStatus: "APPROVED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      orderBy: { admissionDate: "desc" }
+    });
+
+    // Process admissions to calculate expiration
+    const results = admissions.map(adm => {
+      // Find the admission line with authorizedDays
+      let authDays = 0;
+      let authCode = null;
+      if (adm.encounter.invoice?.lines) {
+        const line = adm.encounter.invoice.lines.find(l => l.authorizedDays);
+        if (line) {
+          authDays = line.authorizedDays || 0;
+          authCode = line.authCode || null;
+        }
+      }
+
+      const expirationDate = new Date(adm.admissionDate);
+      if (authDays > 0) {
+        expirationDate.setDate(expirationDate.getDate() + authDays);
+      }
+
+      return {
+        id: adm.id,
+        patientName: `${adm.patient.firstName} ${adm.patient.lastName}`,
+        hospitalNumber: adm.patient.hospitalNumber,
+        hmoCompany: adm.patient.hmoCompany?.name,
+        admissionDate: adm.admissionDate,
+        wardName: adm.ward?.name || "Unassigned",
+        bedName: adm.bed?.bedNumber || "Unassigned",
+        authorizedDays: authDays,
+        authCode,
+        expirationDate: authDays > 0 ? expirationDate : null
+      };
+    });
+
+    res.json(results);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/hmo/admissions/:id/request-extension
+router.post("/admissions/:id/request-extension", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const admissionId = req.params.id as string;
+    const { text, subject } = req.body;
+    
+    if (!text) return res.status(400).json({ error: "Email text is required" });
+
+    const admission = await prisma.admission.findUnique({
+      where: { id: admissionId },
+      include: { patient: { include: { hmoCompany: true } }, encounter: { include: { invoice: true } } }
+    });
+
+    if (!admission) return res.status(404).json({ error: "Admission not found" });
+
+    const hmoEmail = admission.patient.hmoCompany?.contactEmail;
+    if (!hmoEmail) return res.status(400).json({ error: "Patient's HMO Company does not have a contact email configured" });
+
+    const emailSubject = subject || `Extension of Admission Request - ${admission.patient.firstName} ${admission.patient.lastName} (${admission.patient.hospitalNumber})`;
+
+    // Re-use logic from invoices endpoint or your mail service
+    const { sendEmail } = require("@/services/mailService");
+    await sendEmail({
+      to: hmoEmail,
+      subject: emailSubject,
+      text: text,
+      html: `<div style="font-family: sans-serif; font-size: 14px; color: #333; line-height: 1.6; white-space: pre-wrap;">${text}</div>`
+    });
+
+    // Log the communication
+    if (admission.encounter.invoice) {
+      await prisma.hmoEmailLog.create({
+        data: {
+          invoiceId: admission.encounter.invoice.id,
+          type: "SENT",
+          subject: emailSubject,
+          body: text
+        }
+      });
+    }
+
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
   }
 });
 

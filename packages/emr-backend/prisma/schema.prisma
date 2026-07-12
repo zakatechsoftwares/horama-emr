@@ -580,6 +580,8 @@ model InvoiceLine {
   unitPrice          Decimal           @db.Decimal(12, 2)
   totalPrice         Decimal           @db.Decimal(12, 2)
   approvalStatus     ApprovalStatus    @default(PENDING)
+  authCode           String?
+  authorizedDays     Int?
   drugItem           DrugItem?         @relation(fields: [drugItemId], references: [id])
   hmoAuthorization   HmoAuthorization? @relation(fields: [hmoAuthorizationId], references: [id])
   invoice            Invoice           @relation(fields: [invoiceId], references: [id])

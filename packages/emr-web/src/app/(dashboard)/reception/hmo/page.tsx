@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Eye } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
+import toast from "react-hot-toast";
 
 interface Invoice {
   id: string;
@@ -24,11 +25,30 @@ interface Invoice {
   lines?: any[];
 }
 
+interface HmoAdmission {
+  id: string;
+  patientName: string;
+  hospitalNumber: string;
+  hmoCompany?: string;
+  admissionDate: string;
+  wardName: string;
+  bedName: string;
+  authorizedDays: number;
+  authCode?: string;
+  expirationDate?: string;
+}
+
 export default function HmoDashboard() {
   const { data: invoices = [], refetch } = useQuery<Invoice[]>({
     queryKey: ["hmo-invoices"],
     queryFn: () => api.get("/hmo/invoices").then((r) => r.data),
     refetchInterval: 20_000,
+  });
+
+  const { data: admissions = [], refetch: refetchAdmissions } = useQuery<HmoAdmission[]>({
+    queryKey: ["hmo-admissions"],
+    queryFn: () => api.get("/hmo/admissions").then((r) => r.data),
+    refetchInterval: 30_000,
   });
 
   useWebSocket({ [NotificationType.INVOICE_GENERATED]: () => refetch() });
@@ -37,10 +57,15 @@ export default function HmoDashboard() {
 
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
-  const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED">("PENDING");
+  const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED" | "ADMISSIONS">("PENDING");
   const [searchQuery, setSearchQuery] = useState("");
   const [monthFilter, setMonthFilter] = useState("");
   const [companyFilter, setCompanyFilter] = useState("ALL");
+  
+  const [showEmailModal, setShowEmailModal] = useState(false);
+  const [selectedAdmission, setSelectedAdmission] = useState<HmoAdmission | null>(null);
+  const [emailText, setEmailText] = useState("");
+  const [sendingEmail, setSendingEmail] = useState(false);
 
   const distinctCompanies = Array.from(new Set(invoices.map(i => i.patient.hmoCompany?.name).filter(Boolean)));
 
@@ -68,6 +93,27 @@ export default function HmoDashboard() {
   const clearedInvoices = filteredInvoices.filter(inv => !inv.lines || inv.lines.length === 0 || !inv.lines.some((l: any) => l.approvalStatus === "PENDING"));
   
   const displayedInvoices = activeTab === "PENDING" ? pendingInvoices : clearedInvoices;
+
+  const handleOpenExtensionModal = (adm: HmoAdmission) => {
+    setSelectedAdmission(adm);
+    const draft = `Hello ${adm.hmoCompany || "HMO"},\n\nPlease authorize an extension of admission for our patient:\nName: ${adm.patientName}\nHospital No: ${adm.hospitalNumber}\n\nCurrent Admission Date: ${new Date(adm.admissionDate).toLocaleDateString("en-GB")}\n\nWe are requesting an extension of ___ days because: \n\nPlease reply to this email to approve or reject the request and provide the new authorization code.\n\nRegards,\nHorama Specialist Hospital`;
+    setEmailText(draft);
+    setShowEmailModal(true);
+  };
+
+  const handleSendExtensionRequest = async () => {
+    if (!selectedAdmission || !emailText) return;
+    setSendingEmail(true);
+    try {
+      await api.post(`/hmo/admissions/${selectedAdmission.id}/request-extension`, { text: emailText });
+      toast.success("Extension request sent successfully!");
+      setShowEmailModal(false);
+    } catch (e: any) {
+      toast.error("Failed to send extension request: " + (e.response?.data?.error || e.message));
+    } finally {
+      setSendingEmail(false);
+    }
+  };
 
   return (
     <>
@@ -107,9 +153,15 @@ export default function HmoDashboard() {
               >
                 Cleared (Authorized) <span className="badge badge-slate" style={{ marginLeft: 8 }}>{clearedInvoices.length}</span>
               </div>
+              <div 
+                onClick={() => setActiveTab("ADMISSIONS")}
+                style={{ cursor: "pointer", paddingBottom: 8, borderBottom: activeTab === "ADMISSIONS" ? "2px solid var(--teal-400)" : "2px solid transparent", color: activeTab === "ADMISSIONS" ? "var(--text-primary)" : "var(--text-muted)", fontWeight: activeTab === "ADMISSIONS" ? 700 : 500 }}
+              >
+                Admitted HMO Patients <span className="badge badge-blue" style={{ marginLeft: 8 }}>{admissions.length}</span>
+              </div>
             </div>
             <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-              <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
+              <button className="btn btn-secondary btn-sm" onClick={() => { refetch(); refetchAdmissions(); }}>↻ Refresh</button>
             </div>
           </div>
           <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "16px 24px", borderBottom: "1px solid var(--border-color)", background: "rgba(0,0,0,0.1)" }}>
@@ -137,39 +189,128 @@ export default function HmoDashboard() {
             )}
           </div>
           <div style={{ overflowX: "auto" }}>
-            <table className="emr-table">
-              <thead>
-                <tr><th>Date Raised</th><th>Invoice No.</th><th>Patient</th><th>HMO Company</th><th>Total</th><th>Status</th><th>Actions</th></tr>
-              </thead>
-              <tbody>
-                {displayedInvoices.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: "center", padding: 32, color: "var(--text-muted)" }}>No invoices found</td></tr>
-                )}
-                {displayedInvoices.map((inv) => (
-                  <tr key={inv.id}>
-                    <td>{new Date(inv.createdAt).toLocaleDateString("en-GB")}</td>
-                    <td style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{inv.invoiceNo}</td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{inv.patient.firstName} {inv.patient.lastName}</div>
-                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.patient.hospitalNumber}</div>
-                    </td>
-                    <td>{inv.patient.hmoCompany?.name || "—"}</td>
-                    <td style={{ fontWeight: 700 }}>{fmt(inv.totalAmount)}</td>
-                    <td>
-                      <span className={`badge ${statusColor[inv.status] || "badge-slate"}`}>{inv.status}</span>
-                    </td>
-                    <td>
-                      <Link href={`/reception/hmo/invoices/${inv.id}`} className="btn btn-secondary btn-sm" style={{ display: "inline-flex", gap: 6 }}>
-                        <Eye size={16} /> Review
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {activeTab === "ADMISSIONS" ? (
+              <table className="emr-table">
+                <thead>
+                  <tr><th>Patient</th><th>HMO Company</th><th>Admission Date</th><th>Location</th><th>Auth Days</th><th>Status</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                  {admissions.length === 0 && (
+                    <tr><td colSpan={7} style={{ textAlign: "center", padding: 32, color: "var(--text-muted)" }}>No admitted HMO patients found</td></tr>
+                  )}
+                  {admissions.map((adm) => {
+                    let isExpiringSoon = false;
+                    let isExpired = false;
+                    if (adm.expirationDate) {
+                      const expDate = new Date(adm.expirationDate);
+                      const now = new Date();
+                      const hoursLeft = (expDate.getTime() - now.getTime()) / (1000 * 60 * 60);
+                      if (hoursLeft <= 0) isExpired = true;
+                      else if (hoursLeft <= 24) isExpiringSoon = true;
+                    }
+                    
+                    return (
+                      <tr key={adm.id}>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{adm.patientName}</div>
+                          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.hospitalNumber}</div>
+                        </td>
+                        <td>{adm.hmoCompany || "—"}</td>
+                        <td>{new Date(adm.admissionDate).toLocaleDateString("en-GB")}</td>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{adm.wardName}</div>
+                          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Bed {adm.bedName}</div>
+                        </td>
+                        <td>
+                          {adm.authorizedDays > 0 ? (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                              <span className="badge badge-teal">{adm.authorizedDays} Days</span>
+                              {adm.authCode && <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontFamily: "monospace" }}>{adm.authCode}</span>}
+                            </div>
+                          ) : (
+                            <span className="badge badge-slate">Not Specified</span>
+                          )}
+                        </td>
+                        <td>
+                          {isExpired ? (
+                            <span className="badge badge-red">🚨 Expired</span>
+                          ) : isExpiringSoon ? (
+                            <span className="badge badge-amber">⚠️ Expiring Soon</span>
+                          ) : adm.authorizedDays > 0 ? (
+                            <span className="badge badge-green">Valid</span>
+                          ) : (
+                            <span className="badge badge-slate">—</span>
+                          )}
+                        </td>
+                        <td>
+                          <button className="btn btn-primary btn-sm" onClick={() => handleOpenExtensionModal(adm)}>
+                            Extend Admission
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : (
+              <table className="emr-table">
+                <thead>
+                  <tr><th>Date Raised</th><th>Invoice No.</th><th>Patient</th><th>HMO Company</th><th>Total</th><th>Status</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                  {displayedInvoices.length === 0 && (
+                    <tr><td colSpan={7} style={{ textAlign: "center", padding: 32, color: "var(--text-muted)" }}>No invoices found</td></tr>
+                  )}
+                  {displayedInvoices.map((inv) => (
+                    <tr key={inv.id}>
+                      <td>{new Date(inv.createdAt).toLocaleDateString("en-GB")}</td>
+                      <td style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{inv.invoiceNo}</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{inv.patient.firstName} {inv.patient.lastName}</div>
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.patient.hospitalNumber}</div>
+                      </td>
+                      <td>{inv.patient.hmoCompany?.name || "—"}</td>
+                      <td style={{ fontWeight: 700 }}>{fmt(inv.totalAmount)}</td>
+                      <td>
+                        <span className={`badge ${statusColor[inv.status] || "badge-slate"}`}>{inv.status}</span>
+                      </td>
+                      <td>
+                        <Link href={`/reception/hmo/invoices/${inv.id}`} className="btn btn-secondary btn-sm" style={{ display: "inline-flex", gap: 6 }}>
+                          <Eye size={16} /> Review
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       </div>
+
+      {showEmailModal && selectedAdmission && (
+        <div className="modal-overlay">
+          <div className="modal-content animate-zoom-in" style={{ maxWidth: 600 }}>
+            <h3 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 16 }}>Request Admission Extension</h3>
+            <div style={{ marginBottom: 16 }}>
+              <label style={{ display: "block", marginBottom: 8, fontWeight: 600, fontSize: "0.9rem" }}>Email Draft</label>
+              <textarea 
+                className="form-control" 
+                rows={12} 
+                value={emailText} 
+                onChange={e => setEmailText(e.target.value)}
+                style={{ fontFamily: "inherit" }}
+              />
+            </div>
+            <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
+              <button className="btn btn-secondary" onClick={() => setShowEmailModal(false)} disabled={sendingEmail}>Cancel</button>
+              <button className="btn btn-primary" onClick={handleSendExtensionRequest} disabled={sendingEmail}>
+                {sendingEmail ? "Sending..." : "Send Request"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

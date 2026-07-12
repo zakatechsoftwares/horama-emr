@@ -14,6 +14,8 @@ interface InvoiceLine {
   unitPrice: number;
   totalPrice: number;
   approvalStatus: string;
+  authCode?: string;
+  authorizedDays?: number;
 }
 
 interface HmoEmailLog {
@@ -50,6 +52,8 @@ export default function HmoInvoicePage() {
   });
 
   const [reviewState, setReviewState] = useState<Record<string, "APPROVED" | "REJECTED" | null>>({});
+  const [authCodeState, setAuthCodeState] = useState<Record<string, string>>({});
+  const [durationState, setDurationState] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
   
   const [showEmailModal, setShowEmailModal] = useState(false);
@@ -68,19 +72,25 @@ export default function HmoInvoicePage() {
   };
 
   const handleSubmitReview = async () => {
-    const approvedLineIds = Object.keys(reviewState).filter(k => reviewState[k] === "APPROVED");
+    const approvedLines = Object.keys(reviewState)
+      .filter(k => reviewState[k] === "APPROVED")
+      .map(id => ({
+        id,
+        authCode: authCodeState[id] || undefined,
+        authorizedDays: durationState[id] || undefined
+      }));
     const rejectedLineIds = Object.keys(reviewState).filter(k => reviewState[k] === "REJECTED");
     
-    if (approvedLineIds.length === 0 && rejectedLineIds.length === 0) {
+    if (approvedLines.length === 0 && rejectedLineIds.length === 0) {
       toast.error("Please mark at least one line as Approved or Rejected.");
       return;
     }
 
-    if (!confirm(`Are you sure? You are approving ${approvedLineIds.length} items and rejecting ${rejectedLineIds.length} items.`)) return;
+    if (!confirm(`Are you sure? You are approving ${approvedLines.length} items and rejecting ${rejectedLineIds.length} items.`)) return;
 
     setSubmitting(true);
     try {
-      await api.post(`/hmo/invoices/${id}/approve`, { approvedLineIds, rejectedLineIds });
+      await api.post(`/hmo/invoices/${id}/approve`, { approvedLines, rejectedLineIds });
       toast.success("Invoice review submitted successfully.");
       qc.invalidateQueries({ queryKey: ["hmo-invoices"] });
       qc.invalidateQueries({ queryKey: ["hmo-invoice", id] });
@@ -168,22 +178,50 @@ export default function HmoInvoicePage() {
                   </td>
                   <td style={{ textAlign: "right" }}>
                     {l.approvalStatus === "PENDING" ? (
-                      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-                        <button 
-                          className={`btn ${reviewState[l.id] === "APPROVED" ? "btn-primary" : "btn-secondary"} btn-sm`}
-                          onClick={() => toggleLine(l.id, "APPROVED")}
-                        >
-                          <Check size={14} /> {reviewState[l.id] === "APPROVED" ? "Approved" : "Approve"}
-                        </button>
-                        <button 
-                          className={`btn ${reviewState[l.id] === "REJECTED" ? "btn-danger" : "btn-secondary"} btn-sm`}
-                          onClick={() => toggleLine(l.id, "REJECTED")}
-                        >
-                          <X size={14} /> {reviewState[l.id] === "REJECTED" ? "Rejected" : "Reject"}
-                        </button>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-end" }}>
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <button 
+                            className={`btn ${reviewState[l.id] === "APPROVED" ? "btn-primary" : "btn-secondary"} btn-sm`}
+                            onClick={() => toggleLine(l.id, "APPROVED")}
+                          >
+                            <Check size={14} /> {reviewState[l.id] === "APPROVED" ? "Approved" : "Approve"}
+                          </button>
+                          <button 
+                            className={`btn ${reviewState[l.id] === "REJECTED" ? "btn-danger" : "btn-secondary"} btn-sm`}
+                            onClick={() => toggleLine(l.id, "REJECTED")}
+                          >
+                            <X size={14} /> {reviewState[l.id] === "REJECTED" ? "Rejected" : "Reject"}
+                          </button>
+                        </div>
+                        {reviewState[l.id] === "APPROVED" && (
+                          <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+                            <input 
+                              type="text" 
+                              className="form-control" 
+                              placeholder="Auth Code (Optional)" 
+                              style={{ width: 140, fontSize: "0.8rem", padding: "4px 8px" }}
+                              value={authCodeState[l.id] || ""}
+                              onChange={e => setAuthCodeState(prev => ({...prev, [l.id]: e.target.value}))}
+                            />
+                            {l.description.toLowerCase().includes("admission") && (
+                              <input 
+                                type="number" 
+                                className="form-control" 
+                                placeholder="Days (Opt)" 
+                                style={{ width: 90, fontSize: "0.8rem", padding: "4px 8px" }}
+                                value={durationState[l.id] || ""}
+                                onChange={e => setDurationState(prev => ({...prev, [l.id]: parseInt(e.target.value) || 0}))}
+                              />
+                            )}
+                          </div>
+                        )}
                       </div>
                     ) : (
-                      <span style={{ color: "var(--text-muted)", fontSize: "0.85rem", fontStyle: "italic" }}>Reviewed</span>
+                      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                        <span style={{ color: "var(--text-muted)", fontSize: "0.85rem", fontStyle: "italic" }}>Reviewed</span>
+                        {l.authCode && <span className="badge badge-teal">Code: {l.authCode}</span>}
+                        {l.authorizedDays && <span className="badge badge-blue">{l.authorizedDays} Days</span>}
+                      </div>
                     )}
                   </td>
                 </tr>
