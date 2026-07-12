@@ -712,32 +712,32 @@ router.get("/admissions", authenticate, async (req: AuthRequest, res: Response) 
       include: {
         patient: { include: { hmoCompany: true } },
         ward: true,
-        bed: true,
-        encounter: {
-          include: {
-            invoice: {
-              include: {
-                lines: {
-                  where: {
-                    description: { startsWith: "Admission Fee" },
-                    approvalStatus: "APPROVED"
-                  }
-                }
-              }
-            }
-          }
-        }
+        bed: true
       },
       orderBy: { admissionDate: "desc" }
     });
 
+    const encounterIds = admissions.map(a => a.encounterId);
+    const invoices = await prisma.invoice.findMany({
+      where: { encounterId: { in: encounterIds } },
+      include: {
+        lines: {
+          where: {
+            description: { startsWith: "Admission Fee" },
+            approvalStatus: "APPROVED"
+          }
+        }
+      }
+    });
+
     // Process admissions to calculate expiration
     const results = admissions.map(adm => {
+      const invoice = invoices.find(inv => inv.encounterId === adm.encounterId);
       // Find the admission line with authorizedDays
       let authDays = 0;
       let authCode = null;
-      if (adm.encounter.invoice?.lines) {
-        const line = adm.encounter.invoice.lines.find(l => l.authorizedDays);
+      if (invoice?.lines) {
+        const line = invoice.lines.find((l: any) => l.authorizedDays);
         if (line) {
           authDays = line.authorizedDays || 0;
           authCode = line.authCode || null;
@@ -756,7 +756,7 @@ router.get("/admissions", authenticate, async (req: AuthRequest, res: Response) 
         hmoCompany: adm.patient.hmoCompany?.name,
         admissionDate: adm.admissionDate,
         wardName: adm.ward?.name || "Unassigned",
-        bedName: adm.bed?.bedNumber || "Unassigned",
+        bedName: adm.bed?.bedNo || "Unassigned",
         authorizedDays: authDays,
         authCode,
         expirationDate: authDays > 0 ? expirationDate : null
@@ -779,10 +779,14 @@ router.post("/admissions/:id/request-extension", authenticate, async (req: AuthR
 
     const admission = await prisma.admission.findUnique({
       where: { id: admissionId },
-      include: { patient: { include: { hmoCompany: true } }, encounter: { include: { invoice: true } } }
+      include: { patient: { include: { hmoCompany: true } } }
     });
 
     if (!admission) return res.status(404).json({ error: "Admission not found" });
+
+    const invoice = await prisma.invoice.findFirst({
+      where: { encounterId: admission.encounterId }
+    });
 
     const hmoEmail = admission.patient.hmoCompany?.contactEmail;
     if (!hmoEmail) return res.status(400).json({ error: "Patient's HMO Company does not have a contact email configured" });
@@ -799,10 +803,10 @@ router.post("/admissions/:id/request-extension", authenticate, async (req: AuthR
     });
 
     // Log the communication
-    if (admission.encounter.invoice) {
+    if (invoice) {
       await prisma.hmoEmailLog.create({
         data: {
-          invoiceId: admission.encounter.invoice.id,
+          invoiceId: invoice.id,
           type: "SENT",
           subject: emailSubject,
           body: text
