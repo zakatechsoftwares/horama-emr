@@ -18,6 +18,7 @@ interface PrescriptionLine {
   status: string;
   drugItem?: { id: string; sellingPrice: string | null; shopStock?: { quantity: number } };
   dispenses: { id: string; quantity: number; dispensedAt: string; batchNumber: string | null }[];
+  isCleared?: boolean;
 }
 
 interface Prescription {
@@ -151,7 +152,11 @@ export default function DispensePage() {
             </span>
             <span className={`badge ${statusBadge[rx.status] || "badge-slate"}`}>RX: {rx.status}</span>
             {!allDone && (
-              <button className="btn btn-primary" onClick={handleDispenseAll} disabled={dispensingAll}>
+              <button 
+                className="btn btn-primary" 
+                onClick={handleDispenseAll} 
+                disabled={dispensingAll || !pendingLines.some(l => l.isCleared)}
+              >
                 {dispensingAll ? "Dispensing..." : "⚡ Dispense All Pending"}
               </button>
             )}
@@ -233,7 +238,12 @@ export default function DispensePage() {
                     🚫 Discontinued — cannot be dispensed
                   </div>
                 )}
-                {!isDone && !isCancelled && (
+                {!line.isCleared && !isDone && !isCancelled && (
+                  <div style={{ padding: "8px 12px", background: "rgba(245,158,11,0.1)", borderRadius: "var(--radius-sm)", color: "var(--amber-500)", fontSize: "0.82rem", fontWeight: 600, marginBottom: 12 }}>
+                    ⏳ Pending Payment / HMO Authorization — cannot be dispensed yet.
+                  </div>
+                )}
+                {!isDone && !isCancelled && line.isCleared && (
                   <>
                     {!hasStock && (
                       <div style={{ padding: "8px 12px", background: "rgba(239,68,68,0.1)", borderRadius: "var(--radius-sm)", color: "var(--red-400)", fontSize: "0.78rem", marginBottom: 12 }}>
