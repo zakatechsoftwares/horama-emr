@@ -59,36 +59,6 @@ router.post("/expenses", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), as
   }
 });
 
-// POST /api/finance/expenses/:id/request-otp
-// Proprietor requests an OTP sent to their email to authorize an expense
-router.post("/expenses/:id/request-otp", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
-  try {
-    const id = req.params.id as string;
-    const expense = await prisma.expense.findUnique({ where: { id } });
-    if (!expense) return res.status(404).json({ error: "Expense not found" });
-
-    const proprietor = await prisma.user.findUnique({ where: { id: req.user!.id } });
-    if (!proprietor) return res.status(404).json({ error: "User not found" });
-
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const hashedOtp = await bcrypt.hash(otp, 10);
-    const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 mins
-
-    await prisma.user.update({
-      where: { id: proprietor.id },
-      data: { paymentOtp: hashedOtp, paymentOtpExpiry: expiry }
-    });
-
-    const msg = `Your Horama EMR Expense Authorization OTP for expense "${expense.description}" (₦${expense.amount}) is: ${otp}\n\nIt expires in 5 minutes.`;
-    const { sendEmail } = require("../services/emailService");
-    await sendEmail(proprietor.email, "Expense Authorization OTP", msg);
-
-    res.json({ success: true, message: "OTP sent to your email." });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
 // POST /api/finance/expenses/:id/pay
 // Only the Proprietor can authorize and mark an expense as PAID
 router.post("/expenses/:id/pay", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
@@ -97,29 +67,9 @@ router.post("/expenses/:id/pay", authorize(UserRole.PROPRIETOR), async (req: Aut
     
     const expense = await prisma.expense.findUnique({ where: { id } });
     if (!expense) return res.status(404).json({ error: "Expense not found" });
-    const { otp } = req.body;
-    
-    if (!otp) return res.status(400).json({ error: "OTP is required to authorize payouts." });
 
     const proprietor = await prisma.user.findUnique({ where: { id: req.user!.id } });
-    if (!proprietor?.paymentOtp || !proprietor?.paymentOtpExpiry) {
-      return res.status(400).json({ error: "OTP not requested or expired." });
-    }
-
-    if (new Date() > proprietor.paymentOtpExpiry) {
-      return res.status(400).json({ error: "OTP has expired. Please request a new one." });
-    }
-
-    const isMatch = await bcrypt.compare(otp, proprietor.paymentOtp);
-    if (!isMatch) {
-      return res.status(401).json({ error: "Invalid OTP." });
-    }
-
-    // Clear OTP after successful validation
-    await prisma.user.update({
-      where: { id: proprietor.id },
-      data: { paymentOtp: null, paymentOtpExpiry: null }
-    });
+    if (!proprietor) return res.status(404).json({ error: "User not found" });
 
     // Handle actual Moniepoint disbursement if bank details exist
     if (expense.supplierBankCode && expense.supplierAccountNumber) {
@@ -403,61 +353,14 @@ router.post("/set-pin", authorize(UserRole.PROPRIETOR), async (req: AuthRequest,
 
 import { sendEmail } from "../services/emailService";
 
-// POST /api/finance/payroll/:monthYear/request-otp
-// Proprietor requests an OTP sent to their email to authorize payroll
-router.post("/payroll/:monthYear/request-otp", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
-  try {
-    const monthYear = req.params.monthYear as string;
-    const proprietor = await prisma.user.findUnique({ where: { id: req.user!.id } });
-    if (!proprietor) return res.status(404).json({ error: "User not found" });
-
-    // Generate 6-digit OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const hashedOtp = await bcrypt.hash(otp, 10);
-    const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 mins
-
-    await prisma.user.update({
-      where: { id: proprietor.id },
-      data: { paymentOtp: hashedOtp, paymentOtpExpiry: expiry }
-    });
-
-    const msg = `Your Horama EMR Payroll Authorization OTP for ${monthYear} is: ${otp}\n\nIt expires in 5 minutes.`;
-    await sendEmail(proprietor.email, "Payroll Authorization OTP", msg);
-
-    res.json({ success: true, message: "OTP sent to your email." });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
 // POST /api/finance/payroll/:monthYear/pay
 // Only the Proprietor can authorize and mark an entire month's payroll as PAID
 router.post("/payroll/:monthYear/pay", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
   try {
     const monthYear = req.params.monthYear as string;
-    const { otp } = req.body;
     
-    if (!otp) return res.status(400).json({ error: "OTP is required to authorize payouts." });
-
     const proprietor = await prisma.user.findUnique({ where: { id: req.user!.id } });
-    if (!proprietor?.paymentOtp || !proprietor?.paymentOtpExpiry) {
-      return res.status(400).json({ error: "OTP not requested or expired." });
-    }
-
-    if (new Date() > proprietor.paymentOtpExpiry) {
-      return res.status(400).json({ error: "OTP has expired. Please request a new one." });
-    }
-
-    const isMatch = await bcrypt.compare(otp, proprietor.paymentOtp);
-    if (!isMatch) {
-      return res.status(401).json({ error: "Invalid OTP." });
-    }
-
-    // Clear OTP after successful validation
-    await prisma.user.update({
-      where: { id: proprietor.id },
-      data: { paymentOtp: null, paymentOtpExpiry: null }
-    });
+    if (!proprietor) return res.status(404).json({ error: "User not found" });
 
     // Find all DRAFT or APPROVED payroll entries for this month
     const entries = await prisma.payroll.findMany({

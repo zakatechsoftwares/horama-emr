@@ -11,9 +11,7 @@ export default function ExpensesPage() {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [otpModalOpen, setOtpModalOpen] = useState(false);
   const [activeExpenseId, setActiveExpenseId] = useState<string | null>(null);
-  const [otp, setOtp] = useState("");
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
   const [formData, setFormData] = useState({ amount: "", category: "SUPPLIES", description: "", date: "" });
 
@@ -32,24 +30,13 @@ export default function ExpensesPage() {
   });
 
   const payMutation = useMutation({
-    mutationFn: (data: { id: string, otp: string }) => api.post(`/finance/expenses/${data.id}/pay`, data).then(r => r.data),
+    mutationFn: (data: { id: string }) => api.post(`/finance/expenses/${data.id}/pay`).then(r => r.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["finance-expenses"] });
       toast.success("Payment authorized successfully!");
-      setOtpModalOpen(false);
-      setOtp("");
       setActiveExpenseId(null);
     },
     onError: (err: any) => toast.error(err.response?.data?.error || "Payment failed")
-  });
-
-  const requestOtpMutation = useMutation({
-    mutationFn: (id: string) => api.post(`/finance/expenses/${id}/request-otp`).then(r => r.data),
-    onSuccess: () => {
-      toast.success("OTP sent to your email.");
-      setOtpModalOpen(true);
-    },
-    onError: (err: any) => toast.error(err.response?.data?.error || "Failed to request OTP")
   });
 
   const deleteMutation = useMutation({
@@ -131,12 +118,14 @@ export default function ExpensesPage() {
                             className="btn btn-primary" 
                             style={{ padding: "4px 8px", fontSize: "0.8rem" }}
                             onClick={() => {
-                              setActiveExpenseId(exp.id);
-                              requestOtpMutation.mutate(exp.id);
+                              if (confirm("Are you sure you want to authorize payment for this expense?")) {
+                                setActiveExpenseId(exp.id);
+                                payMutation.mutate({ id: exp.id });
+                              }
                             }}
-                            disabled={requestOtpMutation.isPending && activeExpenseId === exp.id}
+                            disabled={payMutation.isPending && activeExpenseId === exp.id}
                           >
-                            {requestOtpMutation.isPending && activeExpenseId === exp.id ? "Requesting..." : "Authorize Payment"}
+                            {payMutation.isPending && activeExpenseId === exp.id ? "Authorizing..." : "Authorize Payment"}
                           </button>
                         )}
                         <button 
@@ -228,50 +217,6 @@ export default function ExpensesPage() {
         />
       )}
 
-      {otpModalOpen && activeExpenseId && (
-        <div className="modal-overlay">
-          <div className="modal-content animate-zoom-in" style={{ maxWidth: 450, padding: 32 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-              <h2 style={{ margin: 0, fontSize: "1.25rem", color: "var(--text-primary)" }}>Authorize Expense</h2>
-              <button onClick={() => { setOtpModalOpen(false); setOtp(""); setActiveExpenseId(null); }} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "1.5rem" }}>&times;</button>
-            </div>
-            <p style={{ color: "var(--text-secondary)", marginBottom: 24, fontSize: "0.95rem", lineHeight: 1.5 }}>
-              A 6-digit OTP has been sent to your email. Enter it below to authorize this expense disbursement.
-            </p>
-            <div style={{ marginBottom: 24 }}>
-              <label className="form-label">Email OTP</label>
-              <input 
-                type="text" 
-                className="form-control" 
-                value={otp}
-                onChange={e => setOtp(e.target.value)}
-                autoFocus
-                placeholder="123456"
-              />
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <button 
-                className="btn btn-secondary" 
-                style={{ background: "transparent", border: "none", color: "var(--teal-400)" }}
-                onClick={() => requestOtpMutation.mutate(activeExpenseId)}
-                disabled={requestOtpMutation.isPending}
-              >
-                Resend OTP
-              </button>
-              <div style={{ display: "flex", gap: 12 }}>
-                <button className="btn btn-secondary" onClick={() => { setOtpModalOpen(false); setOtp(""); setActiveExpenseId(null); }}>Cancel</button>
-                <button 
-                  className="btn btn-primary"
-                  onClick={() => payMutation.mutate({ id: activeExpenseId, otp })}
-                  disabled={!otp || payMutation.isPending}
-                >
-                  {payMutation.isPending ? "Processing..." : "Authorize"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 }
