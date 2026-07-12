@@ -4,11 +4,12 @@ const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST || "smtp.gmail.com",
   port: Number(process.env.SMTP_PORT) || 587,
   secure: false, // true for 465, false for other ports
+  family: 4, // Force IPv4 to prevent ENETUNREACH errors on systems without IPv6 routing
   auth: {
     user: process.env.SMTP_USER || process.env.GMAIL_USER, // Fallback to GMAIL_USER if configured
     pass: process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD,
   },
-});
+} as any);
 
 export const sendEmail = async (to: string, subject: string, text: string, html?: string) => {
   if (!to) throw new Error("Email recipient is required");
