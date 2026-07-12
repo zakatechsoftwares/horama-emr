@@ -10,18 +10,7 @@ const getApiKeyAndSecret = () => {
   return { apiKey: clientId, secretKey: clientSecret };
 };
 
-const checkIfMock = () => {
-  const secretKey = process.env.MONIEPOINT_CLIENT_SECRET;
-  return !secretKey || secretKey.includes("mock_") || secretKey.includes("simulated_");
-};
-
 export const getAccessToken = async () => {
-  if (checkIfMock()) {
-    return {
-      accessToken: "mock_access_token",
-      baseUrl: "https://sandbox.monnify.com"
-    };
-  }
 
   const { apiKey, secretKey } = getApiKeyAndSecret();
   const basicAuth = Buffer.from(`${apiKey}:${secretKey}`).toString("base64");
@@ -57,21 +46,6 @@ export const getAccessToken = async () => {
 
 // 1. Payment Links
 export const generatePaymentLink = async (invoiceId: string | null, amount: number, customerName: string, customerEmail: string, familyProfileId?: string) => {
-  if (checkIfMock()) {
-    const transactionRef = `MNP-LNK-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
-    const paymentUrl = `https://checkout.sandbox.monnify.com/v1/checkout?ref=${transactionRef}`;
-    const transaction = await prisma.moniepointTransaction.create({
-      data: {
-        invoiceId: invoiceId ?? undefined,
-        familyProfileId,
-        amount,
-        transactionRef,
-        paymentUrl,
-        status: "PENDING"
-      }
-    });
-    return { transactionRef, paymentUrl, transactionId: transaction.id };
-  }
 
   const { accessToken, baseUrl } = await getAccessToken();
   const contractCode = process.env.MONIEPOINT_CONTRACT_CODE;
@@ -133,19 +107,6 @@ export const generatePaymentLink = async (invoiceId: string | null, amount: numb
 
 // 2. POS Terminal Push
 export const pushPaymentToTerminal = async (invoiceId: string | null, amount: number, reference: string, familyProfileId?: string) => {
-  if (checkIfMock()) {
-    const transactionRef = `MNP-POS-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
-    const transaction = await prisma.moniepointTransaction.create({
-      data: {
-        invoiceId: invoiceId ?? undefined,
-        familyProfileId,
-        amount,
-        transactionRef,
-        status: "PENDING"
-      }
-    });
-    return { transactionRef, terminalId: process.env.MONIEPOINT_TERMINAL_ID || "MP_POS_MOCK", transactionId: transaction.id };
-  }
 
   const { accessToken, baseUrl } = await getAccessToken();
   const terminalId = process.env.MONIEPOINT_TERMINAL_ID;
@@ -213,22 +174,6 @@ export const pushPaymentToTerminal = async (invoiceId: string | null, amount: nu
 
 // 3. Dynamic Virtual Account (Transfers) - Option A: Secure, Automated Virtual Accounts
 export const generateDynamicAccount = async (invoiceId: string | null, amount: number, customerName: string, familyProfileId?: string) => {
-  if (checkIfMock()) {
-    const transactionRef = `MNP-DVA-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
-    const bankName = "Moniepoint MFB (Mock)";
-    const accountName = `Horama - ${customerName} (Mock)`;
-    const accountNumber = `80${Math.floor(10000000 + Math.random() * 90000000)}`;
-    const transaction = await prisma.moniepointTransaction.create({
-      data: {
-        invoiceId: invoiceId ?? undefined,
-        familyProfileId,
-        amount,
-        transactionRef,
-        status: "PENDING"
-      }
-    });
-    return { transactionRef, bankName, accountName, accountNumber, transactionId: transaction.id };
-  }
 
   const { accessToken, baseUrl } = await getAccessToken();
   const contractCode = process.env.MONIEPOINT_CONTRACT_CODE;
@@ -309,10 +254,6 @@ export const handleWebhookCallback = async (transactionRef: string, status: "PAI
 
 // 3. Disbursements (Payouts)
 export const disburseFunds = async (amount: number, bankCode: string, accountNumber: string, narration: string, reference: string) => {
-  if (checkIfMock()) {
-    console.log(`[Moniepoint MOCK] Simulated disbursement of NGN ${amount} to account ${accountNumber} (Bank: ${bankCode})`);
-    return { success: true, reference, status: "SUCCESS" };
-  }
 
   const { accessToken, baseUrl } = await getAccessToken();
   const sourceAccountNumber = process.env.MONIEPOINT_WALLET_ACCOUNT || "1234567890"; // Wallet to debit
@@ -386,11 +327,6 @@ export const BANK_NIP_CODES: Record<string, string> = {
 };
 
 export const validateAccount = async (bankName: string, accountNumber: string) => {
-  if (checkIfMock()) {
-    // Simulated validation
-    if (accountNumber.length !== 10) throw new Error("Account number must be 10 digits");
-    return { accountName: `SIMULATED ACCOUNT (${bankName.toUpperCase()})` };
-  }
 
   const bankCode = BANK_NIP_CODES[bankName] || bankName;
 
