@@ -118,12 +118,19 @@ router.get("/monthly/approved-lines", async (req: AuthRequest, res: Response) =>
       }
     });
 
-    const formattedLines = lines.map(l => ({
-      invoiceLineId: l.id,
-      serviceDescription: `${l.description} (${l.invoice.patient.firstName} ${l.invoice.patient.lastName})`,
-      authCode: `INV-${l.invoice.invoiceNo}`, // Can use invoice number as reference since we don't have explicit auth codes in this flow
-      amount: Number(l.totalPrice)
-    }));
+    const formattedLines = lines.map(l => {
+      let desc = `${l.description} (${l.invoice.patient.firstName} ${l.invoice.patient.lastName})`;
+      if ((l as any).authorizedDays) {
+        desc += ` - ${(l as any).authorizedDays} Days`;
+      }
+
+      return {
+        invoiceLineId: l.id,
+        serviceDescription: desc,
+        authCode: (l as any).authCode ? (l as any).authCode : `INV-${l.invoice.invoiceNo}`, 
+        amount: Number(l.totalPrice)
+      };
+    });
 
     res.json(formattedLines);
   } catch (err: any) {
