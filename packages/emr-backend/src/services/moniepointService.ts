@@ -354,6 +354,10 @@ export const getWalletBalance = async () => {
   const { accessToken, baseUrl } = await getAccessToken();
   const sourceAccountNumber = process.env.MONIEPOINT_WALLET_ACCOUNT || "1234567890";
   
+  if (sourceAccountNumber === "1234567890") {
+    throw new Error("MONIEPOINT_WALLET_ACCOUNT is not configured in your .env file. Please add your Moniepoint account number to view the wallet balance.");
+  }
+
   const response = await fetch(`${baseUrl}/api/v2/disbursements/wallet-balance?accountNumber=${sourceAccountNumber}`, {
     headers: {
       "Authorization": `Bearer ${accessToken}`
@@ -362,6 +366,13 @@ export const getWalletBalance = async () => {
 
   if (!response.ok) {
     const errText = await response.text();
+    let parsedErr;
+    try { parsedErr = JSON.parse(errText); } catch(e) {}
+    
+    if (parsedErr && parsedErr.responseCode === "99") {
+       throw new Error(`The configured MONIEPOINT_WALLET_ACCOUNT (${sourceAccountNumber}) does not belong to your Monnify merchant profile. Please check your .env file.`);
+    }
+    
     throw new Error(`Failed to get wallet balance: ${response.statusText} - ${errText}`);
   }
 
