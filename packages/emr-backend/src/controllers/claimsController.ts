@@ -90,9 +90,24 @@ router.get("/monthly/approved-lines", async (req: AuthRequest, res: Response) =>
     const { hmoCompanyId } = req.query as Record<string, string>;
     if (!hmoCompanyId) return res.status(400).json({ error: "hmoCompanyId required" });
 
+    // Find all existing claims for this HMO to extract already claimed line IDs
+    const existingClaims = await prisma.insuranceClaim.findMany({
+      where: { hmoCompanyId }
+    });
+    
+    const claimedLineIds = new Set<string>();
+    existingClaims.forEach(claim => {
+      if (Array.isArray(claim.claimLines)) {
+        claim.claimLines.forEach((line: any) => {
+          if (line.invoiceLineId) claimedLineIds.add(line.invoiceLineId);
+        });
+      }
+    });
+
     const lines = await prisma.invoiceLine.findMany({
       where: {
         approvalStatus: "APPROVED",
+        id: { notIn: Array.from(claimedLineIds) },
         invoice: {
           paymentType: "INSURANCE",
           patient: { hmoCompanyId }
@@ -104,6 +119,7 @@ router.get("/monthly/approved-lines", async (req: AuthRequest, res: Response) =>
     });
 
     const formattedLines = lines.map(l => ({
+      invoiceLineId: l.id,
       serviceDescription: `${l.description} (${l.invoice.patient.firstName} ${l.invoice.patient.lastName})`,
       authCode: `INV-${l.invoice.invoiceNo}`, // Can use invoice number as reference since we don't have explicit auth codes in this flow
       amount: Number(l.totalPrice)
