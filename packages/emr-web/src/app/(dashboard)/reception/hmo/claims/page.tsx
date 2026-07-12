@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import { useAuthStore } from "@/store/authStore";
 
 interface ClaimLine {
   invoiceLineId?: string;
@@ -91,28 +92,46 @@ export default function ReceptionClaimsPage() {
     setClaimLines([]);
   };
 
-  const handleMarkSubmitted = async (id: string) => {
-    await api.patch(`/claims/${id}/submit`);
-    refetch();
-  };
-
   const statusColor: Record<string, string> = {
     DRAFT: "badge-slate", SUBMITTED: "badge-amber", ACKNOWLEDGED: "badge-teal",
     APPROVED: "badge-teal", REJECTED: "badge-red", PAID: "badge-green",
+  };
+
+  const { user } = useAuthStore();
+
+  const handleMarkSubmitted = async (id: string) => {
+    try {
+      await api.patch(`/claims/${id}/submit`);
+      toast.success("Claim marked as submitted");
+      refetch();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || err.message);
+    }
+  };
+
+  const handleMarkPaid = async (id: string) => {
+    if (!confirm("Are you sure you want to mark this claim as paid by the HMO?")) return;
+    try {
+      await api.patch(`/claims/${id}/paid`);
+      toast.success("Claim marked as paid");
+      refetch();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || err.message);
+    }
   };
 
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
   return (
     <>
-      <TopBar title="Monthly HMO Claims" subtitle="Track and submit monthly insurance claims to HMO companies" />
-      <div className="page-content">
-
-        <Link href="/reception/hmo" className="btn btn-secondary btn-sm" style={{ marginBottom: 20, display: "inline-flex", width: "auto" }}>
-          <ArrowLeft size={16} style={{ marginRight: 8 }}/> Back to HMO Desk
-        </Link>
-
-        {showNewClaim && (
+      <TopBar title="HMO Claims Management" />
+      <div className="dashboard-content" style={{ padding: "24px" }}>
+        
+        <div style={{ marginBottom: 24 }}>
+          <Link href="/reception/hmo" className="btn btn-secondary btn-sm" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <ArrowLeft size={16} /> Back to HMO Desk
+          </Link>
+        </div> {showNewClaim && (
           <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 20, borderLeft: "4px solid var(--teal-400)" }}>
             <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 20 }}>📄 New Monthly Claim</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 16 }}>
@@ -218,6 +237,9 @@ export default function ReceptionClaimsPage() {
                       <div style={{ display: "flex", gap: 6 }}>
                         {claim.status === "DRAFT" && (
                           <button className="btn btn-primary btn-sm" onClick={() => handleMarkSubmitted(claim.id)}>Mark as Submitted on Portal</button>
+                        )}
+                        {claim.status === "SUBMITTED" && user?.role === "ACCOUNTANT" && (
+                          <button className="btn btn-success btn-sm" onClick={() => handleMarkPaid(claim.id)}>Mark as Paid</button>
                         )}
                       </div>
                     </td>

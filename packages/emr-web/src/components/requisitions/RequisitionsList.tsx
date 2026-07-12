@@ -29,10 +29,9 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
   const [showModal, setShowModal] = useState(false);
   const [delivering, setDelivering] = useState<string | null>(null);
 
-  // Form state
-  const [itemDescription, setItemDescription] = useState("");
-  const [quantity, setQuantity] = useState(1);
-  const [estimatedCost, setEstimatedCost] = useState("");
+  const [items, setItems] = useState<{ id: string, itemDescription: string, quantity: number, estimatedCost: string }[]>([
+    { id: "1", itemDescription: "", quantity: 1, estimatedCost: "" }
+  ]);
   const [reason, setReason] = useState("");
   const [priority, setPriority] = useState<"NORMAL" | "URGENT">("NORMAL");
 
@@ -53,25 +52,47 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const validItems = items.filter(i => i.itemDescription.trim() !== "");
+    if (validItems.length === 0) {
+      toast.error("Please add at least one item.");
+      return;
+    }
+
     try {
-      await api.post("/requisitions", {
-        department: department.toUpperCase(),
-        itemDescription,
-        quantity,
-        estimatedCost: estimatedCost ? parseFloat(estimatedCost) : undefined,
-        reason,
-        priority,
-      });
+      await Promise.all(
+        validItems.map(item => 
+          api.post("/requisitions", {
+            department: department.toUpperCase(),
+            itemDescription: item.itemDescription,
+            quantity: item.quantity,
+            estimatedCost: item.estimatedCost ? parseFloat(item.estimatedCost) : undefined,
+            reason,
+            priority,
+          })
+        )
+      );
       setShowModal(false);
-      setItemDescription("");
-      setQuantity(1);
-      setEstimatedCost("");
+      setItems([{ id: "1", itemDescription: "", quantity: 1, estimatedCost: "" }]);
       setReason("");
       setPriority("NORMAL");
       fetchRequisitions();
+      toast.success("Requisitions submitted successfully");
     } catch (err: any) {
       toast.error(err.response?.data?.error || "Failed to submit requisition");
     }
+  };
+
+  const addItem = () => {
+    setItems([...items, { id: Math.random().toString(), itemDescription: "", quantity: 1, estimatedCost: "" }]);
+  };
+
+  const removeItem = (id: string) => {
+    if (items.length === 1) return;
+    setItems(items.filter(i => i.id !== id));
+  };
+
+  const updateItem = (id: string, field: string, value: any) => {
+    setItems(items.map(i => i.id === id ? { ...i, [field]: value } : i));
   };
 
   const handleDeliver = async (id: string) => {
@@ -200,44 +221,88 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
         {/* New Requisition Modal */}
         {showModal && (
           <div className="modal-overlay">
-            <div className="modal-content" style={{ maxWidth: 520 }}>
+            <div className="modal-content" style={{ maxWidth: 600 }}>
               <h3 style={{ marginTop: 0, marginBottom: 20 }}>New Purchase Requisition</h3>
               <form onSubmit={handleSubmit}>
-                <div style={{ marginBottom: 16 }}>
-                  <label className="form-label">Item Description *</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    required
-                    value={itemDescription}
-                    onChange={e => setItemDescription(e.target.value)}
-                    placeholder="e.g. 500ml Normal Saline, Paracetamol 500mg…"
-                  />
+                <div style={{ maxHeight: "400px", overflowY: "auto", paddingRight: "8px" }}>
+                  {items.map((item, index) => (
+                    <div key={item.id} style={{ 
+                      background: "var(--card-bg)", 
+                      border: "1px solid var(--border-color)", 
+                      borderRadius: "var(--radius-md)", 
+                      padding: "16px", 
+                      marginBottom: "16px",
+                      position: "relative"
+                    }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                        <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-muted)" }}>Item {index + 1}</span>
+                        {items.length > 1 && (
+                          <button 
+                            type="button" 
+                            onClick={() => removeItem(item.id)}
+                            style={{ 
+                              background: "none", 
+                              border: "none", 
+                              color: "var(--red-400)", 
+                              cursor: "pointer", 
+                              fontSize: "0.85rem",
+                              fontWeight: 500
+                            }}
+                          >
+                            ✕ Remove
+                          </button>
+                        )}
+                      </div>
+                      
+                      <div style={{ marginBottom: 12 }}>
+                        <label className="form-label">Item Description *</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          required
+                          value={item.itemDescription}
+                          onChange={e => updateItem(item.id, "itemDescription", e.target.value)}
+                          placeholder="e.g. 500ml Normal Saline…"
+                        />
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                        <div>
+                          <label className="form-label">Quantity *</label>
+                          <input
+                            type="number"
+                            className="form-control"
+                            required
+                            min={1}
+                            value={item.quantity}
+                            onChange={e => updateItem(item.id, "quantity", parseInt(e.target.value) || 1)}
+                          />
+                        </div>
+                        <div>
+                          <label className="form-label">Estimated Cost (Total)</label>
+                          <input
+                            type="number"
+                            className="form-control"
+                            min={0}
+                            step="0.01"
+                            value={item.estimatedCost}
+                            onChange={e => updateItem(item.id, "estimatedCost", e.target.value)}
+                            placeholder="₦"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
-                  <div>
-                    <label className="form-label">Quantity *</label>
-                    <input
-                      type="number"
-                      className="form-control"
-                      required
-                      min={1}
-                      value={quantity}
-                      onChange={e => setQuantity(parseInt(e.target.value))}
-                    />
-                  </div>
-                  <div>
-                    <label className="form-label">Estimated Total Cost (Optional)</label>
-                    <input
-                      type="number"
-                      className="form-control"
-                      min={0}
-                      step="0.01"
-                      value={estimatedCost}
-                      onChange={e => setEstimatedCost(e.target.value)}
-                      placeholder="₦"
-                    />
-                  </div>
+
+                <div style={{ marginBottom: 20 }}>
+                  <button 
+                    type="button" 
+                    className="btn btn-secondary btn-sm" 
+                    onClick={addItem}
+                    style={{ width: "100%", borderStyle: "dashed" }}
+                  >
+                    + Add Another Item
+                  </button>
                 </div>
                 <div style={{ marginBottom: 16 }}>
                   <label className="form-label">Reason for Request</label>
