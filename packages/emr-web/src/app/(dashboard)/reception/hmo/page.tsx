@@ -38,12 +38,34 @@ export default function HmoDashboard() {
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
   const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED">("PENDING");
-  
-  // Invoices require authorization if they have at least one line that is still PENDING
-  const pendingInvoices = invoices.filter(inv => inv.lines && inv.lines.length > 0 && inv.lines.some((l: any) => l.approvalStatus === "PENDING"));
-  
-  // Invoices are cleared/authorized if they have NO pending lines (all lines are APPROVED or REJECTED, or the invoice has no lines left)
-  const clearedInvoices = invoices.filter(inv => !inv.lines || inv.lines.length === 0 || !inv.lines.some((l: any) => l.approvalStatus === "PENDING"));
+  const [searchQuery, setSearchQuery] = useState("");
+  const [monthFilter, setMonthFilter] = useState("");
+  const [companyFilter, setCompanyFilter] = useState("ALL");
+
+  const distinctCompanies = Array.from(new Set(invoices.map(i => i.patient.hmoCompany?.name).filter(Boolean)));
+
+  const filteredInvoices = invoices.filter((inv) => {
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      const name = `${inv.patient.firstName} ${inv.patient.lastName}`.toLowerCase();
+      if (!name.includes(q) &&
+          !inv.patient.hospitalNumber.toLowerCase().includes(q) &&
+          !inv.invoiceNo.toLowerCase().includes(q)) {
+        return false;
+      }
+    }
+    if (companyFilter !== "ALL" && inv.patient.hmoCompany?.name !== companyFilter) {
+      return false;
+    }
+    if (monthFilter) {
+      const invMonth = new Date(inv.createdAt).toISOString().slice(0, 7);
+      if (invMonth !== monthFilter) return false;
+    }
+    return true;
+  });
+
+  const pendingInvoices = filteredInvoices.filter(inv => inv.lines && inv.lines.length > 0 && inv.lines.some((l: any) => l.approvalStatus === "PENDING"));
+  const clearedInvoices = filteredInvoices.filter(inv => !inv.lines || inv.lines.length === 0 || !inv.lines.some((l: any) => l.approvalStatus === "PENDING"));
   
   const displayedInvoices = activeTab === "PENDING" ? pendingInvoices : clearedInvoices;
 
@@ -89,6 +111,30 @@ export default function HmoDashboard() {
             <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
               <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
             </div>
+          </div>
+          <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "16px 24px", borderBottom: "1px solid var(--border-color)", background: "rgba(0,0,0,0.1)" }}>
+            <input 
+              type="text" 
+              className="form-control" 
+              placeholder="Search patient or invoice no..." 
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              style={{ width: 250 }}
+            />
+            <select className="form-control" value={companyFilter} onChange={e => setCompanyFilter(e.target.value)} style={{ width: 220 }}>
+              <option value="ALL">All HMO Companies</option>
+              {distinctCompanies.map(c => typeof c === 'string' ? <option key={c} value={c}>{c}</option> : null)}
+            </select>
+            <input 
+              type="month" 
+              className="form-control" 
+              value={monthFilter}
+              onChange={e => setMonthFilter(e.target.value)}
+              style={{ width: 180 }}
+            />
+            {monthFilter && (
+              <button className="btn btn-secondary btn-sm" onClick={() => setMonthFilter("")}>Clear Month</button>
+            )}
           </div>
           <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
