@@ -349,3 +349,29 @@ export const validateAccount = async (bankName: string, accountNumber: string) =
 
   return { accountName: data.responseBody.accountName };
 };
+
+export const getWalletBalance = async () => {
+  const { accessToken, baseUrl } = await getAccessToken();
+  const sourceAccountNumber = process.env.MONIEPOINT_WALLET_ACCOUNT || "1234567890";
+  
+  const response = await fetch(`${baseUrl}/api/v2/disbursements/wallet-balance?accountNumber=${sourceAccountNumber}`, {
+    headers: {
+      "Authorization": `Bearer ${accessToken}`
+    }
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`Failed to get wallet balance: ${response.statusText} - ${errText}`);
+  }
+
+  const data = (await response.json()) as any;
+  if (!data.requestSuccessful) {
+    throw new Error(`Failed to get wallet balance: ${data.responseMessage}`);
+  }
+
+  return {
+    availableBalance: data.responseBody.availableBalance,
+    ledgerBalance: data.responseBody.ledgerBalance
+  };
+};

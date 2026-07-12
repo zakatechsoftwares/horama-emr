@@ -609,4 +609,16 @@ router.post("/payroll/:monthYear/pay", authorize(UserRole.PROPRIETOR), async (re
   }
 });
 
+// GET /api/finance/wallet-balance
+// Proprietor only: check Moniepoint wallet balance
+router.get("/wallet-balance", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const { getWalletBalance } = require("../services/moniepointService");
+    const balance = await getWalletBalance();
+    res.json(balance);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 export default router;

@@ -1,9 +1,11 @@
 "use client";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { useUIStore } from "@/store/uiStore";
 import { UserRole } from "@emr/shared";
+import { ChangePasswordModal } from "./ChangePasswordModal";
 
 interface NavItem {
   label: string;
@@ -128,6 +130,7 @@ export function Sidebar() {
   const { user, logout } = useAuthStore();
   const { isSidebarOpen, openSidebar, closeSidebar } = useUIStore();
   const pathname = usePathname();
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
 
   if (!user) return null;
   const navItems = user ? [...NAV_BY_ROLE[user.role]] : [];
@@ -234,9 +237,17 @@ export function Sidebar() {
       </nav>
 
       {/* Logout */}
-      <div style={{ padding: "12px 12px", borderTop: "1px solid var(--border-color)" }}>
-        <button
-          onClick={logout}
+      <div style={{ padding: "0 12px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
+        <button 
+          onClick={() => setShowPasswordModal(true)}
+          className="btn btn-outline-secondary"
+          style={{ width: "100%", justifyContent: "center", gap: 8, borderColor: "rgba(255,255,255,0.1)", color: "var(--text-muted)" }}
+        >
+          <span>🔑</span> Change Password
+        </button>
+
+        <button 
+          onClick={() => logout()}
           className="btn btn-secondary"
           style={{ width: "100%", justifyContent: "center", gap: 8 }}
         >
@@ -248,6 +259,7 @@ export function Sidebar() {
         &copy; {new Date().getFullYear()} Zakatech Software
       </div>
     </aside>
+    {showPasswordModal && <ChangePasswordModal onClose={() => setShowPasswordModal(false)} />}
     </>
   );
 }

@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 import { CommentsModal } from "@/components/CommentsModal";
 import toast from "react-hot-toast";
+import WalletBalance from "@/components/WalletBalance";
 
 export default function ExpensesPage() {
   const { user } = useAuthStore();
@@ -103,6 +104,8 @@ export default function ExpensesPage() {
     <>
       <TopBar title="Hospital Expenses" subtitle="Manage and track hospital expenditures" />
       <div className="page-content">
+
+        {user?.role === "PROPRIETOR" && <WalletBalance />}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
           {[

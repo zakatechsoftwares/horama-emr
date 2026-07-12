@@ -74,7 +74,7 @@ export default function PharmacyPage() {
   const filtered = prescriptions.filter((rx) => {
     const q = search.toLowerCase();
     return !q || rx.encounter.patient.firstName + ' ' + rx.encounter.patient.lastName.toLowerCase().includes(q) || rx.encounter.patient.hospitalNumber.toLowerCase().includes(q);
-  });
+  }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const handleDispenseAll = async (rxId: string) => {
     setDispensingAll((p) => ({ ...p, [rxId]: true }));

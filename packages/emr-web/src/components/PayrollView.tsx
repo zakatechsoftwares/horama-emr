@@ -7,6 +7,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
+import WalletBalance from "@/components/WalletBalance";
 
 export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
   const { user } = useAuthStore();
@@ -86,6 +87,8 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
       {!hideTopBar && <TopBar title="Staff Payroll" subtitle="Manage salaries and deductions" />}
       <div className="page-content">
         
+        {user?.role === "PROPRIETOR" && <WalletBalance />}
+
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
           <div className="glass stat-card animate-fade-up" style={{ display: "flex", flexDirection: "column", gap: 12, padding: 20 }}>
             <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>Month Selection</div>
