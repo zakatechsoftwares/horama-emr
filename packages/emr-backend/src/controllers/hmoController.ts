@@ -77,7 +77,8 @@ router.post("/webhook", async (req, res) => {
       }
     }
 
-    const pushName = body?.data?.pushName || "";
+    const contacts = body?.entry?.[0]?.changes?.[0]?.value?.contacts;
+    const pushName = contacts?.[0]?.profile?.name || body?.data?.pushName || "";
 
     if (fromNumber && textBody) {
       logToFile(`[POST Webhook Message] Text message from "${fromNumber}": "${textBody}"`);
