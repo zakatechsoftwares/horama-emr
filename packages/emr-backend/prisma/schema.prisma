@@ -808,7 +808,8 @@ model CorporateOrganization {
   contactPhone           String?
   contactEmail           String?
   creditLimit            Decimal?                @db.Decimal(12, 2)
-  createdAt              DateTime                @default(now())
+  isActive               Boolean                 @default(true)
+    createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
   patients               Patient[]
   transactions           CorporateTransaction[]
