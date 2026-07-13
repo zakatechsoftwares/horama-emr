@@ -287,7 +287,7 @@ router.get("/authorizations", async (req: AuthRequest, res: Response) => {
 // Sends a single batch WhatsApp message to the HMO for all services on an invoice.
 router.post(
   "/request-authorization",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER, UserRole.ADMIN, UserRole.RECEPTIONIST),
   async (req: AuthRequest, res: Response) => {
     try {
       const { patientId, hmoCompanyId, membershipNo, services, message } = req.body;
