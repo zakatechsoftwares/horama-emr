@@ -22,7 +22,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
   let whereClause: any = {};
 
-  if (user.role === UserRole.PROPRIETOR || user.role === UserRole.ACCOUNTANT) {
+  if (user.role === UserRole.PROPRIETOR || user.role === UserRole.ACCOUNTANT || user.role === UserRole.ADMIN) {
     // Proprietor/Admin/Accountant see everything, with optional filters
     if (status) whereClause.status = status;
     if (department) whereClause.department = department;
@@ -59,7 +59,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
 router.post(
   "/",
-  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE),
+  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { department, itemDescription, quantity, estimatedCost, reason, priority } = req.body;
 
@@ -87,7 +87,7 @@ router.post(
       },
     });
 
-    // Notify Proprietor/Admin — with higher urgency label if URGENT
+    // Notify Admin — with higher urgency label if URGENT
     wsManager.broadcast(
       NotificationType.GENERAL,
       {
@@ -95,7 +95,7 @@ router.post(
         message: `${requisition.requestedBy.firstName} ${requisition.requestedBy.lastName} (${department}) requested ${quantity}x ${itemDescription}${isUrgent ? " — URGENT" : ""}`,
         requisitionId: requisition.id,
       },
-      [UserRole.PROPRIETOR]
+      [UserRole.ADMIN]
     );
 
     return res.status(201).json(requisition);
@@ -133,6 +133,59 @@ router.post("/:id/comments", async (req: AuthRequest, res: Response) => {
 
 router.patch(
   "/:id/review",
+  authorize(UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { id } = req.params;
+    const { adminBankName, adminAccountNumber, adminAccountName, reviewNotes } = req.body;
+    
+    if (!adminBankName || !adminAccountNumber || !adminAccountName) {
+      return res.status(400).json({ error: "Bank name, account number, and account name are required to review." });
+    }
+
+    const existing = await prisma.purchaseRequisition.findUnique({
+      where: { id: id as string },
+      include: { requestedBy: true },
+    });
+
+    if (!existing) return res.status(404).json({ error: "Not found" });
+    if (existing.status !== "PENDING") {
+      return res.status(400).json({ error: "Only PENDING requisitions can be reviewed" });
+    }
+
+    const updated = await prisma.purchaseRequisition.update({
+      where: { id: id as string },
+      data: {
+        status: "REVIEWED",
+        adminBankName,
+        adminAccountNumber,
+        adminAccountName,
+        reviewedById: req.user!.id,
+        reviewedAt: new Date(),
+        reviewNotes,
+      },
+      include: {
+        requestedBy: { select: { firstName: true, lastName: true, role: true } },
+      },
+    });
+
+    wsManager.broadcast(
+      NotificationType.GENERAL,
+      {
+        title: "Requisition Reviewed",
+        message: `A purchase requisition for ${updated.department} has been reviewed by Admin and awaits your approval.`,
+        requisitionId: id,
+      },
+      [UserRole.PROPRIETOR]
+    );
+
+    return res.json(updated);
+  }
+);
+
+// ── PATCH Approve/Reject Requisition ────────────────────────────────────────
+
+router.patch(
+  "/:id/status",
   authorize(UserRole.PROPRIETOR),
   async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
@@ -148,8 +201,8 @@ router.patch(
     }) as any;
 
     if (!existing) return res.status(404).json({ error: "Requisition not found" });
-    if (existing.status !== "PENDING") {
-      return res.status(400).json({ error: "Requisition is already " + existing.status });
+    if (existing.status !== "REVIEWED") {
+      return res.status(400).json({ error: "Requisition must be REVIEWED by Admin before approval" });
     }
 
     const updated = await prisma.purchaseRequisition.update({
@@ -157,8 +210,6 @@ router.patch(
       data: {
         status,
         reviewNotes,
-        reviewedById: req.user!.id,
-        reviewedAt: new Date(),
       },
       include: {
         requestedBy: { select: { firstName: true, lastName: true } },
@@ -167,25 +218,27 @@ router.patch(
     }) as any;
 
     if (status === "APPROVED" && existing.estimatedCost && Number(existing.estimatedCost) > 0) {
-      await prisma.expense.create({
-        data: {
-          amount: Number(existing.estimatedCost),
-          category: "SUPPLIES",
-          description: `Requisition: ${existing.quantity}x ${existing.itemDescription} (${existing.department})`,
-          status: "DRAFT",
-          recordedById: req.user!.id,
-          date: new Date(),
-        }
-      });
-      
-      wsManager.broadcast(
-        NotificationType.GENERAL,
-        {
-          title: "New Draft Expense",
-          message: `A new draft expense was auto-generated from an approved requisition (${existing.department}).`,
-        },
-        [UserRole.ACCOUNTANT]
-      );
+      if (existing.department !== "PHARMACY") {
+        await prisma.expense.create({
+          data: {
+            amount: Number(existing.estimatedCost),
+            category: "SUPPLIES",
+            description: `Requisition: ${existing.quantity}x ${existing.itemDescription} (${existing.department})`,
+            status: "DRAFT",
+            recordedById: req.user!.id,
+            date: new Date(),
+          }
+        });
+        
+        wsManager.broadcast(
+          NotificationType.GENERAL,
+          {
+            title: "New Draft Expense",
+            message: `A new draft expense was auto-generated from an approved requisition (${existing.department}).`,
+          },
+          [UserRole.ACCOUNTANT]
+        );
+      }
     }
 
     // Notify the requester's department role

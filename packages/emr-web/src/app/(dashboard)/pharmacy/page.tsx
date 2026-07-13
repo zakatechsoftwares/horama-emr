@@ -13,7 +13,7 @@ interface Prescription {
   createdAt: string;
   doctor?: { firstName: string; lastName: string };
   encounter: { patient: { id: string; firstName: string; lastName: string; hospitalNumber: string; paymentType: string } };
-  lines: { id: string; drugName: string; dose: string; frequency: string; duration: string; route: string; quantity: number; dispensedQty: number; status: string }[];
+  lines: { id: string; drugName: string; dose: string; frequency: string; duration: string; route: string; quantity: number; dispensedQty: number; status: string; isCleared?: boolean }[];
 }
 
 const STATUS_TABS = ["PENDING", "PARTIAL", "DISPENSED"] as const;
@@ -211,8 +211,8 @@ export default function PharmacyPage() {
                       <button
                         className="btn btn-secondary btn-sm"
                         onClick={() => handleDispenseAll(rx.id)}
-                        disabled={dispensingAll[rx.id]}
-                        title="Dispense all pending drugs at once"
+                        disabled={dispensingAll[rx.id] || !rx.lines.some(l => l.isCleared)}
+                        title={!rx.lines.some(l => l.isCleared) ? "Awaiting Payment/Clearance" : "Dispense all pending drugs at once"}
                       >
                         {dispensingAll[rx.id] ? "..." : "⚡ Dispense All"}
                       </button>
@@ -228,16 +228,19 @@ export default function PharmacyPage() {
                   {rx.lines.map((line) => {
                     const done = line.status === "DISPENSED";
                     const partial = line.status === "PARTIAL";
+                    const notCleared = !line.isCleared && !done;
                     return (
                       <div key={line.id} style={{
                         display: "flex", alignItems: "center", gap: 12,
                         padding: "6px 12px", borderRadius: "var(--radius-sm)",
-                        background: done ? "rgba(34,197,94,0.06)" : "rgba(255,255,255,0.03)",
+                        background: done ? "rgba(34,197,94,0.06)" : notCleared ? "rgba(245,158,11,0.04)" : "rgba(255,255,255,0.03)",
                         fontSize: "0.82rem",
-                        opacity: done ? 0.7 : 1,
+                        opacity: done ? 0.7 : notCleared ? 0.6 : 1,
                       }}>
-                        <span style={{ fontSize: "0.75rem" }}>{done ? "✅" : partial ? "🔄" : "⏳"}</span>
-                        <span style={{ fontWeight: 600, flex: 1 }}>{line.drugName}</span>
+                        <span style={{ fontSize: "0.75rem", minWidth: 16 }}>{done ? "✅" : partial ? "🔄" : notCleared ? "🔒" : "⏳"}</span>
+                        <span style={{ fontWeight: 600, flex: 1, color: notCleared ? "var(--amber-500)" : "inherit" }}>
+                          {line.drugName} {notCleared && "(Awaiting Payment)"}
+                        </span>
                         <span style={{ color: "var(--text-muted)" }}>{line.dose}</span>
                         <span style={{ color: "var(--text-muted)" }}>{line.frequency}</span>
                         <span style={{ color: "var(--text-muted)" }}>{line.duration}</span>

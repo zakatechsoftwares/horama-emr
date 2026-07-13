@@ -26,6 +26,8 @@ export function TopBar({ title, subtitle }: TopBarProps) {
   const { user } = useAuthStore();
   const router = useRouter();
   const [showNotifs, setShowNotifs] = useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
 
   const { data: notifs = [], refetch } = useQuery<Notification[]>({
     queryKey: ["notifications"],
@@ -182,17 +184,155 @@ export function TopBar({ title, subtitle }: TopBarProps) {
         )}
       </div>
 
-      {/* Avatar */}
-      <div style={{
-        width: 36, height: 36, borderRadius: "50%",
-        background: "linear-gradient(135deg, var(--teal-500), var(--teal-600))",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        fontWeight: 700, fontSize: "0.875rem",
-        border: "2px solid rgba(26,94,140,0.3)",
-        flexShrink: 0,
-      }}>
-        {(user?.firstName ? user.firstName + ' ' + user.lastName : '')?.charAt(0).toUpperCase()}
+      {/* User Menu */}
+      <div style={{ position: "relative" }}>
+        <div 
+          onClick={() => setShowUserMenu(!showUserMenu)}
+          style={{
+            width: 36, height: 36, borderRadius: "50%",
+            background: "linear-gradient(135deg, var(--teal-500), var(--teal-600))",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontWeight: 700, fontSize: "0.875rem",
+            border: "2px solid rgba(26,94,140,0.3)",
+            flexShrink: 0, cursor: "pointer", userSelect: "none"
+          }}
+        >
+          {(user?.firstName ? user.firstName + ' ' + user.lastName : '')?.charAt(0).toUpperCase()}
+        </div>
+
+        {showUserMenu && (
+          <div className="glass animate-fade-up" onMouseLeave={() => setShowUserMenu(false)} style={{
+            position: "absolute", top: "calc(100% + 8px)", right: 0,
+            width: 200, zIndex: 100, padding: "8px",
+            boxShadow: "var(--shadow-lg)",
+            display: "flex", flexDirection: "column", gap: 4
+          }}>
+            <div style={{ padding: "8px 12px", borderBottom: "1px solid rgba(255,255,255,0.05)", marginBottom: 4 }}>
+              <div style={{ fontWeight: 600, fontSize: "0.85rem", color: "var(--text-primary)" }}>
+                {user?.firstName} {user?.lastName}
+              </div>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                {user?.role?.replace(/_/g, " ")}
+              </div>
+            </div>
+            <button 
+              className="btn btn-secondary btn-sm" 
+              style={{ justifyContent: "flex-start", width: "100%", padding: "8px 12px", border: "none" }}
+              onClick={() => { setShowUserMenu(false); setShowChangePassword(true); }}
+            >
+              🔒 Change Password
+            </button>
+            <button 
+              className="btn btn-secondary btn-sm" 
+              style={{ justifyContent: "flex-start", width: "100%", padding: "8px 12px", border: "none", color: "var(--red-400)" }}
+              onClick={() => {
+                setShowUserMenu(false);
+                useAuthStore.getState().logout();
+                router.push("/login");
+              }}
+            >
+              🚪 Logout
+            </button>
+          </div>
+        )}
       </div>
+
+      {showChangePassword && (
+        <ChangePasswordModal onClose={() => setShowChangePassword(false)} />
+      )}
     </header>
+  );
+}
+
+function ChangePasswordModal({ onClose }: { onClose: () => void }) {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword !== confirmPassword) {
+      setError("New passwords do not match.");
+      return;
+    }
+    if (newPassword.length < 6) {
+      setError("New password must be at least 6 characters.");
+      return;
+    }
+    
+    setLoading(true);
+    setError("");
+    try {
+      await api.post("/auth/change-password", { currentPassword, newPassword });
+      alert("Password changed successfully! Please log in again.");
+      useAuthStore.getState().logout();
+      window.location.href = "/login";
+    } catch (err: any) {
+      setError(err.response?.data?.error || "Failed to change password");
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div style={{
+      position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
+      background: "rgba(0,0,0,0.6)", zIndex: 9999,
+      display: "flex", alignItems: "center", justifyContent: "center",
+      padding: 20
+    }}>
+      <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 400, padding: 24 }}>
+        <h2 style={{ marginTop: 0, marginBottom: 20, fontSize: "1.25rem" }}>Change Password</h2>
+        
+        {error && (
+          <div style={{ padding: "10px", background: "rgba(239,68,68,0.1)", color: "var(--red-400)", borderRadius: 6, marginBottom: 16, fontSize: "0.85rem" }}>
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div>
+            <label className="form-label">Current Password</label>
+            <input 
+              type="password" 
+              className="form-control" 
+              value={currentPassword}
+              onChange={e => setCurrentPassword(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <label className="form-label">New Password</label>
+            <input 
+              type="password" 
+              className="form-control" 
+              value={newPassword}
+              onChange={e => setNewPassword(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <label className="form-label">Confirm New Password</label>
+            <input 
+              type="password" 
+              className="form-control" 
+              value={confirmPassword}
+              onChange={e => setConfirmPassword(e.target.value)}
+              required
+            />
+          </div>
+
+          <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+            <button type="submit" className="btn btn-primary" disabled={loading} style={{ flex: 1 }}>
+              {loading ? "Updating..." : "Update Password"}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={loading} style={{ flex: 1 }}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }

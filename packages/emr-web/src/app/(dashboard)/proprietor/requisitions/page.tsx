@@ -15,17 +15,20 @@ interface Requisition {
   estimatedCost: number | null;
   reason: string | null;
   priority: "NORMAL" | "URGENT";
-  status: "PENDING" | "APPROVED" | "REJECTED";
+  status: "PENDING" | "REVIEWED" | "APPROVED" | "REJECTED";
   requestedAt: string;
   deliveredAt: string | null;
   requestedBy: { firstName: string; lastName: string; role: string };
   reviewedBy?: { firstName: string; lastName: string } | null;
   reviewNotes?: string | null;
+  adminBankName?: string | null;
+  adminAccountNumber?: string | null;
+  adminAccountName?: string | null;
   comments?: any[];
 }
 
-const DEPARTMENTS = ["ALL", "NURSING", "PHARMACY", "LABORATORY"];
-const STATUSES = ["ALL", "PENDING", "APPROVED", "REJECTED"];
+const DEPARTMENTS = ["ALL", "NURSING", "PHARMACY", "LABORATORY", "ADMIN"];
+const STATUSES = ["ALL", "PENDING", "REVIEWED", "APPROVED", "REJECTED"];
 const PRIORITIES = ["ALL", "URGENT", "NORMAL"];
 
 export default function ProprietorRequisitionsPage() {
@@ -66,7 +69,7 @@ export default function ProprietorRequisitionsPage() {
     if (!selectedReq) return;
     setReviewing(true);
     try {
-      await api.patch(`/requisitions/${selectedReq.id}/review`, { status, reviewNotes });
+      await api.patch(`/requisitions/${selectedReq.id}/status`, { status, reviewNotes });
       setSelectedReq(null);
       setReviewNotes("");
       fetchRequisitions();
@@ -81,11 +84,12 @@ export default function ProprietorRequisitionsPage() {
     if (deliveredAt) return { bg: "rgba(16,185,129,0.15)", color: "var(--green-400)", label: "DELIVERED" };
     if (status === "APPROVED") return { bg: "rgba(16,185,129,0.12)", color: "var(--green-400)", label: "APPROVED" };
     if (status === "REJECTED") return { bg: "rgba(239,68,68,0.12)", color: "var(--red-400)", label: "REJECTED" };
+    if (status === "REVIEWED") return { bg: "rgba(59,130,246,0.12)", color: "var(--blue-400)", label: "REVIEWED" };
     return { bg: "rgba(234,179,8,0.12)", color: "#ca8a04", label: "PENDING" };
   };
 
-  const pendingCount = requisitions.filter(r => r.status === "PENDING").length;
-  const urgentCount = requisitions.filter(r => r.priority === "URGENT" && r.status === "PENDING").length;
+  const pendingCount = requisitions.filter(r => r.status === "PENDING" || r.status === "REVIEWED").length;
+  const urgentCount = requisitions.filter(r => r.priority === "URGENT" && (r.status === "PENDING" || r.status === "REVIEWED")).length;
 
   return (
     <>
@@ -100,7 +104,7 @@ export default function ProprietorRequisitionsPage() {
           </div>
           <div className="glass" style={{ padding: 20, textAlign: "center" }}>
             <div style={{ fontSize: "2rem", fontWeight: 800, color: "#ca8a04" }}>{pendingCount}</div>
-            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>Awaiting Review</div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>Awaiting Action</div>
           </div>
           <div className="glass" style={{ padding: 20, textAlign: "center" }}>
             <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--red-400)" }}>{urgentCount}</div>
@@ -152,7 +156,7 @@ export default function ProprietorRequisitionsPage() {
                     <th style={{ textAlign: "right" }}>Est. Cost</th>
                     <th style={{ textAlign: "center" }}>Priority</th>
                     <th style={{ textAlign: "center" }}>Status</th>
-                    <th>Review Notes</th>
+                    <th>Notes</th>
                     <th style={{ textAlign: "center" }}>Delivered</th>
                     <th style={{ textAlign: "right" }}>Action</th>
                   </tr>
@@ -160,7 +164,7 @@ export default function ProprietorRequisitionsPage() {
                 <tbody>
                   {requisitions.map((req) => {
                     const statusStyle = getStatusStyle(req.status, req.deliveredAt);
-                    const isUrgentPending = req.priority === "URGENT" && req.status === "PENDING";
+                    const isUrgentPending = req.priority === "URGENT" && (req.status === "PENDING" || req.status === "REVIEWED");
                     return (
                       <tr
                         key={req.id}
@@ -194,7 +198,7 @@ export default function ProprietorRequisitionsPage() {
                             {statusStyle.label}
                           </span>
                         </td>
-                        <td style={{ fontSize: "0.83rem", color: "var(--text-muted)" }}>
+                        <td style={{ fontSize: "0.83rem", color: "var(--text-muted)", maxWidth: 150, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {req.reviewNotes || "—"}
                         </td>
                         <td style={{ textAlign: "center", fontSize: "0.82rem" }}>
@@ -206,12 +210,18 @@ export default function ProprietorRequisitionsPage() {
                         </td>
                         <td style={{ textAlign: "right" }}>
                           {req.status === "PENDING" ? (
-                            <button
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => { setSelectedReq(req); setReviewNotes(""); }}
-                            >
-                              Review
-                            </button>
+                            <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Wait for Admin</span>
+                          ) : req.status === "REVIEWED" ? (
+                            user?.role === "PROPRIETOR" ? (
+                              <button
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => { setSelectedReq(req); setReviewNotes(""); }}
+                              >
+                                Action
+                              </button>
+                            ) : (
+                              <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Wait for Proprietor</span>
+                            )
                           ) : (
                             <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Done</span>
                           )}
@@ -220,7 +230,7 @@ export default function ProprietorRequisitionsPage() {
                             style={{ marginLeft: 8 }}
                             onClick={() => setActiveCommentId(req.id)}
                           >
-                            💬 ({req.comments?.length || 0})
+                            💬
                           </button>
                         </td>
                       </tr>
@@ -237,7 +247,7 @@ export default function ProprietorRequisitionsPage() {
           <div className="modal-overlay">
             <div className="modal-content" style={{ maxWidth: 520 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
-                <h3 style={{ margin: 0, flex: 1 }}>Review Requisition</h3>
+                <h3 style={{ margin: 0, flex: 1 }}>Review & Approve Requisition</h3>
                 {selectedReq.priority === "URGENT" && (
                   <span style={{ padding: "4px 10px", borderRadius: 12, fontSize: "0.75rem", fontWeight: 700, background: "rgba(239,68,68,0.12)", color: "var(--red-400)" }}>
                     🚨 URGENT
@@ -253,14 +263,24 @@ export default function ProprietorRequisitionsPage() {
                 {selectedReq.reason && <div><strong>Reason:</strong> {selectedReq.reason}</div>}
               </div>
 
+              {selectedReq.adminBankName && (
+                <div style={{ marginBottom: 20, padding: 16, background: "rgba(59,130,246,0.05)", border: "1px solid rgba(59,130,246,0.2)", borderRadius: "var(--radius-md)" }}>
+                  <h4 style={{ margin: "0 0 12px 0", fontSize: "0.9rem", color: "var(--blue-400)" }}>Disbursement Details (from Admin)</h4>
+                  <div style={{ marginBottom: 4, fontSize: "0.9rem" }}><strong>Bank Name:</strong> {selectedReq.adminBankName}</div>
+                  <div style={{ marginBottom: 4, fontSize: "0.9rem" }}><strong>Account Number:</strong> {selectedReq.adminAccountNumber}</div>
+                  <div style={{ marginBottom: 4, fontSize: "0.9rem" }}><strong>Account Name:</strong> {selectedReq.adminAccountName}</div>
+                  {selectedReq.reviewNotes && <div style={{ marginTop: 8, fontSize: "0.85rem", color: "var(--text-muted)" }}><em>Admin Note: {selectedReq.reviewNotes}</em></div>}
+                </div>
+              )}
+
               <div style={{ marginBottom: 24 }}>
-                <label className="form-label">Review Notes (Optional)</label>
+                <label className="form-label">Proprietor Notes (Optional)</label>
                 <textarea
                   className="form-control"
                   rows={3}
                   value={reviewNotes}
                   onChange={e => setReviewNotes(e.target.value)}
-                  placeholder="E.g. Approved — please purchase from usual supplier…"
+                  placeholder="E.g. Approved — please disburse to the provided account…"
                 />
               </div>
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>

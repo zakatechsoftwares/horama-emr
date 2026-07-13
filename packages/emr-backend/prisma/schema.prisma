@@ -855,6 +855,9 @@ model PurchaseRequisition {
   reviewNotes     String?
   deliveredAt     DateTime?
   priority        String         @default("NORMAL")
+  adminBankName   String?
+  adminAccountNumber String?
+  adminAccountName   String?
   requestedBy     User           @relation("requisitionRequester", fields: [requestedById], references: [id])
   reviewedBy      User?          @relation("requisitionReviewer", fields: [reviewedById], references: [id])
   comments        RequisitionComment[]
@@ -988,6 +991,7 @@ enum PaymentMethod {
 
 enum ApprovalStatus {
   PENDING
+  REVIEWED
   APPROVED
   REJECTED
 }
