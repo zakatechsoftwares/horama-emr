@@ -4,6 +4,7 @@ import { authenticate } from "../middleware/authMiddleware";
 import { wsManager } from "../lib/wsManager";
 import { NotificationType } from "@emr/shared";
 import { evaluateAlerts } from "../utils/labourAlertEngine";
+import { generateInvoiceNumber } from "../services/numberService";
 
 const prisma = new PrismaClient();
 const router = Router();
@@ -264,6 +265,57 @@ router.post("/delivery", authenticate, async (req: Request, res: Response) => {
       where: { id: data.labourRecordId },
       data: { status: "DELIVERED", deliveryTime: new Date() },
     });
+
+    // --- Auto Generate Bill for Delivery ---
+    try {
+      const patient = await prisma.patient.findUnique({ where: { id: data.patientId } });
+      if (patient) {
+        let service = await prisma.service.findFirst({
+          where: { name: { contains: data.modeOfDelivery, mode: "insensitive" } }
+        });
+        if (!service) {
+          service = await prisma.service.findFirst({
+            where: { name: { contains: "Delivery", mode: "insensitive" } }
+          });
+        }
+        
+        const price = service ? service.price : 0;
+        const invoiceNo = await generateInvoiceNumber();
+
+        const newInvoice = await prisma.invoice.create({
+          data: {
+            invoiceNo,
+            patientId: patient.id,
+            status: "DRAFT",
+            paymentType: patient.paymentType,
+            totalAmount: price,
+            netAmount: price,
+            balanceDue: price,
+            lines: {
+              create: [
+                {
+                  description: `Labour Delivery Procedure: ${data.modeOfDelivery}`,
+                  quantity: 1,
+                  unitPrice: price,
+                  totalPrice: price,
+                  serviceId: service?.id || null,
+                  approvalStatus: patient.paymentType === "INSURANCE" ? "PENDING" : "APPROVED"
+                }
+              ]
+            }
+          }
+        });
+
+        // Broadcast to cashier
+        wsManager.broadcast(NotificationType.INVOICE_GENERATED, {
+          message: `New Delivery Bill Generated for ${patient.firstName} ${patient.lastName}`,
+          invoiceId: newInvoice.id
+        });
+      }
+    } catch (billingErr) {
+      console.error("Failed to generate delivery bill:", billingErr);
+    }
+    // ----------------------------------------
 
     wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "DELIVERY_RECORDED", recordId: data.labourRecordId });
     res.status(201).json(delivery);

@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { X } from "lucide-react";
 import { recordDelivery } from "@/lib/api/labour";
+import toast from "react-hot-toast";
 
 export default function LabourDeliveryModal({ labourId, patientId, motherLastName, onClose, onSuccess }: { labourId: string, patientId: string, motherLastName: string, onClose: () => void, onSuccess: () => void }) {
   const [loading, setLoading] = useState(false);
@@ -65,6 +66,7 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
       });
 
       await recordDelivery(payload);
+      toast.success("Delivery recorded and automatically billed successfully!");
       onSuccess();
     } catch (err: any) {
       setError(err.message || "Failed to record delivery");
