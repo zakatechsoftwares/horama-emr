@@ -34,7 +34,7 @@ export default function RegisterPatientPage() {
   const [form, setForm] = useState({
     firstName: "", lastName: "", dob: "", gender: "", phone: "", address: "", city: "", state: "", email: "",
     nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
-    paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", insurancePolicyNo: "", creditLimit: "",
+    paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", insurancePolicyNo: "", creditLimit: "",
   });
 
   const { data: hmoCompanies = [] } = useQuery<HmoCompany[]>({
@@ -45,6 +45,11 @@ export default function RegisterPatientPage() {
   const { data: familyProfiles = [] } = useQuery<{id: string, familyName: string, creditLimit: number | null}[]>({
     queryKey: ["family-profiles"],
     queryFn: () => api.get("/family").then((r) => r.data),
+  });
+
+  const { data: corporateOrgs = [] } = useQuery<{id: string, name: string, creditLimit: number | null}[]>({
+    queryKey: ["corporate-organizations"],
+    queryFn: () => api.get("/corporate").then((r) => r.data),
   });
 
   const set = (field: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -65,6 +70,9 @@ export default function RegisterPatientPage() {
       if (form.paymentType !== "FAMILY_DEFERRED" && form.paymentType !== "FAMILY_ACCOUNT") {
         delete payload.familyProfileId;
         delete payload.creditLimit;
+      }
+      if (form.paymentType !== "CORPORATE_DEFERRED") {
+        delete payload.corporateOrganizationId;
       }
       if (form.paymentType !== "INSURANCE") {
         delete payload.hmoCompanyId;
@@ -157,9 +165,10 @@ export default function RegisterPatientPage() {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 20 }}>
               {[
                 { type: "OUT_OF_POCKET", icon: "💵", label: "Out of Pocket", desc: "Pays by cash, POS, or bank transfer. Can request discounts or part-payments." },
-                { type: "INSURANCE", icon: "🏥", label: "Insurance (HMO)", desc: "Covered by insurance. Each service needs a WhatsApp auth code from the HMO." },
-                { type: "FAMILY_DEFERRED", icon: "📂", label: "Family/Corporate Deferred", desc: "Bills accumulate up to a credit limit and are paid at a later date." },
-                { type: "FAMILY_ACCOUNT", icon: "💰", label: "Family Deposit Account", desc: "Pre-paid account. Funds are deducted gradually from a deposited balance. Requires Proprietor approval." },
+                { type: "INSURANCE", icon: "🛡️", label: "Insurance (HMO)", desc: "Covered by insurance. Each service needs a WhatsApp auth code from the HMO." },
+                { type: "FAMILY_DEFERRED", icon: "👨‍👩‍👧", label: "Family Deferred", desc: "Bills accumulate up to a credit limit and are paid at a later date. Requires Proprietor approval." },
+                { type: "CORPORATE_DEFERRED", icon: "🏢", label: "Corporate Deferred", desc: "Bills accumulate up to a credit limit and are paid at a later date." },
+                { type: "FAMILY_ACCOUNT", icon: "🏦", label: "Family Deposit Account", desc: "Pre-paid account. Funds are deducted gradually from a deposited balance. Requires Proprietor approval." },
               ].map((opt) => (
                 <div
                   key={opt.type}
@@ -197,11 +206,24 @@ export default function RegisterPatientPage() {
 
             {(form.paymentType === "FAMILY_DEFERRED" || form.paymentType === "FAMILY_ACCOUNT") && (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
-                <Field label="Family/Corporate Account *">
+                <Field label="Family Account *">
                   <select className="form-control" value={form.familyProfileId} onChange={set("familyProfileId")}>
                     <option value="">Select account...</option>
                     {familyProfiles.map((f) => (
                       <option key={f.id} value={f.id}>{f.familyName} {f.creditLimit ? `(Limit: ₦${f.creditLimit})` : ""}</option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            )}
+
+            {form.paymentType === "CORPORATE_DEFERRED" && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+                <Field label="Corporate Organization *">
+                  <select className="form-control" value={form.corporateOrganizationId} onChange={set("corporateOrganizationId")}>
+                    <option value="">Select organization...</option>
+                    {corporateOrgs.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name} {c.creditLimit ? `(Limit: ₦${c.creditLimit})` : ""}</option>
                     ))}
                   </select>
                 </Field>
@@ -213,7 +235,7 @@ export default function RegisterPatientPage() {
                 {loading && submitType === "OUTPATIENT" ? "Registering..." : "✅ Register & Send to Doctor"}
               </button>
               <button type="submit" onClick={() => setSubmitType("DIRECT_LAB")} className="btn btn-secondary btn-lg" disabled={loading} style={{ borderColor: "var(--teal-400)", color: "var(--teal-400)", background: "rgba(45,212,191,0.05)" }}>
-                {loading && submitType === "DIRECT_LAB" ? "Registering..." : "🧪 Register & Direct Lab"}
+                {loading && submitType === "DIRECT_LAB" ? "Registering..." : "🧪 Register & Direct Investigations"}
               </button>
               <button type="button" className="btn btn-secondary btn-lg" onClick={() => router.back()} style={{ marginLeft: "auto" }}>
                 Cancel

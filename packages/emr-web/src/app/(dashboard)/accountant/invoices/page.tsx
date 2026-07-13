@@ -38,7 +38,7 @@ const STATUS_COLOR: Record<string, string> = {
 const PAYMENT_TYPE_COLOR: Record<string, string> = {
   OUT_OF_POCKET: "badge-teal",
   INSURANCE: "badge-violet",
-  FAMILY_DEFERRED: "badge-amber",
+  FAMILY_DEFERRED: "badge-amber", CORPORATE_DEFERRED: "badge-amber",
 };
 
 function fmt(n: number) {
@@ -92,7 +92,7 @@ export default function AccountantInvoicesPage() {
               <option value="">All Types</option>
               <option value="OUT_OF_POCKET">Out of Pocket</option>
               <option value="INSURANCE">Insurance / HMO</option>
-              <option value="FAMILY_DEFERRED">Family/Corporate Deferred</option>
+              <option value="FAMILY_DEFERRED">Family Deferred</option>
             </select>
           </div>
           <div>

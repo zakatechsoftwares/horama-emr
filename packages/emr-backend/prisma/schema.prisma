@@ -111,6 +111,7 @@ model Patient {
   paymentType           PaymentType        @default(OUT_OF_POCKET)
   hmoCompanyId          String?
   familyProfileId       String?
+  corporateOrganizationId String?
   insurancePolicyNo     String?
   creditLimit           Decimal?           @db.Decimal(12, 2)
   outstandingBalance    Decimal            @default(0) @db.Decimal(12, 2)
@@ -125,6 +126,7 @@ model Patient {
   invoices              Invoice[]
   operationNotes        OperationNote[]
   familyProfile         FamilyProfile?     @relation(fields: [familyProfileId], references: [id])
+  corporateOrganization CorporateOrganization? @relation(fields: [corporateOrganizationId], references: [id])
   hmoCompany            HmoCompany?        @relation(fields: [hmoCompanyId], references: [id])
   registeredBy          User?              @relation(fields: [registeredById], references: [id])
   visits                Visit[]
@@ -800,6 +802,32 @@ model FamilyTransaction {
   @@map("family_transactions")
 }
 
+model CorporateOrganization {
+  id                     String                  @id @default(uuid())
+  name                   String                  @unique
+  contactPhone           String?
+  contactEmail           String?
+  creditLimit            Decimal?                @db.Decimal(12, 2)
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  patients               Patient[]
+  transactions           CorporateTransaction[]
+
+  @@map("corporate_organizations")
+}
+
+model CorporateTransaction {
+  id                     String                  @id @default(uuid())
+  corporateOrganizationId String
+  amount                 Decimal                 @db.Decimal(12, 2)
+  type                   TransactionType
+  reference              String?
+  createdAt              DateTime                @default(now())
+  corporateOrganization  CorporateOrganization   @relation(fields: [corporateOrganizationId], references: [id])
+
+  @@map("corporate_transactions")
+}
+
 model HmoAuthorization {
   id               String        @id @default(uuid())
   patientId        String
@@ -912,6 +940,7 @@ enum PaymentType {
   INSURANCE
   FAMILY_DEFERRED
   FAMILY_ACCOUNT
+  CORPORATE_DEFERRED
 }
 
 enum VisitStatus {

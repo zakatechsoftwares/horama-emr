@@ -147,7 +147,7 @@ export default function DispensePage() {
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <span className={`badge ${rx.encounter.patient.paymentType === "INSURANCE" ? "badge-teal" : rx.encounter.patient.paymentType === "FAMILY_DEFERRED" ? "badge-amber" : "badge-slate"}`}>
+            <span className={`badge ${rx.encounter.patient.paymentType === "INSURANCE" ? "badge-teal" : (rx.encounter.patient.paymentType === "FAMILY_DEFERRED" || rx.encounter.patient.paymentType === "CORPORATE_DEFERRED") ? "badge-amber" : "badge-slate"}`}>
               {rx.encounter.patient.paymentType.replace(/_/g, " ")}
             </span>
             <span className={`badge ${statusBadge[rx.status] || "badge-slate"}`}>RX: {rx.status}</span>

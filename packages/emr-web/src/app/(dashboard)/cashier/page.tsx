@@ -82,7 +82,7 @@ export default function CashierPage() {
               <select className="form-control" value={paymentTypeFilter} onChange={e => setPaymentTypeFilter(e.target.value)} style={{ minWidth: 180 }}>
                 <option value="">All Payment Types</option>
                 <option value="OUT_OF_POCKET">Out of Pocket</option>
-                <option value="FAMILY_DEFERRED">Family/Corporate Deferred</option>
+                <option value="FAMILY_DEFERRED">Family Deferred</option>
               </select>
               <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
             </div>
@@ -103,7 +103,7 @@ export default function CashierPage() {
                       <div style={{ fontWeight: 600 }}>{inv.patient.firstName} {inv.patient.lastName}</div>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.patient.hospitalNumber}</div>
                     </td>
-                    <td><span className={`badge ${inv.paymentType === "INSURANCE" ? "badge-teal" : inv.paymentType === "FAMILY_DEFERRED" ? "badge-amber" : "badge-slate"}`}>{inv.paymentType.replace(/_/g, " ")}</span></td>
+                    <td><span className={`badge ${inv.paymentType === "INSURANCE" ? "badge-teal" : (inv.paymentType === "FAMILY_DEFERRED" || inv.paymentType === "CORPORATE_DEFERRED") ? "badge-amber" : "badge-slate"}`}>{inv.paymentType.replace(/_/g, " ")}</span></td>
                     <td style={{ color: "var(--text-secondary)" }}>{fmt(inv.totalAmount)}</td>
                     <td style={{ color: "var(--green-400)" }}>{fmt(inv.paidAmount)}</td>
                     <td style={{ color: Number(inv.balanceDue) > 0 ? "var(--red-400)" : "var(--green-400)", fontWeight: 700 }}>{fmt(inv.balanceDue)}</td>

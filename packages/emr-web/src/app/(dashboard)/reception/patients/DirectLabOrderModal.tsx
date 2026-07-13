@@ -20,8 +20,8 @@ export function DirectLabOrderModal({
 
   useEffect(() => {
     api.get("/services").then((res) => {
-      // res.data is an array. Filter for LABORATORY tests
-      const labServices = (res.data || []).filter((s: any) => s.category === "LABORATORY");
+      // res.data is an array. Filter for LABORATORY, RADIOLOGY, OTHER tests
+      const labServices = (res.data || []).filter((s: any) => ["LABORATORY", "RADIOLOGY", "OTHER"].includes(s.category));
       setServices(labServices);
     }).catch(console.error);
   }, []);
@@ -40,7 +40,7 @@ export function DirectLabOrderModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedServiceIds.length === 0) {
-      setError("Please select at least one lab test.");
+      setError("Please select at least one investigation.");
       return;
     }
     
@@ -55,7 +55,7 @@ export function DirectLabOrderModal({
       });
       onSuccess();
     } catch (err: any) {
-      setError(err.response?.data?.error || "Failed to create direct lab order.");
+      setError(err.response?.data?.error || "Failed to create direct investigation order.");
       setLoading(false);
     }
   };
@@ -67,7 +67,7 @@ export function DirectLabOrderModal({
       display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000,
     }}>
       <div className="glass" style={{ width: 600, maxWidth: "90vw", padding: 24, maxHeight: "90vh", overflowY: "auto" }}>
-        <h2 style={{ margin: "0 0 16px" }}>Direct Lab Order for {patient.firstName} {patient.lastName}</h2>
+        <h2 style={{ margin: "0 0 16px" }}>Direct Investigation Order for {patient.firstName} {patient.lastName}</h2>
         {error && <div style={{ color: "var(--red-400)", marginBottom: 16 }}>{error}</div>}
         
         <form onSubmit={handleSubmit}>
@@ -83,7 +83,7 @@ export function DirectLabOrderModal({
           </div>
 
           <div style={{ marginBottom: 16 }}>
-            <label className="form-label">Select Laboratory Tests</label>
+            <label className="form-label">Select Investigations</label>
             <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
               <select 
                 className="form-control" 

@@ -68,7 +68,7 @@ export default function PatientProfilePage() {
               <div style={{ fontWeight: 800, fontSize: "1.25rem" }}>{(patient.firstName + ' ' + patient.lastName)}</div>
               <div style={{ color: "var(--teal-400)", fontFamily: "monospace", fontSize: "0.9rem", fontWeight: 600 }}>{patient.hospitalNumber}</div>
               <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
-                <span className={`badge ${patient.familyApprovalStatus === "PENDING" ? "badge-slate" : patient.paymentType === "INSURANCE" ? "badge-teal" : (patient.paymentType === "FAMILY_DEFERRED" || patient.paymentType === "FAMILY_ACCOUNT") ? "badge-amber" : "badge-slate"}`}>
+                <span className={`badge ${patient.familyApprovalStatus === "PENDING" ? "badge-slate" : patient.paymentType === "INSURANCE" ? "badge-teal" : ((patient.paymentType === "FAMILY_DEFERRED" || patient.paymentType === "CORPORATE_DEFERRED") || patient.paymentType === "FAMILY_ACCOUNT") ? "badge-amber" : "badge-slate"}`}>
                   {patient.familyApprovalStatus === "PENDING" ? "OUT OF POCKET (PENDING FAMILY APPROVAL)" : patient.paymentType.replace(/_/g, " ")}
                 </span>
                 {Number(patient.outstandingBalance) > 0 && (

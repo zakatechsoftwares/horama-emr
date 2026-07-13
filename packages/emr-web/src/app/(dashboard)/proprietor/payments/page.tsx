@@ -64,7 +64,7 @@ const METHOD_COLORS: Record<string, { bg: string; text: string }> = {
 const PAYMENT_TYPE_BADGE: Record<string, string> = {
   OUT_OF_POCKET: "badge-teal",
   INSURANCE: "badge-violet",
-  FAMILY_DEFERRED: "badge-amber",
+  FAMILY_DEFERRED: "badge-amber", CORPORATE_DEFERRED: "badge-amber",
 };
 
 function fmt(n: number) {

@@ -32,7 +32,7 @@ export default function EditPatientPage() {
   const [form, setForm] = useState({
     firstName: "", lastName: "", dob: "", gender: "", phone: "", address: "", city: "", state: "", email: "",
     nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
-    paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", insurancePolicyNo: "", hospitalNumber: ""
+    paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", insurancePolicyNo: "", hospitalNumber: ""
   });
 
   const { data: patient, isLoading: isPatientLoading } = useQuery({
@@ -48,6 +48,11 @@ export default function EditPatientPage() {
   const { data: familyProfiles = [] } = useQuery<{id: string, familyName: string, creditLimit: number | null}[]>({
     queryKey: ["family-profiles"],
     queryFn: () => api.get("/family").then((r) => r.data),
+  });
+
+  const { data: corporateOrgs = [] } = useQuery<{id: string, name: string, creditLimit: number | null}[]>({
+    queryKey: ["corporate-organizations"],
+    queryFn: () => api.get("/corporate").then((r) => r.data),
   });
 
   useEffect(() => {
@@ -69,6 +74,7 @@ export default function EditPatientPage() {
         paymentType: patient.paymentType || "OUT_OF_POCKET",
         hmoCompanyId: patient.hmoCompanyId || "",
         familyProfileId: patient.familyProfileId || "",
+        corporateOrganizationId: patient.corporateOrganizationId || "",
         insurancePolicyNo: patient.insurancePolicyNo || "",
         hospitalNumber: patient.hospitalNumber || ""
       });
@@ -99,6 +105,9 @@ export default function EditPatientPage() {
       
       if (form.paymentType !== "FAMILY_DEFERRED" && form.paymentType !== "FAMILY_ACCOUNT") {
         payload.familyProfileId = null;
+      }
+      if (form.paymentType !== "CORPORATE_DEFERRED") {
+        payload.corporateOrganizationId = null;
       }
       if (form.paymentType !== "INSURANCE") {
         payload.hmoCompanyId = null;
@@ -196,7 +205,8 @@ export default function EditPatientPage() {
               {[
                 { type: "OUT_OF_POCKET", icon: "💵", label: "Out of Pocket", desc: "Pays by cash, POS, or bank transfer. Can request discounts or part-payments." },
                 { type: "INSURANCE", icon: "🏥", label: "Insurance (HMO)", desc: "Covered by insurance. Each service needs a WhatsApp auth code from the HMO." },
-                { type: "FAMILY_DEFERRED", icon: "📂", label: "Family/Corporate Deferred", desc: "Bills accumulate up to a credit limit and are paid at a later date." },
+                { type: "FAMILY_DEFERRED", icon: "👨‍👩‍👧", label: "Family Deferred", desc: "Bills accumulate up to a credit limit and are paid at a later date. Requires Proprietor approval." },
+                { type: "CORPORATE_DEFERRED", icon: "🏢", label: "Corporate Deferred", desc: "Bills accumulate up to a credit limit and are paid at a later date." },
                 { type: "FAMILY_ACCOUNT", icon: "💰", label: "Family Deposit Account", desc: "Pre-paid account. Funds are deducted gradually from a deposited balance. Requires Proprietor approval." },
               ].map((opt) => (
                 <div
@@ -235,11 +245,24 @@ export default function EditPatientPage() {
 
             {(form.paymentType === "FAMILY_DEFERRED" || form.paymentType === "FAMILY_ACCOUNT") && (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
-                <Field label="Family/Corporate Account *">
+                <Field label="Family Account *">
                   <select className="form-control" value={form.familyProfileId} onChange={set("familyProfileId")} required>
                     <option value="">Select account...</option>
                     {familyProfiles.map((f) => (
                       <option key={f.id} value={f.id}>{f.familyName} {f.creditLimit ? `(Limit: ₦${f.creditLimit})` : ""}</option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            )}
+
+            {form.paymentType === "CORPORATE_DEFERRED" && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+                <Field label="Corporate Organization *">
+                  <select className="form-control" value={form.corporateOrganizationId} onChange={set("corporateOrganizationId")} required>
+                    <option value="">Select organization...</option>
+                    {corporateOrgs.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name} {c.creditLimit ? `(Limit: ₦${c.creditLimit})` : ""}</option>
                     ))}
                   </select>
                 </Field>

@@ -54,7 +54,7 @@ export const PrintableInvoice = React.forwardRef<HTMLDivElement, PrintableInvoic
             {inv.paymentType === "INSURANCE" && inv.patient.hmoCompany && (
               <div style={{ fontSize: "0.85rem", marginTop: 4 }}>HMO: {inv.patient.hmoCompany.name}</div>
             )}
-            {inv.patient.familyProfile && (inv.paymentType === "FAMILY_DEFERRED" || inv.paymentType === "FAMILY_ACCOUNT") && (
+            {inv.patient.familyProfile && ((inv.paymentType === "FAMILY_DEFERRED" || inv.paymentType === "CORPORATE_DEFERRED") || inv.paymentType === "FAMILY_ACCOUNT") && (
               <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Family Account: {inv.patient.familyProfile.familyName}</div>
             )}
           </div>

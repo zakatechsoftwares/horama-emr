@@ -21,7 +21,7 @@ const STATUS_TABS = ["PENDING", "PARTIAL", "DISPENSED"] as const;
 const payColor: Record<string, string> = {
   OUT_OF_POCKET: "badge-slate",
   INSURANCE: "badge-teal",
-  FAMILY_DEFERRED: "badge-amber",
+  FAMILY_DEFERRED: "badge-amber", CORPORATE_DEFERRED: "badge-amber",
 };
 
 const statusColor: Record<string, string> = {

@@ -41,7 +41,7 @@ export default function PatientSearchPage() {
   const payBadge: Record<string, string> = {
     OUT_OF_POCKET: "badge-slate",
     INSURANCE: "badge-teal",
-    FAMILY_DEFERRED: "badge-amber",
+    FAMILY_DEFERRED: "badge-amber", CORPORATE_DEFERRED: "badge-amber",
   };
 
   return (

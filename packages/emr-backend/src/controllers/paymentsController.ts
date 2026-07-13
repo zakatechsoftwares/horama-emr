@@ -390,7 +390,7 @@ router.post(
     }
 
     // Update patient outstanding balance for family/deferred accounts
-    if (invoice.patient.paymentType === "FAMILY_DEFERRED") {
+    if (invoice.patient.paymentType === "FAMILY_DEFERRED" || invoice.patient.paymentType === "CORPORATE_DEFERRED") {
       await prisma.patient.update({
         where: { id: invoice.patientId },
         data: { outstandingBalance: { decrement: parseFloat(amount) } },

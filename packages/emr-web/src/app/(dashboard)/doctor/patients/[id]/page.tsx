@@ -81,7 +81,7 @@ export default function DoctorPatientProfilePage() {
               <div style={{ fontWeight: 800, fontSize: "1.25rem" }}>{(patient.firstName + ' ' + patient.lastName)}</div>
               <div style={{ color: "var(--teal-400)", fontFamily: "monospace", fontSize: "0.9rem", fontWeight: 600 }}>{patient.hospitalNumber}</div>
               <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
-                <span className={`badge ${patient.paymentType === "INSURANCE" ? "badge-teal" : patient.paymentType === "FAMILY_DEFERRED" ? "badge-amber" : "badge-slate"}`}>
+                <span className={`badge ${patient.paymentType === "INSURANCE" ? "badge-teal" : (patient.paymentType === "FAMILY_DEFERRED" || patient.paymentType === "CORPORATE_DEFERRED") ? "badge-amber" : "badge-slate"}`}>
                   {patient.paymentType.replace(/_/g, " ")}
                 </span>
                 {Number(patient.outstandingBalance) > 0 && (
