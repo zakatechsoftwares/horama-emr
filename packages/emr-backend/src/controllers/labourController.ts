@@ -250,7 +250,7 @@ router.post("/delivery", authenticate, async (req: Request, res: Response) => {
       babyPatientId = baby.id;
     }
 
-    const { motherLastName, ...deliveryData } = data; // strip auxiliary field
+    const { motherLastName, serviceId, ...deliveryData } = data; // strip auxiliary field
 
     const delivery = await prisma.labourDeliveryOutcome.create({
       data: {
@@ -269,48 +269,45 @@ router.post("/delivery", authenticate, async (req: Request, res: Response) => {
     // --- Auto Generate Bill for Delivery ---
     try {
       const patient = await prisma.patient.findUnique({ where: { id: data.patientId } });
-      if (patient) {
-        let service = await prisma.service.findFirst({
-          where: { name: { contains: data.modeOfDelivery, mode: "insensitive" } }
+      if (patient && serviceId) {
+        let service = await prisma.service.findUnique({
+          where: { id: serviceId }
         });
-        if (!service) {
-          service = await prisma.service.findFirst({
-            where: { name: { contains: "Delivery", mode: "insensitive" } }
+        
+        if (service) {
+          const price = service.price;
+          const invoiceNo = await generateInvoiceNumber();
+  
+          const newInvoice = await prisma.invoice.create({
+            data: {
+              invoiceNo,
+              patientId: patient.id,
+              status: "DRAFT",
+              paymentType: patient.paymentType,
+              totalAmount: price,
+              netAmount: price,
+              balanceDue: price,
+              lines: {
+                create: [
+                  {
+                    description: service.name,
+                    quantity: 1,
+                    unitPrice: price,
+                    totalPrice: price,
+                    serviceId: service.id,
+                    approvalStatus: patient.paymentType === "INSURANCE" ? "PENDING" : "APPROVED"
+                  }
+                ]
+              }
+            }
+          });
+  
+          // Broadcast to cashier
+          wsManager.broadcast(NotificationType.INVOICE_GENERATED, {
+            message: `New Delivery Bill Generated for ${patient.firstName} ${patient.lastName}`,
+            invoiceId: newInvoice.id
           });
         }
-        
-        const price = service ? service.price : 0;
-        const invoiceNo = await generateInvoiceNumber();
-
-        const newInvoice = await prisma.invoice.create({
-          data: {
-            invoiceNo,
-            patientId: patient.id,
-            status: "DRAFT",
-            paymentType: patient.paymentType,
-            totalAmount: price,
-            netAmount: price,
-            balanceDue: price,
-            lines: {
-              create: [
-                {
-                  description: `Labour Delivery Procedure: ${data.modeOfDelivery}`,
-                  quantity: 1,
-                  unitPrice: price,
-                  totalPrice: price,
-                  serviceId: service?.id || null,
-                  approvalStatus: patient.paymentType === "INSURANCE" ? "PENDING" : "APPROVED"
-                }
-              ]
-            }
-          }
-        });
-
-        // Broadcast to cashier
-        wsManager.broadcast(NotificationType.INVOICE_GENERATED, {
-          message: `New Delivery Bill Generated for ${patient.firstName} ${patient.lastName}`,
-          invoiceId: newInvoice.id
-        });
       }
     } catch (billingErr) {
       console.error("Failed to generate delivery bill:", billingErr);

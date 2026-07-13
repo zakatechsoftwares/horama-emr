@@ -4,13 +4,21 @@ import React, { useState } from "react";
 import { X } from "lucide-react";
 import { recordDelivery } from "@/lib/api/labour";
 import toast from "react-hot-toast";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 
 export default function LabourDeliveryModal({ labourId, patientId, motherLastName, onClose, onSuccess }: { labourId: string, patientId: string, motherLastName: string, onClose: () => void, onSuccess: () => void }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const { data: services = [] } = useQuery({
+    queryKey: ["services-procedures"],
+    queryFn: () => api.get("/services").then(res => (res.data || []).filter((s: any) => s.category === "PROCEDURE" || s.name.toLowerCase().includes("delivery") || s.name.toLowerCase().includes("caesarean") || s.name.toLowerCase().includes("section"))),
+  });
+
   const [formData, setFormData] = useState({
     deliveryDatetime: new Date().toISOString().slice(0, 16),
+    serviceId: "",
     modeOfDelivery: "SVD",
     indication: "",
     secondStageDurationMin: "",
@@ -95,6 +103,15 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
                 <div>
                   <label className="form-label">Time of Delivery</label>
                   <input type="datetime-local" name="deliveryDatetime" value={formData.deliveryDatetime} onChange={handleChange} required className="form-control" />
+                </div>
+                <div>
+                  <label className="form-label">Delivery Procedure (Billing)</label>
+                  <select name="serviceId" value={formData.serviceId} onChange={handleChange} required className="form-control">
+                    <option value="">Select Procedure...</option>
+                    {services.map((s: any) => (
+                      <option key={s.id} value={s.id}>{s.name} (₦{Number(s.price).toLocaleString()})</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="form-label">Mode of Delivery</label>
