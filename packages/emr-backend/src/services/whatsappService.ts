@@ -131,7 +131,8 @@ export const sendHmoAuthorizationRequest = async (
   membershipNo: string,
   patientName: string,
   serviceDescriptions: string[],
-  customMessage?: string
+  customMessage?: string,
+  policyNo?: string | null
 ) => {
   const hmo = await prisma.hmoCompany.findUnique({ where: { id: hmoCompanyId } });
   if (!hmo) throw new Error("HMO not found");
@@ -148,9 +149,10 @@ export const sendHmoAuthorizationRequest = async (
 
   // Render text content for message
   const serviceList = serviceDescriptions.map((s, i) => `  ${i + 1}. ${s}`).join("\n");
+  const policyInfo = policyNo ? ` / Policy: ${policyNo}` : "";
   const messageBody = customMessage || (
     `Hello ${hmo.name}, we are requesting authorization for:\n` +
-    `Patient: ${patientName} (ID: ${membershipNo})\n\n` +
+    `Patient: ${patientName} (ID: ${membershipNo}${policyInfo})\n\n` +
     `Services requested:\n${serviceList}\n\n` +
     `Please reply with an authorization code for each service, or indicate if any are denied.`
   );

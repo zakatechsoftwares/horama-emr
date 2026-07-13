@@ -301,7 +301,14 @@ router.post(
 
       const descriptions = services.map((s: any) => s.description);
       try {
-        await sendHmoAuthorizationRequest(hmoCompanyId, membershipNo, `${patient.firstName} ${patient.lastName}`, descriptions, message);
+        await sendHmoAuthorizationRequest(
+          hmoCompanyId,
+          membershipNo,
+          `${patient.firstName} ${patient.lastName}`,
+          descriptions,
+          message,
+          patient.insurancePolicyNo
+        );
       } catch (err: any) {
         console.error("[HMO] Failed to send authorization request to Evolution API:", err.message);
         return res.status(500).json({ error: `Evolution API Error: ${err.message}` });
