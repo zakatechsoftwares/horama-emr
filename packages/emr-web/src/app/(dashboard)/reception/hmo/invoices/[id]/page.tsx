@@ -4,7 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
-import { ArrowLeft, Check, X, Mail } from "lucide-react";
+import { ArrowLeft, Check, X, Mail, MessageSquare } from "lucide-react";
 import toast from "react-hot-toast";
 
 interface InvoiceLine {
@@ -16,6 +16,10 @@ interface InvoiceLine {
   approvalStatus: string;
   authCode?: string;
   authorizedDays?: number;
+  hmoAuthorization?: {
+    status: string;
+    rawMessage?: string;
+  };
 }
 
 interface HmoEmailLog {
@@ -32,7 +36,14 @@ interface Invoice {
   status: string;
   totalAmount: number;
   paymentType: string;
-  patient: { firstName: string; lastName: string; hospitalNumber: string; hmoCompany?: { name: string } };
+  patient: { 
+    id: string;
+    firstName: string; 
+    lastName: string; 
+    hospitalNumber: string; 
+    insurancePolicyNo?: string;
+    hmoCompany?: { id: string; name: string };
+  };
   lines: InvoiceLine[];
 }
 
@@ -59,6 +70,7 @@ export default function HmoInvoicePage() {
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [emailText, setEmailText] = useState("");
   const [sendingEmail, setSendingEmail] = useState(false);
+  const [sendingWhatsapp, setSendingWhatsapp] = useState(false);
 
   if (!inv) return <div style={{ padding: 40 }}>Loading...</div>;
 
@@ -69,6 +81,34 @@ export default function HmoInvoicePage() {
       ...prev,
       [lineId]: prev[lineId] === status ? null : status
     }));
+  };
+
+  const handleSendWhatsapp = async () => {
+    setSendingWhatsapp(true);
+    try {
+      const services = inv.lines.filter(l => l.approvalStatus === "PENDING").map(l => ({
+        invoiceLineId: l.id,
+        description: l.description
+      }));
+      if (services.length === 0) {
+         toast.error("No pending services to authorize.");
+         setSendingWhatsapp(false);
+         return;
+      }
+      
+      await api.post(`/hmo/request-authorization`, {
+        patientId: inv.patient.id,
+        hmoCompanyId: inv.patient.hmoCompany?.id,
+        membershipNo: inv.patient.insurancePolicyNo || inv.patient.hospitalNumber,
+        services,
+        message: ""
+      });
+      toast.success("WhatsApp Request Sent!");
+    } catch (e: any) {
+      toast.error("Failed to send WhatsApp request: " + (e.response?.data?.error || e.message));
+    } finally {
+      setSendingWhatsapp(false);
+    }
   };
 
   const handleSubmitReview = async () => {
@@ -150,6 +190,9 @@ export default function HmoInvoicePage() {
           </div>
 
           <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
+             <button className="btn btn-secondary" onClick={handleSendWhatsapp} disabled={sendingWhatsapp}>
+               <MessageSquare size={16} style={{ marginRight: 8 }}/> {sendingWhatsapp ? "Sending..." : "WhatsApp Auth Request"}
+             </button>
              <button className="btn btn-secondary" onClick={handleOpenEmailModal}>
                <Mail size={16} style={{ marginRight: 8 }}/> Email Auth Request
              </button>
@@ -168,7 +211,15 @@ export default function HmoInvoicePage() {
             <tbody>
               {inv.lines.map((l) => (
                 <tr key={l.id}>
-                  <td style={{ fontWeight: 600 }}>{l.description}</td>
+                  <td style={{ fontWeight: 600 }}>
+                    {l.description}
+                    {l.hmoAuthorization?.rawMessage && (
+                      <div style={{ marginTop: 8, padding: 8, backgroundColor: "var(--bg-secondary)", borderRadius: 6, fontSize: "0.85rem", fontWeight: 400, color: "var(--text-color)" }}>
+                        <div style={{ color: "var(--teal-400)", fontWeight: 600, marginBottom: 4 }}>HMO Reply (WhatsApp):</div>
+                        <div style={{ whiteSpace: "pre-wrap", fontStyle: "italic" }}>{l.hmoAuthorization.rawMessage}</div>
+                      </div>
+                    )}
+                  </td>
                   <td>{l.quantity}</td>
                   <td style={{ fontWeight: 600 }}>{fmt(l.totalPrice)}</td>
                   <td>
