@@ -22,6 +22,7 @@ export default function FamilyProfilesPage() {
   const [form, setForm] = useState({ familyName: "", contactPhone: "", contactEmail: "", creditLimit: "", accountType: "DEPOSIT" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const { data: families = [], refetch } = useQuery<FamilyProfile[]>({
     queryKey: ["family-profiles"],
@@ -133,6 +134,17 @@ export default function FamilyProfilesPage() {
           </div>
         )}
 
+        <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
+          <input 
+            type="text" 
+            className="form-control" 
+            placeholder="Search by family/corporate name or contact..." 
+            value={searchQuery} 
+            onChange={(e) => setSearchQuery(e.target.value)} 
+            style={{ flex: 1, maxWidth: 400 }}
+          />
+        </div>
+
         <div className="glass animate-fade-up">
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
@@ -157,14 +169,16 @@ export default function FamilyProfilesPage() {
                 </tr>
               </thead>
               <tbody>
-                {families.length === 0 && (
+                {families.filter(f => !searchQuery || f.familyName.toLowerCase().includes(searchQuery.toLowerCase()) || f.contactPhone?.includes(searchQuery) || f.contactEmail?.toLowerCase().includes(searchQuery.toLowerCase())).length === 0 && (
                   <tr>
-                    <td colSpan={5} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
-                      No family profiles registered yet. Add one to get started.
+                    <td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
+                      {families.length === 0 ? "No family profiles registered yet. Add one to get started." : "No accounts match your search."}
                     </td>
                   </tr>
                 )}
-                {families.map((f) => (
+                {families
+                  .filter(f => !searchQuery || f.familyName.toLowerCase().includes(searchQuery.toLowerCase()) || f.contactPhone?.includes(searchQuery) || f.contactEmail?.toLowerCase().includes(searchQuery.toLowerCase()))
+                  .map((f) => (
                   <tr key={f.id}>
                     <td style={{ fontWeight: 600 }}>{f.familyName}</td>
                     <td style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>

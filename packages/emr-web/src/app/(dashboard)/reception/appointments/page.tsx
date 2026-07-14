@@ -25,6 +25,7 @@ export default function ReceptionAppointmentsPage() {
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>(Views.WEEK);
   const [date, setDate] = useState<Date>(new Date());
+  const [searchQuery, setSearchQuery] = useState("");
   
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
   const [isBooking, setIsBooking] = useState(false);
@@ -52,18 +53,24 @@ export default function ReceptionAppointmentsPage() {
   const patients = patientsData?.data || [];
 
   const events = useMemo(() => {
-    return appointments.map((appt: any) => {
-      const start = new Date(appt.date);
-      const end = new Date(start.getTime() + 30 * 60000);
-      return {
-        id: appt.id,
-        title: `${appt.patient?.firstName} ${appt.patient?.lastName} - ${appt.doctor?.lastName || 'Any Doctor'}`,
-        start,
-        end,
-        resource: appt,
-      };
-    });
-  }, [appointments]);
+    return appointments
+      .filter((appt: any) => {
+        if (!searchQuery) return true;
+        const q = searchQuery.toLowerCase();
+        return appt.patient?.firstName?.toLowerCase().includes(q) || appt.patient?.lastName?.toLowerCase().includes(q) || appt.doctor?.lastName?.toLowerCase().includes(q);
+      })
+      .map((appt: any) => {
+        const start = new Date(appt.date);
+        const end = new Date(start.getTime() + 30 * 60000);
+        return {
+          id: appt.id,
+          title: `${appt.patient?.firstName} ${appt.patient?.lastName} - ${appt.doctor?.lastName || 'Any Doctor'}`,
+          start,
+          end,
+          resource: appt,
+        };
+      });
+  }, [appointments, searchQuery]);
 
   const updateMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) => api.patch(`/appointments/${id}`, { status }),
@@ -84,6 +91,17 @@ export default function ReceptionAppointmentsPage() {
     <>
       <TopBar title="Hospital Schedule" subtitle="View all patient appointments" />
       <div className="page-content" style={{ height: "calc(100vh - 100px)", display: "flex", flexDirection: "column" }}>
+
+        <div style={{ display: "flex", gap: 16, marginBottom: 16 }}>
+          <input 
+            type="text" 
+            className="form-control" 
+            placeholder="Search appointments by patient or doctor..." 
+            value={searchQuery} 
+            onChange={(e) => setSearchQuery(e.target.value)} 
+            style={{ flex: 1, maxWidth: 400 }}
+          />
+        </div>
         
         <div className="glass" style={{ flex: 1, padding: 20, display: "flex", flexDirection: "column" }}>
           <Calendar

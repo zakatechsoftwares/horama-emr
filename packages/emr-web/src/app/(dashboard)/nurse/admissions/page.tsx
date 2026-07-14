@@ -23,6 +23,7 @@ export default function AdmissionsPage() {
   const [assigningAdmission, setAssigningAdmission] = useState<Admission | null>(null);
   const [selectedBedId, setSelectedBedId] = useState("");
   const [assigning, setAssigning] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
 
   // Fetch unpaid admissions
   const { data: unpaidAdmissions = [], refetch: refetchUnpaid } = useQuery<Admission[]>({
@@ -49,6 +50,19 @@ export default function AdmissionsPage() {
     enabled: !!assigningAdmission?.ward?.id,
   });
 
+  const filterAdmissions = (list: Admission[]) => {
+    return list.filter(adm => {
+      if (!searchQuery) return true;
+      const q = searchQuery.toLowerCase();
+      const name = `${adm.patient.firstName} ${adm.patient.lastName}`.toLowerCase();
+      return name.includes(q) || adm.patient.hospitalNumber.toLowerCase().includes(q) || adm.ward?.name.toLowerCase().includes(q);
+    });
+  };
+
+  const filteredUnpaid = filterAdmissions(unpaidAdmissions);
+  const filteredPending = filterAdmissions(pendingAdmissions);
+  const filteredActive = filterAdmissions(activeAdmissions);
+
   useWebSocket({
     [NotificationType.GENERAL]: () => { refetchUnpaid(); refetchPending(); refetchActive(); },
     [NotificationType.PAYMENT_RECEIVED]: () => { refetchUnpaid(); refetchPending(); },
@@ -73,6 +87,17 @@ export default function AdmissionsPage() {
     <>
       <TopBar title="Admissions Queue" subtitle="Manage incoming admissions and bed assignments" />
       <div className="page-content">
+
+        <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
+          <input 
+            type="text" 
+            className="form-control" 
+            placeholder="Search patient by name, ID, or ward..." 
+            value={searchQuery} 
+            onChange={(e) => setSearchQuery(e.target.value)} 
+            style={{ flex: 1, maxWidth: 400 }}
+          />
+        </div>
         
         {/* Pending Bed Assignment Section */}
         <div className="glass animate-fade-up" style={{ marginBottom: 24 }}>
@@ -81,7 +106,7 @@ export default function AdmissionsPage() {
               <div className="section-title">Awaiting Bed Assignment</div>
               <div className="section-subtitle">Patients who have paid their admission fee</div>
             </div>
-            <span className="badge badge-amber">{pendingAdmissions.length} Pending</span>
+            <span className="badge badge-amber">{filteredPending.length} Pending</span>
           </div>
 
           <div style={{ overflowX: "auto" }}>
@@ -98,10 +123,10 @@ export default function AdmissionsPage() {
                 </tr>
               </thead>
               <tbody>
-                {pendingAdmissions.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: "center", padding: "40px", color: "var(--text-muted)" }}>No pending admissions at the moment.</td></tr>
+                {filteredPending.length === 0 && (
+                  <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No patients awaiting bed assignment</td></tr>
                 )}
-                {pendingAdmissions.map(adm => (
+                {filteredPending.map(adm => (
                   <tr key={adm.id}>
                     <td>
                       <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
@@ -123,14 +148,14 @@ export default function AdmissionsPage() {
         </div>
 
         {/* Unpaid Admissions Section */}
-        {unpaidAdmissions.length > 0 && (
+        {filteredUnpaid.length > 0 && (
           <div className="glass animate-fade-up" style={{ marginBottom: 24, animationDelay: "0.05s" }}>
             <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div>
                 <div className="section-title">Awaiting Payment</div>
                 <div className="section-subtitle">Patients waiting to pay their admission fee at the cashier</div>
               </div>
-              <span className="badge badge-slate">{unpaidAdmissions.length} Unpaid</span>
+              <span className="badge badge-slate">{filteredUnpaid.length} Unpaid</span>
             </div>
 
             <div style={{ overflowX: "auto" }}>
@@ -146,7 +171,7 @@ export default function AdmissionsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {unpaidAdmissions.map(adm => (
+                  {filteredUnpaid.map(adm => (
                     <tr key={adm.id}>
                       <td>
                         <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
@@ -169,10 +194,14 @@ export default function AdmissionsPage() {
 
         {/* Active Admissions Section */}
         <div className="glass animate-fade-up" style={{ animationDelay: "0.1s" }}>
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
-            <div className="section-title">Active Admissions</div>
-            <div className="section-subtitle">Currently admitted patients across all wards</div>
+          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <div className="section-title">Active Admissions</div>
+              <div className="section-subtitle">Currently admitted patients</div>
+            </div>
+            <span className="badge badge-teal">{filteredActive.length} Active</span>
           </div>
+
           <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
               <thead>
@@ -185,10 +214,10 @@ export default function AdmissionsPage() {
                 </tr>
               </thead>
               <tbody>
-                {activeAdmissions.length === 0 && (
-                  <tr><td colSpan={5} style={{ textAlign: "center", padding: "40px", color: "var(--text-muted)" }}>No active admissions found.</td></tr>
+                {filteredActive.length === 0 && (
+                  <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active admissions</td></tr>
                 )}
-                {activeAdmissions.map(adm => (
+                {filteredActive.map(adm => (
                   <tr key={adm.id}>
                     <td>
                       <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>

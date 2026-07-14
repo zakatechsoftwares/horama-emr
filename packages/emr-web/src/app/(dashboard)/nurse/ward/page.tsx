@@ -1,4 +1,5 @@
 "use client";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -26,6 +27,7 @@ interface Ward {
 }
 
 export default function WardBoardPage() {
+  const [searchQuery, setSearchQuery] = useState("");
   const { data: wards = [], refetch } = useQuery<Ward[]>({
     queryKey: ["wards-board"],
     queryFn: () => api.get("/wards").then(r => r.data),
@@ -40,6 +42,17 @@ export default function WardBoardPage() {
     <>
       <TopBar title="Ward & Bed Board" subtitle="Live view of hospital inpatient occupancy" />
       <div className="page-content">
+
+        <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
+          <input 
+            type="text" 
+            className="form-control" 
+            placeholder="Search bed or patient name..." 
+            value={searchQuery} 
+            onChange={(e) => setSearchQuery(e.target.value)} 
+            style={{ flex: 1, maxWidth: 400 }}
+          />
+        </div>
 
         {wards.length === 0 && (
           <div className="glass" style={{ padding: "40px", textAlign: "center", color: "var(--text-muted)" }}>
@@ -79,7 +92,19 @@ export default function WardBoardPage() {
                   {ward.beds.length === 0 ? (
                     <div style={{ color: "var(--text-muted)", fontStyle: "italic" }}>No beds defined for this ward.</div>
                   ) : (
-                    ward.beds.map(bed => {
+                    ward.beds
+                      .filter(bed => {
+                        if (!searchQuery) return true;
+                        const q = searchQuery.toLowerCase();
+                        if (bed.bedNo.toLowerCase().includes(q)) return true;
+                        const adm = bed.admissions?.[0];
+                        if (adm) {
+                          const name = `${adm.patient.firstName} ${adm.patient.lastName}`.toLowerCase();
+                          if (name.includes(q)) return true;
+                        }
+                        return false;
+                      })
+                      .map(bed => {
                       const isActive = bed.status === "OCCUPIED" && bed.admissions.length > 0;
                       const activeAdmission = isActive ? bed.admissions[0] : null;
 

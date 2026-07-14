@@ -29,6 +29,7 @@ interface Investigation {
 export default function LaboratoryPage() {
   const { user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<"pending" | "partial" | "completed" | "disputed">("pending");
+  const [searchQuery, setSearchQuery] = useState("");
   const [expandedPatients, setExpandedPatients] = useState<string[]>([]);
 
   const toggleExpand = (patientId: string) => {
@@ -111,7 +112,12 @@ export default function LaboratoryPage() {
     return acc;
   }, {} as Record<string, any>);
 
-  const patients = Object.values(groupedQueue).sort((a, b) => {
+  const groupedPatients = Object.values(groupedQueue).filter((group: any) => {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    const name = `${group.patient.firstName} ${group.patient.lastName}`.toLowerCase();
+    return name.includes(q) || group.patient.hospitalNumber.toLowerCase().includes(q);
+  }).sort((a, b) => {
     if (a.urgency === "STAT" && b.urgency !== "STAT") return -1;
     if (b.urgency === "STAT" && a.urgency !== "STAT") return 1;
     if (a.urgency === "URGENT" && b.urgency === "ROUTINE") return -1;
@@ -158,10 +164,20 @@ export default function LaboratoryPage() {
         <div className="glass animate-fade-up">
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
-              <div className="section-title">{activeTab === "pending" ? "Pending Requests" : activeTab === "partial" ? "Partial Results" : activeTab === "disputed" ? "Disputed Results" : "Completed Results"} ({patients.length} patients)</div>
+              <div className="section-title">{activeTab === "pending" ? "Pending Requests" : activeTab === "partial" ? "Partial Results" : activeTab === "disputed" ? "Disputed Results" : "Completed Results"} ({groupedPatients.length} patients)</div>
               <div className="section-subtitle">Click a patient to view requested tests</div>
             </div>
-            <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
+            <div style={{ display: "flex", gap: 16 }}>
+              <input 
+                type="text" 
+                className="form-control" 
+                placeholder="Search patient name or ID..." 
+                value={searchQuery} 
+                onChange={(e) => setSearchQuery(e.target.value)} 
+                style={{ width: 250 }}
+              />
+              <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
+            </div>
           </div>
           
           <div style={{ overflowX: "auto" }}>
@@ -177,10 +193,10 @@ export default function LaboratoryPage() {
                 </tr>
               </thead>
               <tbody>
-                {patients.length === 0 && (
+                {groupedPatients.length === 0 && (
                   <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No records found in this queue.</td></tr>
                 )}
-                {patients.map((group) => {
+                {groupedPatients.map((group) => {
                   const isExpanded = expandedPatients.includes(group.patient.id);
                   return (
                     <React.Fragment key={group.patient.id}>

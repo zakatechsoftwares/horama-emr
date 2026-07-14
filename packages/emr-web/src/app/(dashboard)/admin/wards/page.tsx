@@ -34,6 +34,7 @@ export default function AdminWardsPage() {
   const [serviceForm, setServiceForm] = useState({ name: "", code: "", category: "WARD", price: "", description: "" });
 
   const [actionError, setActionError] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const { data: wards = [], isLoading } = useQuery<Ward[]>({
     queryKey: ["admin-wards"],

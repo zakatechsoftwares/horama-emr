@@ -19,6 +19,7 @@ interface Visit {
 
 export default function NursePage() {
   const today = new Date().toISOString().split("T")[0];
+  const [searchQuery, setSearchQuery] = useState("");
   const { data: visits = [], refetch } = useQuery<Visit[]>({
     queryKey: ["nurse-queue", today],
     queryFn: () => api.get(`/visits?date=${today}`).then((r) => r.data),
@@ -27,8 +28,15 @@ export default function NursePage() {
 
   useWebSocket({ [NotificationType.QUEUE_UPDATE]: () => refetch() });
 
-  const triageQueue = visits.filter((v) => v.status === "WAITING_TRIAGE" && !v.vitalSigns);
-  const vitalsRecorded = visits.filter((v) => v.vitalSigns);
+  const filteredVisits = visits.filter(v => {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    const name = `${v.patient.firstName} ${v.patient.lastName}`.toLowerCase();
+    return name.includes(q) || v.patient.hospitalNumber.toLowerCase().includes(q);
+  });
+
+  const triageQueue = filteredVisits.filter((v) => v.status === "WAITING_TRIAGE" && !v.vitalSigns);
+  const vitalsRecorded = filteredVisits.filter((v) => v.vitalSigns);
 
   const calcAge = (dob: string | null) => {
     if (!dob) return "—";
@@ -40,6 +48,17 @@ export default function NursePage() {
     <>
       <TopBar title="Nurse Station" subtitle="Vitals recording & triage queue" />
       <div className="page-content">
+
+        <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
+          <input 
+            type="text" 
+            className="form-control" 
+            placeholder="Search patient by name or ID..." 
+            value={searchQuery} 
+            onChange={(e) => setSearchQuery(e.target.value)} 
+            style={{ flex: 1, maxWidth: 400 }}
+          />
+        </div>
 
         {/* Stats */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>

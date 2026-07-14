@@ -1,4 +1,5 @@
 "use client";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -23,6 +24,7 @@ export default function DoctorQueuePage() {
   const { user } = useAuthStore();
   const router = useRouter();
   const today = new Date().toISOString().split("T")[0];
+  const [searchQuery, setSearchQuery] = useState("");
 
   const { data: visits = [], refetch } = useQuery<Visit[]>({
     queryKey: ["doctor-queue", today],
@@ -33,7 +35,16 @@ export default function DoctorQueuePage() {
 
   useWebSocket({ [NotificationType.QUEUE_UPDATE]: () => refetch() });
 
-  const myQueue = visits.filter((v) => v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT"));
+  const myQueue = visits.filter((v) => {
+    const isWaiting = v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT");
+    if (!isWaiting) return false;
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      const name = `${v.patient.firstName} ${v.patient.lastName}`.toLowerCase();
+      return name.includes(q) || v.patient.hospitalNumber.toLowerCase().includes(q);
+    }
+    return true;
+  });
 
   const calcAge = (dob: string | null) => {
     if (!dob) return "—";
@@ -59,6 +70,16 @@ export default function DoctorQueuePage() {
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span className="badge badge-amber">⏳ WAITING</span>
               <span className="section-title" style={{ marginLeft: 4 }}>Patients to see ({myQueue.length})</span>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <input 
+                type="text" 
+                className="form-control" 
+                placeholder="Search by patient name or ID..." 
+                value={searchQuery} 
+                onChange={(e) => setSearchQuery(e.target.value)} 
+                style={{ maxWidth: 400 }}
+              />
             </div>
           </div>
           

@@ -24,13 +24,21 @@ export default function AdminServicesPage() {
   const [form, setForm] = useState({ name: "", code: "", category: "CONSULTATION", price: "", description: "" });
   const [actionError, setActionError] = useState("");
   const [filterCat, setFilterCat] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const { data: services = [], isLoading } = useQuery<Service[]>({
     queryKey: ["admin-services"],
     queryFn: () => api.get("/services?all=true").then((r) => r.data),
   });
 
-  const filtered = filterCat === "ALL" ? services : services.filter((s) => s.category === filterCat);
+  const filtered = services.filter((s) => {
+    if (filterCat !== "ALL" && s.category !== filterCat) return false;
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      return s.name.toLowerCase().includes(q) || s.code?.toLowerCase().includes(q);
+    }
+    return true;
+  });
 
   const openAdd = () => {
     setEditService(null);
@@ -152,6 +160,17 @@ export default function AdminServicesPage() {
             ))}
           </div>
           <button className="btn btn-primary" onClick={openAdd}>+ Add Service</button>
+        </div>
+
+        <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
+          <input 
+            type="text" 
+            className="form-control" 
+            placeholder="Search service by name or code..." 
+            value={searchQuery} 
+            onChange={(e) => setSearchQuery(e.target.value)} 
+            style={{ flex: 1, maxWidth: 400 }}
+          />
         </div>
 
         {/* Table */}

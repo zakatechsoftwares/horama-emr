@@ -1,4 +1,5 @@
 "use client";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -20,6 +21,7 @@ interface Investigation {
 
 export default function RadiologyQueuePage() {
   const { user } = useAuthStore();
+  const [searchQuery, setSearchQuery] = useState("");
 
   const { data: queue = [], refetch } = useQuery<Investigation[]>({
     queryKey: ["radiology-queue"],
@@ -46,6 +48,13 @@ export default function RadiologyQueuePage() {
       );
     });
   }
+
+  displayQueue = displayQueue.filter((inv) => {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    const name = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`.toLowerCase();
+    return name.includes(q) || inv.encounter.patient.hospitalNumber.toLowerCase().includes(q) || inv.service.name.toLowerCase().includes(q);
+  });
 
   return (
     <>
@@ -74,7 +83,17 @@ export default function RadiologyQueuePage() {
                 <div className="section-title">Imaging Queue ({displayQueue.length})</div>
                 <div className="section-subtitle">STAT → Urgent → Routine order</div>
               </div>
-              <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻</button>
+              <div style={{ display: "flex", gap: 16 }}>
+                <input 
+                  type="text" 
+                  className="form-control" 
+                  placeholder="Search scan, patient name or ID..." 
+                  value={searchQuery} 
+                  onChange={(e) => setSearchQuery(e.target.value)} 
+                  style={{ width: 250 }}
+                />
+                <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻</button>
+              </div>
             </div>
             <div style={{ overflowX: "auto" }}>
               <table className="emr-table">

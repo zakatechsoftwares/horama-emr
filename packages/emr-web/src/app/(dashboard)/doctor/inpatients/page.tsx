@@ -1,4 +1,5 @@
 "use client";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -22,10 +23,18 @@ interface Admission {
 }
 
 export default function DoctorInpatientsPage() {
+  const [searchQuery, setSearchQuery] = useState("");
   const { data: admissions = [], isLoading } = useQuery<Admission[]>({
     queryKey: ["doctor-admissions"],
     queryFn: () => api.get(`/admissions?status=ACTIVE`).then((r) => r.data),
     refetchInterval: 30_000,
+  });
+
+  const filteredAdmissions = admissions.filter((adm) => {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    const name = `${adm.patient.firstName} ${adm.patient.lastName}`.toLowerCase();
+    return name.includes(q) || adm.patient.hospitalNumber.toLowerCase().includes(q) || adm.bed?.ward.name.toLowerCase().includes(q);
   });
 
   return (
@@ -37,6 +46,16 @@ export default function DoctorInpatientsPage() {
             <div>
               <div className="section-title">Active Admissions</div>
               <div className="section-subtitle">{admissions.length} patient(s) currently admitted</div>
+            </div>
+            <div style={{ display: "flex", gap: 12 }}>
+              <input 
+                type="text" 
+                className="form-control" 
+                placeholder="Search by patient name, ID, or ward..." 
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                style={{ width: 250 }}
+              />
             </div>
           </div>
 
@@ -55,10 +74,10 @@ export default function DoctorInpatientsPage() {
                 {isLoading && (
                   <tr><td colSpan={5} style={{ textAlign: "center", padding: "48px 0" }}>Loading inpatients...</td></tr>
                 )}
-                {!isLoading && admissions.length === 0 && (
+                {!isLoading && filteredAdmissions.length === 0 && (
                   <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active admissions found.</td></tr>
                 )}
-                {admissions.map((adm) => (
+                {filteredAdmissions.map((adm) => (
                   <tr key={adm.id}>
                     <td>
                       <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>

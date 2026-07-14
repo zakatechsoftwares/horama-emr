@@ -24,6 +24,7 @@ interface Invoice {
 
 export default function CashierPage() {
   const [paymentTypeFilter, setPaymentTypeFilter] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState("");
   const { data: invoices = [], refetch } = useQuery<Invoice[]>({
     queryKey: ["cashier-invoices", paymentTypeFilter],
     queryFn: () => api.get(`/billing/cashier-invoices?status=ISSUED,PARTIAL${paymentTypeFilter ? `&paymentType=${paymentTypeFilter}` : ""}`).then((r) => r.data.data),
@@ -38,8 +39,15 @@ export default function CashierPage() {
 
   const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED">("PENDING");
   
-  const pendingInvoices = invoices.filter(inv => !inv.isClearedToQueue && !inv.isClearedForInpatient);
-  const clearedInvoices = invoices.filter(inv => inv.isClearedToQueue || inv.isClearedForInpatient);
+  const filteredInvoices = invoices.filter(inv => {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    const name = `${inv.patient.firstName} ${inv.patient.lastName}`.toLowerCase();
+    return name.includes(q) || inv.invoiceNo.toLowerCase().includes(q) || inv.patient.hospitalNumber.toLowerCase().includes(q);
+  });
+
+  const pendingInvoices = filteredInvoices.filter(inv => !inv.isClearedToQueue && !inv.isClearedForInpatient);
+  const clearedInvoices = filteredInvoices.filter(inv => inv.isClearedToQueue || inv.isClearedForInpatient);
   const displayedInvoices = activeTab === "PENDING" ? pendingInvoices : clearedInvoices;
 
   return (
@@ -78,8 +86,17 @@ export default function CashierPage() {
                 Cleared (Deferred Balance) <span className="badge badge-slate" style={{ marginLeft: 8 }}>{clearedInvoices.length}</span>
               </div>
             </div>
-            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-              <select className="form-control" value={paymentTypeFilter} onChange={e => setPaymentTypeFilter(e.target.value)} style={{ minWidth: 180 }}>
+            
+            <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 12 }}>
+              <input 
+                type="text" 
+                className="form-control form-control-sm" 
+                placeholder="Search by invoice no, patient name or ID..." 
+                value={searchQuery} 
+                onChange={(e) => setSearchQuery(e.target.value)} 
+                style={{ width: 250 }}
+              />
+              <select className="form-control form-control-sm" value={paymentTypeFilter} onChange={e => setPaymentTypeFilter(e.target.value)} style={{ width: 180 }}>
                 <option value="">All Payment Types</option>
                 <option value="OUT_OF_POCKET">Out of Pocket</option>
                 <option value="FAMILY_DEFERRED">Family Deferred</option>
