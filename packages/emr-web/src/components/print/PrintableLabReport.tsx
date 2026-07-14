@@ -36,7 +36,7 @@ export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabR
             <h3 style={{ margin: "0 0 8px", fontSize: "1rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4 }}>Patient Information</h3>
             <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>{patient.firstName} {patient.lastName}</div>
             <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Hospital No: {patient.hospitalNumber}</div>
-            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Gender: {patient.gender} | DOB: {new Date(patient.dob).toLocaleDateString()}</div>
+            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Gender: {patient.gender || 'N/A'} | DOB: {patient.dob ? new Date(patient.dob).toLocaleDateString() : 'N/A'}</div>
           </div>
           <div>
             <h3 style={{ margin: "0 0 8px", fontSize: "1rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4 }}>Clinical Information</h3>
@@ -47,11 +47,11 @@ export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabR
 
         {/* Test Name */}
         <div style={{ marginBottom: 20 }}>
-          <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "#111", borderBottom: "2px solid #000", paddingBottom: 8 }}>{labResult.service.name}</h2>
+          <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "#111", borderBottom: "2px solid #000", paddingBottom: 8 }}>{labResult.service?.name || "Lab Result"}</h2>
         </div>
 
         {/* Test Parameters */}
-        {labResult.results && typeof labResult.results === "object" ? (
+        {(labResult.resultData || labResult.results) && typeof (labResult.resultData || labResult.results) === "object" ? (
           <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 40 }}>
             <thead>
               <tr style={{ background: "#f9fafb" }}>
@@ -61,7 +61,7 @@ export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabR
               </tr>
             </thead>
             <tbody>
-              {Object.entries(labResult.results).map(([key, value]) => {
+              {Object.entries(labResult.resultData || labResult.results).map(([key, value]) => {
                 // Ignore internal metadata fields
                 if (key.startsWith("_") || key === "schemaVersion") return null;
 
@@ -100,9 +100,13 @@ export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabR
               })}
             </tbody>
           </table>
+        ) : labResult.result || (typeof (labResult.resultData || labResult.results) === "string") ? (
+          <div style={{ padding: 20, border: "1px solid #ddd", marginBottom: 40, whiteSpace: "pre-wrap", fontSize: "0.95rem", lineHeight: 1.5 }}>
+            {labResult.result || (labResult.resultData || labResult.results)}
+          </div>
         ) : (
           <div style={{ padding: 20, border: "1px solid #ddd", marginBottom: 40 }}>
-            <p style={{ margin: 0, fontSize: "0.9rem" }}>Results not available in structured format.</p>
+            <p style={{ margin: 0, fontSize: "0.9rem" }}>Results not available.</p>
           </div>
         )}
 
