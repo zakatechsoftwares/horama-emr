@@ -1,15 +1,42 @@
 import React, { forwardRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 import LabourCareGuideChart from "./LabourCareGuideChart";
 
 const PrintLabourRecord = forwardRef(({ record }: { record: any }, ref: any) => {
+  const { data: settings } = useQuery({
+    queryKey: ["app-settings"],
+    queryFn: () => api.get("/settings").then((res) => res.data),
+  });
+
   if (!record) return null;
+
+  const hospitalName = settings?.HOSPITAL_NAME || "Horama Specialist Hospital";
+  const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
+  const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 800 000 0000";
+  const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
 
   return (
     <div ref={ref} className="p-8 bg-white print:p-0 print:m-0 w-[1000px] mx-auto text-sm">
+      {/* Header */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "2px solid #000", paddingBottom: 20, marginBottom: 20 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <img src="/logo.jpg" alt="Logo" width={80} height={80} style={{ objectFit: "contain", borderRadius: 8 }} />
+          <div>
+            <h1 style={{ margin: 0, fontSize: "1.8rem", fontWeight: 800, color: "#111" }}>{hospitalName}</h1>
+            <p style={{ margin: "4px 0 0", fontSize: "0.9rem", color: "#555" }}>{hospitalTagline}</p>
+            <p style={{ margin: "2px 0 0", fontSize: "0.85rem", color: "#555" }}>Email: {hospitalEmail} | Tel: {hospitalPhone}</p>
+          </div>
+        </div>
+        <div style={{ textAlign: "right" }}>
+          <h2 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700, color: "#333", textTransform: "uppercase", letterSpacing: 1 }}>Labour Record</h2>
+        </div>
+      </div>
+
       <div className="text-center mb-6">
-        <h1 className="text-2xl font-bold uppercase border-b-2 border-black pb-2 mb-4">
+        <h2 className="text-xl font-bold uppercase border-b-2 border-black pb-2 mb-4">
           World Health Organization Labour Care Guide
-        </h1>
+        </h2>
       </div>
 
       <div className="grid grid-cols-2 gap-4 mb-6 border border-black p-4 text-xs font-semibold">
