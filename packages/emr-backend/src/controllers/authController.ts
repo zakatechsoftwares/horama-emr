@@ -10,6 +10,7 @@ const JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
 const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || "dev-refresh-secret";
 const ACCESS_EXPIRES = process.env.ACCESS_TOKEN_EXPIRES_IN || "15m";
 const REFRESH_EXPIRES = process.env.REFRESH_TOKEN_EXPIRES_IN || "7d";
+const EXEMPT_ROLES = ["LAB_SCIENTIST", "LAB_TECHNICIAN", "PHARMACIST", "PHARMACY_TECHNICIAN", "RECEPTIONIST"];
 
 function signAccess(user: { id: string; role: UserRole; email: string; firstName: string; lastName: string; canApproveFinance: boolean }) {
   return jwt.sign(
@@ -50,7 +51,11 @@ router.post("/login", async (req: Request, res: Response) => {
 
     // Store refresh token
     const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
+    if (EXEMPT_ROLES.includes(user.role)) {
+      expiresAt.setDate(expiresAt.getDate() + 7);
+    } else {
+      expiresAt.setMinutes(expiresAt.getMinutes() + 7);
+    }
     await prisma.refreshToken.create({
       data: { token: refreshToken, userId: user.id, expiresAt },
     });
@@ -107,7 +112,11 @@ router.post("/refresh", async (req: Request, res: Response) => {
     await prisma.refreshToken.update({ where: { id: stored.id }, data: { revoked: true } });
     const newRefresh = signRefresh(user.id);
     const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
+    if (EXEMPT_ROLES.includes(user.role)) {
+      expiresAt.setDate(expiresAt.getDate() + 7);
+    } else {
+      expiresAt.setMinutes(expiresAt.getMinutes() + 7);
+    }
     await prisma.refreshToken.create({ data: { token: newRefresh, userId: user.id, expiresAt } });
 
     return res.json({
@@ -116,6 +125,31 @@ router.post("/refresh", async (req: Request, res: Response) => {
     });
   } catch {
     return res.status(401).json({ error: "Invalid refresh token" });
+  }
+});
+
+// POST /api/auth/heartbeat
+router.post("/heartbeat", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user || EXEMPT_ROLES.includes(req.user.role)) {
+      return res.json({ ok: true });
+    }
+
+    const expiresAt = new Date();
+    expiresAt.setMinutes(expiresAt.getMinutes() + 7);
+
+    await prisma.refreshToken.updateMany({
+      where: { 
+        userId: req.user.id, 
+        revoked: false,
+        expiresAt: { gt: new Date() }
+      },
+      data: { expiresAt }
+    });
+
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: "Heartbeat failed" });
   }
 });
 

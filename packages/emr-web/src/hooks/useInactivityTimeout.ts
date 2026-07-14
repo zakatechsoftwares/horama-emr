@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { useAuthStore } from "@/store/authStore";
+import { api } from "@/lib/api";
+
+const EXEMPT_ROLES = ["LAB_SCIENTIST", "LAB_TECHNICIAN", "PHARMACIST", "PHARMACY_TECHNICIAN", "RECEPTIONIST"];
 
 export function useInactivityTimeout(timeoutMinutes: number = 7) {
   const { user, logout } = useAuthStore();
@@ -9,8 +12,7 @@ export function useInactivityTimeout(timeoutMinutes: number = 7) {
   useEffect(() => {
     if (!user) return;
     
-    // Exempt LAB_TECHNICIAN and LAB_SCIENTIST from auto-logout
-    if (user.role === "LAB_TECHNICIAN" || user.role === "LAB_SCIENTIST") return;
+    if (EXEMPT_ROLES.includes(user.role)) return;
 
     const timeoutMs = timeoutMinutes * 60 * 1000;
 
@@ -27,8 +29,10 @@ export function useInactivityTimeout(timeoutMinutes: number = 7) {
     // Events to track user activity
     const events = ["mousedown", "mousemove", "keydown", "scroll", "touchstart"];
 
-    // Throttle the event listeners slightly to avoid performance issues
+    // Throttle the event listeners
     let throttled = false;
+    let heartbeatThrottled = false;
+
     const handleActivity = () => {
       if (!throttled) {
         resetTimer();
@@ -36,6 +40,14 @@ export function useInactivityTimeout(timeoutMinutes: number = 7) {
         setTimeout(() => {
           throttled = false;
         }, 1000); // Only reset timer at most once per second
+      }
+
+      if (!heartbeatThrottled) {
+        api.post("/auth/heartbeat").catch(() => {});
+        heartbeatThrottled = true;
+        setTimeout(() => {
+          heartbeatThrottled = false;
+        }, 60000); // Ping backend once per minute at most
       }
     };
 
@@ -47,3 +59,4 @@ export function useInactivityTimeout(timeoutMinutes: number = 7) {
     };
   }, [user, logout, timeoutMinutes]);
 }
+
