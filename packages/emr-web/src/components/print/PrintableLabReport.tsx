@@ -61,43 +61,59 @@ export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabR
               </tr>
             </thead>
             <tbody>
-              {Object.entries(labResult.resultData || labResult.results).map(([key, value]) => {
-                // Ignore internal metadata fields
-                if (key.startsWith("_") || key === "schemaVersion") return null;
-
-                // Handle nested complex results (like hematology panels)
-                if (typeof value === "object" && value !== null) {
-                  return (
-                    <React.Fragment key={key}>
-                      <tr>
-                        <td colSpan={3} style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.95rem", fontWeight: 700, background: "#f3f4f6" }}>
-                          {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
-                        </td>
-                      </tr>
-                      {Object.entries(value).map(([subKey, subVal]) => (
-                        <tr key={`${key}-${subKey}`}>
-                          <td style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>{subKey}</td>
-                          <td style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{String(subVal)}</td>
-                          <td style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.85rem", color: "#555" }}>--</td>
-                        </tr>
-                      ))}
-                    </React.Fragment>
-                  );
+              {(() => {
+                const data = labResult.resultData || labResult.results;
+                
+                // If it's the new structured format with a parameters array
+                if (data.parameters && Array.isArray(data.parameters)) {
+                  return data.parameters.map((p: any, i: number) => (
+                    <tr key={i}>
+                      <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 500 }}>{p.name}</td>
+                      <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{p.value} {p.unit}</td>
+                      <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.85rem", color: "#555" }}>{p.refRange || '--'}</td>
+                    </tr>
+                  ));
                 }
 
-                return (
-                  <tr key={key}>
-                    <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 500 }}>
-                      {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
-                    </td>
-                    <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{String(value)}</td>
-                    <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.85rem", color: "#555" }}>
-                      {/* Placeholder for ranges - would ideally come from the DB schema */}
-                      Refer to clinical guidelines
-                    </td>
-                  </tr>
-                );
-              })}
+                // Fallback for flat/old JSON results
+                return Object.entries(data).map(([key, value]) => {
+                  // Ignore internal metadata fields
+                  if (key.startsWith("_") || key === "schemaVersion" || key === "template" || key === "data") return null;
+
+                  // Handle nested complex results (like hematology panels)
+                  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+                    return (
+                      <React.Fragment key={key}>
+                        <tr>
+                          <td colSpan={3} style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.95rem", fontWeight: 700, background: "#f3f4f6" }}>
+                            {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
+                          </td>
+                        </tr>
+                        {Object.entries(value).map(([subKey, subVal]) => (
+                          <tr key={`${key}-${subKey}`}>
+                            <td style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>{subKey}</td>
+                            <td style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{String(subVal)}</td>
+                            <td style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.85rem", color: "#555" }}>--</td>
+                          </tr>
+                        ))}
+                      </React.Fragment>
+                    );
+                  }
+
+                  // Ignore arrays that might have slipped through
+                  if (Array.isArray(value)) return null;
+
+                  return (
+                    <tr key={key}>
+                      <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 500 }}>
+                        {key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
+                      </td>
+                      <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{String(value)}</td>
+                      <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.85rem", color: "#555" }}>--</td>
+                    </tr>
+                  );
+                });
+              })()}
             </tbody>
           </table>
         ) : labResult.result || (typeof (labResult.resultData || labResult.results) === "string") ? (
