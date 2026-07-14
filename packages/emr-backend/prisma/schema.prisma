@@ -678,6 +678,7 @@ model InsuranceClaim {
   claimLines         Json?
   authCode           String?
   claimAmount        Decimal              @db.Decimal(12, 2)
+  amountReceived     Decimal?             @db.Decimal(12, 2)
   status             InsuranceClaimStatus @default(DRAFT)
   submittedAt        DateTime?
   acknowledgedAt     DateTime?

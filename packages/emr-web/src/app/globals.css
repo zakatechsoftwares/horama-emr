@@ -210,6 +210,12 @@ select.form-control option { background: var(--navy-800); }
   -webkit-backdrop-filter: blur(20px);
   z-index: 10;
 }
+
+/* Fix overlap bug for tables inside horizontally scrolling containers */
+div[style*="overflow-x"] .emr-table thead th,
+div[style*="overflowX"] .emr-table thead th {
+  top: 0;
+}
 .emr-table tbody tr {
   border-bottom: 1px solid rgba(255,255,255,0.04);
   transition: background 0.15s;

@@ -23,6 +23,7 @@ interface Claim {
   status: string;
   submittedAt: string | null;
   paidAt: string | null;
+  amountReceived?: number | null;
   claimLines: ClaimLine[] | null;
   createdAt: string;
 }
@@ -110,9 +111,18 @@ export default function ReceptionClaimsPage() {
   };
 
   const handleMarkPaid = async (id: string) => {
-    if (!confirm("Are you sure you want to mark this claim as paid by the HMO?")) return;
+    const rawAmount = window.prompt("Enter the exact amount received from the HMO for this claim:");
+    if (rawAmount === null) return; // User cancelled
+    const amountReceived = parseFloat(rawAmount);
+    if (isNaN(amountReceived) || amountReceived < 0) {
+      toast.error("Please enter a valid amount.");
+      return;
+    }
+
+    if (!confirm(`Are you sure you want to mark this claim as paid with amount ₦${amountReceived}?`)) return;
+
     try {
-      await api.patch(`/claims/${id}/paid`);
+      await api.patch(`/claims/${id}/paid`, { amountReceived });
       toast.success("Claim marked as paid");
       refetch();
     } catch (err: any) {
@@ -213,6 +223,7 @@ export default function ReceptionClaimsPage() {
                   <th>HMO Company</th>
                   <th>Period</th>
                   <th style={{ textAlign: "right" }}>Claim Amount</th>
+                  <th style={{ textAlign: "right" }}>Received</th>
                   <th># Services</th>
                   <th>Status</th>
                   <th>Submitted</th>
@@ -229,6 +240,9 @@ export default function ReceptionClaimsPage() {
                     <td style={{ fontWeight: 600 }}>{claim.insurerName}</td>
                     <td style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{claim.monthlyClaimPeriod ?? "—"}</td>
                     <td style={{ textAlign: "right", fontWeight: 700, color: "var(--text-primary)" }}>{fmt(claim.claimAmount)}</td>
+                    <td style={{ textAlign: "right", fontWeight: 700, color: claim.amountReceived !== null && Number(claim.amountReceived) < Number(claim.claimAmount) ? "var(--red-500)" : "var(--green-500)" }}>
+                      {claim.amountReceived !== null && claim.amountReceived !== undefined ? fmt(claim.amountReceived) : "—"}
+                    </td>
                     <td style={{ textAlign: "center" }}>{Array.isArray(claim.claimLines) ? claim.claimLines.length : 0}</td>
                     <td><span className={`badge ${statusColor[claim.status] || "badge-slate"}`}>{claim.status}</span></td>
                     <td style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{claim.submittedAt ? new Date(claim.submittedAt).toLocaleDateString("en-GB") : "—"}</td>
@@ -238,7 +252,7 @@ export default function ReceptionClaimsPage() {
                         {claim.status === "DRAFT" && (
                           <button className="btn btn-primary btn-sm" onClick={() => handleMarkSubmitted(claim.id)}>Mark as Submitted on Portal</button>
                         )}
-                        {claim.status === "SUBMITTED" && user?.role === "ACCOUNTANT" && (
+                        {claim.status === "SUBMITTED" && user?.role === "PROPRIETOR" && (
                           <button className="btn btn-success btn-sm" onClick={() => handleMarkPaid(claim.id)}>Mark as Paid</button>
                         )}
                       </div>

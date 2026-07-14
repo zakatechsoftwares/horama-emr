@@ -73,11 +73,16 @@ router.patch(
 // PATCH /api/claims/:id/paid
 router.patch(
   "/:id/paid",
-  authorize(UserRole.ACCOUNTANT, UserRole.ADMIN),
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
+    const { amountReceived } = req.body;
     const claim = await prisma.insuranceClaim.update({
       where: { id: req.params.id as string },
-      data: { status: "PAID", paidAt: new Date() }
+      data: { 
+        status: "PAID", 
+        paidAt: new Date(),
+        amountReceived: amountReceived ? Number(amountReceived) : undefined
+      }
     });
     return res.json(claim);
   }
