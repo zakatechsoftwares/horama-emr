@@ -203,6 +203,12 @@ select.form-control option { background: var(--navy-800); }
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.08em;
+  position: sticky;
+  top: var(--header-height);
+  background: rgba(10, 22, 40, 0.95);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  z-index: 10;
 }
 .emr-table tbody tr {
   border-bottom: 1px solid rgba(255,255,255,0.04);
