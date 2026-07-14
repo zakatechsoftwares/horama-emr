@@ -280,16 +280,16 @@ export default function ExpensesPage() {
               
               <div>
                 <label className="form-label">Category</label>
-                <input type="text" className="form-control" list="expense-categories" value={formData.category} onChange={e => setFormData({ ...formData, category: e.target.value })} required placeholder="Select or type category..." />
-                <datalist id="expense-categories">
-                  <option value="UTILITIES" />
-                  <option value="MAINTENANCE" />
-                  <option value="SUPPLIES" />
-                  <option value="MARKETING" />
-                  <option value="TAXES" />
-                  <option value="PHARMACY_RESTOCK" />
-                  <option value="OTHER" />
-                </datalist>
+                <select className="form-control" value={formData.category} onChange={e => setFormData({ ...formData, category: e.target.value })} required>
+                  <option value="" disabled>Select a category...</option>
+                  <option value="SUPPLIES">Supplies</option>
+                  <option value="UTILITIES">Utilities</option>
+                  <option value="MAINTENANCE">Maintenance</option>
+                  <option value="MARKETING">Marketing</option>
+                  <option value="TAXES">Taxes</option>
+                  <option value="PHARMACY_RESTOCK">Pharmacy Restock</option>
+                  <option value="OTHER">Other</option>
+                </select>
               </div>
               
               <div>
