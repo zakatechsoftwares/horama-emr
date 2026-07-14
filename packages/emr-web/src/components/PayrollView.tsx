@@ -18,6 +18,8 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
   });
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [otp, setOtp] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
 
   useWebSocket({
     [NotificationType.GENERAL]: (data: any) => {
@@ -66,7 +68,20 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
     onError: (err: any) => toast.error(err.response?.data?.error || "Failed to request OTP")
   });
 
-  const filteredPayroll = (payroll || []).filter((p: any) => p.monthYear === selectedMonth);
+  const filteredPayroll = (payroll || []).filter((p: any) => {
+    if (p.monthYear !== selectedMonth) return false;
+    if (statusFilter !== "ALL" && p.status !== statusFilter) return false;
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      const match = 
+        p.user?.firstName?.toLowerCase().includes(q) ||
+        p.user?.lastName?.toLowerCase().includes(q) ||
+        p.user?.role?.toLowerCase().replace(/_/g, ' ').includes(q);
+      if (!match) return false;
+    }
+    return true;
+  });
+  
   const totalNet = filteredPayroll.reduce((sum: number, p: any) => sum + Number(p.netPay || 0), 0);
   const allPaid = filteredPayroll.length > 0 && filteredPayroll.every((p: any) => p.status === "PAID");
 
@@ -94,9 +109,11 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
             <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>Month Selection</div>
             <div style={{ display: "flex", gap: 12 }}>
               <input type="month" className="form-control" style={{ flex: 1 }} value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} />
-              <button className="btn btn-secondary" onClick={() => generateMutation.mutate(selectedMonth)}>
-                Generate
-              </button>
+              {user?.role !== "PROPRIETOR" && (
+                <button className="btn btn-secondary" onClick={() => generateMutation.mutate(selectedMonth)}>
+                  Generate
+                </button>
+              )}
             </div>
           </div>
 
@@ -124,6 +141,27 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
               </div>
             )}
           </div>
+        </div>
+
+        <div style={{ display: "flex", gap: 12, marginBottom: 16 }}>
+          <input 
+            type="text" 
+            className="form-control" 
+            placeholder="Search staff name or role..." 
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            style={{ flex: 1, maxWidth: 300 }}
+          />
+          <select 
+            className="form-control" 
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            style={{ width: 160 }}
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="DRAFT">Draft</option>
+            <option value="PAID">Paid</option>
+          </select>
         </div>
 
         <div className="glass table-container animate-fade-up">

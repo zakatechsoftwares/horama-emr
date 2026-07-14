@@ -77,7 +77,10 @@ export default function ExpensesPage() {
 
   const filteredExpenses = (expenses || []).filter((exp: any) => {
     if (statusFilter !== "ALL" && exp.status !== statusFilter) return false;
-    if (categoryFilter !== "ALL" && exp.category !== categoryFilter) return false;
+    if (categoryFilter !== "ALL") {
+      const match = exp.category?.toUpperCase().replace(/\s+/g, '_') === categoryFilter.toUpperCase().replace(/\s+/g, '_');
+      if (!match) return false;
+    }
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       if (!exp.description?.toLowerCase().includes(query) && 
