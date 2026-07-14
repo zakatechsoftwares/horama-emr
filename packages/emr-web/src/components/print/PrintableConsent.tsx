@@ -142,6 +142,9 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
         <p style={{ margin: "0 0 4px" }}>
           <strong>Procedure:</strong> {consent.procedureName}
         </p>
+        <p style={{ margin: "0 0 4px" }}>
+          <strong>Anaesthesia Type(s):</strong> {consent.anaesthesiaTypes?.length > 0 ? consent.anaesthesiaTypes.join(", ") : "None / Not Specified"}
+        </p>
         <div style={{ marginTop: 8, whiteSpace: "pre-wrap" }}>{consent.procedureDetails}</div>
       </div>
 

@@ -14,6 +14,7 @@ router.get("/patient/:patientId", async (req: AuthRequest, res: Response) => {
       orderBy: { createdAt: "desc" },
       include: {
         createdBy: { select: { firstName: true, lastName: true } },
+        patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, gender: true } },
       },
     });
     return res.json(consents);
@@ -77,6 +78,7 @@ router.post(
         captureMethod,
         signatureImage,
         thumbprintImage,
+        anaesthesiaTypes,
       } = req.body;
 
       if (!patientId || !procedureName || !procedureDetails || !risksAndComplications || !patientName) {
@@ -100,11 +102,12 @@ router.post(
           captureMethod: captureMethod || "UNSIGNED",
           signatureImage: signatureImage || null,
           thumbprintImage: thumbprintImage || null,
+          anaesthesiaTypes: Array.isArray(anaesthesiaTypes) ? anaesthesiaTypes : [],
           createdById: req.user!.id,
         },
         include: {
           createdBy: { select: { firstName: true, lastName: true } },
-          patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
+          patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, gender: true } },
         },
       });
 

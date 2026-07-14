@@ -1660,6 +1660,7 @@ model ProcedureConsent {
 
   procedureName         String
   procedureDetails      String
+  anaesthesiaTypes      String[]             @default([])
   risksAndComplications String
   alternatives          String?
 

@@ -1,5 +1,6 @@
 "use client";
-import React, { useState, lazy, Suspense } from "react";
+import React, { useState, lazy, Suspense, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { consentApi } from "@/lib/api/consents";
 import toast from "react-hot-toast";
@@ -37,12 +38,18 @@ export default function ConsentFormModal({
     witnessName: "",
     consentGiven: false,
     consentDate: new Date().toISOString().slice(0, 10),
+    anaesthesiaTypes: [] as string[],
   });
   const [captureMode, setCaptureMode] = useState<CaptureMode>("DIGITAL_SIGNATURE");
   const [signatureImage, setSignatureImage] = useState<string | null>(null);
   const [thumbprintImage, setThumbprintImage] = useState<string | null>(null);
   const [printAfterSave, setPrintAfterSave] = useState(false);
   const [savedConsent, setSavedConsent] = useState<any>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -109,18 +116,19 @@ export default function ConsentFormModal({
       (captureMode === "DIGITAL_SIGNATURE" && signatureImage) ||
       (captureMode === "BIOMETRIC_THUMB" && thumbprintImage));
 
-  return (
+  const modalContent = (
     <div
       style={{
         position: "fixed",
         inset: 0,
         background: "rgba(0,0,0,0.55)",
-        zIndex: 1000,
+        zIndex: 10000,
         display: "flex",
         alignItems: "flex-start",
         justifyContent: "center",
-        padding: "24px 16px",
+        padding: "40px 16px",
         overflowY: "auto",
+        backdropFilter: "blur(4px)",
       }}
     >
       <div
@@ -167,6 +175,30 @@ export default function ConsentFormModal({
             {field("Procedure Details & Description", "procedureDetails", "textarea", true)}
             {field("Risks & Complications Disclosed", "risksAndComplications", "textarea", true)}
             {field("Alternative Treatments Discussed", "alternatives", "textarea")}
+
+            <div style={{ marginBottom: 14 }}>
+              <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, marginBottom: 8, color: "#555" }}>
+                Anaesthesia Type(s)
+              </label>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                {["General Anaesthesia", "Regional (Spinal/Epidural)", "Local Anaesthesia", "Sedation / MAC", "None"].map((type) => (
+                  <label key={type} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.85rem", cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={form.anaesthesiaTypes.includes(type)}
+                      onChange={(e) => {
+                        setForm((f) => {
+                          if (e.target.checked) return { ...f, anaesthesiaTypes: [...f.anaesthesiaTypes, type] };
+                          return { ...f, anaesthesiaTypes: f.anaesthesiaTypes.filter((t) => t !== type) };
+                        });
+                      }}
+                      style={{ cursor: "pointer" }}
+                    />
+                    {type}
+                  </label>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* Patient Info */}
@@ -331,4 +363,7 @@ export default function ConsentFormModal({
       </div>
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }

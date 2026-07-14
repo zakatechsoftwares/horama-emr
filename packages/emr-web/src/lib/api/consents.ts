@@ -17,6 +17,7 @@ export interface ProcedureConsent {
   captureMethod: "DIGITAL_SIGNATURE" | "BIOMETRIC_THUMB" | "UNSIGNED";
   signatureImage?: string;
   thumbprintImage?: string;
+  anaesthesiaTypes: string[];
   createdById: string;
   createdAt: string;
   createdBy?: { firstName: string; lastName: string };
