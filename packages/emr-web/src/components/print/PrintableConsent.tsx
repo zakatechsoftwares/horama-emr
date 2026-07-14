@@ -218,7 +218,15 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
 
         {/* Witness */}
         <div style={{ textAlign: "center" }}>
-          <div style={{ borderBottom: "1px solid #000", height: 90, marginBottom: 6 }} />
+          <div style={{ border: consent.witnessSignatureImage ? "1px solid #000" : "none", borderBottom: "1px solid #000", height: 90, marginBottom: 6, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            {consent.witnessSignatureImage && (
+              <img
+                src={consent.witnessSignatureImage}
+                alt="Witness Signature"
+                style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+              />
+            )}
+          </div>
           <div style={{ fontSize: "0.82rem", fontWeight: 600 }}>
             {consent.witnessName || "______________________"}
           </div>
@@ -227,7 +235,14 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
 
         {/* Doctor */}
         <div style={{ textAlign: "center" }}>
-          <div style={{ borderBottom: "1px solid #000", height: 90, marginBottom: 6 }} />
+          <div style={{ border: consent.captureMethod !== "UNSIGNED" ? "1px solid #000" : "none", borderBottom: "1px solid #000", height: 90, marginBottom: 6, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            {consent.captureMethod !== "UNSIGNED" && (
+              <div style={{ color: "#16a34a", fontSize: "0.75rem", border: "2px dashed #16a34a", padding: "4px 8px", borderRadius: 4, transform: "rotate(-5deg)", fontWeight: 700 }}>
+                ELECTRONICALLY SIGNED<br/>
+                {new Date(consent.createdAt).toLocaleDateString("en-GB")}
+              </div>
+            )}
+          </div>
           <div style={{ fontSize: "0.82rem", fontWeight: 600 }}>
             {consent.createdBy
               ? `Dr. ${consent.createdBy.firstName} ${consent.createdBy.lastName}`

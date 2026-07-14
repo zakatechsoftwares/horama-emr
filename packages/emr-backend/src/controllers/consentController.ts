@@ -78,6 +78,7 @@ router.post(
         captureMethod,
         signatureImage,
         thumbprintImage,
+        witnessSignatureImage,
         anaesthesiaTypes,
       } = req.body;
 
@@ -102,6 +103,7 @@ router.post(
           captureMethod: captureMethod || "UNSIGNED",
           signatureImage: signatureImage || null,
           thumbprintImage: thumbprintImage || null,
+          witnessSignatureImage: witnessSignatureImage || null,
           anaesthesiaTypes: Array.isArray(anaesthesiaTypes) ? anaesthesiaTypes : [],
           createdById: req.user!.id,
         },

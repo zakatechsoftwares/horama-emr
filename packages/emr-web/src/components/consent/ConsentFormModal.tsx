@@ -43,6 +43,7 @@ export default function ConsentFormModal({
   const [captureMode, setCaptureMode] = useState<CaptureMode>("DIGITAL_SIGNATURE");
   const [signatureImage, setSignatureImage] = useState<string | null>(null);
   const [thumbprintImage, setThumbprintImage] = useState<string | null>(null);
+  const [witnessSignatureImage, setWitnessSignatureImage] = useState<string | null>(null);
   const [printAfterSave, setPrintAfterSave] = useState(false);
   const [savedConsent, setSavedConsent] = useState<any>(null);
   const [mounted, setMounted] = useState(false);
@@ -61,6 +62,7 @@ export default function ConsentFormModal({
         captureMethod: captureMode,
         signatureImage: captureMode === "DIGITAL_SIGNATURE" ? signatureImage || undefined : undefined,
         thumbprintImage: captureMode === "BIOMETRIC_THUMB" ? thumbprintImage || undefined : undefined,
+        witnessSignatureImage: captureMode === "DIGITAL_SIGNATURE" ? witnessSignatureImage || undefined : undefined,
         consentDate: new Date(form.consentDate).toISOString(),
       }),
     onSuccess: (data) => {
@@ -113,7 +115,7 @@ export default function ConsentFormModal({
     form.risksAndComplications.trim() &&
     form.patientName.trim() &&
     (captureMode === "UNSIGNED" ||
-      (captureMode === "DIGITAL_SIGNATURE" && signatureImage) ||
+      (captureMode === "DIGITAL_SIGNATURE" && signatureImage && (!form.witnessName.trim() || witnessSignatureImage)) ||
       (captureMode === "BIOMETRIC_THUMB" && thumbprintImage));
 
   const modalContent = (
@@ -267,6 +269,7 @@ export default function ConsentFormModal({
                       setCaptureMode(mode);
                       setSignatureImage(null);
                       setThumbprintImage(null);
+                      setWitnessSignatureImage(null);
                     }}
                     style={{
                       padding: "8px 14px",
@@ -288,16 +291,36 @@ export default function ConsentFormModal({
             {/* Capture area */}
             <Suspense fallback={<div style={{ padding: 20, color: "#888" }}>Loading...</div>}>
               {captureMode === "DIGITAL_SIGNATURE" && (
-                <div>
-                  <SignaturePadComponent
-                    onCapture={(data) => setSignatureImage(data)}
-                    height={180}
-                  />
-                  {signatureImage && (
-                    <div style={{ marginTop: 8, padding: "6px 10px", background: "#f0fdf4", border: "1px solid #86efac", borderRadius: 6, fontSize: "0.82rem", color: "#16a34a" }}>
-                      ✅ Signature captured
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  <div>
+                    <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: 8, color: "#1e3a5f" }}>Patient / Relative Signature</div>
+                    <SignaturePadComponent
+                      onCapture={(data) => setSignatureImage(data)}
+                      height={140}
+                    />
+                    {signatureImage && (
+                      <div style={{ marginTop: 8, padding: "6px 10px", background: "#f0fdf4", border: "1px solid #86efac", borderRadius: 6, fontSize: "0.82rem", color: "#16a34a" }}>
+                        ✅ Patient Signature captured
+                      </div>
+                    )}
+                  </div>
+                  {form.witnessName.trim() && (
+                    <div style={{ borderTop: "1px dashed #ccc", paddingTop: 16 }}>
+                      <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: 8, color: "#1e3a5f" }}>Witness Signature ({form.witnessName})</div>
+                      <SignaturePadComponent
+                        onCapture={(data) => setWitnessSignatureImage(data)}
+                        height={140}
+                      />
+                      {witnessSignatureImage && (
+                        <div style={{ marginTop: 8, padding: "6px 10px", background: "#f0fdf4", border: "1px solid #86efac", borderRadius: 6, fontSize: "0.82rem", color: "#16a34a" }}>
+                          ✅ Witness Signature captured
+                        </div>
+                      )}
                     </div>
                   )}
+                  <div style={{ fontSize: "0.85rem", color: "#1e3a5f", background: "#eff6ff", padding: "10px", borderRadius: 6, border: "1px solid #bfdbfe" }}>
+                    ℹ️ <strong>Doctor's Signature:</strong> As the logged-in provider creating this record, your digital stamp will automatically be applied to the consent document.
+                  </div>
                 </div>
               )}
 
