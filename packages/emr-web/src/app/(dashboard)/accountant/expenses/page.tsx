@@ -148,6 +148,7 @@ export default function ExpensesPage() {
               <option value="MAINTENANCE">Maintenance</option>
               <option value="MARKETING">Marketing</option>
               <option value="TAXES">Taxes</option>
+              <option value="PHARMACY_RESTOCK">Pharmacy Restock</option>
               <option value="OTHER">Other</option>
             </select>
             <div style={{ flex: 1 }}></div>
@@ -286,6 +287,7 @@ export default function ExpensesPage() {
                   <option value="SUPPLIES" />
                   <option value="MARKETING" />
                   <option value="TAXES" />
+                  <option value="PHARMACY_RESTOCK" />
                   <option value="OTHER" />
                 </datalist>
               </div>
