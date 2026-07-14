@@ -7,6 +7,7 @@ import { TopBar } from "@/components/TopBar";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 import { calculatePrescriptionQuantity, splitDose, splitDuration } from "@/lib/prescriptionUtils";
 import toast from "react-hot-toast";
+import ConsentHistoryPanel from "@/components/consent/ConsentHistoryPanel";
 
 // ── Checkbox Pill helper ─────────────────────────────────────────────────────
 function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -605,6 +606,7 @@ export default function DoctorWardRoundPage() {
           {clearance?.hasClearedProcedure && (
             <button className={`btn ${activeTab === "operation-notes" ? "btn-primary" : "btn-secondary"}`} style={activeTab !== "operation-notes" ? { background: "rgba(239,68,68,0.1)", color: "var(--red-400)", border: "1px solid var(--red-400)" } : { background: "var(--red-500)", border: "none" }} onClick={() => setActiveTab("operation-notes")}>🔪 Operation Notes</button>
           )}
+          <button className={`btn ${activeTab === "consents" ? "btn-primary" : "btn-secondary"}`} style={activeTab !== "consents" ? { background: "rgba(99,102,241,0.1)", color: "var(--violet-400)", border: "1px solid var(--violet-400)" } : { background: "var(--violet-600)", border: "none" }} onClick={() => setActiveTab("consents")}>📋 Consents</button>
         </div>
 
         {activeTab === "round" && (<>
@@ -1397,6 +1399,16 @@ export default function DoctorWardRoundPage() {
                 {opSubmitting ? "Submitting..." : "💾 Save Operation Note"}
               </button>
             </div>
+          </div>
+        )}
+        {activeTab === "consents" && admission?.patientId && (
+          <div className="glass animate-fade-up" style={{ padding: 24 }}>
+            <ConsentHistoryPanel
+              patientId={admission.patientId}
+              patientName={`${admission.patient?.firstName ?? ""} ${admission.patient?.lastName ?? ""}`.trim()}
+              admissionId={admission.id}
+              canCreate={true}
+            />
           </div>
         )}
 

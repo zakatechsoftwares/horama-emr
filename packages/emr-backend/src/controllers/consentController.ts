@@ -1,0 +1,139 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { UserRole } from "@emr/shared";
+
+const router = Router();
+router.use(authenticate);
+
+// GET /api/consents/patient/:patientId — list all consents for a patient
+router.get("/patient/:patientId", async (req: AuthRequest, res: Response) => {
+  try {
+    const consents = await prisma.procedureConsent.findMany({
+      where: { patientId: req.params.patientId as string },
+      orderBy: { createdAt: "desc" },
+      include: {
+        createdBy: { select: { firstName: true, lastName: true } },
+      },
+    });
+    return res.json(consents);
+  } catch (err) {
+    console.error("Error fetching consents:", err);
+    return res.status(500).json({ error: "Failed to fetch consents" });
+  }
+});
+
+// GET /api/consents/admission/:admissionId
+router.get("/admission/:admissionId", async (req: AuthRequest, res: Response) => {
+  try {
+    const consents = await prisma.procedureConsent.findMany({
+      where: { admissionId: req.params.admissionId as string },
+      orderBy: { createdAt: "desc" },
+      include: {
+        createdBy: { select: { firstName: true, lastName: true } },
+      },
+    });
+    return res.json(consents);
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to fetch consents" });
+  }
+});
+
+// GET /api/consents/:id — single consent
+router.get("/:id", async (req: AuthRequest, res: Response) => {
+  try {
+    const consent = await prisma.procedureConsent.findUniqueOrThrow({
+      where: { id: req.params.id as string },
+      include: {
+        createdBy: { select: { firstName: true, lastName: true } },
+        patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, gender: true } },
+      },
+    });
+    return res.json(consent);
+  } catch (err) {
+    return res.status(404).json({ error: "Consent not found" });
+  }
+});
+
+// POST /api/consents — create consent (DOCTOR or ADMIN)
+router.post(
+  "/",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const {
+        patientId,
+        admissionId,
+        encounterId,
+        procedureName,
+        procedureDetails,
+        risksAndComplications,
+        alternatives,
+        patientName,
+        relationship,
+        witnessName,
+        consentGiven,
+        consentDate,
+        captureMethod,
+        signatureImage,
+        thumbprintImage,
+      } = req.body;
+
+      if (!patientId || !procedureName || !procedureDetails || !risksAndComplications || !patientName) {
+        return res.status(400).json({ error: "Missing required fields: patientId, procedureName, procedureDetails, risksAndComplications, patientName" });
+      }
+
+      const consent = await prisma.procedureConsent.create({
+        data: {
+          patientId,
+          admissionId: admissionId || null,
+          encounterId: encounterId || null,
+          procedureName,
+          procedureDetails,
+          risksAndComplications,
+          alternatives: alternatives || null,
+          patientName,
+          relationship: relationship || null,
+          witnessName: witnessName || null,
+          consentGiven: consentGiven ?? false,
+          consentDate: consentDate ? new Date(consentDate) : new Date(),
+          captureMethod: captureMethod || "UNSIGNED",
+          signatureImage: signatureImage || null,
+          thumbprintImage: thumbprintImage || null,
+          createdById: req.user!.id,
+        },
+        include: {
+          createdBy: { select: { firstName: true, lastName: true } },
+          patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
+        },
+      });
+
+      return res.status(201).json(consent);
+    } catch (err) {
+      console.error("Error creating consent:", err);
+      return res.status(500).json({ error: "Failed to create consent" });
+    }
+  }
+);
+
+// PATCH /api/consents/:id — update signature/status after save
+router.patch("/:id", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const { consentGiven, captureMethod, signatureImage, thumbprintImage, witnessName } = req.body;
+    const updated = await prisma.procedureConsent.update({
+      where: { id: req.params.id as string },
+      data: {
+        consentGiven: consentGiven !== undefined ? consentGiven : undefined,
+        captureMethod: captureMethod || undefined,
+        signatureImage: signatureImage !== undefined ? signatureImage : undefined,
+        thumbprintImage: thumbprintImage !== undefined ? thumbprintImage : undefined,
+        witnessName: witnessName !== undefined ? witnessName : undefined,
+      },
+    });
+    return res.json(updated);
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to update consent" });
+  }
+});
+
+export default router;

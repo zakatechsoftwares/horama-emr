@@ -76,6 +76,7 @@ model User {
   bankAccountNumber       String?
   expenseComments         ExpenseComment[]
   requisitionComments     RequisitionComment[]
+  consentsCreated         ProcedureConsent[]         @relation("consentCreatedBy")
 
   @@map("users")
 }
@@ -135,6 +136,7 @@ model Patient {
   labourRecords         LabourRecord[]             @relation("patientLabourRecords")
   bornInDeliveries      LabourDeliveryOutcome[]    @relation("babyDeliveryRecord")
   debtReminders         DebtReminderLog[]          @relation("patientDebtReminders")
+  procedureConsents     ProcedureConsent[]
 
   @@map("patients")
 }
@@ -277,6 +279,7 @@ model Encounter {
   invoice                      Invoice?
   prescriptions                Prescription[]
   operationNote                OperationNote?     @relation("EncounterOperationNote")
+  procedureConsents            ProcedureConsent[]
 
   @@map("encounters")
 }
@@ -395,6 +398,7 @@ model Admission {
   operationNotes     OperationNote[]   @relation("AdmissionOperationNotes")
 
   labourRecords      LabourRecord[]
+  procedureConsents  ProcedureConsent[]
 
   @@map("admissions")
 }
@@ -1640,4 +1644,44 @@ model AppSetting {
   value     String   @db.Text
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+enum ConsentCaptureMethod {
+  DIGITAL_SIGNATURE
+  BIOMETRIC_THUMB
+  UNSIGNED
+}
+
+model ProcedureConsent {
+  id                    String               @id @default(uuid())
+  patientId             String
+  admissionId           String?
+  encounterId           String?
+
+  procedureName         String
+  procedureDetails      String
+  risksAndComplications String
+  alternatives          String?
+
+  patientName           String
+  relationship          String?
+  witnessName           String?
+
+  consentGiven          Boolean              @default(false)
+  consentDate           DateTime             @default(now())
+
+  captureMethod         ConsentCaptureMethod @default(UNSIGNED)
+  signatureImage        String?              @db.Text
+  thumbprintImage       String?              @db.Text
+
+  createdById           String
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  patient   Patient    @relation(fields: [patientId], references: [id])
+  admission Admission? @relation(fields: [admissionId], references: [id])
+  encounter Encounter? @relation(fields: [encounterId], references: [id])
+  createdBy User       @relation("consentCreatedBy", fields: [createdById], references: [id])
+
+  @@map("procedure_consents")
 }

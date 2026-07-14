@@ -34,6 +34,7 @@ import requisitionsRoutes from "./controllers/requisitionsController";
 import operationNotesRoutes from "./controllers/operationNotesController";
 import appointmentsRoutes from "./controllers/appointmentsController";
 import financeRoutes from "./controllers/financeController";
+import consentRoutes from "./controllers/consentController";
 import { startStockAlertCron } from "./services/stockAlertService";
 import { startDraftCleanupCron } from "./services/draftCleanupService";
 import { startAppointmentRemindersCron } from "./services/appointmentReminderService";
@@ -118,6 +119,7 @@ app.use("/api/finance", financeRoutes);
 app.use("/api/whatsapp", whatsappRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/appointments", appointmentsRoutes);
+app.use("/api/consents", consentRoutes);
 
 // ── Error Handler ────────────────────────────────────────────────────────────
 app.use(errorHandler);

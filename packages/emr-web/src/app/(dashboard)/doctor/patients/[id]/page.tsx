@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
+import ConsentHistoryPanel from "@/components/consent/ConsentHistoryPanel";
 
 export default function DoctorPatientProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -296,6 +297,14 @@ export default function DoctorPatientProfilePage() {
             </div>
           </div>
         )}
+        {/* Consents */}
+        <div className="glass animate-fade-up" style={{ marginTop: 16, padding: 20 }}>
+          <ConsentHistoryPanel
+            patientId={id}
+            patientName={`${patient.firstName} ${patient.lastName}`}
+            canCreate={true}
+          />
+        </div>
       </div>
     </>
   );
