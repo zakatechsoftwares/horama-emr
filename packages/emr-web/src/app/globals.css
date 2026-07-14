@@ -337,9 +337,7 @@ div[style*="overflowX"] .emr-table thead th {
   gap: 16px;
 }
 
-.dashboard-layout.sidebar-open .top-bar {
-  /* No left adjustment needed for sticky */
-}
+
 
 .page-content {
   flex: 1;
