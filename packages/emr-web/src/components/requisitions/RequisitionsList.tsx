@@ -217,7 +217,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                   <option value="APPROVED">Approved</option>
                   <option value="REJECTED">Rejected</option>
                 </select>
-                {(user?.role === "ADMIN" || user?.role === "PROPRIETOR" || user?.role === "ACCOUNTANT") && (
+                {(user?.role === "ADMIN" || user?.role === "PROPRIETOR") && (
                   <select className="form-control form-control-sm" value={filterDept} onChange={e => setFilterDept(e.target.value)} style={{ width: 130 }}>
                     <option value="ALL">All Depts</option>
                     <option value="NURSING">Nursing</option>
@@ -290,7 +290,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                         </td>
                         <td style={{ textAlign: "center" }}>
                           <div style={{ display: "flex", justifyContent: "center", gap: 8 }}>
-                            {req.status === "APPROVED" && !req.deliveredAt && user?.role !== "ACCOUNTANT" && user?.role !== "ADMIN" && (
+                            {req.status === "APPROVED" && !req.deliveredAt && user?.role !== "ADMIN" && (
                               <button
                                 className="btn btn-primary btn-sm"
                                 style={{ fontSize: "0.75rem", background: "var(--green-500)" }}

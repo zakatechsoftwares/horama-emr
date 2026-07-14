@@ -12,6 +12,7 @@ const ROLE_TO_DEPARTMENT: Partial<Record<UserRole, string>> = {
   [UserRole.NURSE]: "NURSING",
   [UserRole.PHARMACIST]: "PHARMACY",
   [UserRole.LAB_SCIENTIST]: "LABORATORY",
+  [UserRole.ACCOUNTANT]: "ADMIN",
 };
 
 // ── GET Requisitions ────────────────────────────────────────────────────────
@@ -22,8 +23,8 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
   let whereClause: any = {};
 
-  if (user.role === UserRole.PROPRIETOR || user.role === UserRole.ACCOUNTANT || user.role === UserRole.ADMIN) {
-    // Proprietor/Admin/Accountant see everything, with optional filters
+  if (user.role === UserRole.PROPRIETOR || user.role === UserRole.ADMIN) {
+    // Proprietor/Admin see everything, with optional filters
     if (status) whereClause.status = status;
     if (department) whereClause.department = department;
     if (priority) whereClause.priority = priority;
@@ -59,7 +60,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
 router.post(
   "/",
-  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE, UserRole.ADMIN),
+  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE, UserRole.ADMIN, UserRole.ACCOUNTANT),
   async (req: AuthRequest, res: Response) => {
     const { department, itemDescription, quantity, estimatedCost, reason, priority } = req.body;
 
