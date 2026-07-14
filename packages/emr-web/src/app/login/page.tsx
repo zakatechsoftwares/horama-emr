@@ -107,7 +107,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} autoComplete="off">
+          <form onSubmit={handleSubmit}>
             <div style={{ marginBottom: 20 }}>
               <label className="form-label" htmlFor="email">Email Address</label>
               <input
@@ -119,7 +119,7 @@ export default function LoginPage() {
                 placeholder="you@hospital.com"
                 required
                 autoFocus
-                autoComplete="off"
+                autoComplete="email"
               />
             </div>
 
@@ -133,7 +133,7 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 required
-                autoComplete="new-password"
+                autoComplete="current-password"
               />
             </div>
 
