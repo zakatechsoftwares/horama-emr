@@ -172,17 +172,17 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
   return (
     <>
       <TopBar title="Purchase Requisitions" subtitle={user?.role === "ACCOUNTANT" ? "Requisitions Archive" : `${departmentTitle} Department`} />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
         {user?.role !== "ACCOUNTANT" && (
-          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 20 }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}>
             <button className="btn btn-primary" onClick={() => setShowModal(true)}>
               + New Requisition
             </button>
           </div>
         )}
 
-        <div className="glass animate-fade-up">
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
+        <div className="glass animate-fade-up" style={{ padding: "16px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
             <div style={{ display: "flex", gap: 12 }}>
               <button 
                 className={`btn btn-sm ${viewTab === "ACTIVE" ? "btn-primary" : "btn-secondary"}`} 
@@ -231,7 +231,9 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
             
             <button className="btn btn-secondary btn-sm" onClick={fetchRequisitions}>↻ Refresh</button>
           </div>
+        </div>
 
+        <div className="table-scroll-container animate-fade-up">
           {loading ? (
             <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading...</div>
           ) : filteredList.length === 0 ? (
@@ -239,9 +241,8 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
               {viewTab === "ACTIVE" ? "No active purchase requisitions." : "No archived requisitions found."}
             </div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table className="emr-table">
-                <thead>
+            <table className="emr-table">
+              <thead>
                   <tr>
                     <th>Date</th>
                     <th>Department</th>
@@ -322,9 +323,9 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                   })}
                 </tbody>
               </table>
-            </div>
           )}
         </div>
+      </div>
 
         {/* New Requisition Modal */}
         {showModal && (
@@ -420,7 +421,6 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
             </div>
           </div>
         )}
-      </div>
 
       {activeCommentId && (
         <CommentsModal isOpen={true} onClose={() => setActiveCommentId(null)} entityId={activeCommentId} entityType="requisitions" />

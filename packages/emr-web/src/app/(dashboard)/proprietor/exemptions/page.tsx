@@ -40,8 +40,8 @@ export default function ExemptionLogPage() {
         title="Exemption Log"
         subtitle="All per-visit exemption requests — granted and rejected"
       />
-      <div className="page-content">
-        <div className="glass animate-fade-up">
+      <div className="page-content layout-full-height">
+        <div className="table-scroll-container animate-fade-up">
           <div
             style={{
               padding: "20px 24px",
@@ -64,8 +64,7 @@ export default function ExemptionLogPage() {
               ↻ Refresh
             </button>
           </div>
-          <div style={{ overflowX: "auto" }}>
-            <table className="emr-table">
+          <table className="emr-table">
               <thead>
                 <tr>
                   <th>Patient</th>
@@ -171,7 +170,6 @@ export default function ExemptionLogPage() {
                 ))}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
     </>

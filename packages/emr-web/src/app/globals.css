@@ -347,6 +347,44 @@ div[style*="overflowX"] .emr-table thead th {
   min-width: 0;
 }
 
+/* ─── Full Height Page Layout Utilities ──────────────────────────────────────── */
+.layout-full-height {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--header-height));
+  overflow: hidden;
+}
+
+.sticky-stats-container {
+  flex-shrink: 0;
+  margin-bottom: 16px;
+  z-index: 20;
+  /* Background not strictly necessary if layout is constrained, but good for safety */
+  background: var(--bg-base);
+}
+
+.table-scroll-container {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: auto;
+  min-height: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.table-scroll-container .emr-table {
+  margin: 0; /* Remove any default margins so it sits flush */
+  border: none;
+}
+
+/* Ensure table headers stay on top in the new scroll container */
+.table-scroll-container .emr-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
 /* ─── Stat Card ──────────────────────────────────────────────────────────────── */
 .stat-card {
   padding: 24px;

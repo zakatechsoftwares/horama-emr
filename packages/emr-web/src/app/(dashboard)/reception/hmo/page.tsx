@@ -118,9 +118,10 @@ export default function HmoDashboard() {
   return (
     <>
       <TopBar title="HMO Desk" subtitle="Insurance authorization & claims management" />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
           {[
             { label: "Pending Auth Invoices", value: pendingInvoices.length, icon: "📋", color: "var(--amber-400)" },
             { label: "Total Pending Value", value: fmt(pendingInvoices.reduce((s, i) => s + Number(i.balanceDue), 0)), icon: "💰", color: "var(--red-400)" },
@@ -164,6 +165,10 @@ export default function HmoDashboard() {
               <button className="btn btn-secondary btn-sm" onClick={() => { refetch(); refetchAdmissions(); }}>↻ Refresh</button>
             </div>
           </div>
+        </div>
+        </div>
+
+        <div className="table-scroll-container animate-fade-up">
           <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "16px 24px", borderBottom: "1px solid var(--border-color)", background: "rgba(0,0,0,0.1)" }}>
             <input 
               type="text" 
@@ -188,7 +193,6 @@ export default function HmoDashboard() {
               <button className="btn btn-secondary btn-sm" onClick={() => setMonthFilter("")}>Clear Month</button>
             )}
           </div>
-          <div style={{ overflowX: "auto" }}>
             {activeTab === "ADMISSIONS" ? (
               <table className="emr-table">
                 <thead>
@@ -284,7 +288,6 @@ export default function HmoDashboard() {
                 </tbody>
               </table>
             )}
-          </div>
         </div>
       </div>
 

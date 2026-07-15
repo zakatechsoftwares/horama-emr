@@ -136,8 +136,8 @@ export default function ProprietorPaymentsPage() {
         title="Payments Log"
         subtitle="All hospital payment transactions with filtering"
       />
-      <div className="page-content">
-
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
         {/* Filter Panel */}
         <div className="glass animate-fade-up" style={{ padding: "20px 24px", marginBottom: 20 }}>
           <div style={{ fontWeight: 700, fontSize: "0.875rem", marginBottom: 16, color: "var(--teal-400)" }}>
@@ -251,10 +251,11 @@ export default function ProprietorPaymentsPage() {
             </div>
           </div>
         )}
+        </div>
 
         {/* Payments Table */}
-        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
-          <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div className="table-scroll-container animate-fade-up">
+          <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
               <div className="section-title">Payment Transactions</div>
               <div className="section-subtitle">{data?.total ?? 0} records found</div>
@@ -270,8 +271,7 @@ export default function ProprietorPaymentsPage() {
               <div style={{ fontSize: "0.875rem", marginTop: 6 }}>Adjust the filters and try again.</div>
             </div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table className="emr-table">
+            <table className="emr-table">
                 <thead>
                   <tr>
                     <th>Date & Time</th>
@@ -431,7 +431,6 @@ export default function ProprietorPaymentsPage() {
                   })}
                 </tbody>
               </table>
-            </div>
           )}
 
           {/* Pagination */}

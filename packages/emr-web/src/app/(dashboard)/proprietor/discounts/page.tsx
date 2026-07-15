@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -31,27 +32,37 @@ function fmt(n: number) {
 }
 
 export default function DiscountLogPage() {
+  const [searchQuery, setSearchQuery] = useState("");
   const { data: discounts = [], refetch } = useQuery<DiscountRequest[]>({
     queryKey: ["discount-log"],
     queryFn: () => api.get("/billing/discount-history").then((r) => r.data),
   });
 
-  const pending   = discounts.filter(d => d.status === "PENDING").length;
-  const approved  = discounts.filter(d => d.status === "APPROVED").length;
-  const rejected  = discounts.filter(d => d.status === "REJECTED").length;
-  const totalSaved = discounts
+  const filteredDiscounts = discounts.filter((d: any) => {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    return d.invoice?.patient?.firstName?.toLowerCase().includes(q) ||
+           d.invoice?.patient?.lastName?.toLowerCase().includes(q) ||
+           d.invoice?.invoiceNo?.toLowerCase().includes(q);
+  });
+
+  const pending   = filteredDiscounts.filter(d => d.status === "PENDING").length;
+  const approved  = filteredDiscounts.filter(d => d.status === "APPROVED").length;
+  const rejected  = filteredDiscounts.filter(d => d.status === "REJECTED").length;
+  const totalSaved = filteredDiscounts
     .filter(d => d.status === "APPROVED")
     .reduce((s, d) => s + Number(d.amount), 0);
 
   return (
     <>
       <TopBar title="Discount Log" subtitle="All discount requests — pending, approved, and rejected" />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
 
-        {/* Summary Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginBottom: 24 }}>
-          {[
-            { label: "Total Requests",  value: discounts.length, icon: "🏷️", color: "var(--text-primary)" },
+        <div className="sticky-stats-container">
+          {/* Summary Stats */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginBottom: 16 }}>
+            {[
+              { label: "Total Requests",  value: filteredDiscounts.length, icon: "🏷️", color: "var(--text-primary)" },
             { label: "Pending",         value: pending,           icon: "⏳", color: "var(--amber-400)" },
             { label: "Approved",        value: approved,          icon: "✅", color: "var(--green-400)" },
             { label: "Total Discounted",value: fmt(totalSaved),   icon: "💸", color: "var(--red-400)" },
@@ -67,19 +78,30 @@ export default function DiscountLogPage() {
                 {s.label}
               </div>
             </div>
-          ))}
+            ))}
+          </div>
+
+          <div style={{ display: "flex", gap: 12, alignItems: "center", background: "rgba(255,255,255,0.02)", padding: 16, borderRadius: 12, border: "1px solid rgba(255,255,255,0.05)" }}>
+            <input 
+              type="text" 
+              className="form-control" 
+              placeholder="Search by patient name or invoice no..." 
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              style={{ width: 300 }}
+            />
+            <div style={{ flex: 1 }}></div>
+            <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
+          </div>
         </div>
 
-        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div className="table-scroll-container animate-fade-up">
+          <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
               <div className="section-title">Discount Requests History</div>
               <div className="section-subtitle">Full audit trail of cashier-initiated discount requests</div>
             </div>
-            <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
           </div>
-
-          <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
               <thead>
                 <tr>
@@ -96,14 +118,14 @@ export default function DiscountLogPage() {
                 </tr>
               </thead>
               <tbody>
-                {discounts.length === 0 && (
+                {filteredDiscounts.length === 0 && (
                   <tr>
                     <td colSpan={10} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
                       🏷️ No discount requests found
                     </td>
                   </tr>
                 )}
-                {discounts.map((d) => (
+                {filteredDiscounts.map((d: any) => (
                   <tr key={d.id}>
                     <td>
                       <div style={{ fontWeight: 600 }}>
@@ -149,7 +171,6 @@ export default function DiscountLogPage() {
                 ))}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
     </>

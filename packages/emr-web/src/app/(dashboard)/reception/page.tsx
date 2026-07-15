@@ -52,10 +52,11 @@ export default function ReceptionPage() {
   return (
     <>
       <TopBar title="Reception" subtitle="Patient registration & queue management" />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
 
         {/* Stats Row */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 24 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 16 }}>
           {[
             { label: "Total Today", value: visits.length, icon: "👥", color: "var(--teal-400)" },
             { label: "Waiting", value: statusGroups.waiting.length, icon: "⏳", color: "var(--amber-400)" },
@@ -84,17 +85,17 @@ export default function ReceptionPage() {
             📅 Appointments Schedule
           </Link>
         </div>
+        </div>
 
         {/* Queue Table */}
-        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div className="table-scroll-container animate-fade-up">
+          <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
               <div className="section-title">Today&apos;s Queue</div>
               <div className="section-subtitle">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</div>
             </div>
             <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
           </div>
-          <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
               <thead>
                 <tr>
@@ -134,7 +135,6 @@ export default function ReceptionPage() {
                 ))}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
     </>

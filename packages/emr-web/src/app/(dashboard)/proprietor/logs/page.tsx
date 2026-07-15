@@ -40,9 +40,9 @@ export default function SessionLogsPage() {
   return (
     <>
       <TopBar title="User Session Logs" subtitle="Monitor staff logins and logouts" />
-      <div className="page-content">
-        <div className="glass animate-fade-up">
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
+          <div className="glass animate-fade-up" style={{ padding: "20px 24px", display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
             <div style={{ flex: 1, minWidth: 200 }}>
               <input
                 type="text"
@@ -70,8 +70,9 @@ export default function SessionLogsPage() {
               <option value="ADMIN">Admin</option>
             </select>
           </div>
+        </div>
 
-          <div style={{ overflowX: "auto" }}>
+        <div className="table-scroll-container animate-fade-up">
             <table className="emr-table">
               <thead>
                 <tr>
@@ -119,7 +120,6 @@ export default function SessionLogsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
     </>

@@ -135,13 +135,16 @@ export default function ReceptionClaimsPage() {
   return (
     <>
       <TopBar title="HMO Claims Management" />
-      <div className="dashboard-content" style={{ padding: "24px" }}>
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
         
-        <div style={{ marginBottom: 24 }}>
+        <div style={{ marginBottom: 16 }}>
           <Link href="/reception/hmo" className="btn btn-secondary btn-sm" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
             <ArrowLeft size={16} /> Back to HMO Desk
           </Link>
-        </div> {showNewClaim && (
+        </div> 
+
+        {showNewClaim && (
           <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 20, borderLeft: "4px solid var(--teal-400)" }}>
             <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 20 }}>📄 New Monthly Claim</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 16 }}>
@@ -210,13 +213,14 @@ export default function ReceptionClaimsPage() {
 
           <button className="btn btn-primary btn-sm" style={{ marginLeft: "auto" }} onClick={() => setShowNewClaim(true)}>+ Generate New Claim</button>
         </div>
+        </div>
+        </div>
 
-        <div className="glass animate-fade-up">
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
+        <div className="table-scroll-container animate-fade-up">
+          <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
             <div className="section-title">Monthly Claims — {period}</div>
             <div className="section-subtitle">Submit to HMO portal and track payment</div>
           </div>
-          <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
               <thead>
                 <tr>
@@ -261,9 +265,7 @@ export default function ReceptionClaimsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
         </div>
-      </div>
     </>
   );
 }

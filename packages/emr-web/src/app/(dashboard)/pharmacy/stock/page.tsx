@@ -191,15 +191,16 @@ export default function PharmacyStockPage() {
     finally { setActionLoading(false); }
   };
 
-  const setD = (f: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setDrugForm((p) => ({ ...p, [f]: e.target.value }));
-
-  const criticalCount = drugs.filter((d) => d.isActive && (d.shopStock?.quantity || 0) <= d.minimumStock).length;
+    const setD = (f: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+      setDrugForm((p) => ({ ...p, [f]: e.target.value }));
+  
+    const criticalCount = filtered.filter((d) => d.isActive && (d.shopStock?.quantity || 0) <= d.minimumStock).length;
 
   return (
     <>
       <TopBar title="Stock Management" subtitle="Drug inventory & formulary" />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
 
         {nearExpiryAlerts.length > 0 && (
           <div style={{ padding: "16px 20px", background: "rgba(245,158,11,0.1)", borderLeft: "4px solid var(--amber-500)", borderRadius: "var(--radius-md)", marginBottom: 24, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -212,12 +213,12 @@ export default function PharmacyStockPage() {
         )}
 
         {/* Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 24 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 16 }}>
           {[
-            { label: "Total Drugs", value: drugs.filter(d => d.isActive).length, color: "var(--teal-400)" },
+            { label: "Total Drugs", value: filtered.filter(d => d.isActive).length, color: "var(--teal-400)" },
             { label: "Critical Stock", value: criticalCount, color: criticalCount > 0 ? "var(--red-400)" : "var(--green-400)" },
-            { label: "Total Shop Units", value: drugs.reduce((s, d) => s + (d.shopStock?.quantity || 0), 0).toLocaleString(), color: "var(--text-primary)" },
-            { label: "Total Store Units", value: drugs.reduce((s, d) => s + (d.storeStock?.quantity || 0), 0).toLocaleString(), color: "var(--text-primary)" },
+            { label: "Total Shop Units", value: filtered.reduce((s, d) => s + (d.shopStock?.quantity || 0), 0).toLocaleString(), color: "var(--text-primary)" },
+            { label: "Total Store Units", value: filtered.reduce((s, d) => s + (d.storeStock?.quantity || 0), 0).toLocaleString(), color: "var(--text-primary)" },
           ].map((stat) => (
             <div key={stat.label} className="glass animate-fade-up" style={{ padding: 20 }}>
               <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8, letterSpacing: "0.06em" }}>{stat.label}</div>
@@ -504,8 +505,9 @@ export default function PharmacyStockPage() {
         )}
 
         {/* Drug Table */}
-        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        </div>
+        <div className="table-scroll-container animate-fade-up">
+          <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <div style={{ flex: 1 }}>
               <div className="section-title">Drug Formulary ({filtered.length} drugs)</div>
               <div className="section-subtitle">Manage inventory, prices & stock levels</div>
@@ -523,7 +525,6 @@ export default function PharmacyStockPage() {
             <button className="btn btn-primary" onClick={() => setShowAddDrug(true)}>+ Add Drug</button>
           </div>
 
-          <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
               <thead>
                 <tr>
@@ -594,7 +595,6 @@ export default function PharmacyStockPage() {
                 })}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
     </>

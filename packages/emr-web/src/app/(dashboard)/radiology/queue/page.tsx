@@ -59,9 +59,10 @@ export default function RadiologyQueuePage() {
   return (
     <>
       <TopBar title="Radiology" subtitle="Imaging queue & report entry" />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
             {[
               { label: "Pending Scans", value: displayQueue.length, icon: "🩻", color: "var(--amber-400)" },
               { label: "STAT", value: displayQueue.filter((q) => q.urgency === "STAT").length, icon: "🚨", color: "var(--red-400)" },
@@ -76,9 +77,10 @@ export default function RadiologyQueuePage() {
               </div>
             ))}
           </div>
+        </div>
 
-          <div className="glass animate-fade-up">
-            <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div className="table-scroll-container animate-fade-up">
+            <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <div>
                 <div className="section-title">Imaging Queue ({displayQueue.length})</div>
                 <div className="section-subtitle">STAT → Urgent → Routine order</div>
@@ -95,7 +97,6 @@ export default function RadiologyQueuePage() {
                 <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻</button>
               </div>
             </div>
-            <div style={{ overflowX: "auto" }}>
               <table className="emr-table">
                 <thead>
                   <tr><th>Scan</th><th>Patient</th><th>Requesting Doctor</th><th>Urgency</th><th>Time</th><th>Action</th></tr>
@@ -117,10 +118,9 @@ export default function RadiologyQueuePage() {
                     <td><Link href={`/radiology/result/${inv.id}`} className="btn btn-primary btn-sm">📝 Enter Report</Link></td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
+                </tbody>
+              </table>
           </div>
-        </div>
       </div>
     </>
   );

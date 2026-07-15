@@ -47,9 +47,9 @@ export default function NursePage() {
   return (
     <>
       <TopBar title="Nurse Station" subtitle="Vitals recording & triage queue" />
-      <div className="page-content">
-
-        <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
+        <div style={{ display: "flex", gap: 16, marginBottom: 16 }}>
           <input 
             type="text" 
             className="form-control" 
@@ -76,9 +76,12 @@ export default function NursePage() {
             </div>
           ))}
         </div>
+        </div>
+
+        <div className="table-scroll-container animate-fade-up">
 
         {/* Triage Queue */}
-        <div className="glass animate-fade-up" style={{ marginBottom: 20 }}>
+        <div className="glass" style={{ marginBottom: 20 }}>
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span className="badge badge-amber">⏳ NEEDS TRIAGE</span>
@@ -111,14 +114,14 @@ export default function NursePage() {
         </div>
 
         {/* Vitals Recorded List */}
-        <div className="glass animate-fade-up">
+        <div className="glass" style={{ marginBottom: 20 }}>
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span className="badge badge-green">✅ TRIAGED</span>
               <span className="section-title" style={{ marginLeft: 4 }}>Vitals Recorded ({vitalsRecorded.length})</span>
             </div>
           </div>
-          <div style={{ overflowX: "auto" }}>
+          </div>
             <table className="emr-table">
               <thead>
                 <tr><th>#</th><th>Patient</th><th>BP</th><th>Pulse</th><th>Temp</th><th>SpO₂</th><th>Status</th></tr>
@@ -137,7 +140,6 @@ export default function NursePage() {
                 ))}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
     </>

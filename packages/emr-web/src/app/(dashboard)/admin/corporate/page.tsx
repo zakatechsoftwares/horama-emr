@@ -84,10 +84,12 @@ export default function CorporateOrganizationsPage() {
   return (
     <>
       <TopBar title="Corporate Organizations" subtitle="Manage corporate deferred payment organizations" />
-      <div className="page-content">
-        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 20 }}>
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
+        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
           <h2 style={{ fontSize: "1.2rem", fontWeight: 600 }}>Organizations</h2>
           <button className="btn btn-primary" onClick={openNew}>+ Add Organization</button>
+        </div>
         </div>
 
         {showForm && (
@@ -134,8 +136,8 @@ export default function CorporateOrganizationsPage() {
           </form>
         )}
 
-        <div className="table-responsive glass">
-          <table className="table">
+        <div className="table-scroll-container animate-fade-up">
+          <table className="emr-table">
             <thead>
               <tr>
                 <th>Organization Name</th>

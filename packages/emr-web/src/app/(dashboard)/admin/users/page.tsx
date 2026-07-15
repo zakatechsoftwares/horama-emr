@@ -99,7 +99,8 @@ export default function AdminUsersPage() {
   return (
     <>
       <TopBar title="Staff Users" subtitle="Manage employee access and roles" />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
 
         {/* Modal */}
         {showModal && (
@@ -156,7 +157,7 @@ export default function AdminUsersPage() {
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
           <div>
             <div className="section-title">All Staff</div>
-            <div className="section-subtitle">{users.length} registered users</div>
+            <div className="section-subtitle">{filteredUsers.length} staff members</div>
           </div>
           <button className="btn btn-primary" onClick={openAdd}>+ Add Staff Member</button>
         </div>
@@ -181,8 +182,10 @@ export default function AdminUsersPage() {
           </select>
         </div>
 
-        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
-          <div style={{ overflowX: "auto" }}>
+        </div>
+        </div>
+
+        <div className="table-scroll-container animate-fade-up">
             <table className="emr-table">
               <thead>
                 <tr>
@@ -229,9 +232,7 @@ export default function AdminUsersPage() {
                 ))}
               </tbody>
             </table>
-          </div>
         </div>
-      </div>
     </>
   );
 }

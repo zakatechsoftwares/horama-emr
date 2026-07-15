@@ -88,12 +88,13 @@ export default function CashierInpatientsPage() {
   return (
     <>
       <TopBar title="Inpatient Bills" subtitle="Cumulative bills and delayed payments for admitted patients" />
-      <div className="page-content">
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 24 }}>
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
           <div className="glass stat-card animate-fade-up">
             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8 }}>
               <span style={{ fontSize: "1.5rem" }}>🛏️</span>
-              <span style={{ fontSize: "2rem", fontWeight: 800, color: "var(--teal-400)" }}>{groupedPatients.length}</span>
+              <span style={{ fontSize: "2rem", fontWeight: 800, color: "var(--teal-400)" }}>{filteredGroupedPatients.length}</span>
             </div>
             <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>Active Admissions</div>
           </div>
@@ -101,32 +102,32 @@ export default function CashierInpatientsPage() {
             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8 }}>
               <span style={{ fontSize: "1.5rem" }}>💰</span>
               <span style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--red-400)" }}>
-                {fmt(groupedPatients.reduce((sum: number, p: any) => sum + p.cumulativeBalance, 0))}
+                {fmt(filteredGroupedPatients.reduce((sum: number, p: any) => sum + p.cumulativeBalance, 0))}
               </span>
             </div>
             <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>Total Inpatient Debt</div>
           </div>
         </div>
 
-        <div className="glass animate-fade-up">
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <div>
-              <div className="section-title">Inpatient Billing Accounts</div>
-              <div className="section-subtitle">Select an admission to manage its invoices and clearances</div>
-            </div>
-            <div style={{ display: "flex", gap: 12 }}>
-              <input 
-                type="text" 
-                className="form-control" 
-                placeholder="Search by patient name..." 
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                style={{ width: 250 }}
-              />
-              <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
-            </div>
+        <div style={{ display: "flex", gap: 12, alignItems: "center", background: "rgba(255,255,255,0.02)", padding: 16, borderRadius: 12, border: "1px solid rgba(255,255,255,0.05)" }}>
+          <div style={{ flex: 1 }}>
+            <div className="section-title">Inpatient Billing Accounts</div>
+            <div className="section-subtitle">Select an admission to manage its invoices and clearances</div>
           </div>
-          <div style={{ overflowX: "auto" }}>
+          <div style={{ display: "flex", gap: 12 }}>
+            <input 
+              type="text" 
+              className="form-control" 
+              placeholder="Search by patient name..." 
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              style={{ width: 250 }}
+            />
+            <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
+          </div>
+        </div>
+        </div>
+        <div className="table-scroll-container animate-fade-up">
             <table className="emr-table">
               <thead>
                 <tr>
@@ -174,7 +175,6 @@ export default function CashierInpatientsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
     </>

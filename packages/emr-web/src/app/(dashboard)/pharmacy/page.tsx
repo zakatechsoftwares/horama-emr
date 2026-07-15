@@ -97,10 +97,11 @@ export default function PharmacyPage() {
   return (
     <>
       <TopBar title="Pharmacy" subtitle="Prescription queue & dispensing" />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
 
         {/* Stats Bar */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 24 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 16 }}>
           <div className="glass animate-fade-up" style={{ padding: 20 }}>
             <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8, letterSpacing: "0.06em" }}>Pending RX</div>
             <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--amber-400)" }}>{dashboard?.pendingRx ?? "—"}</div>
@@ -127,9 +128,10 @@ export default function PharmacyPage() {
             ⚠️ {error}
           </div>
         )}
+        </div>
 
-        {/* Queue Table */}
-        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
+        {/* Queue List */}
+        <div className="table-scroll-container animate-fade-up">
           {/* Header */}
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
             <div style={{ flex: 1 }}>
@@ -256,8 +258,7 @@ export default function PharmacyPage() {
                   })}
                 </div>
               </div>
-            ))
-          )}
+            )))}
         </div>
       </div>
     </>

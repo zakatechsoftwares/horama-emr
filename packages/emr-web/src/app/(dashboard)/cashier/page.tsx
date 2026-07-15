@@ -53,12 +53,12 @@ export default function CashierPage() {
   return (
     <>
       <TopBar title="Cashier" subtitle="Invoice management & payment processing" />
-      <div className="page-content">
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
           {[
-            { label: "Pending Invoices", value: invoices.length, icon: "🧾", color: "var(--amber-400)" },
-            { label: "Total Outstanding", value: fmt(invoices.reduce((s, i) => s + Number(i.balanceDue), 0)), icon: "💰", color: "var(--red-400)" },
+            { label: "Pending Invoices", value: displayedInvoices.length, icon: "🧾", color: "var(--amber-400)" },
+            { label: "Total Outstanding", value: fmt(displayedInvoices.reduce((s, i) => s + Number(i.balanceDue), 0)), icon: "💰", color: "var(--red-400)" },
           ].map((s) => (
             <div key={s.label} className="glass stat-card animate-fade-up">
               <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8 }}>
@@ -104,7 +104,10 @@ export default function CashierPage() {
               <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
             </div>
           </div>
-          <div style={{ overflowX: "auto" }}>
+        </div>
+        </div>
+
+        <div className="table-scroll-container animate-fade-up">
             <table className="emr-table">
               <thead>
                 <tr><th>Invoice No.</th><th>Patient</th><th>Payment Type</th><th>Total</th><th>Paid</th><th>Balance Due</th><th>Status</th><th>Actions</th></tr>
@@ -139,7 +142,6 @@ export default function CashierPage() {
                 ))}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
     </>

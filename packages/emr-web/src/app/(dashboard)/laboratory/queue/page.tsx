@@ -128,9 +128,10 @@ export default function LaboratoryPage() {
   return (
     <>
       <TopBar title="Laboratory Queue" subtitle="Manage test requests and results" />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
 
-        <div style={{ display: "flex", gap: "12px", marginBottom: "24px", borderBottom: "1px solid var(--border-color)", paddingBottom: "12px" }}>
+        <div style={{ display: "flex", gap: "12px", marginBottom: "16px", borderBottom: "1px solid var(--border-color)", paddingBottom: "12px" }}>
           <button 
             className={`btn ${activeTab === "pending" ? "btn-primary" : "btn-secondary"}`}
             onClick={() => setActiveTab("pending")}
@@ -161,8 +162,11 @@ export default function LaboratoryPage() {
           </button>
         </div>
 
-        <div className="glass animate-fade-up">
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        </div>
+        </div>
+
+        <div className="table-scroll-container animate-fade-up">
+          <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
               <div className="section-title">{activeTab === "pending" ? "Pending Requests" : activeTab === "partial" ? "Partial Results" : activeTab === "disputed" ? "Disputed Results" : "Completed Results"} ({groupedPatients.length} patients)</div>
               <div className="section-subtitle">Click a patient to view requested tests</div>
@@ -180,7 +184,6 @@ export default function LaboratoryPage() {
             </div>
           </div>
           
-          <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
               <thead>
                 <tr>
@@ -259,8 +262,6 @@ export default function LaboratoryPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      </div>
     </>
   );
 }

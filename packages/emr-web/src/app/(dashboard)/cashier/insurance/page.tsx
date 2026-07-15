@@ -51,10 +51,11 @@ export default function CashierInsurancePage() {
   return (
     <>
       <TopBar title="Insurance Claims" subtitle="HMO and corporate billing" />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
 
         {/* KPI Cards */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 20, marginBottom: 24 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 20, marginBottom: 16 }}>
           <div className="glass animate-fade-up" style={{ padding: 20, animationDelay: "0ms" }}>
             <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Total Claimed</div>
             <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--teal-400)" }}>
@@ -76,14 +77,14 @@ export default function CashierInsurancePage() {
             <div style={{ fontSize: "1.75rem", fontWeight: 700 }}>{claims.length}</div>
           </div>
         </div>
+        </div>
 
         {/* Claims Table */}
-        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
+        <div className="table-scroll-container animate-fade-up">
+          <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
             <div className="section-title">Claims Register</div>
             <div className="section-subtitle">All insurance / HMO claims this month</div>
           </div>
-          <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
               <thead>
                 <tr>
@@ -160,7 +161,6 @@ export default function CashierInsurancePage() {
                 })}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
     </>

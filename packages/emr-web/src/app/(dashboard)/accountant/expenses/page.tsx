@@ -72,8 +72,6 @@ export default function ExpensesPage() {
 
   const fmt = (n: number) => `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
-  const totalPaid = (expenses || []).filter((e: any) => e.status === 'PAID').reduce((sum: number, e: any) => sum + Number(e.amount), 0);
-  const totalPending = (expenses || []).filter((e: any) => e.status !== 'PAID').reduce((sum: number, e: any) => sum + Number(e.amount), 0);
 
   const filteredExpenses = (expenses || []).filter((exp: any) => {
     if (statusFilter !== "ALL" && exp.status !== statusFilter) return false;
@@ -103,14 +101,18 @@ export default function ExpensesPage() {
     else setSelectedExpenseIds(draftIds);
   };
 
+  const totalPaid = filteredExpenses.filter((e: any) => e.status === 'PAID').reduce((sum: number, e: any) => sum + Number(e.amount), 0);
+  const totalPending = filteredExpenses.filter((e: any) => e.status !== 'PAID').reduce((sum: number, e: any) => sum + Number(e.amount), 0);
+
   return (
     <>
       <TopBar title="Hospital Expenses" subtitle="Manage and track hospital expenditures" />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
 
         {user?.role === "PROPRIETOR" && <WalletBalance />}
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
+        <div className="sticky-stats-container animate-fade-up">
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
           {[
             { label: "Total Paid Expenses", value: fmt(totalPaid), icon: "💸", color: "var(--red-400)" },
             { label: "Pending/Draft Expenses", value: fmt(totalPending), icon: "⏳", color: "var(--amber-400)" },
@@ -128,8 +130,7 @@ export default function ExpensesPage() {
           </div>
         </div>
 
-        <div className="glass table-container animate-fade-up">
-          <div style={{ display: "flex", gap: 12, marginBottom: 16, alignItems: "center", flexWrap: "wrap", padding: "16px 16px 0 16px" }}>
+        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", background: "rgba(255,255,255,0.02)", padding: 16, borderRadius: 12, border: "1px solid rgba(255,255,255,0.05)" }}>
             <input 
               type="text" 
               className="form-control" 
@@ -165,7 +166,9 @@ export default function ExpensesPage() {
               </button>
             )}
           </div>
+        </div>
 
+        <div className="table-scroll-container animate-fade-up">
           {isLoading ? (
             <div style={{ padding: 40, textAlign: "center" }}>Loading expenses...</div>
           ) : (

@@ -73,8 +73,8 @@ export default function AccountantInvoicesPage() {
   return (
     <>
       <TopBar title="All Invoices" subtitle="Browse, filter, and manage all hospital invoices" />
-      <div className="page-content">
-
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
         {/* Filters */}
         <div className="glass animate-fade-up" style={{ padding: "16px 24px", marginBottom: 20, display: "flex", gap: 16, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div>
@@ -105,9 +105,10 @@ export default function AccountantInvoicesPage() {
           </div>
           <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
         </div>
+        </div>
 
-        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
-          <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div className="table-scroll-container animate-fade-up">
+          <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
               <div className="section-title">Invoice Register</div>
               <div className="section-subtitle">{total} total invoices</div>
@@ -122,9 +123,8 @@ export default function AccountantInvoicesPage() {
               <div style={{ fontWeight: 600 }}>No invoices found</div>
             </div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table className="emr-table">
-                <thead>
+            <table className="emr-table">
+              <thead>
                   <tr>
                     <th>Invoice No.</th>
                     <th>Date</th>
@@ -182,13 +182,12 @@ export default function AccountantInvoicesPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
           )}
 
           {pages > 1 && (
             <div style={{ padding: "16px 24px", borderTop: "1px solid var(--border-color)", display: "flex", justifyContent: "center", gap: 8, alignItems: "center" }}>
               <button className="btn btn-secondary btn-sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>← Prev</button>
-              <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>Page {page} of {pages}</span>
+              <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>Page {page} of {pages} ({total} records)</span>
               <button className="btn btn-secondary btn-sm" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>Next →</button>
             </div>
           )}

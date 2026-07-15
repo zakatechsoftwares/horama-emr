@@ -129,7 +129,8 @@ export function FamilyAccountsPage() {
   return (
     <>
       <TopBar title="Family Accounts" subtitle="Manage deposits for family accounts" />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
 
         {depositFamily && (
           <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 20, borderLeft: "4px solid var(--teal-400)" }}>
@@ -217,7 +218,9 @@ export function FamilyAccountsPage() {
               <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
             </div>
           </div>
-          <div style={{ overflowX: "auto" }}>
+        </div>
+        </div>
+        <div className="table-scroll-container animate-fade-up">
             <table className="emr-table">
               <thead>
                 <tr>
@@ -283,7 +286,6 @@ export function FamilyAccountsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
     </>

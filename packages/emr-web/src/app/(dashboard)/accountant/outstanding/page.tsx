@@ -48,10 +48,10 @@ export default function AccountantOutstandingPage() {
   return (
     <>
       <TopBar title="Outstanding Debts" subtitle="Unpaid and part-payment invoices" />
-      <div className="page-content">
-        
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
         {/* Summary Card */}
-        <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 24, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 16, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Total Outstanding Balance</div>
             <div style={{ fontSize: "2.5rem", fontWeight: 700, color: "var(--amber-400)" }}>
@@ -64,10 +64,8 @@ export default function AccountantOutstandingPage() {
           </div>
         </div>
 
-        {/* List */}
-        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <div>
+          <div style={{ display: "flex", gap: 12, alignItems: "center", background: "rgba(255,255,255,0.02)", padding: 16, borderRadius: 12, border: "1px solid rgba(255,255,255,0.05)" }}>
+            <div style={{ flex: 1 }}>
               <div className="section-title">Debtors List</div>
               <div className="section-subtitle">Invoices pending full settlement</div>
             </div>
@@ -82,8 +80,10 @@ export default function AccountantOutstandingPage() {
               />
             </div>
           </div>
+        </div>
 
-          <div style={{ overflowX: "auto" }}>
+        {/* List */}
+        <div className="table-scroll-container animate-fade-up">
             <table className="emr-table">
               <thead>
                 <tr>
@@ -153,7 +153,6 @@ export default function AccountantOutstandingPage() {
                 ))}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
 

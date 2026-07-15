@@ -47,10 +47,11 @@ export default function PatientSearchPage() {
   return (
     <>
       <TopBar title="Patient Search" subtitle="Find and manage patient records" />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
 
         {/* Search */}
-        <div className="glass animate-fade-up" style={{ padding: 20, marginBottom: 20 }}>
+        <div className="glass animate-fade-up" style={{ padding: 20, marginBottom: 16 }}>
           <form
             onSubmit={(e) => { e.preventDefault(); setSearch(q); }}
             style={{ display: "flex", gap: 12 }}
@@ -74,9 +75,11 @@ export default function PatientSearchPage() {
           </form>
         </div>
 
+        </div>
+
         {/* Results */}
-        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
-          <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div className="table-scroll-container animate-fade-up">
+          <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
               <div className="section-title">
                 {search ? `Results for "${search}"` : "All Patients"}
@@ -90,7 +93,6 @@ export default function PatientSearchPage() {
             </Link>
           </div>
 
-          <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
               <thead>
                 <tr>
@@ -183,7 +185,6 @@ export default function PatientSearchPage() {
                 ))}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
       

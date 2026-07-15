@@ -99,8 +99,8 @@ export default function CashierPaymentsPage() {
   return (
     <>
       <TopBar title="Payments" subtitle="All received payments — searchable and filterable" />
-      <div className="page-content">
-
+      <div className="page-content layout-full-height">
+        <div className="sticky-stats-container">
         <div style={{ display: "none" }}>
           <PrintableReceipt ref={printRef} payment={selectedPayment} />
         </div>
@@ -162,9 +162,10 @@ export default function CashierPaymentsPage() {
             </div>
           </div>
         )}
+        </div>
 
-        <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
-          <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)" }}>
+        <div className="table-scroll-container animate-fade-up">
+          <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
             <div className="section-title">Payment History</div>
             <div className="section-subtitle">{total} records found</div>
           </div>
@@ -178,9 +179,8 @@ export default function CashierPaymentsPage() {
               <div style={{ fontSize: "0.875rem", marginTop: 6 }}>Try adjusting the filters.</div>
             </div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table className="emr-table">
-                <thead>
+            <table className="emr-table">
+              <thead>
                   <tr>
                     <th>Date</th>
                     <th>Receipt No.</th>
@@ -255,7 +255,6 @@ export default function CashierPaymentsPage() {
                   })}
                 </tbody>
               </table>
-            </div>
           )}
 
           {pages > 1 && (

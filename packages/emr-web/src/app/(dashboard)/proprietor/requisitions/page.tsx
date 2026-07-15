@@ -94,10 +94,11 @@ export default function ProprietorRequisitionsPage() {
   return (
     <>
       <TopBar title="Purchase Requisitions" subtitle="Review and approve department requests" />
-      <div className="page-content">
+      <div className="page-content layout-full-height">
 
-        {/* Summary cards */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 16, marginBottom: 24 }}>
+        <div className="sticky-stats-container">
+          {/* Summary cards */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 16, marginBottom: 16 }}>
           <div className="glass" style={{ padding: 20, textAlign: "center" }}>
             <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--teal-400)" }}>{requisitions.length}</div>
             <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>Total Shown</div>
@@ -110,11 +111,11 @@ export default function ProprietorRequisitionsPage() {
             <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--red-400)" }}>{urgentCount}</div>
             <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>Urgent Pending</div>
           </div>
-        </div>
+          </div>
 
-        {/* Filter bar */}
-        <div className="glass animate-fade-up" style={{ padding: 16, marginBottom: 20, display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {/* Filter bar */}
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center", background: "rgba(255,255,255,0.02)", padding: 16, borderRadius: 12, border: "1px solid rgba(255,255,255,0.05)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <label style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Department:</label>
             <select className="form-control" style={{ padding: "6px 12px", fontSize: "0.85rem", width: "auto" }} value={filterDept} onChange={e => setFilterDept(e.target.value)}>
               {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
@@ -133,10 +134,11 @@ export default function ProprietorRequisitionsPage() {
             </select>
           </div>
           <button className="btn btn-secondary btn-sm" style={{ marginLeft: "auto" }} onClick={fetchRequisitions}>↻ Refresh</button>
+          </div>
         </div>
 
         {/* Table */}
-        <div className="glass animate-fade-up">
+        <div className="table-scroll-container animate-fade-up">
           {loading ? (
             <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading...</div>
           ) : requisitions.length === 0 ? (
@@ -144,9 +146,8 @@ export default function ProprietorRequisitionsPage() {
               No requisitions found for the selected filters.
             </div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table className="emr-table">
-                <thead>
+            <table className="emr-table">
+              <thead>
                   <tr>
                     <th>Date</th>
                     <th>Department</th>
@@ -238,7 +239,6 @@ export default function ProprietorRequisitionsPage() {
                   })}
                 </tbody>
               </table>
-            </div>
           )}
         </div>
 
