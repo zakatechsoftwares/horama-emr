@@ -182,10 +182,7 @@ export default function AdminUsersPage() {
           </select>
         </div>
 
-        </div>
-        </div>
-
-        <div className="table-scroll-container animate-fade-up">
+        </div>        <div className="table-scroll-container animate-fade-up">
             <table className="emr-table">
               <thead>
                 <tr>
@@ -233,6 +230,7 @@ export default function AdminUsersPage() {
               </tbody>
             </table>
         </div>
+      </div>
     </>
   );
 }

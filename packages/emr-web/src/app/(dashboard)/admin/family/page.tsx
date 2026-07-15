@@ -79,7 +79,7 @@ export default function FamilyProfilesPage() {
 
   return (
     <>
-      <TopBar title="Family / Corporate Accounts" subtitle="Manage deposit and deferred payment profiles" />
+      <TopBar title="Family Accounts" subtitle="Manage deposit and deferred payment profiles" />
       <div className="page-content">
 
         {showForm && (
@@ -107,7 +107,7 @@ export default function FamilyProfilesPage() {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
                 <div>
                   <label className="form-label">Account / Family Name *</label>
-                  <input className="form-control" value={form.familyName} onChange={set("familyName")} placeholder="e.g. The Adeleke Family or ACME Corp" required />
+                  <input className="form-control" value={form.familyName} onChange={set("familyName")} placeholder="e.g. The Adeleke Family" required />
                 </div>
                 <div>
                   <label className="form-label">Contact Phone</label>
@@ -138,7 +138,7 @@ export default function FamilyProfilesPage() {
           <input 
             type="text" 
             className="form-control" 
-            placeholder="Search by family/corporate name or contact..." 
+            placeholder="Search by family name or contact..." 
             value={searchQuery} 
             onChange={(e) => setSearchQuery(e.target.value)} 
             style={{ flex: 1, maxWidth: 400 }}
