@@ -36,14 +36,17 @@ export default function SessionLogsPage() {
       const staffId = log.user?.staffId?.toLowerCase() || "";
       if (!userName.includes(term) && !staffId.includes(term)) return false;
     }
+    const logDate = new Date(log.createdAt);
+
     if (startDate) {
-      if (new Date(log.createdAt) < new Date(startDate)) return false;
+      const [y, m, d] = startDate.split('-');
+      const start = new Date(Number(y), Number(m) - 1, Number(d), 0, 0, 0);
+      if (logDate < start) return false;
     }
     if (endDate) {
-      // Adding 1 day to end date to include the entire day if time is not specified
-      const end = new Date(endDate);
-      end.setDate(end.getDate() + 1);
-      if (new Date(log.createdAt) >= end) return false;
+      const [y, m, d] = endDate.split('-');
+      const end = new Date(Number(y), Number(m) - 1, Number(d), 23, 59, 59, 999);
+      if (logDate > end) return false;
     }
     return true;
   });
