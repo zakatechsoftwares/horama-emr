@@ -42,6 +42,7 @@ export default function ReceptionClaimsPage() {
   const [showNewClaim, setShowNewClaim] = useState(false);
   const [claimLines, setClaimLines] = useState<ClaimLine[]>([]);
   const [searchClaim, setSearchClaim] = useState("");
+  const [auditClaim, setAuditClaim] = useState<Claim | null>(null);
 
   const { data: rawClaims = [], refetch } = useQuery<Claim[]>({
     queryKey: ["monthly-claims", period],
@@ -138,11 +139,36 @@ export default function ReceptionClaimsPage() {
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
         
-        <div style={{ marginBottom: 16 }}>
-          <Link href="/reception/hmo" className="btn btn-secondary btn-sm" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            <ArrowLeft size={16} /> Back to HMO Desk
-          </Link>
-        </div> 
+        {user?.role !== "ACCOUNTANT" && user?.role !== "PROPRIETOR" && (
+          <div style={{ marginBottom: 16 }}>
+            <Link href="/reception/hmo" className="btn btn-secondary btn-sm" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <ArrowLeft size={16} /> Back to HMO Desk
+            </Link>
+          </div>
+        )}
+
+        {(user?.role === "ACCOUNTANT" || user?.role === "PROPRIETOR") && (
+          <div className="glass animate-fade-up" style={{ padding: "16px 24px", marginBottom: 20, display: "flex", gap: 24, flexWrap: "wrap" }}>
+            <div>
+              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 700 }}>Total Billed</div>
+              <div style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--text-primary)" }}>
+                {fmt(claims.reduce((s, c) => s + Number(c.claimAmount || 0), 0))}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 700 }}>Total Received</div>
+              <div style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--green-400)" }}>
+                {fmt(claims.reduce((s, c) => s + Number(c.amountReceived || 0), 0))}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 700 }}>Total Discrepancy</div>
+              <div style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--red-400)" }}>
+                {fmt(claims.reduce((s, c) => s + Math.max(0, Number(c.claimAmount || 0) - Number(c.amountReceived || 0)), 0))}
+              </div>
+            </div>
+          </div>
+        )}
 
         {showNewClaim && (
           <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 20, borderLeft: "4px solid var(--teal-400)" }}>
@@ -211,7 +237,9 @@ export default function ReceptionClaimsPage() {
             style={{ width: 200 }} 
           />
 
-          <button className="btn btn-primary btn-sm" style={{ marginLeft: "auto" }} onClick={() => setShowNewClaim(true)}>+ Generate New Claim</button>
+          {user?.role !== "ACCOUNTANT" && user?.role !== "PROPRIETOR" && (
+            <button className="btn btn-primary btn-sm" style={{ marginLeft: "auto" }} onClick={() => setShowNewClaim(true)}>+ Generate New Claim</button>
+          )}
         </div>
         </div>
         </div>
@@ -244,8 +272,11 @@ export default function ReceptionClaimsPage() {
                     <td style={{ fontWeight: 600 }}>{claim.insurerName}</td>
                     <td style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{claim.monthlyClaimPeriod ?? "—"}</td>
                     <td style={{ textAlign: "right", fontWeight: 700, color: "var(--text-primary)" }}>{fmt(claim.claimAmount)}</td>
-                    <td style={{ textAlign: "right", fontWeight: 700, color: claim.amountReceived !== null && Number(claim.amountReceived) < Number(claim.claimAmount) ? "var(--red-500)" : "var(--green-500)" }}>
+                    <td style={{ textAlign: "right", fontWeight: 700, color: claim.amountReceived !== null && claim.amountReceived !== undefined && Number(claim.amountReceived) < Number(claim.claimAmount) ? "var(--red-500)" : "var(--green-500)" }}>
                       {claim.amountReceived !== null && claim.amountReceived !== undefined ? fmt(claim.amountReceived) : "—"}
+                      {claim.amountReceived !== null && claim.amountReceived !== undefined && Number(claim.amountReceived) < Number(claim.claimAmount) && (
+                        <div style={{ fontSize: "0.7rem", marginTop: 2 }} className="badge badge-red">⚠️ Discrepancy</div>
+                      )}
                     </td>
                     <td style={{ textAlign: "center" }}>{Array.isArray(claim.claimLines) ? claim.claimLines.length : 0}</td>
                     <td><span className={`badge ${statusColor[claim.status] || "badge-slate"}`}>{claim.status}</span></td>
@@ -254,10 +285,13 @@ export default function ReceptionClaimsPage() {
                     <td>
                       <div style={{ display: "flex", gap: 6 }}>
                         {claim.status === "DRAFT" && (
-                          <button className="btn btn-primary btn-sm" onClick={() => handleMarkSubmitted(claim.id)}>Mark as Submitted on Portal</button>
+                          <button className="btn btn-primary btn-sm" onClick={() => handleMarkSubmitted(claim.id)}>Mark as Submitted</button>
                         )}
                         {claim.status === "SUBMITTED" && user?.role === "PROPRIETOR" && (
                           <button className="btn btn-success btn-sm" onClick={() => handleMarkPaid(claim.id)}>Mark as Paid</button>
+                        )}
+                        {claim.amountReceived !== null && claim.amountReceived !== undefined && Number(claim.amountReceived) < Number(claim.claimAmount) && (
+                          <button className="btn btn-outline-secondary btn-sm" onClick={() => setAuditClaim(claim)}>Audit</button>
                         )}
                       </div>
                     </td>
@@ -266,6 +300,64 @@ export default function ReceptionClaimsPage() {
               </tbody>
             </table>
         </div>
+
+        {/* Audit Modal */}
+        {auditClaim && (
+          <div className="modal-backdrop">
+            <div className="modal-content" style={{ maxWidth: 800 }}>
+              <div className="modal-header">
+                <h2>Audit Claim Discrepancy</h2>
+                <button className="btn-close" onClick={() => setAuditClaim(null)}>✕</button>
+              </div>
+              <div className="modal-body">
+                <div style={{ display: "flex", gap: 24, marginBottom: 20 }}>
+                  <div>
+                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>HMO Company</div>
+                    <div style={{ fontSize: "1rem", fontWeight: 700 }}>{auditClaim.insurerName}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Claim Period</div>
+                    <div style={{ fontSize: "1rem", fontWeight: 700 }}>{auditClaim.monthlyClaimPeriod}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Billed Amount</div>
+                    <div style={{ fontSize: "1rem", fontWeight: 700 }}>{fmt(auditClaim.claimAmount)}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Amount Received</div>
+                    <div style={{ fontSize: "1rem", fontWeight: 700, color: "var(--red-400)" }}>{fmt(auditClaim.amountReceived || 0)}</div>
+                  </div>
+                </div>
+
+                <div style={{ fontWeight: 600, marginBottom: 12 }}>Claim Line Details</div>
+                <table className="emr-table">
+                  <thead>
+                    <tr>
+                      <th>Service Description</th>
+                      <th>Auth / Invoice Code</th>
+                      <th style={{ textAlign: "right" }}>Billed Amount (₦)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(auditClaim.claimLines || []).map((line, idx) => (
+                      <tr key={idx}>
+                        <td>{line.serviceDescription}</td>
+                        <td style={{ fontFamily: "monospace" }}>{line.authCode}</td>
+                        <td style={{ textAlign: "right", fontWeight: 600 }}>{fmt(line.amount)}</td>
+                      </tr>
+                    ))}
+                    {!auditClaim.claimLines?.length && (
+                      <tr><td colSpan={3} style={{ textAlign: "center", color: "var(--text-muted)" }}>No detailed lines available for this claim.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="modal-footer">
+                <button className="btn btn-secondary" onClick={() => setAuditClaim(null)}>Close</button>
+              </div>
+            </div>
+          </div>
+        )}
     </>
   );
 }

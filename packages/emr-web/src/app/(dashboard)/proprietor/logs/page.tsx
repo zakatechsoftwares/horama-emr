@@ -18,6 +18,8 @@ export default function SessionLogsPage() {
   const [filterAction, setFilterAction] = useState("");
   const [filterRole, setFilterRole] = useState("");
   const [search, setSearch] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
 
   const { data: logs = [], isLoading } = useQuery<AuditLog[]>({
     queryKey: ["audit-logs"],
@@ -34,6 +36,15 @@ export default function SessionLogsPage() {
       const staffId = log.user?.staffId?.toLowerCase() || "";
       if (!userName.includes(term) && !staffId.includes(term)) return false;
     }
+    if (startDate) {
+      if (new Date(log.createdAt) < new Date(startDate)) return false;
+    }
+    if (endDate) {
+      // Adding 1 day to end date to include the entire day if time is not specified
+      const end = new Date(endDate);
+      end.setDate(end.getDate() + 1);
+      if (new Date(log.createdAt) >= end) return false;
+    }
     return true;
   });
 
@@ -43,6 +54,14 @@ export default function SessionLogsPage() {
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
           <div className="glass animate-fade-up" style={{ padding: "20px 24px", display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>From:</span>
+              <input type="date" className="form-control" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>To:</span>
+              <input type="date" className="form-control" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            </div>
             <div style={{ flex: 1, minWidth: 200 }}>
               <input
                 type="text"
