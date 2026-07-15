@@ -157,6 +157,7 @@ router.patch(
         status: "DISCHARGED",
         dischargeDate: new Date(),
         dischargeSummary,
+        finalDiagnosis: dischargeSummary.principalDiagnosis || null
       },
     });
 

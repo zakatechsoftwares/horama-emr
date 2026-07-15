@@ -19,6 +19,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Register Patient", href: "/reception/register", icon: "➕" },
     { label: "Patient Search", href: "/reception/patients", icon: "🔍" },
     { label: "HMO Desk", href: "/reception/hmo", icon: "🏥" },
+    { label: "Archives", href: "/reception/archives", icon: "🗄️" },
   ],
   [UserRole.NURSE]: [
     { label: "Dashboard / Queue", href: "/nurse", icon: "🏠" },
@@ -97,6 +98,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Requisitions", href: "/proprietor/requisitions", icon: "🛒" },
     { label: "HMO Claims", href: "/reception/hmo/claims", icon: "🏥" },
     { label: "Reports", href: "/proprietor/reports", icon: "📊" },
+    { label: "Archives", href: "/reception/archives", icon: "🗄️" },
     { label: "Session Logs", href: "/proprietor/logs", icon: "🔐" },
     { label: "Settings", href: "/proprietor/settings", icon: "⚙️" },
   ],

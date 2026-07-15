@@ -543,7 +543,8 @@ router.post(
         data: {
           status: "DISCHARGED",
           dischargeDate: new Date(),
-          dischargeSummary: JSON.stringify(summary)
+          dischargeSummary: JSON.stringify(summary),
+          finalDiagnosis: summary.principalDiagnosis || null
         }
       });
 

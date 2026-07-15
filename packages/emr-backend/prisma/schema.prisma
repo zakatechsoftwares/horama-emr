@@ -77,6 +77,7 @@ model User {
   expenseComments         ExpenseComment[]
   requisitionComments     RequisitionComment[]
   consentsCreated         ProcedureConsent[]         @relation("consentCreatedBy")
+  mortalityRecordsRecorded MortalityRecord[]
 
   @@map("users")
 }
@@ -137,6 +138,7 @@ model Patient {
   bornInDeliveries      LabourDeliveryOutcome[]    @relation("babyDeliveryRecord")
   debtReminders         DebtReminderLog[]          @relation("patientDebtReminders")
   procedureConsents     ProcedureConsent[]
+  mortalityRecord       MortalityRecord?
 
   @@map("patients")
 }
@@ -386,6 +388,7 @@ model Admission {
   dischargeDate      DateTime?
   dischargeSummary   String?
   admissionDiagnosis String?
+  finalDiagnosis     String?
   admissionType      String?
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
@@ -1687,4 +1690,22 @@ model ProcedureConsent {
   createdBy User       @relation("consentCreatedBy", fields: [createdById], references: [id])
 
   @@map("procedure_consents")
+}
+
+model MortalityRecord {
+  id             String   @id @default(uuid())
+  patientId      String   @unique
+  dateOfDeath    DateTime
+  timeOfDeath    String?
+  primaryCause   String
+  secondaryCause String?
+  notes          String?  @db.Text
+  recordedById   String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  patient        Patient  @relation(fields: [patientId], references: [id])
+  recordedBy     User     @relation(fields: [recordedById], references: [id])
+
+  @@map("mortality_records")
 }
