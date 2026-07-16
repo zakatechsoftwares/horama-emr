@@ -13,10 +13,45 @@ interface DedicatedAccount {
   isActive: boolean;
 }
 
+const NIGERIAN_BANKS = [
+  "Access Bank",
+  "Citibank Nigeria",
+  "Ecobank Nigeria",
+  "Fidelity Bank",
+  "First Bank of Nigeria",
+  "First City Monument Bank (FCMB)",
+  "Globus Bank",
+  "Guaranty Trust Bank (GTBank)",
+  "Heritage Bank",
+  "Keystone Bank",
+  "Optimus Bank",
+  "Parallex Bank",
+  "Polaris Bank",
+  "PremiumTrust Bank",
+  "Providus Bank",
+  "Signature Bank",
+  "Stanbic IBTC Bank",
+  "Standard Chartered Bank",
+  "Sterling Bank",
+  "SunTrust Bank",
+  "Titan Trust Bank",
+  "Union Bank of Nigeria",
+  "United Bank for Africa (UBA)",
+  "Unity Bank",
+  "Wema Bank",
+  "Zenith Bank",
+  "Moniepoint Microfinance Bank",
+  "OPay",
+  "Palmpay",
+  "Kuda Bank",
+  "VFD Microfinance Bank"
+].sort();
+
 export const DedicatedAccountsManager = () => {
   const qc = useQueryClient();
   const [showAddForm, setShowAddForm] = useState(false);
   const [form, setForm] = useState({ bankName: "", accountName: "", accountNumber: "" });
+  const [isVerifying, setIsVerifying] = useState(false);
 
   const { data: accounts, isLoading } = useQuery<DedicatedAccount[]>({
     queryKey: ["dedicated-accounts"],
@@ -58,6 +93,27 @@ export const DedicatedAccountsManager = () => {
     createMutation.mutate(form);
   };
 
+  const verifyAccount = async () => {
+    if (!form.bankName || !form.accountNumber) {
+      toast.error("Please select a bank and enter an account number first");
+      return;
+    }
+    
+    try {
+      setIsVerifying(true);
+      const res = await api.post("/finance/payroll/validate-account", {
+        bankName: form.bankName,
+        accountNumber: form.accountNumber
+      });
+      setForm({ ...form, accountName: res.data.accountName });
+      toast.success("Account verified successfully");
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to verify account");
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
   if (isLoading) return <div style={{ padding: 20 }}>Loading accounts...</div>;
 
   return (
@@ -81,15 +137,50 @@ export const DedicatedAccountsManager = () => {
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
               <div>
                 <label className="form-label">Bank Name</label>
-                <input className="form-control" required value={form.bankName} onChange={e => setForm({...form, bankName: e.target.value})} placeholder="e.g. GTBank" />
+                <select 
+                  className="form-control" 
+                  required 
+                  value={form.bankName} 
+                  onChange={e => setForm({...form, bankName: e.target.value})}
+                >
+                  <option value="" disabled>Select a bank</option>
+                  {NIGERIAN_BANKS.map(bank => (
+                    <option key={bank} value={bank}>{bank}</option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="form-label">Account Number</label>
-                <input className="form-control" required value={form.accountNumber} onChange={e => setForm({...form, accountNumber: e.target.value})} placeholder="e.g. 0123456789" />
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <input 
+                    className="form-control" 
+                    required 
+                    value={form.accountNumber} 
+                    onChange={e => setForm({...form, accountNumber: e.target.value})} 
+                    placeholder="e.g. 0123456789" 
+                    style={{ flex: 1 }}
+                  />
+                  <button 
+                    type="button" 
+                    className="btn btn-secondary btn-sm" 
+                    onClick={verifyAccount}
+                    disabled={isVerifying || !form.bankName || !form.accountNumber}
+                  >
+                    {isVerifying ? "..." : "Verify"}
+                  </button>
+                </div>
               </div>
               <div style={{ gridColumn: "1 / -1" }}>
                 <label className="form-label">Account Name</label>
-                <input className="form-control" required value={form.accountName} onChange={e => setForm({...form, accountName: e.target.value})} placeholder="e.g. Admin Disbursements" />
+                <input 
+                  className="form-control" 
+                  required 
+                  value={form.accountName} 
+                  onChange={e => setForm({...form, accountName: e.target.value})} 
+                  placeholder="e.g. Admin Disbursements (Auto-filled on verify)" 
+                  readOnly 
+                  style={{ background: "rgba(0,0,0,0.03)", color: "var(--text-muted)" }}
+                />
               </div>
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
