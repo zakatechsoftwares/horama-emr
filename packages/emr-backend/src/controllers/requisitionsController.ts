@@ -221,7 +221,7 @@ router.patch(
     }) as any;
 
     if (status === "APPROVED" && existing.estimatedCost && Number(existing.estimatedCost) > 0) {
-      await prisma.expense.create({
+      const expense = await prisma.expense.create({
         data: {
           amount: Number(existing.estimatedCost),
           category: "SUPPLIES",
@@ -233,6 +233,11 @@ router.patch(
           supplierBankCode: existing.dedicatedAccount?.bankName,
           supplierAccountNumber: existing.dedicatedAccount?.accountNumber,
         }
+      });
+      
+      await prisma.purchaseRequisition.update({
+        where: { id: existing.id },
+        data: { expenseId: expense.id }
       });
       
       wsManager.broadcast(

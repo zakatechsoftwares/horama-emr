@@ -23,6 +23,9 @@ router.get("/expenses", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), asy
         comments: {
           include: { user: { select: { firstName: true, lastName: true, role: true } } },
           orderBy: { createdAt: "asc" }
+        },
+        purchaseRequisition: {
+          select: { receiptFileUrl: true }
         }
       },
       orderBy: { date: "desc" }

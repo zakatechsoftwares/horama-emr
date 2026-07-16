@@ -903,6 +903,9 @@ model PurchaseRequisition {
   receiptVerifiedAt   DateTime?
   receiptVerifiedById String?
   
+  expenseId           String?        @unique
+  expense             Expense?       @relation(fields: [expenseId], references: [id])
+  
   dedicatedAccount DedicatedAccount? @relation(fields: [dedicatedAccountId], references: [id])
   requestedBy     User           @relation("requisitionRequester", fields: [requestedById], references: [id])
   reviewedBy      User?          @relation("requisitionReviewer", fields: [reviewedById], references: [id])
@@ -1613,6 +1616,7 @@ model Expense {
   
   recordedBy     User          @relation("expenseRecordedBy", fields: [recordedById], references: [id])
   approvedBy     User?         @relation("expenseApprovedBy", fields: [approvedById], references: [id])
+  purchaseRequisition PurchaseRequisition?
   comments       ExpenseComment[]
 
   createdAt      DateTime      @default(now())

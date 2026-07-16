@@ -240,6 +240,16 @@ export default function ExpensesPage() {
                         >
                           Comments ({exp.comments?.length || 0})
                         </button>
+                        {exp.purchaseRequisition?.receiptFileUrl && (
+                          <button 
+                            className="btn btn-secondary" 
+                            style={{ padding: "4px 8px", fontSize: "0.8rem" }}
+                            onClick={() => window.open(exp.purchaseRequisition.receiptFileUrl, "_blank")}
+                            title="View Receipt"
+                          >
+                            📄
+                          </button>
+                        )}
                         {exp.status === "DRAFT" && (
                           <button 
                             className="btn btn-danger" 

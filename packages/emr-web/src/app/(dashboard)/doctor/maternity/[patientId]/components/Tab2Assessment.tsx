@@ -9,6 +9,25 @@ import { ConsultationOrders } from "./ConsultationOrders";
 export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patientId, onSaveDraft }: any) {
   const handlePAChange = (key: string, val: any) => setPrimaryAssessment({ ...primaryAssessment, [key]: val });
 
+  const [showBishopScore, setShowBishopScore] = useState(false);
+  const [bishop, setBishop] = useState({ dilation: 0, effacement: 0, station: 0, consistency: 0, position: 0 });
+  const totalBishopScore = bishop.dilation + bishop.effacement + bishop.station + bishop.consistency + bishop.position;
+
+  const insertBishopScore = () => {
+    const dilationLabels = ["Closed", "1-2cm", "3-4cm", ">4cm"];
+    const effacementLabels = ["0-30%", "40-50%", "60-70%", ">80%"];
+    const stationLabels = ["-3", "-2", "-1 / 0", "+1 / +2"];
+    const consistencyLabels = ["Firm", "Medium", "Soft"];
+    const positionLabels = ["Posterior", "Midposition", "Anterior"];
+
+    const text = `[Bishop Score: ${totalBishopScore}/13] Dilation: ${dilationLabels[bishop.dilation]} | Effacement: ${effacementLabels[bishop.effacement]} | Station: ${stationLabels[bishop.station]} | Consistency: ${consistencyLabels[bishop.consistency]} | Position: ${positionLabels[bishop.position]}`;
+    
+    const current = primaryAssessment.vaginalExamination || "";
+    handlePAChange("vaginalExamination", current ? current + "\n" + text : text);
+    setShowBishopScore(false);
+    setBishop({ dilation: 0, effacement: 0, station: 0, consistency: 0, position: 0 });
+  };
+
   // Fetch today's visit for vitals
   const { data: visits = [] } = useQuery({
     queryKey: ["patient-visits", patientId],
@@ -168,8 +187,68 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
            </div>
         </div>
         <div style={{ marginTop: "16px" }}>
-          <label className="form-label">Vaginal Examination</label>
-          <textarea className="form-control" rows={2} value={primaryAssessment.vaginalExamination || ""} onChange={e => handlePAChange("vaginalExamination", e.target.value)}></textarea>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <label className="form-label" style={{ margin: 0 }}>Vaginal Examination</label>
+            <button className="btn btn-secondary btn-sm" onClick={() => setShowBishopScore(!showBishopScore)} style={{ fontSize: "0.8rem", padding: "4px 8px" }}>
+              🔢 Calculate Bishop Score
+            </button>
+          </div>
+          
+          {showBishopScore && (
+            <div style={{ background: "rgba(0,0,0,0.03)", padding: 16, borderRadius: "var(--radius-md)", marginBottom: 12, border: "1px solid var(--border-color)" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16, marginBottom: 16 }}>
+                <div>
+                  <label className="form-label" style={{ fontSize: "0.8rem" }}>Dilation</label>
+                  <select className="form-control form-control-sm" value={bishop.dilation} onChange={e => setBishop({...bishop, dilation: parseInt(e.target.value)})}>
+                    <option value={0}>Closed (0)</option>
+                    <option value={1}>1-2cm (1)</option>
+                    <option value={2}>3-4cm (2)</option>
+                    <option value={3}>&gt;4cm (3)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label" style={{ fontSize: "0.8rem" }}>Effacement</label>
+                  <select className="form-control form-control-sm" value={bishop.effacement} onChange={e => setBishop({...bishop, effacement: parseInt(e.target.value)})}>
+                    <option value={0}>0-30% (0)</option>
+                    <option value={1}>40-50% (1)</option>
+                    <option value={2}>60-70% (2)</option>
+                    <option value={3}>&gt;80% (3)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label" style={{ fontSize: "0.8rem" }}>Station</label>
+                  <select className="form-control form-control-sm" value={bishop.station} onChange={e => setBishop({...bishop, station: parseInt(e.target.value)})}>
+                    <option value={0}>-3 (0)</option>
+                    <option value={1}>-2 (1)</option>
+                    <option value={2}>-1 / 0 (2)</option>
+                    <option value={3}>+1 / +2 (3)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label" style={{ fontSize: "0.8rem" }}>Consistency</label>
+                  <select className="form-control form-control-sm" value={bishop.consistency} onChange={e => setBishop({...bishop, consistency: parseInt(e.target.value)})}>
+                    <option value={0}>Firm (0)</option>
+                    <option value={1}>Medium (1)</option>
+                    <option value={2}>Soft (2)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label" style={{ fontSize: "0.8rem" }}>Position</label>
+                  <select className="form-control form-control-sm" value={bishop.position} onChange={e => setBishop({...bishop, position: parseInt(e.target.value)})}>
+                    <option value={0}>Posterior (0)</option>
+                    <option value={1}>Midposition (1)</option>
+                    <option value={2}>Anterior (2)</option>
+                  </select>
+                </div>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ fontWeight: 600 }}>Total Score: <span style={{ color: "var(--primary-color)", fontSize: "1.1rem" }}>{totalBishopScore}/13</span></div>
+                <button className="btn btn-primary btn-sm" onClick={insertBishopScore}>Insert Score into Notes</button>
+              </div>
+            </div>
+          )}
+
+          <textarea className="form-control" rows={4} value={primaryAssessment.vaginalExamination || ""} onChange={e => handlePAChange("vaginalExamination", e.target.value)} placeholder="Type findings or use the Bishop Score calculator above..."></textarea>
         </div>
       </div>
 
