@@ -410,6 +410,17 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                               </button>
                             )}
 
+                            {/* View Receipt Action (for everyone, if receipt exists) */}
+                            {req.receiptFileUrl && (
+                              <button
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => window.open(req.receiptFileUrl as string, "_blank")}
+                                title="View Receipt"
+                              >
+                                📄
+                              </button>
+                            )}
+
                             <button
                               className="btn btn-secondary btn-sm"
                               onClick={() => setActiveCommentId(req.id)}
