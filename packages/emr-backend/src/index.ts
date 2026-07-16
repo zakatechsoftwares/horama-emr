@@ -68,12 +68,12 @@ app.use(cors({
   credentials: true,
 }));
 app.use(express.json({
-  limit: "10mb",
+  limit: "50mb",
   verify: (req: any, res, buf) => {
     req.rawBody = buf;
   }
 }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
 // ── Health check ────────────────────────────────────────────────────────────
 app.get("/health", (_req, res) => {
@@ -87,6 +87,7 @@ app.get("/health", (_req, res) => {
 });
 
 import whatsappRoutes from "./controllers/whatsappController";
+import dedicatedAccountsRoutes from "./controllers/dedicatedAccountsController";
 
 // ── API Routes ───────────────────────────────────────────────────────────────
 app.use("/api/auth", authRoutes);
@@ -119,6 +120,7 @@ app.use("/api/operation-notes", operationNotesRoutes);
 app.use("/api/finance", financeRoutes);
 app.use("/api/whatsapp", whatsappRoutes);
 app.use("/api/settings", settingsRoutes);
+app.use("/api/dedicated-accounts", dedicatedAccountsRoutes);
 app.use("/api/appointments", appointmentsRoutes);
 app.use("/api/consents", consentRoutes);
 app.use("/api/archives", archivesRoutes);

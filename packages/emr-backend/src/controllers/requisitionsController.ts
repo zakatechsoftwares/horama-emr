@@ -46,6 +46,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     include: {
       requestedBy: { select: { firstName: true, lastName: true, role: true } },
       reviewedBy: { select: { firstName: true, lastName: true } },
+      dedicatedAccount: true,
       comments: {
         include: { user: { select: { firstName: true, lastName: true, role: true } } },
         orderBy: { createdAt: "asc" }
@@ -137,10 +138,10 @@ router.patch(
   authorize(UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
-    const { adminBankName, adminAccountNumber, adminAccountName, reviewNotes } = req.body;
+    const { dedicatedAccountId, reviewNotes } = req.body;
     
-    if (!adminBankName || !adminAccountNumber || !adminAccountName) {
-      return res.status(400).json({ error: "Bank name, account number, and account name are required to review." });
+    if (!dedicatedAccountId) {
+      return res.status(400).json({ error: "A Dedicated Account is required to review." });
     }
 
     const existing = await prisma.purchaseRequisition.findUnique({
@@ -157,9 +158,7 @@ router.patch(
       where: { id: id as string },
       data: {
         status: "REVIEWED",
-        adminBankName,
-        adminAccountNumber,
-        adminAccountName,
+        dedicatedAccountId,
         reviewedById: req.user!.id,
         reviewedAt: new Date(),
         reviewNotes,
@@ -198,7 +197,10 @@ router.patch(
 
     const existing = await prisma.purchaseRequisition.findUnique({
       where: { id: id as string },
-      include: { requestedBy: { select: { id: true, role: true, firstName: true, lastName: true } } },
+      include: { 
+        requestedBy: { select: { id: true, role: true, firstName: true, lastName: true } },
+        dedicatedAccount: true,
+      },
     }) as any;
 
     if (!existing) return res.status(404).json({ error: "Requisition not found" });
@@ -219,27 +221,28 @@ router.patch(
     }) as any;
 
     if (status === "APPROVED" && existing.estimatedCost && Number(existing.estimatedCost) > 0) {
-      if (existing.department !== "PHARMACY") {
-        await prisma.expense.create({
-          data: {
-            amount: Number(existing.estimatedCost),
-            category: "SUPPLIES",
-            description: `Requisition: ${existing.quantity}x ${existing.itemDescription} (${existing.department})`,
-            status: "DRAFT",
-            recordedById: req.user!.id,
-            date: new Date(),
-          }
-        });
-        
-        wsManager.broadcast(
-          NotificationType.GENERAL,
-          {
-            title: "New Draft Expense",
-            message: `A new draft expense was auto-generated from an approved requisition (${existing.department}).`,
-          },
-          [UserRole.ACCOUNTANT]
-        );
-      }
+      await prisma.expense.create({
+        data: {
+          amount: Number(existing.estimatedCost),
+          category: "SUPPLIES",
+          description: `Requisition: ${existing.quantity}x ${existing.itemDescription} (${existing.department})${existing.dedicatedAccount ? ` [Paid via ${existing.dedicatedAccount.bankName} - ${existing.dedicatedAccount.accountName}]` : ""}`,
+          status: "PAID",
+          recordedById: req.user!.id,
+          approvedById: req.user!.id,
+          date: new Date(),
+          supplierBankCode: existing.dedicatedAccount?.bankName,
+          supplierAccountNumber: existing.dedicatedAccount?.accountNumber,
+        }
+      });
+      
+      wsManager.broadcast(
+        NotificationType.GENERAL,
+        {
+          title: "New Paid Expense",
+          message: `A new paid expense was auto-generated from an approved requisition (${existing.department}).`,
+        },
+        [UserRole.ACCOUNTANT]
+      );
     }
 
     // Notify the requester's department role
@@ -280,7 +283,7 @@ router.patch(
     const updated = await prisma.purchaseRequisition.update({
       where: { id: id as string },
       data: {
-        status: "APPROVED", // keep APPROVED, but set deliveredAt
+        status: "DELIVERY_ACKNOWLEDGED",
         deliveredAt: new Date(),
       },
     });
@@ -297,6 +300,116 @@ router.patch(
     );
 
     return res.json(updated);
+  }
+);
+
+import { uploadToDrive } from "../services/driveService";
+
+// ── POST Upload Receipt ─────────────────────────────────────────────────────
+
+router.post(
+  "/:id/upload-receipt",
+  authorize(UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const { id } = req.params;
+      const { base64Data, mimeType, filename } = req.body;
+
+      if (!base64Data || !mimeType) {
+        return res.status(400).json({ error: "File data and mimeType are required." });
+      }
+
+      const existing = await prisma.purchaseRequisition.findUnique({ where: { id } });
+      if (!existing) return res.status(404).json({ error: "Requisition not found." });
+
+      const fileUrl = await uploadToDrive(base64Data, mimeType, filename || `receipt_${id}.png`);
+
+      const updated = await prisma.purchaseRequisition.update({
+        where: { id },
+        data: {
+          receiptFileUrl: fileUrl,
+          receiptUploadedAt: new Date(),
+          // If it was rejected, we should notify the accountant it was re-uploaded.
+          // Wait, status might be DELIVERY_ACKNOWLEDGED or RECEIPTS_REJECTED. 
+          // We can set it to DELIVERY_ACKNOWLEDGED so the accountant verifies again.
+          status: existing.status === "RECEIPTS_REJECTED" ? "DELIVERY_ACKNOWLEDGED" : existing.status,
+        }
+      });
+
+      if (existing.status === "RECEIPTS_REJECTED") {
+        wsManager.broadcast(
+          NotificationType.GENERAL,
+          {
+            title: "Receipt Re-uploaded",
+            message: `The admin has re-uploaded a receipt for ${updated.itemDescription}. Please verify.`,
+            requisitionId: updated.id,
+          },
+          [UserRole.ACCOUNTANT]
+        );
+      }
+
+      return res.json(updated);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  }
+);
+
+// ── PATCH Verify Receipt ────────────────────────────────────────────────────
+
+router.patch(
+  "/:id/verify-receipt",
+  authorize(UserRole.ACCOUNTANT),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const { id } = req.params;
+      const { verified, note } = req.body; // verified boolean
+
+      if (typeof verified !== "boolean") {
+        return res.status(400).json({ error: "Verified boolean flag is required." });
+      }
+
+      const existing = await prisma.purchaseRequisition.findUnique({ where: { id } });
+      if (!existing) return res.status(404).json({ error: "Requisition not found." });
+
+      const newStatus = verified ? "RECEIPTS_VERIFIED" : "RECEIPTS_REJECTED";
+
+      const updated = await prisma.purchaseRequisition.update({
+        where: { id },
+        data: {
+          status: newStatus,
+          receiptVerifiedAt: verified ? new Date() : null,
+          receiptVerifiedById: verified ? req.user!.id : null,
+        }
+      });
+
+      if (!verified) {
+        // Log a comment/note for rejection
+        if (note) {
+          await prisma.requisitionComment.create({
+            data: {
+              requisitionId: id,
+              userId: req.user!.id,
+              comment: `Receipt Rejected: ${note}`
+            }
+          });
+        }
+
+        wsManager.broadcast(
+          NotificationType.GENERAL,
+          {
+            title: "Receipt Verification Failed",
+            message: `The receipt for ${existing.itemDescription} was rejected by the Accountant. ${note ? "Note: " + note : ""}`,
+            requisitionId: id,
+          },
+          [UserRole.ADMIN]
+        );
+      }
+
+      return res.json(updated);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
   }
 );
 

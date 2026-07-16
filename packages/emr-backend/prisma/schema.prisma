@@ -46,6 +46,7 @@ model User {
   prescriptionsOrdered    Prescription[]             @relation("prescriptionDoctor")
   requisitionsRequested   PurchaseRequisition[]      @relation("requisitionRequester")
   requisitionsReviewed    PurchaseRequisition[]      @relation("requisitionReviewer")
+  receiptsVerified        PurchaseRequisition[]      @relation("requisitionReceiptVerifier")
   refreshTokens           RefreshToken[]
   stockReceipts           StockReceipt[]
   stockTransfers          StockTransfer[]
@@ -895,11 +896,34 @@ model PurchaseRequisition {
   adminBankName   String?
   adminAccountNumber String?
   adminAccountName   String?
+  dedicatedAccountId String?
+  
+  receiptFileUrl      String?
+  receiptUploadedAt   DateTime?
+  receiptVerifiedAt   DateTime?
+  receiptVerifiedById String?
+  
+  dedicatedAccount DedicatedAccount? @relation(fields: [dedicatedAccountId], references: [id])
   requestedBy     User           @relation("requisitionRequester", fields: [requestedById], references: [id])
   reviewedBy      User?          @relation("requisitionReviewer", fields: [reviewedById], references: [id])
+  receiptVerifiedBy User?        @relation("requisitionReceiptVerifier", fields: [receiptVerifiedById], references: [id])
   comments        RequisitionComment[]
 
   @@map("purchase_requisitions")
+}
+
+model DedicatedAccount {
+  id            String   @id @default(uuid())
+  bankName      String
+  accountName   String
+  accountNumber String
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  requisitions  PurchaseRequisition[]
+
+  @@map("dedicated_accounts")
 }
 
 model MoniepointTransaction {
@@ -1032,6 +1056,9 @@ enum ApprovalStatus {
   REVIEWED
   APPROVED
   REJECTED
+  DELIVERY_ACKNOWLEDGED
+  RECEIPTS_VERIFIED
+  RECEIPTS_REJECTED
 }
 
 enum InsuranceClaimStatus {

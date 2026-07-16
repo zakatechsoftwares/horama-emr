@@ -15,18 +15,21 @@ interface Requisition {
   estimatedCost: number | null;
   reason: string | null;
   priority: "NORMAL" | "URGENT";
-  status: "PENDING" | "REVIEWED" | "APPROVED" | "REJECTED";
+  status: "PENDING" | "REVIEWED" | "APPROVED" | "REJECTED" | "DELIVERY_ACKNOWLEDGED" | "RECEIPTS_VERIFIED" | "RECEIPTS_REJECTED";
   requestedAt: string;
   deliveredAt: string | null;
   requestedBy: { firstName: string; lastName: string; role: string };
   reviewedBy?: { firstName: string; lastName: string } | null;
   reviewNotes?: string | null;
   comments?: any[];
+  dedicatedAccount?: { bankName: string; accountName: string; accountNumber: string; } | null;
+  receiptFileUrl?: string | null;
 }
 
 export default function RequisitionsList({ departmentTitle, department }: { departmentTitle: string; department: string }) {
   const { user } = useAuthStore();
   const [requisitions, setRequisitions] = useState<Requisition[]>([]);
+  const [accounts, setAccounts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [delivering, setDelivering] = useState<string | null>(null);
@@ -45,11 +48,19 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
 
   // Admin Review Modal State
   const [reviewingReq, setReviewingReq] = useState<Requisition | null>(null);
-  const [adminBankName, setAdminBankName] = useState("");
-  const [adminAccountNumber, setAdminAccountNumber] = useState("");
-  const [adminAccountName, setAdminAccountName] = useState("");
+  const [adminDedicatedAccountId, setAdminDedicatedAccountId] = useState("");
   const [adminReviewNotes, setAdminReviewNotes] = useState("");
   const [reviewing, setReviewing] = useState(false);
+
+  // Upload Modal State
+  const [uploadReq, setUploadReq] = useState<Requisition | null>(null);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  // Verify Modal State
+  const [verifyReq, setVerifyReq] = useState<Requisition | null>(null);
+  const [verifyNote, setVerifyNote] = useState("");
+  const [verifying, setVerifying] = useState(false);
 
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
 
@@ -64,8 +75,13 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
     });
   };
 
+  const fetchAccounts = () => {
+    api.get("/dedicated-accounts").then(res => setAccounts(res.data.filter((a: any) => a.isActive))).catch(console.error);
+  };
+
   useEffect(() => {
     fetchRequisitions();
+    fetchAccounts(); // Admin/Proprietor usually need this, but good to have it cached
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -102,29 +118,81 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
 
   const handleAdminReview = async () => {
     if (!reviewingReq) return;
-    if (!adminBankName || !adminAccountNumber || !adminAccountName) {
-      toast.error("Please provide all supplier account details.");
+    if (!adminDedicatedAccountId) {
+      toast.error("Please select a dedicated account.");
       return;
     }
     setReviewing(true);
     try {
       await api.patch(`/requisitions/${reviewingReq.id}/review`, {
-        adminBankName,
-        adminAccountNumber,
-        adminAccountName,
+        dedicatedAccountId: adminDedicatedAccountId,
         reviewNotes: adminReviewNotes
       });
       toast.success("Requisition reviewed and forwarded to Proprietor");
       setReviewingReq(null);
-      setAdminBankName("");
-      setAdminAccountNumber("");
-      setAdminAccountName("");
+      setAdminDedicatedAccountId("");
       setAdminReviewNotes("");
       fetchRequisitions();
     } catch (err: any) {
       toast.error(err.response?.data?.error || "Failed to review requisition");
     } finally {
       setReviewing(false);
+    }
+  };
+
+  const handleUploadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uploadReq || !uploadFile) return;
+
+    setUploading(true);
+    try {
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        const base64Data = reader.result as string;
+        try {
+          await api.post(`/requisitions/${uploadReq.id}/upload-receipt`, {
+            base64Data,
+            mimeType: uploadFile.type,
+            filename: uploadFile.name
+          });
+          toast.success("Receipt uploaded successfully");
+          setUploadReq(null);
+          setUploadFile(null);
+          fetchRequisitions();
+        } catch (err: any) {
+          toast.error(err.response?.data?.error || "Failed to upload receipt");
+        } finally {
+          setUploading(false);
+        }
+      };
+      reader.readAsDataURL(uploadFile);
+    } catch (error) {
+      toast.error("Failed to read file");
+      setUploading(false);
+    }
+  };
+
+  const handleVerify = async (verified: boolean) => {
+    if (!verifyReq) return;
+    if (!verified && !verifyNote) {
+      toast.error("Please provide a reason for rejecting the receipt.");
+      return;
+    }
+
+    setVerifying(true);
+    try {
+      await api.patch(`/requisitions/${verifyReq.id}/verify-receipt`, {
+        verified,
+        note: verifyNote
+      });
+      toast.success(verified ? "Receipt verified" : "Receipt rejected");
+      setVerifyReq(null);
+      setVerifyNote("");
+      fetchRequisitions();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to verify receipt");
+    } finally {
+      setVerifying(false);
     }
   };
 
@@ -145,9 +213,11 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
     }
   };
 
-  const getStatusStyle = (status: string, deliveredAt: string | null) => {
-    if (deliveredAt) return { bg: "rgba(16,185,129,0.15)", color: "var(--green-400)", label: "DELIVERED" };
-    if (status === "APPROVED") return { bg: "rgba(16,185,129,0.12)", color: "var(--green-400)", label: "APPROVED" };
+  const getStatusStyle = (status: string) => {
+    if (status === "RECEIPTS_VERIFIED") return { bg: "rgba(16,185,129,0.2)", color: "var(--green-500)", label: "VERIFIED" };
+    if (status === "DELIVERY_ACKNOWLEDGED") return { bg: "rgba(16,185,129,0.15)", color: "var(--green-400)", label: "DELIVERED" };
+    if (status === "APPROVED") return { bg: "rgba(59,130,246,0.15)", color: "var(--blue-500)", label: "APPROVED" };
+    if (status === "RECEIPTS_REJECTED") return { bg: "rgba(239,68,68,0.2)", color: "var(--red-500)", label: "RECEIPT REJECTED" };
     if (status === "REJECTED") return { bg: "rgba(239,68,68,0.12)", color: "var(--red-400)", label: "REJECTED" };
     if (status === "REVIEWED") return { bg: "rgba(59,130,246,0.12)", color: "var(--blue-400)", label: "REVIEWED" };
     return { bg: "rgba(234,179,8,0.12)", color: "#ca8a04", label: "PENDING" };
@@ -156,7 +226,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
   // Filter Logic
   const filteredList = requisitions.filter(req => {
     if (viewTab === "ACTIVE") {
-      return !req.deliveredAt && req.status !== "REJECTED";
+      return req.status !== "REJECTED" && req.status !== "RECEIPTS_VERIFIED";
     }
     // Archive view
     let matches = true;
@@ -215,9 +285,12 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                   <option value="PENDING">Pending</option>
                   <option value="REVIEWED">Reviewed</option>
                   <option value="APPROVED">Approved</option>
+                  <option value="DELIVERY_ACKNOWLEDGED">Delivered</option>
+                  <option value="RECEIPTS_VERIFIED">Receipt Verified</option>
+                  <option value="RECEIPTS_REJECTED">Receipt Rejected</option>
                   <option value="REJECTED">Rejected</option>
                 </select>
-                {(user?.role === "ADMIN" || user?.role === "PROPRIETOR") && (
+                {(user?.role === "ADMIN" || user?.role === "PROPRIETOR" || user?.role === "ACCOUNTANT") && (
                   <select className="form-control form-control-sm" value={filterDept} onChange={e => setFilterDept(e.target.value)} style={{ width: 130 }}>
                     <option value="ALL">All Depts</option>
                     <option value="NURSING">Nursing</option>
@@ -258,7 +331,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                 </thead>
                 <tbody>
                   {filteredList.map((req) => {
-                    const statusStyle = getStatusStyle(req.status, req.deliveredAt);
+                    const statusStyle = getStatusStyle(req.status);
                     const isUrgent = req.priority === "URGENT";
                     return (
                       <tr key={req.id} style={isUrgent && req.status === "PENDING" ? { background: "rgba(239,68,68,0.04)", borderLeft: "3px solid var(--red-400)" } : {}}>
@@ -291,7 +364,9 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                         </td>
                         <td style={{ textAlign: "center" }}>
                           <div style={{ display: "flex", justifyContent: "center", gap: 8 }}>
-                            {req.status === "APPROVED" && !req.deliveredAt && user?.role !== "ADMIN" && (
+                            
+                            {/* Requester Delivery Action */}
+                            {req.status === "APPROVED" && user?.role !== "ADMIN" && user?.role !== "ACCOUNTANT" && user?.role !== "PROPRIETOR" && (
                               <button
                                 className="btn btn-primary btn-sm"
                                 style={{ fontSize: "0.75rem", background: "var(--green-500)" }}
@@ -301,6 +376,8 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                                 {delivering === req.id ? "..." : "✅ Received"}
                               </button>
                             )}
+
+                            {/* Admin Review Action */}
                             {user?.role === "ADMIN" && req.status === "PENDING" && (
                               <button
                                 className="btn btn-primary btn-sm"
@@ -310,6 +387,29 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                                 Review
                               </button>
                             )}
+
+                            {/* Admin Upload Receipt Action */}
+                            {user?.role === "ADMIN" && (req.status === "DELIVERY_ACKNOWLEDGED" || req.status === "RECEIPTS_REJECTED") && (
+                              <button
+                                className="btn btn-primary btn-sm"
+                                style={{ fontSize: "0.75rem", background: "var(--purple-500)" }}
+                                onClick={() => setUploadReq(req)}
+                              >
+                                Upload Receipt
+                              </button>
+                            )}
+
+                            {/* Accountant Verify Action */}
+                            {user?.role === "ACCOUNTANT" && req.status === "DELIVERY_ACKNOWLEDGED" && req.receiptFileUrl && (
+                              <button
+                                className="btn btn-primary btn-sm"
+                                style={{ fontSize: "0.75rem", background: "var(--teal-500)" }}
+                                onClick={() => setVerifyReq(req)}
+                              >
+                                Verify Receipt
+                              </button>
+                            )}
+
                             <button
                               className="btn btn-secondary btn-sm"
                               onClick={() => setActiveCommentId(req.id)}
@@ -396,16 +496,21 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
               </div>
               
               <div style={{ marginBottom: 16 }}>
-                <label className="form-label">Dedicated Bank Name *</label>
-                <input type="text" className="form-control" required value={adminBankName} onChange={e => setAdminBankName(e.target.value)} placeholder="e.g. Zenith Bank" />
-              </div>
-              <div style={{ marginBottom: 16 }}>
-                <label className="form-label">Dedicated Account Number *</label>
-                <input type="text" className="form-control" required value={adminAccountNumber} onChange={e => setAdminAccountNumber(e.target.value)} placeholder="e.g. 1012345678" />
-              </div>
-              <div style={{ marginBottom: 16 }}>
-                <label className="form-label">Dedicated Account Name *</label>
-                <input type="text" className="form-control" required value={adminAccountName} onChange={e => setAdminAccountName(e.target.value)} placeholder="e.g. Admin Disbursements" />
+                <label className="form-label">Dedicated Bank Account *</label>
+                <select 
+                  className="form-control" 
+                  required 
+                  value={adminDedicatedAccountId} 
+                  onChange={e => setAdminDedicatedAccountId(e.target.value)}
+                >
+                  <option value="">Select Account...</option>
+                  {accounts.map(acc => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.bankName} - {acc.accountName} ({acc.accountNumber})
+                    </option>
+                  ))}
+                </select>
+                {accounts.length === 0 && <div style={{ fontSize: "0.8rem", color: "var(--red-400)", marginTop: 4 }}>No active dedicated accounts found. Please add them in Settings.</div>}
               </div>
               <div style={{ marginBottom: 24 }}>
                 <label className="form-label">Review Notes (Optional)</label>
@@ -416,6 +521,83 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                 <button type="button" className="btn btn-secondary" onClick={() => setReviewingReq(null)} disabled={reviewing}>Cancel</button>
                 <button type="button" className="btn btn-primary" onClick={handleAdminReview} disabled={reviewing}>
                   {reviewing ? "Processing..." : "Review & Forward"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Upload Receipt Modal */}
+        {uploadReq && (
+          <div className="modal-overlay">
+            <div className="modal-content" style={{ maxWidth: 500 }}>
+              <h3 style={{ marginTop: 0, marginBottom: 20 }}>Upload Receipt</h3>
+              <p style={{ color: "var(--text-muted)", marginBottom: 20 }}>
+                Upload the receipt for the procured item ({uploadReq.quantity}x {uploadReq.itemDescription}).
+              </p>
+              
+              <form onSubmit={handleUploadSubmit}>
+                <div style={{ marginBottom: 20 }}>
+                  <label className="form-label">Receipt Image / File *</label>
+                  <input 
+                    type="file" 
+                    className="form-control" 
+                    accept="image/*,application/pdf"
+                    required
+                    onChange={e => setUploadFile(e.target.files?.[0] || null)} 
+                  />
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>
+                  <button type="button" className="btn btn-secondary" onClick={() => { setUploadReq(null); setUploadFile(null); }} disabled={uploading}>Cancel</button>
+                  <button type="submit" className="btn btn-primary" disabled={uploading || !uploadFile}>
+                    {uploading ? "Uploading..." : "Upload Receipt"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Verify Receipt Modal */}
+        {verifyReq && (
+          <div className="modal-overlay">
+            <div className="modal-content" style={{ maxWidth: 800 }}>
+              <h3 style={{ marginTop: 0, marginBottom: 20 }}>Verify Receipt</h3>
+              <p style={{ color: "var(--text-muted)", marginBottom: 20 }}>
+                Please verify the receipt uploaded by the Admin for <strong>{verifyReq.quantity}x {verifyReq.itemDescription}</strong>.
+              </p>
+              
+              <div style={{ marginBottom: 24, height: 400, background: "rgba(0,0,0,0.03)", borderRadius: "var(--radius-md)", overflow: "hidden", display: "flex", justifyContent: "center", alignItems: "center" }}>
+                {verifyReq.receiptFileUrl ? (
+                  <iframe 
+                    src={verifyReq.receiptFileUrl} 
+                    style={{ width: "100%", height: "100%", border: "none" }}
+                    title="Receipt"
+                  />
+                ) : (
+                  <div style={{ color: "var(--text-muted)" }}>No file uploaded</div>
+                )}
+              </div>
+
+              <div style={{ marginBottom: 20 }}>
+                <label className="form-label">Rejection Note (Only if rejecting)</label>
+                <textarea 
+                  className="form-control" 
+                  rows={2} 
+                  placeholder="Why is this receipt being rejected?"
+                  value={verifyNote}
+                  onChange={e => setVerifyNote(e.target.value)}
+                />
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => { setVerifyReq(null); setVerifyNote(""); }} disabled={verifying}>Cancel</button>
+                <button type="button" className="btn btn-secondary" style={{ color: "var(--red-500)", borderColor: "var(--red-500)" }} onClick={() => handleVerify(false)} disabled={verifying}>
+                  Reject Receipt
+                </button>
+                <button type="button" className="btn btn-primary" onClick={() => handleVerify(true)} disabled={verifying}>
+                  {verifying ? "Verifying..." : "Confirm & Verify"}
                 </button>
               </div>
             </div>
