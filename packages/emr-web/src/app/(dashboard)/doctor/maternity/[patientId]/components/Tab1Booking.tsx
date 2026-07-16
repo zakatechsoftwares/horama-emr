@@ -37,6 +37,14 @@ export function Tab1Booking({
   // Update Medical History helper
   const handleMhChange = (key: string, val: any) => setMedicalHistory({ ...medicalHistory, [key]: val });
   const handlePAChange = (key: string, val: any) => setPrimaryAssessment({ ...primaryAssessment, [key]: val });
+  const handleBookingChange = (key: string, val: any) => setBooking({ ...booking, [key]: val });
+
+  const calcEDD = (lmpDate: string) => {
+    if (!lmpDate) return "";
+    const date = new Date(lmpDate);
+    date.setDate(date.getDate() + 280);
+    return date.toLocaleDateString("en-GB");
+  };
   
   const [expandedSection, setExpandedSection] = useState({
     indexPregnancy: false,
@@ -92,6 +100,67 @@ export function Tab1Booking({
   
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+
+      {/* Booking & Partner Details */}
+      <div className="glass" style={{ padding: "20px 24px" }}>
+        <h3 className="section-title" style={{ marginBottom: "16px" }}>Booking & Partner Details</h3>
+        
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px", marginBottom: "16px" }}>
+          <div>
+            <label className="form-label">LMP (Last Menstrual Period)</label>
+            <input 
+              type="date" 
+              className="form-control" 
+              value={booking.lmp ? new Date(booking.lmp).toISOString().split('T')[0] : ""} 
+              onChange={e => handleBookingChange("lmp", e.target.value)} 
+            />
+            {booking.lmp && (
+              <div style={{ marginTop: 4, fontSize: "0.8rem", color: "var(--teal-400)", fontWeight: 600 }}>
+                EDD: {calcEDD(booking.lmp)}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "16px", marginBottom: "24px" }}>
+          <div>
+            <label className="form-label">Gravida (Total Pregnancies)</label>
+            <input type="number" className="form-control" value={booking.gravida || 1} onChange={e => handleBookingChange("gravida", parseInt(e.target.value) || 1)} />
+          </div>
+          <div>
+            <label className="form-label">Para (Deliveries &gt; 28 wks)</label>
+            <input type="number" className="form-control" value={booking.para || 0} onChange={e => handleBookingChange("para", parseInt(e.target.value) || 0)} />
+          </div>
+          <div>
+            <label className="form-label">Miscarriages</label>
+            <input type="number" className="form-control" value={booking.miscarriages || 0} onChange={e => handleBookingChange("miscarriages", parseInt(e.target.value) || 0)} />
+          </div>
+          <div>
+            <label className="form-label">Living Children</label>
+            <input type="number" className="form-control" value={booking.livingChildren || 0} onChange={e => handleBookingChange("livingChildren", parseInt(e.target.value) || 0)} />
+          </div>
+        </div>
+
+        <h4 style={{ fontSize: "0.95rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "12px", borderBottom: "1px solid var(--border-color)", paddingBottom: "8px" }}>Partner / Husband Details</h4>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+          <div>
+            <label className="form-label">Name</label>
+            <input type="text" className="form-control" placeholder="Full name" value={booking.husbandName || ""} onChange={e => handleBookingChange("husbandName", e.target.value)} />
+          </div>
+          <div>
+            <label className="form-label">Phone</label>
+            <input type="text" className="form-control" placeholder="Phone number" value={booking.husbandPhone || ""} onChange={e => handleBookingChange("husbandPhone", e.target.value)} />
+          </div>
+          <div>
+            <label className="form-label">Occupation</label>
+            <input type="text" className="form-control" placeholder="Occupation" value={booking.husbandOccupation || ""} onChange={e => handleBookingChange("husbandOccupation", e.target.value)} />
+          </div>
+          <div>
+            <label className="form-label">Address</label>
+            <input type="text" className="form-control" placeholder="Address" value={booking.husbandAddress || ""} onChange={e => handleBookingChange("husbandAddress", e.target.value)} />
+          </div>
+        </div>
+      </div>
       
       {/* 0. History of Index Pregnancy */}
       <div className="glass" style={{ padding: "20px 24px" }}>

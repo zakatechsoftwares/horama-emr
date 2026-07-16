@@ -97,6 +97,32 @@ router.get("/bookings/:id", async (req, res) => {
   }
 });
 
+router.put("/bookings/:id", async (req, res) => {
+  try {
+    const { lmp, edd, egaAtBooking, husbandName, husbandOccupation, husbandAddress, husbandPhone, gravida, para, miscarriages, livingChildren } = req.body;
+    const booking = await prisma.ancBooking.update({
+      where: { id: req.params.id },
+      data: {
+        lmp: lmp ? new Date(lmp) : null,
+        edd: edd ? new Date(edd) : null,
+        egaAtBooking,
+        husbandName,
+        husbandOccupation,
+        husbandAddress,
+        husbandPhone,
+        gravida: Number(gravida) || 1,
+        para: Number(para) || 0,
+        miscarriages: Number(miscarriages) || 0,
+        livingChildren: Number(livingChildren) || 0,
+      }
+    });
+    res.json(booking);
+  } catch (error: any) {
+    console.error("Error updating booking:", error);
+    res.status(500).json({ error: "Failed to update ANC booking" });
+  }
+});
+
 // 2. Medical History
 router.post("/medical-history", async (req, res) => {
   try {

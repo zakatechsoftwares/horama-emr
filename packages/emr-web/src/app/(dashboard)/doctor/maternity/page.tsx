@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { AncBookingDto } from "@emr/shared";
+import { useAuthStore } from "@/store/authStore";
 
 interface BookingWithPatient extends AncBookingDto {
   patient: {
@@ -16,6 +17,7 @@ interface BookingWithPatient extends AncBookingDto {
 }
 
 export default function MaternityDashboardPage() {
+  const { user } = useAuthStore();
   const { data: bookings = [], isLoading } = useQuery<BookingWithPatient[]>({
     queryKey: ["anc-active-bookings"],
     queryFn: () => api.get("/maternity/bookings/active").then((r) => r.data),
@@ -32,9 +34,11 @@ export default function MaternityDashboardPage() {
               <div className="section-subtitle">Patients currently booked for Antenatal Care</div>
             </div>
             <div>
-              <Link href="/doctor/patients" className="btn btn-secondary">
-                Search Patient Index
-              </Link>
+              {user?.role === "DOCTOR" && (
+                <Link href="/doctor/patients" className="btn btn-secondary">
+                  Search Patient Index
+                </Link>
+              )}
             </div>
           </div>
 

@@ -83,16 +83,18 @@ export default function MaternityPatientBinder() {
     
     const draft = {
       timestamp: Date.now(),
+      bookingData,
       medicalHistory,
       primaryAssessment,
       pelvicAssessment,
       previousPregnancies
     };
     localStorage.setItem(`emr_draft_anc_${patientId}_${activeBookingMeta.id}`, JSON.stringify(draft));
-  }, [medicalHistory, primaryAssessment, pelvicAssessment, previousPregnancies, patientId, activeBookingMeta?.id]);
+  }, [bookingData, medicalHistory, primaryAssessment, pelvicAssessment, previousPregnancies, patientId, activeBookingMeta?.id]);
 
   const handleRestoreDraft = () => {
     if (!cachedDraft) return;
+    if (cachedDraft.bookingData) setBookingData(cachedDraft.bookingData);
     if (cachedDraft.medicalHistory) setMedicalHistory(cachedDraft.medicalHistory);
     if (cachedDraft.primaryAssessment) setPrimaryAssessment(cachedDraft.primaryAssessment);
     if (cachedDraft.pelvicAssessment) setPelvicAssessment(cachedDraft.pelvicAssessment);
@@ -107,6 +109,7 @@ export default function MaternityPatientBinder() {
     setShowRestoreBanner(false);
     // Reload from DB
     if (bookingDetails) {
+      setBookingData(bookingDetails);
       setMedicalHistory(bookingDetails.medicalHistory || {});
       setPrimaryAssessment(bookingDetails.primaryAssessment || {});
       setPelvicAssessment(bookingDetails.pelvicAssessment || {});
@@ -146,6 +149,11 @@ export default function MaternityPatientBinder() {
     if (!activeBookingMeta?.id) return;
     setSaving(true);
     try {
+      // 1. Update core booking details (LMP, GPAL, Husband)
+      if (Object.keys(bookingData).length > 0) {
+        await api.put(`/maternity/bookings/${activeBookingMeta.id}`, bookingData);
+      }
+      
       if (Object.keys(medicalHistory).length > 0) {
         await api.post("/maternity/medical-history", { bookingId: activeBookingMeta.id, ...medicalHistory });
       }

@@ -33,6 +33,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       if (user.role === UserRole.ADMIN && pathname.startsWith("/doctor")) {
         router.replace("/admin");
       }
+      if (user.role === UserRole.NURSE && (pathname.startsWith("/doctor/patients") || pathname.startsWith("/doctor/queue") || pathname.startsWith("/doctor/encounter"))) {
+        router.replace("/nurse");
+      }
     }
   }, [user, fetchMe, router, pathname]);
 
