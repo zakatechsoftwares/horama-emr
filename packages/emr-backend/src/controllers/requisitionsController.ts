@@ -319,13 +319,13 @@ router.post(
         return res.status(400).json({ error: "File data and mimeType are required." });
       }
 
-      const existing = await prisma.purchaseRequisition.findUnique({ where: { id } });
+      const existing = await prisma.purchaseRequisition.findUnique({ where: { id: id as string } });
       if (!existing) return res.status(404).json({ error: "Requisition not found." });
 
       const fileUrl = await uploadToDrive(base64Data, mimeType, filename || `receipt_${id}.png`);
 
       const updated = await prisma.purchaseRequisition.update({
-        where: { id },
+        where: { id: id as string },
         data: {
           receiptFileUrl: fileUrl,
           receiptUploadedAt: new Date(),
@@ -369,13 +369,13 @@ router.patch(
         return res.status(400).json({ error: "Verified boolean flag is required." });
       }
 
-      const existing = await prisma.purchaseRequisition.findUnique({ where: { id } });
+      const existing = await prisma.purchaseRequisition.findUnique({ where: { id: id as string } });
       if (!existing) return res.status(404).json({ error: "Requisition not found." });
 
       const newStatus = verified ? "RECEIPTS_VERIFIED" : "RECEIPTS_REJECTED";
 
       const updated = await prisma.purchaseRequisition.update({
-        where: { id },
+        where: { id: id as string },
         data: {
           status: newStatus,
           receiptVerifiedAt: verified ? new Date() : null,
@@ -388,7 +388,7 @@ router.patch(
         if (note) {
           await prisma.requisitionComment.create({
             data: {
-              requisitionId: id,
+              requisitionId: id as string,
               userId: req.user!.id,
               comment: `Receipt Rejected: ${note}`
             }
@@ -400,7 +400,7 @@ router.patch(
           {
             title: "Receipt Verification Failed",
             message: `The receipt for ${existing.itemDescription} was rejected by the Accountant. ${note ? "Note: " + note : ""}`,
-            requisitionId: id,
+            requisitionId: id as string,
           },
           [UserRole.ADMIN]
         );
