@@ -9,7 +9,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
-    "seed": "ts-node prisma/seed.ts"
+    "seed": "ts-node prisma/seed.ts",
+    "clear:test-data": "npx ts-node scripts/clear-test-data.ts"
   },
   "dependencies": {
     "@emr/shared": "*",
