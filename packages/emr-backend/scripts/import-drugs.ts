@@ -42,8 +42,21 @@ function main() {
   console.log(`Loading: ${filePath}`);
   const workbook = xlsx.readFile(filePath);
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
-  const rows = xlsx.utils.sheet_to_json<any>(sheet);
-  console.log(`Found ${rows.length} rows.`);
+  
+  // Find the actual header row (some Excel files have a title like "LIST OF DRUGS" in row 1)
+  const rawArrays = xlsx.utils.sheet_to_json<any[]>(sheet, { header: 1 });
+  let headerIndex = 0;
+  for (let i = 0; i < Math.min(20, rawArrays.length); i++) {
+    const row = rawArrays[i];
+    if (row && row.some(cell => typeof cell === 'string' && cell.toUpperCase().includes('DRUG NAME'))) {
+      headerIndex = i;
+      break;
+    }
+  }
+
+  // Now parse properly using that row as headers
+  const rows = xlsx.utils.sheet_to_json<any>(sheet, { range: headerIndex });
+  console.log(`Found ${rows.length} rows (using row ${headerIndex + 1} as headers).`);
 
   const drugs: any[] = [];
 
