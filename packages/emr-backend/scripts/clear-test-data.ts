@@ -24,7 +24,6 @@ async function clearTestData() {
       "stock_receipts",
       "stock_transfers",
       "supplier_purchase_orders",
-      "suppliers",
       "audit_logs",
       "notifications",
       "appointments",
