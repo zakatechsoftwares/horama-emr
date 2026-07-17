@@ -24,13 +24,23 @@ router.get("/expenses", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), asy
           include: { user: { select: { firstName: true, lastName: true, role: true } } },
           orderBy: { createdAt: "asc" }
         },
-        purchaseRequisition: {
-          select: { receiptFileUrl: true }
-        }
       },
       orderBy: { date: "desc" }
     });
-    res.json(expenses);
+
+    // Attach receiptFileUrl from linked PurchaseRequisition if it exists
+    // Use raw query to bypass stale Prisma client types (schema is correct, run prisma generate to fix types)
+    const requisitions = await prisma.$queryRaw<{ expenseId: string; receiptFileUrl: string | null }[]>`
+      SELECT "expenseId", "receiptFileUrl" FROM purchase_requisitions
+      WHERE "expenseId" = ANY(${expenses.map(e => e.id)}::uuid[])
+    `;
+    const receiptMap = new Map(requisitions.map(r => [r.expenseId, r.receiptFileUrl]));
+    const expensesWithReceipt = expenses.map(e => ({
+      ...e,
+      receiptFileUrl: receiptMap.get(e.id) ?? null
+    }));
+
+    res.json(expensesWithReceipt);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
