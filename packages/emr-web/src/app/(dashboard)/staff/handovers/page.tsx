@@ -7,14 +7,24 @@ import { Plus, CheckCircle, Clock } from "lucide-react";
 import { toast } from "react-hot-toast";
 
 const SHIFTS = ["Morning", "Afternoon", "Night"];
-const DEPARTMENTS = ["Ward", "Reception", "Pharmacy", "Laboratory", "OPD", "Maternity", "Radiology", "Cashier", "Accounts"];
+
 
 export default function StaffHandoversPage() {
   const queryClient = useQueryClient();
   const [showCreate, setShowCreate] = useState(false);
   const [showTakeover, setShowTakeover] = useState<string | null>(null);
-  const [formData, setFormData] = useState({ shift: "Morning", department: "Ward", notes: "" });
+  const [formData, setFormData] = useState({ shift: "Morning", department: "Reception", notes: "" });
   const [takeOverNotes, setTakeOverNotes] = useState("");
+
+  const { data: wards = [] } = useQuery({
+    queryKey: ["wards"],
+    queryFn: () => api.get(`/wards`).then(r => r.data),
+  });
+
+  const dynamicDepartments = [
+    "Reception", "Pharmacy", "Laboratory", "OPD", "Maternity", "Radiology", "Cashier", "Accounts", "Other",
+    ...wards.map((w: any) => `Ward: ${w.name}`)
+  ];
 
   const { data: handovers = [], isLoading } = useQuery({
     queryKey: ["handovers"],
@@ -26,7 +36,7 @@ export default function StaffHandoversPage() {
     onSuccess: () => {
       toast.success("Handover note created successfully");
       setShowCreate(false);
-      setFormData({ shift: "Morning", department: "Ward", notes: "" });
+      setFormData({ shift: "Morning", department: "Reception", notes: "" });
       queryClient.invalidateQueries({ queryKey: ["handovers"] });
     },
     onError: (err: any) => {
@@ -187,7 +197,7 @@ export default function StaffHandoversPage() {
                     value={formData.department} 
                     onChange={e => setFormData({ ...formData, department: e.target.value })}
                   >
-                    {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
+                    {dynamicDepartments.map(d => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </div>
                 
