@@ -10,7 +10,7 @@ router.use(authenticate);
 // POST /api/prescriptions
 router.post(
   "/",
-  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { encounterId, patientId, lines, notes } = req.body;
     if (!encounterId || !patientId) {

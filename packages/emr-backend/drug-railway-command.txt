@@ -1,0 +1,16 @@
+node -e "
+const { PrismaClient } = require('@prisma/client');
+const prisma = new PrismaClient();
+const drugs = [];
+(async () => {
+  let ok = 0, fail = 0;
+  for (const d of drugs) {
+    try {
+      await prisma.drugItem.create({ data: { genericName: d.genericName, brandName: d.brandName, form: d.form, unit: d.unit, sellingPrice: d.sellingPrice, minimumStock: 10, isActive: true } });
+      ok++;
+    } catch(e) { if (fail < 3) console.error('Failed:', d.genericName, e.message); fail++; }
+  }
+  console.log('Done! Added:', ok, '| Failed:', fail);
+  await prisma.$disconnect();
+})().catch(e => { console.error(e); process.exit(1); });
+"

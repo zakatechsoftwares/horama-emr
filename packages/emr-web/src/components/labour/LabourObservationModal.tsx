@@ -90,7 +90,7 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
         else payload[f] = Number(payload[f]);
       });
 
-      await api.post(`/labour/${labourId}/observations`, payload);
+      await api.post(`/labour/records/${labourId}/observations`, payload);
       onSuccess();
     } catch (err: any) {
       setError(err.message || "Failed to add observation");

@@ -4,6 +4,7 @@ import { useRouter, useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { NursePrescribeModal } from "@/components/NursePrescribeModal";
 
 interface VFieldProps {
   label: string;
@@ -42,6 +43,7 @@ export default function RecordVitalsPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showPrescribe, setShowPrescribe] = useState(false);
   const [form, setForm] = useState({
     temperature: "", bloodPressureSystolic: "", bloodPressureDiastolic: "",
     pulseRate: "", respiratoryRate: "", spo2: "", weight: "", height: "",
@@ -146,11 +148,26 @@ export default function RecordVitalsPage() {
               <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
                 {loading ? "Saving..." : "✅ Save Vitals & Send to Doctor Queue"}
               </button>
+              <button type="button" className="btn btn-secondary btn-lg" onClick={() => setShowPrescribe(true)}>
+                💊 Prescribe Consumables
+              </button>
               <button type="button" className="btn btn-secondary btn-lg" onClick={() => router.back()}>Cancel</button>
             </div>
           </div>
         </form>
       </div>
+      
+      {showPrescribe && visit && (
+        <NursePrescribeModal
+          visitId={visitId}
+          patientId={visit.patientId}
+          onClose={() => setShowPrescribe(false)}
+          onSuccess={() => {
+            setShowPrescribe(false);
+            alert("Prescription added successfully!");
+          }}
+        />
+      )}
     </>
   );
 }

@@ -36,7 +36,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
 // POST /api/encounters — doctor creates new encounter (DRAFT)
 router.post(
   "/",
-  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { patientId, visitId, type, consultationPlace, consultationType, historySource } = req.body;
     if (!patientId) return res.status(400).json({ error: "patientId required" });

@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
+import { NursePrescribeModal } from "@/components/NursePrescribeModal";
 
 interface Visit {
   id: string;
@@ -20,6 +21,8 @@ interface Visit {
 export default function NursePage() {
   const today = new Date().toISOString().split("T")[0];
   const [searchQuery, setSearchQuery] = useState("");
+  const [prescribeTarget, setPrescribeTarget] = useState<{ visitId: string; patientId: string } | null>(null);
+  
   const { data: visits = [], refetch } = useQuery<Visit[]>({
     queryKey: ["nurse-queue", today],
     queryFn: () => api.get(`/visits?date=${today}`).then((r) => r.data),
@@ -104,6 +107,9 @@ export default function NursePage() {
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
+                  <button onClick={() => setPrescribeTarget({ visitId: v.id, patientId: v.patient.id })} className="btn btn-secondary btn-sm" style={{ padding: "0 12px" }}>
+                    💊 Prescribe
+                  </button>
                   <Link href={`/nurse/vitals/${v.id}`} className="btn btn-primary btn-sm">
                     💉 Record Vitals
                   </Link>
@@ -142,6 +148,18 @@ export default function NursePage() {
             </table>
         </div>
       </div>
+      
+      {prescribeTarget && (
+        <NursePrescribeModal
+          visitId={prescribeTarget.visitId}
+          patientId={prescribeTarget.patientId}
+          onClose={() => setPrescribeTarget(null)}
+          onSuccess={() => {
+            setPrescribeTarget(null);
+            alert("Prescription added successfully!");
+          }}
+        />
+      )}
     </>
   );
 }

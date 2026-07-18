@@ -250,7 +250,7 @@ router.post("/delivery", authenticate, async (req: Request, res: Response) => {
       babyPatientId = baby.id;
     }
 
-    const { motherLastName, serviceId, ...deliveryData } = data; // strip auxiliary field
+    const { motherLastName, serviceId, patientId, ...deliveryData } = data; // strip auxiliary fields
 
     const delivery = await prisma.labourDeliveryOutcome.create({
       data: {
