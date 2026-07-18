@@ -81,6 +81,11 @@ model User {
   consentsCreated         ProcedureConsent[]         @relation("consentCreatedBy")
   mortalityRecordsRecorded MortalityRecord[]
 
+  handoverNotesSubmitted  HandoverNote[]             @relation("handoverSubmittedBy")
+  handoverNotesTaken      HandoverNote[]             @relation("handoverTakenBy")
+  incidentReports         IncidentReport[]           @relation("incidentReportedBy")
+  incidentResponses       IncidentResponse[]         @relation("incidentRespondedBy")
+
   @@map("users")
 }
 
@@ -1741,4 +1746,48 @@ model MortalityRecord {
   recordedBy     User     @relation(fields: [recordedById], references: [id])
 
   @@map("mortality_records")
+}
+
+model HandoverNote {
+  id              String   @id @default(uuid())
+  shift           String   @db.VarChar(50)
+  department      String   @db.VarChar(100)
+  notes           String   @db.Text
+  submittedById   String
+  submittedBy     User     @relation("handoverSubmittedBy", fields: [submittedById], references: [id])
+  takenOverById   String?
+  takenOverBy     User?    @relation("handoverTakenBy", fields: [takenOverById], references: [id])
+  takeOverNotes   String?  @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("handover_notes")
+}
+
+model IncidentReport {
+  id              String             @id @default(uuid())
+  title           String             @db.VarChar(255)
+  description     String             @db.Text
+  department      String             @db.VarChar(100)
+  severity        String             @db.VarChar(50)
+  status          String             @default("OPEN") @db.VarChar(50)
+  reportedById    String
+  reportedBy      User               @relation("incidentReportedBy", fields: [reportedById], references: [id])
+  responses       IncidentResponse[]
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@map("incident_reports")
+}
+
+model IncidentResponse {
+  id              String         @id @default(uuid())
+  incidentId      String
+  incident        IncidentReport @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  response        String         @db.Text
+  respondedById   String
+  respondedBy     User           @relation("incidentRespondedBy", fields: [respondedById], references: [id])
+  createdAt       DateTime       @default(now())
+
+  @@map("incident_responses")
 }

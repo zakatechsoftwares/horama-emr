@@ -144,6 +144,15 @@ export function Sidebar() {
     navItems.splice(1, 0, { label: "Pending Approvals", href: "/approvals", icon: "✅" });
   }
 
+  // Add Handovers and Incidents for everyone
+  if (user.role === UserRole.ADMIN || user.role === UserRole.PROPRIETOR) {
+    navItems.push({ label: "Handovers", href: "/admin/handovers", icon: "📋" });
+    navItems.push({ label: "Incidents", href: "/admin/incidents", icon: "🚨" });
+  } else {
+    navItems.push({ label: "Handovers", href: "/staff/handovers", icon: "📋" });
+    navItems.push({ label: "Incidents", href: "/staff/incidents", icon: "🚨" });
+  }
+
   const roleLabel = user ? ROLE_LABEL[user.role] : "";
 
   return (

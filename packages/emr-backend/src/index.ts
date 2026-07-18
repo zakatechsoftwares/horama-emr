@@ -36,6 +36,8 @@ import appointmentsRoutes from "./controllers/appointmentsController";
 import financeRoutes from "./controllers/financeController";
 import consentRoutes from "./controllers/consentController";
 import archivesRoutes from "./controllers/archivesController";
+import handoversRoutes from "./controllers/handoversController";
+import incidentsRoutes from "./controllers/incidentsController";
 import { startStockAlertCron } from "./services/stockAlertService";
 import { startDraftCleanupCron } from "./services/draftCleanupService";
 import { startAppointmentRemindersCron } from "./services/appointmentReminderService";
@@ -124,6 +126,8 @@ app.use("/api/dedicated-accounts", dedicatedAccountsRoutes);
 app.use("/api/appointments", appointmentsRoutes);
 app.use("/api/consents", consentRoutes);
 app.use("/api/archives", archivesRoutes);
+app.use("/api/handovers", handoversRoutes);
+app.use("/api/incidents", incidentsRoutes);
 
 // ── Error Handler ────────────────────────────────────────────────────────────
 app.use(errorHandler);
