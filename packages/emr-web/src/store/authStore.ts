@@ -13,6 +13,7 @@ interface AuthUser {
   role: UserRole;
   staffId: string;
   canApproveFinance?: boolean;
+  isHeadOfCadre?: boolean;
 }
 
 interface AuthState {

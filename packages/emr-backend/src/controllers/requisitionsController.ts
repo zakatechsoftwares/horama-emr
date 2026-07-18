@@ -61,9 +61,13 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
 router.post(
   "/",
-  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE, UserRole.ADMIN, UserRole.ACCOUNTANT),
+  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE, UserRole.ADMIN, UserRole.ACCOUNTANT, UserRole.PROPRIETOR, UserRole.DOCTOR, UserRole.RECEPTIONIST, UserRole.CASHIER, UserRole.RADIOLOGIST),
   async (req: AuthRequest, res: Response) => {
     const { department, itemDescription, quantity, estimatedCost, reason, priority } = req.body;
+
+    if (!req.user!.isHeadOfCadre && req.user!.role !== UserRole.ADMIN && req.user!.role !== UserRole.PROPRIETOR) {
+      return res.status(403).json({ error: "Only Cadre Heads, Admins, and Proprietors can make requisitions." });
+    }
 
     if (!department || !itemDescription || !quantity) {
       return res

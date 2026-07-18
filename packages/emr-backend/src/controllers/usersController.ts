@@ -24,7 +24,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 // POST /api/users — Admin only
 router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
-    const { firstName, lastName, email, password, role, phone } = req.body;
+    const { firstName, lastName, email, password, role, phone, isHeadOfCadre } = req.body;
     if (!firstName || !lastName || !email || !password || !role) {
       return res.status(400).json({ error: "firstName, lastName, email, password and role are required" });
     }
@@ -51,9 +51,23 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
     const staffId = `${rolePrefix[role as UserRole]}-${String(count + 1).padStart(3, "0")}`;
 
     const passwordHash = await bcrypt.hash(password, 12);
+    
+    // Strict single head logic
+    let finalIsHead = isHeadOfCadre === true;
+    if (finalIsHead) {
+      if (role === UserRole.PHARMACY_TECH || role === UserRole.LAB_TECHNICIAN) {
+        return res.status(400).json({ error: "Pharmacy and Lab Technicians cannot be assigned as cadre heads." });
+      }
+      // Unset previous head for this cadre
+      await prisma.user.updateMany({
+        where: { role, isHeadOfCadre: true },
+        data: { isHeadOfCadre: false }
+      });
+    }
+
     const user = await prisma.user.create({
-      data: { staffId, firstName, lastName, email: email.toLowerCase().trim(), passwordHash, role, phone },
-      select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true, canApproveFinance: true },
+      data: { staffId, firstName, lastName, email: email.toLowerCase().trim(), passwordHash, role, phone, isHeadOfCadre: finalIsHead },
+      select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true, canApproveFinance: true, isHeadOfCadre: true },
     });
 
     return res.status(201).json(user);
@@ -65,13 +79,36 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
 
 // PATCH /api/users/:id — Admin only
 router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { firstName, lastName, phone, isActive } = req.body;
-  const user = await prisma.user.update({
-    where: { id: (req.params.id as string) },
-    data: { firstName, lastName, phone, isActive },
-    select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true },
-  });
-  return res.json(user);
+  try {
+    const { firstName, lastName, phone, isActive, isHeadOfCadre } = req.body;
+    
+    const targetUser = await prisma.user.findUnique({ where: { id: req.params.id as string } });
+    if (!targetUser) return res.status(404).json({ error: "User not found" });
+
+    let finalIsHead = targetUser.isHeadOfCadre;
+    if (typeof isHeadOfCadre === "boolean") {
+      finalIsHead = isHeadOfCadre;
+      if (finalIsHead && (targetUser.role === UserRole.PHARMACY_TECH || targetUser.role === UserRole.LAB_TECHNICIAN)) {
+        return res.status(400).json({ error: "Pharmacy and Lab Technicians cannot be assigned as cadre heads." });
+      }
+      if (finalIsHead && !targetUser.isHeadOfCadre) {
+        // Unset previous head for this cadre
+        await prisma.user.updateMany({
+          where: { role: targetUser.role, isHeadOfCadre: true },
+          data: { isHeadOfCadre: false }
+        });
+      }
+    }
+
+    const user = await prisma.user.update({
+      where: { id: (req.params.id as string) },
+      data: { firstName, lastName, phone, isActive, isHeadOfCadre: finalIsHead },
+      select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true, isHeadOfCadre: true },
+    });
+    return res.json(user);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
 });
 
 // DELETE /api/users/:id — Admin only

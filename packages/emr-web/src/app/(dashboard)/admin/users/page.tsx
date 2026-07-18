@@ -14,6 +14,7 @@ interface User {
   role: string;
   phone: string | null;
   isActive: boolean;
+  isHeadOfCadre?: boolean;
   createdAt: string;
 }
 
@@ -23,7 +24,7 @@ export default function AdminUsersPage() {
   const qc = useQueryClient();
   const [showModal, setShowModal] = useState(false);
   const [editUser, setEditUser] = useState<User | null>(null);
-  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", password: "", role: "RECEPTIONIST", phone: "" });
+  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", password: "", role: "RECEPTIONIST", phone: "", isHeadOfCadre: false });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -43,14 +44,14 @@ export default function AdminUsersPage() {
 
   const openAdd = () => {
     setEditUser(null);
-    setForm({ firstName: "", lastName: "", email: "", password: "", role: "RECEPTIONIST", phone: "" });
+    setForm({ firstName: "", lastName: "", email: "", password: "", role: "RECEPTIONIST", phone: "", isHeadOfCadre: false });
     setError("");
     setShowModal(true);
   };
 
   const openEdit = (u: User) => {
     setEditUser(u);
-    setForm({ firstName: u.firstName, lastName: u.lastName, email: u.email, password: "", role: u.role, phone: u.phone || "" });
+    setForm({ firstName: u.firstName, lastName: u.lastName, email: u.email, password: "", role: u.role, phone: u.phone || "", isHeadOfCadre: !!u.isHeadOfCadre });
     setError("");
     setShowModal(true);
   };
@@ -61,7 +62,7 @@ export default function AdminUsersPage() {
     setSaving(true);
     try {
       if (editUser) {
-        await api.patch(`/users/${editUser.id}`, { firstName: form.firstName, lastName: form.lastName, phone: form.phone });
+        await api.patch(`/users/${editUser.id}`, { firstName: form.firstName, lastName: form.lastName, phone: form.phone, isHeadOfCadre: form.isHeadOfCadre });
       } else {
         await api.post("/users", form);
       }
@@ -138,6 +139,15 @@ export default function AdminUsersPage() {
                     <input type="number" className="form-control" value={form.phone} onChange={setF("phone")} placeholder="080..." />
                   </div>
                 </div>
+                <div style={{ marginBottom: 16 }}>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: (form.role === "PHARMACY_TECH" || form.role === "LAB_TECHNICIAN") ? "not-allowed" : "pointer", opacity: (form.role === "PHARMACY_TECH" || form.role === "LAB_TECHNICIAN") ? 0.5 : 1 }}>
+                    <input type="checkbox" checked={form.isHeadOfCadre} onChange={(e) => setForm(p => ({ ...p, isHeadOfCadre: e.target.checked }))} disabled={form.role === "PHARMACY_TECH" || form.role === "LAB_TECHNICIAN"} />
+                    <span style={{ fontWeight: 600 }}>Assign as Head of Cadre</span>
+                  </label>
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginLeft: 21, marginTop: 4 }}>
+                    {(form.role === "PHARMACY_TECH" || form.role === "LAB_TECHNICIAN") ? "Pharmacy and Lab Technicians cannot be assigned as Heads." : "Only one person can be the head. Assigning this will remove the head status from any current head of this role."}
+                  </div>
+                </div>
                 {error && (
                   <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", color: "var(--red-400)", borderRadius: "var(--radius-sm)", marginBottom: 16, fontSize: "0.875rem" }}>
                     âš ï¸ {error}
@@ -191,11 +201,12 @@ export default function AdminUsersPage() {
                   <th>Role</th>
                   <th>Contact</th>
                   <th>Status</th>
-                  <th>Actions</th>
+                  <th>Head</th>
+                  <th style={{ textAlign: "right" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {isLoading && <tr><td colSpan={6} style={{ textAlign: "center", padding: "48px 0" }}>Loading users...</td></tr>}
+                {isLoading && <tr><td colSpan={7} style={{ textAlign: "center", padding: "48px 0" }}>Loading users...</td></tr>}
                 {filteredUsers.map((u) => (
                   <tr key={u.id} style={{ opacity: u.isActive ? 1 : 0.5 }}>
                     <td style={{ fontFamily: "monospace", color: "var(--teal-400)", fontWeight: 600 }}>{u.staffId}</td>
@@ -213,7 +224,10 @@ export default function AdminUsersPage() {
                       </span>
                     </td>
                     <td>
-                      <div style={{ display: "flex", gap: 8 }}>
+                      {u.isHeadOfCadre && <span className="badge badge-primary">Head</span>}
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
                         <button className="btn btn-secondary btn-sm" onClick={() => openEdit(u)}>Edit</button>
                         <button className="btn btn-secondary btn-sm" onClick={() => toggleActive(u)}>
                           {u.isActive ? "Deactivate" : "Activate"}

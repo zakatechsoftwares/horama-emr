@@ -22,6 +22,7 @@ model User {
   paymentOtpExpiry        DateTime?
   isActive                Boolean                    @default(true)
   canApproveFinance       Boolean                    @default(false)
+  isHeadOfCadre           Boolean                    @default(false)
   createdAt               DateTime                   @default(now())
   updatedAt               DateTime                   @updatedAt
   admissionsCreated       Admission[]

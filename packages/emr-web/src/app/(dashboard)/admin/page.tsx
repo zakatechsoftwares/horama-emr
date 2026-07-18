@@ -15,6 +15,7 @@ interface User {
   role: UserRole;
   phone: string | null;
   isActive: boolean;
+  isHeadOfCadre?: boolean;
   createdAt: string;
 }
 
@@ -129,7 +130,7 @@ export default function AdminPage() {
           <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
               <thead>
-                <tr><th>Staff ID</th><th>Name</th><th>Email</th><th>Role</th><th>Phone</th><th>Status</th><th>Actions</th></tr>
+                <tr><th>Staff ID</th><th>Name</th><th>Email</th><th>Role</th><th>Head</th><th>Phone</th><th>Status</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 {users.map((u) => (
@@ -138,6 +139,7 @@ export default function AdminPage() {
                     <td>{(u.firstName + ' ' + u.lastName)}</td>
                     <td style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>{u.email}</td>
                     <td><span className={`badge ${ROLE_COLORS[u.role] || "badge-slate"}`}>{u.role.replace(/_/g, " ")}</span></td>
+                    <td>{u.isHeadOfCadre && <span className="badge badge-primary">Head</span>}</td>
                     <td style={{ color: "var(--text-muted)" }}>{u.phone || "—"}</td>
                     <td>
                       <span className={`badge ${u.isActive ? "badge-green" : "badge-red"}`}>

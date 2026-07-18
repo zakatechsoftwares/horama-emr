@@ -8,9 +8,10 @@ export interface AuthRequest extends Request {
     role: UserRole;
     email: string;
     name: string;
-    firstName?: string;
-    lastName?: string;
-    canApproveFinance?: boolean;
+    firstName: string;
+    lastName: string;
+    canApproveFinance: boolean;
+    isHeadOfCadre: boolean;
   };
 }
 
@@ -34,6 +35,7 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       firstName: string;
       lastName: string;
       canApproveFinance: boolean;
+      isHeadOfCadre: boolean;
     };
 
     req.user = {
@@ -44,6 +46,7 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       firstName: payload.firstName,
       lastName: payload.lastName,
       canApproveFinance: payload.canApproveFinance,
+      isHeadOfCadre: payload.isHeadOfCadre,
     };
     next();
   } catch {
