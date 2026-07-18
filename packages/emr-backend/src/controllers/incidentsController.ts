@@ -70,7 +70,7 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
 // Update incident status (Admin/Proprietor only)
 router.patch("/:id/status", authenticate, authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const { status } = req.body;
 
     if (!["OPEN", "INVESTIGATING", "RESOLVED", "CLOSED"].includes(status)) {
@@ -102,7 +102,7 @@ router.patch("/:id/status", authenticate, authorize(UserRole.ADMIN, UserRole.PRO
 // Add a response to an incident thread
 router.post("/:id/responses", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const { response } = req.body;
 
     if (!response) {

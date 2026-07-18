@@ -65,12 +65,12 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
 // Take over a handover note
 router.post("/:id/takeover", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const { takeOverNotes } = req.body;
 
     const existing = await prisma.handoverNote.findUnique({
       where: { id },
-      include: { submittedBy: true }
+      include: { submittedBy: { select: { role: true } } }
     });
 
     if (!existing) {
@@ -84,7 +84,7 @@ router.post("/:id/takeover", authenticate, async (req: AuthRequest, res: Respons
     // "only staff in same department" - we enforce this by matching roles, 
     // unless the user is an admin or proprietor (they can override if needed, but normally they shouldn't take over shifts)
     const isAdmin = [UserRole.ADMIN, UserRole.PROPRIETOR].includes(req.user!.role);
-    if (!isAdmin && req.user!.role !== existing.submittedBy.role) {
+    if (!isAdmin && req.user!.role !== (existing.submittedBy.role as any)) {
       return res.status(403).json({ error: "Only staff with the same role can take over this shift" });
     }
 
