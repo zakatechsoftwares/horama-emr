@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
+import { Eye, X, Baby, User, Activity } from "lucide-react";
 
 export default function DeliveriesArchivePage() {
   const { data, isLoading } = useQuery({
@@ -12,6 +13,7 @@ export default function DeliveriesArchivePage() {
   });
 
   const deliveries = data || [];
+  const [selectedRecord, setSelectedRecord] = useState<any>(null);
 
   return (
     <div className="page-container">
@@ -38,14 +40,15 @@ export default function DeliveriesArchivePage() {
                   <th>Baby Outcome</th>
                   <th>Birth Weight (g)</th>
                   <th>Attended By</th>
+                  <th style={{ textAlign: "right" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {isLoading && (
-                  <tr><td colSpan={6} style={{ textAlign: "center", padding: 24 }}>Loading deliveries...</td></tr>
+                  <tr><td colSpan={7} style={{ textAlign: "center", padding: 24 }}>Loading deliveries...</td></tr>
                 )}
                 {!isLoading && deliveries.length === 0 && (
-                  <tr><td colSpan={6} style={{ textAlign: "center", padding: 24 }}>No delivery records found.</td></tr>
+                  <tr><td colSpan={7} style={{ textAlign: "center", padding: 24 }}>No delivery records found.</td></tr>
                 )}
                 {deliveries.map((record: any) => (
                   <tr key={record.id}>
@@ -60,6 +63,15 @@ export default function DeliveriesArchivePage() {
                     <td>{record.babyOutcome}</td>
                     <td>{record.babyBirthWeightG || "—"}</td>
                     <td>{record.deliveredBy?.firstName} {record.deliveredBy?.lastName}</td>
+                    <td style={{ textAlign: "right" }}>
+                      <button 
+                        className="btn btn-secondary" 
+                        style={{ padding: "6px 12px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                        onClick={() => setSelectedRecord(record)}
+                      >
+                        <Eye size={16} /> View Details
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -67,6 +79,81 @@ export default function DeliveriesArchivePage() {
           </div>
         </div>
       </div>
+
+      {selectedRecord && (
+        <div className="modal-backdrop">
+          <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: "800px", padding: 0, display: "flex", flexDirection: "column", maxHeight: "90vh" }}>
+            <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 className="section-title" style={{ margin: 0 }}>Delivery Record Details</h2>
+              <button onClick={() => setSelectedRecord(null)} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer" }}>
+                <X size={24} />
+              </button>
+            </div>
+            
+            <div style={{ padding: "24px", overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: "24px" }}>
+              {/* Maternal Details */}
+              <div style={{ background: "rgba(59, 130, 246, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(59, 130, 246, 0.2)" }}>
+                <h3 style={{ margin: "0 0 16px 0", color: "var(--primary-color)", fontSize: "1rem", display: "flex", alignItems: "center", gap: "8px" }}>
+                  <User size={18} /> Maternal & Delivery Information
+                </h3>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", fontSize: "0.9rem" }}>
+                  <div><strong style={{ color: "var(--text-muted)" }}>Patient Name:</strong><br/>{selectedRecord.labourRecord?.patient?.firstName} {selectedRecord.labourRecord?.patient?.lastName} ({selectedRecord.labourRecord?.patient?.hospitalNumber})</div>
+                  <div><strong style={{ color: "var(--text-muted)" }}>Date & Time:</strong><br/>{new Date(selectedRecord.deliveryDatetime).toLocaleString()}</div>
+                  <div><strong style={{ color: "var(--text-muted)" }}>Mode of Delivery:</strong><br/>{selectedRecord.modeOfDelivery}</div>
+                  <div><strong style={{ color: "var(--text-muted)" }}>Indication:</strong><br/>{selectedRecord.indication || "N/A"}</div>
+                  <div><strong style={{ color: "var(--text-muted)" }}>2nd Stage Duration (min):</strong><br/>{selectedRecord.secondStageDurationMin || "N/A"}</div>
+                  <div><strong style={{ color: "var(--text-muted)" }}>Est. Blood Loss (mL):</strong><br/>{selectedRecord.bloodLossMl || "N/A"}</div>
+                  <div><strong style={{ color: "var(--text-muted)" }}>Perineum:</strong><br/>{selectedRecord.perineum || "N/A"}</div>
+                  <div><strong style={{ color: "var(--text-muted)" }}>3rd Stage Management:</strong><br/>{selectedRecord.thirdStageManagement || "N/A"}</div>
+                  <div><strong style={{ color: "var(--text-muted)" }}>Placenta Delivery Time:</strong><br/>{selectedRecord.placentaDeliveryTime ? new Date(selectedRecord.placentaDeliveryTime).toLocaleString() : "N/A"}</div>
+                  <div><strong style={{ color: "var(--text-muted)" }}>Attended By:</strong><br/>{selectedRecord.deliveredBy?.firstName} {selectedRecord.deliveredBy?.lastName}</div>
+                </div>
+              </div>
+
+              {/* Baby Details */}
+              <div style={{ background: "rgba(16, 185, 129, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(16, 185, 129, 0.2)" }}>
+                <h3 style={{ margin: "0 0 16px 0", color: "var(--green-500)", fontSize: "1rem", display: "flex", alignItems: "center", gap: "8px" }}>
+                  <Baby size={18} /> Baby Information
+                </h3>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", fontSize: "0.9rem" }}>
+                  <div><strong style={{ color: "var(--text-muted)" }}>Sex:</strong><br/>{selectedRecord.babySex || "N/A"}</div>
+                  <div><strong style={{ color: "var(--text-muted)" }}>Birth Weight (g):</strong><br/>{selectedRecord.babyBirthWeightG || "N/A"}</div>
+                  <div><strong style={{ color: "var(--text-muted)" }}>APGAR Score (1m / 5m / 10m):</strong><br/>{selectedRecord.babyApgar1Min || "-"}/{selectedRecord.babyApgar5Min || "-"}/{selectedRecord.babyApgar10Min || "-"}</div>
+                  <div><strong style={{ color: "var(--text-muted)" }}>Resuscitation Performed:</strong><br/>{selectedRecord.babyResuscitation ? "Yes" : "No"}</div>
+                  <div style={{ gridColumn: "1 / -1" }}><strong style={{ color: "var(--text-muted)" }}>Baby Outcome:</strong><br/>{selectedRecord.babyOutcome}</div>
+                </div>
+              </div>
+
+              {/* Postnatal Details */}
+              <div style={{ background: "rgba(245, 158, 11, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(245, 158, 11, 0.2)" }}>
+                <h3 style={{ margin: "0 0 16px 0", color: "var(--yellow-500)", fontSize: "1rem", display: "flex", alignItems: "center", gap: "8px" }}>
+                  <Activity size={18} /> Immediate Postnatal Check
+                </h3>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", fontSize: "0.9rem" }}>
+                  <div><strong style={{ color: "var(--text-muted)" }}>Blood Pressure:</strong><br/>{selectedRecord.immediatePostnatalBp || "N/A"}</div>
+                  <div><strong style={{ color: "var(--text-muted)" }}>Pulse (bpm):</strong><br/>{selectedRecord.immediatePostnatalPulse || "N/A"}</div>
+                  {(selectedRecord.complications || selectedRecord.notes) && (
+                    <div style={{ gridColumn: "1 / -1", marginTop: "8px", paddingTop: "16px", borderTop: "1px solid var(--border-color)" }}>
+                      {selectedRecord.complications && (
+                        <div style={{ marginBottom: "12px" }}>
+                          <strong style={{ color: "var(--red-400)" }}>Complications:</strong>
+                          <p style={{ margin: "4px 0 0 0", color: "var(--text-color)" }}>{selectedRecord.complications}</p>
+                        </div>
+                      )}
+                      {selectedRecord.notes && (
+                        <div>
+                          <strong style={{ color: "var(--text-muted)" }}>Additional Notes:</strong>
+                          <p style={{ margin: "4px 0 0 0", color: "var(--text-color)" }}>{selectedRecord.notes}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
