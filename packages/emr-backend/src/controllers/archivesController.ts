@@ -8,7 +8,7 @@ const router = Router();
 // ---------------------------------------------------------------------------
 // GET /api/archives/deliveries
 // ---------------------------------------------------------------------------
-router.get("/deliveries", authorize(UserRole.RECEPTIONIST, UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.DOCTOR, UserRole.NURSE), async (req: AuthRequest, res: Response) => {
+router.get("/deliveries", authenticate, authorize(UserRole.RECEPTIONIST, UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.DOCTOR, UserRole.NURSE), async (req: AuthRequest, res: Response) => {
   try {
     const deliveries = await prisma.labourDeliveryOutcome.findMany({
       include: {
@@ -33,7 +33,7 @@ router.get("/deliveries", authorize(UserRole.RECEPTIONIST, UserRole.PROPRIETOR, 
 // ---------------------------------------------------------------------------
 // GET /api/archives/surgeries
 // ---------------------------------------------------------------------------
-router.get("/surgeries", authorize(UserRole.RECEPTIONIST, UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.DOCTOR, UserRole.NURSE), async (req: AuthRequest, res: Response) => {
+router.get("/surgeries", authenticate, authorize(UserRole.RECEPTIONIST, UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.DOCTOR, UserRole.NURSE), async (req: AuthRequest, res: Response) => {
   try {
     const surgeries = await prisma.operationNote.findMany({
       include: {
@@ -52,7 +52,7 @@ router.get("/surgeries", authorize(UserRole.RECEPTIONIST, UserRole.PROPRIETOR, U
 // ---------------------------------------------------------------------------
 // GET /api/archives/admissions
 // ---------------------------------------------------------------------------
-router.get("/admissions", authorize(UserRole.RECEPTIONIST, UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.DOCTOR, UserRole.NURSE), async (req: AuthRequest, res: Response) => {
+router.get("/admissions", authenticate, authorize(UserRole.RECEPTIONIST, UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.DOCTOR, UserRole.NURSE), async (req: AuthRequest, res: Response) => {
   try {
     const admissions = await prisma.admission.findMany({
       where: {
@@ -75,7 +75,7 @@ router.get("/admissions", authorize(UserRole.RECEPTIONIST, UserRole.PROPRIETOR, 
 // ---------------------------------------------------------------------------
 // GET /api/archives/mortality
 // ---------------------------------------------------------------------------
-router.get("/mortality", authorize(UserRole.RECEPTIONIST, UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.DOCTOR, UserRole.NURSE), async (req: AuthRequest, res: Response) => {
+router.get("/mortality", authenticate, authorize(UserRole.RECEPTIONIST, UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.DOCTOR, UserRole.NURSE), async (req: AuthRequest, res: Response) => {
   try {
     const mortalities = await prisma.mortalityRecord.findMany({
       include: {
