@@ -180,11 +180,10 @@ export default function StaffHandoversPage() {
             
             <div style={{ padding: "32px" }}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24, marginBottom: 24 }}>
-                <div className="form-group">
-                  <label style={{ fontWeight: 500, marginBottom: 8, display: "block" }}>Department</label>
+                <div>
+                  <label className="form-label">Department</label>
                   <select 
-                    className="emr-input" 
-                    style={{ background: "var(--bg-color)", height: 48 }}
+                    className="form-control" 
                     value={formData.department} 
                     onChange={e => setFormData({ ...formData, department: e.target.value })}
                   >
@@ -192,11 +191,10 @@ export default function StaffHandoversPage() {
                   </select>
                 </div>
                 
-                <div className="form-group">
-                  <label style={{ fontWeight: 500, marginBottom: 8, display: "block" }}>Shift</label>
+                <div>
+                  <label className="form-label">Shift</label>
                   <select 
-                    className="emr-input" 
-                    style={{ background: "var(--bg-color)", height: 48 }}
+                    className="form-control" 
                     value={formData.shift} 
                     onChange={e => setFormData({ ...formData, shift: e.target.value })}
                   >
@@ -205,12 +203,11 @@ export default function StaffHandoversPage() {
                 </div>
               </div>
               
-              <div className="form-group">
-                <label style={{ fontWeight: 500, marginBottom: 8, display: "block" }}>Handover Notes</label>
+              <div>
+                <label className="form-label">Handover Notes</label>
                 <textarea 
-                  className="emr-input" 
+                  className="form-control" 
                   rows={8}
-                  style={{ background: "var(--bg-color)", resize: "vertical", padding: 16, lineHeight: 1.6 }}
                   value={formData.notes} 
                   onChange={e => setFormData({ ...formData, notes: e.target.value })}
                   placeholder="E.g.,&#10;1. Patient in Bed 4 needs vitals checked at 8PM.&#10;2. Pending lab results for Mr. John Doe.&#10;3. Restocked Paracetamol in the ward."
@@ -219,10 +216,9 @@ export default function StaffHandoversPage() {
             </div>
             
             <div style={{ padding: "20px 32px", background: "rgba(0,0,0,0.02)", borderTop: "1px solid var(--border-color)", display: "flex", gap: 12, justifyContent: "flex-end" }}>
-              <button className="btn btn-secondary" style={{ padding: "10px 24px" }} onClick={() => setShowCreate(false)}>Cancel</button>
+              <button className="btn btn-secondary" onClick={() => setShowCreate(false)}>Cancel</button>
               <button 
                 className="btn btn-primary" 
-                style={{ padding: "10px 24px" }} 
                 onClick={() => createHandover.mutate(formData)} 
                 disabled={createHandover.isPending || !formData.notes}
               >
@@ -244,12 +240,11 @@ export default function StaffHandoversPage() {
             </div>
             
             <div style={{ padding: "32px" }}>
-              <div className="form-group">
-                <label style={{ fontWeight: 500, marginBottom: 8, display: "block" }}>Takeover Remarks (Optional)</label>
+              <div>
+                <label className="form-label">Takeover Remarks (Optional)</label>
                 <textarea 
-                  className="emr-input" 
+                  className="form-control" 
                   rows={4}
-                  style={{ background: "var(--bg-color)", padding: 16 }}
                   value={takeOverNotes} 
                   onChange={e => setTakeOverNotes(e.target.value)}
                   placeholder="Any observations upon taking over, missing items, or acknowledgments..."
@@ -258,10 +253,10 @@ export default function StaffHandoversPage() {
             </div>
             
             <div style={{ padding: "20px 32px", background: "rgba(0,0,0,0.02)", borderTop: "1px solid var(--border-color)", display: "flex", gap: 12, justifyContent: "flex-end" }}>
-              <button className="btn btn-secondary" style={{ padding: "10px 24px" }} onClick={() => setShowTakeover(null)}>Cancel</button>
+              <button className="btn btn-secondary" onClick={() => setShowTakeover(null)}>Cancel</button>
               <button 
                 className="btn btn-primary" 
-                style={{ padding: "10px 24px", background: "var(--green-600)" }} 
+                style={{ background: "var(--green-600)" }} 
                 onClick={() => takeoverHandover.mutate({ id: showTakeover, takeOverNotes })} 
                 disabled={takeoverHandover.isPending}
               >
