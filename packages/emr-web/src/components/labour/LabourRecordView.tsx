@@ -105,6 +105,31 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
         <LabourAlertsPanel alerts={unacknowledgedAlerts} onActioned={fetchRecord} />
       )}
 
+      {/* Delivery Outcome Section */}
+      {record.deliveryOutcome && (
+        <div className="glass" style={{ padding: "24px", borderLeft: "4px solid var(--green-500)" }}>
+          <h2 className="section-title" style={{ marginBottom: "16px", display: "flex", alignItems: "center", gap: "8px" }}>
+            <Baby size={20} color="var(--green-500)" /> Delivery Outcome
+          </h2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px", fontSize: "0.875rem" }}>
+            <div><strong style={{ color: "var(--text-muted)" }}>Time of Delivery:</strong><br />{new Date(record.deliveryOutcome.deliveryDatetime).toLocaleString()}</div>
+            <div><strong style={{ color: "var(--text-muted)" }}>Mode:</strong><br />{record.deliveryOutcome.modeOfDelivery}</div>
+            <div><strong style={{ color: "var(--text-muted)" }}>Blood Loss (ml):</strong><br />{record.deliveryOutcome.bloodLossMl || "N/A"}</div>
+            <div><strong style={{ color: "var(--text-muted)" }}>Baby Sex:</strong><br />{record.deliveryOutcome.babySex || "N/A"}</div>
+            <div><strong style={{ color: "var(--text-muted)" }}>Birth Weight (g):</strong><br />{record.deliveryOutcome.babyBirthWeightG || "N/A"}</div>
+            <div><strong style={{ color: "var(--text-muted)" }}>APGAR (1/5/10 min):</strong><br />{record.deliveryOutcome.babyApgar1Min || "-"}/{record.deliveryOutcome.babyApgar5Min || "-"}/{record.deliveryOutcome.babyApgar10Min || "-"}</div>
+            <div><strong style={{ color: "var(--text-muted)" }}>Baby Outcome:</strong><br />{record.deliveryOutcome.babyOutcome}</div>
+            <div><strong style={{ color: "var(--text-muted)" }}>Perineum:</strong><br />{record.deliveryOutcome.perineum || "N/A"}</div>
+          </div>
+          {(record.deliveryOutcome.complications || record.deliveryOutcome.notes) && (
+            <div style={{ marginTop: "16px", paddingTop: "16px", borderTop: "1px solid var(--border-color)", fontSize: "0.875rem" }}>
+              {record.deliveryOutcome.complications && <div style={{ marginBottom: "8px" }}><strong style={{ color: "var(--red-400)" }}>Complications:</strong> {record.deliveryOutcome.complications}</div>}
+              {record.deliveryOutcome.notes && <div><strong style={{ color: "var(--text-muted)" }}>Notes:</strong> {record.deliveryOutcome.notes}</div>}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Chart Section */}
       <div className="glass" style={{ padding: "24px" }}>
         <h2 className="section-title" style={{ marginBottom: "16px" }}>Labour Care Guide Chart</h2>
