@@ -244,7 +244,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
       <TopBar title="Purchase Requisitions" subtitle={user?.role === "ACCOUNTANT" ? "Requisitions Archive" : `${departmentTitle} Department`} />
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
-        {user?.role !== "ACCOUNTANT" && (
+        {user?.role !== "ACCOUNTANT" && (user?.isHeadOfCadre || user?.role === "ADMIN" || user?.role === "PROPRIETOR") && (
           <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}>
             <button className="btn btn-primary" onClick={() => setShowModal(true)}>
               + New Requisition
