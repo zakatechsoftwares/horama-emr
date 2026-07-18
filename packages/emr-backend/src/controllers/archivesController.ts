@@ -1,5 +1,5 @@
 import { Router, Response } from "express";
-import { AuthRequest, authorize } from "../middleware/authMiddleware";
+import { AuthRequest, authorize, authenticate } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 import prisma from "../lib/prisma";
 
