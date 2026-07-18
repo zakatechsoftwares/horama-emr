@@ -20,55 +20,68 @@ export default function AdminHandoversPage() {
           <h2 style={{ margin: 0 }}>All Handover Records</h2>
         </div>
 
-        <div style={{ display: "grid", gap: 20 }}>
-          {isLoading && <p>Loading handovers...</p>}
-          {!isLoading && handovers.length === 0 && (
-            <div className="glass" style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
+        <div className="table-scroll-container animate-fade-up">
+          {isLoading ? (
+            <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading handovers...</div>
+          ) : handovers.length === 0 ? (
+            <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
               No handovers available in the system.
             </div>
+          ) : (
+            <table className="emr-table">
+              <thead>
+                <tr>
+                  <th>Date & Time</th>
+                  <th>Department</th>
+                  <th>Shift</th>
+                  <th>Submitted By</th>
+                  <th>Notes</th>
+                  <th style={{ textAlign: "center" }}>Status</th>
+                  <th>Taken Over By</th>
+                </tr>
+              </thead>
+              <tbody>
+                {handovers.map((h: any) => {
+                  const isPending = !h.takenOverById;
+                  return (
+                    <tr key={h.id} style={isPending ? { background: "rgba(234,179,8,0.04)", borderLeft: "3px solid var(--yellow-400)" } : {}}>
+                      <td style={{ color: "var(--text-muted)", fontSize: "0.82rem", whiteSpace: "nowrap" }}>
+                        {new Date(h.createdAt).toLocaleDateString()} {new Date(h.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                      </td>
+                      <td style={{ fontWeight: 500 }}>{h.department}</td>
+                      <td>{h.shift}</td>
+                      <td style={{ fontSize: "0.85rem" }}>
+                        {h.submittedBy?.firstName} {h.submittedBy?.lastName}
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{h.submittedBy?.role}</div>
+                      </td>
+                      <td style={{ fontSize: "0.85rem", maxWidth: 200, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={h.notes}>
+                        {h.notes}
+                      </td>
+                      <td style={{ textAlign: "center" }}>
+                        {h.takenOverById ? (
+                          <span style={{ display: "inline-flex", padding: "4px 10px", borderRadius: 12, fontSize: "0.75rem", fontWeight: 600, background: "rgba(16,185,129,0.15)", color: "var(--green-500)" }}>
+                            Taken Over
+                          </span>
+                        ) : (
+                          <span style={{ display: "inline-flex", padding: "4px 10px", borderRadius: 12, fontSize: "0.75rem", fontWeight: 600, background: "rgba(234,179,8,0.15)", color: "#ca8a04" }}>
+                            Pending
+                          </span>
+                        )}
+                      </td>
+                      <td style={{ fontSize: "0.85rem" }}>
+                        {h.takenOverById ? (
+                          <>
+                            {h.takenOverBy?.firstName} {h.takenOverBy?.lastName}
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{new Date(h.updatedAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+                          </>
+                        ) : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           )}
-          
-          {handovers.map((h: any) => (
-            <div key={h.id} className="card" style={{ padding: 24 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
-                <div>
-                  <h3 style={{ margin: "0 0 8px 0" }}>{h.department} - {h.shift} Shift</h3>
-                  <div style={{ fontSize: "0.9rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 8 }}>
-                    <Clock size={14} /> 
-                    Submitted by {h.submittedBy?.firstName} {h.submittedBy?.lastName} ({h.submittedBy?.role}) 
-                    at {new Date(h.createdAt).toLocaleString()}
-                  </div>
-                </div>
-                <div>
-                  {h.takenOverById ? (
-                    <span className="badge badge-success" style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                      <CheckCircle size={14} /> Taken Over
-                    </span>
-                  ) : (
-                    <span className="badge badge-warning">Pending Takeover</span>
-                  )}
-                </div>
-              </div>
-
-              <div style={{ background: "rgba(0,0,0,0.03)", padding: 16, borderRadius: 8, whiteSpace: "pre-wrap", marginBottom: 16, border: "1px solid var(--border-color)" }}>
-                {h.notes}
-              </div>
-
-              {h.takenOverById && (
-                <div style={{ background: "rgba(16, 185, 129, 0.05)", padding: 16, borderRadius: 8, border: "1px solid rgba(16, 185, 129, 0.2)" }}>
-                  <div style={{ fontSize: "0.9rem", color: "var(--green-500)", fontWeight: 500, marginBottom: 8 }}>
-                    Taken over by {h.takenOverBy?.firstName} {h.takenOverBy?.lastName} ({h.takenOverBy?.role}) at {new Date(h.updatedAt).toLocaleString()}
-                  </div>
-                  {h.takeOverNotes && (
-                    <div style={{ fontSize: "0.95rem", whiteSpace: "pre-wrap" }}>
-                      <strong>Takeover Notes:</strong><br/>
-                      {h.takeOverNotes}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
         </div>
       </div>
     </div>

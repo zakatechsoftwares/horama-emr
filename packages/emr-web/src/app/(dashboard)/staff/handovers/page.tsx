@@ -76,107 +76,80 @@ export default function StaffHandoversPage() {
           </button>
         </div>
 
-        <div style={{ display: "grid", gap: 24, gridTemplateColumns: "repeat(auto-fill, minmax(400px, 1fr))" }}>
-          {isLoading && (
-            <div style={{ gridColumn: "1 / -1", padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
-              <div className="loading-spinner" style={{ margin: "0 auto 16px auto" }}></div>
-              Loading handovers...
+        <div className="table-scroll-container animate-fade-up">
+          {isLoading ? (
+            <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading handovers...</div>
+          ) : handovers.length === 0 ? (
+            <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
+              No handovers available.
             </div>
+          ) : (
+            <table className="emr-table">
+              <thead>
+                <tr>
+                  <th>Date & Time</th>
+                  <th>Department</th>
+                  <th>Shift</th>
+                  <th>Submitted By</th>
+                  <th>Notes</th>
+                  <th style={{ textAlign: "center" }}>Status</th>
+                  <th>Taken Over By</th>
+                  <th style={{ textAlign: "center" }}>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {handovers.map((h: any) => {
+                  const isPending = !h.takenOverById;
+                  return (
+                    <tr key={h.id} style={isPending ? { background: "rgba(234,179,8,0.04)", borderLeft: "3px solid var(--yellow-400)" } : {}}>
+                      <td style={{ color: "var(--text-muted)", fontSize: "0.82rem", whiteSpace: "nowrap" }}>
+                        {new Date(h.createdAt).toLocaleDateString()} {new Date(h.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                      </td>
+                      <td style={{ fontWeight: 500 }}>{h.department}</td>
+                      <td>{h.shift}</td>
+                      <td style={{ fontSize: "0.85rem" }}>
+                        {h.submittedBy?.firstName} {h.submittedBy?.lastName}
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{h.submittedBy?.role}</div>
+                      </td>
+                      <td style={{ fontSize: "0.85rem", maxWidth: 200, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={h.notes}>
+                        {h.notes}
+                      </td>
+                      <td style={{ textAlign: "center" }}>
+                        {h.takenOverById ? (
+                          <span style={{ display: "inline-flex", padding: "4px 10px", borderRadius: 12, fontSize: "0.75rem", fontWeight: 600, background: "rgba(16,185,129,0.15)", color: "var(--green-500)" }}>
+                            Taken Over
+                          </span>
+                        ) : (
+                          <span style={{ display: "inline-flex", padding: "4px 10px", borderRadius: 12, fontSize: "0.75rem", fontWeight: 600, background: "rgba(234,179,8,0.15)", color: "#ca8a04" }}>
+                            Pending
+                          </span>
+                        )}
+                      </td>
+                      <td style={{ fontSize: "0.85rem" }}>
+                        {h.takenOverById ? (
+                          <>
+                            {h.takenOverBy?.firstName} {h.takenOverBy?.lastName}
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{new Date(h.updatedAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+                          </>
+                        ) : "—"}
+                      </td>
+                      <td style={{ textAlign: "center" }}>
+                        {!h.takenOverById && (
+                          <button 
+                            className="btn btn-secondary btn-sm" 
+                            style={{ fontSize: "0.75rem", fontWeight: 500 }}
+                            onClick={() => setShowTakeover(h.id)}
+                          >
+                            Take Over Shift
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           )}
-          {!isLoading && handovers.length === 0 && (
-            <div className="glass" style={{ gridColumn: "1 / -1", padding: 60, textAlign: "center", color: "var(--text-muted)", borderRadius: 16 }}>
-              <CheckCircle size={48} style={{ margin: "0 auto 16px auto", opacity: 0.2 }} />
-              <h3 style={{ margin: "0 0 8px 0" }}>No Open Handovers</h3>
-              <p style={{ margin: 0 }}>All shifts are currently covered or no handovers have been submitted recently.</p>
-            </div>
-          )}
-          
-          {handovers.map((h: any) => (
-            <div key={h.id} className="card hover-lift" style={{ 
-              padding: 0, 
-              display: "flex", 
-              flexDirection: "column",
-              borderLeft: h.takenOverById ? "4px solid var(--green-500)" : "4px solid var(--yellow-500)",
-              overflow: "hidden"
-            }}>
-              <div style={{ padding: 24, flex: 1 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 20 }}>
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                      <h3 style={{ margin: 0, fontSize: "1.2rem" }}>{h.department}</h3>
-                      <span style={{ fontSize: "0.85rem", padding: "2px 8px", background: "rgba(0,0,0,0.05)", borderRadius: 12, color: "var(--text-muted)" }}>
-                        {h.shift} Shift
-                      </span>
-                    </div>
-                    <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 6 }}>
-                      <Clock size={14} opacity={0.7} /> 
-                      {new Date(h.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})} on {new Date(h.createdAt).toLocaleDateString()}
-                    </div>
-                  </div>
-                  <div>
-                    {h.takenOverById ? (
-                      <span className="badge badge-success" style={{ display: "flex", alignItems: "center", gap: 4, padding: "6px 10px" }}>
-                        <CheckCircle size={14} /> Taken Over
-                      </span>
-                    ) : (
-                      <span className="badge badge-warning" style={{ padding: "6px 10px" }}>Pending Takeover</span>
-                    )}
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
-                  <div style={{ width: 32, height: 32, borderRadius: "50%", background: "var(--primary-color)", color: "white", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold", fontSize: "0.9rem" }}>
-                    {h.submittedBy?.firstName?.[0]}{h.submittedBy?.lastName?.[0]}
-                  </div>
-                  <div>
-                    <div style={{ fontSize: "0.9rem", fontWeight: 500 }}>{h.submittedBy?.firstName} {h.submittedBy?.lastName}</div>
-                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{h.submittedBy?.role}</div>
-                  </div>
-                </div>
-
-                <div style={{ 
-                  background: "rgba(0,0,0,0.02)", 
-                  padding: 16, 
-                  borderRadius: 12, 
-                  whiteSpace: "pre-wrap", 
-                  fontSize: "0.95rem",
-                  lineHeight: 1.5,
-                  border: "1px solid rgba(0,0,0,0.05)" 
-                }}>
-                  {h.notes}
-                </div>
-              </div>
-
-              <div style={{ background: h.takenOverById ? "rgba(16, 185, 129, 0.05)" : "rgba(0,0,0,0.02)", padding: "16px 24px", borderTop: "1px solid var(--border-color)" }}>
-                {h.takenOverById ? (
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: h.takeOverNotes ? 12 : 0 }}>
-                      <div style={{ width: 28, height: 28, borderRadius: "50%", background: "var(--green-500)", color: "white", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold", fontSize: "0.8rem" }}>
-                        {h.takenOverBy?.firstName?.[0]}{h.takenOverBy?.lastName?.[0]}
-                      </div>
-                      <div>
-                        <div style={{ fontSize: "0.85rem", color: "var(--green-600)", fontWeight: 600 }}>Taken over by {h.takenOverBy?.firstName} {h.takenOverBy?.lastName}</div>
-                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{new Date(h.updatedAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})} on {new Date(h.updatedAt).toLocaleDateString()}</div>
-                      </div>
-                    </div>
-                    {h.takeOverNotes && (
-                      <div style={{ fontSize: "0.9rem", whiteSpace: "pre-wrap", color: "var(--text-color)", background: "white", padding: 12, borderRadius: 8, border: "1px solid rgba(16, 185, 129, 0.2)" }}>
-                        <strong>Remarks:</strong> {h.takeOverNotes}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <button 
-                    className="btn btn-secondary" 
-                    style={{ width: "100%", padding: "10px", fontWeight: 500 }}
-                    onClick={() => setShowTakeover(h.id)}
-                  >
-                    Take Over Shift
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
         </div>
       </div>
 

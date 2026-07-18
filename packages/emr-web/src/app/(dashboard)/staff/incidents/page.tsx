@@ -65,91 +65,121 @@ export default function StaffIncidentsPage() {
           </button>
         </div>
 
-        <div style={{ display: "grid", gap: 20 }}>
-          {isLoading && <p>Loading incidents...</p>}
-          {!isLoading && incidents.length === 0 && (
-            <div className="glass" style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
+        <div className="table-scroll-container animate-fade-up">
+          {isLoading ? (
+            <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading incidents...</div>
+          ) : incidents.length === 0 ? (
+            <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
               You have not reported any incidents.
             </div>
+          ) : (
+            <table className="emr-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Department</th>
+                  <th>Title</th>
+                  <th>Severity</th>
+                  <th style={{ textAlign: "center" }}>Status</th>
+                  <th>Description</th>
+                  <th style={{ textAlign: "center" }}>Responses</th>
+                  <th style={{ textAlign: "center" }}>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {incidents.map((inc: any) => (
+                  <tr key={inc.id} style={inc.severity === 'CRITICAL' && inc.status !== 'CLOSED' && inc.status !== 'RESOLVED' ? { background: "rgba(239,68,68,0.04)", borderLeft: "3px solid var(--red-400)" } : {}}>
+                    <td style={{ color: "var(--text-muted)", fontSize: "0.82rem", whiteSpace: "nowrap" }}>
+                      {new Date(inc.createdAt).toLocaleDateString()}
+                    </td>
+                    <td style={{ fontWeight: 500 }}>{inc.department}</td>
+                    <td style={{ fontWeight: 600 }}>{inc.title}</td>
+                    <td>
+                      <span className={`badge ${inc.severity === 'CRITICAL' ? 'badge-danger' : inc.severity === 'HIGH' ? 'badge-warning' : 'badge-secondary'}`}>
+                        {inc.severity}
+                      </span>
+                    </td>
+                    <td style={{ textAlign: "center" }}>
+                      <span className={`badge ${inc.status === 'RESOLVED' ? 'badge-success' : inc.status === 'CLOSED' ? 'badge-secondary' : 'badge-warning'}`}>
+                        {inc.status}
+                      </span>
+                    </td>
+                    <td style={{ fontSize: "0.85rem", maxWidth: 250, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={inc.description}>
+                      {inc.description}
+                    </td>
+                    <td style={{ textAlign: "center", fontSize: "0.85rem", color: "var(--primary-color)", fontWeight: 600 }}>
+                      <MessageSquare size={14} style={{ verticalAlign: "middle", marginRight: 4 }} />
+                      {inc.responses?.length || 0}
+                    </td>
+                    <td style={{ textAlign: "center" }}>
+                      <button 
+                        className="btn btn-secondary btn-sm" 
+                        onClick={() => setSelectedIncident(inc)}
+                      >
+                        View Thread
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
-          
-          {incidents.map((inc: any) => (
-            <div key={inc.id} className="card" style={{ padding: 24, cursor: "pointer", transition: "transform 0.2s" }} onClick={() => setSelectedIncident(inc)}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
-                <div>
-                  <h3 style={{ margin: "0 0 4px 0", display: "flex", alignItems: "center", gap: 8 }}>
-                    {inc.title}
-                  </h3>
-                  <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
-                    {inc.department} • Reported on {new Date(inc.createdAt).toLocaleDateString()}
-                  </div>
-                </div>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <span className={`badge ${inc.severity === 'CRITICAL' ? 'badge-danger' : inc.severity === 'HIGH' ? 'badge-warning' : 'badge-secondary'}`}>
-                    {inc.severity}
-                  </span>
-                  <span className={`badge ${inc.status === 'RESOLVED' ? 'badge-success' : inc.status === 'CLOSED' ? 'badge-secondary' : 'badge-warning'}`}>
-                    {inc.status}
-                  </span>
-                </div>
-              </div>
-              <p style={{ margin: 0, color: "var(--text-muted)", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-                {inc.description}
-              </p>
-              <div style={{ marginTop: 12, fontSize: "0.85rem", display: "flex", alignItems: "center", gap: 6, color: "var(--primary-color)" }}>
-                <MessageSquare size={14} /> {inc.responses?.length || 0} Responses
-              </div>
-            </div>
-          ))}
         </div>
       </div>
 
       {showCreate && (
         <div className="modal-backdrop">
-          <div className="glass modal-content animate-fade-up">
-            <h2 className="section-title">Report an Incident</h2>
-            
-            <div className="form-group">
-              <label>Title</label>
-              <input 
-                className="emr-input" 
-                value={formData.title} 
-                onChange={e => setFormData({ ...formData, title: e.target.value })}
-                placeholder="Brief summary of the incident"
-              />
+          <div className="glass modal-content animate-fade-up" style={{ maxWidth: 600, padding: 0, overflow: "hidden" }}>
+            <div style={{ padding: "24px 32px", borderBottom: "1px solid var(--border-color)", background: "rgba(0,0,0,0.02)" }}>
+              <h2 style={{ margin: "0 0 8px 0", fontSize: "1.5rem" }}>Report an Incident</h2>
+              <p style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.95rem" }}>
+                Provide details about the incident.
+              </p>
             </div>
+            
+            <div style={{ padding: "32px" }}>
+              <div style={{ marginBottom: 24 }}>
+                <label className="form-label">Title</label>
+                <input 
+                  className="form-control" 
+                  value={formData.title} 
+                  onChange={e => setFormData({ ...formData, title: e.target.value })}
+                  placeholder="Brief summary of the incident"
+                />
+              </div>
 
-            <div style={{ display: "flex", gap: 16 }}>
-              <div className="form-group" style={{ flex: 1 }}>
-                <label>Department</label>
-                <select className="emr-input" value={formData.department} onChange={e => setFormData({ ...formData, department: e.target.value })}>
-                  {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
-                </select>
+              <div style={{ display: "flex", gap: 16, marginBottom: 24 }}>
+                <div style={{ flex: 1 }}>
+                  <label className="form-label">Department</label>
+                  <select className="form-control" value={formData.department} onChange={e => setFormData({ ...formData, department: e.target.value })}>
+                    {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                </div>
+                
+                <div style={{ flex: 1 }}>
+                  <label className="form-label">Severity</label>
+                  <select className="form-control" value={formData.severity} onChange={e => setFormData({ ...formData, severity: e.target.value })}>
+                    {SEVERITIES.map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
               </div>
               
-              <div className="form-group" style={{ flex: 1 }}>
-                <label>Severity</label>
-                <select className="emr-input" value={formData.severity} onChange={e => setFormData({ ...formData, severity: e.target.value })}>
-                  {SEVERITIES.map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
+              <div>
+                <label className="form-label">Description</label>
+                <textarea 
+                  className="form-control" 
+                  rows={5}
+                  value={formData.description} 
+                  onChange={e => setFormData({ ...formData, description: e.target.value })}
+                  placeholder="Provide a detailed description of what happened..."
+                />
               </div>
             </div>
             
-            <div className="form-group">
-              <label>Description</label>
-              <textarea 
-                className="emr-input" 
-                rows={5}
-                value={formData.description} 
-                onChange={e => setFormData({ ...formData, description: e.target.value })}
-                placeholder="Provide a detailed description of what happened..."
-              />
-            </div>
-            
-            <div style={{ display: "flex", gap: 12, justifyContent: "flex-end", marginTop: 24 }}>
+            <div style={{ padding: "20px 32px", background: "rgba(0,0,0,0.02)", borderTop: "1px solid var(--border-color)", display: "flex", gap: 12, justifyContent: "flex-end" }}>
               <button className="btn btn-secondary" onClick={() => setShowCreate(false)}>Cancel</button>
               <button className="btn btn-primary" onClick={() => createIncident.mutate(formData)} disabled={createIncident.isPending || !formData.title || !formData.description}>
-                {createIncident.isPending ? "Submitting..." : "Submit Report"}
+                {createIncident.isPending ? "Submitting..." : "Submit Incident"}
               </button>
             </div>
           </div>

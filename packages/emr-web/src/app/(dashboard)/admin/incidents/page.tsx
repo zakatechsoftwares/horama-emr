@@ -59,42 +59,70 @@ export default function AdminIncidentsPage() {
           <h2 style={{ margin: 0 }}>All Incident Reports</h2>
         </div>
 
-        <div style={{ display: "grid", gap: 20 }}>
-          {isLoading && <p>Loading incidents...</p>}
-          {!isLoading && incidents.length === 0 && (
-            <div className="glass" style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
+        <div className="table-scroll-container animate-fade-up">
+          {isLoading ? (
+            <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading incidents...</div>
+          ) : incidents.length === 0 ? (
+            <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
               No incidents reported.
             </div>
+          ) : (
+            <table className="emr-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Department</th>
+                  <th>Title</th>
+                  <th>Reported By</th>
+                  <th>Severity</th>
+                  <th style={{ textAlign: "center" }}>Status</th>
+                  <th>Description</th>
+                  <th style={{ textAlign: "center" }}>Responses</th>
+                  <th style={{ textAlign: "center" }}>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {incidents.map((inc: any) => (
+                  <tr key={inc.id} style={inc.severity === 'CRITICAL' && inc.status !== 'CLOSED' && inc.status !== 'RESOLVED' ? { background: "rgba(239,68,68,0.04)", borderLeft: "3px solid var(--red-400)" } : {}}>
+                    <td style={{ color: "var(--text-muted)", fontSize: "0.82rem", whiteSpace: "nowrap" }}>
+                      {new Date(inc.createdAt).toLocaleDateString()}
+                    </td>
+                    <td style={{ fontWeight: 500 }}>{inc.department}</td>
+                    <td style={{ fontWeight: 600 }}>{inc.title}</td>
+                    <td style={{ fontSize: "0.85rem" }}>
+                      {inc.reportedBy?.firstName} {inc.reportedBy?.lastName}
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inc.reportedBy?.role}</div>
+                    </td>
+                    <td>
+                      <span className={`badge ${inc.severity === 'CRITICAL' ? 'badge-danger' : inc.severity === 'HIGH' ? 'badge-warning' : 'badge-secondary'}`}>
+                        {inc.severity}
+                      </span>
+                    </td>
+                    <td style={{ textAlign: "center" }}>
+                      <span className={`badge ${inc.status === 'RESOLVED' ? 'badge-success' : inc.status === 'CLOSED' ? 'badge-secondary' : 'badge-warning'}`}>
+                        {inc.status}
+                      </span>
+                    </td>
+                    <td style={{ fontSize: "0.85rem", maxWidth: 250, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={inc.description}>
+                      {inc.description}
+                    </td>
+                    <td style={{ textAlign: "center", fontSize: "0.85rem", color: "var(--primary-color)", fontWeight: 600 }}>
+                      <MessageSquare size={14} style={{ verticalAlign: "middle", marginRight: 4 }} />
+                      {inc.responses?.length || 0}
+                    </td>
+                    <td style={{ textAlign: "center" }}>
+                      <button 
+                        className="btn btn-secondary btn-sm" 
+                        onClick={() => setSelectedIncident(inc)}
+                      >
+                        View & Respond
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
-          
-          {incidents.map((inc: any) => (
-            <div key={inc.id} className="card" style={{ padding: 24, cursor: "pointer", transition: "transform 0.2s" }} onClick={() => setSelectedIncident(inc)}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
-                <div>
-                  <h3 style={{ margin: "0 0 4px 0", display: "flex", alignItems: "center", gap: 8 }}>
-                    <ShieldAlert size={18} color="var(--primary-color)" /> {inc.title}
-                  </h3>
-                  <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
-                    {inc.department} • Reported by {inc.reportedBy?.firstName} {inc.reportedBy?.lastName} ({inc.reportedBy?.role}) on {new Date(inc.createdAt).toLocaleDateString()}
-                  </div>
-                </div>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <span className={`badge ${inc.severity === 'CRITICAL' ? 'badge-danger' : inc.severity === 'HIGH' ? 'badge-warning' : 'badge-secondary'}`}>
-                    {inc.severity}
-                  </span>
-                  <span className={`badge ${inc.status === 'RESOLVED' ? 'badge-success' : inc.status === 'CLOSED' ? 'badge-secondary' : 'badge-warning'}`}>
-                    {inc.status}
-                  </span>
-                </div>
-              </div>
-              <p style={{ margin: 0, color: "var(--text-muted)", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-                {inc.description}
-              </p>
-              <div style={{ marginTop: 12, fontSize: "0.85rem", display: "flex", alignItems: "center", gap: 6, color: "var(--primary-color)" }}>
-                <MessageSquare size={14} /> {inc.responses?.length || 0} Responses
-              </div>
-            </div>
-          ))}
         </div>
       </div>
 
