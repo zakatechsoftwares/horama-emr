@@ -64,7 +64,8 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
     e.preventDefault();
     try {
       // 1. Save Visit
-      const res = await api.post("/maternity/visits", { bookingId: booking.id, ...formData });
+      const { rxLines, invOrders, selectedProcedures, admissionWardId, ...visitData } = formData;
+      const res = await api.post("/maternity/visits", { bookingId: booking.id, ...visitData });
       
       // 2. Process Orders if any exist
       if (formData.rxLines.length > 0 || formData.invOrders.length > 0 || formData.admissionWardId || formData.selectedProcedures.length > 0) {

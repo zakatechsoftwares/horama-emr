@@ -35,9 +35,10 @@ export function Tab1Booking({
 }: any) {
 
   // Update Medical History helper
-  const handleMhChange = (key: string, val: any) => setMedicalHistory({ ...medicalHistory, [key]: val });
-  const handlePAChange = (key: string, val: any) => setPrimaryAssessment({ ...primaryAssessment, [key]: val });
-  const handleBookingChange = (key: string, val: any) => setBooking({ ...booking, [key]: val });
+  // Update Medical History helper
+  const handleMhChange = (key: string, val: any) => setMedicalHistory((prev: any) => ({ ...prev, [key]: val }));
+  const handlePAChange = (key: string, val: any) => setPrimaryAssessment((prev: any) => ({ ...prev, [key]: val }));
+  const handleBookingChange = (key: string, val: any) => setBooking((prev: any) => ({ ...prev, [key]: val }));
 
   const calcEDD = (lmpDate: string) => {
     if (!lmpDate) return "";
@@ -96,6 +97,12 @@ export function Tab1Booking({
     };
     setPreviousPregnancies([...previousPregnancies, newPreg]);
     setShowPregModal(false);
+  };
+
+  const handleRemovePregnancy = (idx: number) => {
+    const updated = [...previousPregnancies];
+    updated.splice(idx, 1);
+    setPreviousPregnancies(updated);
   };
   
   return (
@@ -313,6 +320,7 @@ export function Tab1Booking({
                 <th>Birth Weight (kg)</th>
                 <th>Sex</th>
                 <th>Status of Child</th>
+                <th style={{ width: 80, textAlign: "center" }}>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -329,6 +337,16 @@ export function Tab1Booking({
                   <td>{p.birthWeight}</td>
                   <td>{p.sex}</td>
                   <td>{p.statusOfChild}</td>
+                  <td style={{ textAlign: "center" }}>
+                    <button 
+                      className="btn btn-secondary btn-sm" 
+                      style={{ padding: "4px 8px", color: "var(--red-400)", border: "1px solid var(--red-400)", background: "transparent" }}
+                      onClick={() => handleRemovePregnancy(idx)}
+                      title="Remove pregnancy"
+                    >
+                      ✕
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
