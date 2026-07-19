@@ -145,36 +145,71 @@ export default function MaternityPatientBinder() {
     }
   };
 
-  const handleSubmit = async () => {
+  // Phase Logic
+  const hasPrimaryAssessment = Object.keys(bookingDetails?.primaryAssessment || {}).length > 0;
+  const isDelivered = activeBookingMeta?.status === "DELIVERED";
+
+  const readOnlyTab12 = hasPrimaryAssessment;
+  const readOnlyTab3 = isDelivered;
+  const readOnlyTab4 = isDelivered;
+  const readOnlyTab5 = !isDelivered;
+
+  // Individual Tab Saves
+  const handleSaveTab1 = async () => {
     if (!activeBookingMeta?.id) return;
     setSaving(true);
     try {
-      // 1. Update core booking details (LMP, GPAL, Husband)
       if (Object.keys(bookingData).length > 0) {
         await api.put(`/maternity/bookings/${activeBookingMeta.id}`, bookingData);
       }
-      
       if (Object.keys(medicalHistory).length > 0) {
         await api.post("/maternity/medical-history", { bookingId: activeBookingMeta.id, ...medicalHistory });
       }
+      toast.success("Booking History Saved Successfully");
+      queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
+    } catch (e) { toast.error("Error saving booking history"); }
+    finally { setSaving(false); }
+  };
+
+  const handleSaveTab2 = async () => {
+    if (!activeBookingMeta?.id) return;
+    setSaving(true);
+    try {
       if (Object.keys(primaryAssessment).length > 0) {
         await api.post("/maternity/primary-assessment", { bookingId: activeBookingMeta.id, ...primaryAssessment });
         await submitOrdersForModule(primaryAssessment, "Primary Assessment");
       }
+      toast.success("Primary Assessment Saved Successfully");
+      queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
+    } catch (e) { toast.error("Error saving primary assessment"); }
+    finally { setSaving(false); }
+  };
+
+  const handleSaveTab4 = async () => {
+    if (!activeBookingMeta?.id) return;
+    setSaving(true);
+    try {
+      if (Object.keys(pelvicAssessment).length > 0) {
+        await api.post("/maternity/pelvic-assessment", { bookingId: activeBookingMeta.id, ...pelvicAssessment });
+      }
+      toast.success("Pelvic Assessment Saved Successfully");
+      queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
+    } catch (e) { toast.error("Error saving pelvic assessment"); }
+    finally { setSaving(false); }
+  };
+
+  const handleSaveTab5 = async () => {
+    if (!activeBookingMeta?.id) return;
+    setSaving(true);
+    try {
       if (Object.keys(pelvicAssessment).length > 0) {
         await api.post("/maternity/pelvic-assessment", { bookingId: activeBookingMeta.id, ...pelvicAssessment });
         await submitOrdersForModule(pelvicAssessment, "Postnatal Assessment");
       }
-      
-      // Clear draft
-      localStorage.removeItem(`emr_draft_anc_${patientId}_${activeBookingMeta.id}`);
+      toast.success("Postnatal Assessment Saved Successfully");
       queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
-      toast.success("ANC Profile Submitted Successfully");
-    } catch (e) {
-      toast.error("Error submitting ANC profile");
-    } finally {
-      setSaving(false);
-    }
+    } catch (e) { toast.error("Error saving postnatal assessment"); }
+    finally { setSaving(false); }
   };
 
   if (loadingPatient || loadingBooking) return <div style={{ padding: 40 }}>Loading...</div>;
@@ -265,9 +300,6 @@ export default function MaternityPatientBinder() {
               </button>
             ))}
           </div>
-          <button className="btn btn-primary" onClick={handleSubmit} disabled={saving} style={{ padding: "6px 20px", marginBottom: "8px", flexShrink: 0 }}>
-            {saving ? "Submitting..." : "Submit ANC Profile"}
-          </button>
         </div>
 
         {/* TAB CONTENT */}
@@ -280,22 +312,27 @@ export default function MaternityPatientBinder() {
                 medicalHistory={medicalHistory} setMedicalHistory={setMedicalHistory}
                 previousPregnancies={previousPregnancies} setPreviousPregnancies={setPreviousPregnancies}
                 primaryAssessment={primaryAssessment} setPrimaryAssessment={setPrimaryAssessment}
-                patientId={patient.id} onSaveDraft={handleSaveDraftOnly} />}
+                patientId={patient.id} onSaveDraft={handleSaveDraftOnly}
+                isReadOnly={readOnlyTab12} onSave={handleSaveTab1} saving={saving} />}
                 
             {activeTab === 2 && <Tab2Assessment 
                 primaryAssessment={primaryAssessment} setPrimaryAssessment={setPrimaryAssessment}
-                patientId={patient.id} onSaveDraft={handleSaveDraftOnly} />}
+                patientId={patient.id} onSaveDraft={handleSaveDraftOnly}
+                isReadOnly={readOnlyTab12} onSave={handleSaveTab2} saving={saving} />}
                 
             {activeTab === 3 && <Tab3Visits 
-                booking={bookingDetails} patientId={patient.id} />}
+                booking={bookingDetails} patientId={patient.id}
+                isReadOnly={readOnlyTab3} />}
                 
             {activeTab === 4 && <Tab4Pelvic 
                 pelvicAssessment={pelvicAssessment} setPelvicAssessment={setPelvicAssessment}
-                onSaveDraft={handleSaveDraftOnly} />}
+                onSaveDraft={handleSaveDraftOnly}
+                isReadOnly={readOnlyTab4} onSave={handleSaveTab4} saving={saving} />}
 
             {activeTab === 5 && <Tab5Postnatal 
                 pelvicAssessment={pelvicAssessment} setPelvicAssessment={setPelvicAssessment}
-                patientId={patient.id} onSaveDraft={handleSaveDraftOnly} />}
+                patientId={patient.id} onSaveDraft={handleSaveDraftOnly}
+                isReadOnly={readOnlyTab5} onSave={handleSaveTab5} saving={saving} />}
           </div>
         )}
       </div>

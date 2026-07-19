@@ -6,7 +6,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { ConsultationOrders } from "./ConsultationOrders";
 import toast from "react-hot-toast";
 
-export function Tab3Visits({ booking, patientId }: { booking: any, patientId: string }) {
+export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, patientId: string, isReadOnly?: boolean }) {
   const queryClient = useQueryClient();
   
   // Fetch today's visit for vitals to pre-fill
@@ -20,6 +20,8 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
 
   const [formData, setFormData] = useState({
     visitDate: new Date().toISOString().split("T")[0],
+    gaScanWeeks: "",
+    gaScanDays: "",
     fundalHeightCm: "",
     lie: "",
     presentationPosition: "",
@@ -63,9 +65,17 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      // Calculate gestationalAgeByScanDays if provided
+      let gestationalAgeByScanDays = null;
+      if (formData.gaScanWeeks || formData.gaScanDays) {
+        const weeks = parseInt(formData.gaScanWeeks || "0");
+        const days = parseInt(formData.gaScanDays || "0");
+        gestationalAgeByScanDays = (weeks * 7) + days;
+      }
+
       // 1. Save Visit
-      const { rxLines, invOrders, selectedProcedures, admissionWardId, ...visitData } = formData;
-      const res = await api.post("/maternity/visits", { bookingId: booking.id, ...visitData });
+      const { rxLines, invOrders, selectedProcedures, admissionWardId, gaScanWeeks, gaScanDays, ...visitData } = formData;
+      const res = await api.post("/maternity/visits", { bookingId: booking.id, gestationalAgeByScanDays, ...visitData });
       
       // 2. Process Orders if any exist
       if (formData.rxLines.length > 0 || formData.invOrders.length > 0 || formData.admissionWardId || formData.selectedProcedures.length > 0) {
@@ -90,6 +100,8 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
       // Reset form
       setFormData({
         visitDate: new Date().toISOString().split("T")[0],
+        gaScanWeeks: "",
+        gaScanDays: "",
         fundalHeightCm: "",
         lie: "",
         presentationPosition: "",
@@ -128,13 +140,24 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
       
       {/* Record Follow-up Visit Inline Form */}
-      <div className="glass" style={{ padding: "20px 24px" }}>
-        <h3 className="section-title">Record Follow-up Visit</h3>
+      <fieldset disabled={isReadOnly} style={{ border: "none", padding: 0, margin: 0 }}>
+        <div className="glass" style={{ padding: "20px 24px" }}>
+          <h3 className="section-title">Record Follow-up Visit</h3>
         <form onSubmit={handleSave} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "16px" }}>
           
           <div>
             <label className="form-label">Visit Date</label>
             <input type="date" className="form-control" value={formData.visitDate} readOnly style={{ background: "rgba(0,0,0,0.2)", color: "var(--text-muted)" }} />
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <div>
+              <label className="form-label">GA by Scan (Wks)</label>
+              <input type="number" className="form-control" placeholder="Weeks" value={formData.gaScanWeeks} onChange={e => setFormData({...formData, gaScanWeeks: e.target.value})} />
+            </div>
+            <div>
+              <label className="form-label">GA by Scan (Days)</label>
+              <input type="number" className="form-control" placeholder="Days" value={formData.gaScanDays} onChange={e => setFormData({...formData, gaScanDays: e.target.value})} />
+            </div>
           </div>
           <div>
             <label className="form-label">BP (mmHg)</label>
@@ -239,10 +262,13 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
           </div>
 
           <div style={{ gridColumn: "span 2", display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "16px" }}>
-            <button type="submit" className="btn btn-primary btn-lg" disabled={addVisitMutation.isPending}>Save Follow-up Visit</button>
+            <button type="submit" className="btn btn-primary" disabled={addVisitMutation.isPending}>
+              {addVisitMutation.isPending ? "Saving..." : "Save Follow-up Visit"}
+            </button>
           </div>
         </form>
       </div>
+      </fieldset>
 
       {/* Visits Table */}
       <div className="glass" style={{ padding: "20px 24px" }}>
@@ -255,7 +281,8 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
             <thead>
               <tr>
                 <th>Date</th>
-                <th>GA</th>
+                <th>GA (LMP)</th>
+                <th>GA (Scan)</th>
                 <th>Fundal Ht.</th>
                 <th>Lie / Pres.</th>
                 <th>FHS</th>
@@ -273,6 +300,7 @@ export function Tab3Visits({ booking, patientId }: { booking: any, patientId: st
                 <tr key={v.id}>
                   <td>{new Date(v.visitDate).toLocaleDateString()}</td>
                   <td>{v.gestationalAgeDays ? `${Math.floor(v.gestationalAgeDays/7)}w ${v.gestationalAgeDays%7}d` : "—"}</td>
+                  <td>{v.gestationalAgeByScanDays ? `${Math.floor(v.gestationalAgeByScanDays/7)}w ${v.gestationalAgeByScanDays%7}d` : "—"}</td>
                   <td>{v.fundalHeightCm || "—"} cm</td>
                   <td>{v.lie} / {v.presentationPosition === "Others" ? v.presentationOther : v.presentationPosition}</td>
                   <td>{v.fetalHeartSounds || "—"}</td>

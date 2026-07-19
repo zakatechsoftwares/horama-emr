@@ -216,6 +216,11 @@ router.post("/visits", async (req, res) => {
     
     data.fundalHeightCm = data.fundalHeightCm ? parseFloat(data.fundalHeightCm) : null;
     data.weightKg = data.weightKg ? parseFloat(data.weightKg) : null;
+    if (data.gestationalAgeByScanDays !== undefined && data.gestationalAgeByScanDays !== "") {
+      data.gestationalAgeByScanDays = parseInt(data.gestationalAgeByScanDays);
+    } else {
+      data.gestationalAgeByScanDays = null;
+    }
 
     const visit = await prisma.ancFollowupVisit.create({
       data: {

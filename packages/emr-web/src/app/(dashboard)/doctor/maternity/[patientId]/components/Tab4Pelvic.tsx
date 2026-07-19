@@ -1,10 +1,11 @@
 "use client";
 
-export function Tab4Pelvic({ pelvicAssessment, setPelvicAssessment, onSaveDraft }: any) {
+export function Tab4Pelvic({ pelvicAssessment, setPelvicAssessment, onSaveDraft, isReadOnly, onSave, saving }: any) {
   const handlePChange = (key: string, val: any) => setPelvicAssessment({ ...pelvicAssessment, [key]: val });
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+    <fieldset disabled={isReadOnly} style={{ border: "none", padding: 0, margin: 0 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
       
       {/* SECTION 1: Clinical Pelvimetry */}
       <div className="glass" style={{ padding: "20px 24px" }}>
@@ -72,8 +73,18 @@ export function Tab4Pelvic({ pelvicAssessment, setPelvicAssessment, onSaveDraft 
           <label className="form-label">Special instructions regarding labour puerperium</label>
           <textarea className="form-control" rows={3} value={pelvicAssessment.instruction || ""} onChange={e => handlePChange("instruction", e.target.value)}></textarea>
         </div>
+        
+        {/* Action Button */}
+        {!isReadOnly && (
+          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 24 }}>
+            <button className="btn btn-primary btn-lg" onClick={onSave} disabled={saving}>
+              {saving ? "Saving..." : "Save Pelvic Assessment"}
+            </button>
+          </div>
+        )}
       </div>
 
-    </div>
+      </div>
+    </fieldset>
   );
 }

@@ -1368,6 +1368,7 @@ model AncFollowupVisit {
   visitDate                DateTime   @default(now())
   visitNumber              Int
   gestationalAgeDays       Int?       // e.g., 198 days (28 weeks 2 days)
+  gestationalAgeByScanDays Int?       // Overrides GA from LMP for clinical decisions
   fundalHeightCm           Float?
   lie                      String?
   presentationPosition     String?

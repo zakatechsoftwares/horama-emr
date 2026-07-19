@@ -275,6 +275,13 @@ router.post("/delivery", authenticate, async (req: Request, res: Response) => {
       data: { status: "DELIVERED", deliveryTime: new Date() },
     });
 
+    if (updatedLabourRecord.ancBookingId) {
+      await prisma.ancBooking.update({
+        where: { id: updatedLabourRecord.ancBookingId },
+        data: { status: "DELIVERED" }
+      });
+    }
+
     // Transfer patient back to previous ward if applicable
     if (updatedLabourRecord.previousWardId) {
       const activeAdmission = await prisma.admission.findFirst({

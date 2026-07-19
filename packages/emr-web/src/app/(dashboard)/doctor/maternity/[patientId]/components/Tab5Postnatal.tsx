@@ -1,11 +1,12 @@
 "use client";
 import { ConsultationOrders } from "./ConsultationOrders";
 
-export function Tab5Postnatal({ pelvicAssessment, setPelvicAssessment, patientId, onSaveDraft }: any) {
+export function Tab5Postnatal({ pelvicAssessment, setPelvicAssessment, patientId, onSaveDraft, isReadOnly, onSave, saving }: any) {
   const handlePAChange = (key: string, val: any) => setPelvicAssessment({ ...pelvicAssessment, [key]: val });
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+    <fieldset disabled={isReadOnly} style={{ border: "none", padding: 0, margin: 0 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
       <div className="glass" style={{ padding: "20px 24px" }}>
         <h3 className="section-title" style={{ marginBottom: "16px" }}>Postnatal Assessment</h3>
         <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginBottom: "16px" }}>
@@ -59,7 +60,17 @@ export function Tab5Postnatal({ pelvicAssessment, setPelvicAssessment, patientId
           setAdmissionWardId={(val: string) => handlePAChange("admissionWardId", val)}
         />
       </div>
+      
+      {/* Action Button */}
+      {!isReadOnly && (
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 24 }}>
+          <button className="btn btn-primary btn-lg" onClick={onSave} disabled={saving}>
+            {saving ? "Saving..." : "Save Postnatal Assessment"}
+          </button>
+        </div>
+      )}
 
-    </div>
+      </div>
+    </fieldset>
   );
 }
