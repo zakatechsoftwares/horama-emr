@@ -137,7 +137,12 @@ export function Sidebar() {
   const [showPasswordModal, setShowPasswordModal] = useState(false);
 
   if (!user) return null;
-  const navItems = user ? [...NAV_BY_ROLE[user.role]] : [];
+  let navItems = user ? [...NAV_BY_ROLE[user.role]] : [];
+
+  // Hide Requisitions tab for non-head staff
+  if (!user.isHeadOfCadre && user.role !== UserRole.ADMIN && user.role !== UserRole.PROPRIETOR) {
+    navItems = navItems.filter(item => !item.href.includes("requisitions"));
+  }
 
   if (user?.canApproveFinance && user.role !== UserRole.PROPRIETOR && user.role !== UserRole.ADMIN) {
     // Insert pending approvals link if authorized
