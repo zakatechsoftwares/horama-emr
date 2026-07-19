@@ -357,7 +357,7 @@ export default function MaternityPatientBinder() {
               </button>
             )}
             {activeTab === 5 && (
-              <button className="btn btn-primary" onClick={handleSubmit} disabled={saving}>
+              <button className="btn btn-primary" onClick={handleSaveTab5} disabled={saving}>
                 {saving ? "Submitting..." : "Submit ANC Profile"}
               </button>
             )}
