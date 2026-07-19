@@ -38,8 +38,15 @@ export default function NursePage() {
     return name.includes(q) || v.patient.hospitalNumber.toLowerCase().includes(q);
   });
 
-  const triageQueue = filteredVisits.filter((v) => v.status === "WAITING_TRIAGE" && !v.vitalSigns);
-  const vitalsRecorded = filteredVisits.filter((v) => v.vitalSigns);
+  // Only show patients that are still in the nurse's domain:
+  // - WAITING_TRIAGE (needs vitals) or WAITING_DOCTOR (vitals done, waiting for doctor)
+  // Patients that are WITH_DOCTOR, COMPLETED, or CANCELLED are excluded
+  const activeNurseVisits = filteredVisits.filter(v =>
+    v.status === "WAITING_TRIAGE" || v.status === "WAITING_DOCTOR"
+  );
+
+  const triageQueue = activeNurseVisits.filter((v) => v.status === "WAITING_TRIAGE" && !v.vitalSigns);
+  const vitalsRecorded = activeNurseVisits.filter((v) => v.vitalSigns && v.status === "WAITING_DOCTOR");
 
   const calcAge = (dob: string | null) => {
     if (!dob) return "—";
@@ -68,7 +75,7 @@ export default function NursePage() {
           {[
             { label: "Pending Triage", value: triageQueue.length, icon: "⏳", color: "var(--amber-400)" },
             { label: "Vitals Recorded", value: vitalsRecorded.length, icon: "✅", color: "var(--green-400)" },
-            { label: "Total Today", value: visits.length, icon: "👥", color: "var(--teal-400)" },
+            { label: "With Doctor", value: visits.filter(v => v.status === "WITH_DOCTOR").length, icon: "🩺", color: "var(--teal-400)" },
           ].map((s) => (
             <div key={s.label} className="glass stat-card animate-fade-up">
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
