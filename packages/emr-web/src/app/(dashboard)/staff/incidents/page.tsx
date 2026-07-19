@@ -6,15 +6,24 @@ import { TopBar } from "@/components/TopBar";
 import { Plus, MessageSquare, AlertTriangle } from "lucide-react";
 import { toast } from "react-hot-toast";
 
-const DEPARTMENTS = ["Ward", "Reception", "Pharmacy", "Laboratory", "OPD", "Maternity", "Radiology", "Cashier", "Accounts", "Other"];
 const SEVERITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
 export default function StaffIncidentsPage() {
   const queryClient = useQueryClient();
   const [showCreate, setShowCreate] = useState(false);
   const [selectedIncident, setSelectedIncident] = useState<any>(null);
-  const [formData, setFormData] = useState({ title: "", description: "", department: "Ward", severity: "MEDIUM" });
+  const [formData, setFormData] = useState({ title: "", description: "", department: "Reception", severity: "MEDIUM" });
   const [responseText, setResponseText] = useState("");
+
+  const { data: wards = [] } = useQuery({
+    queryKey: ["wards"],
+    queryFn: () => api.get(`/wards`).then(r => r.data),
+  });
+
+  const dynamicDepartments = [
+    "Reception", "Pharmacy", "Laboratory", "OPD", "Maternity", "Radiology", "Cashier", "Accounts", "Other",
+    ...wards.map((w: any) => `Ward: ${w.name}`)
+  ];
 
   const { data: incidents = [], isLoading } = useQuery({
     queryKey: ["incidents"],
@@ -26,7 +35,7 @@ export default function StaffIncidentsPage() {
     onSuccess: () => {
       toast.success("Incident reported successfully");
       setShowCreate(false);
-      setFormData({ title: "", description: "", department: "Ward", severity: "MEDIUM" });
+      setFormData({ title: "", description: "", department: "Reception", severity: "MEDIUM" });
       queryClient.invalidateQueries({ queryKey: ["incidents"] });
     },
     onError: (err: any) => {
@@ -152,7 +161,7 @@ export default function StaffIncidentsPage() {
                 <div style={{ flex: 1 }}>
                   <label className="form-label">Department</label>
                   <select className="form-control" value={formData.department} onChange={e => setFormData({ ...formData, department: e.target.value })}>
-                    {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
+                    {dynamicDepartments.map(d => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </div>
                 
