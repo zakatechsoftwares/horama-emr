@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 
 const PMH_FIELDS = [
   { key: "hypertension", label: "Hypertension", detailKey: "hypertensionDetails" },
@@ -39,6 +40,9 @@ export function Tab1Booking({
   const handleMhChange = (key: string, val: any) => setMedicalHistory((prev: any) => ({ ...prev, [key]: val }));
   const handlePAChange = (key: string, val: any) => setPrimaryAssessment((prev: any) => ({ ...prev, [key]: val }));
   const handleBookingChange = (key: string, val: any) => setBooking((prev: any) => ({ ...prev, [key]: val }));
+
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   const calcEDD = (lmpDate: string) => {
     if (!lmpDate) return "";
@@ -354,7 +358,7 @@ export function Tab1Booking({
         </div>
       </div>
 
-      {showPregModal && (
+      {showPregModal && mounted && typeof document !== 'undefined' && createPortal(
         <div className="modal-backdrop">
           <div className="glass modal-content animate-fade-up" style={{ width: "600px", padding: "24px" }}>
             <h3 className="section-title">Add Previous Pregnancy</h3>
@@ -415,7 +419,8 @@ export function Tab1Booking({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
     </div>
