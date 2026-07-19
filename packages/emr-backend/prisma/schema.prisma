@@ -1447,6 +1447,8 @@ model LabourRecord {
   attendingMidwifeId        String?
   attendingDoctorId         String?
   wardBed                   String?      @db.VarChar(50)
+  previousWardId            String?
+  previousBedId             String?
   createdAt                 DateTime     @default(now())
   updatedAt                 DateTime     @updatedAt
 

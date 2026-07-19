@@ -32,6 +32,15 @@ router.post("/records", authenticate, async (req: Request, res: Response) => {
       });
 
       if (activeAdmission) {
+        // Save previous ward and bed to labour record
+        await prisma.labourRecord.update({
+          where: { id: newRecord.id },
+          data: {
+            previousWardId: activeAdmission.wardId,
+            previousBedId: activeAdmission.bedId
+          }
+        });
+
         // Transfer existing admission to maternity ward
         await prisma.admission.update({
           where: { id: activeAdmission.id },
@@ -261,10 +270,33 @@ router.post("/delivery", authenticate, async (req: Request, res: Response) => {
     });
 
     // Update labour record status
-    await prisma.labourRecord.update({
+    const updatedLabourRecord = await prisma.labourRecord.update({
       where: { id: data.labourRecordId },
       data: { status: "DELIVERED", deliveryTime: new Date() },
     });
+
+    // Transfer patient back to previous ward if applicable
+    if (updatedLabourRecord.previousWardId) {
+      const activeAdmission = await prisma.admission.findFirst({
+        where: { patientId: data.patientId, status: "ACTIVE" }
+      });
+      
+      if (activeAdmission) {
+        await prisma.admission.update({
+          where: { id: activeAdmission.id },
+          data: {
+            wardId: updatedLabourRecord.previousWardId,
+            bedId: updatedLabourRecord.previousBedId // This might result in a conflict if bed is taken, but standard prisma handles it or requires nurse to reassign if it fails
+          }
+        }).catch((err) => {
+          // If bed is already occupied (unique constraint fails), just assign the ward without a bed
+          return prisma.admission.update({
+            where: { id: activeAdmission.id },
+            data: { wardId: updatedLabourRecord.previousWardId, bedId: null }
+          });
+        });
+      }
+    }
 
     // --- Auto Generate Bill for Delivery ---
     try {

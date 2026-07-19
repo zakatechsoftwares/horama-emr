@@ -142,7 +142,7 @@ router.patch(
   authorize(UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
-    const { dedicatedAccountId, reviewNotes } = req.body;
+    const { dedicatedAccountId, reviewNotes, estimatedCost } = req.body;
     
     if (!dedicatedAccountId) {
       return res.status(400).json({ error: "A Dedicated Account is required to review." });
@@ -166,6 +166,7 @@ router.patch(
         reviewedById: req.user!.id,
         reviewedAt: new Date(),
         reviewNotes,
+        ...(estimatedCost ? { estimatedCost: Number(estimatedCost) } : {}),
       },
       include: {
         requestedBy: { select: { firstName: true, lastName: true, role: true } },
