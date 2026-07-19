@@ -56,6 +56,7 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
     oxytocinDropsPerMin: "",
     medicine: "",
     ivFluids: "",
+    ivFluidsOther: "",
 
     // SDM
     birthCompanion: "Y",
@@ -89,6 +90,12 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
         if (payload[f] === "") payload[f] = null;
         else payload[f] = Number(payload[f]);
       });
+
+      // Merge "Other" fluid free-text
+      if (payload.ivFluids === "Other") {
+        payload.ivFluids = payload.ivFluidsOther || "Other";
+      }
+      delete payload.ivFluidsOther;
 
       await api.post(`/labour/records/${labourId}/observations`, payload);
       onSuccess();
@@ -340,7 +347,31 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
                   </div>
                   <div>
                     <label className="form-label">IV Fluids</label>
-                    <input type="text" name="ivFluids" value={formData.ivFluids} onChange={handleChange} className="form-control" />
+                    <select name="ivFluids" value={formData.ivFluids} onChange={e => {
+                      handleChange(e);
+                      if (e.target.value !== "Other") setFormData(prev => ({ ...prev, ivFluidsOther: "" }));
+                    }} className="form-control">
+                      <option value="">None</option>
+                      <option value="Normal Saline (0.9% NaCl)">Normal Saline (0.9% NaCl)</option>
+                      <option value="Hartmann's Solution (Ringer's Lactate)">Hartmann's Solution (Ringer's Lactate)</option>
+                      <option value="Dextrose 5% in Water (D5W)">Dextrose 5% in Water (D5W)</option>
+                      <option value="Dextrose 5% in Normal Saline (D5NS)">Dextrose 5% in Normal Saline (D5NS)</option>
+                      <option value="Dextrose 5% in Half-Normal Saline">Dextrose 5% in Half-Normal Saline</option>
+                      <option value="Plasmalyte">Plasmalyte</option>
+                      <option value="Sterile Water for Injection">Sterile Water for Injection</option>
+                      <option value="Other">Other (specify)</option>
+                    </select>
+                    {formData.ivFluids === "Other" && (
+                      <input
+                        type="text"
+                        name="ivFluidsOther"
+                        className="form-control"
+                        placeholder="Specify fluid..."
+                        value={formData.ivFluidsOther}
+                        onChange={handleChange}
+                        style={{ marginTop: 8 }}
+                      />
+                    )}
                   </div>
                 </div>
               </div>

@@ -172,7 +172,7 @@ export function Tab1Booking({
         {expandedSection.indexPregnancy && (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: 20 }}>
             {SYMPTOMS.map(s => {
-               const isChecked = primaryAssessment[`has_${s.key}`];
+               const isChecked = primaryAssessment[`has_${s.key}`] === true || primaryAssessment[`has_${s.key}`] === "true";
                return (
                 <div key={s.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   <div 

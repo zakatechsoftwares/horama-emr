@@ -15,6 +15,15 @@ export default function MortalityArchivePage() {
   });
 
   const mortalities = data || [];
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const filtered = mortalities.filter((record: any) => {
+    const q = searchQuery.toLowerCase();
+    const name = `${record.patient?.firstName || ""} ${record.patient?.lastName || ""}`.toLowerCase();
+    const hn = (record.patient?.hospitalNumber || "").toLowerCase();
+    const cause = (record.primaryCause || "").toLowerCase();
+    return !q || name.includes(q) || hn.includes(q) || cause.includes(q);
+  });
 
   return (
     <div className="page-container">
@@ -33,6 +42,9 @@ export default function MortalityArchivePage() {
               Back to Archives
             </Link>
           </div>
+          <div style={{ marginBottom: 20 }}>
+            <input type="text" className="form-control" placeholder="Search by patient name, hospital number, or cause of death..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} style={{ maxWidth: 500 }} />
+          </div>
 
           <div style={{ overflowX: "auto" }}>
             <table className="emr-table">
@@ -49,10 +61,10 @@ export default function MortalityArchivePage() {
                 {isLoading && (
                   <tr><td colSpan={5} style={{ textAlign: "center", padding: 24 }}>Loading records...</td></tr>
                 )}
-                {!isLoading && mortalities.length === 0 && (
-                  <tr><td colSpan={5} style={{ textAlign: "center", padding: 24 }}>No mortality records found.</td></tr>
+                {!isLoading && filtered.length === 0 && (
+                  <tr><td colSpan={5} style={{ textAlign: "center", padding: 24 }}>No records match your criteria.</td></tr>
                 )}
-                {mortalities.map((record: any) => (
+                {filtered.map((record: any) => (
                   <tr key={record.id}>
                     <td>
                       {new Date(record.dateOfDeath).toLocaleDateString()}

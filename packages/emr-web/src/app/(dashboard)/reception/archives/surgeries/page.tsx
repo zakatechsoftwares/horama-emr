@@ -1,5 +1,5 @@
 "use client";
-import React from "react";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -12,6 +12,15 @@ export default function SurgeriesArchivePage() {
   });
 
   const surgeries = data || [];
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const filtered = surgeries.filter((record: any) => {
+    const q = searchQuery.toLowerCase();
+    const name = `${record.patient?.firstName || ""} ${record.patient?.lastName || ""}`.toLowerCase();
+    const hn = (record.patient?.hospitalNumber || "").toLowerCase();
+    const proc = (record.procedure || "").toLowerCase();
+    return !q || name.includes(q) || hn.includes(q) || proc.includes(q);
+  });
 
   return (
     <div className="page-container">
@@ -22,10 +31,14 @@ export default function SurgeriesArchivePage() {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
             <div>
               <h2 style={{ margin: 0, fontSize: "1.25rem" }}>Operation Notes</h2>
+              <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: 4 }}>{filtered.length} records</div>
             </div>
             <Link href="/reception/archives" className="btn btn-secondary">
               Back to Archives
             </Link>
+          </div>
+          <div style={{ marginBottom: 20 }}>
+            <input type="text" className="form-control" placeholder="Search by patient name, hospital number, or procedure..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} style={{ maxWidth: 500 }} />
           </div>
 
           <div style={{ overflowX: "auto" }}>
@@ -44,10 +57,10 @@ export default function SurgeriesArchivePage() {
                 {isLoading && (
                   <tr><td colSpan={6} style={{ textAlign: "center", padding: 24 }}>Loading surgeries...</td></tr>
                 )}
-                {!isLoading && surgeries.length === 0 && (
-                  <tr><td colSpan={6} style={{ textAlign: "center", padding: 24 }}>No surgery records found.</td></tr>
+                {!isLoading && filtered.length === 0 && (
+                  <tr><td colSpan={6} style={{ textAlign: "center", padding: 24 }}>No records match your criteria.</td></tr>
                 )}
-                {surgeries.map((record: any) => (
+                {filtered.map((record: any) => (
                   <tr key={record.id}>
                     <td>{new Date(record.createdAt).toLocaleDateString()}</td>
                     <td style={{ fontWeight: 500 }}>

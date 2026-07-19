@@ -1,5 +1,5 @@
 "use client";
-import React from "react";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -12,6 +12,19 @@ export default function AdmissionsArchivePage() {
   });
 
   const admissions = data || [];
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterWard, setFilterWard] = useState("");
+
+  const WARDS = Array.from(new Set(admissions.map((a: any) => a.ward?.name).filter(Boolean))) as string[];
+
+  const filtered = admissions.filter((record: any) => {
+    const q = searchQuery.toLowerCase();
+    const name = `${record.patient?.firstName || ""} ${record.patient?.lastName || ""}`.toLowerCase();
+    const hn = (record.patient?.hospitalNumber || "").toLowerCase();
+    const matchSearch = !q || name.includes(q) || hn.includes(q);
+    const matchWard = !filterWard || record.ward?.name === filterWard;
+    return matchSearch && matchWard;
+  });
 
   return (
     <div className="page-container">
@@ -22,10 +35,21 @@ export default function AdmissionsArchivePage() {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
             <div>
               <h2 style={{ margin: 0, fontSize: "1.25rem" }}>Discharged Admissions</h2>
+              <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: 4 }}>{filtered.length} records</div>
             </div>
             <Link href="/reception/archives" className="btn btn-secondary">
               Back to Archives
             </Link>
+          </div>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 20 }}>
+            <input type="text" className="form-control" placeholder="Search by patient name or hospital number..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+            <select className="form-control" value={filterWard} onChange={e => setFilterWard(e.target.value)} style={{ width: 200 }}>
+              <option value="">All Wards</option>
+              {WARDS.map(w => <option key={w} value={w}>{w}</option>)}
+            </select>
+            {(searchQuery || filterWard) && (
+              <button className="btn btn-secondary" onClick={() => { setSearchQuery(""); setFilterWard(""); }}>Clear Filters</button>
+            )}
           </div>
 
           <div style={{ overflowX: "auto" }}>
@@ -44,10 +68,10 @@ export default function AdmissionsArchivePage() {
                 {isLoading && (
                   <tr><td colSpan={6} style={{ textAlign: "center", padding: 24 }}>Loading admissions...</td></tr>
                 )}
-                {!isLoading && admissions.length === 0 && (
-                  <tr><td colSpan={6} style={{ textAlign: "center", padding: 24 }}>No discharged admissions found.</td></tr>
+                {!isLoading && filtered.length === 0 && (
+                  <tr><td colSpan={6} style={{ textAlign: "center", padding: 24 }}>No records match your criteria.</td></tr>
                 )}
-                {admissions.map((record: any) => (
+                {filtered.map((record: any) => (
                   <tr key={record.id}>
                     <td style={{ fontWeight: 500 }}>
                       {record.patient?.firstName} {record.patient?.lastName}

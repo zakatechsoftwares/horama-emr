@@ -37,8 +37,9 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
     babyResuscitation: false,
     babyOutcome: "Alive and well",
 
-    // Postnatal
-    immediatePostnatalBp: "",
+    // Postnatal (split BP into systolic/diastolic)
+    immediatePostnatalBpSystolic: "",
+    immediatePostnatalBpDiastolic: "",
     immediatePostnatalPulse: "",
     notes: "",
   });
@@ -62,6 +63,13 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
       } else {
         payload.placentaDeliveryTime = null;
       }
+
+      // Combine split BP fields into one string
+      if (payload.immediatePostnatalBpSystolic || payload.immediatePostnatalBpDiastolic) {
+        payload.immediatePostnatalBp = `${payload.immediatePostnatalBpSystolic || '?'}/${payload.immediatePostnatalBpDiastolic || '?'}`;
+      }
+      delete payload.immediatePostnatalBpSystolic;
+      delete payload.immediatePostnatalBpDiastolic;
 
       const numFields = [
         "secondStageDurationMin", "bloodLossMl", "babyBirthWeightG",
@@ -159,7 +167,10 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
                 </div>
                 <div>
                   <label className="form-label">3rd Stage Management</label>
-                  <input type="text" name="thirdStageManagement" value={formData.thirdStageManagement} onChange={handleChange} className="form-control" />
+                  <select name="thirdStageManagement" value={formData.thirdStageManagement} onChange={handleChange} className="form-control">
+                    <option value="Active management of third stage of labour">Active Management</option>
+                    <option value="Expectant management of third stage of labour">Expectant Management</option>
+                  </select>
                 </div>
               </div>
 
@@ -199,15 +210,24 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
                 <div>
                   <label className="form-label">APGAR 1 min</label>
-                  <input type="number" name="babyApgar1Min" value={formData.babyApgar1Min} onChange={handleChange} min={0} max={10} className="form-control" />
+                  <select name="babyApgar1Min" value={formData.babyApgar1Min} onChange={handleChange} className="form-control">
+                    <option value="">Select...</option>
+                    {[0,1,2,3,4,5,6,7,8,9,10].map(n => <option key={n} value={n}>{n}</option>)}
+                  </select>
                 </div>
                 <div>
                   <label className="form-label">APGAR 5 min</label>
-                  <input type="number" name="babyApgar5Min" value={formData.babyApgar5Min} onChange={handleChange} min={0} max={10} className="form-control" />
+                  <select name="babyApgar5Min" value={formData.babyApgar5Min} onChange={handleChange} className="form-control">
+                    <option value="">Select...</option>
+                    {[0,1,2,3,4,5,6,7,8,9,10].map(n => <option key={n} value={n}>{n}</option>)}
+                  </select>
                 </div>
                 <div>
                   <label className="form-label">APGAR 10 min</label>
-                  <input type="number" name="babyApgar10Min" value={formData.babyApgar10Min} onChange={handleChange} min={0} max={10} className="form-control" />
+                  <select name="babyApgar10Min" value={formData.babyApgar10Min} onChange={handleChange} className="form-control">
+                    <option value="">Select...</option>
+                    {[0,1,2,3,4,5,6,7,8,9,10].map(n => <option key={n} value={n}>{n}</option>)}
+                  </select>
                 </div>
               </div>
 
@@ -221,8 +241,12 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
               <h3 className="section-title" style={{ fontSize: "1rem", margin: 0 }}>Immediate Postnatal Checks (First 2 hours)</h3>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
                 <div>
-                  <label className="form-label">Blood Pressure (mmHg)</label>
-                  <input type="text" placeholder="e.g. 120/80" name="immediatePostnatalBp" value={formData.immediatePostnatalBp} onChange={handleChange} className="form-control" />
+                  <label className="form-label">BP Systolic (mmHg)</label>
+                  <input type="number" placeholder="e.g. 120" name="immediatePostnatalBpSystolic" value={formData.immediatePostnatalBpSystolic} onChange={handleChange} className="form-control" />
+                </div>
+                <div>
+                  <label className="form-label">BP Diastolic (mmHg)</label>
+                  <input type="number" placeholder="e.g. 80" name="immediatePostnatalBpDiastolic" value={formData.immediatePostnatalBpDiastolic} onChange={handleChange} className="form-control" />
                 </div>
                 <div>
                   <label className="form-label">Pulse (bpm)</label>

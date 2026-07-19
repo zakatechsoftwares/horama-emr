@@ -14,6 +14,22 @@ export default function DeliveriesArchivePage() {
 
   const deliveries = data || [];
   const [selectedRecord, setSelectedRecord] = useState<any>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterMode, setFilterMode] = useState("");
+  const [filterOutcome, setFilterOutcome] = useState("");
+
+  const MODES = Array.from(new Set(deliveries.map((d: any) => d.modeOfDelivery))).filter(Boolean) as string[];
+  const OUTCOMES = Array.from(new Set(deliveries.map((d: any) => d.babyOutcome))).filter(Boolean) as string[];
+
+  const filtered = deliveries.filter((record: any) => {
+    const q = searchQuery.toLowerCase();
+    const name = `${record.labourRecord?.patient?.firstName || ""} ${record.labourRecord?.patient?.lastName || ""}`.toLowerCase();
+    const hn = (record.labourRecord?.patient?.hospitalNumber || "").toLowerCase();
+    const matchSearch = !q || name.includes(q) || hn.includes(q);
+    const matchMode = !filterMode || record.modeOfDelivery === filterMode;
+    const matchOutcome = !filterOutcome || record.babyOutcome === filterOutcome;
+    return matchSearch && matchMode && matchOutcome;
+  });
 
   return (
     <div className="page-container">
@@ -24,10 +40,25 @@ export default function DeliveriesArchivePage() {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
             <div>
               <h2 style={{ margin: 0, fontSize: "1.25rem" }}>Delivery Outcomes</h2>
+              <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: 4 }}>{filtered.length} records</div>
             </div>
             <Link href="/reception/archives" className="btn btn-secondary">
               Back to Archives
             </Link>
+          </div>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 20 }}>
+            <input type="text" className="form-control" placeholder="Search by patient name or hospital number..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+            <select className="form-control" value={filterMode} onChange={e => setFilterMode(e.target.value)} style={{ width: 220 }}>
+              <option value="">All Modes of Delivery</option>
+              {MODES.map(m => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <select className="form-control" value={filterOutcome} onChange={e => setFilterOutcome(e.target.value)} style={{ width: 200 }}>
+              <option value="">All Baby Outcomes</option>
+              {OUTCOMES.map(o => <option key={o} value={o}>{o}</option>)}
+            </select>
+            {(searchQuery || filterMode || filterOutcome) && (
+              <button className="btn btn-secondary" onClick={() => { setSearchQuery(""); setFilterMode(""); setFilterOutcome(""); }}>Clear Filters</button>
+            )}
           </div>
 
           <div style={{ overflowX: "auto" }}>
@@ -47,10 +78,10 @@ export default function DeliveriesArchivePage() {
                 {isLoading && (
                   <tr><td colSpan={7} style={{ textAlign: "center", padding: 24 }}>Loading deliveries...</td></tr>
                 )}
-                {!isLoading && deliveries.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: "center", padding: 24 }}>No delivery records found.</td></tr>
+                {!isLoading && filtered.length === 0 && (
+                  <tr><td colSpan={7} style={{ textAlign: "center", padding: 24 }}>No records match your criteria.</td></tr>
                 )}
-                {deliveries.map((record: any) => (
+                {filtered.map((record: any) => (
                   <tr key={record.id}>
                     <td>{new Date(record.deliveryDatetime).toLocaleString()}</td>
                     <td style={{ fontWeight: 500 }}>
