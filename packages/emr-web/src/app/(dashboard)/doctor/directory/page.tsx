@@ -88,7 +88,7 @@ export default function DoctorDirectoryPage() {
                       <td style={{ color: "var(--text-muted)" }}>{new Date(p.createdAt).toLocaleDateString()}</td>
                       <td>
                         <div style={{ display: "flex", gap: 8 }}>
-                          <Link href={`/doctor/patients/${p.id}`} className="btn btn-secondary btn-sm">
+                          <Link href={`/doctor/directory/${p.id}`} className="btn btn-secondary btn-sm">
                             View Profile
                           </Link>
                         </div>
