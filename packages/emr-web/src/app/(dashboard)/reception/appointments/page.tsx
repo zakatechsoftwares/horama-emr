@@ -137,7 +137,7 @@ export default function ReceptionAppointmentsPage() {
                 <p><strong>Doctor:</strong> {selectedEvent.doctor ? `Dr. ${selectedEvent.doctor.lastName}` : "None Assigned"}</p>
                 <p><strong>Date & Time:</strong> {format(new Date(selectedEvent.date), "PPP p")}</p>
                 <p><strong>Reason:</strong> {selectedEvent.reason}</p>
-                {selectedEvent.notes && <p><strong>Notes:</strong> {selectedEvent.notes}</p>}
+                {selectedEvent.notes && <p><strong>Notes:</strong> {selectedEvent.notes.replace(/\[SCHEDULER_ID:.*?\]/g, '')}</p>}
                 <p><strong>Status:</strong> <span className="badge badge-amber">{selectedEvent.status}</span></p>
               </div>
               <div className="modal-actions" style={{ justifyContent: "space-between" }}>

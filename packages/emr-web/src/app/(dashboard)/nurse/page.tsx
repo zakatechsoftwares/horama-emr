@@ -23,11 +23,31 @@ export default function NursePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [prescribeTarget, setPrescribeTarget] = useState<{ visitId: string; patientId: string } | null>(null);
   
-  const { data: visits = [], refetch } = useQuery<Visit[]>({
-    queryKey: ["nurse-queue", today],
+  const { data: vData, refetch } = useQuery({
+    queryKey: ["nurse-queue"],
     queryFn: () => api.get(`/visits?date=${today}`).then((r) => r.data),
     refetchInterval: 15_000,
   });
+
+  const { data: apptsData } = useQuery({
+    queryKey: ["nurse-appointments-today"],
+    queryFn: () => {
+      const today = new Date();
+      const start = new Date(today.setHours(0,0,0,0)).toISOString();
+      const end = new Date(today.setHours(23,59,59,999)).toISOString();
+      return api.get(`/appointments?start=${start}&end=${end}`).then((r) => r.data);
+    }
+  });
+
+  const appts = apptsData || [];
+  const getApptScheduler = (patientId: string) => {
+    const appt = appts.find((a: any) => a.patientId === patientId);
+    if (!appt || !appt.notes) return null;
+    const match = appt.notes.match(/\[SCHEDULER_NAME:(.*?)\]/);
+    return match ? match[1] : (appt.doctor ? `Dr. ${appt.doctor.lastName}` : null);
+  };
+
+  const visits: Visit[] = vData || [];
 
   useWebSocket({ [NotificationType.QUEUE_UPDATE]: () => refetch() });
 
@@ -112,6 +132,11 @@ export default function NursePage() {
                   <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
                     {v.patient.hospitalNumber} • {calcAge(v.patient.dob)} • {v.patient.phone}
                   </div>
+                  {getApptScheduler(v.patient.id) && (
+                    <div style={{ fontSize: "0.75rem", color: "var(--amber-400)", marginTop: 4, fontWeight: 500 }}>
+                      🗓 Scheduled By: {getApptScheduler(v.patient.id)}
+                    </div>
+                  )}
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
                   <button onClick={() => setPrescribeTarget({ visitId: v.id, patientId: v.patient.id })} className="btn btn-secondary btn-sm" style={{ padding: "0 12px" }}>

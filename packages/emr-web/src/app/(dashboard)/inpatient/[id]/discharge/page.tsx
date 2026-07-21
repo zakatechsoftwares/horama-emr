@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useRouter, useParams } from "next/navigation";
+import { useAuthStore } from "@/store/authStore";
 
 export default function DischargeFormPage() {
   const { id } = useParams<{ id: string }>();
@@ -21,6 +22,10 @@ export default function DischargeFormPage() {
     dischargeCondition: "STABLE",
     ttoMedications: "",
     followUpPlan: "",
+    scheduleFollowUp: false,
+    followUpDate: "",
+    followUpTime: "",
+    followUpReason: "",
   });
 
   const { data: admission, isLoading } = useQuery({
@@ -50,6 +55,21 @@ export default function DischargeFormPage() {
 
     try {
       await api.post(`/inpatient/admissions/${id}/discharge`, { summary: formData });
+      
+      // Schedule follow-up appointment if requested
+      if (formData.scheduleFollowUp && formData.followUpDate && formData.followUpTime) {
+        const user = useAuthStore.getState().user;
+        const dateTime = new Date(`${formData.followUpDate}T${formData.followUpTime}`);
+        
+        await api.post("/appointments", {
+          patientId: admission.patientId,
+          doctorId: null, // Unassigned as requested
+          date: dateTime.toISOString(),
+          reason: formData.followUpReason || "Discharge Follow-up",
+          notes: `Follow-up from discharge.\n\n[SCHEDULER_ID:${user?.id}]\n[SCHEDULER_NAME:Dr. ${user?.firstName} ${user?.lastName}]`
+        });
+      }
+
       await qc.invalidateQueries({ queryKey: ["admission", id] });
       await qc.invalidateQueries({ queryKey: ["admissions"] });
       await qc.invalidateQueries({ queryKey: ["wards"] });
@@ -207,6 +227,35 @@ export default function DischargeFormPage() {
                 onChange={(e) => setFormData({...formData, ttoMedications: e.target.value})}
                 placeholder="List medications to take home..."
               />
+            </div>
+
+            <div className="glass" style={{ padding: 20, marginBottom: 32, background: "rgba(20, 184, 166, 0.05)", border: "1px solid rgba(20, 184, 166, 0.2)" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontWeight: 600, color: "var(--teal-400)" }}>
+                <input 
+                  type="checkbox" 
+                  checked={formData.scheduleFollowUp}
+                  onChange={(e) => setFormData({...formData, scheduleFollowUp: e.target.checked})}
+                  style={{ width: 18, height: 18, accentColor: "var(--teal-500)" }}
+                />
+                Schedule Follow-up Appointment (Calendar)
+              </label>
+
+              {formData.scheduleFollowUp && (
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 16 }} className="animate-fade-up">
+                  <div>
+                    <label className="form-label">Date</label>
+                    <input type="date" className="form-control" value={formData.followUpDate} onChange={(e) => setFormData({...formData, followUpDate: e.target.value})} required={formData.scheduleFollowUp} />
+                  </div>
+                  <div>
+                    <label className="form-label">Time</label>
+                    <input type="time" className="form-control" value={formData.followUpTime} onChange={(e) => setFormData({...formData, followUpTime: e.target.value})} required={formData.scheduleFollowUp} />
+                  </div>
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <label className="form-label">Reason</label>
+                    <input type="text" className="form-control" placeholder="e.g. 2-week post-discharge review" value={formData.followUpReason} onChange={(e) => setFormData({...formData, followUpReason: e.target.value})} required={formData.scheduleFollowUp} />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: 24 }}>

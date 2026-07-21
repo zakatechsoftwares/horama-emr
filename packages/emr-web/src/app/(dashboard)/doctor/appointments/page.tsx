@@ -32,6 +32,10 @@ export default function DoctorAppointmentsPage() {
   const [isBooking, setIsBooking] = useState(false);
   const [bookingSlot, setBookingSlot] = useState<{ start: Date; end: Date } | null>(null);
 
+  const [isRescheduling, setIsRescheduling] = useState(false);
+  const [rescheduleDate, setRescheduleDate] = useState("");
+  const [rescheduleTime, setRescheduleTime] = useState("");
+
   const [form, setForm] = useState({ patientId: "", reason: "", notes: "" });
 
   const { data, isLoading } = useQuery({
@@ -71,6 +75,17 @@ export default function DoctorAppointmentsPage() {
       setSelectedEvent(null);
     },
     onError: (err: any) => toast.error(err.response?.data?.error || "Failed to update appointment"),
+  });
+
+  const rescheduleMutation = useMutation({
+    mutationFn: ({ id, date }: { id: string; date: string }) => api.patch(`/appointments/${id}`, { date }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["doctor-appointments"] });
+      toast.success("Appointment rescheduled successfully");
+      setIsRescheduling(false);
+      setSelectedEvent(null);
+    },
+    onError: (err: any) => toast.error(err.response?.data?.error || "Failed to reschedule"),
   });
 
   const createMutation = useMutation({
@@ -119,26 +134,62 @@ export default function DoctorAppointmentsPage() {
             <div className="modal-content animate-fade-up" style={{ maxWidth: 500 }}>
               <div className="modal-header">
                 <h3>Appointment Details</h3>
-                <button onClick={() => setSelectedEvent(null)} className="btn btn-secondary">✕</button>
+                <button onClick={() => { setSelectedEvent(null); setIsRescheduling(false); }} className="btn btn-secondary">✕</button>
               </div>
-              <div style={{ padding: "20px 0" }}>
-                <p><strong>Patient:</strong> {selectedEvent.patient?.firstName} {selectedEvent.patient?.lastName} ({selectedEvent.patient?.hospitalNumber})</p>
-                <p><strong>Date & Time:</strong> {format(new Date(selectedEvent.date), "PPP p")}</p>
-                <p><strong>Reason:</strong> {selectedEvent.reason}</p>
-                {selectedEvent.notes && <p><strong>Notes:</strong> {selectedEvent.notes}</p>}
-                <p><strong>Status:</strong> <span className="badge badge-amber">{selectedEvent.status}</span></p>
-              </div>
-              <div className="modal-actions" style={{ justifyContent: "space-between" }}>
-                <div>
-                  {selectedEvent.status === "PENDING" && (
-                    <button className="btn btn-primary" onClick={() => updateMutation.mutate({ id: selectedEvent.id, status: "CONFIRMED" })}>Confirm</button>
-                  )}
-                  {selectedEvent.status === "CONFIRMED" && (
-                    <button className="btn btn-primary" onClick={() => updateMutation.mutate({ id: selectedEvent.id, status: "COMPLETED" })}>Mark Completed</button>
-                  )}
+              
+              {!isRescheduling ? (
+                <>
+                  <div style={{ padding: "20px 0" }}>
+                    <p><strong>Patient:</strong> {selectedEvent.patient?.firstName} {selectedEvent.patient?.lastName} ({selectedEvent.patient?.hospitalNumber})</p>
+                    <p><strong>Date & Time:</strong> {format(new Date(selectedEvent.date), "PPP p")}</p>
+                    <p><strong>Reason:</strong> {selectedEvent.reason}</p>
+                    {selectedEvent.notes && <p><strong>Notes:</strong> {selectedEvent.notes.replace(/\[SCHEDULER_ID:.*?\]/g, '')}</p>}
+                    <p><strong>Status:</strong> <span className="badge badge-amber">{selectedEvent.status}</span></p>
+                  </div>
+                  <div className="modal-actions" style={{ justifyContent: "space-between" }}>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      {selectedEvent.status === "PENDING" && (
+                        <button className="btn btn-primary" onClick={() => updateMutation.mutate({ id: selectedEvent.id, status: "CONFIRMED" })}>Confirm</button>
+                      )}
+                      {selectedEvent.status === "CONFIRMED" && (
+                        <button className="btn btn-primary" onClick={() => updateMutation.mutate({ id: selectedEvent.id, status: "COMPLETED" })}>Mark Completed</button>
+                      )}
+                      
+                      {/* Reschedule Button only for the doctor who created it */}
+                      {(selectedEvent.notes?.includes(`[SCHEDULER_ID:${user?.id}]`) || selectedEvent.doctorId === user?.id) && (
+                        <button className="btn btn-secondary" onClick={() => {
+                          const d = new Date(selectedEvent.date);
+                          setRescheduleDate(format(d, "yyyy-MM-dd"));
+                          setRescheduleTime(format(d, "HH:mm"));
+                          setIsRescheduling(true);
+                        }}>Reschedule</button>
+                      )}
+                    </div>
+                    <button className="btn btn-danger" onClick={() => updateMutation.mutate({ id: selectedEvent.id, status: "CANCELLED" })}>Cancel Appt</button>
+                  </div>
+                </>
+              ) : (
+                <div style={{ padding: "20px 0", display: "flex", flexDirection: "column", gap: 16 }}>
+                  <div>
+                    <label className="form-label">New Date</label>
+                    <input type="date" className="form-control" value={rescheduleDate} onChange={e => setRescheduleDate(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="form-label">New Time</label>
+                    <input type="time" className="form-control" value={rescheduleTime} onChange={e => setRescheduleTime(e.target.value)} />
+                  </div>
+                  <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
+                    <button className="btn btn-primary" onClick={() => {
+                      if (!rescheduleDate || !rescheduleTime) return toast.error("Select date and time");
+                      const dt = new Date(`${rescheduleDate}T${rescheduleTime}`);
+                      rescheduleMutation.mutate({ id: selectedEvent.id, date: dt.toISOString() });
+                    }} disabled={rescheduleMutation.isPending}>
+                      {rescheduleMutation.isPending ? "Saving..." : "Save New Time"}
+                    </button>
+                    <button className="btn btn-secondary" onClick={() => setIsRescheduling(false)}>Cancel</button>
+                  </div>
                 </div>
-                <button className="btn btn-danger" onClick={() => updateMutation.mutate({ id: selectedEvent.id, status: "CANCELLED" })}>Cancel Appt</button>
-              </div>
+              )}
             </div>
           </div>
         )}
