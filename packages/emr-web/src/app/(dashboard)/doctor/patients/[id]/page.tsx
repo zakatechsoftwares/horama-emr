@@ -91,7 +91,29 @@ export default function DoctorPatientProfilePage() {
               </div>
             </div>
           </div>
-          {/* Doctors actions removed to keep page read-only */}
+          {/* Doctors actions */}
+          <div style={{ display: "flex", gap: 10 }}>
+            <button 
+              className="btn btn-secondary"
+              onClick={() => router.push(`/doctor/maternity/${patient.id}`)}
+              style={{ fontWeight: 600 }}
+            >
+              Maternity Folder
+            </button>
+            <button 
+              className="btn btn-primary" 
+              onClick={() => {
+                if (activeVisit) {
+                  router.push(`/doctor/encounter/new?patientId=${patient.id}&visitId=${activeVisit.id}`);
+                } else {
+                  router.push(`/doctor/encounter/new?patientId=${patient.id}`);
+                }
+              }}
+              style={{ fontWeight: 600 }}
+            >
+              {isContinuing ? "Continue Consultation" : "Start Consultation"}
+            </button>
+          </div>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
