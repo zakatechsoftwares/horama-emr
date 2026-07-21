@@ -39,7 +39,7 @@ export default function NursePage() {
     }
   });
 
-  const appts = apptsData || [];
+  const appts = apptsData?.data || [];
   const getApptScheduler = (patientId: string) => {
     const appt = appts.find((a: any) => a.patientId === patientId);
     if (!appt || !appt.notes) return null;
