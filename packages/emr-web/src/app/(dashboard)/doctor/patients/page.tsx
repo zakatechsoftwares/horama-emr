@@ -19,22 +19,54 @@ export default function DoctorPatientsPage() {
   const router = useRouter();
   const { user } = useAuthStore();
   const [search, setSearch] = useState("");
+  const [checkingIn, setCheckingIn] = useState<string | null>(null);
+
   const { data, isLoading } = useQuery({
     queryKey: ["doctor-patients", search],
-    queryFn: () => api.get(`/patients?q=${search}&limit=30`).then((r) => r.data),
+    queryFn: () => api.get(`/patients?q=${search}&clinicalOnly=true`).then((r) => r.data),
     placeholderData: (prev) => prev,
   });
+
+  const { data: visitsData } = useQuery({
+    queryKey: ["doctor-queue-active"],
+    queryFn: () => api.get(`/visits?doctorId=${user?.id}`).then((r) => r.data),
+    enabled: !!user?.id,
+  });
+  
+  const activeVisits = visitsData || [];
+
+  const handleAction = async (patientId: string, activeVisitId?: string) => {
+    if (activeVisitId) {
+      router.push(`/doctor/encounter/new?patientId=${patientId}&visitId=${activeVisitId}`);
+      return;
+    }
+    
+    setCheckingIn(patientId);
+    try {
+      const res = await api.post("/visits", {
+        patientId,
+        doctorId: user?.id,
+        status: "WITH_DOCTOR"
+      });
+      const visit = res.data;
+      router.push(`/doctor/encounter/new?patientId=${patientId}&visitId=${visit.id}`);
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to start encounter");
+    } finally {
+      setCheckingIn(null);
+    }
+  };
 
   const patients: Patient[] = data?.data || [];
 
   return (
     <>
-      <TopBar title="Master Patient Index" subtitle="Search and view all registered patients" />
+      <TopBar title="Active Patients" subtitle="Search clinical patients currently in the hospital" />
       <div className="page-content">
         <div className="glass animate-fade-up">
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
-              <div className="section-title">Patient Directory</div>
+              <div className="section-title">Active Patients</div>
               <div className="section-subtitle">Find patients by name or hospital number</div>
             </div>
             <div>
@@ -91,6 +123,22 @@ export default function DoctorPatientsPage() {
                           <Link href={`/doctor/patients/${p.id}`} className="btn btn-secondary btn-sm">
                             View Profile
                           </Link>
+                          {(() => {
+                            const activeVisit = activeVisits.find((v: any) => 
+                              v.patient?.id === p.id && 
+                              (v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT"))
+                            );
+                            const isContinuing = !!activeVisit;
+                            return (
+                              <button
+                                onClick={() => handleAction(p.id, activeVisit?.id)}
+                                className="btn btn-primary btn-sm"
+                                disabled={checkingIn === p.id}
+                              >
+                                {checkingIn === p.id ? "Starting..." : isContinuing ? "Continue Consultation" : "Start Consultation"}
+                              </button>
+                            );
+                          })()}
                         </div>
                       </td>
                     </tr>

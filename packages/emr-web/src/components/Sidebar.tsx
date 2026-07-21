@@ -33,7 +33,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "My Queue", href: "/doctor/queue", icon: "👤" },
     { label: "Maternity Clinic", href: "/doctor/maternity", icon: "🤰" },
     { label: "Labour Ward", href: "/doctor/labour", icon: "👶" },
-    { label: "Patients", href: "/doctor/patients", icon: "🗂️" },
+    { label: "Patient Directory", href: "/doctor/directory", icon: "📖" },
     { label: "Pending Results", href: "/doctor/results", icon: "🧪" },
     { label: "Radiology Queue", href: "/radiology/queue", icon: "🩻" },
     { label: "Inpatients", href: "/doctor/inpatients", icon: "🛏️" },
