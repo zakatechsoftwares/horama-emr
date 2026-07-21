@@ -72,6 +72,23 @@ router.post("/records", authenticate, async (req: Request, res: Response) => {
       }
     }
 
+    // Clear patient from active queues
+    await prisma.visit.updateMany({
+      where: {
+        patientId: data.patientId,
+        status: {
+          notIn: ["COMPLETED", "CANCELLED"]
+        }
+      },
+      data: {
+        status: "COMPLETED",
+        checkedOutAt: new Date()
+      }
+    });
+    
+    // Notify clients to refresh queues
+    wsManager.broadcast(NotificationType.QUEUE_UPDATE, { action: "QUEUE_CLEARED", patientId: data.patientId });
+
     wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "NEW_LABOUR_RECORD", recordId: newRecord.id });
     res.status(201).json(newRecord);
   } catch (err: any) {
