@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
@@ -8,6 +8,7 @@ import { NotificationType } from "@emr/shared";
 import Link from "next/link";
 import { format } from "date-fns";
 import { NursePrescribeModal } from "@/components/NursePrescribeModal";
+import toast from "react-hot-toast";
 
 interface Visit {
   id: string;
@@ -20,6 +21,7 @@ interface Visit {
 }
 
 export default function NursePage() {
+  const qc = useQueryClient();
   const today = new Date().toISOString().split("T")[0];
   const [searchQuery, setSearchQuery] = useState("");
   const [prescribeTarget, setPrescribeTarget] = useState<{ visitId: string; patientId: string } | null>(null);
@@ -28,6 +30,21 @@ export default function NursePage() {
     queryKey: ["nurse-queue"],
     queryFn: () => api.get(`/visits?date=${today}`).then((r) => r.data),
     refetchInterval: 15_000,
+  });
+
+  const { data: usersData } = useQuery({
+    queryKey: ["users"],
+    queryFn: () => api.get("/users").then((r) => r.data),
+  });
+  const doctors = (usersData?.data || []).filter((u: any) => u.role === "DOCTOR");
+
+  const updateDoctorMutation = useMutation({
+    mutationFn: ({ visitId, doctorId }: { visitId: string, doctorId: string }) => api.patch(`/visits/${visitId}`, { doctorId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["nurse-queue"] });
+      toast.success("Doctor reassigned successfully");
+    },
+    onError: () => toast.error("Failed to reassign doctor")
   });
 
   const { data: apptsData } = useQuery({
@@ -166,7 +183,7 @@ export default function NursePage() {
           </div>
             <table className="emr-table">
               <thead>
-                <tr><th>#</th><th>Patient</th><th>BP</th><th>Pulse</th><th>Temp</th><th>SpO₂</th><th>Status</th></tr>
+                <tr><th>#</th><th>Patient</th><th>BP</th><th>Pulse</th><th>Temp</th><th>SpO₂</th><th>Assigned Doctor</th><th>Status</th></tr>
               </thead>
               <tbody>
                 {vitalsRecorded.map((v) => (
@@ -177,6 +194,20 @@ export default function NursePage() {
                     <td>{v.vitalSigns?.pulseRate ?? "—"} bpm</td>
                     <td>{v.vitalSigns?.temperature ?? "—"} °C</td>
                     <td>{v.vitalSigns?.spo2 ?? "—"}%</td>
+                    <td>
+                      <select 
+                        className="form-control" 
+                        value={v.doctor?.id || ""} 
+                        onChange={(e) => updateDoctorMutation.mutate({ visitId: v.id, doctorId: e.target.value })}
+                        disabled={updateDoctorMutation.isPending}
+                        style={{ padding: "4px 8px", fontSize: "0.8rem", width: 140 }}
+                      >
+                        <option value="">Unassigned</option>
+                        {doctors.map((d: any) => (
+                          <option key={d.id} value={d.id}>Dr. {d.lastName}</option>
+                        ))}
+                      </select>
+                    </td>
                     <td><span style={{ color: "var(--teal-400)", fontSize: "0.8rem", fontWeight: 600 }}>● {v.status.replace(/_/g, " ")}</span></td>
                   </tr>
                 ))}
