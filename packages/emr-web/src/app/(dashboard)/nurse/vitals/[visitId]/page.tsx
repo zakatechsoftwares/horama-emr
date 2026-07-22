@@ -67,6 +67,12 @@ export default function RecordVitalsPage() {
     ? (parseFloat(form.weight) / (parseFloat(form.height) / 100) ** 2).toFixed(1)
     : "";
 
+  let isUnder10 = false;
+  if (visit?.patient?.dob) {
+    const ageInYears = (Date.now() - new Date(visit.patient.dob).getTime()) / (1000 * 60 * 60 * 24 * 365.25);
+    if (ageInYears < 10) isUnder10 = true;
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -113,8 +119,8 @@ export default function RecordVitalsPage() {
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
               <VField label="Temperature" value={form.temperature} onChange={set("temperature")} unit="°C" placeholder="36.5" required />
-              <VField label="Systolic BP" value={form.bloodPressureSystolic} onChange={set("bloodPressureSystolic")} unit="mmHg" placeholder="120" required />
-              <VField label="Diastolic BP" value={form.bloodPressureDiastolic} onChange={set("bloodPressureDiastolic")} unit="mmHg" placeholder="80" required />
+              <VField label="Systolic BP" value={form.bloodPressureSystolic} onChange={set("bloodPressureSystolic")} unit="mmHg" placeholder="120" required={!isUnder10} />
+              <VField label="Diastolic BP" value={form.bloodPressureDiastolic} onChange={set("bloodPressureDiastolic")} unit="mmHg" placeholder="80" required={!isUnder10} />
               <VField label="Pulse Rate" value={form.pulseRate} onChange={set("pulseRate")} unit="bpm" placeholder="72" />
               <VField label="Respiratory Rate" value={form.respiratoryRate} onChange={set("respiratoryRate")} unit="/min" placeholder="16" />
               <VField label="SpO₂" value={form.spo2} onChange={set("spo2")} unit="%" placeholder="98" />
