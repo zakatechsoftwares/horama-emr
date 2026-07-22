@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
+import { format } from "date-fns";
 
 interface Prescription {
   id: string;
@@ -200,6 +201,12 @@ export default function PharmacyPage() {
                         {rx.encounter.patient.hospitalNumber}
                         {rx.doctor && <> · Dr. {(rx.doctor.firstName + ' ' + rx.doctor.lastName)}</>}
                         · <span style={{ color: waitColor(rx.createdAt) }}>{timeAgo(rx.createdAt)}</span>
+                        <span style={{ color: "var(--amber-400)", marginLeft: 8 }}>
+                          · {rx.encounter.patient.paymentType}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--teal-400)", marginTop: 4 }}>
+                        🕒 Arrived: {format(new Date(rx.createdAt), "PPP p")}
                       </div>
                     </div>
                   </div>

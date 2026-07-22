@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
+import { format } from "date-fns";
 import { NursePrescribeModal } from "@/components/NursePrescribeModal";
 
 interface Visit {
@@ -131,6 +132,9 @@ export default function NursePage() {
                   <div style={{ fontWeight: 600 }}>{v.patient.firstName} {v.patient.lastName}</div>
                   <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
                     {v.patient.hospitalNumber} • {calcAge(v.patient.dob)} • {v.patient.phone}
+                  </div>
+                  <div style={{ fontSize: "0.75rem", color: "var(--teal-400)", marginTop: 4 }}>
+                    🕒 Arrived: {format(new Date(v.visitDate), "PPP p")}
                   </div>
                   {getApptScheduler(v.patient.id) && (
                     <div style={{ fontSize: "0.75rem", color: "var(--amber-400)", marginTop: 4, fontWeight: 500 }}>

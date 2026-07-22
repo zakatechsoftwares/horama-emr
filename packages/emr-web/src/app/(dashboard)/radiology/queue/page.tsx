@@ -7,6 +7,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import { useAuthStore } from "@/store/authStore";
 import Link from "next/link";
+import { format } from "date-fns";
 
 interface Investigation {
   id: string;
@@ -99,7 +100,7 @@ export default function RadiologyQueuePage() {
             </div>
               <table className="emr-table">
                 <thead>
-                  <tr><th>Scan</th><th>Patient</th><th>Requesting Doctor</th><th>Urgency</th><th>Time</th><th>Action</th></tr>
+                  <tr><th>Scan</th><th>Patient</th><th>Requesting Doctor</th><th>Urgency</th><th>Arrival Time</th><th>Action</th></tr>
                 </thead>
                 <tbody>
                   {displayQueue.length === 0 && (
@@ -114,7 +115,7 @@ export default function RadiologyQueuePage() {
                     </td>
                     <td style={{ color: "var(--text-muted)" }}>{inv.encounter?.doctor ? inv.encounter.doctor.firstName + ' ' + inv.encounter.doctor.lastName : '—'}</td>
                     <td><span className={`badge ${urgencyColor[inv.urgency as keyof typeof urgencyColor] || "badge-slate"}`}>{inv.urgency}</span></td>
-                    <td style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{new Date(inv.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</td>
+                    <td style={{ color: "var(--teal-400)", fontSize: "0.8rem" }}>{format(new Date(inv.createdAt), "PPP p")}</td>
                     <td><Link href={`/radiology/result/${inv.id}`} className="btn btn-primary btn-sm">📝 Enter Report</Link></td>
                   </tr>
                 ))}

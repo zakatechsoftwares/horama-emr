@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { format } from "date-fns";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
@@ -191,6 +192,7 @@ export default function LaboratoryPage() {
                   <th>Patient Name</th>
                   <th>Hospital Number</th>
                   <th>Requesting Doctor</th>
+                  <th>Arrival Time</th>
                   <th>Tests Count</th>
                   <th>Highest Urgency</th>
                 </tr>
@@ -211,12 +213,13 @@ export default function LaboratoryPage() {
                         <td style={{ fontWeight: 600 }}>{group.patient.firstName} {group.patient.lastName}</td>
                         <td style={{ color: "var(--text-muted)" }}>{group.patient.hospitalNumber}</td>
                         <td style={{ color: "var(--text-muted)" }}>{group.doctor ? group.doctor.firstName + ' ' + group.doctor.lastName : '—'}</td>
+                        <td style={{ color: "var(--teal-400)" }}>{format(new Date(group.createdAt), "PPP p")}</td>
                         <td><span className="badge badge-slate">{group.investigations.length} Tests</span></td>
                         <td><span className={`badge ${urgencyColor[group.urgency as keyof typeof urgencyColor] || "badge-slate"}`}>{group.urgency}</span></td>
                       </tr>
                       {isExpanded && (
                         <tr>
-                          <td colSpan={6} style={{ padding: 0 }}>
+                          <td colSpan={7} style={{ padding: 0 }}>
                             <div style={{ padding: "16px 24px 16px 48px", background: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)" }}>
                               <table className="emr-table" style={{ background: "var(--bg-primary)", borderRadius: "8px", overflow: "hidden" }}>
                                 <thead>

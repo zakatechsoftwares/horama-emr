@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
+import { format } from "date-fns";
 
 interface Patient { id: string; hospitalNumber: string; firstName: string; lastName: string;
   dob: string | null;
@@ -89,7 +90,7 @@ export default function DoctorPatientsPage() {
                   <th>Patient Name</th>
                   <th>Gender & Age</th>
                   <th>Contact</th>
-                  <th>Registered</th>
+                  <th>Arrival Time</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -107,6 +108,12 @@ export default function DoctorPatientsPage() {
                     const age = new Date(diff).getUTCFullYear() - 1970;
                     ageStr = `${age} yrs`;
                   }
+
+                  const activeVisit = activeVisits.find((v: any) => 
+                    v.patient?.id === p.id && 
+                    (v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT"))
+                  );
+                  const isContinuing = !!activeVisit;
                   
                   return (
                     <tr key={p.id}>
@@ -117,28 +124,21 @@ export default function DoctorPatientsPage() {
                         <span style={{ color: "var(--text-muted)", marginLeft: 6 }}>({ageStr})</span>
                       </td>
                       <td style={{ color: "var(--text-muted)" }}>{p.phone || "—"}</td>
-                      <td style={{ color: "var(--text-muted)" }}>{new Date(p.createdAt).toLocaleDateString()}</td>
+                      <td style={{ color: activeVisit ? "var(--teal-400)" : "var(--text-muted)", fontSize: "0.8rem" }}>
+                        {activeVisit ? format(new Date(activeVisit.visitDate || activeVisit.createdAt), "PPP p") : new Date(p.createdAt).toLocaleDateString()}
+                      </td>
                       <td>
                         <div style={{ display: "flex", gap: 8 }}>
                           <Link href={`/doctor/patients/${p.id}`} className="btn btn-secondary btn-sm">
                             View Profile
                           </Link>
-                          {(() => {
-                            const activeVisit = activeVisits.find((v: any) => 
-                              v.patient?.id === p.id && 
-                              (v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT"))
-                            );
-                            const isContinuing = !!activeVisit;
-                            return (
-                              <button
-                                onClick={() => handleAction(p.id, activeVisit?.id)}
-                                className="btn btn-primary btn-sm"
-                                disabled={checkingIn === p.id}
-                              >
-                                {checkingIn === p.id ? "Starting..." : isContinuing ? "Continue Consultation" : "Start Consultation"}
-                              </button>
-                            );
-                          })()}
+                          <button
+                            onClick={() => handleAction(p.id, activeVisit?.id)}
+                            className="btn btn-primary btn-sm"
+                            disabled={checkingIn === p.id}
+                          >
+                            {checkingIn === p.id ? "Starting..." : isContinuing ? "Continue Consultation" : "Start Consultation"}
+                          </button>
                         </div>
                       </td>
                     </tr>

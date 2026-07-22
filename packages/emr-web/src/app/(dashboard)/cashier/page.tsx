@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
+import { format } from "date-fns";
 
 interface Invoice {
   id: string;
@@ -110,15 +111,16 @@ export default function CashierPage() {
         <div className="table-scroll-container animate-fade-up">
             <table className="emr-table">
               <thead>
-                <tr><th>Invoice No.</th><th>Patient</th><th>Payment Type</th><th>Total</th><th>Paid</th><th>Balance Due</th><th>Status</th><th>Actions</th></tr>
+                <tr><th>Invoice No.</th><th>Arrival Time</th><th>Patient</th><th>Payment Type</th><th>Total</th><th>Paid</th><th>Balance Due</th><th>Status</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 {displayedInvoices.length === 0 && (
-                  <tr><td colSpan={8} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>🎉 No {activeTab === "PENDING" ? "pending" : "cleared"} invoices</td></tr>
+                  <tr><td colSpan={9} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>🎉 No {activeTab === "PENDING" ? "pending" : "cleared"} invoices</td></tr>
                 )}
                 {displayedInvoices.map((inv) => (
                   <tr key={inv.id}>
                     <td style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--teal-400)" }}>{inv.invoiceNo}</td>
+                    <td style={{ fontSize: "0.8rem", color: "var(--teal-400)" }}>{format(new Date(inv.createdAt), "PPP p")}</td>
                     <td>
                       <div style={{ fontWeight: 600 }}>{inv.patient.firstName} {inv.patient.lastName}</div>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.patient.hospitalNumber}</div>
