@@ -42,9 +42,21 @@ router.post(
     if (!patientId) return res.status(400).json({ error: "patientId required" });
 
     try {
+      let effectiveVisitId = visitId || null;
+      if (!effectiveVisitId) {
+        const activeVisit = await prisma.visit.findFirst({
+          where: {
+            patientId,
+            visitDate: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
+            status: { in: ["WAITING_DOCTOR", "WITH_DOCTOR", "WAITING_TRIAGE"] }
+          }
+        });
+        if (activeVisit) effectiveVisitId = activeVisit.id;
+      }
+
       // Check if an encounter already exists for this visit
-      if (visitId) {
-        const existing = await prisma.encounter.findUnique({ where: { visitId } });
+      if (effectiveVisitId) {
+        const existing = await prisma.encounter.findUnique({ where: { visitId: effectiveVisitId } });
         if (existing) {
           return res.status(200).json(existing);
         }
@@ -53,7 +65,7 @@ router.post(
       const encounter = await prisma.encounter.create({
         data: {
           patientId,
-          visitId: visitId || null,
+          visitId: effectiveVisitId,
           doctorId: req.user!.id,
           createdById: req.user!.id,
           type: type || "OUTPATIENT",
@@ -65,9 +77,9 @@ router.post(
       });
 
       // Automatically assign the doctor to the visit
-      if (visitId) {
+      if (effectiveVisitId) {
         await prisma.visit.update({
-          where: { id: visitId },
+          where: { id: effectiveVisitId },
           data: { doctorId: req.user!.id },
         });
       }
@@ -140,7 +152,19 @@ router.post(
     await generateInvoiceForEncounter(enc.id);
 
     // Update visit status
-    if (enc.visitId) {
+    let targetVisitId = enc.visitId;
+    if (!targetVisitId) {
+      const activeVisit = await prisma.visit.findFirst({
+        where: {
+          patientId: enc.patientId,
+          visitDate: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
+          status: { in: ["WAITING_DOCTOR", "WITH_DOCTOR", "WAITING_TRIAGE"] }
+        }
+      });
+      if (activeVisit) targetVisitId = activeVisit.id;
+    }
+
+    if (targetVisitId) {
       const inv = await prisma.invoice.findUnique({ where: { encounterId: enc.id } });
       const hasUnpaidInvoice = inv && Number(inv.balanceDue) > 0 && inv.paymentType !== "INSURANCE";
       const hasPrescriptions = enc.prescriptions && enc.prescriptions.length > 0;
@@ -156,7 +180,7 @@ router.post(
       }
 
       const updatedVisit = await prisma.visit.update({
-        where: { id: enc.visitId },
+        where: { id: targetVisitId },
         data: { status: nextStatus },
         include: { patient: { select: { firstName: true, lastName: true } } }
       });

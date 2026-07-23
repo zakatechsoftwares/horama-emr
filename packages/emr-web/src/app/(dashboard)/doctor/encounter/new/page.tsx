@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
@@ -65,6 +66,7 @@ const obsExamSystems = {
 
 export default function NewEncounterPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const params = useSearchParams();
   const { user } = useAuthStore();
 
@@ -658,6 +660,7 @@ export default function NewEncounterPage() {
       if (patientId && visitId) {
         localStorage.removeItem(`emr_draft_encounter_${patientId}_${visitId}`);
       }
+      queryClient.invalidateQueries();
       router.push("/doctor");
     } catch (err: any) {
       setError(err.response?.data?.error || "Failed to submit encounter");
