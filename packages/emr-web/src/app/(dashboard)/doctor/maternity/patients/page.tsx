@@ -30,12 +30,12 @@ export default function BookNewAncPatientPage() {
   // 2. Fetch patient index
   const { data: patientsData, isLoading } = useQuery({
     queryKey: ["doctor-maternity-patients-search", search],
-    queryFn: () => api.get(`/patients?q=${search}&clinicalOnly=true`).then((r) => r.data),
+    queryFn: () => api.get(`/patients?q=${search}&limit=50`).then((r) => r.data),
   });
 
   const rawPatients: Patient[] = Array.isArray(patientsData)
     ? patientsData
-    : patientsData?.patients || [];
+    : (patientsData?.data || patientsData?.patients || []);
 
   // Filter out patients already booked for ANC
   const availablePatients = rawPatients.filter((p) => !bookedPatientIds.has(p.id));

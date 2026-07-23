@@ -94,13 +94,6 @@ export default function DoctorPatientProfilePage() {
           {/* Doctors actions */}
           <div style={{ display: "flex", gap: 10 }}>
             <button 
-              className="btn btn-secondary"
-              onClick={() => router.push(`/doctor/maternity/${patient.id}`)}
-              style={{ fontWeight: 600 }}
-            >
-              Maternity Folder
-            </button>
-            <button 
               className="btn btn-primary" 
               onClick={() => {
                 if (activeVisit) {

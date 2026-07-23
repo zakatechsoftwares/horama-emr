@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
+import toast from "react-hot-toast";
 
 export default function PatientProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -50,6 +51,15 @@ export default function PatientProfilePage() {
   const fmt = (n: number) => `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
   const statusColor: Record<string, string> = { PAID: "badge-green", PARTIAL: "badge-teal", ISSUED: "badge-amber" };
 
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const hasActiveVisit = (patient.visits || []).some((v: any) => {
+    const isToday = new Date(v.visitDate) >= startOfToday;
+    const isWaiting = ["WAITING_TRIAGE", "WAITING_DOCTOR", "WITH_DOCTOR"].includes(v.status);
+    return isToday && isWaiting;
+  });
+
   return (
     <>
       <TopBar
@@ -78,15 +88,30 @@ export default function PatientProfilePage() {
             </div>
           </div>
           <div style={{ display: "flex", gap: 10 }}>
-            <button
-              className="btn btn-primary"
-              onClick={async () => {
-                await api.post("/visits", { patientId: patient.id, type: "OUTPATIENT" });
-                window.location.href = "/reception";
-              }}
-            >
-              ✅ Check In
-            </button>
+            {hasActiveVisit ? (
+              <button
+                className="btn btn-secondary"
+                disabled
+                style={{ opacity: 0.5, cursor: "not-allowed" }}
+                title="Patient is already in queue"
+              >
+                Check In (In Queue)
+              </button>
+            ) : (
+              <button
+                className="btn btn-primary"
+                onClick={async () => {
+                  try {
+                    await api.post("/visits", { patientId: patient.id, type: "OUTPATIENT" });
+                    window.location.href = "/reception";
+                  } catch (err: any) {
+                    toast.error(err.response?.data?.error || "Failed to check in patient");
+                  }
+                }}
+              >
+                ✅ Check In
+              </button>
+            )}
             <Link href={`/reception/patients/${id}/edit`} className="btn btn-secondary">✏️ Edit</Link>
           </div>
         </div>
