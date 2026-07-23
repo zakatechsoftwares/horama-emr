@@ -6,6 +6,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
 import { format } from "date-fns";
+import { useAuthStore } from "@/store/authStore";
 
 interface Visit {
   id: string;
@@ -135,6 +136,8 @@ export default function DoctorPage() {
                   </div>
                 ))}
               </div>
+            </div>
+
             {/* Recently Consulted Patients (Last 24h) */}
             <div className="glass animate-fade-up" style={{ marginTop: 20 }}>
               <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>

@@ -600,8 +600,13 @@ export default function DoctorWardRoundPage() {
           {latestVitals && (
             <div>
               <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Latest Vitals</div>
-              <div style={{ fontSize: "0.9rem", marginTop: 4 }}>
-                Temp: <strong>{latestVitals.temperature}°C</strong> | BP: <strong>{latestVitals.bloodPressureSystolic}/{latestVitals.bloodPressureDiastolic}</strong> | SpO2: <strong>{latestVitals.spo2}%</strong>
+              <div style={{ fontSize: "0.85rem", marginTop: 4, display: "flex", gap: 12, flexWrap: "wrap" }}>
+                <span>Temp: <strong>{latestVitals.temperature}°C</strong></span>
+                <span>BP: <strong>{latestVitals.bloodPressureSystolic}/{latestVitals.bloodPressureDiastolic} mmHg</strong></span>
+                <span>Pulse: <strong>{latestVitals.pulseRate ?? "—"} bpm</strong></span>
+                <span>SpO₂: <strong>{latestVitals.spo2}%</strong></span>
+                {latestVitals.respiratoryRate && <span>Resp: <strong>{latestVitals.respiratoryRate}/m</strong></span>}
+                {latestVitals.weight && <span>Wt: <strong>{latestVitals.weight}kg</strong></span>}
               </div>
             </div>
           )}

@@ -75,6 +75,7 @@ export default function NewEncounterPage() {
 
   const [encounterId, setEncounterId] = useState<string | null>(null);
   const [patient, setPatient] = useState<any>(null);
+  const [currentVitals, setCurrentVitals] = useState<any>(null);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -203,6 +204,13 @@ export default function NewEncounterPage() {
     api.get("/wards").then((r) => setWards(r.data));
     if (patientId) {
       api.get(`/patients/${patientId}`).then((r) => setPatient(r.data));
+      api.get(`/visits?patientId=${patientId}`).then((r) => {
+        const vList = r.data || [];
+        const match = (visitId ? vList.find((v: any) => v.id === visitId) : null) || vList[0];
+        if (match?.vitalSigns) {
+          setCurrentVitals(match.vitalSigns);
+        }
+      });
       api.post("/encounters", { patientId, visitId, consultationType, consultationPlace }).then((r) => {
         const encounter = r.data;
         setEncounterId(encounter.id);
@@ -703,7 +711,7 @@ export default function NewEncounterPage() {
         )}
 
         {patient && (
-          <div className="glass" style={{ padding: "16px 20px", marginBottom: 24, display: "flex", flexWrap: "wrap", gap: 32, alignItems: "center" }}>
+          <div className="glass" style={{ padding: "16px 20px", marginBottom: 20, display: "flex", flexWrap: "wrap", gap: 32, alignItems: "center" }}>
             <div>
               <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Patient</div>
               <div style={{ fontWeight: 700, fontSize: "1.2rem", color: "var(--teal-400)" }}>
@@ -730,6 +738,94 @@ export default function NewEncounterPage() {
                 📖 View Medical History
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Vital Signs Summary Banner */}
+        {currentVitals && (
+          <div className="glass" style={{ padding: "14px 20px", marginBottom: 24, borderLeft: "4px solid var(--teal-500)", background: "rgba(20,184,166,0.06)" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+              <div style={{ fontWeight: 700, fontSize: "0.85rem", color: "var(--teal-400)", textTransform: "uppercase", letterSpacing: "0.05em", display: "flex", alignItems: "center", gap: 6 }}>
+                🩺 Patient Vital Signs
+              </div>
+              {currentVitals.createdAt && (
+                <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                  Recorded: {new Date(currentVitals.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ({new Date(currentVitals.createdAt).toLocaleDateString()})
+                </div>
+              )}
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 20, fontSize: "0.88rem" }}>
+              {(currentVitals.bloodPressureSystolic || currentVitals.bloodPressureDiastolic) && (
+                <div>
+                  <span style={{ color: "var(--text-muted)", fontSize: "0.72rem", display: "block", textTransform: "uppercase" }}>Blood Pressure</span>
+                  <strong style={{ color: Number(currentVitals.bloodPressureSystolic) > 140 ? "var(--red-400)" : "inherit" }}>
+                    {currentVitals.bloodPressureSystolic ?? "—"}/{currentVitals.bloodPressureDiastolic ?? "—"} mmHg
+                  </strong>
+                </div>
+              )}
+              {currentVitals.pulseRate != null && (
+                <div>
+                  <span style={{ color: "var(--text-muted)", fontSize: "0.72rem", display: "block", textTransform: "uppercase" }}>Pulse Rate</span>
+                  <strong style={{ color: Number(currentVitals.pulseRate) > 100 ? "var(--red-400)" : "inherit" }}>
+                    {currentVitals.pulseRate} bpm
+                  </strong>
+                </div>
+              )}
+              {currentVitals.temperature != null && (
+                <div>
+                  <span style={{ color: "var(--text-muted)", fontSize: "0.72rem", display: "block", textTransform: "uppercase" }}>Temperature</span>
+                  <strong style={{ color: Number(currentVitals.temperature) > 37.5 ? "var(--red-400)" : "inherit" }}>
+                    {currentVitals.temperature} °C
+                  </strong>
+                </div>
+              )}
+              {currentVitals.spo2 != null && (
+                <div>
+                  <span style={{ color: "var(--text-muted)", fontSize: "0.72rem", display: "block", textTransform: "uppercase" }}>SpO₂</span>
+                  <strong style={{ color: Number(currentVitals.spo2) < 95 ? "var(--red-400)" : "inherit" }}>
+                    {currentVitals.spo2} %
+                  </strong>
+                </div>
+              )}
+              {currentVitals.respiratoryRate != null && (
+                <div>
+                  <span style={{ color: "var(--text-muted)", fontSize: "0.72rem", display: "block", textTransform: "uppercase" }}>Resp. Rate</span>
+                  <strong>{currentVitals.respiratoryRate} /min</strong>
+                </div>
+              )}
+              {(currentVitals.weight != null || currentVitals.height != null) && (
+                <div>
+                  <span style={{ color: "var(--text-muted)", fontSize: "0.72rem", display: "block", textTransform: "uppercase" }}>Weight / Height / BMI</span>
+                  <strong>
+                    {currentVitals.weight ? `${currentVitals.weight}kg` : "—"} / {currentVitals.height ? `${currentVitals.height}cm` : "—"}
+                    {currentVitals.bmi ? ` (${currentVitals.bmi} kg/m²)` : ""}
+                  </strong>
+                </div>
+              )}
+              {currentVitals.bloodGlucose != null && (
+                <div>
+                  <span style={{ color: "var(--text-muted)", fontSize: "0.72rem", display: "block", textTransform: "uppercase" }}>Blood Glucose</span>
+                  <strong>{currentVitals.bloodGlucose} mg/dL</strong>
+                </div>
+              )}
+              {currentVitals.painScore != null && Number(currentVitals.painScore) > 0 && (
+                <div>
+                  <span style={{ color: "var(--text-muted)", fontSize: "0.72rem", display: "block", textTransform: "uppercase" }}>Pain Score</span>
+                  <strong style={{ color: Number(currentVitals.painScore) >= 7 ? "var(--red-400)" : "var(--amber-400)" }}>{currentVitals.painScore}/10</strong>
+                </div>
+              )}
+              {currentVitals.gcs != null && (
+                <div>
+                  <span style={{ color: "var(--text-muted)", fontSize: "0.72rem", display: "block", textTransform: "uppercase" }}>GCS</span>
+                  <strong>{currentVitals.gcs}/15</strong>
+                </div>
+              )}
+            </div>
+            {currentVitals.notes && (
+              <div style={{ marginTop: 8, paddingTop: 6, borderTop: "1px dashed rgba(255,255,255,0.08)", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                📝 <strong>Nurse Notes:</strong> {currentVitals.notes}
+              </div>
+            )}
           </div>
         )}
 
