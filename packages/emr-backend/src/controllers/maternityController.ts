@@ -12,6 +12,35 @@ const parseDate = (d: any) => {
   return isNaN(parsed.getTime()) ? null : parsed;
 };
 
+const buildCleanMedicalHistory = (input: any) => {
+  return {
+    hypertension: Boolean(input.hypertension),
+    hypertensionDetails: input.hypertensionDetails || null,
+    chestDisease: Boolean(input.chestDisease),
+    chestDiseaseDetails: input.chestDiseaseDetails || null,
+    kidneyDisease: Boolean(input.kidneyDisease),
+    kidneyDiseaseDetails: input.kidneyDiseaseDetails || null,
+    bloodTransfusion: Boolean(input.bloodTransfusion),
+    bloodTransfusionDetails: input.bloodTransfusionDetails || null,
+    diabetesMellitus: Boolean(input.diabetesMellitus),
+    diabetesMellitusDetails: input.diabetesMellitusDetails || null,
+    otherPastHistory: input.otherPastHistory || null,
+
+    fhMultiplePregnancy: Boolean(input.fhMultiplePregnancy),
+    fhMultipleRelation: input.fhMultipleRelation || input.fhMultiplePregnancyDetails || null,
+    fhDiabetes: Boolean(input.fhDiabetes),
+    fhDiabetesRelation: input.fhDiabetesRelation || input.fhDiabetesDetails || null,
+    fhHypertension: Boolean(input.fhHypertension),
+    fhHypertensionRelation: input.fhHypertensionRelation || input.fhHypertensionDetails || null,
+    fhHeartDisease: Boolean(input.fhHeartDisease || input.fhCardiacDisease),
+    fhHeartRelation: input.fhHeartRelation || input.fhCardiacDiseaseDetails || input.fhHeartDiseaseDetails || null,
+    fhSickleCell: Boolean(input.fhSickleCell),
+    fhSickleCellRelation: input.fhSickleCellRelation || input.fhSickleCellDetails || null,
+    fhOther: input.fhOther || (input.fhTuberculosis ? `Tuberculosis: ${input.fhTuberculosisDetails || ""}` : null),
+    fhOtherRelation: input.fhOtherRelation || input.fhTuberculosisDetails || null,
+  };
+};
+
 const sanitizePayload = (body: any) => {
   const {
     id,
@@ -156,13 +185,12 @@ router.post("/medical-history", async (req, res) => {
     const { bookingId } = req.body;
     if (!bookingId) return res.status(400).json({ error: "bookingId is required" });
 
-    const data = sanitizePayload(req.body);
-    delete data.bookingId;
+    const cleanData = buildCleanMedicalHistory(req.body);
 
     const history = await prisma.ancMedicalHistory.upsert({
       where: { bookingId },
-      create: { bookingId, ...data },
-      update: data
+      create: { bookingId, ...cleanData },
+      update: cleanData
     });
     res.json(history);
   } catch (error: any) {

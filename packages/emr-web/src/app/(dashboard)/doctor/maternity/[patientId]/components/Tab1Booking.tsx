@@ -11,11 +11,11 @@ const PMH_FIELDS = [
 ];
 
 const FH_FIELDS = [
-  { key: "fhMultiplePregnancy", label: "Multiple Pregnancy", detailKey: "fhMultiplePregnancyDetails" },
+  { key: "fhMultiplePregnancy", label: "Multiple Pregnancy", detailKey: "fhMultipleRelation" },
   { key: "fhTuberculosis", label: "Tuberculosis", detailKey: "fhTuberculosisDetails" },
-  { key: "fhSickleCell", label: "Sickle Cell", detailKey: "fhSickleCellDetails" },
-  { key: "fhDiabetes", label: "Diabetes", detailKey: "fhDiabetesDetails" },
-  { key: "fhCardiacDisease", label: "Cardiac Disease", detailKey: "fhCardiacDiseaseDetails" },
+  { key: "fhSickleCell", label: "Sickle Cell", detailKey: "fhSickleCellRelation" },
+  { key: "fhDiabetes", label: "Diabetes", detailKey: "fhDiabetesRelation" },
+  { key: "fhHeartDisease", label: "Cardiac Disease", detailKey: "fhHeartRelation" },
 ];
 
 const SYMPTOMS = [
