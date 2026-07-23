@@ -14,7 +14,7 @@ export async function hasBeenChargedConsultationRecently(patientId: string): Pro
       invoice: {
         patientId,
         createdAt: { gte: seventyTwoHoursAgo },
-        status: { not: "CANCELLED" },
+        status: { not: "WAIVED" },
       },
       OR: [
         { service: { category: "CONSULTATION" } },
@@ -212,6 +212,9 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
       });
     }
   }
+
+  const totalAmount = lines.reduce((sum, l) => sum + l.totalPrice, 0);
+  const invoiceNo = await generateInvoiceNumber();
 
   const activeAdmission = await prisma.admission.findFirst({
     where: { patientId: encounter.patientId, status: "ACTIVE" }
