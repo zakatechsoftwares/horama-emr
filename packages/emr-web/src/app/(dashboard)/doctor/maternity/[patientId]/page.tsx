@@ -181,6 +181,7 @@ export default function MaternityPatientBinder() {
       }
       toast.success("Primary Assessment Saved Successfully");
       queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
+      queryClient.invalidateQueries({ queryKey: ["anc-active-bookings"] });
     } catch (e) { toast.error("Error saving primary assessment"); }
     finally { setSaving(false); }
   };

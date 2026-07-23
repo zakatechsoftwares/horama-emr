@@ -52,9 +52,13 @@ router.post("/bookings", async (req, res) => {
 router.get("/bookings/active", async (req, res) => {
   try {
     const bookings = await prisma.ancBooking.findMany({
-      where: { status: "ACTIVE" },
+      where: {
+        status: "ACTIVE",
+        primaryAssessment: { isNot: null }
+      },
       include: {
         patient: true,
+        primaryAssessment: true,
         followupVisits: { orderBy: { visitDate: "desc" }, take: 1 }
       },
       orderBy: { bookingDate: "desc" }
