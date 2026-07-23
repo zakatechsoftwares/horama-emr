@@ -110,8 +110,8 @@ export default function MaternityDashboardPage() {
                 👶 {stats.thirdTrimesterCount} 3rd Trimester
               </div>
               {user?.role === "DOCTOR" && (
-                <Link href="/doctor/patients" className="btn btn-secondary btn-sm">
-                  Search Patient Index
+                <Link href="/doctor/maternity/patients" className="btn btn-primary btn-sm">
+                  ➕ Book New Patient
                 </Link>
               )}
             </div>
