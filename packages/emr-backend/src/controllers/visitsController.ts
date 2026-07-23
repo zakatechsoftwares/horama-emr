@@ -119,7 +119,7 @@ router.post(
       where: {
         patientId,
         visitDate: { gte: startOfToday },
-        status: { in: ["WAITING_TRIAGE", "TRIAGED", "WAITING_DOCTOR", "WITH_DOCTOR"] },
+        status: { in: ["WAITING_TRIAGE", "WAITING_DOCTOR", "WITH_DOCTOR"] },
       },
     });
 
