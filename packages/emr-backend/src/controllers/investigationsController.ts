@@ -147,7 +147,7 @@ router.get("/dashboard", async (req: AuthRequest, res: Response) => {
 
   const filterInv = (inv: any) => {
     if (inv.encounter?.status === "DRAFT") return false;
-    if (inv.encounter?.invoice?.isClearedToQueue) return true;
+    if (inv.encounter?.invoice?.isClearedToQueue || inv.encounter?.invoice?.isClearedForInpatient || inv.encounter?.type === "INPATIENT" || inv.encounter?.admissionId) return true;
     const invoice = inv.encounter?.invoice;
     if (invoice?.paymentType === "INSURANCE") {
       const iLine = invoice.lines.find((il: any) => il.serviceId === inv.serviceId);
@@ -324,8 +324,8 @@ router.get("/", async (req: AuthRequest, res: Response) => {
       return null;
     }
 
-    // For non-insurance invoices, use isClearedToQueue as normal
-    if (invoice?.isClearedToQueue) return inv;
+    // For non-insurance invoices, use isClearedToQueue or inpatient status
+    if (invoice?.isClearedToQueue || invoice?.isClearedForInpatient || inv.encounter?.type === "INPATIENT" || inv.encounter?.admissionId) return inv;
     
     return null;
   }));

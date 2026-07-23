@@ -169,7 +169,10 @@ router.get("/", async (req: AuthRequest, res: Response) => {
       validLines = await Promise.all(validLinePromises);
     } else {
       // Non-insurance
-      const isCleared = !!invoice?.isClearedToQueue;
+      const isAdmitted = prescription.encounter?.type === "INPATIENT" ||
+        prescription.encounter?.admissionId ||
+        (await prisma.admission.findFirst({ where: { patientId: prescription.patientId, status: "ACTIVE" } }));
+      const isCleared = !!invoice?.isClearedToQueue || !!invoice?.isClearedForInpatient || !!isAdmitted;
       validLines = prescription.lines.map((l: any) => ({ ...l, isCleared }));
     }
 
@@ -262,7 +265,10 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
       });
       validLines = await Promise.all(validLinePromises);
     } else {
-      const isCleared = !!invoice?.isClearedToQueue;
+      const isAdmitted = p.encounter?.type === "INPATIENT" ||
+        p.encounter?.admissionId ||
+        (await prisma.admission.findFirst({ where: { patientId: p.patientId, status: "ACTIVE" } }));
+      const isCleared = !!invoice?.isClearedToQueue || !!invoice?.isClearedForInpatient || !!isAdmitted;
       validLines = p.lines.map((l: any) => ({ ...l, isCleared }));
     }
   }

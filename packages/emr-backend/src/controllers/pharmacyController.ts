@@ -278,7 +278,11 @@ router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
   }
 
   const invoice = line.prescription?.encounter?.invoice;
-  if (!invoice?.isClearedToQueue) {
+  const isAdmitted = line.prescription?.encounter?.type === "INPATIENT" ||
+    line.prescription?.encounter?.admissionId ||
+    (await prisma.admission.findFirst({ where: { patientId: line.prescription.patientId, status: "ACTIVE" } }));
+
+  if (!invoice?.isClearedToQueue && !invoice?.isClearedForInpatient && !isAdmitted) {
     if (invoice?.paymentType === "INSURANCE") {
       const iLine = invoice.lines.find((il: any) => 
         (line.drugItemId && il.drugItemId === line.drugItemId) ||

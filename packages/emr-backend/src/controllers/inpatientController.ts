@@ -314,50 +314,51 @@ router.post(
         let service = await prisma.service.findFirst({
           where: { id: reviewType, category: "CONSULTATION" }
         });
-      if (!service) {
-        service = await prisma.service.findFirst({
-          where: { code: reviewType, category: "CONSULTATION" }
-        });
-      }
-      if (!service) {
-        service = await prisma.service.findFirst({
-          where: { name: { contains: reviewType, mode: "insensitive" }, category: "CONSULTATION" }
-        });
-      }
+        if (!service) {
+          service = await prisma.service.findFirst({
+            where: { code: reviewType, category: "CONSULTATION" }
+          });
+        }
+        if (!service) {
+          service = await prisma.service.findFirst({
+            where: { name: { contains: reviewType, mode: "insensitive" }, category: "CONSULTATION" }
+          });
+        }
 
-      if (service) {
-        const invoice = await prisma.invoice.findUnique({
-          where: { encounterId: admission.encounterId }
-        });
-
-        if (invoice) {
-          await prisma.invoiceLine.create({
-            data: {
-              invoiceId: invoice.id,
-              serviceId: service.id,
-              description: `${service.name} (Progress Note)`,
-              quantity: 1,
-              unitPrice: service.price,
-              totalPrice: service.price
-            }
+        if (service) {
+          const invoice = await prisma.invoice.findUnique({
+            where: { encounterId: admission.encounterId }
           });
 
-          // Recalculate invoice totals
-          const { recalculateInsuranceInvoice } = await import("../services/invoiceService");
-          if (invoice.paymentType === "INSURANCE") {
-            await recalculateInsuranceInvoice(invoice.id);
-          } else {
-            const newTotal = Number(invoice.totalAmount) + Number(service.price);
-            const newNet = Math.max(0, newTotal - Number(invoice.discount));
-            const newBalance = Math.max(0, newNet - Number(invoice.paidAmount));
-            await prisma.invoice.update({
-              where: { id: invoice.id },
+          if (invoice) {
+            await prisma.invoiceLine.create({
               data: {
-                totalAmount: newTotal,
-                netAmount: newNet,
-                balanceDue: newBalance
+                invoiceId: invoice.id,
+                serviceId: service.id,
+                description: `${service.name} (Progress Note)`,
+                quantity: 1,
+                unitPrice: service.price,
+                totalPrice: service.price
               }
             });
+
+            // Recalculate invoice totals
+            const { recalculateInsuranceInvoice } = await import("../services/invoiceService");
+            if (invoice.paymentType === "INSURANCE") {
+              await recalculateInsuranceInvoice(invoice.id);
+            } else {
+              const newTotal = Number(invoice.totalAmount) + Number(service.price);
+              const newNet = Math.max(0, newTotal - Number(invoice.discount));
+              const newBalance = Math.max(0, newNet - Number(invoice.paidAmount));
+              await prisma.invoice.update({
+                where: { id: invoice.id },
+                data: {
+                  totalAmount: newTotal,
+                  netAmount: newNet,
+                  balanceDue: newBalance
+                }
+              });
+            }
           }
         }
       }

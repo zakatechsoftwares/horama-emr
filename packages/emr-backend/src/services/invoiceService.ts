@@ -213,8 +213,10 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     }
   }
 
-  const totalAmount = lines.reduce((sum, l) => sum + l.totalPrice, 0);
-  const invoiceNo = await generateInvoiceNumber();
+  const activeAdmission = await prisma.admission.findFirst({
+    where: { patientId: encounter.patientId, status: "ACTIVE" }
+  });
+  const isAdmitted = encounter.type === "INPATIENT" || encounter.admissionId || !!activeAdmission;
 
   const invoice = await prisma.invoice.create({
     data: {
@@ -227,6 +229,7 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
       balanceDue: totalAmount,
       status: "ISSUED",
       issuedAt: new Date(),
+      isClearedForInpatient: !!isAdmitted,
       lines: {
         create: lines,
       },
