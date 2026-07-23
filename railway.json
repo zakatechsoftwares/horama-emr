@@ -1,13 +1,13 @@
 {
   "services": {
     "reasonable-forgiveness": {
-      "region": "us-west"
+      "region": "us-west2"
     },
     "horama-emr": {
-      "region": "us-west"
+      "region": "us-west2"
     },
     "Postgres": {
-      "region": "us-west"
+      "region": "us-west2"
     }
   }
 }
