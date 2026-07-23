@@ -6,6 +6,29 @@ import { calculateEDD, calculateEGA, calculateGestationalAgeDays } from "../util
 const router = Router();
 router.use(authenticate);
 
+const parseDate = (d: any) => {
+  if (!d) return null;
+  const parsed = new Date(d);
+  return isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const sanitizePayload = (body: any) => {
+  const {
+    id,
+    createdAt,
+    updatedAt,
+    booking,
+    patient,
+    followupVisits,
+    previousPregnancies,
+    primaryAssessment,
+    pelvicAssessment,
+    medicalHistory,
+    ...cleanData
+  } = body || {};
+  return cleanData;
+};
+
 // 1. ANC Bookings
 router.post("/bookings", async (req, res) => {
   try {
@@ -107,8 +130,8 @@ router.put("/bookings/:id", async (req, res) => {
     const booking = await prisma.ancBooking.update({
       where: { id: req.params.id },
       data: {
-        lmp: lmp ? new Date(lmp) : null,
-        edd: edd ? new Date(edd) : null,
+        lmp: parseDate(lmp),
+        edd: parseDate(edd),
         egaAtBooking,
         husbandName,
         husbandOccupation,
@@ -123,14 +146,19 @@ router.put("/bookings/:id", async (req, res) => {
     res.json(booking);
   } catch (error: any) {
     console.error("Error updating booking:", error);
-    res.status(500).json({ error: "Failed to update ANC booking" });
+    res.status(500).json({ error: error.message || "Failed to update ANC booking" });
   }
 });
 
 // 2. Medical History
 router.post("/medical-history", async (req, res) => {
   try {
-    const { bookingId, ...data } = req.body;
+    const { bookingId } = req.body;
+    if (!bookingId) return res.status(400).json({ error: "bookingId is required" });
+
+    const data = sanitizePayload(req.body);
+    delete data.bookingId;
+
     const history = await prisma.ancMedicalHistory.upsert({
       where: { bookingId },
       create: { bookingId, ...data },
@@ -138,8 +166,8 @@ router.post("/medical-history", async (req, res) => {
     });
     res.json(history);
   } catch (error: any) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to save medical history" });
+    console.error("Error saving medical history:", error);
+    res.status(500).json({ error: error.message || "Failed to save medical history" });
   }
 });
 
@@ -179,16 +207,18 @@ router.delete("/previous-pregnancies/:id", async (req, res) => {
 // 4. Primary Assessment
 router.post("/primary-assessment", async (req, res) => {
   try {
-    const { bookingId, ...data } = req.body;
+    const { bookingId } = req.body;
+    if (!bookingId) return res.status(400).json({ error: "bookingId is required" });
+
+    const data = sanitizePayload(req.body);
+    delete data.bookingId;
+
     data.heightCm = data.heightCm ? parseFloat(data.heightCm) : null;
     data.weightKg = data.weightKg ? parseFloat(data.weightKg) : null;
     data.bmi = data.bmi ? parseFloat(data.bmi) : null;
     data.fundalHeightCm = data.fundalHeightCm ? parseFloat(data.fundalHeightCm) : null;
     data.noOfFetuses = data.noOfFetuses ? parseInt(data.noOfFetuses) : 1;
 
-    // As per user request, investigations follow standard consultation flow
-    // and vitals are pulled from nurse triage, so we just save this form.
-    
     const assessment = await prisma.ancPrimaryAssessment.upsert({
       where: { bookingId },
       create: { bookingId, assessedById: (req as any).user?.id, ...data },
@@ -197,8 +227,8 @@ router.post("/primary-assessment", async (req, res) => {
     
     res.json(assessment);
   } catch (error: any) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to save primary assessment" });
+    console.error("Error saving primary assessment:", error);
+    res.status(500).json({ error: error.message || "Failed to save primary assessment" });
   }
 });
 
@@ -247,19 +277,28 @@ router.post("/visits", async (req, res) => {
 // 6. Pelvic Assessment / Postnatal
 router.post("/pelvic-assessment", async (req, res) => {
   try {
-    const { bookingId, postnatalDate, babyWeight, ...data } = req.body;
+    const { bookingId } = req.body;
+    if (!bookingId) return res.status(400).json({ error: "bookingId is required" });
+
+    const data = sanitizePayload(req.body);
+    delete data.bookingId;
+
+    const postnatalDate = parseDate(data.postnatalDate);
+    const babyWeight = data.babyWeight ? parseFloat(data.babyWeight) : null;
+    delete data.postnatalDate;
+    delete data.babyWeight;
     
     const assessment = await prisma.ancPelvicAssessment.upsert({
       where: { bookingId },
       create: { 
         bookingId, 
-        postnatalDate: postnatalDate ? new Date(postnatalDate) : null,
-        babyWeight: babyWeight ? parseFloat(babyWeight) : null,
+        postnatalDate,
+        babyWeight,
         ...data 
       },
       update: { 
-        postnatalDate: postnatalDate ? new Date(postnatalDate) : null,
-        babyWeight: babyWeight ? parseFloat(babyWeight) : null,
+        postnatalDate,
+        babyWeight,
         ...data 
       }
     });
@@ -274,8 +313,8 @@ router.post("/pelvic-assessment", async (req, res) => {
 
     res.json(assessment);
   } catch (error: any) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to save pelvic assessment" });
+    console.error("Error saving pelvic assessment:", error);
+    res.status(500).json({ error: error.message || "Failed to save pelvic assessment" });
   }
 });
 

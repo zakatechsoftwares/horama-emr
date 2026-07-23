@@ -167,7 +167,7 @@ export default function MaternityPatientBinder() {
       }
       toast.success("Booking History Saved Successfully");
       queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
-    } catch (e) { toast.error("Error saving booking history"); }
+    } catch (e: any) { toast.error(e.response?.data?.error || "Error saving booking history"); }
     finally { setSaving(false); }
   };
 
