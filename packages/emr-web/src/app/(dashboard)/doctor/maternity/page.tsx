@@ -236,7 +236,7 @@ export default function MaternityDashboardPage() {
                       </td>
                       <td>
                         <span style={{ padding: "4px 8px", background: "rgba(255,255,255,0.05)", borderRadius: 6, fontSize: "0.85rem" }}>
-                          G{b.gravida} P{b.para} A{b.abortions ?? 0} L{b.livingChildren ?? 0}
+                          G{b.gravida} P{b.para} A{(b as any).abortions ?? b.miscarriages ?? 0} L{b.livingChildren ?? 0}
                         </span>
                       </td>
                       <td>

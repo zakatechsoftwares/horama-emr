@@ -58,7 +58,7 @@ export default function BookNewAncPatientPage() {
               borderBottom: "1px solid var(--border-color)",
               display: "flex",
               alignItems: "center",
-              justify: "space-between",
+              justifyContent: "space-between",
               flexWrap: "wrap",
               gap: 16
             }}
