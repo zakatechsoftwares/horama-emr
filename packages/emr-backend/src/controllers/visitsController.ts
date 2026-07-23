@@ -102,13 +102,24 @@ router.post(
     const { patientId, doctorId, type, notes, status } = req.body;
     if (!patientId) return res.status(400).json({ error: "patientId required" });
 
-    // Prevent duplicate check-ins if the patient has an active (unattended) visit in the last 24 hours
-    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    // Prevent duplicate check-ins if the patient has an active (unattended) visit TODAY
+    const startOfToday = new Date(new Date().setHours(0, 0, 0, 0));
+
+    // Auto-complete any stale uncompleted visits from previous days for this patient
+    await prisma.visit.updateMany({
+      where: {
+        patientId,
+        visitDate: { lt: startOfToday },
+        status: { notIn: ["COMPLETED", "CANCELLED"] },
+      },
+      data: { status: "COMPLETED" },
+    });
+
     const activeVisit = await prisma.visit.findFirst({
       where: {
         patientId,
-        visitDate: { gte: twentyFourHoursAgo },
-        status: { notIn: ["COMPLETED", "CANCELLED"] },
+        visitDate: { gte: startOfToday },
+        status: { in: ["WAITING_TRIAGE", "TRIAGED", "WAITING_DOCTOR", "WITH_DOCTOR"] },
       },
     });
 
@@ -136,7 +147,7 @@ router.post(
         return res.status(200).json(updatedVisit);
       }
 
-      return res.status(400).json({ error: "Patient is already in the active queue (within 24 hours)", visitId: activeVisit.id });
+      return res.status(400).json({ error: "Patient is already in today's active queue", visitId: activeVisit.id });
     }
 
     // Get next queue number for today

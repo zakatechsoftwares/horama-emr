@@ -82,7 +82,8 @@ router.get("/", async (req: AuthRequest, res: Response) => {
         createdAt: true,
         visits: {
           where: {
-            status: { notIn: ["COMPLETED", "CANCELLED"] }
+            visitDate: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
+            status: { in: ["WAITING_TRIAGE", "TRIAGED", "WAITING_DOCTOR", "WITH_DOCTOR"] }
           },
           select: { id: true }
         }

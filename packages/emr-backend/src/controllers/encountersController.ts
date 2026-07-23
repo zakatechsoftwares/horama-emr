@@ -122,7 +122,9 @@ router.post(
     const enc = await prisma.encounter.findUniqueOrThrow({
       where: { id: (req.params.id as string) },
       include: {
-        patient: { select: { firstName: true, lastName: true, hospitalNumber: true } }
+        patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
+        prescriptions: true,
+        investigations: true,
       }
     });
     if (enc.status !== "DRAFT") {
@@ -139,9 +141,23 @@ router.post(
 
     // Update visit status
     if (enc.visitId) {
+      const inv = await prisma.invoice.findUnique({ where: { encounterId: enc.id } });
+      const hasUnpaidInvoice = inv && Number(inv.balanceDue) > 0 && inv.paymentType !== "INSURANCE";
+      const hasPrescriptions = enc.prescriptions && enc.prescriptions.length > 0;
+      const hasInvestigations = enc.investigations && enc.investigations.length > 0;
+
+      let nextStatus: any = "COMPLETED";
+      if (hasUnpaidInvoice) {
+        nextStatus = "WAITING_PAYMENT";
+      } else if (hasInvestigations) {
+        nextStatus = "WAITING_RESULTS";
+      } else if (hasPrescriptions) {
+        nextStatus = "WAITING_PHARMACY";
+      }
+
       await prisma.visit.update({
         where: { id: enc.visitId },
-        data: { status: "WAITING_PAYMENT" },
+        data: { status: nextStatus },
       });
     }
 
