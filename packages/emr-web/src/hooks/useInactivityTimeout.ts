@@ -4,42 +4,53 @@ import { useAuthStore } from "@/store/authStore";
 import { api } from "@/lib/api";
 
 const EXEMPT_ROLES = ["LAB_SCIENTIST", "LAB_TECHNICIAN", "PHARMACIST", "PHARMACY_TECHNICIAN", "RECEPTIONIST"];
+const LAST_ACTIVITY_KEY = "emr_last_activity_timestamp";
 
 export function useInactivityTimeout(timeoutMinutes: number = 7) {
   const { user, logout } = useAuthStore();
-  const timeoutId = useRef<NodeJS.Timeout | null>(null);
+  const checkIntervalId = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     if (!user) return;
-    
     if (EXEMPT_ROLES.includes(user.role)) return;
 
     const timeoutMs = timeoutMinutes * 60 * 1000;
 
-    const resetTimer = () => {
-      if (timeoutId.current) clearTimeout(timeoutId.current);
-      timeoutId.current = setTimeout(() => {
-        logout();
-      }, timeoutMs);
+    // Record initial activity timestamp if not set
+    if (!localStorage.getItem(LAST_ACTIVITY_KEY)) {
+      localStorage.setItem(LAST_ACTIVITY_KEY, Date.now().toString());
+    }
+
+    const updateActivity = () => {
+      localStorage.setItem(LAST_ACTIVITY_KEY, Date.now().toString());
     };
 
-    // Initialize timer
-    resetTimer();
+    // Events to track user interaction on screen
+    const events = [
+      "mousedown",
+      "mousemove",
+      "keydown",
+      "keyup",
+      "scroll",
+      "touchstart",
+      "pointermove",
+      "click",
+      "wheel",
+      "focus",
+      "input",
+      "change"
+    ];
 
-    // Events to track user activity
-    const events = ["mousedown", "mousemove", "keydown", "scroll", "touchstart"];
-
-    // Throttle the event listeners
     let throttled = false;
     let heartbeatThrottled = false;
 
     const handleActivity = () => {
       if (!throttled) {
-        resetTimer();
+        updateActivity();
         throttled = true;
         setTimeout(() => {
           throttled = false;
-        }, 1000); // Only reset timer at most once per second
+        }, 1000);
       }
 
       if (!heartbeatThrottled) {
@@ -47,16 +58,38 @@ export function useInactivityTimeout(timeoutMinutes: number = 7) {
         heartbeatThrottled = true;
         setTimeout(() => {
           heartbeatThrottled = false;
-        }, 60000); // Ping backend once per minute at most
+        }, 60000);
       }
     };
 
     events.forEach((event) => document.addEventListener(event, handleActivity, { passive: true }));
+    window.addEventListener("focus", handleActivity);
+
+    // Cross-tab synchronization via localStorage events
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === LAST_ACTIVITY_KEY) {
+        // Activity occurred in another tab; timestamp updated automatically
+      }
+    };
+    window.addEventListener("storage", handleStorageChange);
+
+    // Interval checking: Verify strict inactivity (7 full minutes of zero activity across all tabs)
+    checkIntervalId.current = setInterval(() => {
+      const lastActivityStr = localStorage.getItem(LAST_ACTIVITY_KEY);
+      const lastActivity = lastActivityStr ? parseInt(lastActivityStr, 10) : Date.now();
+      const elapsed = Date.now() - lastActivity;
+
+      if (elapsed >= timeoutMs) {
+        console.log(`[AutoLogout] User inactive for ${Math.round(elapsed / 1000)}s (>= 7 minutes). Logging out.`);
+        logout();
+      }
+    }, 5000);
 
     return () => {
-      if (timeoutId.current) clearTimeout(timeoutId.current);
+      if (checkIntervalId.current) clearInterval(checkIntervalId.current);
       events.forEach((event) => document.removeEventListener(event, handleActivity));
+      window.removeEventListener("focus", handleActivity);
+      window.removeEventListener("storage", handleStorageChange);
     };
   }, [user, logout, timeoutMinutes]);
 }
-

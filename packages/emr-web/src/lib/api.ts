@@ -15,13 +15,40 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+let isRefreshing = false;
+let failedQueue: Array<{ resolve: (token: string) => void; reject: (err: any) => void }> = [];
+
+const processQueue = (error: any, token: string | null = null) => {
+  failedQueue.forEach((prom) => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token!);
+    }
+  });
+  failedQueue = [];
+};
+
 // Auto-refresh on 401
 api.interceptors.response.use(
   (r) => r,
   async (error) => {
     const original = error.config;
     if (error.response?.status === 401 && !original._retry) {
+      if (isRefreshing) {
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        })
+          .then((token) => {
+            original.headers.Authorization = `Bearer ${token}`;
+            return api(original);
+          })
+          .catch((err) => Promise.reject(err));
+      }
+
       original._retry = true;
+      isRefreshing = true;
+
       try {
         const refresh = Cookies.get("emr_refresh_token");
         if (!refresh) throw new Error("No refresh token");
@@ -29,11 +56,16 @@ api.interceptors.response.use(
         Cookies.set("emr_access_token", data.accessToken, { expires: 1 });
         Cookies.set("emr_refresh_token", data.refreshToken, { expires: 7 });
         original.headers.Authorization = `Bearer ${data.accessToken}`;
+        processQueue(null, data.accessToken);
         return api(original);
-      } catch {
+      } catch (refreshErr) {
+        processQueue(refreshErr, null);
         Cookies.remove("emr_access_token");
         Cookies.remove("emr_refresh_token");
         window.location.href = "/login";
+        return Promise.reject(refreshErr);
+      } finally {
+        isRefreshing = false;
       }
     }
     return Promise.reject(error);

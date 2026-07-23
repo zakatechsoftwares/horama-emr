@@ -49,13 +49,9 @@ router.post("/login", async (req: Request, res: Response) => {
     const accessToken = signAccess(user as any);
     const refreshToken = signRefresh(user.id);
 
-    // Store refresh token
+    // Store refresh token (valid for 7 days)
     const expiresAt = new Date();
-    if (EXEMPT_ROLES.includes(user.role)) {
-      expiresAt.setDate(expiresAt.getDate() + 7);
-    } else {
-      expiresAt.setMinutes(expiresAt.getMinutes() + 7);
-    }
+    expiresAt.setDate(expiresAt.getDate() + 7);
     await prisma.refreshToken.create({
       data: { token: refreshToken, userId: user.id, expiresAt },
     });
@@ -113,11 +109,7 @@ router.post("/refresh", async (req: Request, res: Response) => {
     await prisma.refreshToken.update({ where: { id: stored.id }, data: { revoked: true } });
     const newRefresh = signRefresh(user.id);
     const expiresAt = new Date();
-    if (EXEMPT_ROLES.includes(user.role)) {
-      expiresAt.setDate(expiresAt.getDate() + 7);
-    } else {
-      expiresAt.setMinutes(expiresAt.getMinutes() + 7);
-    }
+    expiresAt.setDate(expiresAt.getDate() + 7);
     await prisma.refreshToken.create({ data: { token: newRefresh, userId: user.id, expiresAt } });
 
     return res.json({
@@ -132,12 +124,12 @@ router.post("/refresh", async (req: Request, res: Response) => {
 // POST /api/auth/heartbeat
 router.post("/heartbeat", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    if (!req.user || EXEMPT_ROLES.includes(req.user.role)) {
+    if (!req.user) {
       return res.json({ ok: true });
     }
 
     const expiresAt = new Date();
-    expiresAt.setMinutes(expiresAt.getMinutes() + 7);
+    expiresAt.setDate(expiresAt.getDate() + 7);
 
     await prisma.refreshToken.updateMany({
       where: { 
