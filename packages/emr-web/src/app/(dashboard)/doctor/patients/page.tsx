@@ -9,6 +9,9 @@ import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
 import { format } from "date-fns";
 
+import { useWebSocket } from "@/hooks/useWebSocket";
+import { NotificationType } from "@emr/shared";
+
 interface Patient { id: string; hospitalNumber: string; firstName: string; lastName: string;
   dob: string | null;
   gender: string | null;
@@ -28,13 +31,18 @@ export default function DoctorPatientsPage() {
     placeholderData: (prev) => prev,
   });
 
-  const { data: visitsData } = useQuery({
+  const { data: visitsData, refetch: refetchVisits } = useQuery({
     queryKey: ["doctor-queue-active"],
     queryFn: () => api.get(`/visits?doctorId=${user?.id}`).then((r) => r.data),
     enabled: !!user?.id,
+    refetchInterval: 15_000,
   });
+
+  useWebSocket({ [NotificationType.QUEUE_UPDATE]: () => refetchVisits() });
   
-  const activeVisits = visitsData || [];
+  const activeVisits = (visitsData || []).filter((v: any) =>
+    v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && (!v.encounter || v.encounter.status === "DRAFT"))
+  );
 
   const handleAction = async (patientId: string, activeVisitId?: string) => {
     if (activeVisitId) {

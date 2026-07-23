@@ -49,9 +49,10 @@ router.get("/", async (req: AuthRequest, res: Response) => {
           { status: "WAITING_DOCTOR" },
           {
             status: "WITH_DOCTOR",
-            encounter: {
-              status: "DRAFT"
-            }
+            OR: [
+              { encounter: null },
+              { encounter: { status: "DRAFT" } }
+            ]
           }
         ]
       });
@@ -73,6 +74,15 @@ router.get("/", async (req: AuthRequest, res: Response) => {
         { doctorId: null }
       ]
     });
+    if (!status) {
+      whereClause.AND.push({
+        status: { in: ["WAITING_DOCTOR", "WITH_DOCTOR", "WAITING_TRIAGE"] },
+        NOT: {
+          status: "WITH_DOCTOR",
+          encounter: { status: { in: ["SUBMITTED", "LOCKED"] } }
+        }
+      });
+    }
   }
 
   const visits = await prisma.visit.findMany({

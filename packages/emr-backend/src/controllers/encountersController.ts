@@ -155,10 +155,22 @@ router.post(
         nextStatus = "WAITING_PHARMACY";
       }
 
-      await prisma.visit.update({
+      const updatedVisit = await prisma.visit.update({
         where: { id: enc.visitId },
         data: { status: nextStatus },
+        include: { patient: { select: { firstName: true, lastName: true } } }
       });
+
+      wsManager.broadcast(
+        NotificationType.QUEUE_UPDATE,
+        {
+          action: "STATUS_UPDATE",
+          visitId: updatedVisit.id,
+          status: updatedVisit.status,
+          patientName: `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName}`
+        },
+        [UserRole.NURSE, UserRole.DOCTOR, UserRole.RECEPTIONIST, UserRole.PHARMACIST, UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST, UserRole.CASHIER]
+      );
     }
 
     // Broadcast prescriptions and investigations is now handled by payment clearance
