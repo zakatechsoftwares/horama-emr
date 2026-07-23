@@ -191,8 +191,8 @@ router.all("/moniepoint-webhook", async (req, res) => {
             }
 
             if (updatedInvoice.encounterId) {
-              if (isFullyPaid) {
-                // Check if this payment completes an Admission fee
+              if (newPaidAmount > 0 || isFullyPaid || isPartPaymentFulfilled) {
+                // Check if this payment completes/deposits an Admission fee
                 const admission = await prisma.admission.findFirst({
                   where: {
                     encounterId: updatedInvoice.encounterId,
@@ -209,7 +209,7 @@ router.all("/moniepoint-webhook", async (req, res) => {
                     NotificationType.GENERAL,
                     {
                       title: "New Admission Ready",
-                      message: `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has paid the admission fee and needs a bed assignment.`,
+                      message: `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has made an admission deposit and needs a bed assignment.`,
                       admissionId: admission.id,
                     },
                     [UserRole.NURSE],
@@ -412,7 +412,7 @@ router.post(
       }
 
       if (invoice.encounterId) {
-        if (isFullyPaid) {
+        if (newPaidAmount > 0 || isFullyPaid || isPartPaymentFulfilled) {
           const admission = await prisma.admission.findFirst({
             where: { encounterId: invoice.encounterId, status: "PENDING_PAYMENT" },
           });
@@ -426,7 +426,7 @@ router.post(
               NotificationType.GENERAL,
               {
                 title: "New Admission Ready",
-                message: `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has paid the admission fee and needs a bed assignment.`,
+                message: `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has made an admission deposit and needs a bed assignment.`,
                 admissionId: admission.id,
               },
               [UserRole.NURSE],
