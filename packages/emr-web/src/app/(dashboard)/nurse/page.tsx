@@ -17,7 +17,8 @@ interface Visit {
   visitDate: string;
   vitalSigns: any;
   patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; phone: string };
-  doctor?: { id: string; name: string };
+  doctor?: { id: string; firstName?: string; lastName?: string; name?: string };
+  doctorId?: string | null;
 }
 
 export default function NursePage() {
@@ -197,14 +198,14 @@ export default function NursePage() {
                     <td>
                       <select 
                         className="form-control" 
-                        value={v.doctor?.id || ""} 
+                        value={v.doctor?.id || v.doctorId || ""} 
                         onChange={(e) => updateDoctorMutation.mutate({ visitId: v.id, doctorId: e.target.value })}
                         disabled={updateDoctorMutation.isPending}
                         style={{ padding: "4px 8px", fontSize: "0.8rem", width: 140 }}
                       >
                         <option value="">Unassigned</option>
                         {doctors.map((d: any) => (
-                          <option key={d.id} value={d.id}>Dr. {d.lastName}</option>
+                          <option key={d.id} value={d.id}>Dr. {d.firstName ? `${d.firstName} ${d.lastName}` : d.lastName}</option>
                         ))}
                       </select>
                     </td>

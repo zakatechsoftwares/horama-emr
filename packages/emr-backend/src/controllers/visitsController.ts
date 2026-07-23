@@ -252,8 +252,8 @@ router.patch("/:id", async (req: AuthRequest, res: Response) => {
     where: { id: (req.params.id as string) },
     data: {
       status,
-      doctorId: doctorId || undefined,
-      nurseId: nurseId || undefined,
+      doctorId: doctorId === "" ? null : (doctorId !== undefined ? doctorId : undefined),
+      nurseId: nurseId === "" ? null : (nurseId !== undefined ? nurseId : undefined),
     },
     include: {
       patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true } },

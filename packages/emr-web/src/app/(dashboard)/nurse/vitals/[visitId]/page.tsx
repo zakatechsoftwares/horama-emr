@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -59,6 +59,12 @@ export default function RecordVitalsPage() {
     queryKey: ["doctors"],
     queryFn: () => api.get("/users?role=DOCTOR").then((r) => r.data),
   });
+
+  useEffect(() => {
+    if (visit?.doctorId || visit?.doctor?.id) {
+      setForm((p) => ({ ...p, doctorId: visit.doctorId || visit.doctor?.id || "" }));
+    }
+  }, [visit]);
 
   const set = (f: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setForm((p) => ({ ...p, [f]: e.target.value }));

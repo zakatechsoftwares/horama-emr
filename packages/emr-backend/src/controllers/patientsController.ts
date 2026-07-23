@@ -82,7 +82,6 @@ router.get("/", async (req: AuthRequest, res: Response) => {
         createdAt: true,
         visits: {
           where: {
-            visitDate: { gte: new Date(new Date().toDateString()) },
             status: { notIn: ["COMPLETED", "CANCELLED"] }
           },
           select: { id: true }

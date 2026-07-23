@@ -177,7 +177,14 @@ export default function PatientSearchPage() {
                             </button>
                           </>
                         ) : (
-                          <span className="badge badge-amber" style={{ alignSelf: "center", fontSize: "0.7rem", padding: "4px 8px" }}>In Queue</span>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            disabled
+                            style={{ opacity: 0.5, cursor: "not-allowed" }}
+                            title="Patient is already in queue"
+                          >
+                            Check In (In Queue)
+                          </button>
                         )}
                       </div>
                     </td>
