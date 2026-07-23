@@ -37,7 +37,8 @@ export default function NursePage() {
     queryKey: ["users"],
     queryFn: () => api.get("/users").then((r) => r.data),
   });
-  const doctors = (usersData?.data || []).filter((u: any) => u.role === "DOCTOR");
+  const rawUsers = Array.isArray(usersData) ? usersData : (usersData?.data || []);
+  const doctors = rawUsers.filter((u: any) => u.role === "DOCTOR");
 
   const updateDoctorMutation = useMutation({
     mutationFn: ({ visitId, doctorId }: { visitId: string, doctorId: string }) => api.patch(`/visits/${visitId}`, { doctorId }),
@@ -220,7 +221,7 @@ export default function NursePage() {
           </div>
             <table className="emr-table">
               <thead>
-                <tr><th>#</th><th>Patient</th><th>BP</th><th>Pulse</th><th>Temp</th><th>SpO₂</th><th>Assigned Doctor</th><th>Status</th></tr>
+                <tr><th>#</th><th>Patient</th><th>BP</th><th>Pulse</th><th>Temp</th><th>SpO₂</th><th>Assigned Doctor</th><th>Status</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 {vitalsRecorded.map((v) => (
@@ -260,6 +261,16 @@ export default function NursePage() {
                       </select>
                     </td>
                     <td><span style={{ color: "var(--teal-400)", fontSize: "0.8rem", fontWeight: 600 }}>● {v.status.replace(/_/g, " ")}</span></td>
+                    <td>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <Link href={`/nurse/vitals/${v.id}`} className="btn btn-secondary btn-sm" style={{ padding: "2px 8px", fontSize: "0.75rem" }}>
+                          ✏️ Edit Vitals
+                        </Link>
+                        <button onClick={() => setPrescribeTarget({ visitId: v.id, patientId: v.patient.id })} className="btn btn-secondary btn-sm" style={{ padding: "2px 8px", fontSize: "0.75rem" }}>
+                          💊 Prescribe
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

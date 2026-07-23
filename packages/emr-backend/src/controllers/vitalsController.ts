@@ -23,12 +23,10 @@ router.post(
 
     if (
       temperature === undefined || temperature === null ||
-      bloodPressureSystolic === undefined || bloodPressureSystolic === null ||
-      bloodPressureDiastolic === undefined || bloodPressureDiastolic === null ||
       weight === undefined || weight === null ||
       height === undefined || height === null
     ) {
-      return res.status(400).json({ error: "Temperature, Systolic BP, Diastolic BP, Weight, and Height are mandatory fields" });
+      return res.status(400).json({ error: "Temperature, Weight, and Height are mandatory fields" });
     }
 
 

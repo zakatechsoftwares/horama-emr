@@ -61,8 +61,23 @@ export default function RecordVitalsPage() {
   });
 
   useEffect(() => {
-    if (visit?.doctorId || visit?.doctor?.id) {
-      setForm((p) => ({ ...p, doctorId: visit.doctorId || visit.doctor?.id || "" }));
+    if (visit) {
+      const vs = visit.vitalSigns;
+      setForm({
+        temperature: vs?.temperature != null ? String(vs.temperature) : "",
+        bloodPressureSystolic: vs?.bloodPressureSystolic != null ? String(vs.bloodPressureSystolic) : "",
+        bloodPressureDiastolic: vs?.bloodPressureDiastolic != null ? String(vs.bloodPressureDiastolic) : "",
+        pulseRate: vs?.pulseRate != null ? String(vs.pulseRate) : "",
+        respiratoryRate: vs?.respiratoryRate != null ? String(vs.respiratoryRate) : "",
+        spo2: vs?.spo2 != null ? String(vs.spo2) : "",
+        weight: vs?.weight != null ? String(vs.weight) : "",
+        height: vs?.height != null ? String(vs.height) : "",
+        painScore: vs?.painScore != null ? String(vs.painScore) : "",
+        gcs: vs?.gcs != null ? String(vs.gcs) : "",
+        bloodGlucose: vs?.bloodGlucose != null ? String(vs.bloodGlucose) : "",
+        notes: vs?.notes || "",
+        doctorId: visit.doctorId || visit.doctor?.id || "",
+      });
     }
   }, [visit]);
 
