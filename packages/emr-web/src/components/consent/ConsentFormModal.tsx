@@ -1,8 +1,9 @@
 "use client";
 import React, { useState, lazy, Suspense, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { consentApi } from "@/lib/api/consents";
+import { api } from "@/lib/api";
 import toast from "react-hot-toast";
 
 const SignaturePadComponent = lazy(() => import("./SignaturePad"));
@@ -48,9 +49,22 @@ export default function ConsentFormModal({
   const [savedConsent, setSavedConsent] = useState<any>(null);
   const [mounted, setMounted] = useState(false);
 
+  const { data: fetchedPatient } = useQuery({
+    queryKey: ["patient", patientId],
+    queryFn: () => api.get(`/patients/${patientId}`).then((r) => r.data),
+    enabled: !patientName && !!patientId,
+  });
+
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    const nameToSet = patientName || (fetchedPatient ? `${fetchedPatient.firstName} ${fetchedPatient.lastName}` : "");
+    if (nameToSet && !form.patientName) {
+      setForm((f) => ({ ...f, patientName: nameToSet }));
+    }
+  }, [patientName, fetchedPatient]);
 
   const mutation = useMutation({
     mutationFn: () =>

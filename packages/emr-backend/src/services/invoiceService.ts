@@ -4,6 +4,29 @@ import { wsManager } from "../lib/wsManager";
 import { NotificationType, UserRole } from "@emr/shared";
 
 /**
+ * Checks whether a patient was charged a consultation fee in the last 72 hours.
+ */
+export async function hasBeenChargedConsultationRecently(patientId: string): Promise<boolean> {
+  const seventyTwoHoursAgo = new Date(Date.now() - 72 * 60 * 60 * 1000);
+
+  const recentConsultationLine = await prisma.invoiceLine.findFirst({
+    where: {
+      invoice: {
+        patientId,
+        createdAt: { gte: seventyTwoHoursAgo },
+        status: { not: "CANCELLED" },
+      },
+      OR: [
+        { service: { category: "CONSULTATION" } },
+        { description: { contains: "Consultation", mode: "insensitive" } },
+      ],
+    },
+  });
+
+  return !!recentConsultationLine;
+}
+
+/**
  * Auto-generates an invoice from a submitted encounter.
  * Pulls prices from the Service table for investigations,
  * drug prices from InvoiceLines already created by prescription.
@@ -68,13 +91,16 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   }
 
   if (consultService) {
-    lines.push({
-      serviceId: consultService.id,
-      description: consultService.name,
-      quantity: 1,
-      unitPrice: Number(consultService.price),
-      totalPrice: Number(consultService.price),
-    });
+    const isRecentlyCharged = await hasBeenChargedConsultationRecently(encounter.patientId);
+    if (!isRecentlyCharged) {
+      lines.push({
+        serviceId: consultService.id,
+        description: consultService.name,
+        quantity: 1,
+        unitPrice: Number(consultService.price),
+        totalPrice: Number(consultService.price),
+      });
+    }
   }
 
   // ── Investigations ─────────────────────────────────────────────────────────

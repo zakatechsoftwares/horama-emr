@@ -77,6 +77,7 @@ export default function DoctorWardRoundPage() {
   const [problemList, setProblemList] = useState([{ problem: "" }]);
   const [differentials, setDifferentials] = useState([{ diagnosis: "" }]);
   const [managementPlanList, setManagementPlanList] = useState([{ plan: "" }]);
+  const [vitalsFrequency, setVitalsFrequency] = useState<string>("");
 
   // Drug prescription state
   const [rxLines, setRxLines] = useState([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }]);
@@ -358,7 +359,18 @@ export default function DoctorWardRoundPage() {
         neurologicalExam: sysExams["Neurological"] || null,
         musculoskeletalExam: sysExams["Musculoskeletal"] || null,
         problemList: problemList.map((p) => p.problem).filter(Boolean),
-        plan: managementPlanList.map((p) => p.plan).filter(Boolean).join("\n"),
+        plan: (() => {
+          const base = managementPlanList.map((p) => p.plan).filter(Boolean).join("\n");
+          if (!vitalsFrequency) return base;
+          const map: Record<string, string> = {
+            "15m": "Quarter-hourly (15 mins)", "30m": "Half-hourly (30 mins)",
+            "1h": "1 Hourly", "2h": "2 Hourly", "4h": "4 Hourly",
+            "6h": "6 Hourly", "8h": "8 Hourly", "12h": "12 Hourly", "24h": "Once Daily"
+          };
+          const tag = `[VITALS_FREQ:${vitalsFrequency}]`;
+          const label = `📊 Vitals Monitoring: ${map[vitalsFrequency] || vitalsFrequency}`;
+          return `${tag} ${label}${base ? `\n${base}` : ""}`;
+        })(),
         procedures: selectedProcedures,
         clinicalSummary: "Differentials: " + differentials.map(d => d.diagnosis).filter(Boolean).join(", "),
         draftPrescriptions: validRx,
@@ -394,7 +406,18 @@ export default function DoctorWardRoundPage() {
         neurologicalExam: sysExams["Neurological"] || null,
         musculoskeletalExam: sysExams["Musculoskeletal"] || null,
         problemList: problemList.map((p) => p.problem).filter(Boolean),
-        plan: managementPlanList.map((p) => p.plan).filter(Boolean).join("\n"),
+        plan: (() => {
+          const base = managementPlanList.map((p) => p.plan).filter(Boolean).join("\n");
+          if (!vitalsFrequency) return base;
+          const map: Record<string, string> = {
+            "15m": "Quarter-hourly (15 mins)", "30m": "Half-hourly (30 mins)",
+            "1h": "1 Hourly", "2h": "2 Hourly", "4h": "4 Hourly",
+            "6h": "6 Hourly", "8h": "8 Hourly", "12h": "12 Hourly", "24h": "Once Daily"
+          };
+          const tag = `[VITALS_FREQ:${vitalsFrequency}]`;
+          const label = `📊 Vitals Monitoring: ${map[vitalsFrequency] || vitalsFrequency}`;
+          return `${tag} ${label}${base ? `\n${base}` : ""}`;
+        })(),
         procedures: selectedProcedures,
         clinicalSummary: "Differentials: " + differentials.map(d => d.diagnosis).filter(Boolean).join(", ")
       });
@@ -742,6 +765,28 @@ export default function DoctorWardRoundPage() {
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDifferentials((p) => [...p, { diagnosis: "" }])}>+ Add Differential</button>
                   </Section>
                   <Section title="Management Plan" icon="📋">
+                    <div style={{ marginBottom: 16, background: "rgba(0,0,0,0.1)", padding: 14, borderRadius: 8, border: "1px solid var(--border-color)" }}>
+                      <label className="form-label" style={{ fontWeight: 600, color: "var(--teal-400)", marginBottom: 6 }}>
+                        📊 Vital Signs Monitoring Frequency
+                      </label>
+                      <select
+                        className="form-control"
+                        value={vitalsFrequency}
+                        onChange={(e) => setVitalsFrequency(e.target.value)}
+                        style={{ maxWidth: 360 }}
+                      >
+                        <option value="">Routine (As needed)</option>
+                        <option value="15m">⚡ Quarter-hourly (Every 15 mins)</option>
+                        <option value="30m">⚡ Half-hourly (Every 30 mins)</option>
+                        <option value="1h">⏱️ 1 Hourly (Every 1 hour)</option>
+                        <option value="2h">⏱️ 2 Hourly (Every 2 hours)</option>
+                        <option value="4h">⏱️ 4 Hourly (Every 4 hours)</option>
+                        <option value="6h">⏱️ 6 Hourly (Every 6 hours)</option>
+                        <option value="8h">⏱️ 8 Hourly (Every 8 hours)</option>
+                        <option value="12h">⏱️ 12 Hourly (Every 12 hours)</option>
+                        <option value="24h">📅 Once Daily (Every 24 hours)</option>
+                      </select>
+                    </div>
                     {managementPlanList.map((planItem, i) => (
                       <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
                         <input className="form-control" value={planItem.plan} onChange={(e) => setManagementPlanList((prev) => prev.map((x, j) => j === i ? { plan: e.target.value } : x))} placeholder={`Plan ${i + 1}`} />

@@ -93,6 +93,31 @@ export default function NursePage() {
     return `${y}y`;
   };
 
+  const getVitalsOverdueInfo = (v: Visit) => {
+    const plan = (v as any).encounter?.managementPlan || "";
+    const match = plan.match(/\[VITALS_FREQ:(15m|30m|1h|2h|4h|6h|8h|12h|24h)\]/);
+    if (!match) return null;
+
+    const freqCode = match[1];
+    let freqMinutes = 24 * 60;
+    if (freqCode === "15m") freqMinutes = 15;
+    else if (freqCode === "30m") freqMinutes = 30;
+    else if (freqCode.endsWith("h")) freqMinutes = parseInt(freqCode) * 60;
+
+    const lastVitalsTime = v.vitalSigns?.updatedAt || v.vitalSigns?.createdAt || v.visitDate;
+    const elapsedMinutes = Math.floor((Date.now() - new Date(lastVitalsTime).getTime()) / (1000 * 60));
+
+    const isOverdue = elapsedMinutes > freqMinutes || !v.vitalSigns;
+
+    return {
+      freqCode,
+      freqLabel: freqCode,
+      elapsedMinutes,
+      isOverdue,
+      timeAgoStr: elapsedMinutes < 60 ? `${elapsedMinutes}m ago` : `${Math.floor(elapsedMinutes / 60)}h ago`
+    };
+  };
+
   return (
     <>
       <TopBar title="Nurse Station" subtitle="Vitals recording & triage queue" />
@@ -159,6 +184,17 @@ export default function NursePage() {
                       🗓 Scheduled By: {getApptScheduler(v.patient.id)}
                     </div>
                   )}
+                  {(() => {
+                    const info = getVitalsOverdueInfo(v);
+                    if (!info) return null;
+                    return (
+                      <div style={{ marginTop: 6 }}>
+                        <span className={`badge ${info.isOverdue ? "badge-red" : "badge-amber"}`} style={{ fontSize: "0.72rem", padding: "3px 8px" }}>
+                          {info.isOverdue ? "⚠️ OVERDUE VITALS" : "⏱️ Vitals Scheduled"} (Freq: {info.freqLabel} • Last: {info.timeAgoStr})
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
                   <button onClick={() => setPrescribeTarget({ visitId: v.id, patientId: v.patient.id })} className="btn btn-secondary btn-sm" style={{ padding: "0 12px" }}>
@@ -190,7 +226,21 @@ export default function NursePage() {
                 {vitalsRecorded.map((v) => (
                   <tr key={v.id}>
                     <td><div className="queue-number" style={{ width: 28, height: 28, fontSize: "0.75rem" }}>{v.queueNumber}</div></td>
-                    <td><div style={{ fontWeight: 600 }}>{v.patient.firstName} {v.patient.lastName}</div><div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{v.patient.hospitalNumber}</div></td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{v.patient.firstName} {v.patient.lastName}</div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{v.patient.hospitalNumber}</div>
+                      {(() => {
+                        const info = getVitalsOverdueInfo(v);
+                        if (!info) return null;
+                        return (
+                          <div style={{ marginTop: 4 }}>
+                            <span className={`badge ${info.isOverdue ? "badge-red" : "badge-teal"}`} style={{ fontSize: "0.68rem", padding: "2px 6px" }}>
+                              {info.isOverdue ? "⚠️ Overdue" : "✅ On Schedule"} ({info.freqLabel} • {info.timeAgoStr})
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    </td>
                     <td>{v.vitalSigns?.bloodPressureSystolic}/{v.vitalSigns?.bloodPressureDiastolic} mmHg</td>
                     <td>{v.vitalSigns?.pulseRate ?? "—"} bpm</td>
                     <td>{v.vitalSigns?.temperature ?? "—"} °C</td>
