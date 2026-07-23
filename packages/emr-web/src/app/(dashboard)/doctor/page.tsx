@@ -164,7 +164,7 @@ export default function DoctorPage() {
                       </div>
                     </div>
                     <div>
-                      <Link href={`/doctor/patients/${enc.patient.id}`} className="btn btn-secondary btn-sm" style={{ padding: "4px 12px", fontSize: "0.78rem" }}>
+                      <Link href={`/doctor/recent-history/${enc.patient.id}`} className="btn btn-secondary btn-sm" style={{ padding: "4px 12px", fontSize: "0.78rem" }}>
                         👁️ View File / History
                       </Link>
                     </div>

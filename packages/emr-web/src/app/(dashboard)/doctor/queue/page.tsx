@@ -189,7 +189,7 @@ export default function DoctorQueuePage() {
                       </div>
                     </div>
                     <div>
-                      <Link href={`/doctor/patients/${enc.patient.id}`} className="btn btn-secondary">
+                      <Link href={`/doctor/recent-history/${enc.patient.id}`} className="btn btn-secondary">
                         👁️ View File / History
                       </Link>
                     </div>
