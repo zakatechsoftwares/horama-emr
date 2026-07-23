@@ -4,8 +4,8 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
-import { useAuthStore } from "@/store/authStore";
 import Link from "next/link";
+import { format } from "date-fns";
 
 interface Visit {
   id: string;
@@ -42,8 +42,18 @@ export default function DoctorPage() {
     refetchInterval: 30_000,
   });
 
+  const { data: recentEncounters = [], refetch: refetchRecent } = useQuery({
+    queryKey: ["doctor-recent-encounters"],
+    queryFn: () => api.get("/encounters/recent/doctor").then((r) => r.data),
+    refetchInterval: 20_000,
+    enabled: !!user,
+  });
+
   useWebSocket({
-    [NotificationType.QUEUE_UPDATE]: () => refetchQueue(),
+    [NotificationType.QUEUE_UPDATE]: () => {
+      refetchQueue();
+      refetchRecent();
+    },
     [NotificationType.RESULT_AVAILABLE]: () => refetchResults(),
   });
 
@@ -120,6 +130,39 @@ export default function DoctorPage() {
                       )}
                       <Link href={`/doctor/patients/${v.patient.id}`} className="btn btn-secondary btn-sm">
                         👤 Profile
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            {/* Recently Consulted Patients (Last 24h) */}
+            <div className="glass animate-fade-up" style={{ marginTop: 20 }}>
+              <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <span className="badge badge-teal">✅ CONSULTED</span>
+                  <div>
+                    <div className="section-title">Recently Consulted Patients (Last 24h)</div>
+                    <div className="section-subtitle">{recentEncounters.length} patient{recentEncounters.length !== 1 ? "s" : ""} consulted in the last 24 hours</div>
+                  </div>
+                </div>
+              </div>
+              <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+                {recentEncounters.length === 0 && (
+                  <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "24px 0", fontSize: "0.875rem" }}>
+                    📋 No patients consulted in the last 24 hours
+                  </div>
+                )}
+                {recentEncounters.map((enc: any) => (
+                  <div key={enc.id} style={{ display: "flex", alignItems: "center", gap: 16, padding: "14px 16px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", background: "rgba(255,255,255,0.02)" }}>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{enc.patient.firstName} {enc.patient.lastName}</div>
+                      <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 2 }}>
+                        {enc.patient.hospitalNumber} • {enc.consultationType || enc.type || "Outpatient"} • {enc.submittedAt ? format(new Date(enc.submittedAt), "MMM d, h:mm a") : format(new Date(enc.createdAt), "MMM d, h:mm a")}
+                      </div>
+                    </div>
+                    <div>
+                      <Link href={`/doctor/patients/${enc.patient.id}`} className="btn btn-secondary btn-sm" style={{ padding: "4px 12px", fontSize: "0.78rem" }}>
+                        👁️ View File / History
                       </Link>
                     </div>
                   </div>

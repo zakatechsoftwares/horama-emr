@@ -10,6 +10,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 
+import { format } from "date-fns";
+
 interface Visit {
   id: string;
   queueNumber: number;
@@ -25,6 +27,7 @@ export default function DoctorQueuePage() {
   const router = useRouter();
   const today = new Date().toISOString().split("T")[0];
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<"WAITING" | "RECENT">("WAITING");
 
   const { data: visits = [], refetch } = useQuery<Visit[]>({
     queryKey: ["doctor-queue", today],
@@ -33,7 +36,19 @@ export default function DoctorQueuePage() {
     enabled: !!user?.id,
   });
 
-  useWebSocket({ [NotificationType.QUEUE_UPDATE]: () => refetch() });
+  const { data: recentEncounters = [], refetch: refetchRecent } = useQuery({
+    queryKey: ["doctor-recent-encounters"],
+    queryFn: () => api.get("/encounters/recent/doctor").then((r) => r.data),
+    refetchInterval: 20_000,
+    enabled: !!user?.id,
+  });
+
+  useWebSocket({
+    [NotificationType.QUEUE_UPDATE]: () => {
+      refetch();
+      refetchRecent();
+    }
+  });
 
   const myQueue = visits.filter((v) => {
     const isWaiting = v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT");
@@ -44,6 +59,13 @@ export default function DoctorQueuePage() {
       return name.includes(q) || v.patient.hospitalNumber.toLowerCase().includes(q);
     }
     return true;
+  });
+
+  const filteredRecent = recentEncounters.filter((enc: any) => {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    const name = `${enc.patient.firstName} ${enc.patient.lastName}`.toLowerCase();
+    return name.includes(q) || enc.patient.hospitalNumber.toLowerCase().includes(q);
   });
 
   const calcAge = (dob: string | null) => {
@@ -63,15 +85,29 @@ export default function DoctorQueuePage() {
 
   return (
     <>
-      <TopBar title="My Queue" subtitle="Patients waiting for your consultation" />
+      <TopBar title="My Patient Queue" subtitle="Manage waiting patients and review recent consultations" />
       <div className="page-content animate-fade-up">
         <div className="glass">
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span className="badge badge-amber">⏳ WAITING</span>
-              <span className="section-title" style={{ marginLeft: 4 }}>Patients to see ({myQueue.length})</span>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <div style={{ display: "flex", gap: 12 }}>
+                <button
+                  type="button"
+                  className={`btn ${activeTab === "WAITING" ? "btn-primary" : "btn-secondary"}`}
+                  onClick={() => setActiveTab("WAITING")}
+                >
+                  ⏳ Waiting Queue ({myQueue.length})
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${activeTab === "RECENT" ? "btn-primary" : "btn-secondary"}`}
+                  onClick={() => setActiveTab("RECENT")}
+                >
+                  ✅ Recently Consulted (Last 24h) ({recentEncounters.length})
+                </button>
+              </div>
             </div>
-            <div style={{ marginTop: 12 }}>
+            <div style={{ marginTop: 16 }}>
               <input 
                 type="text" 
                 className="form-control" 
@@ -84,50 +120,83 @@ export default function DoctorQueuePage() {
           </div>
           
           <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
-            {myQueue.length === 0 && (
-              <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
-                <div style={{ fontSize: "2rem", marginBottom: 8 }}>☕</div>
-                Your queue is currently empty.
-              </div>
-            )}
-            
-            {myQueue.map((v) => (
-              <div key={v.id} className="queue-item" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: 16, background: "var(--bg-card)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-                  <div className="queue-number" style={{ width: 40, height: 40, borderRadius: "50%", background: "rgba(26,94,140,0.1)", color: "var(--teal-400)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: "1.1rem" }}>
-                    {v.queueNumber}
+            {activeTab === "WAITING" ? (
+              <>
+                {myQueue.length === 0 && (
+                  <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
+                    <div style={{ fontSize: "2rem", marginBottom: 8 }}>☕</div>
+                    Your waiting queue is currently empty.
                   </div>
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: "1.05rem" }}>{v.patient.firstName} {v.patient.lastName}</div>
-                    <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: 2 }}>
-                      {v.patient.hospitalNumber} • {v.patient.gender} • {calcAge(v.patient.dob)}
+                )}
+                
+                {myQueue.map((v) => (
+                  <div key={v.id} className="queue-item" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: 16, background: "var(--bg-card)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+                      <div className="queue-number" style={{ width: 40, height: 40, borderRadius: "50%", background: "rgba(26,94,140,0.1)", color: "var(--teal-400)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: "1.1rem" }}>
+                        {v.queueNumber}
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: "1.05rem" }}>{v.patient.firstName} {v.patient.lastName}</div>
+                        <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: 2 }}>
+                          {v.patient.hospitalNumber} • {v.patient.gender} • {calcAge(v.patient.dob)}
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <div style={{ display: "flex", gap: 12 }}>
+                      <Link href={`/doctor/patients/${v.patient.id}`} className="btn btn-secondary">
+                        View Profile
+                      </Link>
+                      {v.encounter && v.encounter.status === "DRAFT" && v.encounter.doctorId === user?.id ? (
+                        <Link
+                          href={`/doctor/encounter/new?visitId=${v.id}&patientId=${v.patient.id}`}
+                          className="btn btn-primary"
+                          style={{ backgroundColor: "var(--teal-600)", borderColor: "var(--teal-600)" }}
+                        >
+                          🔄 Continue Consultation
+                        </Link>
+                      ) : (
+                        <button 
+                          className="btn btn-primary"
+                          onClick={() => startConsultation(v.id, v.patient.id)}
+                        >
+                          🩺 Start Consultation
+                        </button>
+                      )}
                     </div>
                   </div>
-                </div>
-                
-                <div style={{ display: "flex", gap: 12 }}>
-                  <Link href={`/doctor/patients/${v.patient.id}`} className="btn btn-secondary">
-                    View Profile
-                  </Link>
-                  {v.encounter && v.encounter.status === "DRAFT" && v.encounter.doctorId === user?.id ? (
-                    <Link
-                      href={`/doctor/encounter/new?visitId=${v.id}&patientId=${v.patient.id}`}
-                      className="btn btn-primary"
-                      style={{ backgroundColor: "var(--teal-600)", borderColor: "var(--teal-600)" }}
-                    >
-                      🔄 Continue Consultation
-                    </Link>
-                  ) : (
-                    <button 
-                      className="btn btn-primary"
-                      onClick={() => startConsultation(v.id, v.patient.id)}
-                    >
-                      🩺 Start Consultation
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
+                ))}
+              </>
+            ) : (
+              <>
+                {filteredRecent.length === 0 && (
+                  <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
+                    <div style={{ fontSize: "2rem", marginBottom: 8 }}>📋</div>
+                    No patients consulted in the last 24 hours.
+                  </div>
+                )}
+                {filteredRecent.map((enc: any) => (
+                  <div key={enc.id} className="queue-item" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: 16, background: "var(--bg-card)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+                      <div className="badge badge-teal" style={{ padding: "8px 12px" }}>
+                        ✅ {enc.consultationType || enc.type || "Consultation"}
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: "1.05rem" }}>{enc.patient.firstName} {enc.patient.lastName}</div>
+                        <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: 2 }}>
+                          {enc.patient.hospitalNumber} • Submitted: {enc.submittedAt ? format(new Date(enc.submittedAt), "MMM d, yyyy h:mm a") : format(new Date(enc.createdAt), "MMM d, yyyy h:mm a")}
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <Link href={`/doctor/patients/${enc.patient.id}`} className="btn btn-secondary">
+                        👁️ View File / History
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </>
+            )}
           </div>
         </div>
       </div>

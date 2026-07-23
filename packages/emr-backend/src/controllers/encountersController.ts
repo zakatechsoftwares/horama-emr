@@ -8,6 +8,26 @@ import { generateInvoiceForEncounter } from "../services/invoiceService";
 const router = Router();
 router.use(authenticate);
 
+// GET /api/encounters/recent/doctor — fetches encounters submitted by doctor in last 24h
+router.get("/recent/doctor", async (req: AuthRequest, res: Response) => {
+  const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const encounters = await prisma.encounter.findMany({
+    where: {
+      doctorId: req.user!.id,
+      status: { in: ["SUBMITTED", "LOCKED"] },
+      submittedAt: { gte: twentyFourHoursAgo },
+    },
+    orderBy: { submittedAt: "desc" },
+    include: {
+      patient: {
+        select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, gender: true }
+      }
+    }
+  });
+
+  return res.json(encounters);
+});
+
 // GET /api/encounters/:id
 router.get("/:id", async (req: AuthRequest, res: Response) => {
   const enc = await prisma.encounter.findUnique({
