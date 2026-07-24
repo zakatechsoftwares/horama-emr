@@ -65,7 +65,7 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
             <span>🩺 Nurse Baseline Vitals (Triage Assessment)</span>
             {latestVitals && (
               <span className="badge badge-teal" style={{ fontSize: "0.75rem" }}>
-                Recorded {new Date(latestVitals.createdAt).toLocaleDateString("en-GB")} {new Date(latestVitals.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                Recorded {new Date(latestVitals.recordedAt || latestVitals.createdAt).toLocaleDateString("en-GB")} {new Date(latestVitals.recordedAt || latestVitals.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 {latestVitals.recordedBy ? ` by Nurse ${latestVitals.recordedBy.firstName} ${latestVitals.recordedBy.lastName}` : ""}
               </span>
             )}

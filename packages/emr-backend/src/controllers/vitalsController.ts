@@ -78,7 +78,7 @@ router.post(
 router.get("/patient/:patientId/latest", async (req: AuthRequest, res: Response) => {
   const vitals = await prisma.vitalSigns.findFirst({
     where: { visit: { patientId: (req.params.patientId as string) } },
-    orderBy: { createdAt: "desc" },
+    orderBy: { recordedAt: "desc" },
     include: { recordedBy: { select: { firstName: true, lastName: true } } }
   });
   return res.json(vitals || null);
