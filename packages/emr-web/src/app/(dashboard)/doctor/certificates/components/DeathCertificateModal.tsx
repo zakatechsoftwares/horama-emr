@@ -127,9 +127,8 @@ export function DeathCertificateModal({ onClose, onSuccess }: DeathCertificateMo
             <div>
               <label className="form-label">Time of Death</label>
               <input
-                type="text"
+                type="time"
                 className="form-control"
-                placeholder="e.g. 11:45 PM"
                 value={formData.timeOfDeath}
                 onChange={(e) => setFormData({ ...formData, timeOfDeath: e.target.value })}
               />

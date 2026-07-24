@@ -150,9 +150,8 @@ export function BirthCertificateModal({ onClose, onSuccess }: BirthCertificateMo
             <div>
               <label className="form-label">Time of Birth</label>
               <input
-                type="text"
+                type="time"
                 className="form-control"
-                placeholder="e.g. 04:25 AM"
                 value={formData.timeOfBirth}
                 onChange={(e) => setFormData({ ...formData, timeOfBirth: e.target.value })}
               />
