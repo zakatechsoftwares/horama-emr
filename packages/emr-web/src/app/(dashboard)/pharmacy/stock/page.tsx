@@ -53,6 +53,7 @@ export default function PharmacyStockPage() {
   const [editDrug, setEditDrug] = useState<Drug | null>(null);
   const [receiveDrug, setReceiveDrug] = useState<Drug | null>(null);
   const [transferDrug, setTransferDrug] = useState<Drug | null>(null);
+  const [deleteDrug, setDeleteDrug] = useState<Drug | null>(null);
   const [editItem, setEditItem] = useState<any>(null);
 
   // Form states
@@ -189,6 +190,22 @@ export default function PharmacyStockPage() {
       setTransferQty("");
     } catch (err: any) { setActionError(err.response?.data?.error || "Failed to transfer stock"); }
     finally { setActionLoading(false); }
+  };
+
+  const handleDeleteDrug = async () => {
+    if (!deleteDrug) return;
+    setActionLoading(true);
+    setActionError("");
+    try {
+      const res = await api.delete(`/pharmacy/drugs/${deleteDrug.id}`);
+      toast.success(res.data.message || "Drug removed from formulary");
+      qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
+      setDeleteDrug(null);
+    } catch (err: any) {
+      setActionError(err.response?.data?.error || "Failed to delete drug");
+    } finally {
+      setActionLoading(false);
+    }
   };
 
     const setD = (f: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -504,6 +521,47 @@ export default function PharmacyStockPage() {
           </ModalOverlay>
         )}
 
+        {/* Delete Drug Confirmation Modal */}
+        {deleteDrug && (
+          <ModalOverlay>
+            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 480, padding: 28, border: "1px solid rgba(239,68,68,0.3)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
+                <span style={{ fontSize: "1.8rem" }}>⚠️</span>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: "1.125rem", fontWeight: 700, color: "var(--red-400)" }}>Delete Drug from Formulary?</h2>
+                  <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 2 }}>This action will remove the drug from the active formulary.</div>
+                </div>
+              </div>
+
+              {actionError && (
+                <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>
+                  ⚠️ {actionError}
+                </div>
+              )}
+
+              <div style={{ background: "rgba(255,255,255,0.03)", padding: 16, borderRadius: 8, border: "1px solid var(--border-color)", marginBottom: 20, fontSize: "0.875rem" }}>
+                <div style={{ marginBottom: 6 }}><strong>Generic Name:</strong> {deleteDrug.genericName}</div>
+                {deleteDrug.brandName && <div style={{ marginBottom: 6 }}><strong>Brand Name:</strong> {deleteDrug.brandName}</div>}
+                <div style={{ marginBottom: 6 }}><strong>Form / Strength:</strong> {deleteDrug.form} {deleteDrug.strength ? `· ${deleteDrug.strength}` : ""}</div>
+                <div><strong>Current Stock:</strong> Store: {deleteDrug.storeStock?.quantity ?? 0} | Shop: {deleteDrug.shopStock?.quantity ?? 0}</div>
+              </div>
+
+              <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: 24, lineHeight: 1.5 }}>
+                Are you sure you want to delete <strong>{deleteDrug.genericName}</strong>? If this item has existing historical prescription transactions, it will be safely deactivated and archived to preserve medical audit records.
+              </p>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => { setDeleteDrug(null); setActionError(""); }} disabled={actionLoading}>
+                  Cancel
+                </button>
+                <button type="button" className="btn btn-danger" onClick={handleDeleteDrug} disabled={actionLoading} style={{ background: "var(--red-500)", color: "#fff", border: "none" }}>
+                  {actionLoading ? "Deleting..." : "🗑️ Confirm Delete Drug"}
+                </button>
+              </div>
+            </div>
+          </ModalOverlay>
+        )}
+
         {/* Drug Table */}
         </div>
         <div className="table-scroll-container animate-fade-up">
@@ -586,6 +644,7 @@ export default function PharmacyStockPage() {
                               }} title="Edit drug details">✏️</button>
                               <button className="btn btn-secondary btn-sm" onClick={() => { setReceiveDrug(drug); setActionError(""); }} title="Receive stock">📦</button>
                               <button className="btn btn-secondary btn-sm" onClick={() => { setTransferDrug(drug); setActionError(""); }} title="Transfer to shop" disabled={storeQty === 0}>→ Shop</button>
+                              <button className="btn btn-secondary btn-sm" style={{ color: "var(--red-400)", borderColor: "rgba(239,68,68,0.3)" }} onClick={() => { setDeleteDrug(drug); setActionError(""); }} title="Delete drug from formulary">🗑️</button>
                             </>
                           )}
                         </div>

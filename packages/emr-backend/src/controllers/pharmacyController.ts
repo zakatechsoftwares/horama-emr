@@ -113,6 +113,33 @@ router.patch("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async
   return res.json(drug);
 });
 
+// DELETE /api/pharmacy/drugs/:id
+router.delete("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { id } = req.params;
+
+  const drug = await prisma.drugItem.findUnique({
+    where: { id: id as string },
+    include: { shopStock: true, storeStock: true }
+  });
+
+  if (!drug) {
+    return res.status(404).json({ error: "Drug item not found" });
+  }
+
+  try {
+    await prisma.shopStock.deleteMany({ where: { drugItemId: id as string } });
+    await prisma.storeStock.deleteMany({ where: { drugItemId: id as string } });
+    await prisma.drugItem.delete({ where: { id: id as string } });
+    return res.json({ message: "Drug deleted successfully from formulary", id });
+  } catch (error: any) {
+    await prisma.drugItem.update({
+      where: { id: id as string },
+      data: { isActive: false }
+    });
+    return res.json({ message: "Drug has historical transactions. It has been deactivated and archived.", id, softDeleted: true });
+  }
+});
+
 // ── Stock Receipts ────────────────────────────────────────────────────────────
 
 // GET /api/pharmacy/receipts
