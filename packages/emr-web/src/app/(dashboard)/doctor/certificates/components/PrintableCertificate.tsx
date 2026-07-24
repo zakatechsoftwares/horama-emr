@@ -36,7 +36,7 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
             background: "#0f172a",
             color: "#fff",
             display: "flex",
-            justify: "space-between",
+            justifyContent: "space-between",
             alignItems: "center",
             borderTopLeftRadius: 12,
             borderTopRightRadius: 12,
