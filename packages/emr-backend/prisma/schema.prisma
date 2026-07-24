@@ -194,6 +194,9 @@ model VitalSigns {
   painScore              Int?
   gcs                    Int?
   bloodGlucose           Float?
+  urinalysis             String?
+  urinalysisProtein      String?
+  urinalysisGlucose      String?
   notes                  String?
   recordedAt             DateTime @default(now())
   recordedBy             User     @relation(fields: [recordedById], references: [id])

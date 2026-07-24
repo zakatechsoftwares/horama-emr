@@ -17,6 +17,7 @@ router.post(
       temperature, bloodPressureSystolic, bloodPressureDiastolic,
       pulseRate, respiratoryRate, spo2, weight, height,
       painScore, gcs, bloodGlucose, notes,
+      urinalysis, urinalysisProtein, urinalysisGlucose,
     } = req.body;
 
     if (!visitId) return res.status(400).json({ error: "visitId required" });
@@ -29,19 +30,22 @@ router.post(
       return res.status(400).json({ error: "Temperature, Weight, and Height are mandatory fields" });
     }
 
-
     // Auto-calculate BMI
     const bmi = weight && height ? +(weight / (height / 100) ** 2).toFixed(1) : null;
     
     // Ensure notes is a string if provided
     const notesStr = notes !== undefined && notes !== null ? String(notes) : null;
+    const urinalysisStr = urinalysis !== undefined && urinalysis !== null ? String(urinalysis) : null;
+    const urinalysisProteinStr = urinalysisProtein !== undefined && urinalysisProtein !== null ? String(urinalysisProtein) : null;
+    const urinalysisGlucoseStr = urinalysisGlucose !== undefined && urinalysisGlucose !== null ? String(urinalysisGlucose) : null;
 
-    const vitals = await prisma.vitalSigns.upsert({
+    const vitals = await (prisma.vitalSigns as any).upsert({
       where: { visitId },
       update: {
         temperature, bloodPressureSystolic, bloodPressureDiastolic,
         pulseRate, respiratoryRate, spo2, weight, height, bmi,
         painScore, gcs, bloodGlucose, notes: notesStr,
+        urinalysis: urinalysisStr, urinalysisProtein: urinalysisProteinStr, urinalysisGlucose: urinalysisGlucoseStr,
         recordedById: req.user!.id,
       },
       create: {
@@ -50,6 +54,7 @@ router.post(
         temperature, bloodPressureSystolic, bloodPressureDiastolic,
         pulseRate, respiratoryRate, spo2, weight, height, bmi,
         painScore, gcs, bloodGlucose, notes: notesStr,
+        urinalysis: urinalysisStr, urinalysisProtein: urinalysisProteinStr, urinalysisGlucose: urinalysisGlucoseStr,
       },
     });
 

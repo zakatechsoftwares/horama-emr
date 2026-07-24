@@ -120,6 +120,16 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
                     </span>
                  </div>
                )}
+               {(latestVitals.urinalysisProtein || latestVitals.urinalysisGlucose || latestVitals.urinalysis) && (
+                 <div className="vital-card" style={{ padding: 12, borderRadius: 8, background: "rgba(20,184,166,0.06)", border: "1px solid var(--teal-500)", gridColumn: "span 2" }}>
+                    <span className="vital-label" style={{ fontSize: "0.75rem", color: "var(--teal-400)", display: "block", fontWeight: 700 }}>🧪 Point-of-Care Urinalysis</span>
+                    <span className="vital-val" style={{ fontSize: "0.95rem", fontWeight: 600 }}>
+                      {latestVitals.urinalysisProtein ? `Protein: ${latestVitals.urinalysisProtein}` : ""}
+                      {latestVitals.urinalysisGlucose ? ` • Glucose: ${latestVitals.urinalysisGlucose}` : ""}
+                      {latestVitals.urinalysis ? ` (${latestVitals.urinalysis})` : ""}
+                    </span>
+                 </div>
+               )}
              </div>
           ) : (
             <p style={{ color: "var(--text-muted)" }}>No baseline vitals recorded for this patient yet. Nurse triage vitals will automatically appear here once logged.</p>

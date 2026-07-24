@@ -48,6 +48,7 @@ export default function RecordVitalsPage() {
     temperature: "", bloodPressureSystolic: "", bloodPressureDiastolic: "",
     pulseRate: "", respiratoryRate: "", spo2: "", weight: "", height: "",
     painScore: "", gcs: "", bloodGlucose: "", notes: "", doctorId: "",
+    urinalysis: "", urinalysisProtein: "", urinalysisGlucose: "",
   });
 
   const { data: visit } = useQuery({
@@ -77,6 +78,9 @@ export default function RecordVitalsPage() {
         bloodGlucose: vs?.bloodGlucose != null ? String(vs.bloodGlucose) : "",
         notes: vs?.notes || "",
         doctorId: visit.doctorId || visit.doctor?.id || "",
+        urinalysis: vs?.urinalysis || "",
+        urinalysisProtein: vs?.urinalysisProtein || "",
+        urinalysisGlucose: vs?.urinalysisGlucose || "",
       });
     }
   }, [visit]);
@@ -101,7 +105,7 @@ export default function RecordVitalsPage() {
     try {
       const vitalsPayload = Object.fromEntries(
         Object.entries(form).map(([k, v]) => {
-          if (k === "notes" || k === "doctorId") return [k, v === "" ? undefined : v];
+          if (k === "notes" || k === "doctorId" || k === "urinalysis" || k === "urinalysisProtein" || k === "urinalysisGlucose") return [k, v === "" ? undefined : v];
           return [k, v === "" ? undefined : isNaN(Number(v)) ? v : Number(v)];
         })
       );
@@ -154,6 +158,51 @@ export default function RecordVitalsPage() {
               <VField label="Pain Score" value={form.painScore} onChange={set("painScore")} unit="/10" placeholder="0–10" />
               <VField label="GCS" value={form.gcs} onChange={set("gcs")} unit="/15" placeholder="15" />
               <VField label="Blood Glucose" value={form.bloodGlucose} onChange={set("bloodGlucose")} unit="mmol/L" placeholder="5.5" />
+            </div>
+
+            {/* Urinalysis Section */}
+            <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid var(--border-color)" }}>
+              <h4 style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--teal-400)", marginBottom: 12, display: "flex", alignItems: "center", gap: 6 }}>
+                🧪 Point-of-Care Urinalysis (Dipstick Test)
+              </h4>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 2fr", gap: 16 }}>
+                <div>
+                  <label className="form-label">Urinalysis Protein</label>
+                  <select className="form-control" value={form.urinalysisProtein} onChange={set("urinalysisProtein")}>
+                    <option value="">Select Protein...</option>
+                    <option value="Nil">Nil / Negative</option>
+                    <option value="Trace">Trace</option>
+                    <option value="1+">1+ (+0.3 g/L)</option>
+                    <option value="2+">2+ (+1.0 g/L)</option>
+                    <option value="3+">3+ (+3.0 g/L)</option>
+                    <option value="4+">4+ (&gt;10 g/L)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="form-label">Urinalysis Glucose</label>
+                  <select className="form-control" value={form.urinalysisGlucose} onChange={set("urinalysisGlucose")}>
+                    <option value="">Select Glucose...</option>
+                    <option value="Nil">Nil / Negative</option>
+                    <option value="Trace">Trace</option>
+                    <option value="1+">1+ (+5 mmol/L)</option>
+                    <option value="2+">2+ (+15 mmol/L)</option>
+                    <option value="3+">3+ (+30 mmol/L)</option>
+                    <option value="4+">4+ (+60 mmol/L)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="form-label">Urinalysis Remarks / Additional Findings</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="e.g. Nitrates: Negative, Leukocytes: Trace, Ketones: Nil"
+                    value={form.urinalysis}
+                    onChange={set("urinalysis")}
+                  />
+                </div>
+              </div>
             </div>
 
             <div style={{ marginTop: 16 }}>
