@@ -53,6 +53,12 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
     <fieldset disabled={isReadOnly} style={{ border: "none", padding: 0, margin: 0 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
         
+        {isReadOnly && (
+          <div className="badge badge-teal" style={{ width: "100%", padding: "12px 16px", borderRadius: 8, fontSize: "0.9rem", display: "flex", alignItems: "center", gap: 8 }}>
+            🔒 Primary Assessment Locked — Initial ANC clinical assessment is completed and finalized for this patient.
+          </div>
+        )}
+        
         {/* Baseline Vitals from Triage */}
         <div className="glass" style={{ padding: "20px 24px", background: "rgba(26,94,140,0.05)" }}>
           <h3 className="section-title" style={{ marginBottom: "16px", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>

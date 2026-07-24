@@ -113,6 +113,12 @@ export function Tab1Booking({
   return (
     <fieldset disabled={isReadOnly} style={{ border: "none", padding: 0, margin: 0 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+        
+        {isReadOnly && (
+          <div className="badge badge-teal" style={{ width: "100%", padding: "12px 16px", borderRadius: 8, fontSize: "0.9rem", display: "flex", alignItems: "center", gap: 8 }}>
+            🔒 ANC Booking Record Locked — Initial booking and history details are permanently finalized for this patient.
+          </div>
+        )}
 
         {/* Booking & Partner Details */}
       <div className="glass" style={{ padding: "20px 24px" }}>
@@ -312,7 +318,7 @@ export function Tab1Booking({
       <div className="glass" style={{ padding: "20px 24px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <h3 className="section-title" style={{ margin: 0 }}>Previous Pregnancies</h3>
-          <button className="btn btn-primary btn-sm" onClick={() => setShowPregModal(true)}>+ Add Pregnancy</button>
+          {!isReadOnly && <button className="btn btn-primary btn-sm" onClick={() => setShowPregModal(true)}>+ Add Pregnancy</button>}
         </div>
         <div style={{ overflowX: "auto" }}>
           <table className="emr-table">
@@ -326,12 +332,12 @@ export function Tab1Booking({
                 <th>Birth Weight (kg)</th>
                 <th>Sex</th>
                 <th>Status of Child</th>
-                <th style={{ width: 80, textAlign: "center" }}>Action</th>
+                {!isReadOnly && <th style={{ width: 80, textAlign: "center" }}>Action</th>}
               </tr>
             </thead>
             <tbody>
               {previousPregnancies.length === 0 && (
-                <tr><td colSpan={8} style={{ textAlign: "center", padding: "24px", color: "var(--text-muted)" }}>No previous pregnancies recorded.</td></tr>
+                <tr><td colSpan={isReadOnly ? 8 : 9} style={{ textAlign: "center", padding: "24px", color: "var(--text-muted)" }}>No previous pregnancies recorded.</td></tr>
               )}
               {previousPregnancies.map((p: any, idx: number) => (
                 <tr key={p.id || idx}>
@@ -343,16 +349,18 @@ export function Tab1Booking({
                   <td>{p.birthWeight}</td>
                   <td>{p.sex}</td>
                   <td>{p.statusOfChild}</td>
-                  <td style={{ textAlign: "center" }}>
-                    <button 
-                      className="btn btn-secondary btn-sm" 
-                      style={{ padding: "4px 8px", color: "var(--red-400)", border: "1px solid var(--red-400)", background: "transparent" }}
-                      onClick={() => handleRemovePregnancy(idx)}
-                      title="Remove pregnancy"
-                    >
-                      ✕
-                    </button>
-                  </td>
+                  {!isReadOnly && (
+                    <td style={{ textAlign: "center" }}>
+                      <button 
+                        className="btn btn-secondary btn-sm" 
+                        style={{ padding: "4px 8px", color: "var(--red-400)", border: "1px solid var(--red-400)", background: "transparent" }}
+                        onClick={() => handleRemovePregnancy(idx)}
+                        title="Remove pregnancy"
+                      >
+                        ✕
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

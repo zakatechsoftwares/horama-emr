@@ -146,10 +146,10 @@ export default function MaternityPatientBinder() {
   };
 
   // Phase Logic
-  const hasPrimaryAssessment = Object.keys(bookingDetails?.primaryAssessment || {}).length > 0;
+  const isBooked = !!(bookingDetails?.primaryAssessment?.id || (bookingDetails?.primaryAssessment && Object.keys(bookingDetails.primaryAssessment).length > 0));
   const isDelivered = activeBookingMeta?.status === "DELIVERED";
 
-  const readOnlyTab12 = hasPrimaryAssessment;
+  const readOnlyTab12 = isBooked;
   const readOnlyTab3 = isDelivered;
   const readOnlyTab4 = isDelivered;
   const readOnlyTab5 = !isDelivered;
