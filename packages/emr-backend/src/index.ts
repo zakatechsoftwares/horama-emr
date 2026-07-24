@@ -90,6 +90,7 @@ app.get("/health", (_req, res) => {
 
 import whatsappRoutes from "./controllers/whatsappController";
 import dedicatedAccountsRoutes from "./controllers/dedicatedAccountsController";
+import certificatesRoutes from "./controllers/certificatesController";
 
 // ── API Routes ───────────────────────────────────────────────────────────────
 app.use("/api/auth", authRoutes);
@@ -128,6 +129,7 @@ app.use("/api/consents", consentRoutes);
 app.use("/api/archives", archivesRoutes);
 app.use("/api/handovers", handoversRoutes);
 app.use("/api/incidents", incidentsRoutes);
+app.use("/api/certificates", certificatesRoutes);
 
 // ── Error Handler ────────────────────────────────────────────────────────────
 app.use(errorHandler);

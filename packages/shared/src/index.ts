@@ -484,3 +484,61 @@ export interface LabourAlertLogDto {
   actionTaken: string | null;
   escalatedToDoctor: boolean;
 }
+
+export interface MedicalReportDto {
+  id: string;
+  certificateNo: string;
+  patientId: string;
+  patient?: any;
+  doctorId: string;
+  doctor?: any;
+  reportType: "GENERAL" | "FITNESS" | "SICK_LEAVE" | "INSURANCE" | "MEDICO_LEGAL";
+  clinicalSummary: string;
+  diagnosis?: string | null;
+  recommendations?: string | null;
+  sickLeaveDays?: number | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BirthCertificateDto {
+  id: string;
+  certificateNo: string;
+  motherPatientId?: string | null;
+  motherPatient?: any;
+  childName: string;
+  dateOfBirth: string;
+  timeOfBirth?: string | null;
+  sex: string;
+  birthWeightKg?: number | null;
+  fatherName?: string | null;
+  motherName: string;
+  deliveryMode?: string | null;
+  placeOfBirth: string;
+  attendingDoctorId?: string | null;
+  attendingDoctor?: any;
+  issuedById: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeathCertificateDto {
+  id: string;
+  certificateNo: string;
+  patientId: string;
+  patient?: any;
+  dateOfDeath: string;
+  timeOfDeath?: string | null;
+  immediateCause: string;
+  antecedentCauses?: string | null;
+  underlyingCauses?: string | null;
+  mannerOfDeath: "NATURAL" | "ACCIDENTAL" | "PENDING" | "OTHER";
+  certifyingDoctorId: string;
+  certifyingDoctor?: any;
+  issuedById: string;
+  createdAt: string;
+  updatedAt: string;
+}

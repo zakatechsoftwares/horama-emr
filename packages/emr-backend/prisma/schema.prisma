@@ -85,6 +85,9 @@ model User {
   handoverNotesTaken      HandoverNote[]             @relation("handoverTakenBy")
   incidentReports         IncidentReport[]           @relation("incidentReportedBy")
   incidentResponses       IncidentResponse[]         @relation("incidentRespondedBy")
+  medicalReports          MedicalReport[]            @relation("doctorMedicalReports")
+  birthCertificates       BirthCertificate[]         @relation("attendingDoctorBirthCerts")
+  deathCertificates       DeathCertificate[]         @relation("certifyingDoctorDeathCerts")
 
   @@map("users")
 }
@@ -146,6 +149,9 @@ model Patient {
   debtReminders         DebtReminderLog[]          @relation("patientDebtReminders")
   procedureConsents     ProcedureConsent[]
   mortalityRecord       MortalityRecord?
+  medicalReports        MedicalReport[]            @relation("patientMedicalReports")
+  birthCertificates     BirthCertificate[]         @relation("motherBirthCertificates")
+  deathCertificates     DeathCertificate[]         @relation("patientDeathCertificates")
 
   @@map("patients")
 }
@@ -1793,4 +1799,68 @@ model IncidentResponse {
   createdAt       DateTime       @default(now())
 
   @@map("incident_responses")
+}
+
+model MedicalReport {
+  id                String   @id @default(uuid())
+  certificateNo    String   @unique
+  patientId         String
+  patient           Patient  @relation("patientMedicalReports", fields: [patientId], references: [id])
+  doctorId          String
+  doctor            User     @relation("doctorMedicalReports", fields: [doctorId], references: [id])
+  reportType        String   @default("GENERAL") // GENERAL, FITNESS, SICK_LEAVE, INSURANCE, MEDICO_LEGAL
+  clinicalSummary   String   @db.Text
+  diagnosis         String?  @db.Text
+  recommendations   String?  @db.Text
+  sickLeaveDays     Int?
+  startDate         DateTime?
+  endDate           DateTime?
+  status            String   @default("ISSUED")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("medical_reports")
+}
+
+model BirthCertificate {
+  id                String   @id @default(uuid())
+  certificateNo    String   @unique
+  motherPatientId   String?
+  motherPatient     Patient? @relation("motherBirthCertificates", fields: [motherPatientId], references: [id])
+  childName         String
+  dateOfBirth       DateTime
+  timeOfBirth       String?
+  sex               String
+  birthWeightKg     Float?
+  fatherName        String?
+  motherName        String
+  deliveryMode      String?
+  placeOfBirth      String   @default("Main Hospital Ward")
+  attendingDoctorId String?
+  attendingDoctor   User?    @relation("attendingDoctorBirthCerts", fields: [attendingDoctorId], references: [id])
+  issuedById        String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("birth_certificates")
+}
+
+model DeathCertificate {
+  id                 String   @id @default(uuid())
+  certificateNo     String   @unique
+  patientId          String
+  patient            Patient  @relation("patientDeathCertificates", fields: [patientId], references: [id])
+  dateOfDeath        DateTime
+  timeOfDeath        String?
+  immediateCause     String   @db.Text
+  antecedentCauses   String?  @db.Text
+  underlyingCauses   String?  @db.Text
+  mannerOfDeath      String   @default("NATURAL") // NATURAL, ACCIDENTAL, PENDING, OTHER
+  certifyingDoctorId String
+  certifyingDoctor   User     @relation("certifyingDoctorDeathCerts", fields: [certifyingDoctorId], references: [id])
+  issuedById         String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map("death_certificates")
 }
