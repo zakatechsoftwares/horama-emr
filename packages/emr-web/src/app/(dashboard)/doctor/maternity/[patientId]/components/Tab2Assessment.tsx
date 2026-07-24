@@ -109,20 +109,20 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
                  <option value="Not jaundiced">Not jaundiced</option>
                </select>
              </div>
-             <div>
-               <label className="form-label">Pedal Edema</label>
-               <select className="form-control" value={primaryAssessment.pedalOedema || ""} onChange={e => {
-                  handlePAChange("pedalOedema", e.target.value);
-                  if (e.target.value !== "Yes") handlePAChange("pedalOedemaDetails", "");
-               }}>
-                 <option value="">Select...</option>
-                 <option value="Yes">Yes</option>
-                 <option value="No">No</option>
-               </select>
-               {primaryAssessment.pedalOedema === "Yes" && (
-                  <input type="text" className="form-control" style={{ marginTop: 8 }} placeholder="Specify severity/details..." value={primaryAssessment.pedalOedemaDetails || ""} onChange={e => handlePAChange("pedalOedemaDetails", e.target.value)} />
-               )}
-             </div>
+              <div>
+                <label className="form-label">Pedal Edema</label>
+                <select className="form-control" value={primaryAssessment.pedalOedema || ""} onChange={e => handlePAChange("pedalOedema", e.target.value)}>
+                  <option value="">Select...</option>
+                  <option value="Absent">Absent (No Edema)</option>
+                  <option value="+">+ (Mild / Ankle)</option>
+                  <option value="++">++ (Moderate / Tibial)</option>
+                  <option value="+++">+++ (Severe / Thigh/Sacral)</option>
+                  <option value="Generalized">Generalized (Anasarca)</option>
+                  <option value="Yes">Yes</option>
+                  <option value="No">No</option>
+                </select>
+                <input type="text" className="form-control" style={{ marginTop: 8 }} placeholder="Specify severity/location details..." value={primaryAssessment.pedalOedemaDetails || ""} onChange={e => handlePAChange("pedalOedemaDetails", e.target.value)} />
+              </div>
           </div>
         </div>
 

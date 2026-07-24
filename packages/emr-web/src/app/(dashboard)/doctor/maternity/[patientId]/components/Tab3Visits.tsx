@@ -170,6 +170,17 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
             <small style={{ color: "var(--text-muted)" }}>Pre-filled from Triage</small>
           </div>
           <div>
+            <label className="form-label">Pedal Oedema</label>
+            <select className="form-control" value={formData.oedema} onChange={e => setFormData({...formData, oedema: e.target.value})}>
+              <option value="">Select...</option>
+              <option value="Nil">Nil (Absent)</option>
+              <option value="+">+ (Mild)</option>
+              <option value="++">++ (Moderate)</option>
+              <option value="+++">+++ (Severe)</option>
+              <option value="Generalized">Generalized (Anasarca)</option>
+            </select>
+          </div>
+          <div>
             <label className="form-label">Fundal Height (cm)</label>
             <select className="form-control" value={formData.fundalHeightCm} onChange={e => setFormData({...formData, fundalHeightCm: e.target.value})}>
               <option value="">Select...</option>
@@ -288,6 +299,7 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
                 <th>FHS</th>
                 <th>BP (mmHg)</th>
                 <th>Wt (kg)</th>
+                <th>Pedal Oedema</th>
                 <th>Urine</th>
                 <th>Remarks</th>
               </tr>
@@ -308,6 +320,7 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
                     {v.bpMmhg || "—"}
                   </td>
                   <td>{v.weightKg || "—"}</td>
+                  <td>{v.oedema ? <span className={`badge ${v.oedema === "Nil" ? "badge-slate" : "badge-amber"}`}>{v.oedema}</span> : "—"}</td>
                   <td>{v.urineProtein && `Prot: ${v.urineProtein}`}<br/>{v.urineSugar && `Sug: ${v.urineSugar}`}</td>
                   <td>{v.remarks}</td>
                 </tr>
