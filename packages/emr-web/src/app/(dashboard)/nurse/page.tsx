@@ -15,6 +15,8 @@ interface Visit {
   queueNumber: number;
   status: string;
   visitDate: string;
+  visitType?: string;
+  reasonForVisit?: string;
   vitalSigns: any;
   patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; phone: string };
   doctor?: { id: string; firstName?: string; lastName?: string; name?: string };
