@@ -5,13 +5,14 @@ import { api } from "@/lib/api";
 import toast from "react-hot-toast";
 
 interface BirthCertificateModalProps {
+  initialMother?: any;
   onClose: () => void;
   onSuccess: (newCert: any) => void;
 }
 
-export function BirthCertificateModal({ onClose, onSuccess }: BirthCertificateModalProps) {
+export function BirthCertificateModal({ initialMother, onClose, onSuccess }: BirthCertificateModalProps) {
   const [motherSearch, setMotherSearch] = useState("");
-  const [selectedMother, setSelectedMother] = useState<any>(null);
+  const [selectedMother, setSelectedMother] = useState<any>(initialMother || null);
 
   const [formData, setFormData] = useState({
     childName: "",

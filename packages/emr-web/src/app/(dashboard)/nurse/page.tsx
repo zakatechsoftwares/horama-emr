@@ -185,7 +185,15 @@ export default function NursePage() {
                       🗓 Scheduled By: {getApptScheduler(v.patient.id)}
                     </div>
                   )}
+                  {v.visitType === "MEDICAL_REPORT" && (
+                    <div style={{ marginTop: 6 }}>
+                      <span className="badge badge-teal" style={{ fontSize: "0.72rem", padding: "3px 8px" }}>
+                        📄 Medical Report (Vitals Optional)
+                      </span>
+                    </div>
+                  )}
                   {(() => {
+                    if (v.visitType === "MEDICAL_REPORT") return null;
                     const info = getVitalsOverdueInfo(v);
                     if (!info) return null;
                     return (
@@ -198,6 +206,22 @@ export default function NursePage() {
                   })()}
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
+                  {v.visitType === "MEDICAL_REPORT" && (
+                    <button
+                      onClick={async () => {
+                        try {
+                          await api.patch(`/visits/${v.id}`, { status: "WAITING_DOCTOR" });
+                          qc.invalidateQueries({ queryKey: ["active-nurse-visits"] });
+                        } catch (err: any) {
+                          alert("Failed to forward visit to doctor");
+                        }
+                      }}
+                      className="btn btn-secondary btn-sm"
+                      style={{ color: "var(--teal-400)", borderColor: "var(--teal-500)" }}
+                    >
+                      Forward to Doctor →
+                    </button>
+                  )}
                   <button onClick={() => setPrescribeTarget({ visitId: v.id, patientId: v.patient.id })} className="btn btn-secondary btn-sm" style={{ padding: "0 12px" }}>
                     💊 Prescribe
                   </button>

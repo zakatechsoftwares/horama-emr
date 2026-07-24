@@ -5,13 +5,14 @@ import { api } from "@/lib/api";
 import toast from "react-hot-toast";
 
 interface DeathCertificateModalProps {
+  initialPatient?: any;
   onClose: () => void;
   onSuccess: (newCert: any) => void;
 }
 
-export function DeathCertificateModal({ onClose, onSuccess }: DeathCertificateModalProps) {
+export function DeathCertificateModal({ initialPatient, onClose, onSuccess }: DeathCertificateModalProps) {
   const [patientSearch, setPatientSearch] = useState("");
-  const [selectedPatient, setSelectedPatient] = useState<any>(null);
+  const [selectedPatient, setSelectedPatient] = useState<any>(initialPatient || null);
 
   const [formData, setFormData] = useState({
     dateOfDeath: new Date().toISOString().split("T")[0],

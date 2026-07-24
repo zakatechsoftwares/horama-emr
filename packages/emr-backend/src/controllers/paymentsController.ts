@@ -411,6 +411,21 @@ router.post(
         });
       }
 
+      // Update any MedicalReport linked to this invoice or patient
+      try {
+        await (prisma as any).medicalReport.updateMany({
+          where: {
+            OR: [
+              { billId: invoice.id },
+              { patientId: invoice.patientId, paymentStatus: "PENDING_PAYMENT" }
+            ]
+          },
+          data: { paymentStatus: "PAID", status: "ISSUED" }
+        });
+      } catch (err) {
+        console.error("Error clearing medical report payment:", err);
+      }
+
       if (invoice.encounterId) {
         if (newPaidAmount > 0 || isFullyPaid || isPartPaymentFulfilled) {
           const admission = await prisma.admission.findFirst({

@@ -5,13 +5,14 @@ import { api } from "@/lib/api";
 import toast from "react-hot-toast";
 
 interface MedicalReportModalProps {
+  initialPatient?: any;
   onClose: () => void;
   onSuccess: (newReport: any) => void;
 }
 
-export function MedicalReportModal({ onClose, onSuccess }: MedicalReportModalProps) {
+export function MedicalReportModal({ initialPatient, onClose, onSuccess }: MedicalReportModalProps) {
   const [patientSearch, setPatientSearch] = useState("");
-  const [selectedPatient, setSelectedPatient] = useState<any>(null);
+  const [selectedPatient, setSelectedPatient] = useState<any>(initialPatient || null);
 
   const [formData, setFormData] = useState({
     reportType: "GENERAL",

@@ -1818,7 +1818,10 @@ model MedicalReport {
   sickLeaveDays     Int?
   startDate         DateTime?
   endDate           DateTime?
-  status            String   @default("ISSUED")
+  status            String   @default("ISSUED") // DRAFT, PENDING_PAYMENT, PAID, ISSUED
+  paymentStatus     String   @default("PENDING_PAYMENT") // PENDING_PAYMENT, PAID
+  billId            String?
+  visitId           String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -1842,6 +1845,10 @@ model BirthCertificate {
   attendingDoctorId String?
   attendingDoctor   User?    @relation("attendingDoctorBirthCerts", fields: [attendingDoctorId], references: [id])
   issuedById        String
+  status            String   @default("ISSUED")
+  paymentStatus     String   @default("PAID")
+  billId            String?
+  visitId           String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -1862,6 +1869,10 @@ model DeathCertificate {
   certifyingDoctorId String
   certifyingDoctor   User     @relation("certifyingDoctorDeathCerts", fields: [certifyingDoctorId], references: [id])
   issuedById         String
+  status             String   @default("ISSUED")
+  paymentStatus      String   @default("PAID")
+  billId             String?
+  visitId            String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

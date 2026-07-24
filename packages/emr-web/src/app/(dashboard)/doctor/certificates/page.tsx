@@ -133,7 +133,7 @@ export default function CertificatesRegistryPage() {
                     <th>Ref No.</th>
                     <th>Patient Name</th>
                     <th>Report Type</th>
-                    <th>Clinical Summary</th>
+                    <th>Payment Status</th>
                     <th>Doctor</th>
                     <th>Issued Date</th>
                     <th style={{ textAlign: "right" }}>Actions</th>
@@ -150,38 +150,52 @@ export default function CertificatesRegistryPage() {
                       <td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No medical reports issued yet.</td>
                     </tr>
                   )}
-                  {medicalReports.map((r: any) => (
-                    <tr key={r.id}>
-                      <td style={{ fontFamily: "monospace", color: "var(--teal-400)", fontWeight: 700 }}>{r.certificateNo}</td>
-                      <td>
-                        <strong>{r.patient?.firstName} {r.patient?.lastName}</strong>
-                        <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{r.patient?.hospitalNumber}</div>
-                      </td>
-                      <td>
-                        <span className="badge badge-teal" style={{ fontSize: "0.75rem" }}>{r.reportType.replace(/_/g, " ")}</span>
-                        {r.sickLeaveDays && (
-                          <div style={{ fontSize: "0.75rem", color: "var(--amber-400)", marginTop: 2 }}>
-                            Sick Leave: {r.sickLeaveDays} days
-                          </div>
-                        )}
-                      </td>
-                      <td style={{ maxWidth: 260, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontSize: "0.85rem" }}>
-                        {r.clinicalSummary}
-                      </td>
-                      <td>Dr. {r.doctor?.firstName} {r.doctor?.lastName}</td>
-                      <td style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
-                        {new Date(r.createdAt).toLocaleDateString("en-GB")}
-                      </td>
-                      <td style={{ textAlign: "right" }}>
-                        <button
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => setPrintableCert({ type: "MEDICAL_REPORT", data: r })}
-                        >
-                          🖨️ View & Print
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {medicalReports.map((r: any) => {
+                    const isPaid = r.paymentStatus === "PAID" || r.status === "ISSUED";
+                    return (
+                      <tr key={r.id}>
+                        <td style={{ fontFamily: "monospace", color: "var(--teal-400)", fontWeight: 700 }}>{r.certificateNo}</td>
+                        <td>
+                          <strong>{r.patient?.firstName} {r.patient?.lastName}</strong>
+                          <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{r.patient?.hospitalNumber}</div>
+                        </td>
+                        <td>
+                          <span className="badge badge-teal" style={{ fontSize: "0.75rem" }}>{r.reportType.replace(/_/g, " ")}</span>
+                          {r.sickLeaveDays && (
+                            <div style={{ fontSize: "0.75rem", color: "var(--amber-400)", marginTop: 2 }}>
+                              Sick Leave: {r.sickLeaveDays} days
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          {isPaid ? (
+                            <span className="badge badge-green" style={{ fontSize: "0.75rem" }}>✅ PAID & CLEARED</span>
+                          ) : (
+                            <span className="badge badge-amber" style={{ fontSize: "0.75rem" }}>⏳ PENDING PAYMENT</span>
+                          )}
+                        </td>
+                        <td>Dr. {r.doctor?.firstName} {r.doctor?.lastName}</td>
+                        <td style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                          {new Date(r.createdAt).toLocaleDateString("en-GB")}
+                        </td>
+                        <td style={{ textAlign: "right" }}>
+                          <button
+                            className={`btn ${isPaid ? "btn-secondary" : "btn-disabled"} btn-sm`}
+                            disabled={!isPaid && user?.role !== "ADMIN" && user?.role !== "PROPRIETOR"}
+                            onClick={() => {
+                              if (!isPaid && user?.role !== "ADMIN" && user?.role !== "PROPRIETOR") {
+                                alert("This report requires payment at Cashier before it can be printed or shared.");
+                                return;
+                              }
+                              setPrintableCert({ type: "MEDICAL_REPORT", data: r });
+                            }}
+                          >
+                            🖨️ View & Print
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -8,6 +8,9 @@ import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 import { calculatePrescriptionQuantity, splitDose, splitDuration } from "@/lib/prescriptionUtils";
 import toast from "react-hot-toast";
 import ConsentHistoryPanel from "@/components/consent/ConsentHistoryPanel";
+import { MedicalReportModal } from "@/app/(dashboard)/doctor/certificates/components/MedicalReportModal";
+import { BirthCertificateModal } from "@/app/(dashboard)/doctor/certificates/components/BirthCertificateModal";
+import { DeathCertificateModal } from "@/app/(dashboard)/doctor/certificates/components/DeathCertificateModal";
 
 // ── Checkbox Pill helper ─────────────────────────────────────────────────────
 function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -65,6 +68,10 @@ export default function DoctorWardRoundPage() {
   const [noteTab, setNoteTab] = useState(0); // Sub-tabs for the progress note
   const [saving, setSaving] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+
+  const [showMedicalReportModal, setShowMedicalReportModal] = useState(false);
+  const [showBirthCertModal, setShowBirthCertModal] = useState(false);
+  const [showDeathCertModal, setShowDeathCertModal] = useState(false);
 
   // Note State
   const [reviewType, setReviewType] = useState("Ward Round");
@@ -610,16 +617,25 @@ export default function DoctorWardRoundPage() {
               </div>
             </div>
           )}
-          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 12 }}>
-            <button type="button" className="btn btn-secondary" onClick={() => setShowHistoryModal(true)}>
-              📖 View Medical History
+          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowMedicalReportModal(true)}>
+              📄 Issue Medical Report
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowBirthCertModal(true)}>
+              👶 Issue Birth Cert
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" style={{ color: "var(--red-400)", borderColor: "rgba(239,68,68,0.4)" }} onClick={() => setShowDeathCertModal(true)}>
+              📜 Issue Death Cert
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowHistoryModal(true)}>
+              📖 History
             </button>
             {admission.status === "DISCHARGED" ? (
-              <button type="button" className="btn btn-secondary" onClick={() => router.push(`/inpatient/${admissionId}/discharge-summary`)}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => router.push(`/inpatient/${admissionId}/discharge-summary`)}>
                 📄 View Discharge Summary
               </button>
             ) : (
-              <button type="button" className="btn btn-primary" style={{ background: "var(--amber-500)", color: "#000", border: "none" }} onClick={() => router.push(`/inpatient/${admissionId}/discharge`)}>
+              <button type="button" className="btn btn-primary btn-sm" style={{ background: "var(--amber-500)", color: "#000", border: "none" }} onClick={() => router.push(`/inpatient/${admissionId}/discharge`)}>
                 🏥 Discharge Patient
               </button>
             )}
@@ -1465,6 +1481,39 @@ export default function DoctorWardRoundPage() {
       </div>
       {showHistoryModal && admission?.patientId && (
         <PatientHistoryModal patientId={admission.patientId} onClose={() => setShowHistoryModal(false)} />
+      )}
+
+      {showMedicalReportModal && admission?.patient && (
+        <MedicalReportModal
+          initialPatient={admission.patient}
+          onClose={() => setShowMedicalReportModal(false)}
+          onSuccess={() => {
+            setShowMedicalReportModal(false);
+            toast.success("Medical Report issued!");
+          }}
+        />
+      )}
+
+      {showBirthCertModal && admission?.patient && (
+        <BirthCertificateModal
+          initialMother={admission.patient}
+          onClose={() => setShowBirthCertModal(false)}
+          onSuccess={() => {
+            setShowBirthCertModal(false);
+            toast.success("Birth Certificate issued!");
+          }}
+        />
+      )}
+
+      {showDeathCertModal && admission?.patient && (
+        <DeathCertificateModal
+          initialPatient={admission.patient}
+          onClose={() => setShowDeathCertModal(false)}
+          onSuccess={() => {
+            setShowDeathCertModal(false);
+            toast.success("Death Certificate issued!");
+          }}
+        />
       )}
     </>
   );

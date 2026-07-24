@@ -14,9 +14,123 @@ const generateCertNumber = async (prefix: string) => {
   return `${prefix}/${year}/${randomHex}`;
 };
 
-// ----------------------------------------------------
-// 1. MEDICAL REPORTS / FITNESS / SICK LEAVE
-// ----------------------------------------------------
+import { generateInvoiceNumber } from "../services/numberService";
+import { wsManager, NotificationType } from "../websocket";
+
+// POST /api/certificates/apply-report
+router.post(
+  "/apply-report",
+  authorize(UserRole.RECEPTIONIST, UserRole.ADMIN, UserRole.DOCTOR),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const { patientId, doctorId, reportType, notes } = req.body;
+      if (!patientId) {
+        return res.status(400).json({ error: "patientId is required" });
+      }
+
+      // Create a Visit for medical report application
+      const visit = await db.visit.create({
+        data: {
+          patientId,
+          visitType: "MEDICAL_REPORT",
+          assignedDoctorId: doctorId || null,
+          reasonForVisit: `Medical Report Application (${reportType || 'GENERAL'}) - ${notes || ''}`,
+          status: "SCHEDULED",
+        }
+      });
+
+      const certificateNo = await generateCertNumber("MR");
+      const report = await db.medicalReport.create({
+        data: {
+          certificateNo,
+          patientId,
+          doctorId: doctorId || req.user!.id,
+          reportType: reportType || "GENERAL",
+          clinicalSummary: notes || "Application submitted by Receptionist.",
+          status: "DRAFT",
+          paymentStatus: "PENDING_PAYMENT",
+          visitId: visit.id,
+        }
+      });
+
+      return res.status(201).json({ message: "Medical report application created", visit, report });
+    } catch (error: any) {
+      console.error("Error applying for medical report:", error);
+      return res.status(500).json({ error: error.message || "Failed to apply for medical report" });
+    }
+  }
+);
+
+// POST /api/certificates/apply-birth-cert
+router.post(
+  "/apply-birth-cert",
+  authorize(UserRole.RECEPTIONIST, UserRole.ADMIN, UserRole.DOCTOR, UserRole.NURSE),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const { motherPatientId, childName, dateOfBirth, sex, motherName, fatherName, deliveryMode, attendingDoctorId } = req.body;
+      if (!childName || !motherName) {
+        return res.status(400).json({ error: "childName and motherName are required" });
+      }
+
+      const certificateNo = await generateCertNumber("BC");
+      const cert = await db.birthCertificate.create({
+        data: {
+          certificateNo,
+          motherPatientId: motherPatientId || null,
+          childName,
+          dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : new Date(),
+          sex: sex || "UNKNOWN",
+          fatherName: fatherName || null,
+          motherName,
+          deliveryMode: deliveryMode || null,
+          attendingDoctorId: attendingDoctorId || null,
+          issuedById: req.user!.id,
+          status: "DRAFT",
+          paymentStatus: "PAID",
+        }
+      });
+
+      return res.status(201).json({ message: "Birth certificate application submitted", cert });
+    } catch (error: any) {
+      console.error("Error applying for birth certificate:", error);
+      return res.status(500).json({ error: error.message || "Failed to apply for birth certificate" });
+    }
+  }
+);
+
+// POST /api/certificates/apply-death-cert
+router.post(
+  "/apply-death-cert",
+  authorize(UserRole.RECEPTIONIST, UserRole.ADMIN, UserRole.DOCTOR, UserRole.NURSE),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const { patientId, dateOfDeath, timeOfDeath, immediateCause, certifyingDoctorId } = req.body;
+      if (!patientId || !immediateCause) {
+        return res.status(400).json({ error: "patientId and immediateCause are required" });
+      }
+
+      const certificateNo = await generateCertNumber("DC");
+      const cert = await db.deathCertificate.create({
+        data: {
+          certificateNo,
+          patientId,
+          dateOfDeath: dateOfDeath ? new Date(dateOfDeath) : new Date(),
+          timeOfDeath: timeOfDeath || null,
+          immediateCause,
+          certifyingDoctorId: certifyingDoctorId || req.user!.id,
+          issuedById: req.user!.id,
+          status: "DRAFT",
+          paymentStatus: "PAID",
+        }
+      });
+
+      return res.status(201).json({ message: "Death certificate application submitted", cert });
+    } catch (error: any) {
+      console.error("Error applying for death certificate:", error);
+      return res.status(500).json({ error: error.message || "Failed to apply for death certificate" });
+    }
+  }
+);
 
 // POST /api/certificates/medical-reports
 router.post(
@@ -33,11 +147,46 @@ router.post(
         sickLeaveDays,
         startDate,
         endDate,
+        feeAmount,
       } = req.body;
 
       if (!patientId || !clinicalSummary) {
         return res.status(400).json({ error: "patientId and clinicalSummary are required" });
       }
+
+      const patient = await prisma.patient.findUnique({ where: { id: patientId } });
+      if (!patient) return res.status(404).json({ error: "Patient not found" });
+
+      const price = feeAmount ? parseFloat(feeAmount) : 5000;
+      const invoiceNo = await generateInvoiceNumber();
+
+      const newInvoice = await prisma.invoice.create({
+        data: {
+          invoiceNo,
+          patientId: patient.id,
+          status: "DRAFT",
+          paymentType: patient.paymentType,
+          totalAmount: price,
+          netAmount: price,
+          balanceDue: price,
+          lines: {
+            create: [
+              {
+                description: `Medical Report Fee (${reportType || 'GENERAL'})`,
+                quantity: 1,
+                unitPrice: price,
+                totalPrice: price,
+                approvalStatus: patient.paymentType === "INSURANCE" ? "PENDING" : "APPROVED"
+              }
+            ]
+          }
+        }
+      });
+
+      wsManager.broadcast(NotificationType.INVOICE_GENERATED, {
+        message: `Medical Report Fee generated for ${patient.firstName} ${patient.lastName}`,
+        invoiceId: newInvoice.id
+      });
 
       const certificateNo = await generateCertNumber("MR");
 
@@ -53,7 +202,9 @@ router.post(
           sickLeaveDays: sickLeaveDays ? parseInt(sickLeaveDays) : null,
           startDate: startDate ? new Date(startDate) : null,
           endDate: endDate ? new Date(endDate) : null,
-          status: "ISSUED",
+          status: "PENDING_PAYMENT",
+          paymentStatus: "PENDING_PAYMENT",
+          billId: newInvoice.id,
         },
         include: {
           patient: true,
@@ -61,7 +212,7 @@ router.post(
         },
       });
 
-      return res.status(201).json(report);
+      return res.status(201).json({ report, invoice: newInvoice });
     } catch (error: any) {
       console.error("Error creating medical report:", error);
       return res.status(500).json({ error: error.message || "Failed to create medical report" });

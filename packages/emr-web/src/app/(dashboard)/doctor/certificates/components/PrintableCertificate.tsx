@@ -1,5 +1,8 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+
 interface PrintableCertificateProps {
   type: "MEDICAL_REPORT" | "BIRTH" | "DEATH";
   data: any;
@@ -7,6 +10,17 @@ interface PrintableCertificateProps {
 }
 
 export function PrintableCertificate({ type, data, onClose }: PrintableCertificateProps) {
+  const { data: settings } = useQuery({
+    queryKey: ["app-settings"],
+    queryFn: () => api.get("/settings").then((res) => res.data),
+  });
+
+  const hospitalName = settings?.HOSPITAL_NAME || "HORAMA SPECIALIST HOSPITAL";
+  const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Official Clinical Certification Unit";
+  const hospitalAddress = settings?.HOSPITAL_ADDRESS || "12 Hospital Road, Medical District, Ikeja, Lagos State";
+  const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 (0) 800 123 4567";
+  const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
+
   if (!data) return null;
 
   const handlePrint = () => {
@@ -61,13 +75,13 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
           {/* Document Header */}
           <div style={{ borderBottom: "3px double #0f172a", paddingBottom: 20, marginBottom: 28, textAlign: "center" }}>
             <div style={{ fontSize: "1.8rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: 1, color: "#0f172a" }}>
-              HORAMA SPECIALIST HOSPITAL & MEDICAL CENTER
+              {hospitalName}
             </div>
             <div style={{ fontSize: "0.9rem", color: "#475569", marginTop: 4, fontFamily: "sans-serif" }}>
-              12 Hospital Road, Medical District, Ikeja, Lagos State · Tel: +234 (0) 800 123 4567
+              {hospitalAddress} · Tel: {hospitalPhone} · Email: {hospitalEmail}
             </div>
             <div style={{ fontSize: "0.85rem", color: "#0f172a", marginTop: 2, fontWeight: 600, fontFamily: "sans-serif" }}>
-              RC: 98765432 · Official Clinical Certification Unit
+              {hospitalTagline}
             </div>
           </div>
 

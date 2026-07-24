@@ -14,6 +14,7 @@ export default function DeliveriesArchivePage() {
 
   const deliveries = data || [];
   const [selectedRecord, setSelectedRecord] = useState<any>(null);
+  const [birthCertRecord, setBirthCertRecord] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState("");
   const [filterOutcome, setFilterOutcome] = useState("");
@@ -95,13 +96,22 @@ export default function DeliveriesArchivePage() {
                     <td>{record.babyBirthWeightG || "—"}</td>
                     <td>{record.deliveredBy?.firstName} {record.deliveredBy?.lastName}</td>
                     <td style={{ textAlign: "right" }}>
-                      <button 
-                        className="btn btn-secondary" 
-                        style={{ padding: "6px 12px", display: "inline-flex", alignItems: "center", gap: "6px" }}
-                        onClick={() => setSelectedRecord(record)}
-                      >
-                        <Eye size={16} /> View Details
-                      </button>
+                      <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                        <button 
+                          className="btn btn-secondary" 
+                          style={{ padding: "6px 12px", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                          onClick={() => setSelectedRecord(record)}
+                        >
+                          <Eye size={16} /> Details
+                        </button>
+                        <button 
+                          className="btn btn-secondary" 
+                          style={{ padding: "6px 12px", color: "var(--teal-400)", borderColor: "var(--teal-500)", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                          onClick={() => setBirthCertRecord(record)}
+                        >
+                          👶 Apply Birth Cert
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -110,6 +120,54 @@ export default function DeliveriesArchivePage() {
           </div>
         </div>
       </div>
+
+      {birthCertRecord && (
+        <div className="modal-backdrop" style={{ background: "rgba(0,0,0,0.8)", zIndex: 999 }}>
+          <div className="glass animate-fade-up" style={{ width: 480, padding: 28 }}>
+            <h3 style={{ margin: "0 0 16px", fontSize: "1.15rem" }}>Apply for Birth Certificate</h3>
+            <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 20 }}>
+              Mother: <strong>{birthCertRecord.labourRecord?.patient?.firstName} {birthCertRecord.labourRecord?.patient?.lastName}</strong> ({birthCertRecord.labourRecord?.patient?.hospitalNumber})
+            </p>
+            <form onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                const mother = birthCertRecord.labourRecord?.patient;
+                await api.post("/certificates/apply-birth-cert", {
+                  motherPatientId: mother?.id,
+                  childName: (e.target as any).childName.value || `Baby of ${mother?.lastName || 'Mother'}`,
+                  dateOfBirth: birthCertRecord.deliveryDatetime,
+                  sex: birthCertRecord.babyGender || "UNKNOWN",
+                  motherName: `${mother?.firstName || ''} ${mother?.lastName || ''}`,
+                  fatherName: (e.target as any).fatherName.value || null,
+                  deliveryMode: birthCertRecord.modeOfDelivery,
+                });
+                alert("Birth Certificate application submitted successfully!");
+                setBirthCertRecord(null);
+              } catch (err: any) {
+                alert(err.response?.data?.error || "Failed to submit application");
+              }
+            }}>
+              <div style={{ marginBottom: 14 }}>
+                <label className="form-label">Child Name / Label</label>
+                <input name="childName" className="form-control" defaultValue={`Baby of ${birthCertRecord.labourRecord?.patient?.lastName || 'Mother'}`} required />
+              </div>
+              <div style={{ marginBottom: 14 }}>
+                <label className="form-label">Father's Name (Optional)</label>
+                <input name="fatherName" className="form-control" placeholder="Full name of father" />
+              </div>
+              <div style={{ background: "rgba(255,255,255,0.03)", padding: 14, borderRadius: 8, marginBottom: 20, fontSize: "0.85rem" }}>
+                <div style={{ marginBottom: 6 }}><strong>Date of Birth:</strong> {new Date(birthCertRecord.deliveryDatetime).toLocaleString()}</div>
+                <div style={{ marginBottom: 6 }}><strong>Gender:</strong> {birthCertRecord.babyGender || "Not recorded"}</div>
+                <div><strong>Mode of Delivery:</strong> {birthCertRecord.modeOfDelivery}</div>
+              </div>
+              <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setBirthCertRecord(null)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">Submit Application</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {selectedRecord && (
         <div className="modal-backdrop">
