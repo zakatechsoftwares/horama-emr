@@ -74,6 +74,16 @@ router.post(
   }
 );
 
+// GET /api/vitals/patient/:patientId/latest
+router.get("/patient/:patientId/latest", async (req: AuthRequest, res: Response) => {
+  const vitals = await prisma.vitalSigns.findFirst({
+    where: { visit: { patientId: (req.params.patientId as string) } },
+    orderBy: { createdAt: "desc" },
+    include: { recordedBy: { select: { firstName: true, lastName: true } } }
+  });
+  return res.json(vitals || null);
+});
+
 // GET /api/vitals/:visitId
 router.get("/:visitId", async (req: AuthRequest, res: Response) => {
   const vitals = await prisma.vitalSigns.findUnique({

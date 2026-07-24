@@ -28,54 +28,95 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
     setBishop({ dilation: 0, effacement: 0, station: 0, consistency: 0, position: 0 });
   };
 
-  // Fetch today's visit for vitals
-  const { data: visits = [] } = useQuery({
-    queryKey: ["patient-visits", patientId],
-    queryFn: () => api.get(`/visits?patientId=${patientId}`).then(r => r.data),
+  // 1. Fetch latest recorded vitals for patient
+  const { data: latestPatientVitals } = useQuery({
+    queryKey: ["patient-vitals-latest", patientId],
+    queryFn: () => api.get(`/vitals/patient/${patientId}/latest`).then((r) => r.data),
+    enabled: !!patientId,
   });
 
-  const activeVisit = visits[0];
-  const latestVitals = activeVisit?.vitalSigns?.[0] || null;
+  // 2. Fetch visits
+  const { data: visits = [] } = useQuery({
+    queryKey: ["patient-visits", patientId],
+    queryFn: () => api.get(`/visits?patientId=${patientId}`).then((r) => r.data),
+  });
 
-  // For Investigations and Prescriptions, we'll maintain local component state and map it to primaryAssessment.investigations etc. if needed, or just let them exist purely in the UI for now since standard EMR handles actual prescriptions separately. But wait, if they need to behave like clinical notes, they must save to the DB via `api.post('/investigations')`. We can just handle the UI here and fire them on submit.
-  // Actually, to make it simple and strictly match the feedback, I will build the UI.
+  const activeVisitWithVitals = visits.find((v: any) => v.vitalSigns);
+  const latestVitals = latestPatientVitals || activeVisitWithVitals?.vitalSigns || (visits[0]?.vitalSigns);
 
   const [services, setServices] = useState<any[]>([]);
   useEffect(() => {
-    api.get("/services").then(r => setServices(r.data.filter((s:any) => s.category === "LABORATORY" || s.category === "RADIOLOGY")));
+    api.get("/services").then((r) => setServices(r.data.filter((s: any) => s.category === "LABORATORY" || s.category === "RADIOLOGY")));
   }, []);
 
   return (
     <fieldset disabled={isReadOnly} style={{ border: "none", padding: 0, margin: 0 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
         
-        {/* Vitals from Triage */}
+        {/* Baseline Vitals from Triage */}
         <div className="glass" style={{ padding: "20px 24px", background: "rgba(26,94,140,0.05)" }}>
-          <h3 className="section-title" style={{ marginBottom: "16px", display: "flex", justifyContent: "space-between" }}>
-            <span>Baseline Vitals (from today's Triage)</span>
-            {latestVitals && <span className="status-badge status-active">Pulled from Visit {new Date(latestVitals.createdAt).toLocaleTimeString()}</span>}
+          <h3 className="section-title" style={{ marginBottom: "16px", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+            <span>🩺 Nurse Baseline Vitals (Triage Assessment)</span>
+            {latestVitals && (
+              <span className="badge badge-teal" style={{ fontSize: "0.75rem" }}>
+                Recorded {new Date(latestVitals.createdAt).toLocaleDateString("en-GB")} {new Date(latestVitals.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {latestVitals.recordedBy ? ` by Nurse ${latestVitals.recordedBy.firstName} ${latestVitals.recordedBy.lastName}` : ""}
+              </span>
+            )}
           </h3>
           {latestVitals ? (
-             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px" }}>
-               <div className="vital-card">
-                  <span className="vital-label">BP (mmHg)</span>
-                  <span className="vital-val">{latestVitals.bloodPressureSystolic || "--"}/{latestVitals.bloodPressureDiastolic || "--"}</span>
+             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "12px" }}>
+               <div className="vital-card" style={{ padding: 12, borderRadius: 8, background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-color)" }}>
+                  <span className="vital-label" style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block" }}>Blood Pressure</span>
+                  <span className="vital-val" style={{ fontSize: "1.1rem", fontWeight: 700, color: Number(latestVitals.bloodPressureSystolic) >= 140 ? "var(--red-400)" : "var(--teal-400)" }}>
+                    {latestVitals.bloodPressureSystolic || "--"}/{latestVitals.bloodPressureDiastolic || "--"} <small style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>mmHg</small>
+                  </span>
                </div>
-               <div className="vital-card">
-                  <span className="vital-label">Weight / Height</span>
-                  <span className="vital-val">{latestVitals.weight || "--"} kg / {latestVitals.height || "--"} cm</span>
+               <div className="vital-card" style={{ padding: 12, borderRadius: 8, background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-color)" }}>
+                  <span className="vital-label" style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block" }}>Pulse Rate</span>
+                  <span className="vital-val" style={{ fontSize: "1.1rem", fontWeight: 700 }}>
+                    {latestVitals.pulseRate || "--"} <small style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>bpm</small>
+                  </span>
                </div>
-               <div className="vital-card">
-                  <span className="vital-label">Pulse</span>
-                  <span className="vital-val">{latestVitals.pulseRate || "--"} bpm</span>
+               <div className="vital-card" style={{ padding: 12, borderRadius: 8, background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-color)" }}>
+                  <span className="vital-label" style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block" }}>Temperature</span>
+                  <span className="vital-val" style={{ fontSize: "1.1rem", fontWeight: 700 }}>
+                    {latestVitals.temperature || "--"} <small style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>°C</small>
+                  </span>
                </div>
-               <div className="vital-card">
-                  <span className="vital-label">Temp</span>
-                  <span className="vital-val">{latestVitals.temperature || "--"} °C</span>
+               <div className="vital-card" style={{ padding: 12, borderRadius: 8, background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-color)" }}>
+                  <span className="vital-label" style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block" }}>Weight / Height</span>
+                  <span className="vital-val" style={{ fontSize: "1rem", fontWeight: 700 }}>
+                    {latestVitals.weight || "--"} kg / {latestVitals.height || "--"} cm
+                  </span>
                </div>
+               {latestVitals.bmi && (
+                 <div className="vital-card" style={{ padding: 12, borderRadius: 8, background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-color)" }}>
+                    <span className="vital-label" style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block" }}>BMI</span>
+                    <span className="vital-val" style={{ fontSize: "1.1rem", fontWeight: 700, color: "var(--amber-400)" }}>
+                      {latestVitals.bmi} <small style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>kg/m²</small>
+                    </span>
+                 </div>
+               )}
+               {latestVitals.spo2 && (
+                 <div className="vital-card" style={{ padding: 12, borderRadius: 8, background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-color)" }}>
+                    <span className="vital-label" style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block" }}>SpO₂</span>
+                    <span className="vital-val" style={{ fontSize: "1.1rem", fontWeight: 700 }}>
+                      {latestVitals.spo2}%
+                    </span>
+                 </div>
+               )}
+               {latestVitals.respiratoryRate && (
+                 <div className="vital-card" style={{ padding: 12, borderRadius: 8, background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-color)" }}>
+                    <span className="vital-label" style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block" }}>Resp. Rate</span>
+                    <span className="vital-val" style={{ fontSize: "1.1rem", fontWeight: 700 }}>
+                      {latestVitals.respiratoryRate} <small style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>cpm</small>
+                    </span>
+                 </div>
+               )}
              </div>
           ) : (
-            <p style={{ color: "var(--text-muted)" }}>No vitals recorded for this patient today. Please check triage.</p>
+            <p style={{ color: "var(--text-muted)" }}>No baseline vitals recorded for this patient yet. Nurse triage vitals will automatically appear here once logged.</p>
           )}
         </div>
 

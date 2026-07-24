@@ -15,8 +15,8 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
     queryFn: () => api.get(`/visits?patientId=${patientId}`).then(r => r.data),
   });
 
-  const activeVisit = patientVisits[0];
-  const latestVitals = activeVisit?.vitalSigns?.[0] || null;
+  const activeVisitWithVitals = patientVisits.find((v: any) => v.vitalSigns);
+  const latestVitals = activeVisitWithVitals?.vitalSigns || patientVisits[0]?.vitalSigns || null;
 
   const [formData, setFormData] = useState({
     visitDate: new Date().toISOString().split("T")[0],
