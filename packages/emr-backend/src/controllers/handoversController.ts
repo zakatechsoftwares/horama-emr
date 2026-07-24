@@ -6,17 +6,23 @@ import prisma from "../lib/prisma";
 const router = Router();
 
 // GET /api/handovers
-// Admins and Proprietors can view all. Staff can view handovers in their "department" mapped to their role.
+// Admins and Proprietors can view all. Staff can view handovers specific to their cadre.
 router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const user = req.user!;
     const isAdmin = [UserRole.ADMIN, UserRole.PROPRIETOR].includes(user.role);
 
-    // If not admin, they see everything for now, or we filter by their role?
-    // User requested: "only staff in same department". We will map role to department if needed,
-    // but usually staff can see open handovers so they can take them over.
+    let roleFilter: UserRole[] = [user.role];
+    if (user.role === UserRole.PHARMACIST || user.role === UserRole.PHARMACY_TECH) {
+      roleFilter = [UserRole.PHARMACIST, UserRole.PHARMACY_TECH];
+    } else if (user.role === UserRole.LAB_SCIENTIST || user.role === UserRole.LAB_TECHNICIAN) {
+      roleFilter = [UserRole.LAB_SCIENTIST, UserRole.LAB_TECHNICIAN];
+    }
+
     const whereClause = isAdmin ? {} : {
-      // we can add filters here, but let's allow them to see all open handovers so they can find their department
+      submittedBy: {
+        role: { in: roleFilter }
+      }
     };
 
     const handovers = await prisma.handoverNote.findMany({
@@ -81,11 +87,16 @@ router.post("/:id/takeover", authenticate, async (req: AuthRequest, res: Respons
       return res.status(400).json({ error: "This handover note has already been taken over" });
     }
 
-    // "only staff in same department" - we enforce this by matching roles, 
-    // unless the user is an admin or proprietor (they can override if needed, but normally they shouldn't take over shifts)
     const isAdmin = [UserRole.ADMIN, UserRole.PROPRIETOR].includes(req.user!.role);
-    if (!isAdmin && req.user!.role !== (existing.submittedBy.role as any)) {
-      return res.status(403).json({ error: "Only staff with the same role can take over this shift" });
+    let allowedRoles: string[] = [req.user!.role];
+    if (req.user!.role === UserRole.PHARMACIST || req.user!.role === UserRole.PHARMACY_TECH) {
+      allowedRoles = [UserRole.PHARMACIST, UserRole.PHARMACY_TECH];
+    } else if (req.user!.role === UserRole.LAB_SCIENTIST || req.user!.role === UserRole.LAB_TECHNICIAN) {
+      allowedRoles = [UserRole.LAB_SCIENTIST, UserRole.LAB_TECHNICIAN];
+    }
+
+    if (!isAdmin && !allowedRoles.includes(existing.submittedBy.role)) {
+      return res.status(403).json({ error: "Only staff in your cadre can take over this shift" });
     }
 
     const updated = await prisma.handoverNote.update({
