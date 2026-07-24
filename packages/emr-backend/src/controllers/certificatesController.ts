@@ -15,7 +15,8 @@ const generateCertNumber = async (prefix: string) => {
 };
 
 import { generateInvoiceNumber } from "../services/numberService";
-import { wsManager, NotificationType } from "../websocket";
+import { wsManager } from "../lib/wsManager";
+import { NotificationType } from "@emr/shared";
 
 // POST /api/certificates/apply-report
 router.post(
