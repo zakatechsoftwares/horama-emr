@@ -12,10 +12,23 @@ export default function AdmissionsArchivePage() {
   });
 
   const admissions = data || [];
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterWard, setFilterWard] = useState("");
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
   const [reportType, setReportType] = useState("GENERAL");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  const WARDS = Array.from(new Set(admissions.map((a: any) => a.ward?.name).filter(Boolean))) as string[];
+
+  const filtered = admissions.filter((record: any) => {
+    const q = searchQuery.toLowerCase();
+    const name = `${record.patient?.firstName || ""} ${record.patient?.lastName || ""}`.toLowerCase();
+    const hn = (record.patient?.hospitalNumber || "").toLowerCase();
+    const matchSearch = !q || name.includes(q) || hn.includes(q);
+    const matchWard = !filterWard || record.ward?.name === filterWard;
+    return matchSearch && matchWard;
+  });
 
   const handleApplyReport = async (e: React.FormEvent) => {
     e.preventDefault();

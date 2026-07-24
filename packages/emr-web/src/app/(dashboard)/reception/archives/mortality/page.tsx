@@ -14,8 +14,18 @@ export default function MortalityArchivePage() {
     queryFn: () => api.get(`/archives/mortality`).then(r => r.data),
   });
 
+  const mortalities = data || [];
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedRecord, setSelectedRecord] = useState<any>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const filtered = mortalities.filter((record: any) => {
+    const q = searchQuery.toLowerCase();
+    const name = `${record.patient?.firstName || ""} ${record.patient?.lastName || ""}`.toLowerCase();
+    const hn = (record.patient?.hospitalNumber || "").toLowerCase();
+    const cause = (record.primaryCause || "").toLowerCase();
+    return !q || name.includes(q) || hn.includes(q) || cause.includes(q);
+  });
 
   const handleApplyDeathCert = async (e: React.FormEvent) => {
     e.preventDefault();
