@@ -5,11 +5,13 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { Plus, CheckCircle, Clock } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { useAuthStore } from "@/store/authStore";
 
 const SHIFTS = ["Morning", "Afternoon", "Night"];
 
 
 export default function StaffHandoversPage() {
+  const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const [showCreate, setShowCreate] = useState(false);
   const [showTakeover, setShowTakeover] = useState<string | null>(null);
