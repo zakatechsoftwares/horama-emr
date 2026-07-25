@@ -87,6 +87,10 @@ router.post("/:id/takeover", authenticate, async (req: AuthRequest, res: Respons
       return res.status(400).json({ error: "This handover note has already been taken over" });
     }
 
+    if (existing.submittedById === req.user!.id) {
+      return res.status(400).json({ error: "You cannot take over a shift handover note created by yourself" });
+    }
+
     const isAdmin = [UserRole.ADMIN, UserRole.PROPRIETOR].includes(req.user!.role);
     let allowedRoles: string[] = [req.user!.role];
     if (req.user!.role === UserRole.PHARMACIST || req.user!.role === UserRole.PHARMACY_TECH) {

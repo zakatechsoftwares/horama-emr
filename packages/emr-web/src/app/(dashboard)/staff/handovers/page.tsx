@@ -135,13 +135,19 @@ export default function StaffHandoversPage() {
                       </td>
                       <td style={{ textAlign: "center" }}>
                         {!h.takenOverById && (
-                          <button 
-                            className="btn btn-secondary btn-sm" 
-                            style={{ fontSize: "0.75rem", fontWeight: 500 }}
-                            onClick={() => setShowTakeover(h.id)}
-                          >
-                            Take Over Shift
-                          </button>
+                          h.submittedById === user?.id ? (
+                            <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontStyle: "italic" }}>
+                              Your Shift Note
+                            </span>
+                          ) : (
+                            <button 
+                              className="btn btn-secondary btn-sm" 
+                              style={{ fontSize: "0.75rem", fontWeight: 500 }}
+                              onClick={() => setShowTakeover(h.id)}
+                            >
+                              Take Over Shift
+                            </button>
+                          )
                         )}
                       </td>
                     </tr>
