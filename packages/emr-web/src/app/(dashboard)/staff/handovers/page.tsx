@@ -15,18 +15,52 @@ export default function StaffHandoversPage() {
   const queryClient = useQueryClient();
   const [showCreate, setShowCreate] = useState(false);
   const [showTakeover, setShowTakeover] = useState<string | null>(null);
-  const [formData, setFormData] = useState({ shift: "Morning", department: "Reception", notes: "" });
-  const [takeOverNotes, setTakeOverNotes] = useState("");
 
   const { data: wards = [] } = useQuery({
     queryKey: ["wards"],
     queryFn: () => api.get(`/wards`).then(r => r.data),
   });
 
-  const dynamicDepartments = [
-    "Reception", "Pharmacy", "Laboratory", "OPD", "Maternity", "Radiology", "Cashier", "Accounts", "Other",
-    ...wards.map((w: any) => `Ward: ${w.name}`)
-  ];
+  const getDepartmentOptions = (): string[] => {
+    const role = user?.role;
+    const wardOptions: string[] = wards.map((w: any) => `Ward: ${w.name}`);
+
+    if (role === "RECEPTIONIST") {
+      return ["Health Record Officer"];
+    }
+    if (role === "PHARMACIST" || role === "PHARMACY_TECH") {
+      return ["Pharmacy"];
+    }
+    if (role === "LAB_SCIENTIST" || role === "LAB_TECHNICIAN") {
+      return ["Laboratory"];
+    }
+    if (role === "CASHIER") {
+      return ["Cashier"];
+    }
+    if (role === "ACCOUNTANT") {
+      return ["Accounts"];
+    }
+    if (role === "DOCTOR" || role === "NURSE") {
+      return wardOptions.length > 0 ? wardOptions : ["OPD", "Maternity", "General Ward"];
+    }
+    // Admin, Proprietor, or others: full list
+    return [
+      "Health Record Officer",
+      "Pharmacy",
+      "Laboratory",
+      "Cashier",
+      "Accounts",
+      "OPD",
+      "Maternity",
+      "Radiology",
+      ...wardOptions,
+      "Other"
+    ];
+  };
+
+  const dynamicDepartments = getDepartmentOptions();
+  const [formData, setFormData] = useState({ shift: "Morning", department: dynamicDepartments[0] || "Health Record Officer", notes: "" });
+  const [takeOverNotes, setTakeOverNotes] = useState("");
 
   const { data: handovers = [], isLoading } = useQuery({
     queryKey: ["handovers"],
@@ -38,7 +72,7 @@ export default function StaffHandoversPage() {
     onSuccess: () => {
       toast.success("Handover note created successfully");
       setShowCreate(false);
-      setFormData({ shift: "Morning", department: "Reception", notes: "" });
+      setFormData({ shift: "Morning", department: dynamicDepartments[0] || "Health Record Officer", notes: "" });
       queryClient.invalidateQueries({ queryKey: ["handovers"] });
     },
     onError: (err: any) => {
@@ -72,7 +106,10 @@ export default function StaffHandoversPage() {
           <button 
             className="btn btn-primary" 
             style={{ padding: "10px 20px", display: "flex", alignItems: "center", gap: 8, boxShadow: "0 4px 12px rgba(var(--primary-rgb), 0.3)" }} 
-            onClick={() => setShowCreate(true)}
+            onClick={() => {
+              setFormData({ shift: "Morning", department: dynamicDepartments[0] || "Health Record Officer", notes: "" });
+              setShowCreate(true);
+            }}
           >
             <Plus size={18} /> Create Handover
           </button>
@@ -178,7 +215,7 @@ export default function StaffHandoversPage() {
                     value={formData.department} 
                     onChange={e => setFormData({ ...formData, department: e.target.value })}
                   >
-                    {dynamicDepartments.map(d => <option key={d} value={d}>{d}</option>)}
+                    {dynamicDepartments.map((d: string) => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </div>
                 
