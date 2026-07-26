@@ -41,7 +41,7 @@ router.get("/invoices", async (req: AuthRequest, res: Response) => {
       where,
       skip,
       take: parseInt(limit),
-      orderBy: { createdAt: "desc" },
+      orderBy: { createdAt: "asc" },
       include: {
         patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, paymentType: true, hmoCompany: true } },
         lines: true,
@@ -84,7 +84,7 @@ router.get("/cashier-invoices", async (req: AuthRequest, res: Response) => {
       where,
       skip,
       take: parseInt(limit),
-      orderBy: { createdAt: "desc" },
+      orderBy: { createdAt: "asc" },
       include: {
         patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, paymentType: true, hmoCompany: true } },
         lines: true,

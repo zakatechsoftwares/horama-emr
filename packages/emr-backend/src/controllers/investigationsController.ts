@@ -275,7 +275,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
       ...(category ? { service: { category: category as any } } : {}),
       ...(isDisputed === "true" ? { isDisputed: true } : {}),
     },
-    orderBy: [{ urgency: "asc" }, { createdAt: "desc" }],
+    orderBy: [{ urgency: "asc" }, { createdAt: "asc" }],
     include: {
       service: true,
       encounter: {
