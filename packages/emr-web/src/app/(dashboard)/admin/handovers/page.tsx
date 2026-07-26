@@ -1,89 +1,184 @@
 "use client";
-import React from "react";
+import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
-import { CheckCircle, Clock } from "lucide-react";
+
+const SHIFTS = ["Morning", "Afternoon", "Night"];
 
 export default function AdminHandoversPage() {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterDept, setFilterDept] = useState("");
+  const [filterShift, setFilterShift] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
+
   const { data: handovers = [], isLoading } = useQuery({
     queryKey: ["admin", "handovers"],
     queryFn: () => api.get(`/handovers`).then(r => r.data),
   });
 
-  return (
-    <div className="page-container">
-      <TopBar title="Facility Handovers" subtitle="Audit all shift handovers across all departments" />
-      
-      <div className="content-area">
-        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 20 }}>
-          <h2 style={{ margin: 0 }}>All Handover Records</h2>
-        </div>
+  const allDepartments: string[] = Array.from(new Set(handovers.map((h: any) => h.department).filter(Boolean))) as string[];
 
-        <div className="table-scroll-container animate-fade-up">
-          {isLoading ? (
-            <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading handovers...</div>
-          ) : handovers.length === 0 ? (
-            <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
-              No handovers available in the system.
+  const filteredHandovers = handovers.filter((h: any) => {
+    const q = searchQuery.toLowerCase();
+    const staffName = `${h.submittedBy?.firstName || ""} ${h.submittedBy?.lastName || ""} ${h.takenOverBy?.firstName || ""} ${h.takenOverBy?.lastName || ""}`.toLowerCase();
+    const dept = (h.department || "").toLowerCase();
+    const notes = (h.notes || "").toLowerCase();
+
+    const matchSearch = !q || staffName.includes(q) || dept.includes(q) || notes.includes(q);
+    const matchDept = !filterDept || h.department === filterDept;
+    const matchShift = !filterShift || h.shift === filterShift;
+    const matchStatus = !filterStatus || (filterStatus === "PENDING" ? !h.takenOverById : !!h.takenOverById);
+
+    return matchSearch && matchDept && matchShift && matchStatus;
+  });
+
+  return (
+    <>
+      <TopBar title="Facility Handovers" subtitle="Audit all shift handovers across all departments" />
+      <div className="page-content">
+        <div className="glass animate-fade-up">
+          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div>
+              <div className="section-title">All Facility Handover Records</div>
+              <div className="section-subtitle">
+                Showing {filteredHandovers.length} of {handovers.length} handover record{handovers.length !== 1 ? "s" : ""}
+              </div>
             </div>
-          ) : (
-            <table className="emr-table">
-              <thead>
-                <tr>
-                  <th>Date & Time</th>
-                  <th>Department</th>
-                  <th>Shift</th>
-                  <th>Submitted By</th>
-                  <th>Notes</th>
-                  <th style={{ textAlign: "center" }}>Status</th>
-                  <th>Taken Over By</th>
-                </tr>
-              </thead>
-              <tbody>
-                {handovers.map((h: any) => {
-                  const isPending = !h.takenOverById;
-                  return (
-                    <tr key={h.id} style={isPending ? { background: "rgba(234,179,8,0.04)", borderLeft: "3px solid var(--yellow-400)" } : {}}>
-                      <td style={{ color: "var(--text-muted)", fontSize: "0.82rem", whiteSpace: "nowrap" }}>
-                        {new Date(h.createdAt).toLocaleDateString()} {new Date(h.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-                      </td>
-                      <td style={{ fontWeight: 500 }}>{h.department}</td>
-                      <td>{h.shift}</td>
-                      <td style={{ fontSize: "0.85rem" }}>
-                        {h.submittedBy?.firstName} {h.submittedBy?.lastName}
-                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{h.submittedBy?.role}</div>
-                      </td>
-                      <td style={{ fontSize: "0.85rem", maxWidth: 200, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={h.notes}>
-                        {h.notes}
-                      </td>
-                      <td style={{ textAlign: "center" }}>
-                        {h.takenOverById ? (
-                          <span style={{ display: "inline-flex", padding: "4px 10px", borderRadius: 12, fontSize: "0.75rem", fontWeight: 600, background: "rgba(16,185,129,0.15)", color: "var(--green-500)" }}>
-                            Taken Over
-                          </span>
-                        ) : (
-                          <span style={{ display: "inline-flex", padding: "4px 10px", borderRadius: 12, fontSize: "0.75rem", fontWeight: 600, background: "rgba(234,179,8,0.15)", color: "#ca8a04" }}>
-                            Pending
-                          </span>
-                        )}
-                      </td>
-                      <td style={{ fontSize: "0.85rem" }}>
-                        {h.takenOverById ? (
-                          <>
-                            {h.takenOverBy?.firstName} {h.takenOverBy?.lastName}
-                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{new Date(h.updatedAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
-                          </>
-                        ) : "—"}
-                      </td>
+          </div>
+
+          {/* Filter Bar */}
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", padding: "16px 24px", background: "rgba(0,0,0,0.015)", borderBottom: "1px solid var(--border-color)", alignItems: "center" }}>
+            <input 
+              type="text" 
+              className="form-control" 
+              placeholder="Search staff, notes, or department..." 
+              value={searchQuery} 
+              onChange={e => setSearchQuery(e.target.value)} 
+              style={{ flex: 1, minWidth: 200 }} 
+            />
+            
+            <select 
+              className="form-control" 
+              value={filterDept} 
+              onChange={e => setFilterDept(e.target.value)} 
+              style={{ width: 180 }}
+            >
+              <option value="">All Departments</option>
+              {allDepartments.map((d: string) => (
+                <option key={d} value={d}>{d}</option>
+              ))}
+            </select>
+
+            <select 
+              className="form-control" 
+              value={filterShift} 
+              onChange={e => setFilterShift(e.target.value)} 
+              style={{ width: 140 }}
+            >
+              <option value="">All Shifts</option>
+              {SHIFTS.map(s => (
+                <option key={s} value={s}>{s} Shift</option>
+              ))}
+            </select>
+
+            <select 
+              className="form-control" 
+              value={filterStatus} 
+              onChange={e => setFilterStatus(e.target.value)} 
+              style={{ width: 140 }}
+            >
+              <option value="">All Statuses</option>
+              <option value="PENDING">Pending</option>
+              <option value="TAKEN_OVER">Taken Over</option>
+            </select>
+
+            {(searchQuery || filterDept || filterShift || filterStatus) && (
+              <button 
+                className="btn btn-secondary btn-sm" 
+                onClick={() => {
+                  setSearchQuery("");
+                  setFilterDept("");
+                  setFilterShift("");
+                  setFilterStatus("");
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
+          <div style={{ padding: 20 }}>
+            {isLoading ? (
+              <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading handovers...</div>
+            ) : filteredHandovers.length === 0 ? (
+              <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
+                📋 No handover records match your filter criteria.
+              </div>
+            ) : (
+              <div className="table-scroll-container">
+                <table className="emr-table">
+                  <thead>
+                    <tr>
+                      <th>Date & Time</th>
+                      <th>Department</th>
+                      <th>Shift</th>
+                      <th>Submitted By</th>
+                      <th>Notes</th>
+                      <th style={{ textAlign: "center" }}>Status</th>
+                      <th>Taken Over By</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
+                  </thead>
+                  <tbody>
+                    {filteredHandovers.map((h: any) => {
+                      const isPending = !h.takenOverById;
+                      return (
+                        <tr key={h.id} style={isPending ? { background: "rgba(234,179,8,0.03)" } : {}}>
+                          <td style={{ color: "var(--text-muted)", fontSize: "0.82rem", whiteSpace: "nowrap" }}>
+                            {new Date(h.createdAt).toLocaleDateString()} {new Date(h.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                          </td>
+                          <td style={{ fontWeight: 600 }}>{h.department}</td>
+                          <td>
+                            <span className="badge badge-teal" style={{ fontSize: "0.72rem" }}>
+                              {h.shift}
+                            </span>
+                          </td>
+                          <td style={{ fontSize: "0.85rem" }}>
+                            <div style={{ fontWeight: 500 }}>{h.submittedBy?.firstName} {h.submittedBy?.lastName}</div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{h.submittedBy?.role}</div>
+                          </td>
+                          <td style={{ fontSize: "0.85rem", maxWidth: 260, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={h.notes}>
+                            {h.notes}
+                          </td>
+                          <td style={{ textAlign: "center" }}>
+                            {h.takenOverById ? (
+                              <span className="badge badge-emerald" style={{ fontSize: "0.75rem", padding: "4px 10px" }}>
+                                Taken Over
+                              </span>
+                            ) : (
+                              <span className="badge badge-amber" style={{ fontSize: "0.75rem", padding: "4px 10px" }}>
+                                Pending
+                              </span>
+                            )}
+                          </td>
+                          <td style={{ fontSize: "0.85rem" }}>
+                            {h.takenOverById ? (
+                              <>
+                                <div style={{ fontWeight: 500 }}>{h.takenOverBy?.firstName} {h.takenOverBy?.lastName}</div>
+                                <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{new Date(h.updatedAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+                              </>
+                            ) : "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
