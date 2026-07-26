@@ -41,7 +41,7 @@ export default function StaffHandoversPage() {
       return ["Accounts"];
     }
     if (role === "DOCTOR" || role === "NURSE") {
-      return wardOptions.length > 0 ? wardOptions : ["OPD", "Maternity", "General Ward"];
+      return ["OPD", ...wardOptions];
     }
     // Admin, Proprietor, or others: full list
     return [
