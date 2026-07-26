@@ -61,6 +61,10 @@ export default function StaffHandoversPage() {
   const dynamicDepartments = getDepartmentOptions();
   const [formData, setFormData] = useState({ shift: "Morning", department: dynamicDepartments[0] || "Health Record Officer", notes: "" });
   const [takeOverNotes, setTakeOverNotes] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterDept, setFilterDept] = useState("");
+  const [filterShift, setFilterShift] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
 
   const { data: handovers = [], isLoading } = useQuery({
     queryKey: ["handovers"],
@@ -93,6 +97,22 @@ export default function StaffHandoversPage() {
     }
   });
 
+  const allDepartments: string[] = Array.from(new Set(handovers.map((h: any) => h.department).filter(Boolean))) as string[];
+
+  const filteredHandovers = handovers.filter((h: any) => {
+    const q = searchQuery.toLowerCase();
+    const staffName = `${h.submittedBy?.firstName || ""} ${h.submittedBy?.lastName || ""} ${h.takenOverBy?.firstName || ""} ${h.takenOverBy?.lastName || ""}`.toLowerCase();
+    const dept = (h.department || "").toLowerCase();
+    const notes = (h.notes || "").toLowerCase();
+
+    const matchSearch = !q || staffName.includes(q) || dept.includes(q) || notes.includes(q);
+    const matchDept = !filterDept || h.department === filterDept;
+    const matchShift = !filterShift || h.shift === filterShift;
+    const matchStatus = !filterStatus || (filterStatus === "PENDING" ? !h.takenOverById : !!h.takenOverById);
+
+    return matchSearch && matchDept && matchShift && matchStatus;
+  });
+
   return (
     <>
       <TopBar title="Shift Handovers" subtitle="Submit or take over departmental handovers" />
@@ -101,7 +121,9 @@ export default function StaffHandoversPage() {
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
               <div className="section-title">Shift Handovers</div>
-              <div className="section-subtitle">Review open handovers or submit your own shift notes</div>
+              <div className="section-subtitle">
+                Showing {filteredHandovers.length} of {handovers.length} handover record{handovers.length !== 1 ? "s" : ""}
+              </div>
             </div>
             <button 
               className="btn btn-primary" 
@@ -115,12 +137,73 @@ export default function StaffHandoversPage() {
             </button>
           </div>
 
+          {/* Filter Bar */}
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", padding: "16px 24px", background: "rgba(0,0,0,0.015)", borderBottom: "1px solid var(--border-color)", alignItems: "center" }}>
+            <input 
+              type="text" 
+              className="form-control" 
+              placeholder="Search staff, notes, or department..." 
+              value={searchQuery} 
+              onChange={e => setSearchQuery(e.target.value)} 
+              style={{ flex: 1, minWidth: 200 }} 
+            />
+            
+            <select 
+              className="form-control" 
+              value={filterDept} 
+              onChange={e => setFilterDept(e.target.value)} 
+              style={{ width: 180 }}
+            >
+              <option value="">All Departments</option>
+              {allDepartments.map((d: string) => (
+                <option key={d} value={d}>{d}</option>
+              ))}
+            </select>
+
+            <select 
+              className="form-control" 
+              value={filterShift} 
+              onChange={e => setFilterShift(e.target.value)} 
+              style={{ width: 140 }}
+            >
+              <option value="">All Shifts</option>
+              {SHIFTS.map(s => (
+                <option key={s} value={s}>{s} Shift</option>
+              ))}
+            </select>
+
+            <select 
+              className="form-control" 
+              value={filterStatus} 
+              onChange={e => setFilterStatus(e.target.value)} 
+              style={{ width: 140 }}
+            >
+              <option value="">All Statuses</option>
+              <option value="PENDING">Pending</option>
+              <option value="TAKEN_OVER">Taken Over</option>
+            </select>
+
+            {(searchQuery || filterDept || filterShift || filterStatus) && (
+              <button 
+                className="btn btn-secondary btn-sm" 
+                onClick={() => {
+                  setSearchQuery("");
+                  setFilterDept("");
+                  setFilterShift("");
+                  setFilterStatus("");
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
           <div style={{ padding: 20 }}>
             {isLoading ? (
               <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading handovers...</div>
-            ) : handovers.length === 0 ? (
+            ) : filteredHandovers.length === 0 ? (
               <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
-                📋 No handovers available.
+                📋 No handover records match your filter criteria.
               </div>
             ) : (
               <div className="table-scroll-container">
@@ -138,7 +221,7 @@ export default function StaffHandoversPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {handovers.map((h: any) => {
+                    {filteredHandovers.map((h: any) => {
                       const isPending = !h.takenOverById;
                       return (
                         <tr key={h.id} style={isPending ? { background: "rgba(234,179,8,0.03)" } : {}}>
