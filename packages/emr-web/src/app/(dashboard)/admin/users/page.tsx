@@ -62,7 +62,7 @@ export default function AdminUsersPage() {
     setSaving(true);
     try {
       if (editUser) {
-        await api.patch(`/users/${editUser.id}`, { firstName: form.firstName, lastName: form.lastName, phone: form.phone, isHeadOfCadre: form.isHeadOfCadre });
+        await api.patch(`/users/${editUser.id}`, { firstName: form.firstName, lastName: form.lastName, phone: form.phone, role: form.role, isHeadOfCadre: form.isHeadOfCadre });
       } else {
         await api.post("/users", form);
       }
@@ -126,11 +126,11 @@ export default function AdminUsersPage() {
                   </div>
                   <div>
                     <label className="form-label">Password {editUser ? "(Cannot edit here)" : "*"}</label>
-                    <input type="password" className="form-control" value={form.password} onChange={setF("password")} required={!editUser} disabled={!!editUser} placeholder={editUser ? "â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" : "Temp Password"} autoComplete="new-password" />
+                    <input type="password" className="form-control" value={form.password} onChange={setF("password")} required={!editUser} disabled={!!editUser} placeholder={editUser ? "••••••••" : "Temp Password"} autoComplete="new-password" />
                   </div>
                   <div>
                     <label className="form-label">System Role *</label>
-                    <select className="form-control" value={form.role} onChange={setF("role")} disabled={!!editUser}>
+                    <select className="form-control" value={form.role} onChange={setF("role")}>
                       {ROLES.map((r) => <option key={r} value={r}>{r.replace("_", " ")}</option>)}
                     </select>
                   </div>

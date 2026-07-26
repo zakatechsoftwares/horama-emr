@@ -80,21 +80,21 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
 // PATCH /api/users/:id — Admin only
 router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
-    const { firstName, lastName, phone, isActive, isHeadOfCadre } = req.body;
+    const { firstName, lastName, phone, isActive, isHeadOfCadre, role } = req.body;
     
     const targetUser = await prisma.user.findUnique({ where: { id: req.params.id as string } });
     if (!targetUser) return res.status(404).json({ error: "User not found" });
 
-    let finalIsHead = targetUser.isHeadOfCadre;
-    if (typeof isHeadOfCadre === "boolean") {
-      finalIsHead = isHeadOfCadre;
-      if (finalIsHead && (targetUser.role === UserRole.PHARMACY_TECH || targetUser.role === UserRole.LAB_TECHNICIAN)) {
-        return res.status(400).json({ error: "Pharmacy and Lab Technicians cannot be assigned as cadre heads." });
-      }
-      if (finalIsHead && !targetUser.isHeadOfCadre) {
-        // Unset previous head for this cadre
+    const newRole = role || targetUser.role;
+    let finalIsHead = typeof isHeadOfCadre === "boolean" ? isHeadOfCadre : targetUser.isHeadOfCadre;
+
+    if (finalIsHead) {
+      if (newRole === UserRole.PHARMACY_TECH || newRole === UserRole.LAB_TECHNICIAN) {
+        finalIsHead = false;
+      } else if (newRole !== targetUser.role || !targetUser.isHeadOfCadre) {
+        // Unset previous head for this new cadre
         await prisma.user.updateMany({
-          where: { role: targetUser.role, isHeadOfCadre: true },
+          where: { role: newRole as UserRole, isHeadOfCadre: true, id: { not: targetUser.id } },
           data: { isHeadOfCadre: false }
         });
       }
@@ -102,7 +102,14 @@ router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Re
 
     const user = await prisma.user.update({
       where: { id: (req.params.id as string) },
-      data: { firstName, lastName, phone, isActive, isHeadOfCadre: finalIsHead },
+      data: { 
+        firstName, 
+        lastName, 
+        phone, 
+        isActive, 
+        role: newRole as UserRole, 
+        isHeadOfCadre: finalIsHead 
+      },
       select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true, isHeadOfCadre: true },
     });
     return res.json(user);
