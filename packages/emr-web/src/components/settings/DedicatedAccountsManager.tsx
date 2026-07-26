@@ -114,7 +114,7 @@ export const DedicatedAccountsManager = () => {
   if (isLoading) return <div style={{ padding: 20 }}>Loading accounts...</div>;
 
   return (
-    <div className="page-content" style={{ maxWidth: 800, marginTop: 24 }}>
+    <div style={{ maxWidth: 900 }}>
       <div className="glass animate-fade-up" style={{ padding: 24 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
           <div>

@@ -54,7 +54,7 @@ export const SettingsManager = () => {
   }
 
   return (
-    <div className="page-content" style={{ maxWidth: 800 }}>
+    <div style={{ maxWidth: 900 }}>
       <div className="glass animate-fade-up" style={{ padding: 24 }}>
         <h2 style={{ margin: "0 0 24px", fontSize: "1.25rem", color: "var(--text-primary)" }}>
           Global Hospital Settings
