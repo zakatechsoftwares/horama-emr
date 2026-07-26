@@ -88,6 +88,9 @@ model User {
   medicalReports          MedicalReport[]            @relation("doctorMedicalReports")
   birthCertificates       BirthCertificate[]         @relation("attendingDoctorBirthCerts")
   deathCertificates       DeathCertificate[]         @relation("certifyingDoctorDeathCerts")
+  rostersAssigned         DutyRoster[]               @relation("rosterAssignedUser")
+  rostersCreated          DutyRoster[]               @relation("rosterCreatedBy")
+  rostersUpdated          DutyRoster[]               @relation("rosterUpdatedBy")
 
   @@map("users")
 }
@@ -1877,4 +1880,24 @@ model DeathCertificate {
   updatedAt          DateTime @updatedAt
 
   @@map("death_certificates")
+}
+
+model DutyRoster {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation("rosterAssignedUser", fields: [userId], references: [id])
+  shift         String   @db.VarChar(50)
+  shiftHours    String?  @db.VarChar(100)
+  department    String   @db.VarChar(100)
+  date          DateTime @db.Date
+  createdById   String
+  createdBy     User     @relation("rosterCreatedBy", fields: [createdById], references: [id])
+  updatedById   String?
+  updatedBy     User?    @relation("rosterUpdatedBy", fields: [updatedById], references: [id])
+  remarks       String?  @db.VarChar(255)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@map("duty_rosters")
 }

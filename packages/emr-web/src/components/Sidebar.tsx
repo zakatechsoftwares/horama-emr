@@ -150,7 +150,9 @@ export function Sidebar() {
     navItems.splice(1, 0, { label: "Pending Approvals", href: "/approvals", icon: "✅" });
   }
 
-  // Add Handovers and Incidents for everyone
+  // Add Duty Roster, Handovers and Incidents for everyone
+  navItems.push({ label: "Duty Roster", href: "/staff/roster", icon: "📅" });
+
   if (user.role === UserRole.ADMIN || user.role === UserRole.PROPRIETOR) {
     navItems.push({ label: "Handovers", href: "/admin/handovers", icon: "📋" });
     navItems.push({ label: "Incidents", href: "/admin/incidents", icon: "🚨" });

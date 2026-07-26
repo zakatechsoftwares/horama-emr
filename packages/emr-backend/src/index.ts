@@ -92,6 +92,8 @@ import whatsappRoutes from "./controllers/whatsappController";
 import dedicatedAccountsRoutes from "./controllers/dedicatedAccountsController";
 import certificatesRoutes from "./controllers/certificatesController";
 
+import rosterRoutes from "./controllers/rosterController";
+
 // ── API Routes ───────────────────────────────────────────────────────────────
 app.use("/api/auth", authRoutes);
 app.use("/api/users", usersRoutes);
@@ -130,6 +132,7 @@ app.use("/api/archives", archivesRoutes);
 app.use("/api/handovers", handoversRoutes);
 app.use("/api/incidents", incidentsRoutes);
 app.use("/api/certificates", certificatesRoutes);
+app.use("/api/roster", rosterRoutes);
 
 // ── Error Handler ────────────────────────────────────────────────────────────
 app.use(errorHandler);
