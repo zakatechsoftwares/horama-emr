@@ -118,16 +118,44 @@ router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Re
   }
 });
 
-// DELETE /api/users/:id — Admin only
-router.delete("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+// DELETE /api/users/:id — Admin & Proprietor only
+router.delete("/:id", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
   try {
-    await prisma.user.delete({ where: { id: (req.params.id as string) } });
-    return res.json({ ok: true });
-  } catch (error: any) {
-    if (error.code === "P2003") {
-      return res.status(400).json({ error: "Cannot delete this user because they have recorded encounters, invoices, or other data. Please edit them and set to Inactive instead." });
+    const id = req.params.id as string;
+    const targetUser = await prisma.user.findUnique({ where: { id } });
+    if (!targetUser) return res.status(404).json({ error: "User not found" });
+
+    try {
+      // First attempt hard delete
+      await prisma.user.delete({ where: { id } });
+      return res.json({ ok: true, message: "User deleted successfully." });
+    } catch (error: any) {
+      if (error.code === "P2003" || error.message?.includes("foreign key")) {
+        // Soft delete / archive user if foreign keys exist (e.g. encounters, handovers, duty roster, invoices)
+        const archivedEmail = `archived_${Date.now()}_${targetUser.email}`;
+        await prisma.user.update({
+          where: { id },
+          data: {
+            isActive: false,
+            isHeadOfCadre: false,
+            email: archivedEmail,
+          },
+        });
+
+        // Revoke active refresh tokens
+        await prisma.refreshToken.deleteMany({ where: { userId: id } });
+
+        return res.json({
+          ok: true,
+          archived: true,
+          message: "User account deactivated and archived successfully because historical records exist.",
+        });
+      }
+      throw error;
     }
-    return res.status(500).json({ error: "Failed to delete user" });
+  } catch (error: any) {
+    console.error("Error deleting user:", error);
+    return res.status(500).json({ error: error.message || "Failed to delete user" });
   }
 });
 

@@ -85,9 +85,10 @@ export default function AdminUsersPage() {
   };
 
   const handleDelete = async (u: User) => {
-    if (!window.confirm(`Are you sure you want to permanently delete user "${u.firstName} ${u.lastName}" (${u.staffId})?`)) return;
+    if (!window.confirm(`Are you sure you want to delete staff user "${u.firstName} ${u.lastName}" (${u.staffId})?`)) return;
     try {
-      await api.delete(`/users/${u.id}`);
+      const res = await api.delete(`/users/${u.id}`);
+      toast.success(res.data.message || "User account removed successfully.");
       qc.invalidateQueries({ queryKey: ["admin-users"] });
     } catch (err: any) {
       toast.error(err.response?.data?.error || "Failed to delete user.");
