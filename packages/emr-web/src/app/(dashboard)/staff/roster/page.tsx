@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
-import { Calendar, Plus, Clock, ChevronLeft, ChevronRight, Lock, Eye, CheckCircle2, AlertCircle, X } from "lucide-react";
+import { Calendar, Plus, Clock, ChevronLeft, ChevronRight, Lock, Eye, Edit3, Trash2, X } from "lucide-react";
 import toast from "react-hot-toast";
 
 const SHIFT_COLUMNS = [
@@ -43,6 +43,17 @@ export default function StaffDutyRosterPage() {
   // Modals
   const [showPrepareModal, setShowPrepareModal] = useState(false);
   const [selectedHandoverModal, setSelectedHandoverModal] = useState<any>(null);
+
+  // Single Duty Edit Modal State for Future Editable Slots (> 24h)
+  const [singleEditModal, setSingleEditModal] = useState<{
+    dateStr: string;
+    formattedDate: string;
+    shiftId: string;
+    shiftLabel: string;
+    department: string;
+    assignedUserId: string;
+    rosterId?: string;
+  } | null>(null);
 
   // Preparation Modal Target Cadre State
   const [prepCadre, setPrepCadre] = useState(() => {
@@ -108,14 +119,17 @@ export default function StaffDutyRosterPage() {
   const isHeadOfCadre = user?.isHeadOfCadre === true;
   const canPrepareRoster = isHeadOfCadre || isAdmin;
 
-  // Filter Staff Members by Cadre for Preparation Matrix
+  // Filter Staff Members by Cadre for Preparation Matrix / Single Edit
   const prepCadreStaff = useMemo(() => {
     return staffList.filter((s: any) => {
-      if (prepCadre === "PHARMACIST") return ["PHARMACIST", "PHARMACY_TECH"].includes(s.role);
-      if (prepCadre === "LAB_SCIENTIST") return ["LAB_SCIENTIST", "LAB_TECHNICIAN"].includes(s.role);
-      return s.role === prepCadre;
+      if (filterCadre !== "ALL") {
+        if (filterCadre === "PHARMACIST") return ["PHARMACIST", "PHARMACY_TECH"].includes(s.role);
+        if (filterCadre === "LAB_SCIENTIST") return ["LAB_SCIENTIST", "LAB_TECHNICIAN"].includes(s.role);
+        return s.role === filterCadre;
+      }
+      return true;
     });
-  }, [staffList, prepCadre]);
+  }, [staffList, filterCadre]);
 
   // Preparation Form State: [YYYY-MM-DD_SHIFT] -> userId
   const [prepGrid, setPrepGrid] = useState<Record<string, string>>({});
@@ -165,6 +179,33 @@ export default function StaffDutyRosterPage() {
     },
   });
 
+  // Single Duty Edit Mutation for Future Slots (> 24h)
+  const singleEditMutation = useMutation({
+    mutationFn: async (data: { dateStr: string; shiftId: string; department: string; assignedUserId: string; rosterId?: string }) => {
+      if (!data.assignedUserId) {
+        if (data.rosterId) {
+          return api.delete(`/roster/${data.rosterId}`);
+        }
+        return;
+      }
+
+      return api.post("/roster", [{
+        userId: data.assignedUserId,
+        shift: data.shiftId,
+        department: data.department,
+        date: data.dateStr,
+      }]);
+    },
+    onSuccess: () => {
+      toast.success("Duty shift updated successfully!");
+      setSingleEditModal(null);
+      queryClient.invalidateQueries({ queryKey: ["duty-roster"] });
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.error || "Failed to update duty shift");
+    },
+  });
+
   // Map Roster Entries into Roster Table Matrix [YYYY-MM-DD_SHIFT] -> Array of Roster entries
   const dayShiftMap = useMemo(() => {
     const map = new Map<string, any[]>();
@@ -204,13 +245,14 @@ export default function StaffDutyRosterPage() {
     });
   };
 
-  // Click handler for past duty cell (Handover & Takeover details modal)
+  // Click handler for matrix cell (Past duties -> Handover modal, Future duties >24h -> Single Edit)
   const handleCellClick = (d: Date, shiftObj: typeof SHIFT_COLUMNS[0], assignedList: any[]) => {
     const dStr = d.toISOString().split("T")[0];
     const shiftDate = new Date(dStr);
     shiftDate.setHours(8, 0, 0, 0);
 
     const isPast = shiftDate.getTime() <= Date.now();
+    const isFutureEditable = shiftDate.getTime() > Date.now() + 24 * 60 * 60 * 1000;
 
     if (isPast) {
       // Permission Check: Only Admin, Proprietor, and Head of Cadre can view handover details
@@ -235,6 +277,24 @@ export default function StaffDutyRosterPage() {
         assignedList,
         handover: hNote,
       });
+    } else if (isFutureEditable) {
+      if (!canPrepareRoster) {
+        toast.error("Only Head of Cadre, Admin, or Proprietor can edit future duty shifts.");
+        return;
+      }
+
+      const firstEntry = assignedList[0];
+      setSingleEditModal({
+        dateStr: dStr,
+        formattedDate: d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }),
+        shiftId: shiftObj.id,
+        shiftLabel: shiftObj.label,
+        department: firstEntry?.department || filterDept || "OPD",
+        assignedUserId: firstEntry?.userId || "",
+        rosterId: firstEntry?.id,
+      });
+    } else {
+      toast("This duty slot is within 24 hours and cannot be edited.", { icon: "🔒" });
     }
   };
 
@@ -254,7 +314,7 @@ export default function StaffDutyRosterPage() {
   return (
     <>
       <TopBar title="Duty Roster" subtitle="Hospital-wide departmental shift roster matrix & handover audit" />
-      <div className="page-content layout-full-height">
+      <div className="page-content" style={{ overflowY: "auto", minHeight: "100vh", paddingBottom: 60 }}>
 
         {/* Main Duty Roster Container */}
         <div className="glass animate-fade-up">
@@ -264,7 +324,7 @@ export default function StaffDutyRosterPage() {
             <div>
               <div className="section-title">Hospital Duty Roster Matrix</div>
               <div className="section-subtitle">
-                Schedule for {new Date(selectedMonth + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" })} • Shifts in rows & days in columns
+                Schedule for {new Date(selectedMonth + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" })} • Shifts in columns & days in rows
               </div>
             </div>
 
@@ -345,9 +405,9 @@ export default function StaffDutyRosterPage() {
 
           {/* Legend Banner */}
           <div style={{ padding: "10px 24px", background: "rgba(0,0,0,0.01)", borderBottom: "1px solid var(--border-color)", display: "flex", gap: 16, flexWrap: "wrap", fontSize: "0.75rem", color: "var(--text-muted)" }}>
-            <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>Status & Rules:</span>
-            <span>🔒 <b>Within 24h / Past Duties:</b> Uneditable • Click past duty cell to view handover & takeover audit details</span>
-            <span>✏️ <b>&gt; 24h Future Duties:</b> Editable by Head of Cadre</span>
+            <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>Status & Instructions:</span>
+            <span>🔒 <b>Within 24h / Past:</b> Uneditable • Click past cell for handover audit details</span>
+            <span>✏️ <b>&gt; 24h Future Duties:</b> Click any cell to edit / assign staff directly</span>
           </div>
 
           {/* Main Duty Roster Table (Columns = Shifts, Rows = Days of Month) */}
@@ -355,7 +415,7 @@ export default function StaffDutyRosterPage() {
             {isLoading ? (
               <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading duty roster matrix...</div>
             ) : (
-              <div className="table-scroll-container" style={{ overflowX: "auto" }}>
+              <div style={{ overflowX: "auto" }}>
                 <table className="emr-table" style={{ fontSize: "0.82rem", width: "100%" }}>
                   <thead>
                     <tr>
@@ -381,6 +441,7 @@ export default function StaffDutyRosterPage() {
                       
                       const isPastOrWithin24h = shiftDate.getTime() <= Date.now() + 24 * 60 * 60 * 1000;
                       const isPast = shiftDate.getTime() <= Date.now();
+                      const isFutureEditable = shiftDate.getTime() > Date.now() + 24 * 60 * 60 * 1000;
 
                       return (
                         <tr key={dStr} style={{ background: isWeekend ? "rgba(234,179,8,0.02)" : undefined }}>
@@ -393,6 +454,11 @@ export default function StaffDutyRosterPage() {
                               {isPastOrWithin24h && (
                                 <span title="Uneditable (within 24 hours or past)">
                                   <Lock size={12} style={{ opacity: 0.5 }} />
+                                </span>
+                              )}
+                              {isFutureEditable && canPrepareRoster && (
+                                <span title="Editable (> 24 hours into the future)" style={{ color: "#10b981", fontSize: "0.7rem", fontWeight: 600 }}>
+                                  ✏️
                                 </span>
                               )}
                             </div>
@@ -411,16 +477,21 @@ export default function StaffDutyRosterPage() {
                                 style={{ 
                                   padding: "8px 10px", 
                                   verticalAlign: "top",
-                                  cursor: isPast ? "pointer" : "default",
-                                  background: isPast ? "rgba(0,0,0,0.01)" : undefined,
+                                  cursor: (isPast || (isFutureEditable && canPrepareRoster)) ? "pointer" : "default",
+                                  background: isPast ? "rgba(0,0,0,0.01)" : (isFutureEditable ? "rgba(16,185,129,0.02)" : undefined),
                                   transition: "background 0.2s ease",
                                 }}
-                                className={isPast ? "table-hover-cell" : ""}
+                                className={(isPast || isFutureEditable) ? "table-hover-cell" : ""}
                               >
                                 {assignedList.length === 0 ? (
-                                  <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontStyle: "italic" }}>
-                                    — Unassigned —
-                                  </span>
+                                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                    <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontStyle: "italic" }}>
+                                      — Unassigned —
+                                    </span>
+                                    {isFutureEditable && canPrepareRoster && (
+                                      <span style={{ fontSize: "0.7rem", color: "#10b981", fontWeight: 600 }}>+ Edit</span>
+                                    )}
+                                  </div>
                                 ) : (
                                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                                     {assignedList.map((entry: any) => (
@@ -450,8 +521,15 @@ export default function StaffDutyRosterPage() {
                                         {hNote?.takenOverBy ? (
                                           <span>Took over at {new Date(hNote.updatedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}</span>
                                         ) : (
-                                          <span>Past Duty (Click to view)</span>
+                                          <span>Past Duty (Click details)</span>
                                         )}
+                                      </div>
+                                    )}
+
+                                    {/* Future Duty Edit Hint */}
+                                    {isFutureEditable && canPrepareRoster && (
+                                      <div style={{ marginTop: 2, fontSize: "0.68rem", color: "#10b981", display: "flex", alignItems: "center", gap: 4 }}>
+                                        <Edit3 size={11} /> Click to edit slot
                                       </div>
                                     )}
                                   </div>
@@ -468,6 +546,71 @@ export default function StaffDutyRosterPage() {
             )}
           </div>
         </div>
+
+        {/* Single Duty Shift Edit Modal for Future Slots (> 24h) */}
+        {singleEditModal && (
+          <div className="modal-backdrop">
+            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 480, padding: 0, overflow: "hidden" }}>
+              <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(0,0,0,0.02)" }}>
+                <div>
+                  <div className="section-title">Edit Duty Shift Slot</div>
+                  <div className="section-subtitle">{singleEditModal.formattedDate} • {singleEditModal.shiftLabel}</div>
+                </div>
+                <button className="btn btn-secondary btn-sm" onClick={() => setSingleEditModal(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form 
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  singleEditMutation.mutate(singleEditModal);
+                }}
+                style={{ padding: 24 }}
+              >
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  <div>
+                    <label className="form-label">Assigned Staff Member *</label>
+                    <select 
+                      className="form-control" 
+                      value={singleEditModal.assignedUserId}
+                      onChange={(e) => setSingleEditModal({ ...singleEditModal, assignedUserId: e.target.value })}
+                    >
+                      <option value="">— Unassigned (Clear Slot) —</option>
+                      {prepCadreStaff.map((staff: any) => (
+                        <option key={staff.id} value={staff.id}>
+                          {staff.firstName} {staff.lastName} ({staff.role.replace("_", " ")})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="form-label">Department / Ward *</label>
+                    <select 
+                      className="form-control"
+                      value={singleEditModal.department}
+                      onChange={(e) => setSingleEditModal({ ...singleEditModal, department: e.target.value })}
+                    >
+                      {departmentOptions.map((d) => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 24 }}>
+                  <button type="button" className="btn btn-secondary" onClick={() => setSingleEditModal(null)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary" disabled={singleEditMutation.isPending}>
+                    {singleEditMutation.isPending ? "Saving..." : "💾 Save Shift Slot"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {/* Handover & Takeover Details Modal (Admin, Proprietor, Head of Cadre ONLY) */}
         {selectedHandoverModal && (
