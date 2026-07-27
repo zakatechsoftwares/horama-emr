@@ -390,7 +390,11 @@ export default function StaffDutyRosterPage() {
                               <span style={{ fontSize: "0.95rem", fontWeight: 700, color: isWeekend ? "#ca8a04" : "var(--text-primary)" }}>
                                 {dayName} {dayNum} {monthName}
                               </span>
-                              {isPastOrWithin24h && <Lock size={12} style={{ opacity: 0.5 }} title="Uneditable (within 24 hours or past)" />}
+                              {isPastOrWithin24h && (
+                                <span title="Uneditable (within 24 hours or past)">
+                                  <Lock size={12} style={{ opacity: 0.5 }} />
+                                </span>
+                              )}
                             </div>
                           </td>
 
