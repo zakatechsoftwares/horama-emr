@@ -1,8 +1,10 @@
 "use client";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { UserRole } from "@emr/shared";
+import { KeyRound, X } from "lucide-react";
 
 const ROLE_HOME: Record<UserRole, string> = {
   [UserRole.ADMIN]: "/admin",
@@ -23,6 +25,10 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotSubmitted, setForgotSubmitted] = useState(false);
+
   const { login, isLoading } = useAuthStore();
   const router = useRouter();
 
@@ -40,6 +46,12 @@ export default function LoginPage() {
         setError(err.response?.data?.error || "Invalid email or password");
       }
     }
+  };
+
+  const handleForgotSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!forgotEmail) return;
+    setForgotSubmitted(true);
   };
 
   return (
@@ -123,8 +135,21 @@ export default function LoginPage() {
               />
             </div>
 
-            <div style={{ marginBottom: 28 }}>
-              <label className="form-label" htmlFor="password">Password</label>
+            <div style={{ marginBottom: 20 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <label className="form-label" htmlFor="password" style={{ marginBottom: 0 }}>Password</label>
+                <button 
+                  type="button" 
+                  onClick={() => {
+                    setForgotEmail(email);
+                    setForgotSubmitted(false);
+                    setShowForgotModal(true);
+                  }}
+                  style={{ background: "none", border: "none", color: "#3b82f6", fontSize: "0.78rem", cursor: "pointer", fontWeight: 500 }}
+                >
+                  Forgot password?
+                </button>
+              </div>
               <input
                 id="password"
                 type="password"
@@ -161,6 +186,76 @@ export default function LoginPage() {
           Secure clinical information system • v1.0
         </p>
       </div>
+
+      {/* Forgot Password Modal */}
+      {showForgotModal && (
+        <div className="modal-backdrop">
+          <div className="glass modal-content animate-fade-up" style={{ maxWidth: 420 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <div>
+                <div className="section-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <KeyRound size={18} color="#3b82f6" /> Password Recovery
+                </div>
+                <div className="section-subtitle">Forgot your account password?</div>
+              </div>
+              <button className="btn btn-secondary btn-sm" onClick={() => setShowForgotModal(false)}>
+                <X size={16} />
+              </button>
+            </div>
+
+            {!forgotSubmitted ? (
+              <form onSubmit={handleForgotSubmit}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                  <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", margin: 0 }}>
+                    Enter your registered email address below to view password retrieval instructions:
+                  </p>
+                  <div>
+                    <label className="form-label">Email Address *</label>
+                    <input 
+                      type="email" 
+                      className="form-control" 
+                      placeholder="you@hospital.com" 
+                      value={forgotEmail} 
+                      onChange={(e) => setForgotEmail(e.target.value)} 
+                      required 
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 20 }}>
+                  <button type="button" className="btn btn-secondary" onClick={() => setShowForgotModal(false)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary">
+                    Submit Request
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div style={{ padding: 8 }}>
+                <div style={{ padding: 16, background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)", borderRadius: "var(--radius-md)", marginBottom: 16 }}>
+                  <div style={{ fontWeight: 600, color: "#3b82f6", fontSize: "0.9rem", marginBottom: 6 }}>
+                    🔐 Password Reset Procedure
+                  </div>
+                  <p style={{ fontSize: "0.83rem", color: "var(--text-primary)", margin: 0, lineHeight: 1.5 }}>
+                    For security compliance, passwords for <b>{forgotEmail}</b> can be reset directly by your <b>Hospital System Administrator</b> or <b>Proprietor</b>.
+                  </p>
+                  <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 10, marginBottom: 0 }}>
+                    Please contact your Hospital Admin to receive a new temporary login password from the Staff Directory.
+                  </p>
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <button className="btn btn-primary" onClick={() => setShowForgotModal(false)}>
+                    Got It
+                  </button>
+                </div>
+              </div>
+            )}
+
+          </div>
+        </div>
+      )}
 
       <style>{`
         @keyframes spin { to { transform: rotate(360deg); } }

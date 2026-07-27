@@ -159,6 +159,33 @@ router.delete("/:id", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req
   }
 });
 
+// POST /api/users/:id/reset-password — Admin & Proprietor only
+router.post("/:id/reset-password", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  try {
+    const { newPassword } = req.body;
+    if (!newPassword || newPassword.length < 4) {
+      return res.status(400).json({ error: "Password must be at least 4 characters long" });
+    }
+
+    const id = req.params.id as string;
+    const user = await prisma.user.findUnique({ where: { id } });
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    await prisma.user.update({
+      where: { id },
+      data: { passwordHash }
+    });
+
+    // Revoke all active refresh tokens so old sessions expire
+    await prisma.refreshToken.deleteMany({ where: { userId: id } });
+
+    return res.json({ ok: true, message: `Password for ${user.firstName} ${user.lastName} updated successfully.` });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || "Failed to reset password" });
+  }
+});
+
 // PATCH /api/users/:id/finance-approval — Proprietor/Admin only
 router.patch("/:id/finance-approval", authorize(UserRole.PROPRIETOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
