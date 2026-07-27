@@ -5,15 +5,15 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
-import { Calendar, Plus, Filter, UserCheck, Clock, RefreshCw, ChevronLeft, ChevronRight } from "lucide-react";
+import { Calendar, Plus, Clock, ChevronLeft, ChevronRight, Lock, Eye, CheckCircle2, AlertCircle, X } from "lucide-react";
 import toast from "react-hot-toast";
 
-const SHIFT_OPTIONS = [
-  { id: "MORNING", label: "Morning", icon: "🌅", colorClass: "badge-cyan" },
-  { id: "AFTERNOON", label: "Afternoon", icon: "☀️", colorClass: "badge-amber" },
-  { id: "NIGHT", label: "Night", icon: "🌙", colorClass: "badge-purple" },
+const SHIFT_COLUMNS = [
+  { id: "MORNING", label: "Morning Shift", icon: "🌅", colorClass: "badge-cyan" },
+  { id: "AFTERNOON", label: "Afternoon Shift", icon: "☀️", colorClass: "badge-amber" },
+  { id: "NIGHT", label: "Night Shift", icon: "🌙", colorClass: "badge-purple" },
   { id: "ON_CALL", label: "On Call", icon: "🔴", colorClass: "badge-red" },
-  { id: "OFF", label: "Off", icon: "⚪", colorClass: "badge-secondary" },
+  { id: "OFF", label: "Off Duty", icon: "⚪", colorClass: "badge-secondary" },
 ];
 
 const CADRES = [
@@ -39,17 +39,17 @@ export default function StaffDutyRosterPage() {
   const [filterCadre, setFilterCadre] = useState("ALL");
   const [filterDept, setFilterDept] = useState("");
   const [searchStaff, setSearchStaff] = useState("");
-  const [showAssignModal, setShowAssignModal] = useState(false);
+  
+  // Modals
+  const [showPrepareModal, setShowPrepareModal] = useState(false);
+  const [selectedHandoverModal, setSelectedHandoverModal] = useState<any>(null);
 
-  // Form State for Shift Assignment
-  const [assignForm, setAssignForm] = useState({
-    userId: "",
-    shift: "MORNING",
-    department: "OPD",
-    startDate: new Date().toISOString().split("T")[0],
-    endDate: new Date().toISOString().split("T")[0],
-    remarks: "",
+  // Preparation Modal Target Cadre State
+  const [prepCadre, setPrepCadre] = useState(() => {
+    if (user?.role === "ADMIN" || user?.role === "PROPRIETOR") return "DOCTOR";
+    return user?.role || "DOCTOR";
   });
+  const [prepDept, setPrepDept] = useState("OPD");
 
   // Fetch all staff users
   const { data: staffList = [] } = useQuery({
@@ -69,44 +69,10 @@ export default function StaffDutyRosterPage() {
     queryFn: () => api.get(`/roster?month=${selectedMonth}`).then((r) => r.data),
   });
 
-  // Fetch Personal Schedule
-  const { data: mySchedule = [] } = useQuery({
-    queryKey: ["my-duty-schedule"],
-    queryFn: () => api.get("/roster/my-schedule").then((r) => r.data),
-    enabled: !!user,
-  });
-
-  // Assign Shift Mutation
-  const assignMutation = useMutation({
-    mutationFn: async (formData: typeof assignForm) => {
-      // Handle Date range bulk-assignment
-      const start = new Date(formData.startDate);
-      const end = new Date(formData.endDate);
-      const batch = [];
-
-      const curr = new Date(start);
-      while (curr <= end) {
-        batch.push({
-          userId: formData.userId,
-          shift: formData.shift,
-          department: formData.department,
-          date: curr.toISOString().split("T")[0],
-          remarks: formData.remarks,
-        });
-        curr.setDate(curr.getDate() + 1);
-      }
-
-      return api.post("/roster", batch);
-    },
-    onSuccess: () => {
-      toast.success("Duty roster schedule updated successfully");
-      setShowAssignModal(false);
-      queryClient.invalidateQueries({ queryKey: ["duty-roster"] });
-      queryClient.invalidateQueries({ queryKey: ["my-duty-schedule"] });
-    },
-    onError: (err: any) => {
-      toast.error(err.response?.data?.error || "Failed to update duty roster");
-    },
+  // Fetch Handover notes list for takeover details matching
+  const { data: handoverNotes = [] } = useQuery({
+    queryKey: ["handover-notes-all"],
+    queryFn: () => api.get("/handovers").then((r) => r.data),
   });
 
   // Days in selected month
@@ -137,37 +103,142 @@ export default function StaffDutyRosterPage() {
     ];
   }, [wards]);
 
-  // Permission Check
+  // User Permissions
   const isAdmin = ["ADMIN", "PROPRIETOR"].includes(user?.role || "");
+  const isHeadOfCadre = user?.isHeadOfCadre === true;
+  const canPrepareRoster = isHeadOfCadre || isAdmin;
 
-  // Filter Staff Members for Roster Table
-  const filteredStaff = useMemo(() => {
+  // Filter Staff Members by Cadre for Preparation Matrix
+  const prepCadreStaff = useMemo(() => {
     return staffList.filter((s: any) => {
-      const name = `${s.firstName || ""} ${s.lastName || ""}`.toLowerCase();
-      const matchSearch = !searchStaff || name.includes(searchStaff.toLowerCase()) || (s.staffId || "").toLowerCase().includes(searchStaff.toLowerCase());
-      
-      let matchCadre = true;
-      if (filterCadre !== "ALL") {
-        if (filterCadre === "PHARMACIST") matchCadre = ["PHARMACIST", "PHARMACY_TECH"].includes(s.role);
-        else if (filterCadre === "LAB_SCIENTIST") matchCadre = ["LAB_SCIENTIST", "LAB_TECHNICIAN"].includes(s.role);
-        else matchCadre = s.role === filterCadre;
-      }
-
-      return matchSearch && matchCadre;
+      if (prepCadre === "PHARMACIST") return ["PHARMACIST", "PHARMACY_TECH"].includes(s.role);
+      if (prepCadre === "LAB_SCIENTIST") return ["LAB_SCIENTIST", "LAB_TECHNICIAN"].includes(s.role);
+      return s.role === prepCadre;
     });
-  }, [staffList, searchStaff, filterCadre]);
+  }, [staffList, prepCadre]);
 
-  // Quick Roster Map [userId_YYYY-MM-DD] -> Roster Entry
-  const rosterMap = useMemo(() => {
-    const map = new Map<string, any>();
+  // Preparation Form State: [YYYY-MM-DD_SHIFT] -> userId
+  const [prepGrid, setPrepGrid] = useState<Record<string, string>>({});
+
+  // Initialize preparation grid from existing roster entries
+  const handleOpenPrepareModal = () => {
+    const grid: Record<string, string> = {};
     rosterEntries.forEach((r: any) => {
       const dStr = new Date(r.date).toISOString().split("T")[0];
-      map.set(`${r.userId}_${dStr}`, r);
+      const key = `${dStr}_${r.shift.toUpperCase()}`;
+      grid[key] = r.userId;
+    });
+    setPrepGrid(grid);
+    setShowPrepareModal(true);
+  };
+
+  // Bulk Save Roster Mutation
+  const saveRosterMutation = useMutation({
+    mutationFn: async () => {
+      const batch: any[] = [];
+      Object.entries(prepGrid).forEach(([key, userId]) => {
+        if (!userId) return;
+        const [dateStr, shift] = key.split("_");
+        
+        // 24-hour editability check: only > 24 hours in the future
+        const shiftDate = new Date(dateStr);
+        shiftDate.setHours(8, 0, 0, 0);
+        if (shiftDate.getTime() <= Date.now() + 24 * 60 * 60 * 1000) return;
+
+        batch.push({
+          userId,
+          shift,
+          department: prepDept,
+          date: dateStr,
+        });
+      });
+
+      return api.post("/roster", batch);
+    },
+    onSuccess: () => {
+      toast.success("Hospital duty roster saved successfully!");
+      setShowPrepareModal(false);
+      queryClient.invalidateQueries({ queryKey: ["duty-roster"] });
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.error || "Failed to save duty roster");
+    },
+  });
+
+  // Map Roster Entries into Roster Table Matrix [YYYY-MM-DD_SHIFT] -> Array of Roster entries
+  const dayShiftMap = useMemo(() => {
+    const map = new Map<string, any[]>();
+    rosterEntries.forEach((r: any) => {
+      // Filter by Search Query
+      if (searchStaff) {
+        const name = `${r.user?.firstName || ""} ${r.user?.lastName || ""}`.toLowerCase();
+        if (!name.includes(searchStaff.toLowerCase()) && !(r.user?.staffId || "").toLowerCase().includes(searchStaff.toLowerCase())) {
+          return;
+        }
+      }
+      // Filter by Cadre
+      if (filterCadre !== "ALL") {
+        if (filterCadre === "PHARMACIST" && !["PHARMACIST", "PHARMACY_TECH"].includes(r.user?.role)) return;
+        if (filterCadre === "LAB_SCIENTIST" && !["LAB_SCIENTIST", "LAB_TECHNICIAN"].includes(r.user?.role)) return;
+        if (filterCadre !== r.user?.role) return;
+      }
+
+      const dStr = new Date(r.date).toISOString().split("T")[0];
+      const key = `${dStr}_${r.shift.toUpperCase()}`;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(r);
     });
     return map;
-  }, [rosterEntries]);
+  }, [rosterEntries, searchStaff, filterCadre]);
 
-  // Month navigation helpers
+  // Find Handover Note for a given date, shift & department
+  const getHandoverForShift = (dStr: string, shift: string, dept: string) => {
+    const startOfDay = new Date(dStr);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(dStr);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    return handoverNotes.find((h: any) => {
+      const hDate = new Date(h.createdAt);
+      return hDate >= startOfDay && hDate <= endOfDay && h.shift?.toUpperCase() === shift.toUpperCase();
+    });
+  };
+
+  // Click handler for past duty cell (Handover & Takeover details modal)
+  const handleCellClick = (d: Date, shiftObj: typeof SHIFT_COLUMNS[0], assignedList: any[]) => {
+    const dStr = d.toISOString().split("T")[0];
+    const shiftDate = new Date(dStr);
+    shiftDate.setHours(8, 0, 0, 0);
+
+    const isPast = shiftDate.getTime() <= Date.now();
+
+    if (isPast) {
+      // Permission Check: Only Admin, Proprietor, and Head of Cadre can view handover details
+      if (!isAdmin && !isHeadOfCadre) {
+        toast.error("Handover details are restricted to Admin, Proprietor, and Head of Cadre.");
+        return;
+      }
+
+      // Check Cadre scope: Head of Cadre can only view their own cadre's handover details
+      if (isHeadOfCadre && !isAdmin) {
+        const hasCadreMatch = assignedList.some((r) => r.user?.role === user?.role);
+        if (!hasCadreMatch && assignedList.length > 0) {
+          toast.error(`You are only permitted to view handover details for the ${user?.role?.replace("_", " ")} cadre.`);
+          return;
+        }
+      }
+
+      const hNote = getHandoverForShift(dStr, shiftObj.id, filterDept || "OPD");
+      setSelectedHandoverModal({
+        date: d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }),
+        shift: shiftObj.label,
+        assignedList,
+        handover: hNote,
+      });
+    }
+  };
+
+  // Month Navigation
   const handlePrevMonth = () => {
     const [year, m] = selectedMonth.split("-").map(Number);
     const d = new Date(year, m - 2, 1);
@@ -182,71 +253,23 @@ export default function StaffDutyRosterPage() {
 
   return (
     <>
-      <TopBar title="Duty Roster" subtitle="Hospital-wide staff shift schedules & duty rosters" />
-      <div className="page-content">
+      <TopBar title="Duty Roster" subtitle="Hospital-wide departmental shift roster matrix & handover audit" />
+      <div className="page-content layout-full-height">
 
-        {/* Top Card: Logged-in Staff Member's Personal Schedule */}
-        <div className="glass animate-fade-up" style={{ padding: "20px 24px", marginBottom: 24, borderLeft: "4px solid var(--primary-color)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-            <div>
-              <div className="section-title" style={{ fontSize: "1.1rem" }}>
-                📅 My Upcoming Shift Schedule
-              </div>
-              <div className="section-subtitle">
-                Your assigned shifts for the next 7 days ({user?.role?.replace("_", " ")})
-              </div>
-            </div>
-            <span className="badge badge-teal" style={{ padding: "6px 12px", fontSize: "0.8rem" }}>
-              {user?.firstName} {user?.lastName}
-            </span>
-          </div>
-
-          {mySchedule.length === 0 ? (
-            <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", fontStyle: "italic" }}>
-              No upcoming shift assignments found for your account in the next 7 days.
-            </div>
-          ) : (
-            <div style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 4 }}>
-              {mySchedule.map((s: any) => {
-                const shiftOpt = SHIFT_OPTIONS.find(o => o.id === s.shift.toUpperCase()) || SHIFT_OPTIONS[0];
-                return (
-                  <div key={s.id} style={{ minWidth: 160, padding: "12px 16px", borderRadius: "var(--radius-md)", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-color)" }}>
-                    <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 600 }}>
-                      {new Date(s.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, margin: "6px 0" }}>
-                      <span>{shiftOpt.icon}</span>
-                      <span className={`badge ${shiftOpt.colorClass}`} style={{ fontSize: "0.75rem" }}>
-                        {s.shift}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: "0.75rem", color: "var(--text-primary)", fontWeight: 500 }}>
-                      {s.shiftHours || "Standard Shift"}
-                    </div>
-                    <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 2 }}>
-                      📍 {s.department}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Main Duty Roster Table Container */}
+        {/* Main Duty Roster Container */}
         <div className="glass animate-fade-up">
           
-          {/* Header Bar */}
+          {/* Top Bar Header */}
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
             <div>
               <div className="section-title">Hospital Duty Roster Matrix</div>
               <div className="section-subtitle">
-                Viewing schedule for {new Date(selectedMonth + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" })} across all departments
+                Schedule for {new Date(selectedMonth + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" })} • Shifts in rows & days in columns
               </div>
             </div>
 
             <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              {/* Month Selector Controls */}
+              {/* Month Picker Controls */}
               <div style={{ display: "flex", alignItems: "center", background: "rgba(0,0,0,0.03)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", padding: "2px 6px" }}>
                 <button className="btn btn-secondary btn-sm" style={{ padding: "4px 8px" }} onClick={handlePrevMonth}>
                   <ChevronLeft size={16} />
@@ -263,19 +286,16 @@ export default function StaffDutyRosterPage() {
                 </button>
               </div>
 
-              {/* Assign Shift Button */}
-              <button 
-                className="btn btn-primary" 
-                style={{ display: "flex", alignItems: "center", gap: 8 }}
-                onClick={() => {
-                  if (staffList.length > 0) {
-                    setAssignForm(prev => ({ ...prev, userId: staffList[0].id }));
-                  }
-                  setShowAssignModal(true);
-                }}
-              >
-                <Plus size={16} /> Assign Shifts
-              </button>
+              {/* Prepare Roster Button (Head of Cadre / Admin / Proprietor ONLY) */}
+              {canPrepareRoster && (
+                <button 
+                  className="btn btn-primary" 
+                  style={{ display: "flex", alignItems: "center", gap: 8 }}
+                  onClick={handleOpenPrepareModal}
+                >
+                  <Plus size={16} /> Prepare / Edit Duty Roster
+                </button>
+              )}
             </div>
           </div>
 
@@ -284,7 +304,7 @@ export default function StaffDutyRosterPage() {
             <input 
               type="text" 
               className="form-control" 
-              placeholder="Search staff name or ID..." 
+              placeholder="Search staff on duty..." 
               value={searchStaff} 
               onChange={(e) => setSearchStaff(e.target.value)} 
               style={{ flex: 1, minWidth: 200 }} 
@@ -323,97 +343,121 @@ export default function StaffDutyRosterPage() {
             )}
           </div>
 
-          {/* Shift Hours Legend */}
+          {/* Legend Banner */}
           <div style={{ padding: "10px 24px", background: "rgba(0,0,0,0.01)", borderBottom: "1px solid var(--border-color)", display: "flex", gap: 16, flexWrap: "wrap", fontSize: "0.75rem", color: "var(--text-muted)" }}>
-            <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>Shift Timings:</span>
-            <span>👨‍⚕️ <b>Doctors:</b> Morning (8AM-4PM) • Afternoon (4PM-10PM) • Night (10PM-8AM)</span>
-            <span>👩‍⚕️ <b>Other Staff:</b> Morning (8AM-2PM) • Afternoon (2PM-5PM) • Night (5PM-8AM)</span>
+            <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>Status & Rules:</span>
+            <span>🔒 <b>Within 24h / Past Duties:</b> Uneditable • Click past duty cell to view handover & takeover audit details</span>
+            <span>✏️ <b>&gt; 24h Future Duties:</b> Editable by Head of Cadre</span>
           </div>
 
-          {/* Matrix Grid Table */}
+          {/* Main Duty Roster Table (Columns = Shifts, Rows = Days of Month) */}
           <div style={{ padding: 20 }}>
             {isLoading ? (
-              <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading duty roster...</div>
-            ) : filteredStaff.length === 0 ? (
-              <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
-                📋 No staff members found matching your filter criteria.
-              </div>
+              <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading duty roster matrix...</div>
             ) : (
               <div className="table-scroll-container" style={{ overflowX: "auto" }}>
-                <table className="emr-table" style={{ fontSize: "0.8rem", width: "max-content", minWidth: "100%" }}>
+                <table className="emr-table" style={{ fontSize: "0.82rem", width: "100%" }}>
                   <thead>
                     <tr>
-                      <th style={{ position: "sticky", left: 0, zIndex: 10, background: "var(--bg-card)", minWidth: 180 }}>
-                        Staff Member
-                      </th>
-                      <th style={{ minWidth: 100 }}>Cadre</th>
-                      {monthDays.map((d) => {
-                        const dayNum = d.getDate();
-                        const dayName = d.toLocaleDateString("en-US", { weekday: "narrow" });
-                        const isWeekend = d.getDay() === 0 || d.getDay() === 6;
-                        return (
-                          <th 
-                            key={dayNum} 
-                            style={{ 
-                              textAlign: "center", 
-                              minWidth: 42, 
-                              padding: "6px 2px",
-                              background: isWeekend ? "rgba(234,179,8,0.08)" : undefined 
-                            }}
-                          >
-                            <div style={{ fontSize: "0.68rem", color: isWeekend ? "#ca8a04" : "var(--text-muted)" }}>{dayName}</div>
-                            <div>{dayNum}</div>
-                          </th>
-                        );
-                      })}
+                      <th style={{ minWidth: 150 }}>Day / Date</th>
+                      {SHIFT_COLUMNS.map((shift) => (
+                        <th key={shift.id} style={{ minWidth: 180, textAlign: "center" }}>
+                          <span style={{ marginRight: 6 }}>{shift.icon}</span>
+                          {shift.label}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredStaff.map((staff: any) => (
-                      <tr key={staff.id}>
-                        <td style={{ position: "sticky", left: 0, zIndex: 5, background: "var(--bg-card)", fontWeight: 600, borderRight: "1px solid var(--border-color)" }}>
-                          {staff.firstName} {staff.lastName}
-                          <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontWeight: 400 }}>{staff.staffId || staff.role}</div>
-                        </td>
-                        <td style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                          {staff.role.replace("_", " ")}
-                        </td>
+                    {monthDays.map((d) => {
+                      const dStr = d.toISOString().split("T")[0];
+                      const dayNum = d.getDate();
+                      const dayName = d.toLocaleDateString("en-US", { weekday: "short" });
+                      const monthName = d.toLocaleDateString("en-US", { month: "short" });
+                      const isWeekend = d.getDay() === 0 || d.getDay() === 6;
 
-                        {monthDays.map((d) => {
-                          const dStr = d.toISOString().split("T")[0];
-                          const entry = rosterMap.get(`${staff.id}_${dStr}`);
-                          const isWeekend = d.getDay() === 0 || d.getDay() === 6;
+                      const shiftDate = new Date(dStr);
+                      shiftDate.setHours(8, 0, 0, 0);
+                      
+                      const isPastOrWithin24h = shiftDate.getTime() <= Date.now() + 24 * 60 * 60 * 1000;
+                      const isPast = shiftDate.getTime() <= Date.now();
 
-                          if (!entry) {
+                      return (
+                        <tr key={dStr} style={{ background: isWeekend ? "rgba(234,179,8,0.02)" : undefined }}>
+                          {/* Row Header: Date */}
+                          <td style={{ fontWeight: 600, borderRight: "1px solid var(--border-color)", background: "var(--bg-card)" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                              <span style={{ fontSize: "0.95rem", fontWeight: 700, color: isWeekend ? "#ca8a04" : "var(--text-primary)" }}>
+                                {dayName} {dayNum} {monthName}
+                              </span>
+                              {isPastOrWithin24h && <Lock size={12} style={{ opacity: 0.5 }} title="Uneditable (within 24 hours or past)" />}
+                            </div>
+                          </td>
+
+                          {/* Shift Cells */}
+                          {SHIFT_COLUMNS.map((shiftObj) => {
+                            const key = `${dStr}_${shiftObj.id}`;
+                            const assignedList = dayShiftMap.get(key) || [];
+                            const hNote = isPast ? getHandoverForShift(dStr, shiftObj.id, filterDept || "OPD") : null;
+
                             return (
-                              <td key={dStr} style={{ textAlign: "center", background: isWeekend ? "rgba(234,179,8,0.02)" : undefined, color: "var(--text-muted)", fontSize: "0.7rem" }}>
-                                —
+                              <td 
+                                key={shiftObj.id}
+                                onClick={() => handleCellClick(d, shiftObj, assignedList)}
+                                style={{ 
+                                  padding: "8px 10px", 
+                                  verticalAlign: "top",
+                                  cursor: isPast ? "pointer" : "default",
+                                  background: isPast ? "rgba(0,0,0,0.01)" : undefined,
+                                  transition: "background 0.2s ease",
+                                }}
+                                className={isPast ? "table-hover-cell" : ""}
+                              >
+                                {assignedList.length === 0 ? (
+                                  <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontStyle: "italic" }}>
+                                    — Unassigned —
+                                  </span>
+                                ) : (
+                                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                    {assignedList.map((entry: any) => (
+                                      <div 
+                                        key={entry.id}
+                                        style={{ 
+                                          padding: "4px 8px", 
+                                          borderRadius: "var(--radius-sm)", 
+                                          background: "rgba(255,255,255,0.04)", 
+                                          border: "1px solid var(--border-color)",
+                                          fontSize: "0.78rem"
+                                        }}
+                                      >
+                                        <div style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                                          👤 {entry.user?.firstName} {entry.user?.lastName}
+                                        </div>
+                                        <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
+                                          {entry.user?.role?.replace("_", " ")} • {entry.department}
+                                        </div>
+                                      </div>
+                                    ))}
+
+                                    {/* Past Duty Handover Status Badge */}
+                                    {isPast && (
+                                      <div style={{ marginTop: 2, fontSize: "0.68rem", color: hNote?.takenOverBy ? "#10b981" : "#f59e0b", display: "flex", alignItems: "center", gap: 4 }}>
+                                        <Eye size={12} />
+                                        {hNote?.takenOverBy ? (
+                                          <span>Took over at {new Date(hNote.updatedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}</span>
+                                        ) : (
+                                          <span>Past Duty (Click to view)</span>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </td>
                             );
-                          }
-
-                          const shiftOpt = SHIFT_OPTIONS.find(o => o.id === entry.shift.toUpperCase()) || SHIFT_OPTIONS[0];
-
-                          // Tooltip info: Creator / Editor attribution visible ONLY to Admin, Proprietor, or Cadre Head
-                          const canSeeAudit = isAdmin || user?.role === staff.role;
-                          let tooltipText = `${entry.shift} (${entry.shiftHours || ""}) — Dept: ${entry.department}`;
-                          if (canSeeAudit && entry.createdBy) {
-                            tooltipText += `\nPrepared by: ${entry.createdBy.firstName} ${entry.createdBy.lastName} (${entry.createdBy.role})`;
-                          }
-                          if (canSeeAudit && entry.updatedBy) {
-                            tooltipText += `\nEdited by: ${entry.updatedBy.firstName} ${entry.updatedBy.lastName}`;
-                          }
-
-                          return (
-                            <td key={dStr} style={{ textAlign: "center", padding: "4px 2px", background: isWeekend ? "rgba(234,179,8,0.02)" : undefined }} title={tooltipText}>
-                              <span className={`badge ${shiftOpt.colorClass}`} style={{ fontSize: "0.68rem", padding: "3px 5px", cursor: "help" }}>
-                                {shiftOpt.icon} {entry.shift.substring(0, 1).toUpperCase()}
-                              </span>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
+                          })}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -421,117 +465,214 @@ export default function StaffDutyRosterPage() {
           </div>
         </div>
 
-        {/* Assign Shift Modal */}
-        {showAssignModal && (
+        {/* Handover & Takeover Details Modal (Admin, Proprietor, Head of Cadre ONLY) */}
+        {selectedHandoverModal && (
           <div className="modal-backdrop">
-            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 540, padding: 0, overflow: "hidden" }}>
-              <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", background: "rgba(0,0,0,0.02)" }}>
-                <div className="section-title">Assign Staff Duty Shift</div>
-                <div className="section-subtitle">Schedule shift assignments for individual staff or date ranges.</div>
+            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 560, padding: 0, overflow: "hidden" }}>
+              <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(0,0,0,0.02)" }}>
+                <div>
+                  <div className="section-title">Past Shift Handover & Takeover Details</div>
+                  <div className="section-subtitle">{selectedHandoverModal.date} • {selectedHandoverModal.shift}</div>
+                </div>
+                <button className="btn btn-secondary btn-sm" onClick={() => setSelectedHandoverModal(null)}>
+                  <X size={16} />
+                </button>
               </div>
 
-              <form onSubmit={(e) => { e.preventDefault(); assignMutation.mutate(assignForm); }} style={{ padding: 24 }}>
-                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                  
-                  {/* Select Staff Member */}
+              <div style={{ padding: 24 }}>
+                {/* Staff Scheduled on Duty */}
+                <div style={{ marginBottom: 20 }}>
+                  <label className="form-label" style={{ fontWeight: 600, marginBottom: 8 }}>Staff Scheduled on Duty:</label>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    {selectedHandoverModal.assignedList.map((r: any) => (
+                      <span key={r.id} className="badge badge-teal" style={{ padding: "6px 12px", fontSize: "0.8rem" }}>
+                        👤 {r.user?.firstName} {r.user?.lastName} ({r.user?.role})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Handover & Takeover Record */}
+                {selectedHandoverModal.handover ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                    
+                    {/* Handover Submission */}
+                    <div style={{ padding: 16, borderRadius: "var(--radius-md)", background: "rgba(59,130,246,0.06)", border: "1px solid rgba(59,130,246,0.2)" }}>
+                      <div style={{ fontWeight: 600, fontSize: "0.85rem", color: "#3b82f6", marginBottom: 4 }}>
+                        📝 Handover Submitted by: {selectedHandoverModal.handover.submittedBy?.firstName} {selectedHandoverModal.handover.submittedBy?.lastName} ({selectedHandoverModal.handover.submittedBy?.role})
+                      </div>
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: 8 }}>
+                        Submitted at: {new Date(selectedHandoverModal.handover.createdAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}
+                      </div>
+                      <div style={{ fontSize: "0.85rem", color: "var(--text-primary)", background: "var(--bg-card)", padding: 10, borderRadius: "var(--radius-sm)", whiteSpace: "pre-wrap" }}>
+                        {selectedHandoverModal.handover.notes}
+                      </div>
+                    </div>
+
+                    {/* Takeover Audit */}
+                    {selectedHandoverModal.handover.takenOverBy ? (
+                      <div style={{ padding: 16, borderRadius: "var(--radius-md)", background: "rgba(16,185,129,0.06)", border: "1px solid rgba(16,185,129,0.2)" }}>
+                        <div style={{ fontWeight: 600, fontSize: "0.85rem", color: "#10b981", marginBottom: 4 }}>
+                          ✅ Shift Taken Over by: {selectedHandoverModal.handover.takenOverBy.firstName} {selectedHandoverModal.handover.takenOverBy.lastName} ({selectedHandoverModal.handover.takenOverBy.role})
+                        </div>
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: 8 }}>
+                          📅 Exact Date & Time of Takeover: <b>{new Date(selectedHandoverModal.handover.updatedAt).toLocaleString("en-US", { dateStyle: "full", timeStyle: "medium" })}</b>
+                        </div>
+                        {selectedHandoverModal.handover.takeOverNotes && (
+                          <div style={{ fontSize: "0.85rem", color: "var(--text-primary)", background: "var(--bg-card)", padding: 10, borderRadius: "var(--radius-sm)", whiteSpace: "pre-wrap" }}>
+                            {selectedHandoverModal.handover.takeOverNotes}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div style={{ padding: 14, borderRadius: "var(--radius-md)", background: "rgba(245,158,11,0.06)", border: "1px solid rgba(245,158,11,0.2)", color: "#f59e0b", fontSize: "0.82rem" }}>
+                        ⚠️ Shift handover is pending takeover by the incoming shift officer.
+                      </div>
+                    )}
+
+                  </div>
+                ) : (
+                  <div style={{ padding: 20, textAlign: "center", background: "rgba(0,0,0,0.02)", borderRadius: "var(--radius-md)", color: "var(--text-muted)", fontSize: "0.85rem" }}>
+                    ℹ️ No formal digital shift handover note was submitted for this past duty slot.
+                  </div>
+                )}
+
+                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 24 }}>
+                  <button className="btn btn-secondary" onClick={() => setSelectedHandoverModal(null)}>
+                    Close Details
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Redesigned "Prepare / Edit Duty Roster" Modal (Matrix Grid for Target Cadre) */}
+        {showPrepareModal && (
+          <div className="modal-backdrop">
+            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 900, width: "95%", padding: 0, overflow: "hidden" }}>
+              <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", background: "rgba(0,0,0,0.02)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <div className="section-title">Prepare / Edit Cadre Duty Roster</div>
+                  <div className="section-subtitle">Assign staff duty shifts for {new Date(selectedMonth + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" })}</div>
+                </div>
+                <button className="btn btn-secondary btn-sm" onClick={() => setShowPrepareModal(false)}>
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div style={{ padding: 24 }}>
+                {/* Cadre & Department Selection Header */}
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
                   <div>
-                    <label className="form-label">Staff Member *</label>
+                    <label className="form-label">Target Staff Cadre *</label>
                     <select 
                       className="form-control" 
-                      value={assignForm.userId} 
-                      onChange={(e) => setAssignForm({ ...assignForm, userId: e.target.value })}
-                      required
+                      value={prepCadre} 
+                      onChange={(e) => setPrepCadre(e.target.value)}
+                      disabled={!isAdmin && isHeadOfCadre} // Head of Cadre can only prepare for their own cadre
                     >
-                      <option value="">— Select Staff Member —</option>
-                      {staffList.map((s: any) => (
-                        <option key={s.id} value={s.id}>
-                          {s.firstName} {s.lastName} ({s.role}) — {s.staffId || "No ID"}
-                        </option>
+                      {CADRES.filter(c => c.id !== "ALL").map(c => (
+                        <option key={c.id} value={c.id}>{c.label}</option>
                       ))}
                     </select>
                   </div>
 
-                  {/* Shift & Department */}
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                    <div>
-                      <label className="form-label">Shift Type *</label>
-                      <select 
-                        className="form-control" 
-                        value={assignForm.shift} 
-                        onChange={(e) => setAssignForm({ ...assignForm, shift: e.target.value })}
-                        required
-                      >
-                        <option value="MORNING">🌅 Morning Shift</option>
-                        <option value="AFTERNOON">☀️ Afternoon Shift</option>
-                        <option value="NIGHT">🌙 Night Shift</option>
-                        <option value="ON_CALL">🔴 On Call</option>
-                        <option value="OFF">⚪ Off Duty</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="form-label">Department / Ward *</label>
-                      <select 
-                        className="form-control" 
-                        value={assignForm.department} 
-                        onChange={(e) => setAssignForm({ ...assignForm, department: e.target.value })}
-                        required
-                      >
-                        {departmentOptions.map((d) => (
-                          <option key={d} value={d}>{d}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Date Range Selection */}
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                    <div>
-                      <label className="form-label">Start Date *</label>
-                      <input 
-                        type="date" 
-                        className="form-control" 
-                        value={assignForm.startDate} 
-                        onChange={(e) => setAssignForm({ ...assignForm, startDate: e.target.value, endDate: e.target.value > assignForm.endDate ? e.target.value : assignForm.endDate })}
-                        required 
-                      />
-                    </div>
-
-                    <div>
-                      <label className="form-label">End Date *</label>
-                      <input 
-                        type="date" 
-                        className="form-control" 
-                        value={assignForm.endDate} 
-                        onChange={(e) => setAssignForm({ ...assignForm, endDate: e.target.value })}
-                        required 
-                      />
-                    </div>
-                  </div>
-
-                  {/* Remarks */}
                   <div>
-                    <label className="form-label">Remarks / Notes (Optional)</label>
-                    <input 
-                      type="text" 
+                    <label className="form-label">Department / Ward *</label>
+                    <select 
                       className="form-control" 
-                      placeholder="E.g. In-charge nurse, On-call first responder..." 
-                      value={assignForm.remarks} 
-                      onChange={(e) => setAssignForm({ ...assignForm, remarks: e.target.value })} 
-                    />
+                      value={prepDept} 
+                      onChange={(e) => setPrepDept(e.target.value)}
+                    >
+                      {departmentOptions.map(d => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
+                    </select>
                   </div>
-
                 </div>
 
-                <div style={{ padding: "20px 0 0 0", marginTop: 20, borderTop: "1px solid var(--border-color)", display: "flex", gap: 12, justifyContent: "flex-end" }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowAssignModal(false)}>
+                <div style={{ padding: "8px 12px", background: "rgba(234,179,8,0.08)", borderRadius: "var(--radius-sm)", marginBottom: 16, fontSize: "0.78rem", color: "#ca8a04" }}>
+                  ⚠️ <b>24-Hour Rule Notice:</b> Shift slots occurring within 24 hours or in the past are disabled and cannot be edited. Only slots &gt; 24 hours in the future are editable.
+                </div>
+
+                {/* Matrix Table for Preparation (Columns = Shifts, Rows = Days of Month, Cells = Staff Select) */}
+                <div className="table-scroll-container" style={{ maxHeight: 420, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)" }}>
+                  <table className="emr-table" style={{ fontSize: "0.8rem", width: "100%" }}>
+                    <thead>
+                      <tr>
+                        <th style={{ minWidth: 140 }}>Date</th>
+                        {SHIFT_COLUMNS.filter(s => s.id !== "OFF").map(shift => (
+                          <th key={shift.id} style={{ textAlign: "center", minWidth: 160 }}>
+                            {shift.icon} {shift.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {monthDays.map((d) => {
+                        const dStr = d.toISOString().split("T")[0];
+                        const dayNum = d.getDate();
+                        const dayName = d.toLocaleDateString("en-US", { weekday: "short" });
+                        
+                        const shiftDate = new Date(dStr);
+                        shiftDate.setHours(8, 0, 0, 0);
+                        
+                        // 24-hour editability rule check
+                        const isEditable = shiftDate.getTime() > Date.now() + 24 * 60 * 60 * 1000;
+
+                        return (
+                          <tr key={dStr} style={{ opacity: isEditable ? 1 : 0.6 }}>
+                            <td style={{ fontWeight: 600, background: "var(--bg-card)" }}>
+                              {dayName} {dayNum}
+                              {!isEditable && <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", display: "block" }}>🔒 Uneditable</span>}
+                            </td>
+
+                            {SHIFT_COLUMNS.filter(s => s.id !== "OFF").map(shiftObj => {
+                              const key = `${dStr}_${shiftObj.id}`;
+                              const val = prepGrid[key] || "";
+
+                              return (
+                                <td key={shiftObj.id} style={{ padding: "4px 8px" }}>
+                                  <select 
+                                    className="form-control"
+                                    style={{ fontSize: "0.78rem", padding: "4px 8px" }}
+                                    value={val}
+                                    onChange={(e) => setPrepGrid({ ...prepGrid, [key]: e.target.value })}
+                                    disabled={!isEditable}
+                                  >
+                                    <option value="">— Unassigned —</option>
+                                    {prepCadreStaff.map((staff: any) => (
+                                      <option key={staff.id} value={staff.id}>
+                                        {staff.firstName} {staff.lastName}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Submit Actions */}
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 20 }}>
+                  <button className="btn btn-secondary" onClick={() => setShowPrepareModal(false)}>
                     Cancel
                   </button>
-                  <button type="submit" className="btn btn-primary" disabled={assignMutation.isPending || !assignForm.userId}>
-                    {assignMutation.isPending ? "Saving Schedule..." : "💾 Save Roster Schedule"}
+                  <button 
+                    className="btn btn-primary" 
+                    onClick={() => saveRosterMutation.mutate()} 
+                    disabled={saveRosterMutation.isPending}
+                  >
+                    {saveRosterMutation.isPending ? "Saving Roster..." : "💾 Save & Publish Duty Roster"}
                   </button>
                 </div>
-              </form>
+
+              </div>
             </div>
           </div>
         )}

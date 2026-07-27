@@ -28,6 +28,16 @@ function getShiftHours(role: string, shift: string): string {
   }
 }
 
+// Helper to check if a shift date/time is strictly > 24 hours in the future
+function isShiftEditable(dateStr: string): boolean {
+  const shiftDate = new Date(dateStr);
+  // Set default morning time if time not specified
+  shiftDate.setHours(8, 0, 0, 0);
+  const now = new Date();
+  const twentyFourHoursFromNow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  return shiftDate.getTime() > twentyFourHoursFromNow.getTime();
+}
+
 // GET /api/roster
 // Fetch roster schedule for a month or date range (Visible to all staff across all departments)
 router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
@@ -69,15 +79,14 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
       orderBy: [{ date: "asc" }, { department: "asc" }],
     });
 
-    // Audit Attribution Visibility Rule:
-    // Only Admin, Proprietor, or Head of Cadres can see creator/editor details.
+    // Audit Attribution & Handover details Visibility Rule:
     const isElevated = [UserRole.ADMIN, UserRole.PROPRIETOR].includes(user.role);
 
     const sanitized = rosters.map((r: any) => {
-      // Check if user is head of this cadre or admin
-      const canSeeAudit = isElevated || r.user?.role === user.role;
+      const canSeeAudit = isElevated || (user.isHeadOfCadre && r.user?.role === user.role);
       return {
         ...r,
+        isEditable: isShiftEditable(r.date),
         createdBy: canSeeAudit ? r.createdBy : null,
         updatedBy: canSeeAudit ? r.updatedBy : null,
       };
@@ -87,6 +96,55 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
   } catch (error) {
     console.error("Error fetching duty roster:", error);
     res.status(500).json({ error: "Failed to fetch duty roster" });
+  }
+});
+
+// GET /api/roster/handover-details
+// Get Handover and Takeover details for past duty shift (Admin, Proprietor, and Head of Cadre ONLY)
+router.get("/handover-details", authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const user = req.user!;
+    const { date, department, shift, cadre } = req.query as Record<string, string>;
+
+    const isElevated = [UserRole.ADMIN, UserRole.PROPRIETOR].includes(user.role);
+    const isHead = user.isHeadOfCadre === true;
+
+    if (!isElevated && !isHead) {
+      return res.status(403).json({ error: "Only Admin, Proprietor, and Head of Cadres can view handover details." });
+    }
+
+    // Cadre scope restriction: Head of Cadre can only view their own cadre's handovers
+    if (isHead && !isElevated && cadre && cadre !== user.role) {
+      return res.status(403).json({ error: "You are only permitted to view handover details for your own cadre." });
+    }
+
+    if (!date) {
+      return res.status(400).json({ error: "Date is required" });
+    }
+
+    const startOfDay = new Date(date);
+    startOfDay.setHours(0, 0, 0, 0);
+
+    const endOfDay = new Date(date);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const handover = await prisma.handoverNote.findFirst({
+      where: {
+        createdAt: { gte: startOfDay, lte: endOfDay },
+        ...(department ? { department } : {}),
+        ...(shift ? { shift: shift.toUpperCase() } : {}),
+      },
+      include: {
+        submittedBy: { select: { id: true, firstName: true, lastName: true, role: true, staffId: true } },
+        takenOverBy: { select: { id: true, firstName: true, lastName: true, role: true, staffId: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    res.json({ handover });
+  } catch (error) {
+    console.error("Error fetching handover details:", error);
+    res.status(500).json({ error: "Failed to fetch handover details" });
   }
 });
 
@@ -116,12 +174,18 @@ router.get("/my-schedule", authenticate, async (req: AuthRequest, res: Response)
 });
 
 // POST /api/roster
-// Assign or bulk-assign duty shifts
+// Assign or bulk-assign duty shifts (ONLY Head of Cadre, Admin, Proprietor)
 router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const creatorId = req.user!.id;
-    const body = req.body;
+    const creator = req.user!;
+    const isElevated = [UserRole.ADMIN, UserRole.PROPRIETOR].includes(creator.role);
+    const isHead = creator.isHeadOfCadre === true;
 
+    if (!isElevated && !isHead) {
+      return res.status(403).json({ error: "Only Head of Cadre, Admin, or Proprietor can prepare or edit the duty roster." });
+    }
+
+    const body = req.body;
     const assignments = Array.isArray(body) ? body : [body];
 
     if (assignments.length === 0) {
@@ -137,6 +201,11 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
         continue;
       }
 
+      // Check 24-hour editability rule (only > 24 hours in the future can be created or edited)
+      if (!isShiftEditable(date)) {
+        continue; // Skip shifts within 24 hours or in past
+      }
+
       // Fetch user to determine role and shift hours
       const targetUser = await prisma.user.findUnique({
         where: { id: userId },
@@ -144,6 +213,11 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
       });
 
       if (!targetUser) continue;
+
+      // Head of Cadre can only assign staff in their own cadre
+      if (isHead && !isElevated && targetUser.role !== creator.role) {
+        continue;
+      }
 
       const shiftHours = getShiftHours(targetUser.role, shift);
       const parsedDate = new Date(date);
@@ -161,7 +235,7 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
           shiftHours,
           department,
           remarks: remarks || null,
-          updatedById: creatorId,
+          updatedById: creator.id,
         },
         create: {
           userId,
@@ -170,7 +244,7 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
           department,
           date: parsedDate,
           remarks: remarks || null,
-          createdById: creatorId,
+          createdById: creator.id,
         },
         include: {
           user: { select: { id: true, firstName: true, lastName: true, role: true } },
@@ -189,9 +263,17 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
 });
 
 // PUT /api/roster/:id
-// Update single roster entry
+// Update single roster entry (Strictly > 24h & Head of Cadre / Admin / Proprietor)
 router.put("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
+    const creator = req.user!;
+    const isElevated = [UserRole.ADMIN, UserRole.PROPRIETOR].includes(creator.role);
+    const isHead = creator.isHeadOfCadre === true;
+
+    if (!isElevated && !isHead) {
+      return res.status(403).json({ error: "Only Head of Cadre, Admin, or Proprietor can edit the duty roster." });
+    }
+
     const id = req.params.id as string;
     const { shift, department, remarks } = req.body;
 
@@ -204,6 +286,16 @@ router.put("/:id", authenticate, async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: "Duty roster entry not found" });
     }
 
+    // 24-hour editability check
+    if (!isShiftEditable(existing.date.toISOString())) {
+      return res.status(403).json({ error: "Shifts within 24 hours or in the past cannot be edited." });
+    }
+
+    // Cadre scope check
+    if (isHead && !isElevated && existing.user.role !== creator.role) {
+      return res.status(403).json({ error: "You can only edit duty rosters for staff in your cadre." });
+    }
+
     const shiftHours = shift ? getShiftHours(existing.user.role, shift) : existing.shiftHours;
 
     const updated = await db.dutyRoster.update({
@@ -212,7 +304,7 @@ router.put("/:id", authenticate, async (req: AuthRequest, res: Response) => {
         ...(shift && { shift, shiftHours }),
         ...(department && { department }),
         ...(remarks !== undefined && { remarks }),
-        updatedById: req.user!.id,
+        updatedById: creator.id,
       },
       include: {
         user: { select: { id: true, firstName: true, lastName: true, role: true } },
@@ -229,10 +321,23 @@ router.put("/:id", authenticate, async (req: AuthRequest, res: Response) => {
 });
 
 // DELETE /api/roster/:id
-// Delete a roster entry
+// Delete a roster entry (> 24h only)
 router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
+    const creator = req.user!;
+    const isElevated = [UserRole.ADMIN, UserRole.PROPRIETOR].includes(creator.role);
+    const isHead = creator.isHeadOfCadre === true;
+
+    if (!isElevated && !isHead) {
+      return res.status(403).json({ error: "Only Head of Cadre, Admin, or Proprietor can delete duty roster entries." });
+    }
+
     const id = req.params.id as string;
+    const existing = await db.dutyRoster.findUnique({ where: { id } });
+    if (existing && !isShiftEditable(existing.date.toISOString())) {
+      return res.status(403).json({ error: "Shifts within 24 hours or in the past cannot be deleted." });
+    }
+
     await db.dutyRoster.delete({ where: { id } });
     res.json({ message: "Roster entry removed successfully" });
   } catch (error) {
