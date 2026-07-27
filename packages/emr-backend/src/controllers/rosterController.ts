@@ -90,7 +90,7 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
     const isElevated = [UserRole.ADMIN, UserRole.PROPRIETOR].includes(user.role);
 
     const sanitized = rosters.map((r: any) => {
-      const canSeeAudit = isElevated || (user.isHeadOfCadre && isRoleInCadre(user.role, r.user?.role));
+      const canSeeAudit = isElevated || (user.isHeadOfCadre && isRoleInCadre(user.role, r.user?.role)) || r.userId === user.id;
       return {
         ...r,
         isEditable: isShiftEditable(r.date),
@@ -107,23 +107,11 @@ router.get("/", authenticate, async (req: AuthRequest, res: Response) => {
 });
 
 // GET /api/roster/handover-details
-// Get Handover and Takeover details for past duty shift (Admin, Proprietor, and Head of Cadre ONLY)
+// Get Handover and Takeover details for past duty shift (Admin, Proprietor, Head of Cadre, or Creator/Taker of shift)
 router.get("/handover-details", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const user = req.user!;
     const { date, department, shift, cadre } = req.query as Record<string, string>;
-
-    const isElevated = [UserRole.ADMIN, UserRole.PROPRIETOR].includes(user.role);
-    const isHead = user.isHeadOfCadre === true;
-
-    if (!isElevated && !isHead) {
-      return res.status(403).json({ error: "Only Admin, Proprietor, and Head of Cadres can view handover details." });
-    }
-
-    // Cadre scope restriction: Head of Cadre can only view their own cadre's handovers
-    if (isHead && !isElevated && cadre && !isRoleInCadre(user.role, cadre)) {
-      return res.status(403).json({ error: "You are only permitted to view handover details for your own cadre." });
-    }
 
     if (!date) {
       return res.status(400).json({ error: "Date is required" });
@@ -147,6 +135,24 @@ router.get("/handover-details", authenticate, async (req: AuthRequest, res: Resp
       },
       orderBy: { createdAt: "desc" },
     });
+
+    if (!handover) {
+      return res.json({ handover: null });
+    }
+
+    const isElevated = [UserRole.ADMIN, UserRole.PROPRIETOR].includes(user.role);
+    const isHead = user.isHeadOfCadre === true;
+    const isCreatorOrTaker = handover.submittedById === user.id || handover.takenOverById === user.id;
+
+    if (!isElevated && !isCreatorOrTaker) {
+      if (isHead) {
+        if (cadre && !isRoleInCadre(user.role, cadre)) {
+          return res.status(403).json({ error: "You can only view handover details for your own cadre." });
+        }
+      } else {
+        return res.status(403).json({ error: "You are permitted to view handover details that you created or took over." });
+      }
+    }
 
     res.json({ handover });
   } catch (error) {
@@ -181,7 +187,7 @@ router.get("/my-schedule", authenticate, async (req: AuthRequest, res: Response)
 });
 
 // POST /api/roster
-// Assign or bulk-assign duty shifts (ONLY Head of Cadre for their cadre & department, or Admin/Proprietor)
+// Assign or bulk-assign duty shifts
 router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const creator = req.user!;
@@ -208,12 +214,11 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
         continue;
       }
 
-      // Check 24-hour editability rule (only > 24 hours in the future can be created or edited)
+      // Check 24-hour editability rule
       if (!isShiftEditable(date)) {
-        continue; // Skip shifts within 24 hours or in past
+        continue;
       }
 
-      // Fetch target user to verify cadre
       const targetUser = await prisma.user.findUnique({
         where: { id: userId },
         select: { id: true, role: true },
@@ -221,7 +226,6 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
 
       if (!targetUser) continue;
 
-      // Head of Cadre restriction: can ONLY edit duty roster for staff in their own cadre
       if (isHead && !isElevated && !isRoleInCadre(creator.role, targetUser.role)) {
         continue;
       }
@@ -270,7 +274,6 @@ router.post("/", authenticate, async (req: AuthRequest, res: Response) => {
 });
 
 // PUT /api/roster/:id
-// Update single roster entry (Strictly > 24h & Head of Cadre for own cadre / Admin / Proprietor)
 router.put("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const creator = req.user!;
@@ -293,12 +296,10 @@ router.put("/:id", authenticate, async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: "Duty roster entry not found" });
     }
 
-    // 24-hour editability check
     if (!isShiftEditable(existing.date.toISOString())) {
       return res.status(403).json({ error: "Shifts within 24 hours or in the past cannot be edited." });
     }
 
-    // Cadre scope check
     if (isHead && !isElevated && !isRoleInCadre(creator.role, existing.user.role)) {
       return res.status(403).json({ error: "You can only edit duty rosters for staff in your cadre." });
     }
@@ -328,7 +329,6 @@ router.put("/:id", authenticate, async (req: AuthRequest, res: Response) => {
 });
 
 // DELETE /api/roster/:id
-// Delete a roster entry (> 24h only & Head of Cadre for own cadre / Admin / Proprietor)
 router.delete("/:id", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     const creator = req.user!;

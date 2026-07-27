@@ -294,14 +294,18 @@ export default function StaffDutyRosterPage() {
     const isFutureEditable = shiftDate.getTime() > Date.now() + 24 * 60 * 60 * 1000;
 
     if (isPast) {
-      // Permission Check: Only Admin, Proprietor, and Head of Cadre can view handover details
-      if (!isAdmin && !isHeadOfCadre) {
-        toast.error("Handover details are restricted to Admin, Proprietor, and Head of Cadre.");
+      const hNote = getHandoverForShift(dStr, shiftObj.id, filterDept || "OPD");
+      const isCreatorOrTaker = hNote && (hNote.submittedById === user?.id || hNote.takenOverById === user?.id);
+      const isAssignedUser = assignedList.some((r) => r.userId === user?.id);
+
+      // Permission Check: Admin, Proprietor, Head of Cadre, OR staff who created/took over/was scheduled on the shift
+      if (!isAdmin && !isHeadOfCadre && !isCreatorOrTaker && !isAssignedUser) {
+        toast.error("Handover details are restricted to Admin, Proprietor, Head of Cadre, or staff who created/took over the shift.");
         return;
       }
 
-      // Check Cadre scope: Head of Cadre can only view their own cadre's handover details
-      if (isHeadOfCadre && !isAdmin) {
+      // Check Cadre scope for Head of Cadre if not creator or taker
+      if (isHeadOfCadre && !isAdmin && !isCreatorOrTaker && !isAssignedUser) {
         const hasCadreMatch = assignedList.some((r) => r.user?.role === user?.role);
         if (!hasCadreMatch && assignedList.length > 0) {
           toast.error(`You are only permitted to view handover details for the ${user?.role?.replace("_", " ")} cadre.`);
@@ -309,7 +313,6 @@ export default function StaffDutyRosterPage() {
         }
       }
 
-      const hNote = getHandoverForShift(dStr, shiftObj.id, filterDept || "OPD");
       setSelectedHandoverModal({
         date: d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }),
         shift: shiftObj.label,
