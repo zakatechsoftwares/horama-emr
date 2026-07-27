@@ -15,11 +15,10 @@ export function useInactivityTimeout(timeoutMinutes: number = 7) {
     if (EXEMPT_ROLES.includes(user.role)) return;
 
     const timeoutMs = timeoutMinutes * 60 * 1000;
+    const mountTime = Date.now();
 
-    // Record initial activity timestamp if not set
-    if (!localStorage.getItem(LAST_ACTIVITY_KEY)) {
-      localStorage.setItem(LAST_ACTIVITY_KEY, Date.now().toString());
-    }
+    // Reset initial activity timestamp to NOW on session mount start
+    localStorage.setItem(LAST_ACTIVITY_KEY, Date.now().toString());
 
     const updateActivity = () => {
       localStorage.setItem(LAST_ACTIVITY_KEY, Date.now().toString());
@@ -75,12 +74,15 @@ export function useInactivityTimeout(timeoutMinutes: number = 7) {
 
     // Interval checking: Verify strict inactivity (7 full minutes of zero activity across all tabs)
     checkIntervalId.current = setInterval(() => {
+      // Safety guard: do not trigger auto-logout within first 30 seconds after mounting/signing in
+      if (Date.now() - mountTime < 30000) return;
+
       const lastActivityStr = localStorage.getItem(LAST_ACTIVITY_KEY);
       const lastActivity = lastActivityStr ? parseInt(lastActivityStr, 10) : Date.now();
       const elapsed = Date.now() - lastActivity;
 
       if (elapsed >= timeoutMs) {
-        console.log(`[AutoLogout] User inactive for ${Math.round(elapsed / 1000)}s (>= 7 minutes). Logging out.`);
+        console.log(`[AutoLogout] User inactive for ${Math.round(elapsed / 1000)}s (>= ${timeoutMinutes} minutes). Logging out.`);
         logout();
       }
     }, 5000);

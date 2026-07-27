@@ -8,6 +8,8 @@ export const api = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
+export const WS_URL = process.env.NEXT_PUBLIC_WS_URL || (typeof window !== "undefined" ? `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.hostname}:4001/ws` : "ws://localhost:4001/ws");
+
 // Attach access token to every request
 api.interceptors.request.use((config) => {
   const token = Cookies.get("emr_access_token");
@@ -53,23 +55,27 @@ api.interceptors.response.use(
         const refresh = Cookies.get("emr_refresh_token");
         if (!refresh) throw new Error("No refresh token");
         const { data } = await axios.post(`${BASE_URL}/api/auth/refresh`, { refreshToken: refresh });
-        Cookies.set("emr_access_token", data.accessToken, { expires: 1 });
-        Cookies.set("emr_refresh_token", data.refreshToken, { expires: 7 });
+        
+        Cookies.set("emr_access_token", data.accessToken, { expires: 1, path: "/", sameSite: "lax" });
+        Cookies.set("emr_refresh_token", data.refreshToken, { expires: 7, path: "/", sameSite: "lax" });
+        
         original.headers.Authorization = `Bearer ${data.accessToken}`;
         processQueue(null, data.accessToken);
         return api(original);
       } catch (refreshErr) {
         processQueue(refreshErr, null);
-        Cookies.remove("emr_access_token");
-        Cookies.remove("emr_refresh_token");
+        Cookies.remove("emr_access_token", { path: "/" });
+        Cookies.remove("emr_refresh_token", { path: "/" });
+        if (typeof window !== "undefined") {
+          localStorage.removeItem("emr_last_activity_timestamp");
+        }
         window.location.href = "/login";
         return Promise.reject(refreshErr);
       } finally {
         isRefreshing = false;
       }
     }
+
     return Promise.reject(error);
   }
 );
-
-export const WS_URL = BASE_URL.replace(/^http/, "ws") + "/ws";

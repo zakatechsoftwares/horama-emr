@@ -34,8 +34,15 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true });
         try {
           const { data } = await api.post("/auth/login", { email, password });
-          Cookies.set("emr_access_token", data.accessToken, { expires: 1 });
-          Cookies.set("emr_refresh_token", data.refreshToken, { expires: 7 });
+          
+          // Always set path: "/" so cookies are accessible across all dashboard pages
+          Cookies.set("emr_access_token", data.accessToken, { expires: 1, path: "/", sameSite: "lax" });
+          Cookies.set("emr_refresh_token", data.refreshToken, { expires: 7, path: "/", sameSite: "lax" });
+          
+          if (typeof window !== "undefined") {
+            localStorage.setItem("emr_last_activity_timestamp", Date.now().toString());
+          }
+
           set({ user: data.user, isLoading: false });
         } catch (err) {
           set({ isLoading: false });
@@ -48,8 +55,13 @@ export const useAuthStore = create<AuthState>()(
         try {
           await api.post("/auth/logout", { refreshToken: refresh });
         } catch {}
-        Cookies.remove("emr_access_token");
-        Cookies.remove("emr_refresh_token");
+        
+        Cookies.remove("emr_access_token", { path: "/" });
+        Cookies.remove("emr_refresh_token", { path: "/" });
+        if (typeof window !== "undefined") {
+          localStorage.removeItem("emr_last_activity_timestamp");
+        }
+
         set({ user: null });
         window.location.href = "/login";
       },
