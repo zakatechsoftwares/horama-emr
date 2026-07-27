@@ -50,6 +50,7 @@ export default function StaffDutyRosterPage() {
     formattedDate: string;
     shiftId: string;
     shiftLabel: string;
+    cadre: string;
     department: string;
     assignedUserId: string;
     rosterId?: string;
@@ -142,20 +143,26 @@ export default function StaffDutyRosterPage() {
     }
   }, [prepCadre, activeDeptOptions]);
 
-  // Filter Staff Members by Cadre for Preparation Matrix & Single Edit
+  // Filter Staff Members by Cadre strictly
   const getStaffByCadre = (targetCadre: string) => {
-    const filtered = staffList.filter((s: any) => {
+    if (!targetCadre || targetCadre === "ALL") return staffList;
+    return staffList.filter((s: any) => {
       if (targetCadre === "PHARMACIST") return ["PHARMACIST", "PHARMACY_TECH"].includes(s.role);
       if (targetCadre === "LAB_SCIENTIST") return ["LAB_SCIENTIST", "LAB_TECHNICIAN"].includes(s.role);
       return s.role === targetCadre;
     });
-    return filtered.length > 0 ? filtered : staffList;
   };
 
   const prepCadreStaff = useMemo(() => {
     const roleToUse = (!isAdmin && isHeadOfCadre) ? user?.role || "DOCTOR" : prepCadre;
     return getStaffByCadre(roleToUse);
   }, [staffList, prepCadre, user?.role, isAdmin, isHeadOfCadre]);
+
+  // Single Edit Staff List matching selected singleEditModal.cadre
+  const singleEditStaffList = useMemo(() => {
+    if (!singleEditModal?.cadre) return staffList;
+    return getStaffByCadre(singleEditModal.cadre);
+  }, [staffList, singleEditModal?.cadre]);
 
   // Preparation Form State: [YYYY-MM-DD_SHIFT] -> userId
   const [prepGrid, setPrepGrid] = useState<Record<string, string>>({});
@@ -325,14 +332,20 @@ export default function StaffDutyRosterPage() {
       }
 
       const firstEntry = assignedList[0];
-      const targetCadreToUse = (!isAdmin && isHeadOfCadre) ? user?.role || "DOCTOR" : (filterCadre !== "ALL" ? filterCadre : "DOCTOR");
-      const availableDepts = getCadreDepartmentOptions(targetCadreToUse);
+      // Determine Cadre for single edit modal:
+      let targetCadre = firstEntry?.user?.role;
+      if (!targetCadre) {
+        targetCadre = (!isAdmin && isHeadOfCadre) ? user?.role || "DOCTOR" : (filterCadre !== "ALL" ? filterCadre : "DOCTOR");
+      }
+
+      const availableDepts = getCadreDepartmentOptions(targetCadre);
 
       setSingleEditModal({
         dateStr: dStr,
         formattedDate: d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }),
         shiftId: shiftObj.id,
         shiftLabel: shiftObj.label,
+        cadre: targetCadre,
         department: firstEntry?.department || availableDepts[0] || "OPD",
         assignedUserId: firstEntry?.userId || "",
         rosterId: firstEntry?.id,
@@ -595,10 +608,10 @@ export default function StaffDutyRosterPage() {
         {/* Single Duty Shift Edit Modal for Future Slots (> 24h) */}
         {singleEditModal && (
           <div className="modal-backdrop">
-            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 480, padding: 0, overflow: "hidden" }}>
+            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 500, padding: 0, overflow: "hidden" }}>
               <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(0,0,0,0.02)" }}>
                 <div>
-                  <div className="section-title">Edit Cadre Duty Shift Slot</div>
+                  <div className="section-title">Edit Duty Shift Slot</div>
                   <div className="section-subtitle">{singleEditModal.formattedDate} • {singleEditModal.shiftLabel}</div>
                 </div>
                 <button className="btn btn-secondary btn-sm" onClick={() => setSingleEditModal(null)}>
@@ -614,8 +627,37 @@ export default function StaffDutyRosterPage() {
                 style={{ padding: 24 }}
               >
                 <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  
+                  {/* Cadre Selector */}
                   <div>
-                    <label className="form-label">Assigned Staff Member ({(!isAdmin && isHeadOfCadre) ? user?.role?.replace("_", " ") : "Cadre"}) *</label>
+                    <label className="form-label">Target Cadre *</label>
+                    <select
+                      className="form-control"
+                      value={singleEditModal.cadre}
+                      onChange={(e) => {
+                        const newCadre = e.target.value;
+                        const newDepts = getCadreDepartmentOptions(newCadre);
+                        setSingleEditModal({
+                          ...singleEditModal,
+                          cadre: newCadre,
+                          department: newDepts[0] || "OPD",
+                          assignedUserId: "",
+                        });
+                      }}
+                      disabled={!isAdmin && isHeadOfCadre}
+                      style={{ background: "var(--bg-card)", color: "var(--text-primary)" }}
+                    >
+                      {CADRES.filter(c => c.id !== "ALL").map(c => (
+                        <option key={c.id} value={c.id} style={{ background: "#1e293b", color: "#fff" }}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Staff Member Selector */}
+                  <div>
+                    <label className="form-label">Assigned Staff Member *</label>
                     <select 
                       className="form-control" 
                       value={singleEditModal.assignedUserId}
@@ -623,14 +665,15 @@ export default function StaffDutyRosterPage() {
                       style={{ background: "var(--bg-card)", color: "var(--text-primary)" }}
                     >
                       <option value="" style={{ background: "#1e293b", color: "#fff" }}>— Unassigned (Clear Slot) —</option>
-                      {prepCadreStaff.map((staff: any) => (
+                      {singleEditStaffList.map((staff: any) => (
                         <option key={staff.id} value={staff.id} style={{ background: "#1e293b", color: "#fff" }}>
-                          {staff.firstName} {staff.lastName} ({staff.role.replace("_", " ")})
+                          {staff.firstName} {staff.lastName} ({staff.role?.replace("_", " ")})
                         </option>
                       ))}
                     </select>
                   </div>
 
+                  {/* Department Selector */}
                   <div>
                     <label className="form-label">Department / Ward *</label>
                     <select 
@@ -639,7 +682,7 @@ export default function StaffDutyRosterPage() {
                       onChange={(e) => setSingleEditModal({ ...singleEditModal, department: e.target.value })}
                       style={{ background: "var(--bg-card)", color: "var(--text-primary)" }}
                     >
-                      {activeDeptOptions.map((d) => (
+                      {getCadreDepartmentOptions(singleEditModal.cadre).map((d) => (
                         <option key={d} value={d} style={{ background: "#1e293b", color: "#fff" }}>{d}</option>
                       ))}
                     </select>
