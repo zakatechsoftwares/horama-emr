@@ -144,11 +144,12 @@ export default function StaffDutyRosterPage() {
 
   // Filter Staff Members by Cadre for Preparation Matrix & Single Edit
   const getStaffByCadre = (targetCadre: string) => {
-    return staffList.filter((s: any) => {
+    const filtered = staffList.filter((s: any) => {
       if (targetCadre === "PHARMACIST") return ["PHARMACIST", "PHARMACY_TECH"].includes(s.role);
       if (targetCadre === "LAB_SCIENTIST") return ["LAB_SCIENTIST", "LAB_TECHNICIAN"].includes(s.role);
       return s.role === targetCadre;
     });
+    return filtered.length > 0 ? filtered : staffList;
   };
 
   const prepCadreStaff = useMemo(() => {
@@ -459,12 +460,12 @@ export default function StaffDutyRosterPage() {
               <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading duty roster matrix...</div>
             ) : (
               <div style={{ overflowX: "auto" }}>
-                <table className="emr-table" style={{ fontSize: "0.82rem", width: "100%" }}>
+                <table className="emr-table" style={{ fontSize: "0.82rem", width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
                   <thead>
                     <tr>
-                      <th style={{ minWidth: 150 }}>Day / Date</th>
+                      <th style={{ minWidth: 150, borderRight: "2px solid var(--border-color)" }}>Day / Date</th>
                       {SHIFT_COLUMNS.map((shift) => (
-                        <th key={shift.id} style={{ minWidth: 180, textAlign: "center" }}>
+                        <th key={shift.id} style={{ minWidth: 180, textAlign: "center", borderRight: "2px solid var(--border-color)" }}>
                           <span style={{ marginRight: 6 }}>{shift.icon}</span>
                           {shift.label}
                         </th>
@@ -489,7 +490,7 @@ export default function StaffDutyRosterPage() {
                       return (
                         <tr key={dStr} style={{ background: isWeekend ? "rgba(234,179,8,0.02)" : undefined }}>
                           {/* Row Header: Date */}
-                          <td style={{ fontWeight: 600, borderRight: "1px solid var(--border-color)", background: "var(--bg-card)" }}>
+                          <td style={{ fontWeight: 600, borderRight: "2px solid var(--border-color)", background: "var(--bg-card)" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                               <span style={{ fontSize: "0.95rem", fontWeight: 700, color: isWeekend ? "#ca8a04" : "var(--text-primary)" }}>
                                 {dayName} {dayNum} {monthName}
@@ -520,6 +521,7 @@ export default function StaffDutyRosterPage() {
                                 style={{ 
                                   padding: "8px 10px", 
                                   verticalAlign: "top",
+                                  borderRight: "2px solid var(--border-color)",
                                   cursor: (isPast || (isFutureEditable && canPrepareRoster)) ? "pointer" : "default",
                                   background: isPast ? "rgba(0,0,0,0.01)" : (isFutureEditable ? "rgba(16,185,129,0.02)" : undefined),
                                   transition: "background 0.2s ease",
@@ -618,10 +620,11 @@ export default function StaffDutyRosterPage() {
                       className="form-control" 
                       value={singleEditModal.assignedUserId}
                       onChange={(e) => setSingleEditModal({ ...singleEditModal, assignedUserId: e.target.value })}
+                      style={{ background: "var(--bg-card)", color: "var(--text-primary)" }}
                     >
-                      <option value="">— Unassigned (Clear Slot) —</option>
+                      <option value="" style={{ background: "#1e293b", color: "#fff" }}>— Unassigned (Clear Slot) —</option>
                       {prepCadreStaff.map((staff: any) => (
-                        <option key={staff.id} value={staff.id}>
+                        <option key={staff.id} value={staff.id} style={{ background: "#1e293b", color: "#fff" }}>
                           {staff.firstName} {staff.lastName} ({staff.role.replace("_", " ")})
                         </option>
                       ))}
@@ -634,9 +637,10 @@ export default function StaffDutyRosterPage() {
                       className="form-control"
                       value={singleEditModal.department}
                       onChange={(e) => setSingleEditModal({ ...singleEditModal, department: e.target.value })}
+                      style={{ background: "var(--bg-card)", color: "var(--text-primary)" }}
                     >
                       {activeDeptOptions.map((d) => (
-                        <option key={d} value={d}>{d}</option>
+                        <option key={d} value={d} style={{ background: "#1e293b", color: "#fff" }}>{d}</option>
                       ))}
                     </select>
                   </div>
@@ -740,7 +744,7 @@ export default function StaffDutyRosterPage() {
         {/* Redesigned "Prepare / Edit Duty Roster" Modal (Matrix Grid for Target Cadre) */}
         {showPrepareModal && (
           <div className="modal-backdrop">
-            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 900, width: "95%", padding: 0, overflow: "hidden" }}>
+            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 940, width: "95%", padding: 0, overflow: "visible" }}>
               <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", background: "rgba(0,0,0,0.02)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <div className="section-title">Prepare / Edit Cadre Duty Roster</div>
@@ -760,10 +764,11 @@ export default function StaffDutyRosterPage() {
                       className="form-control" 
                       value={prepCadre} 
                       onChange={(e) => setPrepCadre(e.target.value)}
-                      disabled={!isAdmin && isHeadOfCadre} // Head of Cadre is locked to their own cadre
+                      disabled={!isAdmin && isHeadOfCadre}
+                      style={{ background: "var(--bg-card)", color: "var(--text-primary)" }}
                     >
                       {CADRES.filter(c => c.id !== "ALL").map(c => (
-                        <option key={c.id} value={c.id}>{c.label}</option>
+                        <option key={c.id} value={c.id} style={{ background: "#1e293b", color: "#fff" }}>{c.label}</option>
                       ))}
                     </select>
                   </div>
@@ -774,9 +779,10 @@ export default function StaffDutyRosterPage() {
                       className="form-control" 
                       value={prepDept} 
                       onChange={(e) => setPrepDept(e.target.value)}
+                      style={{ background: "var(--bg-card)", color: "var(--text-primary)" }}
                     >
                       {activeDeptOptions.map(d => (
-                        <option key={d} value={d}>{d}</option>
+                        <option key={d} value={d} style={{ background: "#1e293b", color: "#fff" }}>{d}</option>
                       ))}
                     </select>
                   </div>
@@ -787,13 +793,13 @@ export default function StaffDutyRosterPage() {
                 </div>
 
                 {/* Matrix Table for Preparation (Columns = Shifts, Rows = Days of Month, Cells = Staff Select) */}
-                <div className="table-scroll-container" style={{ maxHeight: 420, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)" }}>
-                  <table className="emr-table" style={{ fontSize: "0.8rem", width: "100%" }}>
+                <div style={{ maxHeight: 420, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", background: "var(--bg-card)" }}>
+                  <table className="emr-table" style={{ fontSize: "0.8rem", width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
                     <thead>
                       <tr>
-                        <th style={{ minWidth: 140 }}>Date</th>
+                        <th style={{ minWidth: 140, borderRight: "2px solid var(--border-color)" }}>Date</th>
                         {SHIFT_COLUMNS.filter(s => s.id !== "OFF").map(shift => (
-                          <th key={shift.id} style={{ textAlign: "center", minWidth: 160 }}>
+                          <th key={shift.id} style={{ textAlign: "center", minWidth: 170, borderRight: "2px solid var(--border-color)" }}>
                             {shift.icon} {shift.label}
                           </th>
                         ))}
@@ -812,8 +818,8 @@ export default function StaffDutyRosterPage() {
                         const isEditable = shiftDate.getTime() > Date.now() + 24 * 60 * 60 * 1000;
 
                         return (
-                          <tr key={dStr} style={{ opacity: isEditable ? 1 : 0.6 }}>
-                            <td style={{ fontWeight: 600, background: "var(--bg-card)" }}>
+                          <tr key={dStr} style={{ opacity: isEditable ? 1 : 0.65 }}>
+                            <td style={{ fontWeight: 600, borderRight: "2px solid var(--border-color)", background: "var(--bg-card)" }}>
                               {dayName} {dayNum}
                               {!isEditable && <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", display: "block" }}>🔒 Uneditable</span>}
                             </td>
@@ -823,17 +829,25 @@ export default function StaffDutyRosterPage() {
                               const val = prepGrid[key] || "";
 
                               return (
-                                <td key={shiftObj.id} style={{ padding: "4px 8px" }}>
+                                <td key={shiftObj.id} style={{ padding: "6px 8px", borderRight: "2px solid var(--border-color)", position: "relative" }}>
                                   <select 
                                     className="form-control"
-                                    style={{ fontSize: "0.78rem", padding: "4px 8px" }}
+                                    style={{ 
+                                      fontSize: "0.8rem", 
+                                      padding: "6px 8px", 
+                                      width: "100%", 
+                                      background: "var(--bg-card)",
+                                      color: "var(--text-primary)",
+                                      borderColor: "var(--border-color)",
+                                      cursor: isEditable ? "pointer" : "not-allowed",
+                                    }}
                                     value={val}
                                     onChange={(e) => setPrepGrid({ ...prepGrid, [key]: e.target.value })}
                                     disabled={!isEditable}
                                   >
-                                    <option value="">— Unassigned —</option>
+                                    <option value="" style={{ background: "#1e293b", color: "#ffffff" }}>— Unassigned —</option>
                                     {prepCadreStaff.map((staff: any) => (
-                                      <option key={staff.id} value={staff.id}>
+                                      <option key={staff.id} value={staff.id} style={{ background: "#1e293b", color: "#ffffff" }}>
                                         {staff.firstName} {staff.lastName}
                                       </option>
                                     ))}
