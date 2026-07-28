@@ -93,6 +93,8 @@ import dedicatedAccountsRoutes from "./controllers/dedicatedAccountsController";
 import certificatesRoutes from "./controllers/certificatesController";
 
 import rosterRoutes from "./controllers/rosterController";
+import volusonRoutes from "./controllers/volusonController";
+import { startVolusonDicomServer } from "./services/volusonDicomService";
 
 // ── API Routes ───────────────────────────────────────────────────────────────
 app.use("/api/auth", authRoutes);
@@ -133,6 +135,7 @@ app.use("/api/handovers", handoversRoutes);
 app.use("/api/incidents", incidentsRoutes);
 app.use("/api/certificates", certificatesRoutes);
 app.use("/api/roster", rosterRoutes);
+app.use("/api/voluson", volusonRoutes);
 
 // ── Error Handler ────────────────────────────────────────────────────────────
 app.use(errorHandler);
@@ -142,6 +145,7 @@ startStockAlertCron();
 startDraftCleanupCron();
 startAppointmentRemindersCron();
 startGmailListener();
+startVolusonDicomServer(11112);
 
 // ── Start ────────────────────────────────────────────────────────────────────
 server.listen(Number(PORT), "0.0.0.0", () => {

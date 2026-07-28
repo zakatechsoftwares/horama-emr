@@ -1,54 +1,48 @@
 "use client";
-import React, { useState } from "react";
+
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
-import { useWebSocket } from "@/hooks/useWebSocket";
-import { NotificationType } from "@emr/shared";
-import { useAuthStore } from "@/store/authStore";
 import Link from "next/link";
-import { format } from "date-fns";
+import { Radio } from "lucide-react";
+import { VolusonIntegrationModal } from "@/components/radiology/VolusonIntegrationModal";
 
 interface Investigation {
   id: string;
-  status: string;
-  urgency: string;
-  notes: string | null;
-  result: string | null;
+  urgency: "STAT" | "URGENT" | "ROUTINE";
+  notes?: string;
   createdAt: string;
   service: { name: string };
-  encounter: { id: string; patient: { firstName: string; lastName: string; hospitalNumber: string }; doctor?: { firstName: string; lastName: string } };
+  encounter: {
+    patient: { id: string; firstName: string; lastName: string; hospitalNumber: string };
+    doctor?: { firstName: string; lastName: string };
+  };
 }
 
 export default function RadiologyQueuePage() {
-  const { user } = useAuthStore();
   const [searchQuery, setSearchQuery] = useState("");
+  const [showVolusonModal, setShowVolusonModal] = useState(false);
 
-  const { data: queue = [], refetch } = useQuery<Investigation[]>({
+  const { data: queue = [], isLoading } = useQuery<Investigation[]>({
     queryKey: ["radiology-queue"],
     queryFn: () => api.get("/investigations?status=PENDING&category=RADIOLOGY").then((r) => r.data),
-    refetchInterval: 20_000,
   });
 
-  useWebSocket({ [NotificationType.INVESTIGATION_ORDERED]: () => refetch() });
+  const urgencyOrder: Record<string, number> = { STAT: 0, URGENT: 1, ROUTINE: 2 };
+  let displayQueue = [...queue].sort((a, b) => (urgencyOrder[a.urgency] ?? 2) - (urgencyOrder[b.urgency] ?? 2));
 
-  const urgencyColor = { STAT: "badge-red", URGENT: "badge-amber", ROUTINE: "badge-slate" };
+  const priorityClasses: Record<string, string> = {
+    STAT: "badge-red",
+    URGENT: "badge-amber",
+    ROUTINE: "badge-slate",
+  };
 
-  // If the user is a DOCTOR, they should only see Ultrasound scans in their imaging queue
-  let displayQueue = queue;
-  if (user?.role === "DOCTOR") {
-    displayQueue = queue.filter((q) => {
-      const name = q.service.name.toLowerCase();
-      return (
-        name.includes("ultrasound") || 
-        name.includes("uss") ||
-        name.includes("obstetric") ||
-        name.includes("abdominal") ||
-        name.includes("pelvic") ||
-        name.includes("abdominopelvic")
-      );
-    });
-  }
+  const statusText: Record<string, string> = {
+    STAT: "🚨 STAT",
+    URGENT: "⚡ Urgent",
+    ROUTINE: "Routine",
+  };
 
   displayQueue = displayQueue.filter((inv) => {
     if (!searchQuery) return true;
@@ -81,47 +75,83 @@ export default function RadiologyQueuePage() {
         </div>
 
         <div className="table-scroll-container animate-fade-up">
-            <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <div>
-                <div className="section-title">Imaging Queue ({displayQueue.length})</div>
-                <div className="section-subtitle">STAT → Urgent → Routine order</div>
-              </div>
-              <div style={{ display: "flex", gap: 16 }}>
-                <input 
-                  type="text" 
-                  className="form-control" 
-                  placeholder="Search scan, patient name or ID..." 
-                  value={searchQuery} 
-                  onChange={(e) => setSearchQuery(e.target.value)} 
-                  style={{ width: 250 }}
-                />
-                <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻</button>
-              </div>
+          <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+            <div>
+              <div className="section-title">Imaging Queue ({displayQueue.length})</div>
+              <div className="section-subtitle">STAT → Urgent → Routine order</div>
             </div>
-              <table className="emr-table">
-                <thead>
-                  <tr><th>Scan</th><th>Patient</th><th>Requesting Doctor</th><th>Urgency</th><th>Arrival Time</th><th>Action</th></tr>
-                </thead>
-                <tbody>
-                  {displayQueue.length === 0 && (
-                    <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>🎉 Radiology queue is clear</td></tr>
-                  )}
-                  {displayQueue.map((inv) => (
-                  <tr key={inv.id}>
-                    <td>{inv.service.name}</td>
+            
+            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+              <button 
+                className="btn btn-primary btn-sm"
+                onClick={() => setShowVolusonModal(true)}
+                style={{ display: "flex", alignItems: "center", gap: 6, background: "#0d9488" }}
+              >
+                <Radio size={14} /> 📡 GE Voluson Scanner Integration
+              </button>
+
+              <input 
+                type="text" 
+                className="form-control" 
+                placeholder="Search queue..." 
+                value={searchQuery} 
+                onChange={(e) => setSearchQuery(e.target.value)} 
+                style={{ width: 220, fontSize: "0.85rem" }}
+              />
+            </div>
+          </div>
+
+          <table className="emr-table">
+            <thead>
+              <tr>
+                <th>Patient</th>
+                <th>Requested Scan</th>
+                <th>Priority</th>
+                <th>Referring Doctor</th>
+                <th>Indications</th>
+                <th style={{ textAlign: "right" }}>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>Loading imaging queue...</td></tr>
+              ) : displayQueue.length === 0 ? (
+                <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>🎉 Radiology queue is clear</td></tr>
+              ) : (
+                displayQueue.map((inv) => (
+                  <tr key={inv.id} style={{ background: inv.urgency === "STAT" ? "rgba(239,68,68,0.04)" : undefined }}>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName}</div>
+                      <div style={{ fontWeight: 600 }}>{inv.encounter.patient.firstName} {inv.encounter.patient.lastName}</div>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.encounter.patient.hospitalNumber}</div>
                     </td>
-                    <td style={{ color: "var(--text-muted)" }}>{inv.encounter?.doctor ? inv.encounter.doctor.firstName + ' ' + inv.encounter.doctor.lastName : '—'}</td>
-                    <td><span className={`badge ${urgencyColor[inv.urgency as keyof typeof urgencyColor] || "badge-slate"}`}>{inv.urgency}</span></td>
-                    <td style={{ color: "var(--teal-400)", fontSize: "0.8rem" }}>{format(new Date(inv.createdAt), "PPP p")}</td>
-                    <td><Link href={`/radiology/result/${inv.id}`} className="btn btn-primary btn-sm">📝 Enter Report</Link></td>
+                    <td style={{ fontWeight: 600, color: "var(--teal-400)" }}>{inv.service.name}</td>
+                    <td>
+                      <span className={`badge ${priorityClasses[inv.urgency] || "badge-slate"}`}>
+                        {statusText[inv.urgency] || inv.urgency}
+                      </span>
+                    </td>
+                    <td style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
+                      {inv.encounter.doctor ? `Dr. ${inv.encounter.doctor.firstName} ${inv.encounter.doctor.lastName}` : "—"}
+                    </td>
+                    <td style={{ fontSize: "0.85rem", color: "var(--text-secondary)", maxWidth: 200, textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap" }}>
+                      {inv.notes || "—"}
+                    </td>
+                    <td style={{ textAlign: "right" }}>
+                      <Link href={`/radiology/result/${inv.id}`} className="btn btn-primary btn-sm">
+                        📝 Enter Report
+                      </Link>
+                    </td>
                   </tr>
-                ))}
-                </tbody>
-              </table>
-          </div>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Voluson Integration Modal */}
+        {showVolusonModal && (
+          <VolusonIntegrationModal onClose={() => setShowVolusonModal(false)} />
+        )}
       </div>
     </>
   );

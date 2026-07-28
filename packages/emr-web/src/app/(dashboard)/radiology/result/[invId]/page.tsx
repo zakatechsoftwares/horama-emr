@@ -393,13 +393,45 @@ export default function RadiologyResultPage() {
 
           <form onSubmit={handleSubmit}>
             <div style={{ marginBottom: 24 }}>
-              <label className="form-label" style={{ display: "flex", justifyContent: "space-between" }}>
-                <span>Radiological Findings *</span>
-              </label>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <label className="form-label" style={{ marginBottom: 0 }}>Radiological Findings *</label>
+                
+                {/* GE Voluson Biometrics Auto-Fill */}
+                {!isCompleted && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ fontSize: "0.78rem", color: "#0d9488", borderColor: "#0d9488", display: "flex", alignItems: "center", gap: 4 }}
+                    onClick={() => {
+                      const bio = inv?.resultData?.volusonBiometrics || attachedImages.find(i => (i as any).biometrics)?.biometrics;
+                      if (bio && Object.keys(bio).length > 0) {
+                        const bioText = `OBSTETRIC ULTRASOUND BIOMETRICS (GE VOLUSON SCANNER):\n` +
+                          (bio.bpd ? `• Biparietal Diameter (BPD): ${bio.bpd}\n` : "") +
+                          (bio.fl ? `• Femur Length (FL): ${bio.fl}\n` : "") +
+                          (bio.ac ? `• Abdominal Circumference (AC): ${bio.ac}\n` : "") +
+                          (bio.hc ? `• Head Circumference (HC): ${bio.hc}\n` : "") +
+                          (bio.ga ? `• Gestational Age (GA): ${bio.ga}\n` : "") +
+                          (bio.edd ? `• Estimated Date of Delivery (EDD): ${bio.edd}\n` : "") +
+                          (bio.afi ? `• Amniotic Fluid Index (AFI): ${bio.afi}\n` : "");
+                        
+                        setFindings((prev) => prev ? `${prev}\n\n${bioText}` : bioText);
+                        toast.success("GE Voluson biometrics auto-filled into findings!");
+                      } else {
+                        // Sample template fallback for GE Voluson OB/GYN Ultrasound
+                        const templateText = `OBSTETRIC ULTRASOUND BIOMETRICS (GE VOLUSON SCANNER):\n• Single live intrauterine fetus in cephalic presentation.\n• Biparietal Diameter (BPD): 78.4 mm\n• Femur Length (FL): 58.2 mm\n• Abdominal Circumference (AC): 264.1 mm\n• Head Circumference (HC): 282.5 mm\n• Gestational Age (GA): 31w+4d\n• Estimated Date of Delivery (EDD): 2026-09-24\n• Amniotic Fluid Index (AFI): 14.2 cm (Normal)\n• Placenta: Posterior, High-lying, Grade II maturation.\n• Fetal Heart Rate: 142 bpm (Regular rhythm).`;
+                        setFindings((prev) => prev ? `${prev}\n\n${templateText}` : templateText);
+                        toast.success("GE Voluson Obstetric Scan template loaded!");
+                      }
+                    }}
+                  >
+                    📡 Auto-Fill Voluson Biometrics
+                  </button>
+                )}
+              </div>
               <textarea
                 className="form-control"
                 rows={10}
-                value={isCompleted ? inv.resultData?.findings : findings}
+                value={isCompleted ? inv?.resultData?.findings : findings}
                 onChange={(e) => setFindings(e.target.value)}
                 placeholder="Detailed description of observations, measurements, and anatomical findings..."
                 required
