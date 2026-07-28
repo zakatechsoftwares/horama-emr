@@ -5,6 +5,7 @@ import { wsManager } from "../lib/wsManager";
 import { NotificationType, UserRole } from "@emr/shared";
 import { sendWhatsappMessage } from "../services/whatsappService";
 import { Prisma } from "@prisma/client";
+import { uploadToDrive } from "../services/driveService";
 
 const router = Router();
 router.use(authenticate);
@@ -590,6 +591,98 @@ router.post(
     }
 
     return res.json(inv);
+  }
+);
+
+// POST /api/investigations/:id/upload-image — Upload DICOM / Scan Image
+router.post(
+  "/:id/upload-image",
+  authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTIST, UserRole.LAB_TECHNICIAN, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const { base64Data, mimeType, filename, caption } = req.body;
+      if (!base64Data) {
+        return res.status(400).json({ error: "base64Data is required" });
+      }
+
+      const invId = req.params.id as string;
+      const inv = await prisma.investigation.findUnique({ where: { id: invId } });
+      if (!inv) return res.status(404).json({ error: "Investigation not found" });
+
+      const nameToUse = filename || `scan_${Date.now()}.${(mimeType || "").includes("dicom") || (filename || "").toLowerCase().endsWith(".dcm") ? "dcm" : "png"}`;
+      
+      let imageUrl = "";
+      try {
+        imageUrl = await uploadToDrive(base64Data, mimeType || "image/png", nameToUse);
+      } catch (e: any) {
+        console.warn("Drive upload fallback to data URI:", e.message);
+        imageUrl = base64Data.startsWith("data:") ? base64Data : `data:${mimeType || "image/png"};base64,${base64Data}`;
+      }
+
+      const isDicom = nameToUse.toLowerCase().endsWith(".dcm") || (mimeType || "").toLowerCase().includes("dicom");
+
+      const existingData: any = inv.resultData || {};
+      const existingImages = Array.isArray(existingData.images) ? existingData.images : [];
+      
+      const newImageItem = {
+        id: `img_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+        url: imageUrl,
+        name: nameToUse,
+        caption: caption || "",
+        mimeType: mimeType || (isDicom ? "application/dicom" : "image/png"),
+        isDicom,
+        uploadedAt: new Date().toISOString(),
+      };
+
+      const updatedImages = [...existingImages, newImageItem];
+      const updatedResultData = {
+        ...existingData,
+        images: updatedImages,
+      };
+
+      const updated = await prisma.investigation.update({
+        where: { id: invId },
+        data: {
+          resultData: updatedResultData,
+        },
+      });
+
+      return res.json({ ok: true, image: newImageItem, resultData: updated.resultData });
+    } catch (error: any) {
+      console.error("Error uploading radiology image:", error);
+      return res.status(500).json({ error: error.message || "Failed to upload image" });
+    }
+  }
+);
+
+// DELETE /api/investigations/:id/image/:imageId — Delete image scan
+router.delete(
+  "/:id/image/:imageId",
+  authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTIST, UserRole.LAB_TECHNICIAN, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const { id, imageId } = req.params;
+      const inv = await prisma.investigation.findUnique({ where: { id: id as string } });
+      if (!inv) return res.status(404).json({ error: "Investigation not found" });
+
+      const existingData: any = inv.resultData || {};
+      const existingImages = Array.isArray(existingData.images) ? existingData.images : [];
+
+      const filteredImages = existingImages.filter((img: any) => img.id !== imageId);
+      const updatedResultData = {
+        ...existingData,
+        images: filteredImages,
+      };
+
+      await prisma.investigation.update({
+        where: { id: id as string },
+        data: { resultData: updatedResultData },
+      });
+
+      return res.json({ ok: true, images: filteredImages });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message || "Failed to delete image" });
+    }
   }
 );
 

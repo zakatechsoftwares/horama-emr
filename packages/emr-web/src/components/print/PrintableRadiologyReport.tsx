@@ -26,6 +26,10 @@ export const PrintableRadiologyReport = React.forwardRef<HTMLDivElement, Printab
     const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 800 000 0000";
     const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
 
+    const findingsText = radResult.resultData?.findings || radResult.result || "No detailed findings recorded.";
+    const impressionText = radResult.resultData?.impression || "";
+    const imagesList = Array.isArray(radResult.resultData?.images) ? radResult.resultData.images : [];
+
     return (
       <div ref={ref} style={{ padding: "40px 50px", fontFamily: "'Inter', sans-serif", color: "#000", background: "#fff", minHeight: "100vh" }}>
         {/* Header */}
@@ -65,7 +69,7 @@ export const PrintableRadiologyReport = React.forwardRef<HTMLDivElement, Printab
 
         {/* Scan Name */}
         <div style={{ marginBottom: 20 }}>
-          <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "#111", borderBottom: "2px solid #000", paddingBottom: 8, textTransform: "uppercase" }}>{radResult.service?.name}</h2>
+          <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "#111", borderBottom: "2px solid #000", paddingBottom: 8, textTransform: "uppercase" }}>🩻 {radResult.service?.name}</h2>
         </div>
 
         {/* Clinical Notes / Indication */}
@@ -78,21 +82,60 @@ export const PrintableRadiologyReport = React.forwardRef<HTMLDivElement, Printab
 
         {/* Findings */}
         {isCompleted ? (
-          <div style={{ marginBottom: 40 }}>
-            <h3 style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 12 }}>Findings</h3>
-            <div style={{ 
-              fontSize: "0.95rem", 
-              lineHeight: "1.6", 
-              whiteSpace: "pre-wrap",
-              padding: "16px",
-              background: "#fafafa",
-              borderLeft: "4px solid #333"
-            }}>
-              {typeof radResult.resultData === 'object' && radResult.resultData !== null 
-                ? JSON.stringify(radResult.resultData, null, 2) 
-                : (radResult.result || "No structured findings recorded.")}
+          <>
+            <div style={{ marginBottom: 24 }}>
+              <h3 style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.5 }}>Radiological Findings</h3>
+              <div style={{ 
+                fontSize: "0.95rem", 
+                lineHeight: "1.6", 
+                whiteSpace: "pre-wrap",
+                padding: "16px",
+                background: "#f8fafc",
+                borderRadius: 6,
+                borderLeft: "4px solid #0f172a"
+              }}>
+                {findingsText}
+              </div>
             </div>
-          </div>
+
+            {impressionText && (
+              <div style={{ marginBottom: 28 }}>
+                <h3 style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.5 }}>Impression / Conclusion</h3>
+                <div style={{ 
+                  fontSize: "0.95rem", 
+                  lineHeight: "1.6", 
+                  whiteSpace: "pre-wrap",
+                  padding: "14px 16px",
+                  background: "#f1f5f9",
+                  borderRadius: 6,
+                  borderLeft: "4px solid #0284c7"
+                }}>
+                  {impressionText}
+                </div>
+              </div>
+            )}
+
+            {/* Attached Key Scan Images */}
+            {imagesList.length > 0 && (
+              <div style={{ marginBottom: 30, pageBreakInside: "avoid" }}>
+                <h3 style={{ fontSize: "1rem", fontWeight: 700, marginBottom: 12, textTransform: "uppercase", letterSpacing: 0.5 }}>Attached Diagnostic Scans ({imagesList.length})</h3>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 12 }}>
+                  {imagesList.map((img: any) => (
+                    <div key={img.id} style={{ border: "1px solid #cbd5e1", borderRadius: 6, padding: 8, textAlign: "center", background: "#f8fafc" }}>
+                      {img.isDicom || img.name?.toLowerCase().endsWith(".dcm") ? (
+                        <div style={{ height: 120, background: "#0f172a", borderRadius: 4, display: "flex", alignItems: "center", justifyContent: "center", color: "#38bdf8", fontWeight: 700, fontSize: "0.8rem" }}>
+                          🩻 DICOM SCAN DATA
+                        </div>
+                      ) : (
+                        <img src={img.url} alt={img.name} style={{ height: 120, width: "100%", objectFit: "contain", borderRadius: 4, background: "#000" }} />
+                      )}
+                      <div style={{ fontSize: "0.75rem", color: "#475569", marginTop: 6, fontWeight: 600 }}>{img.caption || img.name}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
         ) : (
           <div style={{ padding: 20, border: "1px dashed #ccc", marginBottom: 40, textAlign: "center", color: "#666" }}>
             <p style={{ margin: 0, fontSize: "0.9rem" }}>This scan is currently pending or the report has not been finalized.</p>
@@ -100,17 +143,17 @@ export const PrintableRadiologyReport = React.forwardRef<HTMLDivElement, Printab
         )}
 
         {/* Radiologist Signature */}
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 40 }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 40, pageBreakInside: "avoid" }}>
           <div style={{ textAlign: "center", width: "250px" }}>
             <div style={{ borderBottom: "1px solid #000", height: 40, marginBottom: 8 }}></div>
-            <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>{radResult.performedBy?.firstName} {radResult.performedBy?.lastName}</div>
-            <div style={{ fontSize: "0.8rem", color: "#555" }}>Consultant Radiologist</div>
+            <div style={{ fontSize: "0.9rem", fontWeight: 600 }}>{radResult.performedBy?.firstName || "Consultant"} {radResult.performedBy?.lastName || "Radiologist"}</div>
+            <div style={{ fontSize: "0.8rem", color: "#555" }}>Department of Radiology & Imaging</div>
           </div>
         </div>
         
         {/* Footer */}
-        <div style={{ marginTop: 60, fontSize: "0.8rem", color: "#555", textAlign: "center", borderTop: "1px solid #eee", paddingTop: 20 }}>
-          <p>Please consult your physician for interpretation of this report.</p>
+        <div style={{ marginTop: 40, fontSize: "0.8rem", color: "#555", textAlign: "center", borderTop: "1px solid #eee", paddingTop: 20 }}>
+          <p>Please consult your physician for clinical correlation and interpretation of this diagnostic report.</p>
           <p>Generated by {user ? `${user.firstName} ${user.lastName}` : 'System'} on {new Date().toLocaleString()}</p>
         </div>
       </div>

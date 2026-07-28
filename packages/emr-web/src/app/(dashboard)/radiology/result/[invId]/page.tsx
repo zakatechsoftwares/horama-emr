@@ -1,27 +1,97 @@
 "use client";
-import { useState } from "react";
+
+import { useState, useRef, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
-import { useRef } from "react";
 import { useReactToPrint } from "react-to-print";
 import { PrintableRadiologyReport } from "@/components/print/PrintableRadiologyReport";
+import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology/RadiologyImageViewer";
 import toast from "react-hot-toast";
+import { Upload, Trash2, Eye, FileText, Image as ImageIcon } from "lucide-react";
 
 export default function RadiologyResultPage() {
   const { invId } = useParams<{ invId: string }>();
   const router = useRouter();
+  const queryClient = useQueryClient();
   
   const [findings, setFindings] = useState("");
   const [impression, setImpression] = useState("");
   const [loading, setLoading] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [error, setError] = useState("");
+  const [captionInput, setCaptionInput] = useState("");
 
-  const { data: inv } = useQuery({
+  // Viewer Modal State
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+
+  const { data: inv, refetch } = useQuery({
     queryKey: ["investigation", invId],
     queryFn: () => api.get(`/investigations/${invId}`).then((r) => r.data),
   });
+
+  const isCompleted = inv?.status === "COMPLETED";
+
+  // Pre-fill findings and impression if editing or viewing
+  useEffect(() => {
+    if (inv?.resultData) {
+      if (inv.resultData.findings) setFindings(inv.resultData.findings);
+      if (inv.resultData.impression) setImpression(inv.resultData.impression);
+    }
+  }, [inv]);
+
+  const attachedImages: RadiologyImageItem[] = Array.isArray(inv?.resultData?.images) ? inv.resultData.images : [];
+
+  // File Upload Handler for DICOM & Scan Images
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    setUploadingImage(true);
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const isDicom = file.name.toLowerCase().endsWith(".dcm") || file.type.includes("dicom");
+
+        const reader = new FileReader();
+        const base64Promise = new Promise<string>((resolve, reject) => {
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+        });
+        reader.readAsDataURL(file);
+
+        const base64Data = await base64Promise;
+
+        await api.post(`/investigations/${invId}/upload-image`, {
+          base64Data,
+          mimeType: file.type || (isDicom ? "application/dicom" : "image/png"),
+          filename: file.name,
+          caption: captionInput || file.name,
+        });
+      }
+
+      toast.success("Radiology scan image(s) uploaded successfully!");
+      setCaptionInput("");
+      refetch();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to upload image");
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const handleDeleteImage = async (imageId: string) => {
+    if (!window.confirm("Are you sure you want to remove this scan image from the report?")) return;
+    try {
+      await api.delete(`/investigations/${invId}/image/${imageId}`);
+      toast.success("Image removed.");
+      refetch();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to delete image");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,12 +104,14 @@ export default function RadiologyResultPage() {
     setError("");
     try {
       await api.patch(`/investigations/${invId}/result`, { 
-        result: impression, // High level summary goes to the main 'result' column
+        result: impression,
         resultData: { 
           findings, 
-          impression 
+          impression,
+          images: attachedImages,
         } 
       });
+      toast.success("Radiology report saved!");
       router.push("/radiology/queue");
     } catch (err: any) {
       setError(err.response?.data?.error || "Failed to save report");
@@ -106,15 +178,13 @@ export default function RadiologyResultPage() {
     ROUTINE: "badge-slate",
   };
 
-  const isCompleted = inv?.status === "COMPLETED";
-
   return (
     <>
       <TopBar
         title={isCompleted ? "Diagnostic Imaging Report" : "Enter Diagnostic Imaging Report"}
         subtitle={inv ? `${inv.service?.name} — ${inv.encounter?.patient ? inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName : ''}` : "Loading..."}
       />
-      <div className="page-content">
+      <div className="page-content" style={{ overflowY: "auto", paddingBottom: 60 }}>
 
         {isCompleted && (
           <div style={{ display: "none" }}>
@@ -133,7 +203,7 @@ export default function RadiologyResultPage() {
           </div>
         )}
 
-        <div className="glass animate-fade-up" style={{ maxWidth: 800, padding: 28 }}>
+        <div className="glass animate-fade-up" style={{ maxWidth: 880, margin: "0 auto", padding: 28 }}>
           {/* Investigation info */}
           {inv && (
             <div
@@ -148,16 +218,16 @@ export default function RadiologyResultPage() {
               <div
                 style={{
                   display: "flex",
-                  justifyContent: "space-between",
+                  justify: "space-between",
                   alignItems: "flex-start",
                 }}
               >
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 4 }}>
-                    {inv.service?.name}
+                  <div style={{ fontWeight: 700, fontSize: "1.05rem", marginBottom: 4 }}>
+                    🩻 {inv.service?.name}
                   </div>
-                  <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
-                    Patient: {inv.encounter?.patient ? inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName : ''} (
+                  <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
+                    Patient: <b>{inv.encounter?.patient ? inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName : ''}</b> (
                     {inv.encounter?.patient?.hospitalNumber})
                   </div>
                   {inv.encounter?.doctor && (
@@ -205,6 +275,122 @@ export default function RadiologyResultPage() {
             </div>
           )}
 
+          {/* Radiology Image / DICOM Attachments Section */}
+          <div style={{ marginBottom: 28, padding: 20, borderRadius: "var(--radius-md)", background: "rgba(0,0,0,0.02)", border: "1px solid var(--border-color)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: "0.95rem", display: "flex", alignItems: "center", gap: 8 }}>
+                  <ImageIcon size={18} color="#0284c7" /> Diagnostic Imaging & DICOM Attachments ({attachedImages.length})
+                </div>
+                <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                  Upload X-Ray, Ultrasound, CT, MRI scans or DICOM (.dcm) files
+                </div>
+              </div>
+
+              {attachedImages.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setActiveImageIndex(0);
+                    setViewerOpen(true);
+                  }}
+                  style={{ display: "flex", alignItems: "center", gap: 6 }}
+                >
+                  <Eye size={14} /> Open Medical Viewer
+                </button>
+              )}
+            </div>
+
+            {/* Image Gallery Cards */}
+            {attachedImages.length > 0 ? (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 12, marginBottom: 16 }}>
+                {attachedImages.map((img, idx) => (
+                  <div 
+                    key={img.id}
+                    style={{ 
+                      borderRadius: "var(--radius-sm)", 
+                      overflow: "hidden", 
+                      border: "1px solid var(--border-color)", 
+                      background: "var(--bg-card)",
+                      position: "relative",
+                      display: "flex",
+                      flexDirection: "column"
+                    }}
+                  >
+                    <div 
+                      onClick={() => {
+                        setActiveImageIndex(idx);
+                        setViewerOpen(true);
+                      }}
+                      style={{ height: 100, cursor: "pointer", position: "relative", overflow: "hidden", background: "#0f172a" }}
+                    >
+                      {img.isDicom || img.name?.toLowerCase().endsWith(".dcm") ? (
+                        <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "0.75rem", fontWeight: 700, color: "#38bdf8", flexDirection: "column", gap: 4 }}>
+                          <span>🩻</span>
+                          <span>DICOM .DCM</span>
+                        </div>
+                      ) : (
+                        <img src={img.url} alt={img.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      )}
+                      <span className="badge badge-teal" style={{ position: "absolute", bottom: 4, right: 4, fontSize: "0.65rem", background: "rgba(0,0,0,0.7)" }}>
+                        👁️ View
+                      </span>
+                    </div>
+
+                    <div style={{ padding: "6px 8px", fontSize: "0.72rem", color: "var(--text-muted)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span style={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", maxWidth: 90 }} title={img.name}>
+                        {img.name}
+                      </span>
+                      {!isCompleted && (
+                        <button 
+                          type="button" 
+                          onClick={() => handleDeleteImage(img.id)}
+                          style={{ background: "none", border: "none", color: "var(--red-400)", cursor: "pointer", padding: 2 }}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ padding: "20px 0", textAlign: "center", color: "var(--text-muted)", fontSize: "0.82rem", fontStyle: "italic" }}>
+                📷 No scan images or DICOM files attached to this report yet.
+              </div>
+            )}
+
+            {/* Upload Selector */}
+            {!isCompleted && (
+              <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12 }}>
+                <input 
+                  type="text"
+                  className="form-control"
+                  placeholder="Optional caption for scan..."
+                  value={captionInput}
+                  onChange={(e) => setCaptionInput(e.target.value)}
+                  style={{ flex: 1, fontSize: "0.82rem" }}
+                />
+
+                <label 
+                  className="btn btn-secondary" 
+                  style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 6, fontSize: "0.82rem", whiteSpace: "nowrap" }}
+                >
+                  <Upload size={14} /> {uploadingImage ? "Uploading..." : "Upload Scan / DICOM"}
+                  <input 
+                    type="file" 
+                    accept="image/*,.dcm,application/dicom" 
+                    multiple 
+                    onChange={handleFileUpload} 
+                    disabled={uploadingImage}
+                    style={{ display: "none" }} 
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
           <form onSubmit={handleSubmit}>
             <div style={{ marginBottom: 24 }}>
               <label className="form-label" style={{ display: "flex", justifyContent: "space-between" }}>
@@ -251,6 +437,17 @@ export default function RadiologyResultPage() {
           </form>
         </div>
       </div>
+
+      {/* Interactive Medical Viewer Modal */}
+      {viewerOpen && (
+        <RadiologyImageViewer 
+          images={attachedImages}
+          initialIndex={activeImageIndex}
+          onClose={() => setViewerOpen(false)}
+          title={inv?.service?.name}
+          patientName={inv?.encounter?.patient ? `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}` : ""}
+        />
+      )}
     </>
   );
 }
