@@ -218,7 +218,7 @@ export default function RadiologyResultPage() {
               <div
                 style={{
                   display: "flex",
-                  justify: "space-between",
+                  justifyContent: "space-between",
                   alignItems: "flex-start",
                 }}
               >
@@ -403,7 +403,7 @@ export default function RadiologyResultPage() {
                     className="btn btn-secondary btn-sm"
                     style={{ fontSize: "0.78rem", color: "#0d9488", borderColor: "#0d9488", display: "flex", alignItems: "center", gap: 4 }}
                     onClick={() => {
-                      const bio = inv?.resultData?.volusonBiometrics || attachedImages.find(i => (i as any).biometrics)?.biometrics;
+                      const bio = inv?.resultData?.volusonBiometrics || attachedImages.find(i => i.biometrics)?.biometrics;
                       if (bio && Object.keys(bio).length > 0) {
                         const bioText = `OBSTETRIC ULTRASOUND BIOMETRICS (GE VOLUSON SCANNER):\n` +
                           (bio.bpd ? `• Biparietal Diameter (BPD): ${bio.bpd}\n` : "") +

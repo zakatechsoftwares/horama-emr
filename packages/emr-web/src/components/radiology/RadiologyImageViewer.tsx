@@ -11,6 +11,7 @@ export interface RadiologyImageItem {
   mimeType?: string;
   isDicom?: boolean;
   uploadedAt?: string;
+  biometrics?: any;
 }
 
 interface RadiologyImageViewerProps {
@@ -163,7 +164,7 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
             background: "rgba(15, 23, 42, 0.9)", 
             borderBottom: "1px solid rgba(255,255,255,0.1)", 
             display: "flex", 
-            justify: "space-between", 
+            justifyContent: "space-between", 
             alignItems: "center" 
           }}
         >
@@ -270,7 +271,7 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
             overflow: "hidden", 
             display: "flex", 
             alignItems: "center", 
-            justify: "center",
+            justifyContent: "center",
             cursor: isDragging ? "grabbing" : "grab",
             background: "#020617"
           }}
@@ -317,7 +318,7 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
               maxWidth: "85vw",
               display: "flex",
               alignItems: "center",
-              justify: "center"
+              justifyContent: "center"
             }}
           >
             {isDicom ? (
