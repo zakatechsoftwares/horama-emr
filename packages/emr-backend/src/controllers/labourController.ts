@@ -1,8 +1,8 @@
 import { Router, Request, Response } from "express";
 import { PrismaClient } from "@prisma/client";
-import { authenticate } from "../middleware/authMiddleware";
+import { authenticate, authorize } from "../middleware/authMiddleware";
 import { wsManager } from "../lib/wsManager";
-import { NotificationType } from "@emr/shared";
+import { NotificationType, UserRole } from "@emr/shared";
 import { evaluateAlerts } from "../utils/labourAlertEngine";
 import { generateInvoiceNumber } from "../services/numberService";
 
@@ -145,7 +145,7 @@ router.get("/records/:labourId", authenticate, async (req: Request, res: Respons
         alertLogs: {
           orderBy: { triggeredAt: 'asc' },
         },
-        deliveryOutcome: true,
+        deliveryOutcomes: true,
       },
     });
     if (!record) return res.status(404).json({ error: "Not found" });
@@ -255,40 +255,97 @@ router.post("/alerts/:observationId/action", authenticate, async (req: Request, 
 });
 
 // 10. Record Delivery
-router.post("/delivery", authenticate, async (req: Request, res: Response) => {
+router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.ADMIN, UserRole.PROPRIETOR), async (req: Request, res: Response) => {
   try {
     const user = (req as any).user;
-    const data = req.body;
+    const { labourRecordId, patientId, motherLastName, deliveries } = req.body;
     
-    // Auto-create baby patient if required
-    let babyPatientId = null;
-    if (data.babyOutcome !== "Stillbirth (Macerated)") {
-      // Very basic patient creation for the baby
-      const baby = await prisma.patient.create({
-        data: {
-          hospitalNumber: `BABY-${Date.now()}`,
-          firstName: "Baby of",
-          lastName: data.motherLastName || "Unknown",
-          gender: data.babySex === "Male" ? "MALE" : data.babySex === "Female" ? "FEMALE" : "OTHER",
-          registeredById: user.id,
-        }
-      });
-      babyPatientId = baby.id;
+    if (!deliveries || !Array.isArray(deliveries) || deliveries.length === 0) {
+      return res.status(400).json({ error: "At least one delivery outcome is required." });
     }
 
-    const { motherLastName, serviceId, patientId, ...deliveryData } = data; // strip auxiliary fields
+    const createdDeliveries = [];
 
-    const delivery = await prisma.labourDeliveryOutcome.create({
-      data: {
-        ...deliveryData,
-        babyPatientId,
-        deliveredById: user.id,
-      },
-    });
+    for (const deliveryData of deliveries) {
+      const { serviceId, ...restDeliveryData } = deliveryData;
+      
+      // Auto-create baby patient if required
+      let babyPatientId = null;
+      if (restDeliveryData.babyOutcome !== "Stillbirth (Macerated)" && restDeliveryData.babyOutcome !== "Stillbirth (Fresh)") {
+        const baby = await prisma.patient.create({
+          data: {
+            hospitalNumber: `BABY-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            firstName: "Baby of",
+            lastName: motherLastName || "Unknown",
+            gender: restDeliveryData.babySex === "Male" ? "MALE" : restDeliveryData.babySex === "Female" ? "FEMALE" : "OTHER",
+            registeredById: user.id,
+          }
+        });
+        babyPatientId = baby.id;
+      }
+
+      const delivery = await prisma.labourDeliveryOutcome.create({
+        data: {
+          ...restDeliveryData,
+          labourRecordId,
+          babyPatientId,
+          deliveredById: user.id,
+        },
+      });
+
+      createdDeliveries.push(delivery);
+
+      // --- Auto Generate Bill for this Delivery ---
+      try {
+        const patient = await prisma.patient.findUnique({ where: { id: patientId } });
+        if (patient && serviceId) {
+          let service = await prisma.service.findUnique({
+            where: { id: serviceId }
+          });
+          
+          if (service) {
+            const price = service.price;
+            const invoiceNo = await generateInvoiceNumber();
+    
+            const newInvoice = await prisma.invoice.create({
+              data: {
+                invoiceNo,
+                patientId: patient.id,
+                status: "DRAFT",
+                paymentType: patient.paymentType,
+                totalAmount: price,
+                netAmount: price,
+                balanceDue: price,
+                lines: {
+                  create: [
+                    {
+                      description: service.name,
+                      quantity: 1,
+                      unitPrice: price,
+                      totalPrice: price,
+                      serviceId: service.id,
+                      approvalStatus: patient.paymentType === "INSURANCE" ? "PENDING" : "APPROVED"
+                    }
+                  ]
+                }
+              }
+            });
+    
+            // Broadcast to cashier
+            wsManager.broadcast(NotificationType.INVOICE_GENERATED, {
+              message: `New Delivery Bill Generated for ${patient.firstName} ${patient.lastName}`,
+              invoiceId: newInvoice.id
+            });
+          }
+        }
+      } catch (billingErr) {
+        console.error("Failed to generate delivery bill:", billingErr);
+      }
+    }
 
     // Update labour record status
     const updatedLabourRecord = await prisma.labourRecord.update({
-      where: { id: data.labourRecordId },
+      where: { id: labourRecordId },
       data: { status: "DELIVERED", deliveryTime: new Date() },
     });
 
@@ -302,7 +359,7 @@ router.post("/delivery", authenticate, async (req: Request, res: Response) => {
     // Transfer patient back to previous ward if applicable
     if (updatedLabourRecord.previousWardId) {
       const activeAdmission = await prisma.admission.findFirst({
-        where: { patientId: data.patientId, status: "ACTIVE" }
+        where: { patientId, status: "ACTIVE" }
       });
       
       if (activeAdmission) {
@@ -310,10 +367,9 @@ router.post("/delivery", authenticate, async (req: Request, res: Response) => {
           where: { id: activeAdmission.id },
           data: {
             wardId: updatedLabourRecord.previousWardId,
-            bedId: updatedLabourRecord.previousBedId // This might result in a conflict if bed is taken, but standard prisma handles it or requires nurse to reassign if it fails
+            bedId: updatedLabourRecord.previousBedId 
           }
         }).catch((err) => {
-          // If bed is already occupied (unique constraint fails), just assign the ward without a bed
           return prisma.admission.update({
             where: { id: activeAdmission.id },
             data: { wardId: updatedLabourRecord.previousWardId, bedId: null }
@@ -322,56 +378,8 @@ router.post("/delivery", authenticate, async (req: Request, res: Response) => {
       }
     }
 
-    // --- Auto Generate Bill for Delivery ---
-    try {
-      const patient = await prisma.patient.findUnique({ where: { id: data.patientId } });
-      if (patient && serviceId) {
-        let service = await prisma.service.findUnique({
-          where: { id: serviceId }
-        });
-        
-        if (service) {
-          const price = service.price;
-          const invoiceNo = await generateInvoiceNumber();
-  
-          const newInvoice = await prisma.invoice.create({
-            data: {
-              invoiceNo,
-              patientId: patient.id,
-              status: "DRAFT",
-              paymentType: patient.paymentType,
-              totalAmount: price,
-              netAmount: price,
-              balanceDue: price,
-              lines: {
-                create: [
-                  {
-                    description: service.name,
-                    quantity: 1,
-                    unitPrice: price,
-                    totalPrice: price,
-                    serviceId: service.id,
-                    approvalStatus: patient.paymentType === "INSURANCE" ? "PENDING" : "APPROVED"
-                  }
-                ]
-              }
-            }
-          });
-  
-          // Broadcast to cashier
-          wsManager.broadcast(NotificationType.INVOICE_GENERATED, {
-            message: `New Delivery Bill Generated for ${patient.firstName} ${patient.lastName}`,
-            invoiceId: newInvoice.id
-          });
-        }
-      }
-    } catch (billingErr) {
-      console.error("Failed to generate delivery bill:", billingErr);
-    }
-    // ----------------------------------------
-
-    wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "DELIVERY_RECORDED", recordId: data.labourRecordId });
-    res.status(201).json(delivery);
+    wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "DELIVERY_RECORDED", recordId: labourRecordId });
+    res.status(201).json(createdDeliveries);
   } catch (err: any) {
     console.error(err);
     res.status(400).json({ error: err.message });

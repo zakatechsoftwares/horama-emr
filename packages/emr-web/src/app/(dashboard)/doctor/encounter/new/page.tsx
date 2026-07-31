@@ -616,7 +616,9 @@ export default function NewEncounterPage() {
   const handleSubmit = async () => {
     const validDifferentials = differentials.map((d) => d.diagnosis).filter(Boolean);
     if (validDifferentials.length === 0) {
-      setError("Please add at least one differential diagnosis before submitting.");
+      const msg = "Please add at least one differential diagnosis before submitting.";
+      setError(msg);
+      toast.error(msg);
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
@@ -671,7 +673,9 @@ export default function NewEncounterPage() {
       queryClient.invalidateQueries();
       router.push("/doctor");
     } catch (err: any) {
-      setError(err.response?.data?.error || "Failed to submit encounter");
+      const msg = err.response?.data?.error || "Failed to submit encounter";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }

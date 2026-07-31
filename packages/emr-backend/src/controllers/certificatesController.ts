@@ -62,6 +62,36 @@ router.post(
   }
 );
 
+// POST /api/certificates/apply-death-cert
+router.post(
+  "/apply-death-cert",
+  authorize(UserRole.RECEPTIONIST, UserRole.ADMIN, UserRole.DOCTOR),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const { patientId, doctorId, notes } = req.body;
+      if (!patientId) {
+        return res.status(400).json({ error: "patientId is required" });
+      }
+
+      // Create a Visit for death certificate application
+      const visit = await db.visit.create({
+        data: {
+          patientId,
+          visitType: "DEATH_CERTIFICATE",
+          assignedDoctorId: doctorId || null,
+          reasonForVisit: `Death Certificate Application - ${notes || ''}`,
+          status: "SCHEDULED",
+        }
+      });
+
+      return res.status(201).json({ message: "Death certificate application created", visit });
+    } catch (error: any) {
+      console.error("Error applying for death certificate:", error);
+      return res.status(500).json({ error: error.message || "Failed to apply for death certificate" });
+    }
+  }
+);
+
 // POST /api/certificates/apply-birth-cert
 router.post(
   "/apply-birth-cert",

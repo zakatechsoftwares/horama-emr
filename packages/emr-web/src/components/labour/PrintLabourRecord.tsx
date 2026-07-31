@@ -56,19 +56,24 @@ const PrintLabourRecord = forwardRef(({ record }: { record: any }, ref: any) => 
         <LabourCareGuideChart observations={record.observations || []} activeTime={record.activeLabourDiagnosisTime} />
       </div>
 
-      {record.deliveryOutcome && (
-        <div className="border border-black p-4 text-xs">
-          <h2 className="font-bold text-sm mb-2 border-b border-black pb-1">Delivery Outcome</h2>
-          <div className="grid grid-cols-2 gap-x-8 gap-y-2">
-            <div><strong>Time:</strong> {new Date(record.deliveryOutcome.deliveryDatetime).toLocaleString()}</div>
-            <div><strong>Mode:</strong> {record.deliveryOutcome.modeOfDelivery}</div>
-            <div><strong>Blood Loss:</strong> {record.deliveryOutcome.bloodLossMl ? `${record.deliveryOutcome.bloodLossMl} mL` : "-"}</div>
-            <div><strong>Baby Sex:</strong> {record.deliveryOutcome.babySex}</div>
-            <div><strong>Baby Weight:</strong> {record.deliveryOutcome.babyBirthWeightG} g</div>
-            <div><strong>APGAR:</strong> {record.deliveryOutcome.babyApgar1Min} / {record.deliveryOutcome.babyApgar5Min} / {record.deliveryOutcome.babyApgar10Min}</div>
-            <div><strong>Baby Outcome:</strong> {record.deliveryOutcome.babyOutcome}</div>
-            <div><strong>Delivered By:</strong> {record.deliveryOutcome.deliveredBy?.firstName} {record.deliveryOutcome.deliveredBy?.lastName}</div>
-          </div>
+      {record.deliveryOutcomes && record.deliveryOutcomes.length > 0 && (
+        <div className="border border-black p-4 text-xs mt-4">
+          <h2 className="font-bold text-sm mb-2 border-b border-black pb-1">Delivery Outcome(s)</h2>
+          {record.deliveryOutcomes.map((outcome: any, idx: number) => (
+            <div key={outcome.id || idx} className="mb-4 last:mb-0">
+              <h3 className="font-bold mb-1 text-xs">Baby #{idx + 1}</h3>
+              <div className="grid grid-cols-2 gap-x-8 gap-y-2">
+                <div><strong>Time:</strong> {new Date(outcome.deliveryDatetime).toLocaleString()}</div>
+                <div><strong>Mode:</strong> {outcome.modeOfDelivery}</div>
+                <div><strong>Blood Loss:</strong> {outcome.bloodLossMl ? `${outcome.bloodLossMl} mL` : "-"}</div>
+                <div><strong>Baby Sex:</strong> {outcome.babySex}</div>
+                <div><strong>Baby Weight:</strong> {outcome.babyBirthWeightG} g</div>
+                <div><strong>APGAR:</strong> {outcome.babyApgar1Min} / {outcome.babyApgar5Min} / {outcome.babyApgar10Min}</div>
+                <div><strong>Baby Outcome:</strong> {outcome.babyOutcome}</div>
+                <div><strong>Delivered By:</strong> {outcome.deliveredBy?.firstName} {outcome.deliveredBy?.lastName}</div>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 

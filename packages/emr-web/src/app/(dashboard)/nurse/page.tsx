@@ -28,6 +28,7 @@ export default function NursePage() {
   const today = new Date().toISOString().split("T")[0];
   const [searchQuery, setSearchQuery] = useState("");
   const [prescribeTarget, setPrescribeTarget] = useState<{ visitId: string; patientId: string } | null>(null);
+  const [selectedDoctors, setSelectedDoctors] = useState<Record<string, string>>({});
   
   const { data: vData, refetch } = useQuery({
     queryKey: ["nurse-queue"],
@@ -187,15 +188,15 @@ export default function NursePage() {
                       🗓 Scheduled By: {getApptScheduler(v.patient.id)}
                     </div>
                   )}
-                  {v.visitType === "MEDICAL_REPORT" && (
+                  {(v.visitType === "MEDICAL_REPORT" || v.visitType === "DEATH_CERTIFICATE") && (
                     <div style={{ marginTop: 6 }}>
                       <span className="badge badge-teal" style={{ fontSize: "0.72rem", padding: "3px 8px" }}>
-                        📄 Medical Report (Vitals Optional)
+                        📄 {v.visitType === "DEATH_CERTIFICATE" ? "Death Certificate" : "Medical Report"} (Vitals Optional)
                       </span>
                     </div>
                   )}
                   {(() => {
-                    if (v.visitType === "MEDICAL_REPORT") return null;
+                    if (v.visitType === "MEDICAL_REPORT" || v.visitType === "DEATH_CERTIFICATE") return null;
                     const info = getVitalsOverdueInfo(v);
                     if (!info) return null;
                     return (
@@ -208,21 +209,37 @@ export default function NursePage() {
                   })()}
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
-                  {v.visitType === "MEDICAL_REPORT" && (
-                    <button
-                      onClick={async () => {
-                        try {
-                          await api.patch(`/visits/${v.id}`, { status: "WAITING_DOCTOR" });
-                          qc.invalidateQueries({ queryKey: ["active-nurse-visits"] });
-                        } catch (err: any) {
-                          alert("Failed to forward visit to doctor");
-                        }
-                      }}
-                      className="btn btn-secondary btn-sm"
-                      style={{ color: "var(--teal-400)", borderColor: "var(--teal-500)" }}
-                    >
-                      Forward to Doctor →
-                    </button>
+                  {(v.visitType === "MEDICAL_REPORT" || v.visitType === "DEATH_CERTIFICATE") && (
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <select 
+                        className="form-control" 
+                        style={{ padding: "4px 8px", fontSize: "0.85rem", height: "auto", minWidth: 140 }}
+                        value={selectedDoctors[v.id] || ""}
+                        onChange={(e) => setSelectedDoctors(prev => ({ ...prev, [v.id]: e.target.value }))}
+                      >
+                        <option value="">Assign Doctor...</option>
+                        {doctors.map((d: any) => (
+                          <option key={d.id} value={d.id}>Dr. {d.firstName} {d.lastName}</option>
+                        ))}
+                      </select>
+                      <button
+                        onClick={async () => {
+                          const docId = selectedDoctors[v.id];
+                          if (!docId) return alert("Please select a doctor to assign.");
+                          try {
+                            await api.patch(`/visits/${v.id}`, { status: "WAITING_DOCTOR", doctorId: docId });
+                            qc.invalidateQueries({ queryKey: ["active-nurse-visits"] });
+                            toast.success("Application forwarded to doctor");
+                          } catch (err: any) {
+                            alert("Failed to forward visit to doctor");
+                          }
+                        }}
+                        className="btn btn-secondary btn-sm"
+                        style={{ color: "var(--teal-400)", borderColor: "var(--teal-500)", whiteSpace: "nowrap" }}
+                      >
+                        Forward →
+                      </button>
+                    </div>
                   )}
                   <button onClick={() => setPrescribeTarget({ visitId: v.id, patientId: v.patient.id })} className="btn btn-secondary btn-sm" style={{ padding: "0 12px" }}>
                     💊 Prescribe

@@ -9,8 +9,10 @@ import LabourDeliveryModal from "./LabourDeliveryModal";
 import LabourAlertsPanel from "./LabourAlertsPanel";
 import LabourCareGuideChart from "./LabourCareGuideChart";
 import PrintLabourRecord from "./PrintLabourRecord";
+import { useAuthStore } from "@/store/authStore";
 
 export default function LabourRecordView({ labourId }: { labourId: string }) {
+  const { user } = useAuthStore();
   const [record, setRecord] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isObsModalOpen, setIsObsModalOpen] = useState(false);
@@ -89,14 +91,16 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
           >
             <Plus size={16} /> Add Observation
           </button>
-          <button
-            onClick={() => setIsDeliveryModalOpen(true)}
-            className="btn btn-success"
-            style={{ display: "flex", alignItems: "center", gap: "8px", opacity: record.status !== "ACTIVE" ? 0.5 : 1, cursor: record.status !== "ACTIVE" ? "not-allowed" : "pointer" }}
-            disabled={record.status !== "ACTIVE"}
-          >
-            <Baby size={16} /> Record Delivery
-          </button>
+          {(user?.role === "DOCTOR" || user?.role === "ADMIN" || user?.role === "PROPRIETOR") && (
+            <button
+              onClick={() => setIsDeliveryModalOpen(true)}
+              className="btn btn-success"
+              style={{ display: "flex", alignItems: "center", gap: "8px", opacity: record.status !== "ACTIVE" ? 0.5 : 1, cursor: record.status !== "ACTIVE" ? "not-allowed" : "pointer" }}
+              disabled={record.status !== "ACTIVE"}
+            >
+              <Baby size={16} /> Record Delivery
+            </button>
+          )}
         </div>
       </div>
 
@@ -106,27 +110,31 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
       )}
 
       {/* Delivery Outcome Section */}
-      {record.deliveryOutcome && (
-        <div className="glass" style={{ padding: "24px", borderLeft: "4px solid var(--green-500)" }}>
-          <h2 className="section-title" style={{ marginBottom: "16px", display: "flex", alignItems: "center", gap: "8px" }}>
-            <Baby size={20} color="var(--green-500)" /> Delivery Outcome
-          </h2>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px", fontSize: "0.875rem" }}>
-            <div><strong style={{ color: "var(--text-muted)" }}>Time of Delivery:</strong><br />{new Date(record.deliveryOutcome.deliveryDatetime).toLocaleString()}</div>
-            <div><strong style={{ color: "var(--text-muted)" }}>Mode:</strong><br />{record.deliveryOutcome.modeOfDelivery}</div>
-            <div><strong style={{ color: "var(--text-muted)" }}>Blood Loss (ml):</strong><br />{record.deliveryOutcome.bloodLossMl || "N/A"}</div>
-            <div><strong style={{ color: "var(--text-muted)" }}>Baby Sex:</strong><br />{record.deliveryOutcome.babySex || "N/A"}</div>
-            <div><strong style={{ color: "var(--text-muted)" }}>Birth Weight (g):</strong><br />{record.deliveryOutcome.babyBirthWeightG || "N/A"}</div>
-            <div><strong style={{ color: "var(--text-muted)" }}>APGAR (1/5/10 min):</strong><br />{record.deliveryOutcome.babyApgar1Min || "-"}/{record.deliveryOutcome.babyApgar5Min || "-"}/{record.deliveryOutcome.babyApgar10Min || "-"}</div>
-            <div><strong style={{ color: "var(--text-muted)" }}>Baby Outcome:</strong><br />{record.deliveryOutcome.babyOutcome}</div>
-            <div><strong style={{ color: "var(--text-muted)" }}>Perineum:</strong><br />{record.deliveryOutcome.perineum || "N/A"}</div>
-          </div>
-          {(record.deliveryOutcome.complications || record.deliveryOutcome.notes) && (
-            <div style={{ marginTop: "16px", paddingTop: "16px", borderTop: "1px solid var(--border-color)", fontSize: "0.875rem" }}>
-              {record.deliveryOutcome.complications && <div style={{ marginBottom: "8px" }}><strong style={{ color: "var(--red-400)" }}>Complications:</strong> {record.deliveryOutcome.complications}</div>}
-              {record.deliveryOutcome.notes && <div><strong style={{ color: "var(--text-muted)" }}>Notes:</strong> {record.deliveryOutcome.notes}</div>}
+      {record.deliveryOutcomes && record.deliveryOutcomes.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          {record.deliveryOutcomes.map((outcome: any, index: number) => (
+            <div key={outcome.id || index} className="glass" style={{ padding: "24px", borderLeft: "4px solid var(--green-500)" }}>
+              <h2 className="section-title" style={{ marginBottom: "16px", display: "flex", alignItems: "center", gap: "8px" }}>
+                <Baby size={20} color="var(--green-500)" /> Delivery Outcome {record.deliveryOutcomes.length > 1 ? `(Baby ${index + 1})` : ""}
+              </h2>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px", fontSize: "0.875rem" }}>
+                <div><strong style={{ color: "var(--text-muted)" }}>Time of Delivery:</strong><br />{new Date(outcome.deliveryDatetime).toLocaleString()}</div>
+                <div><strong style={{ color: "var(--text-muted)" }}>Mode:</strong><br />{outcome.modeOfDelivery}</div>
+                <div><strong style={{ color: "var(--text-muted)" }}>Blood Loss (ml):</strong><br />{outcome.bloodLossMl || "N/A"}</div>
+                <div><strong style={{ color: "var(--text-muted)" }}>Baby Sex:</strong><br />{outcome.babySex || "N/A"}</div>
+                <div><strong style={{ color: "var(--text-muted)" }}>Birth Weight (g):</strong><br />{outcome.babyBirthWeightG || "N/A"}</div>
+                <div><strong style={{ color: "var(--text-muted)" }}>APGAR (1/5/10 min):</strong><br />{outcome.babyApgar1Min || "-"}/{outcome.babyApgar5Min || "-"}/{outcome.babyApgar10Min || "-"}</div>
+                <div><strong style={{ color: "var(--text-muted)" }}>Baby Outcome:</strong><br />{outcome.babyOutcome}</div>
+                <div><strong style={{ color: "var(--text-muted)" }}>Perineum:</strong><br />{outcome.perineum || "N/A"}</div>
+              </div>
+              {(outcome.complications || outcome.notes) && (
+                <div style={{ marginTop: "16px", paddingTop: "16px", borderTop: "1px solid var(--border-color)", fontSize: "0.875rem" }}>
+                  {outcome.complications && <div style={{ marginBottom: "8px" }}><strong style={{ color: "var(--red-400)" }}>Complications:</strong> {outcome.complications}</div>}
+                  {outcome.notes && <div><strong style={{ color: "var(--text-muted)" }}>Notes:</strong> {outcome.notes}</div>}
+                </div>
+              )}
             </div>
-          )}
+          ))}
         </div>
       )}
 

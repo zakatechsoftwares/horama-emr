@@ -401,6 +401,7 @@ export interface LabourRecordDto {
   wardBed: string | null;
   createdAt: string;
   updatedAt: string;
+  deliveryOutcomes?: LabourDeliveryOutcomeDto[];
 }
 
 export interface LabourObservationDto {

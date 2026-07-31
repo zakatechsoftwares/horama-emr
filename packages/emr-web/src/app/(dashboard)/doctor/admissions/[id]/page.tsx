@@ -385,8 +385,8 @@ export default function DoctorWardRoundPage() {
       });
 
       router.push("/doctor/inpatients");
-    } catch (err) {
-      toast.error("Failed to save progress note draft");
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || err.message || "Failed to save progress note draft");
       console.error(err);
     } finally {
       setSaving(false);
@@ -473,8 +473,8 @@ export default function DoctorWardRoundPage() {
 
       refetchRounds();
       setActiveTab("history");
-    } catch (err) {
-      toast.error("Failed to save progress note");
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || err.message || "Failed to save progress note");
       console.error(err);
     } finally {
       setSaving(false);
@@ -555,9 +555,9 @@ export default function DoctorWardRoundPage() {
       setInvOrders([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
       refetchOpNotes();
       
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      toast.error("Failed to submit Operation Note.");
+      toast.error(err.response?.data?.error || err.message || "Failed to submit Operation Note.");
     } finally {
       setOpSubmitting(false);
     }

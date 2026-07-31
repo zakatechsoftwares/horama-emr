@@ -9,8 +9,9 @@ import { NotificationType } from "@emr/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-
 import { format } from "date-fns";
+import { MedicalReportModal } from "../certificates/components/MedicalReportModal";
+import { DeathCertificateModal } from "../certificates/components/DeathCertificateModal";
 
 interface Visit {
   id: string;
@@ -19,6 +20,7 @@ interface Visit {
   visitDate: string;
   vitalSigns: any;
   patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; phone: string; gender: string | null };
+  visitType?: string;
   encounter?: { id: string; status: string; doctorId: string; type: string };
 }
 
@@ -28,6 +30,8 @@ export default function DoctorQueuePage() {
   const today = new Date().toISOString().split("T")[0];
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<"WAITING" | "RECENT">("WAITING");
+  const [reportTarget, setReportTarget] = useState<any>(null);
+  const [deathCertTarget, setDeathCertTarget] = useState<any>(null);
 
   const { data: visits = [], refetch } = useQuery<Visit[]>({
     queryKey: ["doctor-queue", today],
@@ -155,6 +159,21 @@ export default function DoctorQueuePage() {
                         >
                           🔄 Continue Consultation
                         </Link>
+                      ) : v.visitType === "MEDICAL_REPORT" ? (
+                        <button 
+                          className="btn btn-primary"
+                          onClick={() => setReportTarget(v)}
+                        >
+                          📝 Issue Medical Report
+                        </button>
+                      ) : v.visitType === "DEATH_CERTIFICATE" ? (
+                        <button 
+                          className="btn btn-primary"
+                          style={{ backgroundColor: "var(--red-600)", borderColor: "var(--red-600)" }}
+                          onClick={() => setDeathCertTarget(v)}
+                        >
+                          🕊️ Issue Death Certificate
+                        </button>
                       ) : (
                         <button 
                           className="btn btn-primary"
@@ -200,6 +219,39 @@ export default function DoctorQueuePage() {
           </div>
         </div>
       </div>
+
+      {reportTarget && (
+        <MedicalReportModal 
+          initialPatient={reportTarget.patient} 
+          onClose={() => setReportTarget(null)} 
+          onSuccess={async () => {
+            // Mark the visit as completed since it's just a report application
+            try {
+              await api.patch(`/visits/${reportTarget.id}`, { status: "COMPLETED" });
+              refetch();
+            } catch (e) {
+              console.error(e);
+            }
+            setReportTarget(null);
+          }} 
+        />
+      )}
+
+      {deathCertTarget && (
+        <DeathCertificateModal 
+          initialPatient={deathCertTarget.patient} 
+          onClose={() => setDeathCertTarget(null)} 
+          onSuccess={async () => {
+            try {
+              await api.patch(`/visits/${deathCertTarget.id}`, { status: "COMPLETED" });
+              refetch();
+            } catch (e) {
+              console.error(e);
+            }
+            setDeathCertTarget(null);
+          }} 
+        />
+      )}
     </>
   );
 }
