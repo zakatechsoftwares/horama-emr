@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
-import { KeyRound, X } from "lucide-react";
+import { KeyRound, X, UserPlus } from "lucide-react";
 
 interface User {
   id: string;
@@ -301,7 +301,7 @@ export default function AdminUsersPage() {
                     </div>
                     <div>
                       <label className="form-label" style={{ fontWeight: 600 }}>Phone Number</label>
-                      <input className="form-control" placeholder="+123 456 7890" value={form.phone} onChange={setF("phone")} />
+                      <input className="form-control" type="tel" placeholder="+123 456 7890" value={form.phone} onChange={setF("phone")} />
                     </div>
                   </div>
 
