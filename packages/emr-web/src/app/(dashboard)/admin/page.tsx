@@ -32,6 +32,7 @@ export default function AdminPage() {
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState({ firstName: "", lastName: "", email: "", password: "", role: "DOCTOR", phone: "" });
   const [error, setError] = useState("");
+  const [confirmEmailModal, setConfirmEmailModal] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
   const { data: users = [] } = useQuery<User[]>({
@@ -42,17 +43,22 @@ export default function AdminPage() {
   const set = (f: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((p) => ({ ...p, [f]: e.target.value }));
 
-  const handleAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAdd = async (e: any, forceCreate = false) => {
+    e?.preventDefault();
     setAdding(true);
     setError("");
     try {
-      await api.post("/users", form);
+      const payload = forceCreate ? { ...form, ignoreEmailWarning: true } : form;
+      await api.post("/users", payload);
       qc.invalidateQueries({ queryKey: ["admin-users"] });
       setShowAdd(false);
       setForm({ firstName: "", lastName: "", email: "", password: "", role: "DOCTOR", phone: "" });
     } catch (err: any) {
-      setError(err.response?.data?.error || "Failed to create user");
+      if (err.response?.data?.requiresConfirmation) {
+        setConfirmEmailModal(err.response.data.emailWarning);
+      } else {
+        setError(err.response?.data?.error || err.message || "Failed to create user");
+      }
     } finally {
       setAdding(false);
     }
@@ -114,6 +120,29 @@ export default function AdminPage() {
                   <button type="button" className="btn btn-secondary" onClick={() => { setShowAdd(false); setError(""); }}>Cancel</button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* Invalid Email Confirmation Modal */}
+        {confirmEmailModal && (
+          <div className="modal-backdrop" style={{ position: "fixed", inset: 0, background: "rgba(4,13,26,0.85)", zIndex: 10000, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 420, padding: 28 }}>
+              <div className="section-title" style={{ color: "var(--red-400)", fontSize: "1.125rem", fontWeight: 700 }}>⚠️ Invalid Email Address</div>
+              <p style={{ marginTop: 12, color: "var(--text-primary)" }}>{confirmEmailModal}</p>
+              <p style={{ marginTop: 8, fontWeight: 600 }}>Do you want to proceed with registration anyway?</p>
+              
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 24 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setConfirmEmailModal(null)}>
+                  Cancel
+                </button>
+                <button type="button" className="btn btn-primary" style={{ background: "var(--red-500)", border: "none" }} onClick={(e) => {
+                  setConfirmEmailModal(null);
+                  handleAdd(e, true);
+                }}>
+                  Proceed Anyway
+                </button>
+              </div>
             </div>
           </div>
         )}
