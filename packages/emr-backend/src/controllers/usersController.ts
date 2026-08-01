@@ -47,8 +47,18 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
       [UserRole.PHARMACY_TECH]: "PHT",
       [UserRole.LAB_SCIENTIST]: "LBS",
     };
-    const count = await prisma.user.count({ where: { role } });
-    const staffId = `${rolePrefix[role as UserRole]}-${String(count + 1).padStart(3, "0")}`;
+    const lastUser = await prisma.user.findFirst({
+      where: { role },
+      orderBy: { staffId: "desc" }
+    });
+    let nextNum = 1;
+    if (lastUser && lastUser.staffId) {
+      const parts = lastUser.staffId.split("-");
+      if (parts.length === 2) {
+        nextNum = parseInt(parts[1], 10) + 1;
+      }
+    }
+    const staffId = `${rolePrefix[role as UserRole]}-${String(nextNum).padStart(3, "0")}`;
 
     const passwordHash = await bcrypt.hash(password, 12);
     
@@ -87,7 +97,13 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
 
     return res.status(201).json(user);
   } catch (err: any) {
-    if (err.code === "P2002") return res.status(409).json({ error: "Email already exists" });
+    if (err.code === "P2002") {
+      const target = String(err.meta?.target || "");
+      if (target.includes("staffId")) {
+        return res.status(409).json({ error: "System error: Staff ID collision. Please try again." });
+      }
+      return res.status(409).json({ error: "Email already exists" });
+    }
     return res.status(500).json({ error: "Internal server error" });
   }
 });
