@@ -95,7 +95,6 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
       });
     }
 
-
     const user = await prisma.user.create({
       data: { staffId, firstName, lastName, email: normalizedEmail, passwordHash, role, phone, isHeadOfCadre: finalIsHead },
       select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true, canApproveFinance: true, isHeadOfCadre: true },

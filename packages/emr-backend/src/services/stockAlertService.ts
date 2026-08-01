@@ -119,8 +119,11 @@ export function startStockAlertCron() {
     runStockAlerts().catch(console.error);
   });
 
-  // Run once on startup after 10s delay
-  setTimeout(() => runStockAlerts().catch(console.error), 10_000);
+  // Only run on startup in production — in development, nodemon restarts
+  // the server on every file change, causing a noisy flood of DB queries.
+  if (process.env.NODE_ENV === "production") {
+    setTimeout(() => runStockAlerts().catch(console.error), 10_000);
+  }
 
   console.log("⏰ Stock alert cron scheduled (daily at 06:00)");
 }
