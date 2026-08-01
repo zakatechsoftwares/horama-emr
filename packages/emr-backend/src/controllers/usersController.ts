@@ -68,7 +68,7 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
     if (process.env.ZEROBOUNCE_API_KEY && !req.body.ignoreEmailWarning) {
       try {
         const zbRes = await fetch(`https://api.zerobounce.net/v2/validate?api_key=${process.env.ZEROBOUNCE_API_KEY}&email=${email.toLowerCase().trim()}`);
-        const zbData = await zbRes.json();
+        const zbData = (await zbRes.json()) as any;
         if (zbData.status === "invalid" || zbData.status === "spamtrap" || zbData.status === "do_not_mail") {
           return res.status(400).json({ 
             requiresConfirmation: true, 
