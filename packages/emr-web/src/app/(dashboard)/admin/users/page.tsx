@@ -241,70 +241,100 @@ export default function AdminUsersPage() {
         {/* Create / Edit Staff Modal */}
         {showModal && (
           <div className="modal-backdrop">
-            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 500 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-                <div className="section-title">{editUser ? "Edit Staff User" : "Create New Staff Account"}</div>
-                <button className="btn btn-secondary btn-sm" onClick={() => setShowModal(false)}>
+            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 540, padding: 0, overflow: "hidden" }}>
+              <div style={{ 
+                display: "flex", justifyContent: "space-between", alignItems: "flex-start", 
+                padding: "24px 24px 16px 24px",
+                background: "linear-gradient(to right, rgba(20,184,166,0.05), transparent)",
+                borderBottom: "1px solid rgba(255,255,255,0.05)"
+              }}>
+                <div>
+                  <div className="section-title" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={{
+                      width: 36, height: 36, borderRadius: 10, background: "rgba(20,184,166,0.15)",
+                      display: "flex", alignItems: "center", justifyContent: "center", color: "var(--teal-400)"
+                    }}>
+                      <UserPlus size={18} />
+                    </div>
+                    {editUser ? "Edit Staff User" : "Create New Staff Account"}
+                  </div>
+                  <div className="section-subtitle" style={{ marginTop: 6, paddingLeft: 46 }}>
+                    {editUser ? "Update personnel details and access level." : "Register a new employee and set their system role."}
+                  </div>
+                </div>
+                <button className="btn btn-secondary btn-sm" onClick={() => setShowModal(false)} style={{ borderRadius: "50%", padding: 8 }}>
                   <X size={16} />
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit}>
-                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <form onSubmit={handleSubmit} style={{ padding: "24px" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                     <div>
-                      <label className="form-label">First Name *</label>
-                      <input className="form-control" value={form.firstName} onChange={setF("firstName")} required />
+                      <label className="form-label" style={{ fontWeight: 600 }}>First Name <span style={{ color: "var(--red-400)" }}>*</span></label>
+                      <input className="form-control" placeholder="e.g. Jane" value={form.firstName} onChange={setF("firstName")} required />
                     </div>
                     <div>
-                      <label className="form-label">Last Name *</label>
-                      <input className="form-control" value={form.lastName} onChange={setF("lastName")} required />
+                      <label className="form-label" style={{ fontWeight: 600 }}>Last Name <span style={{ color: "var(--red-400)" }}>*</span></label>
+                      <input className="form-control" placeholder="e.g. Doe" value={form.lastName} onChange={setF("lastName")} required />
                     </div>
                   </div>
 
                   <div>
-                    <label className="form-label">Email Address *</label>
-                    <input className="form-control" type="email" value={form.email} onChange={setF("email")} disabled={!!editUser} required />
+                    <label className="form-label" style={{ fontWeight: 600 }}>Email Address <span style={{ color: "var(--red-400)" }}>*</span></label>
+                    <input className="form-control" type="email" placeholder="jane.doe@hospital.com" value={form.email} onChange={setF("email")} disabled={!!editUser} required />
                   </div>
 
                   {!editUser && (
                     <div>
-                      <label className="form-label">Initial Password *</label>
-                      <input className="form-control" type="password" value={form.password} onChange={setF("password")} required />
+                      <label className="form-label" style={{ fontWeight: 600 }}>Initial Password <span style={{ color: "var(--red-400)" }}>*</span></label>
+                      <input className="form-control" type="password" placeholder="Min 6 characters" value={form.password} onChange={setF("password")} required />
                     </div>
                   )}
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                     <div>
-                      <label className="form-label">Role *</label>
+                      <label className="form-label" style={{ fontWeight: 600 }}>System Role <span style={{ color: "var(--red-400)" }}>*</span></label>
                       <select className="form-control" value={form.role} onChange={setF("role")}>
                         {ROLES.map((r) => <option key={r} value={r}>{r.replace("_", " ")}</option>)}
                       </select>
                     </div>
                     <div>
-                      <label className="form-label">Phone Number</label>
-                      <input className="form-control" value={form.phone} onChange={setF("phone")} />
+                      <label className="form-label" style={{ fontWeight: 600 }}>Phone Number</label>
+                      <input className="form-control" placeholder="+123 456 7890" value={form.phone} onChange={setF("phone")} />
                     </div>
                   </div>
 
                   {!["PHARMACY_TECH", "LAB_TECHNICIAN"].includes(form.role) && (
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+                    <div style={{ 
+                      display: "flex", alignItems: "flex-start", gap: 12, marginTop: 8,
+                      background: "rgba(255,255,255,0.02)", padding: 16, borderRadius: "var(--radius-md)",
+                      border: "1px solid var(--border-color)"
+                    }}>
                       <input 
                         type="checkbox" 
                         id="isHead" 
                         checked={form.isHeadOfCadre} 
                         onChange={(e) => setForm((p) => ({ ...p, isHeadOfCadre: e.target.checked }))} 
+                        style={{ marginTop: 4, transform: "scale(1.2)", cursor: "pointer", accentColor: "var(--teal-500)" }}
                       />
-                      <label htmlFor="isHead" className="form-label" style={{ marginBottom: 0, cursor: "pointer" }}>
-                        Head of Cadre (Manages roster and cadre operations)
-                      </label>
+                      <div>
+                        <label htmlFor="isHead" style={{ fontWeight: 600, color: "var(--text-primary)", marginBottom: 4, display: "block", cursor: "pointer" }}>
+                          Head of Cadre
+                        </label>
+                        <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                          Grants privileges to manage rosters, approve leaves, and oversee cadre operations.
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
 
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 24 }}>
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 32 }}>
                   <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-                  <button type="submit" className="btn btn-primary">Save User</button>
+                  <button type="submit" className="btn btn-primary" style={{ minWidth: 120 }}>
+                    {editUser ? "Save Changes" : "Create Account"}
+                  </button>
                 </div>
               </form>
             </div>
