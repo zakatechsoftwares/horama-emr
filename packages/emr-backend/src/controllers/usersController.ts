@@ -32,6 +32,25 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
       return res.status(400).json({ error: "Invalid role" });
     }
 
+    const normalizedEmail = email.toLowerCase().trim();
+
+    // Runs before any writes so a rejected email leaves no side effects behind
+    // (previously this ran after the cadre head was already demoted).
+    if (process.env.ZEROBOUNCE_API_KEY && !req.body.ignoreEmailWarning) {
+      try {
+        const zbRes = await fetch(`https://api.zerobounce.net/v2/validate?api_key=${process.env.ZEROBOUNCE_API_KEY}&email=${encodeURIComponent(normalizedEmail)}`);
+        const zbData = (await zbRes.json()) as any;
+        if (zbData.status === "invalid" || zbData.status === "spamtrap" || zbData.status === "do_not_mail") {
+          return res.status(400).json({
+            requiresConfirmation: true,
+            emailWarning: `Warning: The email address '${email}' appears to be invalid or cannot receive emails.`
+          });
+        }
+      } catch (err) {
+        console.error("ZeroBounce API error:", err);
+      }
+    }
+
     // Generate staff ID
     const rolePrefix: Record<UserRole, string> = {
       [UserRole.ADMIN]: "ADM",
@@ -75,23 +94,8 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
       });
     }
 
-    if (process.env.ZEROBOUNCE_API_KEY && !req.body.ignoreEmailWarning) {
-      try {
-        const zbRes = await fetch(`https://api.zerobounce.net/v2/validate?api_key=${process.env.ZEROBOUNCE_API_KEY}&email=${email.toLowerCase().trim()}`);
-        const zbData = (await zbRes.json()) as any;
-        if (zbData.status === "invalid" || zbData.status === "spamtrap" || zbData.status === "do_not_mail") {
-          return res.status(400).json({ 
-            requiresConfirmation: true, 
-            emailWarning: `Warning: The email address '${email}' appears to be invalid or cannot receive emails.` 
-          });
-        }
-      } catch (err) {
-        console.error("ZeroBounce API error:", err);
-      }
-    }
-
     const user = await prisma.user.create({
-      data: { staffId, firstName, lastName, email: email.toLowerCase().trim(), passwordHash, role, phone, isHeadOfCadre: finalIsHead },
+      data: { staffId, firstName, lastName, email: normalizedEmail, passwordHash, role, phone, isHeadOfCadre: finalIsHead },
       select: { id: true, staffId: true, firstName: true, lastName: true, email: true, role: true, phone: true, isActive: true, canApproveFinance: true, isHeadOfCadre: true },
     });
 
