@@ -78,8 +78,8 @@ export default function AdminUsersPage() {
     setShowModal(true);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e: any, forceCreate = false) => {
+    e?.preventDefault();
     try {
       if (editUser) {
         await api.patch(`/users/${editUser.id}`, {
@@ -91,13 +91,21 @@ export default function AdminUsersPage() {
         });
         toast.success("Staff profile updated!");
       } else {
-        await api.post("/users", form);
+        const payload = forceCreate ? { ...form, ignoreEmailWarning: true } : form;
+        await api.post("/users", payload);
         toast.success("Staff account created successfully!");
       }
       setShowModal(false);
       qc.invalidateQueries({ queryKey: ["admin-users"] });
     } catch (err: any) {
-      toast.error(err.response?.data?.error || "Failed to save user");
+      if (err.response?.data?.requiresConfirmation) {
+        const proceed = window.confirm(`${err.response.data.emailWarning}\n\nDo you want to proceed with registration anyway?`);
+        if (proceed) {
+          return handleSubmit(e, true);
+        }
+      } else {
+        toast.error(err.response?.data?.error || "Failed to save user");
+      }
     }
   };
 
