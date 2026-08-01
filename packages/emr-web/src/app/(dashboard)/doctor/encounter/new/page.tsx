@@ -7,6 +7,7 @@ import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 import { calculatePrescriptionQuantity, splitDose, splitDuration } from "@/lib/prescriptionUtils";
+import toast from "react-hot-toast";
 
 // ── Checkbox Pill helper ─────────────────────────────────────────────────────
 function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
