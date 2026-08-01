@@ -34,6 +34,9 @@ export default function AdminUsersPage() {
   const [newPasswordVal, setNewPasswordVal] = useState("");
   const [isResetting, setIsResetting] = useState(false);
 
+  // Email Confirmation Modal State
+  const [confirmEmailModal, setConfirmEmailModal] = useState<string | null>(null);
+
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
@@ -99,12 +102,9 @@ export default function AdminUsersPage() {
       qc.invalidateQueries({ queryKey: ["admin-users"] });
     } catch (err: any) {
       if (err.response?.data?.requiresConfirmation) {
-        const proceed = window.confirm(`${err.response.data.emailWarning}\n\nDo you want to proceed with registration anyway?`);
-        if (proceed) {
-          return handleSubmit(e, true);
-        }
+        setConfirmEmailModal(err.response.data.emailWarning);
       } else {
-        toast.error(err.response?.data?.error || "Failed to save user");
+        toast.error(err.response?.data?.error || err.message || "Failed to save user");
       }
     }
   };
@@ -391,6 +391,29 @@ export default function AdminUsersPage() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* Invalid Email Confirmation Modal */}
+        {confirmEmailModal && (
+          <div className="modal-backdrop" style={{ zIndex: 10000 }}>
+            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 420 }}>
+              <div className="section-title" style={{ color: "var(--red-400)" }}>⚠️ Invalid Email Address</div>
+              <p style={{ marginTop: 12, color: "var(--text-primary)" }}>{confirmEmailModal}</p>
+              <p style={{ marginTop: 8, fontWeight: 600 }}>Do you want to proceed with registration anyway?</p>
+              
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 24 }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setConfirmEmailModal(null)}>
+                  Cancel
+                </button>
+                <button type="button" className="btn btn-primary" style={{ background: "var(--red-500)", border: "none" }} onClick={(e) => {
+                  setConfirmEmailModal(null);
+                  handleSubmit(e, true);
+                }}>
+                  Proceed Anyway
+                </button>
+              </div>
             </div>
           </div>
         )}
