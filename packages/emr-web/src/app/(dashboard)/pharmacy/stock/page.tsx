@@ -28,7 +28,7 @@ interface Drug {
 }
 
 const DRUG_FORMS = ["TABLET", "CAPSULE", "SYRUP", "SUSPENSION", "INJECTION", "CREAM", "OINTMENT", "DROPS", "INHALER", "SUPPOSITORY", "PATCH", "CONSUMABLE", "OTHER"];
-const DRUG_CATEGORIES = ["Antibiotic", "Analgesic / Antipyretic", "Antihypertensive", "Antidiabetic", "Antimalarial", "Antiretroviral", "Antifungal", "Antiparasitic", "Cardiovascular", "Respiratory", "Gastrointestinal", "Neurological", "Hormonal", "Vitamin / Supplement", "IV Fluid", "Consumable / Supply", "Other"];
+const DRUG_CATEGORIES = ["Antibiotic", "Analgesic / Antipyretic", "Antihypertensive", "Antidiabetic", "Antimalarial", "Antiretroviral", "Antifungal", "Antiparasitic", "Antifibrinolytic", "Anticoagulant", "Cardiovascular", "Respiratory", "Gastrointestinal", "Neurological", "Hormonal", "Vitamin / Supplement", "IV Fluid", "Consumable / Supply", "Other"];
 const DRUG_UNITS = ["tablet", "capsule", "card", "pack", "vial", "ampoule", "bottle", "sachet", "tube", "bag", "ml", "g", "mg", "patch", "puffs", "device", "suppository", "pessary"];
 const STRENGTH_UNITS = ["%", "g", "g/ampoule", "g/bottle", "g/ml", "g/vial", "IU", "IU/ml", "mcg", "mcg/ml", "mg", "mg/ampoule", "mg/bottle", "mg/capsule", "mg/ml", "mg/tablet", "mg/vial", "ml", "ml/bottle", "mmol", "mmol/L"];
 
