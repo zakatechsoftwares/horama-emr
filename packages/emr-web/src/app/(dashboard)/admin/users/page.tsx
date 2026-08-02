@@ -34,8 +34,9 @@ export default function AdminUsersPage() {
   const [newPasswordVal, setNewPasswordVal] = useState("");
   const [isResetting, setIsResetting] = useState(false);
 
-  // Email Confirmation Modal State
-  const [confirmEmailModal, setConfirmEmailModal] = useState<string | null>(null);
+  // Form-level validation
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [isValidatingEmail, setIsValidatingEmail] = useState(false);
 
   const [form, setForm] = useState({
     firstName: "",
@@ -81,8 +82,17 @@ export default function AdminUsersPage() {
     setShowModal(true);
   };
 
-  const handleSubmit = async (e: any, forceCreate = false) => {
+  const handleSubmit = async (e: any) => {
     e?.preventDefault();
+    setEmailError(null);
+
+    // Basic email format check
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!editUser && !emailRegex.test(form.email)) {
+      setEmailError("Please enter a valid email address format (e.g. name@hospital.com).");
+      return;
+    }
+
     try {
       if (editUser) {
         await api.patch(`/users/${editUser.id}`, {
@@ -94,15 +104,19 @@ export default function AdminUsersPage() {
         });
         toast.success("Staff profile updated!");
       } else {
-        const payload = forceCreate ? { ...form, ignoreEmailWarning: true } : form;
-        await api.post("/users", payload);
+        setIsValidatingEmail(true);
+        await api.post("/users", form);
+        setIsValidatingEmail(false);
         toast.success("Staff account created successfully!");
       }
       setShowModal(false);
       qc.invalidateQueries({ queryKey: ["admin-users"] });
     } catch (err: any) {
+      setIsValidatingEmail(false);
       if (err.response?.data?.requiresConfirmation) {
-        setConfirmEmailModal(err.response.data.emailWarning);
+        // Hard-block: email failed ZeroBounce validation, cannot proceed
+        setEmailError(err.response.data.emailWarning || "This email address could not be verified. Please use a valid, deliverable email.");
+        toast.error("Invalid email address. Please use a verifiable email.");
       } else {
         toast.error(err.response?.data?.error || err.message || "Failed to save user");
       }
@@ -290,7 +304,20 @@ export default function AdminUsersPage() {
 
                   <div>
                     <label className="form-label" style={{ fontWeight: 600 }}>Email Address <span style={{ color: "var(--red-400)" }}>*</span></label>
-                    <input className="form-control" type="email" placeholder="jane.doe@hospital.com" value={form.email} onChange={setF("email")} disabled={!!editUser} required />
+                    <input 
+                      className={`form-control ${emailError ? "border-red-400" : ""}`} 
+                      type="email" 
+                      placeholder="jane.doe@hospital.com" 
+                      value={form.email} 
+                      onChange={(e) => { setF("email")(e); setEmailError(null); }} 
+                      disabled={!!editUser} 
+                      required 
+                    />
+                    {emailError && (
+                      <div style={{ marginTop: 6, padding: "8px 12px", background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", borderRadius: 6, color: "var(--red-400)", fontSize: "0.82rem", lineHeight: 1.4 }}>
+                        ⚠️ {emailError}
+                      </div>
+                    )}
                   </div>
 
                   {!editUser && (
@@ -340,8 +367,8 @@ export default function AdminUsersPage() {
 
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 32 }}>
                   <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-                  <button type="submit" className="btn btn-primary" style={{ minWidth: 120 }}>
-                    {editUser ? "Save Changes" : "Create Account"}
+                  <button type="submit" className="btn btn-primary" style={{ minWidth: 120 }} disabled={isValidatingEmail}>
+                    {isValidatingEmail ? "Validating Email..." : editUser ? "Save Changes" : "Create Account"}
                   </button>
                 </div>
               </form>
@@ -395,28 +422,6 @@ export default function AdminUsersPage() {
           </div>
         )}
 
-        {/* Invalid Email Confirmation Modal */}
-        {confirmEmailModal && (
-          <div className="modal-backdrop" style={{ zIndex: 10000 }}>
-            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 420 }}>
-              <div className="section-title" style={{ color: "var(--red-400)" }}>⚠️ Invalid Email Address</div>
-              <p style={{ marginTop: 12, color: "var(--text-primary)" }}>{confirmEmailModal}</p>
-              <p style={{ marginTop: 8, fontWeight: 600 }}>Do you want to proceed with registration anyway?</p>
-              
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 24 }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setConfirmEmailModal(null)}>
-                  Cancel
-                </button>
-                <button type="button" className="btn btn-primary" style={{ background: "var(--red-500)", border: "none" }} onClick={(e) => {
-                  setConfirmEmailModal(null);
-                  handleSubmit(e, true);
-                }}>
-                  Proceed Anyway
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
       </div>
     </>
