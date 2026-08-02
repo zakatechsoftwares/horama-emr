@@ -121,7 +121,7 @@ export default function HmoDashboard() {
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
           {[
             { label: "Pending Auth Invoices", value: pendingInvoices.length, icon: "📋", color: "var(--amber-400)" },
             { label: "Total Pending Value", value: fmt(pendingInvoices.reduce((s, i) => s + Number(i.balanceDue), 0)), icon: "💰", color: "var(--red-400)" },

@@ -898,7 +898,7 @@ export default function NewEncounterPage() {
           {/* Tab 0 — Encounter Info */}
           {activeTab === 0 && (
             <Section title="Encounter Information" icon="📋">
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
                 <div>
                   <label className="form-label">Consultation Type</label>
                   <select className="form-control" value={consultationType} onChange={(e) => setConsultationType(e.target.value)}>
@@ -942,7 +942,7 @@ export default function NewEncounterPage() {
           {activeTab === 1 && (
             <>
               <Section title="Presenting Complaints" icon="🤒">
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 200px 40px", gap: 10, marginBottom: 8, fontWeight: 600, color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 200px 40px", gap: 10, marginBottom: 8, fontWeight: 600, color: "var(--text-muted)", fontSize: "0.8rem" }}>
                   <div>Complaint</div>
                   <div>Duration</div>
                   <div></div>
@@ -1085,7 +1085,7 @@ export default function NewEncounterPage() {
                   <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 8 }} onClick={() => setPastMiscarriages(p => [...p, { spontaneousConception: true, confirmed: false, ga: "", type: "spontaneous", management: "none", complications: "" }])}>+ Add Miscarriage</button>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
                   <div>
                     <label className="form-label" style={{ fontWeight: "bold" }}>Obstetric Risk Factors</label>
                     <div className="checkbox-group" style={{ flexDirection: "column" }}>
@@ -1109,10 +1109,10 @@ export default function NewEncounterPage() {
               </Section>
 
               <Section title="Gynaecologic History" icon="🚺">
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
                   <div>
                     <label className="form-label" style={{ fontWeight: "bold" }}>Menstrual History</label>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
+                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
                       <input className="form-control" placeholder="Menarche age" value={gynHistory.menarcheAge} onChange={e => setGynHistory(p => ({ ...p, menarcheAge: e.target.value }))} />
                       <input className="form-control" placeholder="Cycle length (days)" value={gynHistory.cycleLength} onChange={e => setGynHistory(p => ({ ...p, cycleLength: e.target.value }))} />
                       <input className="form-control" placeholder="Duration of flow" value={gynHistory.duration} onChange={e => setGynHistory(p => ({ ...p, duration: e.target.value }))} />
@@ -1188,7 +1188,7 @@ export default function NewEncounterPage() {
               </Section>
 
               <Section title="Past Surgical / Procedure History" icon="🔪">
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 150px 1fr 40px", gap: 10, marginBottom: 8, fontWeight: 600, color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 150px 1fr 40px", gap: 10, marginBottom: 8, fontWeight: 600, color: "var(--text-muted)", fontSize: "0.8rem" }}>
                   <div>Procedure / Condition</div>
                   <div>Date</div>
                   <div>Treatment / Details</div>
@@ -1206,7 +1206,7 @@ export default function NewEncounterPage() {
               </Section>
 
               <Section title="Medication & Allergy History" icon="💊">
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                   <div>
                     <label className="form-label">Current Medications</label>
                     <textarea className="form-control" rows={4} value={medications} onChange={(e) => setMedications(e.target.value)} placeholder="Drug | Dose | Frequency | Duration" />
@@ -1219,7 +1219,7 @@ export default function NewEncounterPage() {
               </Section>
 
               <Section title="Family & Social History" icon="👨‍👩‍👧">
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                   <div>
                     <label className="form-label">Family History</label>
                     <textarea className="form-control" rows={4} value={familyHistory} onChange={(e) => setFamilyHistory(e.target.value)} placeholder="HTN, DM, Stroke, Heart disease, SCD, Cancer, similar illness..." />
@@ -1242,7 +1242,7 @@ export default function NewEncounterPage() {
                     <CheckPill key={k} label={l} checked={(generalExam as any)[k]} onChange={(v) => setGeneralExam((p) => ({ ...p, [k]: v }))} />
                   ))}
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12 }}>
                   {[["distress", ["no distress", "mild distress", "moderate distress", "severe distress", "respiratory distress"]], ["appearance", ["not ill-looking", "acutely ill-looking", "chronically ill-looking"]], ["hydration", ["well hydrated", "mildly dehydrated", "moderately dehydrated", "severely dehydrated"]], ["nutrition", ["well nourished", "undernourished", "cachectic", "obese"]]].map(([key, opts]) => (
                     <div key={key as string}>
                       <label className="form-label">{(key as string).charAt(0).toUpperCase() + (key as string).slice(1)}</label>

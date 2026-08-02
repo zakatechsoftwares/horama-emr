@@ -102,7 +102,7 @@ export default function PharmacyPage() {
         <div className="sticky-stats-container">
 
         {/* Stats Bar */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 16 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 16 }}>
           <div className="glass animate-fade-up" style={{ padding: 20 }}>
             <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8, letterSpacing: "0.06em" }}>Pending RX</div>
             <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--amber-400)" }}>{dashboard?.pendingRx ?? "—"}</div>

@@ -108,7 +108,7 @@ export default function RegisterPatientPage() {
             )}
 
             <SectionTitle>Personal Information</SectionTitle>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
               <Field label="First Name *">
                 <input className="form-control" value={form.firstName} onChange={set("firstName")} placeholder="e.g. Amina" required />
               </Field>
@@ -144,7 +144,7 @@ export default function RegisterPatientPage() {
             </div>
 
             <SectionTitle>Next of Kin</SectionTitle>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
               <Field label="First Name">
                 <input className="form-control" value={form.nextOfKinFirstName} onChange={set("nextOfKinFirstName")} placeholder="First name" />
               </Field>
@@ -162,7 +162,7 @@ export default function RegisterPatientPage() {
             <SectionTitle>Payment Class</SectionTitle>
 
             {/* Visual Payment Type Selector */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 20 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 20 }}>
               {[
                 { type: "OUT_OF_POCKET", icon: "💵", label: "Out of Pocket", desc: "Pays by cash, POS, or bank transfer. Can request discounts or part-payments." },
                 { type: "INSURANCE", icon: "🛡️", label: "Insurance (HMO)", desc: "Covered by insurance. Each service needs a WhatsApp auth code from the HMO." },
@@ -189,7 +189,7 @@ export default function RegisterPatientPage() {
 
             {/* Conditional fields per payment type */}
             {form.paymentType === "INSURANCE" && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
                 <Field label="HMO Company *">
                   <select className="form-control" value={form.hmoCompanyId} onChange={set("hmoCompanyId")} required={form.paymentType === "INSURANCE"}>
                     <option value="">Select HMO company...</option>
@@ -205,7 +205,7 @@ export default function RegisterPatientPage() {
             )}
 
             {(form.paymentType === "FAMILY_DEFERRED" || form.paymentType === "FAMILY_ACCOUNT") && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
                 <Field label="Family Account *">
                   <select className="form-control" value={form.familyProfileId} onChange={set("familyProfileId")}>
                     <option value="">Select account...</option>
@@ -218,7 +218,7 @@ export default function RegisterPatientPage() {
             )}
 
             {form.paymentType === "CORPORATE_DEFERRED" && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
                 <Field label="Corporate Organization *">
                   <select className="form-control" value={form.corporateOrganizationId} onChange={set("corporateOrganizationId")}>
                     <option value="">Select organization...</option>

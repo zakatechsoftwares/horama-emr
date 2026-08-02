@@ -97,7 +97,7 @@ export default function CorporateOrganizationsPage() {
             <h3 style={{ marginBottom: 16, fontSize: "1.1rem", fontWeight: 600 }}>{editOrg ? "Edit" : "New"} Organization</h3>
             {error && <div style={{ color: "red", marginBottom: 12 }}>{error}</div>}
             
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
               <div>
                 <label className="form-label">Organization Name *</label>
                 <input className="form-control" value={form.name} onChange={set("name")} required />

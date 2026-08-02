@@ -371,7 +371,7 @@ export default function InvoicePage() {
           </div>
         )}
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 360px", gap: 20 }}>
+        <div className="max-lg:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 360px", gap: 20 }}>
 
           {/* Invoice Details */}
           <div>
@@ -386,7 +386,7 @@ export default function InvoicePage() {
                 </div>
               </div>
 
-              <table className="emr-table">
+              <div className="overflow-x-auto"><table className="emr-table">
                 <thead>
                   <tr>
                     <th>Description</th>
@@ -428,7 +428,7 @@ export default function InvoicePage() {
                   );
                 })}
                 </tbody>
-              </table>
+              </table></div>
 
               {/* Totals */}
               <div style={{ padding: "16px 24px", borderTop: "1px solid var(--border-color)" }}>

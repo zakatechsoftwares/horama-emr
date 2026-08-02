@@ -57,7 +57,7 @@ export default function RadiologyQueuePage() {
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
             {[
               { label: "Pending Scans", value: displayQueue.length, icon: "🩻", color: "var(--amber-400)" },
               { label: "STAT", value: displayQueue.filter((q) => q.urgency === "STAT").length, icon: "🚨", color: "var(--red-400)" },

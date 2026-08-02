@@ -126,7 +126,7 @@ export default function ProprietorReportsPage() {
             </div>
 
             {/* Charts row */}
-            <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 24, marginBottom: 24 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 24, marginBottom: 24 }}>
               {/* Revenue Trend */}
               <div className="glass animate-fade-up" style={{ padding: 24 }}>
                 <h3 style={{ margin: "0 0 20px", fontSize: "1rem", fontWeight: 700 }}>📈 Revenue Trend</h3>

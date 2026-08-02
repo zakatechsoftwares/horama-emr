@@ -803,7 +803,7 @@ export default function StaffDutyRosterPage() {
 
               <div style={{ padding: 24 }}>
                 {/* Cadre & Department Selection Header */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
                   <div>
                     <label className="form-label">Target Staff Cadre *</label>
                     <select 
@@ -840,7 +840,7 @@ export default function StaffDutyRosterPage() {
 
                 {/* Matrix Table for Preparation (Columns = Shifts, Rows = Days of Month, Cells = Staff Select) */}
                 <div style={{ maxHeight: 420, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", background: "var(--bg-card)" }}>
-                  <table className="emr-table" style={{ fontSize: "0.8rem", width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
+                  <div className="overflow-x-auto"><table className="emr-table" style={{ fontSize: "0.8rem", width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
                     <thead>
                       <tr>
                         <th style={{ minWidth: 140, borderRight: "2px solid var(--border-color)" }}>Date</th>
@@ -905,7 +905,7 @@ export default function StaffDutyRosterPage() {
                         );
                       })}
                     </tbody>
-                  </table>
+                  </table></div>
                 </div>
 
                 {/* Submit Actions */}

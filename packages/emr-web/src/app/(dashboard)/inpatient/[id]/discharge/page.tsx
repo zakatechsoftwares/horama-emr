@@ -147,7 +147,7 @@ export default function DischargeFormPage() {
               </div>
             )}
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 20 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 20 }}>
               <div>
                 <label className="form-label">Admission Diagnosis</label>
                 <input 
@@ -192,7 +192,7 @@ export default function DischargeFormPage() {
               />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 20 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 20 }}>
               <div>
                 <label className="form-label">Condition on Discharge</label>
                 <select 
@@ -241,7 +241,7 @@ export default function DischargeFormPage() {
               </label>
 
               {formData.scheduleFollowUp && (
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 16 }} className="animate-fade-up">
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 16 }} className="max-md:!grid-cols-1 animate-fade-up">
                   <div>
                     <label className="form-label">Date</label>
                     <input type="date" className="form-control" value={formData.followUpDate} onChange={(e) => setFormData({...formData, followUpDate: e.target.value})} required={formData.scheduleFollowUp} />

@@ -104,7 +104,7 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
         
         {user?.role === "PROPRIETOR" && <WalletBalance />}
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
           <div className="glass stat-card animate-fade-up" style={{ display: "flex", flexDirection: "column", gap: 12, padding: 20 }}>
             <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>Month Selection</div>
             <div style={{ display: "flex", gap: 12 }}>
@@ -168,7 +168,7 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
           {isLoading ? (
             <div style={{ padding: 40, textAlign: "center" }}>Loading payroll...</div>
           ) : (
-            <table className="emr-table">
+            <div className="overflow-x-auto"><table className="emr-table">
               <thead>
                 <tr>
                   <th>Staff Member</th>
@@ -228,7 +228,7 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
                   <tr><td colSpan={7} style={{ textAlign: "center", padding: 20 }}>No payroll records for {selectedMonth}. Click 'Generate Drafts' to start.</td></tr>
                 )}
               </tbody>
-            </table>
+            </table></div>
           )}
         </div>
       </div>

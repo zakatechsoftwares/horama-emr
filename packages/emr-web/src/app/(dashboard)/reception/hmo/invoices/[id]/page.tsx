@@ -198,7 +198,7 @@ export default function HmoInvoicePage() {
              </button>
           </div>
 
-          <table className="emr-table">
+          <div className="overflow-x-auto"><table className="emr-table">
             <thead>
               <tr>
                 <th>Service / Item</th>
@@ -278,7 +278,7 @@ export default function HmoInvoicePage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
 
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 20 }}>
             <button 

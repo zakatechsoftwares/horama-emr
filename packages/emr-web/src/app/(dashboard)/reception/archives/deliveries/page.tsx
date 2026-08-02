@@ -185,7 +185,7 @@ export default function DeliveriesArchivePage() {
                 <h3 style={{ margin: "0 0 16px 0", color: "var(--primary-color)", fontSize: "1rem", display: "flex", alignItems: "center", gap: "8px" }}>
                   <User size={18} /> Maternal & Delivery Information
                 </h3>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", fontSize: "0.9rem" }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", fontSize: "0.9rem" }}>
                   <div><strong style={{ color: "var(--text-muted)" }}>Patient Name:</strong><br/>{selectedRecord.labourRecord?.patient?.firstName} {selectedRecord.labourRecord?.patient?.lastName} ({selectedRecord.labourRecord?.patient?.hospitalNumber})</div>
                   <div><strong style={{ color: "var(--text-muted)" }}>Date & Time:</strong><br/>{new Date(selectedRecord.deliveryDatetime).toLocaleString()}</div>
                   <div><strong style={{ color: "var(--text-muted)" }}>Mode of Delivery:</strong><br/>{selectedRecord.modeOfDelivery}</div>
@@ -204,7 +204,7 @@ export default function DeliveriesArchivePage() {
                 <h3 style={{ margin: "0 0 16px 0", color: "var(--green-500)", fontSize: "1rem", display: "flex", alignItems: "center", gap: "8px" }}>
                   <Baby size={18} /> Baby Information
                 </h3>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", fontSize: "0.9rem" }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", fontSize: "0.9rem" }}>
                   <div><strong style={{ color: "var(--text-muted)" }}>Sex:</strong><br/>{selectedRecord.babySex || "N/A"}</div>
                   <div><strong style={{ color: "var(--text-muted)" }}>Birth Weight (g):</strong><br/>{selectedRecord.babyBirthWeightG || "N/A"}</div>
                   <div><strong style={{ color: "var(--text-muted)" }}>APGAR Score (1m / 5m / 10m):</strong><br/>{selectedRecord.babyApgar1Min || "-"}/{selectedRecord.babyApgar5Min || "-"}/{selectedRecord.babyApgar10Min || "-"}</div>
@@ -218,7 +218,7 @@ export default function DeliveriesArchivePage() {
                 <h3 style={{ margin: "0 0 16px 0", color: "var(--yellow-500)", fontSize: "1rem", display: "flex", alignItems: "center", gap: "8px" }}>
                   <Activity size={18} /> Immediate Postnatal Check
                 </h3>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", fontSize: "0.9rem" }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", fontSize: "0.9rem" }}>
                   <div><strong style={{ color: "var(--text-muted)" }}>Blood Pressure:</strong><br/>{selectedRecord.immediatePostnatalBp || "N/A"}</div>
                   <div><strong style={{ color: "var(--text-muted)" }}>Pulse (bpm):</strong><br/>{selectedRecord.immediatePostnatalPulse || "N/A"}</div>
                   {(selectedRecord.complications || selectedRecord.notes) && (

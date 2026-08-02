@@ -139,7 +139,7 @@ export default function PharmacyProcurementPage() {
           ) : pos.length === 0 ? (
             <div className="p-8 text-center text-muted">No Purchase Orders found</div>
           ) : (
-            <table className="emr-table">
+            <div className="overflow-x-auto"><table className="emr-table">
               <thead>
                 <tr>
                   <th>Date</th>
@@ -166,7 +166,7 @@ export default function PharmacyProcurementPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </div>
 
@@ -181,7 +181,7 @@ export default function PharmacyProcurementPage() {
               <button className="btn btn-secondary" onClick={() => setViewPo(null)}>✕</button>
             </div>
             <div style={{ padding: "20px 0" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
                 <div>
                   <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Supplier</div>
                   <div style={{ fontWeight: 600, fontSize: "1.1rem" }}>{viewPo.supplierName}</div>
@@ -201,7 +201,7 @@ export default function PharmacyProcurementPage() {
               </div>
               
               <div style={{ fontWeight: 600, marginBottom: 8 }}>Order Items:</div>
-              <table className="emr-table" style={{ fontSize: "0.9rem" }}>
+              <div className="overflow-x-auto"><table className="emr-table" style={{ fontSize: "0.9rem" }}>
                 <thead>
                   <tr>
                     <th>Item</th>
@@ -224,7 +224,7 @@ export default function PharmacyProcurementPage() {
                     <td>₦{parseFloat(viewPo.totalAmount).toLocaleString()}</td>
                   </tr>
                 </tbody>
-              </table>
+              </table></div>
 
             </div>
             <div className="modal-actions" style={{ justifyContent: "space-between" }}>
@@ -256,7 +256,7 @@ export default function PharmacyProcurementPage() {
             </div>
             <div style={{ padding: "20px 0", display: "flex", flexDirection: "column", gap: 16 }}>
               
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                 <div>
                   <label>Supplier Name *</label>
                   <input type="text" className="emr-input" value={supplierName} onChange={e => setSupplierName(e.target.value)} placeholder="e.g. Emzor Pharmaceuticals" />
@@ -301,7 +301,7 @@ export default function PharmacyProcurementPage() {
               </div>
 
               {lines.length > 0 && (
-                <table className="emr-table" style={{ marginTop: 16, fontSize: "0.9rem" }}>
+                <div className="overflow-x-auto"><table className="emr-table" style={{ marginTop: 16, fontSize: "0.9rem" }}>
                   <thead>
                     <tr>
                       <th>Item</th>
@@ -325,7 +325,7 @@ export default function PharmacyProcurementPage() {
                       );
                     })}
                   </tbody>
-                </table>
+                </table></div>
               )}
 
             </div>

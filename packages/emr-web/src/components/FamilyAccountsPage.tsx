@@ -141,7 +141,7 @@ export function FamilyAccountsPage() {
               </div>
             )}
             <form onSubmit={handleDeposit}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16, marginBottom: 20 }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16, marginBottom: 20 }}>
                 <div>
                   <label className="form-label">Deposit Amount (₦) *</label>
                   <input type="number" step="0.01" className="form-control" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 50000" required />

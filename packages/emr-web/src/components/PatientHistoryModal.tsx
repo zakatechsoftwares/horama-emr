@@ -355,7 +355,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                 )}
 
                 {/* Past Histories */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 24 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 24 }}>
                   <DataSection title="Past Medical History" data={selectedEncounter.pastMedicalHistory} />
                   <DataSection title="Past Surgical History" data={selectedEncounter.pastSurgicalHistory} />
                   <DataSection title="Medication History" data={selectedEncounter.medicationHistory} />
@@ -470,7 +470,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                                   {typeof inv.resultData === "string" ? (
                                     <pre style={{ whiteSpace: "pre-wrap", margin: 0, fontFamily: "inherit" }}>{inv.resultData}</pre>
                                   ) : inv.resultData.parameters ? (
-                                    <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                                    <div className="overflow-x-auto"><table style={{ width: "100%", borderCollapse: "collapse" }}>
                                       <thead>
                                         <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
                                           <th style={{ textAlign: "left", padding: "2px 0", fontSize: "0.68rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Parameter</th>
@@ -489,9 +489,9 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                                           </tr>
                                         ))}
                                       </tbody>
-                                    </table>
+                                    </table></div>
                                   ) : inv.resultData.template ? (
-                                    <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                                    <div className="overflow-x-auto"><table style={{ width: "100%", borderCollapse: "collapse" }}>
                                       <tbody>
                                         {Object.entries(inv.resultData.data || {}).map(([key, val]) => (
                                           <tr key={key} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
@@ -504,7 +504,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                                           </tr>
                                         ))}
                                       </tbody>
-                                    </table>
+                                    </table></div>
                                   ) : (
                                     <pre style={{ whiteSpace: "pre-wrap", margin: 0, fontFamily: "inherit" }}>{JSON.stringify(inv.resultData, null, 2)}</pre>
                                   )}

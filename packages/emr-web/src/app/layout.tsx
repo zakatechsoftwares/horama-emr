@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Providers } from "./providers";
 import { Toaster } from "react-hot-toast";
@@ -6,6 +6,12 @@ import { Toaster } from "react-hot-toast";
 export const metadata: Metadata = {
   title: { default: "Horama Specialist Hospital EMR", template: "%s | Horama Specialist Hospital" },
   description: "Comprehensive hospital EMR system for managing patients, clinical notes, pharmacy, and billing for Horama Specialist Hospital.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

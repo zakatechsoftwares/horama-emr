@@ -221,7 +221,7 @@ export default function LaboratoryPage() {
                         <tr>
                           <td colSpan={7} style={{ padding: 0 }}>
                             <div style={{ padding: "16px 24px 16px 48px", background: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)" }}>
-                              <table className="emr-table" style={{ background: "var(--bg-primary)", borderRadius: "8px", overflow: "hidden" }}>
+                              <div className="overflow-x-auto"><table className="emr-table" style={{ background: "var(--bg-primary)", borderRadius: "8px", overflow: "hidden" }}>
                                 <thead>
                                   <tr>
                                     <th>Specific Test</th>
@@ -254,7 +254,7 @@ export default function LaboratoryPage() {
                                     </tr>
                                   ))}
                                 </tbody>
-                              </table>
+                              </table></div>
                             </div>
                           </td>
                         </tr>

@@ -74,7 +74,7 @@ export default function LabParametersPage() {
   return (
     <>
       <TopBar title="Standard Lab Parameters" subtitle="Manage dynamic standard parameters and reference ranges" />
-      <div className="page-content" style={{ display: "grid", gridTemplateColumns: "350px 1fr", gap: 24 }}>
+      <div className="max-lg:!grid-cols-1 page-content" style={{ display: "grid", gridTemplateColumns: "350px 1fr", gap: 24 }}>
         
         {/* Editor Form */}
         <div className="glass animate-fade-up" style={{ padding: 24, alignSelf: "start" }}>
@@ -136,7 +136,7 @@ export default function LabParametersPage() {
           {isLoading ? (
             <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading parameters...</div>
           ) : (
-            <table className="emr-table">
+            <div className="overflow-x-auto"><table className="emr-table">
               <thead>
                 <tr>
                   <th>Name</th>
@@ -169,7 +169,7 @@ export default function LabParametersPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </div>
 

@@ -101,11 +101,11 @@ export default function NurseChartingPage() {
 
         {activeTab === "vitals" && (
           <>
-            <div style={{ display: "grid", gridTemplateColumns: "350px 1fr", gap: 24 }}>
+            <div className="max-lg:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "350px 1fr", gap: 24 }}>
             <div className="glass animate-fade-up" style={{ padding: 20, display: "flex", flexDirection: "column" }}>
               <h3 style={{ margin: "0 0 16px 0", fontSize: "1.1rem" }}>Record New Entry</h3>
               <form id="vitals-form" onSubmit={submitVitals} style={{ display: "flex", flexDirection: "column", gap: 12, flex: 1 }}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                   <div><label className="form-label">Temp (°C)</label><input type="number" step="0.1" className="form-control" value={vForm.temperature} onChange={e => setVForm(p => ({...p, temperature: e.target.value}))} /></div>
                   <div><label className="form-label">Pulse (bpm)</label><input type="number" className="form-control" value={vForm.pulseRate} onChange={e => setVForm(p => ({...p, pulseRate: e.target.value}))} /></div>
                   <div><label className="form-label">Resp Rate</label><input type="number" className="form-control" value={vForm.respiratoryRate} onChange={e => setVForm(p => ({...p, respiratoryRate: e.target.value}))} /></div>
@@ -117,7 +117,7 @@ export default function NurseChartingPage() {
                 </div>
                 
                 <h4 style={{ margin: "10px 0 0 0", borderBottom: "1px solid var(--border-color)", paddingBottom: 5 }}>Fluid Balance (I/O)</h4>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                   <div><label className="form-label">Oral Intake (ml)</label><input type="number" className="form-control" value={vForm.oralFluid} onChange={e => setVForm(p => ({...p, oralFluid: e.target.value}))} /></div>
                   <div><label className="form-label">IV Fluid (ml)</label><input type="number" className="form-control" value={vForm.ivFluid} onChange={e => setVForm(p => ({...p, ivFluid: e.target.value}))} /></div>
                   <div><label className="form-label">Urine (ml)</label><input type="number" className="form-control" value={vForm.urineOutput} onChange={e => setVForm(p => ({...p, urineOutput: e.target.value}))} /></div>
@@ -214,7 +214,7 @@ export default function NurseChartingPage() {
                   <div style={{ background: "rgba(255,255,255,0.02)", padding: "10px 16px", borderBottom: "1px solid var(--border-color)", fontSize: "0.85rem", color: "var(--text-muted)" }}>
                     Prescribed by Dr. {(rx.doctor ? rx.doctor.firstName + ' ' + rx.doctor.lastName : '')} on {new Date(rx.createdAt).toLocaleDateString()}
                   </div>
-                  <table className="emr-table" style={{ margin: 0 }}>
+                  <div className="overflow-x-auto"><table className="emr-table" style={{ margin: 0 }}>
                     <thead>
                       <tr>
                         <th>Drug & Dose</th>
@@ -276,7 +276,7 @@ export default function NurseChartingPage() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                 </div>
               ))}
             </div>

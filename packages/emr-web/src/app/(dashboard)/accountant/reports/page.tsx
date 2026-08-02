@@ -109,7 +109,7 @@ export default function AccountantReportsPage() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 24, marginBottom: 24 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 24, marginBottom: 24 }}>
               {/* Revenue Trend Line Chart */}
               <div className="glass animate-fade-up" style={{ padding: 24, animationDelay: "200ms" }}>
                 <h3 style={{ margin: "0 0 20px", fontSize: "1rem" }}>Revenue Trend</h3>

@@ -104,7 +104,7 @@ export default function WorkersSettings() {
         {isLoading ? (
           <div style={{ padding: 40, textAlign: "center" }}>Loading workers...</div>
         ) : (
-        <table className="emr-table">
+        <div className="overflow-x-auto"><table className="emr-table">
           <thead>
             <tr>
               <th>Staff Member</th>
@@ -156,7 +156,7 @@ export default function WorkersSettings() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       </div>
     </div>

@@ -49,7 +49,7 @@ export default function ProprietorPage() {
       <div className="page-content">
 
         {/* Revenue Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 24 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 24 }}>
           {[
             { label: "Total Collected (MTD)", value: fmt(analytics?.totalCollected || revenue?.totalCollected), icon: "💰", color: "var(--green-400)" },
             { label: "Outstanding Balance", value: fmt(revenue?.totalOutstanding), icon: "⚠️", color: "var(--red-400)" },
@@ -66,7 +66,7 @@ export default function ProprietorPage() {
           ))}
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 24 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 24 }}>
           {/* Revenue Trend Area Chart */}
           <div className="glass animate-fade-up" style={{ padding: 24 }}>
             <div className="section-title" style={{ marginBottom: 20 }}>Revenue Growth (Current Month)</div>
@@ -108,7 +108,7 @@ export default function ProprietorPage() {
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 20 }}>
+        <div className="max-lg:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 20 }}>
           {/* Top Diagnoses Bar Chart */}
           <div className="glass animate-fade-up" style={{ padding: 24 }}>
             <div className="section-title" style={{ marginBottom: 20 }}>Top Diagnoses</div>

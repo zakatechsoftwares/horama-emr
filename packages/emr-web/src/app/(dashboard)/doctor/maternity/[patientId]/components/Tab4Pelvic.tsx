@@ -10,7 +10,7 @@ export function Tab4Pelvic({ pelvicAssessment, setPelvicAssessment, onSaveDraft,
       {/* SECTION 1: Clinical Pelvimetry */}
       <div className="glass" style={{ padding: "20px 24px" }}>
         <h3 className="section-title" style={{ marginBottom: "16px" }}>1. Clinical Pelvimetry</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
           <div>
             <label className="form-label">Promontory</label>
             <select className="form-control" value={pelvicAssessment.promontory || ""} onChange={e => handlePChange("promontory", e.target.value)}>

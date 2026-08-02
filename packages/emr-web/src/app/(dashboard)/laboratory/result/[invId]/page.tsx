@@ -384,7 +384,7 @@ export default function LabResultPage() {
                     </div>
                   )}
 
-                  <table className="emr-table">
+                  <div className="overflow-x-auto"><table className="emr-table">
                     <thead><tr><th>Parameter</th><th>Value</th><th>Unit</th><th>Range</th>{canEdit && <th></th>}</tr></thead>
                     <tbody>
                       {parameters.map((p, idx) => {
@@ -406,7 +406,7 @@ export default function LabResultPage() {
                         );
                       })}
                     </tbody>
-                  </table>
+                  </table></div>
                 </div>
               ) : (
                 <textarea

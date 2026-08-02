@@ -140,7 +140,7 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
         {/* Physical Examination */}
         <div className="glass" style={{ padding: "20px 24px" }}>
           <h3 className="section-title" style={{ marginBottom: "16px" }}>Physical Examination</h3>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
              <div>
                <label className="form-label">General Condition</label>
                <select className="form-control" value={primaryAssessment.generalCondition || ""} onChange={e => handlePAChange("generalCondition", e.target.value)}>
@@ -186,7 +186,7 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
         {/* Abdominal Examination */}
         <div className="glass" style={{ padding: "20px 24px" }}>
           <h3 className="section-title" style={{ marginBottom: "16px" }}>Abdominal & Pelvic Exam</h3>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px" }}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px" }}>
              <div>
                <label className="form-label">Fundal Height (cm)</label>
                <select className="form-control" value={primaryAssessment.fundalHeightCm || ""} onChange={e => handlePAChange("fundalHeightCm", e.target.value)}>

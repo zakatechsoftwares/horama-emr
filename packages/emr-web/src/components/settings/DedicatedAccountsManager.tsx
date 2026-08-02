@@ -131,7 +131,7 @@ export const DedicatedAccountsManager = () => {
         {showAddForm && (
           <form onSubmit={handleAddSubmit} style={{ background: "rgba(0,0,0,0.02)", padding: 20, borderRadius: "var(--radius-md)", marginBottom: 24, border: "1px solid var(--border-color)" }}>
             <h4 style={{ marginTop: 0, marginBottom: 16 }}>New Dedicated Account</h4>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
               <div>
                 <label className="form-label">Bank Name</label>
                 <select 

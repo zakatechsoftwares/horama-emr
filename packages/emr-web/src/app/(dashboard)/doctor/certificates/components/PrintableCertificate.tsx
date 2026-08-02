@@ -167,7 +167,7 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
                 was born at <strong>{data.placeOfBirth || "Horama Specialist Hospital"}</strong> on <strong>{new Date(data.dateOfBirth).toLocaleDateString("en-GB")}</strong> at <strong>{data.timeOfBirth || "—"}</strong>.
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, background: "#f0f9ff", padding: 20, borderRadius: 8, marginBottom: 28, fontFamily: "sans-serif", fontSize: "0.9rem" }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, background: "#f0f9ff", padding: 20, borderRadius: 8, marginBottom: 28, fontFamily: "sans-serif", fontSize: "0.9rem" }}>
                 <div><strong>Sex / Gender:</strong> {data.sex}</div>
                 <div><strong>Birth Weight:</strong> {data.birthWeightKg ? `${data.birthWeightKg} kg` : "—"}</div>
                 <div><strong>Mother's Full Name:</strong> {data.motherName}</div>

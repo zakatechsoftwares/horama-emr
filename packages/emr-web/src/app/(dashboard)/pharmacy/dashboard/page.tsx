@@ -78,7 +78,7 @@ export default function PharmacyDashboardPage() {
         </div>
 
         {/* Charts Row */}
-        <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 20, marginBottom: 20 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 20, marginBottom: 20 }}>
           {/* Top Dispensed Bar Chart */}
           <div className="glass animate-fade-up" style={{ padding: 24, animationDelay: "200ms" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
@@ -143,7 +143,7 @@ export default function PharmacyDashboardPage() {
         </div>
 
         {/* Bottom Row */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
           {/* Critically Low List */}
           <div className="glass animate-fade-up" style={{ padding: 24, animationDelay: "300ms" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>

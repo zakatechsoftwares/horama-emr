@@ -104,7 +104,7 @@ export default function FamilyProfilesPage() {
                   </label>
                 </div>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
                 <div>
                   <label className="form-label">Account / Family Name *</label>
                   <input className="form-control" value={form.familyName} onChange={set("familyName")} placeholder="e.g. The Adeleke Family" required />

@@ -373,13 +373,13 @@ export default function ProprietorPaymentsPage() {
                           <tr key={`${p.id}-detail`}>
                             <td colSpan={10} style={{ padding: 0, background: "rgba(26,94,140,0.04)" }}>
                               <div style={{ padding: "16px 24px" }}>
-                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+                                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
                                   {/* Services billed */}
                                   <div>
                                     <div style={{ fontWeight: 700, fontSize: "0.8rem", marginBottom: 10, color: "var(--teal-400)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
                                       Services / Items Billed
                                     </div>
-                                    <table style={{ width: "100%", fontSize: "0.82rem", borderCollapse: "collapse" }}>
+                                    <div className="overflow-x-auto"><table style={{ width: "100%", fontSize: "0.82rem", borderCollapse: "collapse" }}>
                                       <thead>
                                         <tr style={{ color: "var(--text-muted)", textAlign: "left" }}>
                                           <th style={{ padding: "4px 8px", fontWeight: 600 }}>Description</th>
@@ -398,7 +398,7 @@ export default function ProprietorPaymentsPage() {
                                           </tr>
                                         ))}
                                       </tbody>
-                                    </table>
+                                    </table></div>
                                   </div>
                                   {/* Payment details */}
                                   <div>

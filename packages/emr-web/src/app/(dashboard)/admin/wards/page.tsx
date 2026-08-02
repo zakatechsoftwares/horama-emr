@@ -233,7 +233,7 @@ export default function AdminWardsPage() {
             <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 540, padding: 28 }}>
               <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>Add New Service (Ward Billing)</h2>
               <form onSubmit={handleAddService}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
                   <div style={{ gridColumn: "1 / -1" }}>
                     <label className="form-label">Service Name *</label>
                     <input className="form-control" value={serviceForm.name} onChange={(e) => setServiceForm(p => ({ ...p, name: e.target.value }))} required placeholder="e.g. Female Ward Admission" />

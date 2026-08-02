@@ -41,7 +41,7 @@ export default function LaboratoryDashboard() {
         </div>
 
         {/* Stats Grid */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 24 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 24 }}>
           {[
             { label: "Pending Tests", value: stats?.pendingCount ?? "-", icon: "🔬", color: "var(--teal-400)" },
             { label: "Completed Today", value: stats?.completedTodayCount ?? "-", icon: "✅", color: "var(--green-400)" },
@@ -67,7 +67,7 @@ export default function LaboratoryDashboard() {
             </div>
           </div>
           
-          <table className="emr-table">
+          <div className="overflow-x-auto"><table className="emr-table">
             <thead>
               <tr>
                 <th>Test</th>
@@ -93,7 +93,7 @@ export default function LaboratoryDashboard() {
                 ))
               )}
             </tbody>
-          </table>
+          </table></div>
         </div>
 
       </div>

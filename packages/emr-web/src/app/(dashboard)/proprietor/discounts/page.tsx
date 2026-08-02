@@ -60,7 +60,7 @@ export default function DiscountLogPage() {
 
         <div className="sticky-stats-container">
           {/* Summary Stats */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginBottom: 16 }}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginBottom: 16 }}>
             {[
               { label: "Total Requests",  value: filteredDiscounts.length, icon: "🏷️", color: "var(--text-primary)" },
             { label: "Pending",         value: pending,           icon: "⏳", color: "var(--amber-400)" },

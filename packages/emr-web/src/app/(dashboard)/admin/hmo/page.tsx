@@ -87,7 +87,7 @@ export default function HmoCompaniesPage() {
               </div>
             )}
             <form onSubmit={handleSave}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
                 <div>
                   <label className="form-label">Company Name *</label>
                   <input className="form-control" value={form.name} onChange={set("name")} placeholder="e.g. NHIS, Hygeia" required />

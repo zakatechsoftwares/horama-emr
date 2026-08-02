@@ -110,7 +110,7 @@ export default function AdminServicesPage() {
                 {editService ? "Edit Service" : "Add New Service"}
               </h2>
               <form onSubmit={handleSubmit}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
                   <div style={{ gridColumn: "1 / -1" }}>
                     <label className="form-label">Service Name *</label>
                     <input className="form-control" value={form.name} onChange={setF("name")} required placeholder="e.g. Malaria RDT" />

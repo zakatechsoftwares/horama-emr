@@ -68,11 +68,15 @@ export function TopBar({ title, subtitle }: TopBarProps) {
 
   const { toggleSidebar, openSidebar } = useUIStore();
 
+  const canHover = () =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 769px)").matches;
+
   return (
     <header className="top-bar">
       {/* Hamburger */}
-      <button 
-        onMouseEnter={openSidebar}
+      <button
+        onMouseEnter={() => { if (canHover()) openSidebar(); }}
         onClick={toggleSidebar}
         style={{
           background: "transparent", border: "none", color: "white", fontSize: "1.5rem",
@@ -123,7 +127,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
 
         {/* Dropdown */}
         {showNotifs && (
-          <div className="glass" onMouseLeave={() => setShowNotifs(false)} style={{
+          <div className="glass max-md:!fixed max-md:!left-3 max-md:!right-3 max-md:!top-16 max-md:!w-auto" onMouseLeave={() => setShowNotifs(false)} style={{
             position: "absolute", top: "calc(100% + 8px)", right: 0,
             width: 340, maxHeight: 420, overflowY: "auto",
             zIndex: 100, boxShadow: "var(--shadow-lg)",
@@ -201,7 +205,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
         </div>
 
         {showUserMenu && (
-          <div className="glass animate-fade-up" onMouseLeave={() => setShowUserMenu(false)} style={{
+          <div className="glass animate-fade-up max-md:!fixed max-md:!left-3 max-md:!right-3 max-md:!top-16 max-md:!w-auto" onMouseLeave={() => setShowUserMenu(false)} style={{
             position: "absolute", top: "calc(100% + 8px)", right: 0,
             width: 200, zIndex: 100, padding: "8px",
             boxShadow: "var(--shadow-lg)",

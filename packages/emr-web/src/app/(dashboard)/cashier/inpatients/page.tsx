@@ -90,7 +90,7 @@ export default function CashierInpatientsPage() {
       <TopBar title="Inpatient Bills" subtitle="Cumulative bills and delayed payments for admitted patients" />
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
           <div className="glass stat-card animate-fade-up">
             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8 }}>
               <span style={{ fontSize: "1.5rem" }}>🛏️</span>

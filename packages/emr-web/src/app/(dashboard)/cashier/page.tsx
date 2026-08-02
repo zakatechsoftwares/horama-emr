@@ -56,7 +56,7 @@ export default function CashierPage() {
       <TopBar title="Cashier" subtitle="Invoice management & payment processing" />
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
           {[
             { label: "Pending Invoices", value: displayedInvoices.length, icon: "🧾", color: "var(--amber-400)" },
             { label: "Total Outstanding", value: fmt(displayedInvoices.reduce((s, i) => s + Number(i.balanceDue), 0)), icon: "💰", color: "var(--red-400)" },

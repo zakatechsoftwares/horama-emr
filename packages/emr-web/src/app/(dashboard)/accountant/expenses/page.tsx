@@ -112,7 +112,7 @@ export default function ExpensesPage() {
         {user?.role === "PROPRIETOR" && <WalletBalance />}
 
         <div className="sticky-stats-container animate-fade-up">
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
           {[
             { label: "Total Paid Expenses", value: fmt(totalPaid), icon: "💸", color: "var(--red-400)" },
             { label: "Pending/Draft Expenses", value: fmt(totalPending), icon: "⏳", color: "var(--amber-400)" },
@@ -283,7 +283,7 @@ export default function ExpensesPage() {
             </div>
             
             <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                 <div>
                   <label className="form-label">Date (Optional)</label>
                   <input type="date" className="form-control" value={formData.date} onChange={e => setFormData({ ...formData, date: e.target.value })} />

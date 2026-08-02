@@ -91,7 +91,7 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
               </select>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
               <div>
                 <label className="form-label">Parity</label>
                 <input
@@ -118,7 +118,7 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
               <div>
                 <label className="form-label">Labour Onset Time</label>
                 <input
@@ -143,7 +143,7 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
 
             <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: "16px", marginTop: "16px" }}>
               <h3 className="section-title" style={{ fontSize: "1rem", marginBottom: "12px" }}>Membranes Status</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
                 <div>
                   <label className="form-label">ROM Type</label>
                   <select

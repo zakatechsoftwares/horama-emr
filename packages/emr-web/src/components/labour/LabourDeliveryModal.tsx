@@ -144,7 +144,7 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
 
                 <div style={{ background: "rgba(59, 130, 246, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(59, 130, 246, 0.2)", display: "flex", flexDirection: "column", gap: "16px" }}>
                   <h3 className="section-title" style={{ color: "var(--primary-color)", fontSize: "1rem", margin: 0 }}>Maternal & Delivery Details</h3>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                  <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
                     <div>
                       <label className="form-label">Time of Delivery</label>
                       <input type="datetime-local" name="deliveryDatetime" value={formData.deliveryDatetime} onChange={(e) => handleChange(index, e)} required className="form-control" />
@@ -175,7 +175,7 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
                     </div>
                   )}
 
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
+                  <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
                     <div>
                       <label className="form-label">2nd Stage Duration (min)</label>
                       <input type="number" name="secondStageDurationMin" value={formData.secondStageDurationMin} onChange={(e) => handleChange(index, e)} className="form-control" />
@@ -197,7 +197,7 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
                     </div>
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                  <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
                     <div>
                       <label className="form-label">Time of Placenta Delivery</label>
                       <input type="datetime-local" name="placentaDeliveryTime" value={formData.placentaDeliveryTime} onChange={(e) => handleChange(index, e)} className="form-control" />
@@ -219,7 +219,7 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
 
                 <div style={{ background: "rgba(236, 72, 153, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(236, 72, 153, 0.2)", display: "flex", flexDirection: "column", gap: "16px" }}>
                   <h3 className="section-title" style={{ color: "var(--pink-600, #db2777)", fontSize: "1rem", margin: 0 }}>Neonatal Details</h3>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
+                  <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
                     <div>
                       <label className="form-label">Sex</label>
                       <select name="babySex" value={formData.babySex} onChange={(e) => handleChange(index, e)} className="form-control">
@@ -244,7 +244,7 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
                     </div>
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
+                  <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
                     <div>
                       <label className="form-label">APGAR 1 min</label>
                       <select name="babyApgar1Min" value={formData.babyApgar1Min} onChange={(e) => handleChange(index, e)} className="form-control">
@@ -276,7 +276,7 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
 
                 <div style={{ background: "rgba(0,0,0,0.02)", padding: "20px", borderRadius: "12px", border: "1px solid var(--border-color)", display: "flex", flexDirection: "column", gap: "16px" }}>
                   <h3 className="section-title" style={{ fontSize: "1rem", margin: 0 }}>Immediate Postnatal Checks (First 2 hours)</h3>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                  <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
                     <div>
                       <label className="form-label">BP Systolic (mmHg)</label>
                       <input type="number" placeholder="e.g. 120" name="immediatePostnatalBpSystolic" value={formData.immediatePostnatalBpSystolic} onChange={(e) => handleChange(index, e)} className="form-control" />

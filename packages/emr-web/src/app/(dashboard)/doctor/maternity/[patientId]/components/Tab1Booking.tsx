@@ -124,7 +124,7 @@ export function Tab1Booking({
       <div className="glass" style={{ padding: "20px 24px" }}>
         <h3 className="section-title" style={{ marginBottom: "16px" }}>Booking & Partner Details</h3>
         
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px", marginBottom: "16px" }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px", marginBottom: "16px" }}>
           <div>
             <label className="form-label">LMP (Last Menstrual Period)</label>
             <input 
@@ -141,7 +141,7 @@ export function Tab1Booking({
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "16px", marginBottom: "24px" }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "16px", marginBottom: "24px" }}>
           <div>
             <label className="form-label">Gravida (Total Pregnancies)</label>
             <input type="number" className="form-control" value={booking.gravida || 1} onChange={e => handleBookingChange("gravida", parseInt(e.target.value) || 1)} />
@@ -161,7 +161,7 @@ export function Tab1Booking({
         </div>
 
         <h4 style={{ fontSize: "0.95rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "12px", borderBottom: "1px solid var(--border-color)", paddingBottom: "8px" }}>Partner / Husband Details</h4>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
           <div>
             <label className="form-label">Name</label>
             <input type="text" className="form-control" placeholder="Full name" value={booking.husbandName || ""} onChange={e => handleBookingChange("husbandName", e.target.value)} />
@@ -189,7 +189,7 @@ export function Tab1Booking({
         </div>
         
         {expandedSection.indexPregnancy && (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: 20 }}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: 20 }}>
             {SYMPTOMS.map(s => {
                const isChecked = primaryAssessment[`has_${s.key}`] === true || primaryAssessment[`has_${s.key}`] === "true";
                return (
@@ -232,7 +232,7 @@ export function Tab1Booking({
         </div>
         
         {expandedSection.pmh && (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: 20 }}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: 20 }}>
             {PMH_FIELDS.map(f => {
               const isChecked = !!medicalHistory[f.key];
               return (
@@ -279,7 +279,7 @@ export function Tab1Booking({
         </div>
         
         {expandedSection.fh && (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: 20 }}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: 20 }}>
             {FH_FIELDS.map(f => {
               const isChecked = !!medicalHistory[f.key];
               return (
@@ -372,7 +372,7 @@ export function Tab1Booking({
           <div className="modal-backdrop">
             <div className="glass modal-content animate-fade-up" style={{ width: "600px", padding: "24px" }}>
               <h3 className="section-title">Add Previous Pregnancy</h3>
-              <form onSubmit={handleAddPregnancy} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "16px" }}>
+              <form className="max-md:!grid-cols-1" onSubmit={handleAddPregnancy} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "16px" }}>
                 <div>
                   <label className="form-label">Date/Year of Delivery</label>
                   <input type="date" className="form-control" required value={pregForm.dateOfBirth} onChange={e => setPregForm({...pregForm, dateOfBirth: e.target.value})} />

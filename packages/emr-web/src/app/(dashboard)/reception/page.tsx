@@ -56,7 +56,7 @@ export default function ReceptionPage() {
         <div className="sticky-stats-container">
 
         {/* Stats Row */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 16 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 16 }}>
           {[
             { label: "Total Today", value: visits.length, icon: "👥", color: "var(--teal-400)" },
             { label: "Waiting", value: statusGroups.waiting.length, icon: "⏳", color: "var(--amber-400)" },

@@ -222,7 +222,7 @@ export default function ConsentFormModal({
             <h3 style={{ margin: "0 0 12px", fontSize: "0.95rem", fontWeight: 700, color: "#1e3a5f", borderBottom: "2px solid #e5e7eb", paddingBottom: 6 }}>
               👤 Consenting Party
             </h3>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 16px" }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 16px" }}>
               {field("Name of Patient / Consenting Relative", "patientName", "text", true)}
               <div style={{ marginBottom: 14 }}>
                 <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, marginBottom: 4, color: "#555" }}>Relationship to Patient</label>

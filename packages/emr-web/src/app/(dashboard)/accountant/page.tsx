@@ -40,7 +40,7 @@ export default function AccountantPage() {
       <TopBar title="Accountant" subtitle="Financial overview & records" />
       <div className="page-content">
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
           {[
             { label: "Total Collected (MTD)", value: fmt(analytics?.totalCollected || revenue?.totalCollected), icon: "💰", color: "var(--green-400)" },
             { label: "Total Outstanding", value: fmt(revenue?.totalOutstanding), icon: "⚠️", color: "var(--red-400)" },
@@ -59,7 +59,7 @@ export default function AccountantPage() {
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 24 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 24 }}>
           {/* Cash Flow Trend */}
           <div className="glass animate-fade-up" style={{ padding: 24 }}>
             <div className="section-title" style={{ marginBottom: 20 }}>Cash Flow Trend</div>
@@ -95,7 +95,7 @@ export default function AccountantPage() {
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
           {/* Revenue by Method */}
           <div className="glass animate-fade-up" style={{ padding: 24 }}>
             <div className="section-title" style={{ marginBottom: 20 }}>Payment Method Split</div>
@@ -119,7 +119,7 @@ export default function AccountantPage() {
               <div className="section-title">Recent Invoices</div>
             </div>
             <div style={{ overflowY: "auto", maxHeight: 280 }}>
-              <table className="emr-table">
+              <div className="overflow-x-auto"><table className="emr-table">
                 <thead><tr><th>Invoice</th><th>Patient</th><th>Amount</th><th>Status</th></tr></thead>
                 <tbody>
                   {(invoices?.data || []).map((inv: any) => (
@@ -131,7 +131,7 @@ export default function AccountantPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           </div>
         </div>

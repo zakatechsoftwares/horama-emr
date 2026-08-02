@@ -134,6 +134,10 @@ const ROLE_LABEL: Record<UserRole, string> = {
 export function Sidebar() {
   const { user, logout } = useAuthStore();
   const { isSidebarOpen, openSidebar, closeSidebar } = useUIStore();
+
+  const canHover = () =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 769px)").matches;
   const pathname = usePathname();
   const [showPasswordModal, setShowPasswordModal] = useState(false);
 
@@ -174,8 +178,8 @@ export function Sidebar() {
       )}
       <aside 
         className={`sidebar ${isSidebarOpen ? "open" : ""}`}
-        onMouseEnter={openSidebar}
-        onMouseLeave={closeSidebar}
+        onMouseEnter={() => { if (canHover()) openSidebar(); }}
+        onMouseLeave={() => { if (canHover()) closeSidebar(); }}
       >
         {/* Header / Logo */}
       <div style={{

@@ -121,7 +121,7 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
           <form id="obs-form" onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "32px" }}>
             
             {/* Meta */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
               <div>
                 <label className="form-label">Time</label>
                 <input type="datetime-local" name="observationTime" value={formData.observationTime} onChange={handleChange} required readOnly className="form-control" style={{ background: "rgba(0,0,0,0.05)", cursor: "not-allowed" }} />
@@ -139,7 +139,7 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
             {/* Labour Progress */}
             <div style={{ background: "rgba(59, 130, 246, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(59, 130, 246, 0.2)" }}>
               <h3 className="section-title" style={{ color: "var(--primary-color)", fontSize: "1rem", marginBottom: "16px" }}>Labour Progress</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px" }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px" }}>
                 {!isFullyDilated && (
                   <div>
                     <label className="form-label">Dilatation (cm)</label>
@@ -173,7 +173,7 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
             {/* Fetal Wellbeing */}
             <div style={{ background: "rgba(16, 185, 129, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(16, 185, 129, 0.2)" }}>
               <h3 className="section-title" style={{ color: "var(--green-500)", fontSize: "1rem", marginBottom: "16px" }}>Fetal Wellbeing</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px", marginBottom: "16px" }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px", marginBottom: "16px" }}>
                 <div>
                   <label className="form-label">FHR Baseline</label>
                   <input type="number" name="fhrBaseline" value={formData.fhrBaseline} onChange={handleChange} min={60} max={220} className="form-control" />
@@ -198,7 +198,7 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
                   </select>
                 </div>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
                 <div>
                   <label className="form-label">Fetal Position</label>
                   <select name="fetalPosition" value={formData.fetalPosition} onChange={handleChange} className="form-control">
@@ -231,7 +231,7 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
             {/* Contractions */}
             <div style={{ background: "rgba(139, 92, 246, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(139, 92, 246, 0.2)" }}>
               <h3 className="section-title" style={{ color: "var(--primary-color)", fontSize: "1rem", marginBottom: "16px" }}>Contractions</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "16px" }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "16px" }}>
                 <div>
                   <label className="form-label">Freq per 10 mins</label>
                   <select name="contractionsPer10Min" value={formData.contractionsPer10Min} onChange={handleChange} className="form-control">
@@ -249,7 +249,7 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
             {/* Maternal Vitals */}
             <div style={{ background: "rgba(249, 115, 22, 0.05)", padding: "20px", borderRadius: "12px", border: "1px solid rgba(249, 115, 22, 0.2)" }}>
               <h3 className="section-title" style={{ color: "var(--red-400)", fontSize: "1rem", marginBottom: "16px" }}>Maternal Vitals & Urine</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px", marginBottom: "16px" }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px", marginBottom: "16px" }}>
                 <div>
                   <label className="form-label">Pulse (bpm)</label>
                   <input type="number" name="pulseBpm" value={formData.pulseBpm} onChange={handleChange} className="form-control" />
@@ -267,7 +267,7 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
                   <input type="number" step="0.1" name="temperatureC" value={formData.temperatureC} onChange={handleChange} className="form-control" />
                 </div>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "16px" }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "16px" }}>
                 <div>
                   <label className="form-label">Urine Protein</label>
                   <select name="urineProtein" value={formData.urineProtein} onChange={handleChange} className="form-control">
@@ -290,10 +290,10 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
             </div>
 
             {/* Shared Decision Making & Meds */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "32px" }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "32px" }}>
               <div>
                 <h3 className="section-title" style={{ fontSize: "1rem", marginBottom: "16px", paddingBottom: "8px", borderBottom: "1px solid var(--border-color)" }}>Shared Decision Making</h3>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
                   <div>
                     <label className="form-label">Birth Companion</label>
                     <select name="birthCompanion" value={formData.birthCompanion} onChange={handleChange} className="form-control">
@@ -331,7 +331,7 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
               <div>
                 <h3 className="section-title" style={{ fontSize: "1rem", marginBottom: "16px", paddingBottom: "8px", borderBottom: "1px solid var(--border-color)" }}>Medications</h3>
                 <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+                  <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
                     <div>
                       <label className="form-label">Oxytocin (U/L)</label>
                       <input type="number" name="oxytocinUnitsPerLitre" value={formData.oxytocinUnitsPerLitre} onChange={handleChange} className="form-control" />

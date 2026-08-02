@@ -111,7 +111,7 @@ export default function DoctorResultsPage() {
                           {typeof inv.resultData === "string" ? (
                             <pre style={{ whiteSpace: "pre-wrap", margin: 0, fontFamily: "inherit" }}>{inv.resultData}</pre>
                           ) : inv.resultData.parameters ? (
-                            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                            <div className="overflow-x-auto"><table style={{ width: "100%", borderCollapse: "collapse" }}>
                               <thead>
                                 <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
                                   <th style={{ textAlign: "left", padding: "4px 0", fontSize: "0.72rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Parameter</th>
@@ -130,7 +130,7 @@ export default function DoctorResultsPage() {
                                   </tr>
                                 ))}
                               </tbody>
-                            </table>
+                            </table></div>
                           ) : (
                             <pre style={{ whiteSpace: "pre-wrap", margin: 0, fontFamily: "inherit" }}>{JSON.stringify(inv.resultData, null, 2)}</pre>
                           )}

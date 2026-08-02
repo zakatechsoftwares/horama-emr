@@ -157,7 +157,7 @@ export function MedicalReportModal({ initialPatient, onClose, onSuccess }: Medic
 
           {/* Sick Leave Section */}
           {formData.reportType === "SICK_LEAVE" && (
-            <div style={{ padding: 16, background: "rgba(225, 29, 72, 0.05)", border: "1px solid rgba(225, 29, 72, 0.2)", borderRadius: 8, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+            <div className="max-md:!grid-cols-1" style={{ padding: 16, background: "rgba(225, 29, 72, 0.05)", border: "1px solid rgba(225, 29, 72, 0.2)", borderRadius: 8, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
               <div>
                 <label className="form-label">Sick Leave Days</label>
                 <input

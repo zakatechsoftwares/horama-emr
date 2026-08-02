@@ -32,7 +32,7 @@ export default function LabourCareGuideChart({ observations, activeTime }: Props
 
   return (
     <div style={{ overflowX: "auto", borderRadius: "12px", border: "1px solid var(--border-color)", boxShadow: "var(--shadow-sm)", position: "relative", background: "var(--bg-card)" }}>
-      <table style={{ width: "100%", textAlign: "left", borderCollapse: "collapse" }}>
+      <div className="overflow-x-auto"><table style={{ width: "100%", textAlign: "left", borderCollapse: "collapse" }}>
         <thead style={{ background: "rgba(0,0,0,0.05)", position: "sticky", top: 0, zIndex: 20, boxShadow: "var(--shadow-sm)" }}>
           <tr>
             <th style={{ padding: "8px 12px", fontSize: "0.75rem", fontWeight: 600, color: "var(--text-color)", borderRight: "1px solid var(--border-color)", position: "sticky", left: 0, background: "var(--bg-card)", boxShadow: "1px 0 0 0 var(--border-color)", zIndex: 30 }}>
@@ -90,7 +90,7 @@ export default function LabourCareGuideChart({ observations, activeTime }: Props
           {/* Signatures */}
           {renderRow("Initials", "initials", "rgba(0,0,0,0.02)")}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }

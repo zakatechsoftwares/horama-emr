@@ -73,7 +73,7 @@ export default function DoctorPage() {
     <>
       <TopBar title="Doctor's Workstation" subtitle={`Dr. ${(user?.firstName ? user.firstName + ' ' + user.lastName : '')} — Today's Queue`} />
       <div className="page-content">
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 20 }}>
+        <div className="max-lg:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 20 }}>
 
           {/* Main Queue */}
           <div>

@@ -12,7 +12,7 @@ export function Tab5Postnatal({ pelvicAssessment, setPelvicAssessment, patientId
         <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginBottom: "16px" }}>
           Entering a postnatal date will automatically transition this pregnancy profile to "Delivered".
         </p>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
           <div>
             <label className="form-label">Postnatal Date / Time</label>
             <input type="datetime-local" className="form-control" value={pelvicAssessment.postnatalDate ? new Date(pelvicAssessment.postnatalDate).toISOString().slice(0, 16) : ""} onChange={e => handlePAChange("postnatalDate", e.target.value)} />

@@ -657,7 +657,7 @@ export default function DoctorWardRoundPage() {
           <div className="glass animate-fade-up" style={{ padding: 24, maxWidth: "100%", overflowX: "hidden" }}>
             <h2 style={{ marginTop: 0, marginBottom: 20 }}>New Ward Round / Progress Note</h2>
             
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 24 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 24 }}>
               <div>
                 <label className="form-label">Review Type</label>
                 <select className="form-control" value={reviewType} onChange={e => setReviewType(e.target.value)}>
@@ -691,7 +691,7 @@ export default function DoctorWardRoundPage() {
               {noteTab === 0 && (
                 <>
                   <Section title="Interval Complaints" icon="🤒">
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 200px 40px", gap: 10, marginBottom: 8, fontWeight: 600, color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 200px 40px", gap: 10, marginBottom: 8, fontWeight: 600, color: "var(--text-muted)", fontSize: "0.8rem" }}>
                       <div>Complaint</div>
                       <div>Duration</div>
                       <div></div>
@@ -735,7 +735,7 @@ export default function DoctorWardRoundPage() {
                         <CheckPill key={k} label={l} checked={(generalExam as any)[k]} onChange={(v) => setGeneralExam((p) => ({ ...p, [k]: v }))} />
                       ))}
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12 }}>
+                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12 }}>
                       {[["distress", ["no distress", "mild distress", "moderate distress", "severe distress", "respiratory distress"]], ["appearance", ["not ill-looking", "acutely ill-looking", "chronically ill-looking"]], ["hydration", ["well hydrated", "mildly dehydrated", "moderately dehydrated", "severely dehydrated"]], ["nutrition", ["well nourished", "undernourished", "cachectic", "obese"]]].map(([key, opts]) => (
                         <div key={key as string}>
                           <label className="form-label">{(key as string).charAt(0).toUpperCase() + (key as string).slice(1)}</label>
@@ -1246,7 +1246,7 @@ export default function DoctorWardRoundPage() {
                         <strong style={{ fontSize: "1.1rem", color: "var(--teal-400)" }}>{note.procedure}</strong>
                         <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{new Date(note.createdAt).toLocaleString()}</span>
                       </div>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: "0.85rem" }}>
+                      <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: "0.85rem" }}>
                         <div><span style={{ color: "var(--text-muted)" }}>Surgeon:</span> {note.surgeon}</div>
                         <div><span style={{ color: "var(--text-muted)" }}>Anaesthetist:</span> {note.anaesthetist || "—"}</div>
                         <div><span style={{ color: "var(--text-muted)" }}>Pre-Op Dx:</span> {note.preOpDiagnosis}</div>
@@ -1268,7 +1268,7 @@ export default function DoctorWardRoundPage() {
 
             <h3 style={{ fontSize: "1.1rem", marginBottom: 16, borderTop: opNotes.length > 0 ? "1px solid var(--border-color)" : "none", paddingTop: opNotes.length > 0 ? 20 : 0 }}>Write New Operation Note</h3>
             
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
               <div>
                 <label className="form-label">Surgeon *</label>
                 <input type="text" className="form-control" value={opSurgeon} onChange={e => setOpSurgeon(e.target.value)} placeholder="Name of primary surgeon" />
@@ -1287,7 +1287,7 @@ export default function DoctorWardRoundPage() {
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
               <div>
                 <label className="form-label">Pre-Operative Diagnosis *</label>
                 <input type="text" className="form-control" value={opPreOpDx} onChange={e => setOpPreOpDx(e.target.value)} />
@@ -1303,7 +1303,7 @@ export default function DoctorWardRoundPage() {
               <input type="text" className="form-control" value={opProcedure} onChange={e => setOpProcedure(e.target.value)} placeholder="e.g. Exploratory Laparotomy" />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
               <div>
                 <label className="form-label">Anaesthesia Type</label>
                 <select className="form-control" value={opAnaesthesiaType} onChange={e => setOpAnaesthesiaType(e.target.value)}>

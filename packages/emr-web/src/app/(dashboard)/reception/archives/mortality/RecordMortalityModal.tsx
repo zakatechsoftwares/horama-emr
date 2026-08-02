@@ -105,7 +105,7 @@ export function RecordMortalityModal({ onClose, onSuccess }: { onClose: () => vo
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedPatient(null)}>Change</button>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 16 }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 16 }}>
                 <div>
                   <label className="form-label">Date of Death *</label>
                   <input type="date" className="form-control" value={formData.dateOfDeath} onChange={e => setFormData({...formData, dateOfDeath: e.target.value})} required max={new Date().toISOString().split('T')[0]} />

@@ -56,7 +56,7 @@ export function StaffAuthManager() {
       </div>
 
       <div style={{ overflowX: "auto" }}>
-        <table className="emr-table">
+        <div className="overflow-x-auto"><table className="emr-table">
           <thead>
             <tr>
               <th>Staff ID</th>
@@ -103,7 +103,7 @@ export function StaffAuthManager() {
               </tr>
             )}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   );

@@ -139,7 +139,7 @@ export default function NursePage() {
         </div>
 
         {/* Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
           {[
             { label: "Pending Triage", value: triageQueue.length, icon: "⏳", color: "var(--amber-400)" },
             { label: "Vitals Recorded", value: vitalsRecorded.length, icon: "✅", color: "var(--green-400)" },

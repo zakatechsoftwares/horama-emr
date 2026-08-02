@@ -213,7 +213,8 @@ select.form-control option { background: var(--navy-800); }
 
 /* Fix overlap bug for tables inside horizontally scrolling containers */
 div[style*="overflow-x"] .emr-table thead th,
-div[style*="overflowX"] .emr-table thead th {
+div[style*="overflowX"] .emr-table thead th,
+.overflow-x-auto .emr-table thead th {
   top: 0;
 }
 .emr-table tbody tr {
@@ -486,6 +487,7 @@ div[style*="overflowX"] .emr-table thead th {
   .sidebar { transform: translateX(-100%); }
   .sidebar.open { transform: translateX(0); }
   .main-area { margin-left: 0 !important; }
+  .page-content { padding: 16px; }
 }
 
 /* ─── Sticky Action Bar ───────────────────────────────────────────────────────── */

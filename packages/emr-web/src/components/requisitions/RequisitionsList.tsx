@@ -457,7 +457,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                         <label className="form-label">Item Description *</label>
                         <input type="text" className="form-control" required value={item.itemDescription} onChange={e => updateItem(item.id, "itemDescription", e.target.value)} placeholder="e.g. 500ml Normal Saline" />
                       </div>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 12 }}>
+                      <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr", gap: 12 }}>
                         <div>
                           <label className="form-label">Quantity *</label>
                           <input type="number" className="form-control" required min={1} value={item.quantity} onChange={e => updateItem(item.id, "quantity", parseInt(e.target.value) || 1)} />

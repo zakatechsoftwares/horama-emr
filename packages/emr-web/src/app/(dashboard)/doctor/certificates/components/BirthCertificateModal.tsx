@@ -123,7 +123,7 @@ export function BirthCertificateModal({ initialMother, onClose, onSuccess }: Bir
             )}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
             {/* Child Name */}
             <div style={{ gridColumn: "span 2" }}>
               <label className="form-label">Child's Full Name</label>

@@ -173,7 +173,7 @@ export default function ReceptionClaimsPage() {
         {showNewClaim && (
           <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 20, borderLeft: "4px solid var(--teal-400)" }}>
             <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 20 }}>📄 New Monthly Claim</div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 16 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 16 }}>
               <div>
                 <label className="form-label">Claim Period</label>
                 <input type="month" className="form-control" value={period} onChange={(e) => setPeriod(e.target.value)} />
@@ -198,7 +198,7 @@ export default function ReceptionClaimsPage() {
             <div style={{ marginBottom: 16 }}>
               <div style={{ fontWeight: 600, marginBottom: 8, fontSize: "0.875rem" }}>Service Lines</div>
               {claimLines.map((line, i) => (
-                <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr auto 120px auto", gap: 8, marginBottom: 8, alignItems: "center" }}>
+                <div className="max-md:!grid-cols-1" key={i} style={{ display: "grid", gridTemplateColumns: "1fr auto 120px auto", gap: 8, marginBottom: 8, alignItems: "center" }}>
                   <input className="form-control" value={line.serviceDescription} onChange={(e) => { const l = [...claimLines]; l[i].serviceDescription = e.target.value; setClaimLines(l); }} placeholder="Service description" />
                   <input className="form-control" value={line.authCode} onChange={(e) => { const l = [...claimLines]; l[i].authCode = e.target.value; setClaimLines(l); }} placeholder="Auth / Invoice Code" style={{ width: 160 }} />
                   <input type="number" className="form-control" value={line.amount} onChange={(e) => { const l = [...claimLines]; l[i].amount = parseFloat(e.target.value); setClaimLines(l); }} placeholder="Amount (₦)" />
@@ -330,7 +330,7 @@ export default function ReceptionClaimsPage() {
                 </div>
 
                 <div style={{ fontWeight: 600, marginBottom: 12 }}>Claim Line Details</div>
-                <table className="emr-table">
+                <div className="overflow-x-auto"><table className="emr-table">
                   <thead>
                     <tr>
                       <th>Service Description</th>
@@ -350,7 +350,7 @@ export default function ReceptionClaimsPage() {
                       <tr><td colSpan={3} style={{ textAlign: "center", color: "var(--text-muted)" }}>No detailed lines available for this claim.</td></tr>
                     )}
                   </tbody>
-                </table>
+                </table></div>
               </div>
               <div className="modal-footer">
                 <button className="btn btn-secondary" onClick={() => setAuditClaim(null)}>Close</button>

@@ -250,7 +250,7 @@ export default function DispensePage() {
                         ⚠️ Insufficient shop stock ({shopQty} available, {remaining} needed). Transfer from store first.
                       </div>
                     )}
-                    <div style={{ display: "grid", gridTemplateColumns: "100px 1fr 1fr auto", gap: 12, alignItems: "flex-end" }}>
+                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "100px 1fr 1fr auto", gap: 12, alignItems: "flex-end" }}>
                       <div>
                         <label className="form-label">Qty</label>
                         <input

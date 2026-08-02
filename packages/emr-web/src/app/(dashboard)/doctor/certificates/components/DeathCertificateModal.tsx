@@ -113,7 +113,7 @@ export function DeathCertificateModal({ initialPatient, onClose, onSuccess }: De
             )}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
             {/* Date & Time of Death */}
             <div>
               <label className="form-label">Date of Death</label>

@@ -143,13 +143,13 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
       <fieldset disabled={isReadOnly} style={{ border: "none", padding: 0, margin: 0 }}>
         <div className="glass" style={{ padding: "20px 24px" }}>
           <h3 className="section-title">Record Follow-up Visit</h3>
-        <form onSubmit={handleSave} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "16px" }}>
+        <form className="max-md:!grid-cols-1" onSubmit={handleSave} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "16px" }}>
           
           <div>
             <label className="form-label">Visit Date</label>
             <input type="date" className="form-control" value={formData.visitDate} readOnly style={{ background: "rgba(0,0,0,0.2)", color: "var(--text-muted)" }} />
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <div>
               <label className="form-label">GA by Scan (Wks)</label>
               <input type="number" className="form-control" placeholder="Weeks" value={formData.gaScanWeeks} onChange={e => setFormData({...formData, gaScanWeeks: e.target.value})} />
@@ -332,7 +332,7 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
 
       {/* Charts */}
       {visits.length > 0 && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px" }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px" }}>
           <div className="glass" style={{ padding: "20px" }}>
             <h4 style={{ marginBottom: "16px", fontSize: "1rem" }}>Fundal Height Trend</h4>
             <div style={{ height: "250px" }}>

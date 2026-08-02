@@ -261,7 +261,7 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
               GE Voluson Console DICOM Configuration Parameters:
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 20 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 20 }}>
               <div style={{ padding: 12, background: "var(--bg-card)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Target AE Title</div>

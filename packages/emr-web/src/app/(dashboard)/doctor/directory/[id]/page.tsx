@@ -18,7 +18,7 @@ export default function DoctorDirectoryProfilePage() {
       <>
         <TopBar title="Patient Profile" />
         <div className="page-content">
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
             {[1, 2, 3, 4].map((i) => (
               <div key={i} className="skeleton" style={{ height: 100, borderRadius: "var(--radius-lg)" }} />
             ))}
@@ -79,7 +79,7 @@ export default function DoctorDirectoryProfilePage() {
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
 
           {/* Personal Info */}
           <div className="glass animate-fade-up" style={{ padding: 24 }}>

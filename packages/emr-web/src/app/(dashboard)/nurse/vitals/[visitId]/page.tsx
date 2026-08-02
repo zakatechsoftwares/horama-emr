@@ -142,7 +142,7 @@ export default function RecordVitalsPage() {
               </div>
             )}
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
               <VField label="Temperature" value={form.temperature} onChange={set("temperature")} unit="°C" placeholder="36.5" required />
               <VField label="Systolic BP" value={form.bloodPressureSystolic} onChange={set("bloodPressureSystolic")} unit="mmHg" placeholder="120" required={!isUnder10} />
               <VField label="Diastolic BP" value={form.bloodPressureDiastolic} onChange={set("bloodPressureDiastolic")} unit="mmHg" placeholder="80" required={!isUnder10} />
@@ -165,7 +165,7 @@ export default function RecordVitalsPage() {
               <h4 style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--teal-400)", marginBottom: 12, display: "flex", alignItems: "center", gap: 6 }}>
                 🧪 Point-of-Care Urinalysis (Dipstick Test)
               </h4>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 2fr", gap: 16 }}>
+              <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 2fr", gap: 16 }}>
                 <div>
                   <label className="form-label">Urinalysis Protein</label>
                   <select className="form-control" value={form.urinalysisProtein} onChange={set("urinalysisProtein")}>

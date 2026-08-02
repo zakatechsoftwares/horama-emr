@@ -230,7 +230,7 @@ export default function PharmacyStockPage() {
         )}
 
         {/* Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 16 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 16 }}>
           {[
             { label: "Total Drugs", value: filtered.filter(d => d.isActive).length, color: "var(--teal-400)" },
             { label: "Critical Stock", value: criticalCount, color: criticalCount > 0 ? "var(--red-400)" : "var(--green-400)" },
@@ -251,7 +251,7 @@ export default function PharmacyStockPage() {
               <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>Add Drug to Formulary</h2>
               {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
               <form onSubmit={handleAddDrug}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
                   <div style={{ gridColumn: "span 2" }}>
                     <label className="form-label">Generic Name *</label>
                     <input className="form-control" value={drugForm.genericName} onChange={setD("genericName")} required placeholder="e.g. Amoxicillin" />
@@ -323,7 +323,7 @@ export default function PharmacyStockPage() {
               <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>Edit Drug: {editDrug.genericName}</h2>
               {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
               <form onSubmit={handleEditDrug}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
                   <div style={{ gridColumn: "span 2" }}>
                     <label className="form-label">Generic Name</label>
                     <input className="form-control" value={editDrug.genericName} onChange={(e) => setEditDrug((p) => p ? { ...p, genericName: e.target.value } : p)} />
@@ -396,7 +396,7 @@ export default function PharmacyStockPage() {
               <p style={{ margin: "0 0 20px", color: "var(--text-muted)", fontSize: "0.875rem" }}>{receiveDrug.genericName} {receiveDrug.strength} — Store stock: <strong>{receiveDrug.storeStock?.quantity ?? 0}</strong></p>
               {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
               <form onSubmit={handleReceive}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 16 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 16 }}>
                   <div>
                     <label className="form-label">Quantity *</label>
                     <input type="number" className="form-control" value={receiveForm.quantity} onChange={(e) => setReceiveForm((p) => ({ ...p, quantity: e.target.value }))} required min={1} placeholder="e.g. 500" />
@@ -418,7 +418,7 @@ export default function PharmacyStockPage() {
                     <input className="form-control" value={receiveForm.supplier} onChange={(e) => setReceiveForm((p) => ({ ...p, supplier: e.target.value }))} required placeholder="Supplier / vendor name" />
                   </div>
                   <div style={{ gridColumn: "span 2" }}>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
                       <div>
                         <label className="form-label">Supplier Bank Name</label>
                         <select

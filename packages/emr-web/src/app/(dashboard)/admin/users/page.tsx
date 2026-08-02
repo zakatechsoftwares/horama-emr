@@ -277,7 +277,7 @@ export default function AdminUsersPage() {
 
               <form onSubmit={handleSubmit} style={{ padding: "24px" }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                  <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                     <div>
                       <label className="form-label" style={{ fontWeight: 600 }}>First Name <span style={{ color: "var(--red-400)" }}>*</span></label>
                       <input className="form-control" placeholder="e.g. Jane" value={form.firstName} onChange={setF("firstName")} required />
@@ -300,7 +300,7 @@ export default function AdminUsersPage() {
                     </div>
                   )}
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                  <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                     <div>
                       <label className="form-label" style={{ fontWeight: 600 }}>System Role <span style={{ color: "var(--red-400)" }}>*</span></label>
                       <select className="form-control" value={form.role} onChange={setF("role")}>

@@ -81,7 +81,7 @@ export default function DischargeSummaryDocumentPage() {
           </div>
 
           {/* Patient Demographics */}
-          <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 24, fontSize: "0.9rem" }}>
+          <div className="overflow-x-auto"><table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 24, fontSize: "0.9rem" }}>
             <tbody>
               <tr>
                 <td style={{ padding: "6px 0", width: "15%" }}><strong>Patient Name:</strong></td>
@@ -109,7 +109,7 @@ export default function DischargeSummaryDocumentPage() {
                 <td colSpan={3} style={{ padding: "6px 0" }}>{admission.ward?.name} (Bed {admission.bed?.bedNo})</td>
               </tr>
             </tbody>
-          </table>
+          </table></div>
 
           {/* Clinical Content */}
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>

@@ -80,7 +80,7 @@ export default function LabourDashboard() {
             }
             return (
               <div style={{ overflowX: "auto" }}>
-                <table className="emr-table">
+                <div className="overflow-x-auto"><table className="emr-table">
                   <thead>
                     <tr>
                       <th>Patient</th>
@@ -129,7 +129,7 @@ export default function LabourDashboard() {
                       );
                     })}
                   </tbody>
-                </table>
+                </table></div>
               </div>
             );
           })()}
