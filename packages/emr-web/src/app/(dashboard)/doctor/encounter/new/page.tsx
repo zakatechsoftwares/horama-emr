@@ -1519,11 +1519,11 @@ export default function NewEncounterPage() {
                 <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setRxLines((p) => [...p, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }])}>+ Add Drug</button>
               </Section>
 
-              <Section title="Procedures" icon="🩺">
+              <Section title="Surgical Procedures" icon="🩺">
                 <div style={{ display: "flex", gap: 12, marginBottom: 16 }}>
                   <select className="form-control" value={currentProcId} onChange={(e) => setCurrentProcId(e.target.value)} style={{ flex: 1 }}>
-                    <option value="">Select a procedure...</option>
-                    {services.filter(s => s.category === "PROCEDURE").map(proc => (
+                    <option value="">Select a surgical procedure...</option>
+                    {services.filter(s => s.category === "SURGICAL_PROCEDURE" || s.category === "PROCEDURE" || s.category === "SURGICAL PROCEDURE").map(proc => (
                       <option key={proc.id} value={proc.id}>
                         {proc.name} {proc.price ? `— ₦${Number(proc.price).toLocaleString()}` : ""}
                       </option>
@@ -1541,7 +1541,7 @@ export default function NewEncounterPage() {
                       setCurrentProcId("");
                     }}
                   >
-                    + Add Procedure
+                    + Add Surgical Procedure
                   </button>
                 </div>
 

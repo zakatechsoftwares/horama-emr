@@ -64,7 +64,7 @@ async function main() {
     { name: "ECG", code: "PROC-ECG", category: ServiceCategory.PROCEDURE, price: 3500 },
     { name: "IV Line Insertion", code: "PROC-IVL", category: ServiceCategory.PROCEDURE, price: 2000 },
     { name: "Wound Dressing", code: "PROC-WD", category: ServiceCategory.PROCEDURE, price: 1500 },
-    { name: "Suturing", code: "PROC-SUT", category: ServiceCategory.PROCEDURE, price: 5000 },
+    { name: "Suturing", code: "PROC-SUT", category: ServiceCategory.SURGICAL_PROCEDURE, price: 5000 },
     { name: "Ward Admission (per day)", code: "WARD-GEN", category: ServiceCategory.WARD, price: 8000 },
     { name: "ICU Bed (per day)", code: "WARD-ICU", category: ServiceCategory.WARD, price: 25000 },
     { name: "Nursing Care", code: "NURS-GEN", category: ServiceCategory.NURSING, price: 2000 },

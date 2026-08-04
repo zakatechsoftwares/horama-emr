@@ -184,7 +184,7 @@ router.get(
           {
             lines: {
               some: {
-                service: { category: "PROCEDURE" },
+                service: { category: "SURGICAL_PROCEDURE" },
                 OR: [
                   { hmoAuthorization: { status: "AUTHORIZED" } },
                   { approvalStatus: "APPROVED" }
@@ -196,7 +196,7 @@ router.get(
         lines: {
           some: {
             service: {
-              category: "PROCEDURE"
+              category: "SURGICAL_PROCEDURE"
             }
           }
         }

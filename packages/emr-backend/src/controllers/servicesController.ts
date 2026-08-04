@@ -16,20 +16,44 @@ router.get("/", async (req: AuthRequest, res: Response) => {
   return res.json(services);
 });
 
-const VALID_CATEGORIES = ["CONSULTATION", "PROCEDURE", "LABORATORY", "RADIOLOGY", "NURSING", "WARD", "OTHER"];
+const VALID_CATEGORIES = [
+  "CONSULTATION",
+  "PROCEDURE",
+  "SURGICAL_PROCEDURE",
+  "SURGICAL PROCEDURE",
+  "LABOUR",
+  "ULTRASOUND",
+  "AMENITY_WARD",
+  "AMENITY WARD",
+  "ANC",
+  "INVESTIGATION",
+  "LABORATORY",
+  "RADIOLOGY",
+  "NURSING",
+  "WARD",
+  "OTHER"
+];
+
+function normalizeCategoryInput(cat: string): string {
+  const norm = cat.trim().toUpperCase();
+  if (norm === "SURGICAL PROCEDURE" || norm === "SURGICAL_PROCEDURE") return "SURGICAL_PROCEDURE";
+  if (norm === "AMENITY WARD" || norm === "AMENITY_WARD") return "AMENITY_WARD";
+  return norm;
+}
 
 // POST /api/services — admin creates
 router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { name, code, category, price, description } = req.body;
+  let { name, code, category, price, description } = req.body;
   if (!name || !category || price === undefined) {
     return res.status(400).json({ error: "name, category, and price are required" });
   }
   if (!VALID_CATEGORIES.includes(category)) {
     return res.status(400).json({ error: `Invalid category. Must be one of: ${VALID_CATEGORIES.join(", ")}` });
   }
+  category = normalizeCategoryInput(category);
   try {
     const service = await prisma.service.create({
-      data: { name, code, category, price: parseFloat(price), description },
+      data: { name, code, category: category as any, price: parseFloat(price), description },
     });
     return res.status(201).json(service);
   } catch (error: any) {
@@ -39,9 +63,12 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
 
 // PATCH /api/services/:id
 router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { name, code, category, price, description, isActive } = req.body;
+  let { name, code, category, price, description, isActive } = req.body;
   if (category && !VALID_CATEGORIES.includes(category)) {
     return res.status(400).json({ error: `Invalid category. Must be one of: ${VALID_CATEGORIES.join(", ")}` });
+  }
+  if (category) {
+    category = normalizeCategoryInput(category);
   }
   try {
     const service = await prisma.service.update({

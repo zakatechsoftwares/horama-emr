@@ -15,7 +15,7 @@ interface Service {
   isActive: boolean;
 }
 
-const CATEGORIES = ["CONSULTATION", "PROCEDURE", "LABORATORY", "RADIOLOGY", "NURSING", "WARD", "OTHER"];
+const CATEGORIES = ["CONSULTATION", "PROCEDURE", "SURGICAL_PROCEDURE", "LABOUR", "ULTRASOUND", "AMENITY_WARD", "ANC", "INVESTIGATION", "LABORATORY", "RADIOLOGY", "NURSING", "WARD", "OTHER"];
 
 export default function AdminServicesPage() {
   const qc = useQueryClient();
@@ -122,26 +122,22 @@ export default function AdminServicesPage() {
                   <div>
                     <label className="form-label">Category *</label>
                     <select className="form-control" value={form.category} onChange={setF("category")}>
-                      {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                      {CATEGORIES.map((c) => <option key={c} value={c}>{c.replace(/_/g, " ")}</option>)}
                     </select>
                   </div>
                   <div>
                     <label className="form-label">Price (₦) *</label>
                     <input type="number" className="form-control" value={form.price} onChange={setF("price")} required min="0" step="0.01" />
                   </div>
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <label className="form-label">Description</label>
-                    <input className="form-control" value={form.description} onChange={setF("description")} placeholder="Optional description" />
-                  </div>
                 </div>
-                {actionError && (
-                  <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-sm)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>
-                    ⚠️ {actionError}
-                  </div>
-                )}
-                <div style={{ display: "flex", gap: 10 }}>
-                  <button type="submit" className="btn btn-primary">✅ {editService ? "Update" : "Add Service"}</button>
+                <div style={{ marginTop: 16 }}>
+                  <label className="form-label">Description (Optional)</label>
+                  <textarea className="form-control" rows={2} value={form.description} onChange={setF("description")} placeholder="Brief service details..." />
+                </div>
+                {actionError && <div style={{ color: "var(--red-400)", fontSize: "0.85rem", marginTop: 12 }}>{actionError}</div>}
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 24 }}>
                   <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+                  <button type="submit" className="btn btn-primary">{editService ? "Save Changes" : "Create Service"}</button>
                 </div>
               </form>
             </div>
@@ -149,13 +145,12 @@ export default function AdminServicesPage() {
         )}
 
         {/* Header + Filter */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {["ALL", ...CATEGORIES].map((cat) => (
-              <button key={cat} onClick={() => setFilterCat(cat)}
-                className="btn btn-secondary btn-sm"
-                style={{ opacity: filterCat === cat ? 1 : 0.55, border: filterCat === cat ? "1px solid var(--teal-500)" : undefined }}>
-                {cat}
+            <button className={`btn btn-sm ${filterCat === "ALL" ? "btn-primary" : "btn-secondary"}`} onClick={() => setFilterCat("ALL")}>All</button>
+            {CATEGORIES.map((cat) => (
+              <button key={cat} className={`btn btn-sm ${filterCat === cat ? "btn-primary" : "btn-secondary"}`} onClick={() => setFilterCat(cat)}>
+                {cat.replace(/_/g, " ")}
               </button>
             ))}
           </div>
@@ -203,7 +198,7 @@ export default function AdminServicesPage() {
                     </td>
                     <td>
                       <span style={{ padding: "3px 8px", borderRadius: "var(--radius-sm)", fontSize: "0.75rem", fontWeight: 600, backgroundColor: "rgba(255,255,255,0.07)", border: "1px solid var(--border-color)" }}>
-                        {s.category}
+                        {s.category ? s.category.replace(/_/g, " ") : "—"}
                       </span>
                     </td>
                     <td style={{ fontWeight: 700, color: "var(--teal-400)" }}>₦{Number(s.price).toLocaleString()}</td>
