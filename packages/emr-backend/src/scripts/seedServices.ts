@@ -68,8 +68,10 @@ function toNum(val: any): number | null {
 }
 
 function col(row: any, ...names: string[]): string {
-  for (const n of names) {
-    if (row[n] !== undefined && row[n] !== "") return String(row[n]).trim();
+  const wanted = new Set(names.map((n) => n.trim().toLowerCase()));
+  for (const key of Object.keys(row)) {
+    if (!wanted.has(key.trim().toLowerCase())) continue;
+    if (row[key] !== undefined && row[key] !== "") return String(row[key]).trim();
   }
   return "";
 }
