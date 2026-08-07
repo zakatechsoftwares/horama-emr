@@ -29,7 +29,7 @@ router.get("/drugs/all", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
 
 // POST /api/pharmacy/drugs
 router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { genericName, brandName, form, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category } = req.body;
+  const { sku, genericName, brandName, manufacturer, form, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category } = req.body;
   if (!genericName || !form || !unit) {
     return res.status(400).json({ error: "genericName, form, unit are required" });
   }
@@ -49,8 +49,10 @@ router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req
 
   const drug = await prisma.drugItem.create({
     data: {
+      sku: sku || null,
       genericName,
       brandName: brandName || null,
+      manufacturer: manufacturer || null,
       form: (form as string).toUpperCase() as any,
       strength: strength || null,
       unit,
@@ -69,7 +71,7 @@ router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req
 
 // PATCH /api/pharmacy/drugs/:id
 router.patch("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { genericName, brandName, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category, isActive } = req.body;
+  const { sku, genericName, brandName, manufacturer, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category, isActive } = req.body;
   
   const currentDrug = await prisma.drugItem.findUnique({ where: { id: req.params.id as string } });
   if (!currentDrug) return res.status(404).json({ error: "Drug not found" });
@@ -97,8 +99,10 @@ router.patch("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async
   const drug = await prisma.drugItem.update({
     where: { id: req.params.id as string },
     data: {
+      ...(sku !== undefined && { sku: sku || null }),
       ...(genericName !== undefined && { genericName }),
       ...(brandName !== undefined && { brandName }),
+      ...(manufacturer !== undefined && { manufacturer: manufacturer || null }),
       ...(strength !== undefined && { strength }),
       ...(unit !== undefined && { unit }),
       ...(baseUnit !== undefined && { baseUnit }),

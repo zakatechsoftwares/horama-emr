@@ -444,8 +444,10 @@ model Service {
 
 model DrugItem {
   id                String             @id @default(uuid())
+  sku               String?            @unique
   genericName       String
   brandName         String?
+  manufacturer      String?
   form              DrugForm
   strength          String?
   unit              String
@@ -1097,11 +1099,13 @@ enum DrugForm {
   SYRUP
   SUSPENSION
   INJECTION
+  IV_FLUID
   CREAM
   OINTMENT
   DROPS
   INHALER
   SUPPOSITORY
+  SACHET
   PATCH
   CONSUMABLE
   OTHER

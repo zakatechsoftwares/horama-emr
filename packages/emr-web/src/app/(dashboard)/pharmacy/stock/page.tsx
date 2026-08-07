@@ -10,8 +10,10 @@ import toast from "react-hot-toast";
 
 interface Drug {
   id: string;
+  sku: string | null;
   genericName: string;
   brandName: string | null;
+  manufacturer: string | null;
   form: string;
   strength: string | null;
   unit: string;
@@ -27,10 +29,14 @@ interface Drug {
   strengthUnit?: string;
 }
 
-const DRUG_FORMS = ["TABLET", "CAPSULE", "SYRUP", "SUSPENSION", "INJECTION", "CREAM", "OINTMENT", "DROPS", "INHALER", "SUPPOSITORY", "PATCH", "CONSUMABLE", "OTHER"];
+const DRUG_FORMS = ["TABLET", "CAPSULE", "SYRUP", "SUSPENSION", "INJECTION", "IV_FLUID", "CREAM", "OINTMENT", "DROPS", "INHALER", "SUPPOSITORY", "SACHET", "PATCH", "CONSUMABLE", "OTHER"];
 const DRUG_CATEGORIES = ["Antibiotic", "Analgesic / Antipyretic", "Antihypertensive", "Antidiabetic", "Antimalarial", "Antiretroviral", "Antifungal", "Antiparasitic", "Antifibrinolytic", "Anticoagulant", "Antigout", "Cardiovascular", "Respiratory", "Gastrointestinal", "Neurological", "Hormonal", "Vitamin / Supplement", "IV Fluid", "Consumable / Supply", "Other"];
 const DRUG_UNITS = ["tablet", "capsule", "card", "pack", "vial", "ampoule", "bottle", "sachet", "tube", "bag", "ml", "g", "mg", "patch", "puffs", "device", "suppository", "pessary"];
 const STRENGTH_UNITS = ["%", "g", "g/ampoule", "g/bottle", "g/ml", "g/vial", "IU", "IU/ml", "mcg", "mcg/ml", "mg", "mg/ampoule", "mg/bottle", "mg/capsule", "mg/ml", "mg/tablet", "mg/vial", "ml", "ml/bottle", "mmol", "mmol/L"];
+
+function formLabel(f: string) {
+  return f.split("_").map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join(" ");
+}
 
 function ModalOverlay({ children }: { children: React.ReactNode }) {
   return (
@@ -57,7 +63,7 @@ export default function PharmacyStockPage() {
   const [editItem, setEditItem] = useState<any>(null);
 
   // Form states
-  const [drugForm, setDrugForm] = useState({ genericName: "", brandName: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
+  const [drugForm, setDrugForm] = useState({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
   const [receiveForm, setReceiveForm] = useState({ 
     quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" 
   });
@@ -135,7 +141,7 @@ export default function PharmacyStockPage() {
       });
       qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
       setShowAddDrug(false);
-      setDrugForm({ genericName: "", brandName: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
+      setDrugForm({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
     } catch (err: any) { setActionError(err.response?.data?.error || "Failed to add drug"); }
     finally { setActionLoading(false); }
   };
@@ -147,8 +153,9 @@ export default function PharmacyStockPage() {
     setActionError("");
     try {
       await api.patch(`/pharmacy/drugs/${editDrug.id}`, {
-        genericName: editDrug.genericName, brandName: editDrug.brandName,
-        strength: editDrug.strengthValue ? `${editDrug.strengthValue}${editDrug.strengthUnit}` : null, 
+        sku: editDrug.sku, genericName: editDrug.genericName, brandName: editDrug.brandName,
+        manufacturer: editDrug.manufacturer,
+        strength: editDrug.strengthValue ? `${editDrug.strengthValue}${editDrug.strengthUnit}` : null,
         unit: editDrug.unit,
         baseUnit: editDrug.baseUnit, conversionFactor: editDrug.conversionFactor,
         minimumStock: editDrug.minimumStock, sellingPrice: editDrug.sellingPrice || null,
@@ -261,6 +268,14 @@ export default function PharmacyStockPage() {
                     <input className="form-control" value={drugForm.brandName} onChange={setD("brandName")} placeholder="e.g. Amoxil" />
                   </div>
                   <div>
+                    <label className="form-label">SKU No.</label>
+                    <input className="form-control" value={drugForm.sku} onChange={setD("sku")} placeholder="e.g. SKU-HSH-001" />
+                  </div>
+                  <div>
+                    <label className="form-label">Manufacturer</label>
+                    <input className="form-control" value={drugForm.manufacturer} onChange={setD("manufacturer")} placeholder="e.g. GlaxoSmithKline" />
+                  </div>
+                  <div>
                     <label className="form-label">Category</label>
                     <select className="form-control" value={drugForm.category} onChange={setD("category")}>
                       <option value="">— Select —</option>
@@ -270,7 +285,7 @@ export default function PharmacyStockPage() {
                   <div>
                     <label className="form-label">Form *</label>
                     <select className="form-control" value={drugForm.form} onChange={setD("form")}>
-                      {DRUG_FORMS.map((f) => <option key={f} value={f}>{f.charAt(0) + f.slice(1).toLowerCase()}</option>)}
+                      {DRUG_FORMS.map((f) => <option key={f} value={f}>{formLabel(f)}</option>)}
                     </select>
                   </div>
                   <div>
@@ -331,6 +346,14 @@ export default function PharmacyStockPage() {
                   <div>
                     <label className="form-label">Brand Name</label>
                     <input className="form-control" value={editDrug.brandName || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, brandName: e.target.value } : p)} />
+                  </div>
+                  <div>
+                    <label className="form-label">SKU No.</label>
+                    <input className="form-control" value={editDrug.sku || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, sku: e.target.value } : p)} />
+                  </div>
+                  <div>
+                    <label className="form-label">Manufacturer</label>
+                    <input className="form-control" value={editDrug.manufacturer || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, manufacturer: e.target.value } : p)} />
                   </div>
                   <div>
                     <label className="form-label">Category</label>
@@ -610,11 +633,16 @@ export default function PharmacyStockPage() {
                     <tr key={drug.id} style={{ opacity: drug.isActive ? 1 : 0.5 }}>
                       <td>
                         <div style={{ fontWeight: 600 }}>{drug.genericName}</div>
-                        {drug.brandName && <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{drug.brandName}</div>}
+                        {(drug.brandName || drug.manufacturer) && (
+                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                            {[drug.brandName, drug.manufacturer].filter(Boolean).join(" · ")}
+                          </div>
+                        )}
+                        {drug.sku && <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>{drug.sku}</div>}
                       </td>
                       <td style={{ color: "var(--text-muted)", fontSize: "0.82rem" }}>{drug.category || "—"}</td>
                       <td style={{ color: "var(--text-muted)" }}>
-                        {drug.form.charAt(0) + drug.form.slice(1).toLowerCase()}
+                        {formLabel(drug.form)}
                         {drug.strength && ` · ${drug.strength}`}
                       </td>
                       <td style={{ fontWeight: 600 }}>{storeQty}</td>
