@@ -175,15 +175,17 @@ router.post("/receive", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (r
     return res.status(404).json({ error: "Drug item not found" });
   }
 
+  const supplierName = supplier?.trim() || null;
+
   await prisma.$transaction([
     prisma.stockReceipt.create({
       data: {
         drugItemId,
         quantity,
-        batchNumber,
+        batchNumber: batchNumber || null,
         expiryDate: expiryDate ? new Date(expiryDate) : null,
         unitCost,
-        supplier,
+        supplier: supplierName,
         receivedById: req.user!.id,
         notes,
       },
@@ -201,11 +203,11 @@ router.post("/receive", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (r
       data: {
         amount: cost * quantity,
         category: "Pharmacy Restock",
-        description: `Restock of ${quantity} units of ${drugItem.genericName} from ${supplier || 'Unknown Supplier'}. Notes: ${notes || ''}`,
+        description: `Restock of ${quantity} units of ${drugItem.genericName}${supplierName ? ` from ${supplierName}` : ''}. Notes: ${notes || ''}`,
         status: "DRAFT",
         recordedById: req.user!.id,
-        supplierBankCode,
-        supplierAccountNumber
+        supplierBankCode: supplierBankCode || null,
+        supplierAccountNumber: supplierAccountNumber || null,
       }
     }),
   ]);

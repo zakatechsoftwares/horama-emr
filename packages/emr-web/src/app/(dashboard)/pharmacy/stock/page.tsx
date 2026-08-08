@@ -177,6 +177,8 @@ export default function PharmacyStockPage() {
         drugItemId: receiveDrug.id, quantity: parseInt(receiveForm.quantity),
         batchNumber: receiveForm.batchNumber || null, expiryDate: receiveForm.expiryDate || null,
         unitCost: receiveForm.unitCost || null, supplier: receiveForm.supplier || null,
+        supplierBankCode: receiveForm.supplierBankCode || null,
+        supplierAccountNumber: receiveForm.supplierAccountNumber || null,
       });
       qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
       setReceiveDrug(null);
@@ -437,8 +439,8 @@ export default function PharmacyStockPage() {
                     <input type="date" className="form-control" value={receiveForm.expiryDate} onChange={(e) => setReceiveForm((p) => ({ ...p, expiryDate: e.target.value }))} required />
                   </div>
                   <div style={{ gridColumn: "span 2" }}>
-                    <label className="form-label">Supplier *</label>
-                    <input className="form-control" value={receiveForm.supplier} onChange={(e) => setReceiveForm((p) => ({ ...p, supplier: e.target.value }))} required placeholder="Supplier / vendor name" />
+                    <label className="form-label">Supplier</label>
+                    <input className="form-control" value={receiveForm.supplier} onChange={(e) => setReceiveForm((p) => ({ ...p, supplier: e.target.value }))} placeholder="Supplier / vendor name (optional)" />
                   </div>
                   <div style={{ gridColumn: "span 2" }}>
                     <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
