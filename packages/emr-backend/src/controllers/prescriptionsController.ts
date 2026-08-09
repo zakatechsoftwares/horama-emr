@@ -2,7 +2,7 @@ import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { wsManager } from "../lib/wsManager";
-import { NotificationType, UserRole } from "@emr/shared";
+import { NotificationType, UserRole, NURSE_PRESCRIBABLE_DRUG_CATEGORIES } from "@emr/shared";
 
 const router = Router();
 router.use(authenticate);
@@ -34,6 +34,25 @@ router.post(
 
     if (!lines || lines.length === 0) {
       return res.status(200).json({ message: "Draft prescriptions cleared" });
+    }
+
+    if (req.user!.role === UserRole.NURSE) {
+      const drugItemIds = lines.map((l: any) => l.drugItemId).filter(Boolean);
+      if (drugItemIds.length !== lines.length) {
+        return res.status(403).json({ error: "Nurses may only prescribe catalog items (IV fluids and consumables/supplies)" });
+      }
+      const drugItems = await prisma.drugItem.findMany({
+        where: { id: { in: drugItemIds } },
+        select: { id: true, category: true },
+      });
+      const drugItemsById = new Map(drugItems.map((d) => [d.id, d]));
+      const invalidLine = drugItemIds.find((id: string) => {
+        const item = drugItemsById.get(id);
+        return !item || !item.category || !NURSE_PRESCRIBABLE_DRUG_CATEGORIES.includes(item.category);
+      });
+      if (invalidLine) {
+        return res.status(403).json({ error: "Nurses may only prescribe items in the IV Fluid or Consumable / Supply categories" });
+      }
     }
 
     const prescription = await prisma.prescription.create({

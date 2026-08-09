@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { UserRole } from "@emr/shared";
+import { UserRole, NURSE_PRESCRIBABLE_DRUG_CATEGORIES } from "@emr/shared";
 
 const router = Router();
 router.use(authenticate);
@@ -9,9 +9,20 @@ router.use(authenticate);
 // ── Drug Master ──────────────────────────────────────────────────────────────
 
 // GET /api/pharmacy/drugs
-router.get("/drugs", async (_req, res: Response) => {
+router.get("/drugs", async (req: AuthRequest, res: Response) => {
+  const { category } = req.query as Record<string, string>;
+  const categories = category ? category.split(",").map((c) => c.trim()).filter(Boolean) : undefined;
+
+  // NURSE role is restricted to IV fluids & consumables/supplies regardless of query params.
+  const allowedCategories = req.user?.role === UserRole.NURSE
+    ? NURSE_PRESCRIBABLE_DRUG_CATEGORIES
+    : categories;
+
   const drugs = await prisma.drugItem.findMany({
-    where: { isActive: true },
+    where: {
+      isActive: true,
+      ...(allowedCategories ? { category: { in: allowedCategories } } : {}),
+    },
     include: { shopStock: true, storeStock: true },
     orderBy: { genericName: "asc" },
   });
