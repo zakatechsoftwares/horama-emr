@@ -171,6 +171,10 @@ export enum ServiceCategory {
   OTHER = "OTHER",
 }
 
+// DrugItem.category values a NURSE role is permitted to prescribe (IV fluids &
+// consumables/supplies only — must match the strings used in DrugItem.category).
+export const NURSE_PRESCRIBABLE_DRUG_CATEGORIES = ["IV Fluid", "Consumable / Supply"];
+
 // ─────────────────────────────────────────────────────────────────────────────
 // WebSocket event payload types
 // ─────────────────────────────────────────────────────────────────────────────

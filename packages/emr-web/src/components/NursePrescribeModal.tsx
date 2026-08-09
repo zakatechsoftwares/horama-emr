@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { api } from "@/lib/api";
+import { NURSE_PRESCRIBABLE_DRUG_CATEGORIES } from "@emr/shared";
 
 interface NursePrescribeModalProps {
   visitId: string;
@@ -16,7 +17,10 @@ export function NursePrescribeModal({ visitId, patientId, onClose, onSuccess }: 
   const [lines, setLines] = useState<any[]>([{ drugItemId: "", drugName: "", quantity: 1, notes: "" }]);
 
   useEffect(() => {
-    api.get("/pharmacy/drugs").then((r) => setDrugs(r.data)).catch(console.error);
+    api
+      .get("/pharmacy/drugs", { params: { category: NURSE_PRESCRIBABLE_DRUG_CATEGORIES.join(",") } })
+      .then((r) => setDrugs(r.data))
+      .catch(console.error);
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -35,7 +39,7 @@ export function NursePrescribeModal({ visitId, patientId, onClose, onSuccess }: 
       const encounterId = encRes.data.id;
 
       // 2. Submit prescriptions
-      const validLines = lines.filter((l) => l.drugItemId || l.drugName);
+      const validLines = lines.filter((l) => l.drugItemId);
       if (validLines.length === 0) {
         throw new Error("Please add at least one item.");
       }
@@ -43,8 +47,8 @@ export function NursePrescribeModal({ visitId, patientId, onClose, onSuccess }: 
       const mappedRx = validLines.map((l) => {
         const drug = drugs.find((d) => d.id === l.drugItemId);
         return {
-          drugItemId: l.drugItemId || undefined,
-          drugName: drug ? `${drug.genericName} ${drug.brandName ? `(${drug.brandName})` : ""}` : l.drugName,
+          drugItemId: l.drugItemId,
+          drugName: `${drug.genericName} ${drug.brandName ? `(${drug.brandName})` : ""}`,
           dose: "1",
           frequency: "stat",
           duration: "1 day",
@@ -93,31 +97,17 @@ export function NursePrescribeModal({ visitId, patientId, onClose, onSuccess }: 
                   onChange={(e) => {
                     const newLines = [...lines];
                     newLines[i].drugItemId = e.target.value;
-                    if (e.target.value) newLines[i].drugName = "";
                     setLines(newLines);
                   }}
+                  required
                 >
-                  <option value="">-- Custom Item --</option>
+                  <option value="">-- Select IV Fluid / Consumable --</option>
                   {drugs.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.genericName} {d.brandName ? `(${d.brandName})` : ""} - {d.form}
                     </option>
                   ))}
                 </select>
-                {!line.drugItemId && (
-                  <input
-                    type="text"
-                    className="form-control"
-                    style={{ marginTop: 8 }}
-                    placeholder="Enter item name manually"
-                    value={line.drugName}
-                    onChange={(e) => {
-                      const newLines = [...lines];
-                      newLines[i].drugName = e.target.value;
-                      setLines(newLines);
-                    }}
-                  />
-                )}
               </div>
               <div style={{ flex: 1 }}>
                 <label className="form-label">Quantity</label>

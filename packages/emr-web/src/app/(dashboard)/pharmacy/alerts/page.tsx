@@ -1,4 +1,5 @@
 "use client";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -16,8 +17,12 @@ interface StockAlert {
   };
 }
 
+const ALERT_TYPES = ["CRITICALLY_LOW", "NEAR_EXPIRY", "FAST_MOVING", "SLOW_MOVING", "EXPIRED"];
+
 export default function PharmacyAlertsPage() {
   const qc = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("ALL");
 
   const { data: alerts = [], isLoading } = useQuery<StockAlert[]>({
     queryKey: ["pharmacy-alerts"],
@@ -25,6 +30,17 @@ export default function PharmacyAlertsPage() {
     refetchInterval: 15_000,
   });
 
+  const filteredAlerts = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return alerts.filter((alert) => {
+      if (typeFilter !== "ALL" && alert.alertType !== typeFilter) return false;
+      if (term) {
+        const haystack = `${alert.drugItem.genericName} ${alert.drugItem.form} ${alert.message}`.toLowerCase();
+        if (!haystack.includes(term)) return false;
+      }
+      return true;
+    });
+  }, [alerts, search, typeFilter]);
 
   const getAlertColor = (type: string) => {
     if (type === "CRITICALLY_LOW") return "var(--red-400)";
@@ -38,10 +54,31 @@ export default function PharmacyAlertsPage() {
       <TopBar title="Stock Alerts" subtitle="Low stock & near-expiry warnings" />
       <div className="page-content">
         <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
             <div>
               <div className="section-title">Active Alerts</div>
               <div className="section-subtitle">Unresolved inventory warnings</div>
+            </div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <input
+                type="text"
+                className="form-control"
+                style={{ width: 240 }}
+                placeholder="Search drug or message..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <select
+                className="form-control"
+                style={{ width: 180 }}
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+              >
+                <option value="ALL">All Alert Types</option>
+                {ALERT_TYPES.map((t) => (
+                  <option key={t} value={t}>{t.replace("_", " ")}</option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -59,10 +96,12 @@ export default function PharmacyAlertsPage() {
                 {isLoading && (
                   <tr><td colSpan={4} style={{ textAlign: "center", padding: "48px 0" }}>Loading alerts...</td></tr>
                 )}
-                {!isLoading && alerts.length === 0 && (
-                  <tr><td colSpan={4} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active alerts</td></tr>
+                {!isLoading && filteredAlerts.length === 0 && (
+                  <tr><td colSpan={4} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
+                    {alerts.length === 0 ? "No active alerts" : "No alerts match your filters"}
+                  </td></tr>
                 )}
-                {alerts.map((alert) => (
+                {filteredAlerts.map((alert) => (
                   <tr key={alert.id}>
                     <td style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>
                       {new Date(alert.createdAt).toLocaleString()}
