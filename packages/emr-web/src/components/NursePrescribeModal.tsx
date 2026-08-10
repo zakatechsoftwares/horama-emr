@@ -91,23 +91,41 @@ export function NursePrescribeModal({ visitId, patientId, onClose, onSuccess }: 
             <div key={i} style={{ display: "flex", gap: 12, marginBottom: 12, alignItems: "flex-start" }}>
               <div style={{ flex: 2 }}>
                 <label className="form-label">Item / Consumable</label>
-                <select
-                  className="form-control"
-                  value={line.drugItemId}
-                  onChange={(e) => {
-                    const newLines = [...lines];
-                    newLines[i].drugItemId = e.target.value;
-                    setLines(newLines);
-                  }}
-                  required
-                >
-                  <option value="">-- Select IV Fluid / Consumable --</option>
-                  {drugs.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.genericName} {d.brandName ? `(${d.brandName})` : ""} - {d.form}
-                    </option>
-                  ))}
-                </select>
+                {(() => {
+                  const selectedDrug = drugs.find((d) => d.id === line.drugItemId);
+                  return (
+                    <>
+                      <select
+                        className="form-control"
+                        value={line.drugItemId}
+                        style={selectedDrug?.isNearExpiry ? { color: "#dc2626", fontWeight: "bold", borderColor: "#ef4444" } : undefined}
+                        onChange={(e) => {
+                          const newLines = [...lines];
+                          newLines[i].drugItemId = e.target.value;
+                          setLines(newLines);
+                        }}
+                        required
+                      >
+                        <option value="">-- Select IV Fluid / Consumable --</option>
+                        {drugs.map((d) => (
+                          <option
+                            key={d.id}
+                            value={d.id}
+                            style={(d as any).isNearExpiry ? { color: "#dc2626", fontWeight: "bold" } : undefined}
+                          >
+                            {(d as any).isNearExpiry ? "⚠️ [NEAR EXPIRY] " : ""}
+                            {d.genericName} {d.brandName ? `(${d.brandName})` : ""} - {d.form}
+                          </option>
+                        ))}
+                      </select>
+                      {selectedDrug?.isNearExpiry && (
+                        <div style={{ color: "#dc2626", fontSize: "0.72rem", fontWeight: "bold", marginTop: 2 }}>
+                          ⚠️ Near Expiry Item Selected
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
               <div style={{ flex: 1 }}>
                 <label className="form-label">Quantity</label>

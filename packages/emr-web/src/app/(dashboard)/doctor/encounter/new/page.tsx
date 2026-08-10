@@ -1462,23 +1462,41 @@ export default function NewEncounterPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {rxLines.map((line, i) => (
-                        <tr key={i}>
-                          <td style={{ padding: "6px 8px" }}>
-                            <select className="form-control" value={line.drugItemId} onChange={(e) => {
-                              const drug = pharmacyDrugs.find(d => d.id === e.target.value);
-                              updateRxLine(i, { drugItemId: e.target.value, drugName: drug?.genericName || "" });
-                            }}>
-                              <option value="">Select drug...</option>
-                              {pharmacyDrugs.map(drug => (
-                                <option key={drug.id} value={drug.id} disabled={rxLines.some((x, idx) => idx !== i && x.drugItemId === drug.id)}>
-                                  {drug.genericName} {drug.strength && `(${drug.strength})`}
-                                  {(drug as any).conversionFactor ? ` [Sold per ${drug.unit}, 1 = ${(drug as any).conversionFactor} ${(drug as any).baseUnit || 'units'}]` : ` [Sold per ${drug.unit}]`}
-                                  {(drug as any).price ? ` — ₦${Number((drug as any).price).toLocaleString()}` : ""}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
+                      {rxLines.map((line, i) => {
+                        const selectedDrug = pharmacyDrugs.find(d => d.id === line.drugItemId);
+                        return (
+                          <tr key={i}>
+                            <td style={{ padding: "6px 8px" }}>
+                              <select
+                                className="form-control"
+                                value={line.drugItemId}
+                                style={selectedDrug?.isNearExpiry ? { color: "#dc2626", fontWeight: "bold", borderColor: "#ef4444" } : undefined}
+                                onChange={(e) => {
+                                  const drug = pharmacyDrugs.find(d => d.id === e.target.value);
+                                  updateRxLine(i, { drugItemId: e.target.value, drugName: drug?.genericName || "" });
+                                }}
+                              >
+                                <option value="">Select drug...</option>
+                                {pharmacyDrugs.map(drug => (
+                                  <option
+                                    key={drug.id}
+                                    value={drug.id}
+                                    disabled={rxLines.some((x, idx) => idx !== i && x.drugItemId === drug.id)}
+                                    style={(drug as any).isNearExpiry ? { color: "#dc2626", fontWeight: "bold" } : undefined}
+                                  >
+                                    {(drug as any).isNearExpiry ? "⚠️ [NEAR EXPIRY] " : ""}
+                                    {drug.genericName} {drug.strength && `(${drug.strength})`}
+                                    {(drug as any).conversionFactor ? ` [Sold per ${drug.unit}, 1 = ${(drug as any).conversionFactor} ${(drug as any).baseUnit || 'units'}]` : ` [Sold per ${drug.unit}]`}
+                                    {(drug as any).price ? ` — ₦${Number((drug as any).price).toLocaleString()}` : ""}
+                                  </option>
+                                ))}
+                              </select>
+                              {selectedDrug?.isNearExpiry && (
+                                <div style={{ color: "#dc2626", fontSize: "0.72rem", fontWeight: "bold", marginTop: 2 }}>
+                                  ⚠️ Near Expiry Drug Selected
+                                </div>
+                              )}
+                            </td>
                           <td style={{ padding: "6px 8px" }}>
                             <div style={{ display: "flex", gap: 6 }}>
                               <input

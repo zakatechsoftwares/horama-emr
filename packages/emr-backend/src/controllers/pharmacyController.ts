@@ -18,15 +18,44 @@ router.get("/drugs", async (req: AuthRequest, res: Response) => {
     ? NURSE_PRESCRIBABLE_DRUG_CATEGORIES
     : categories;
 
-  const drugs = await prisma.drugItem.findMany({
-    where: {
-      isActive: true,
-      ...(allowedCategories ? { category: { in: allowedCategories } } : {}),
-    },
-    include: { shopStock: true, storeStock: true },
-    orderBy: { genericName: "asc" },
-  });
-  return res.json(drugs);
+  const now = new Date();
+  const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+  const [drugs, nearExpiryReceipts, nearExpiryAlerts] = await Promise.all([
+    prisma.drugItem.findMany({
+      where: {
+        isActive: true,
+        ...(allowedCategories ? { category: { in: allowedCategories } } : {}),
+      },
+      include: { shopStock: true, storeStock: true },
+      orderBy: { genericName: "asc" },
+    }),
+    prisma.stockReceipt.findMany({
+      where: {
+        expiryDate: { lte: thirtyDaysFromNow },
+      },
+      select: { drugItemId: true },
+    }),
+    prisma.stockAlert.findMany({
+      where: {
+        alertType: { in: ["NEAR_EXPIRY", "EXPIRED"] },
+        resolvedAt: null,
+      },
+      select: { drugItemId: true },
+    }),
+  ]);
+
+  const nearExpirySet = new Set([
+    ...nearExpiryReceipts.map((r) => r.drugItemId),
+    ...nearExpiryAlerts.map((a) => a.drugItemId),
+  ]);
+
+  const result = drugs.map((d) => ({
+    ...d,
+    isNearExpiry: nearExpirySet.has(d.id),
+  }));
+
+  return res.json(result);
 });
 
 // GET /api/pharmacy/drugs/all (including inactive)
