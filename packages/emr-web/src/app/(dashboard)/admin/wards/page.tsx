@@ -90,7 +90,7 @@ export default function AdminWardsPage() {
       const resSvc = await api.post("/services", {
         name: serviceForm.name,
         code: serviceForm.code || undefined,
-        category: "WARD",
+        category: serviceForm.category,
         price: parseFloat(serviceForm.price),
         description: serviceForm.description
       });
@@ -244,8 +244,9 @@ export default function AdminWardsPage() {
                   </div>
                   <div>
                     <label className="form-label">Category *</label>
-                    <select className="form-control" value={serviceForm.category} disabled>
+                    <select className="form-control" value={serviceForm.category} onChange={(e) => setServiceForm(p => ({ ...p, category: e.target.value }))}>
                       <option value="WARD">WARD</option>
+                      <option value="AMENITY_WARD">AMENITY_WARD</option>
                     </select>
                   </div>
                   <div style={{ gridColumn: "1 / -1" }}>
