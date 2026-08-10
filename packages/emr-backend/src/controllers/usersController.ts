@@ -52,7 +52,7 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
       }
     }
 
-    // Generate staff ID
+    // Generate staff ID safely without collisions
     const rolePrefix: Record<UserRole, string> = {
       [UserRole.ADMIN]: "ADM",
       [UserRole.DOCTOR]: "DOC",
@@ -67,18 +67,33 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
       [UserRole.PHARMACY_TECH]: "PHT",
       [UserRole.LAB_SCIENTIST]: "LBS",
     };
-    const lastUser = await prisma.user.findFirst({
-      where: { role },
-      orderBy: { staffId: "desc" }
+    const prefix = rolePrefix[role as UserRole] || "STF";
+    const existingUsers = await prisma.user.findMany({
+      where: { staffId: { startsWith: `${prefix}-` } },
+      select: { staffId: true }
     });
-    let nextNum = 1;
-    if (lastUser && lastUser.staffId) {
-      const parts = lastUser.staffId.split("-");
-      if (parts.length === 2) {
-        nextNum = parseInt(parts[1], 10) + 1;
+
+    let maxNum = 0;
+    for (const u of existingUsers) {
+      if (u.staffId) {
+        const parts = u.staffId.split("-");
+        if (parts.length === 2) {
+          const num = parseInt(parts[1], 10);
+          if (!isNaN(num) && num > maxNum) {
+            maxNum = num;
+          }
+        }
       }
     }
-    const staffId = `${rolePrefix[role as UserRole]}-${String(nextNum).padStart(3, "0")}`;
+
+    let candidateNum = maxNum + 1;
+    let staffId = `${prefix}-${String(candidateNum).padStart(3, "0")}`;
+
+    // Guarantee uniqueness with fallback check
+    while (await prisma.user.findUnique({ where: { staffId } })) {
+      candidateNum++;
+      staffId = `${prefix}-${String(candidateNum).padStart(3, "0")}`;
+    }
 
     const passwordHash = await bcrypt.hash(password, 12);
     
