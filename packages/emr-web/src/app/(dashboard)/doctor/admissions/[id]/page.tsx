@@ -1000,7 +1000,8 @@ export default function DoctorWardRoundPage() {
                                 {rxLines.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRxLines((p) => p.filter((_, j) => j !== i))}>✕</button>}
                               </td>
                             </tr>
-                          ))}
+                          );
+                        })}
                         </tbody>
                       </table>
                     </div>

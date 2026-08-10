@@ -201,7 +201,8 @@ export function ConsultationOrders({
                     {rxLines.length > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRxLines((p: any) => p.filter((_: any, j: number) => j !== i))}>✕</button>}
                   </td>
                 </tr>
-              ))}
+              );
+            })}
             </tbody>
           </table>
         </div>
