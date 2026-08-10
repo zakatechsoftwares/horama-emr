@@ -19,6 +19,7 @@ router.get("/", async (_req, res: Response) => {
         },
         orderBy: { bedNo: "asc" },
       },
+      service: { select: { id: true, name: true, category: true, price: true } },
     },
     orderBy: { name: "asc" },
   });

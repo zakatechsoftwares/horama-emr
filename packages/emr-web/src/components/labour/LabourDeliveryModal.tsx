@@ -13,7 +13,7 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
 
   const { data: services = [] } = useQuery({
     queryKey: ["services-procedures"],
-    queryFn: () => api.get("/services").then(res => (res.data || []).filter((s: any) => s.category === "SURGICAL_PROCEDURE" || s.category === "PROCEDURE" || s.category === "SURGICAL PROCEDURE" || s.name.toLowerCase().includes("delivery") || s.name.toLowerCase().includes("caesarean") || s.name.toLowerCase().includes("section"))),
+    queryFn: () => api.get("/services").then(res => (res.data || []).filter((s: any) => s.category === "LABOUR")),
   });
 
   const defaultBaby = {

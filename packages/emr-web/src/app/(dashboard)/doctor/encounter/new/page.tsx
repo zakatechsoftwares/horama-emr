@@ -174,10 +174,11 @@ export default function NewEncounterPage() {
   // Procedure selection state
   const [selectedProcedures, setSelectedProcedures] = useState<{ serviceId: string; serviceName: string }[]>([]);
   const [currentProcId, setCurrentProcId] = useState("");
+  const [currentOtherServiceId, setCurrentOtherServiceId] = useState("");
 
   // Admission
   const [admissionWardId, setAdmissionWardId] = useState("");
-  const [wards, setWards] = useState<{ id: string; name: string }[]>([]);
+  const [wards, setWards] = useState<{ id: string; name: string; service?: { name: string; category: string; price: any } | null }[]>([]);
 
   useEffect(() => {
     if (services.length > 0) {
@@ -323,7 +324,7 @@ export default function NewEncounterPage() {
 
             if (data.investigations && data.investigations.length > 0) {
               const mergedInvestigations = data.investigations
-                .filter((inv: any) => inv.service?.category === "LABORATORY" || inv.service?.category === "RADIOLOGY")
+                .filter((inv: any) => inv.service?.category === "LABORATORY" || inv.service?.category === "RADIOLOGY" || inv.service?.category === "ULTRASOUND")
                 .map((inv: any) => ({
                   serviceId: inv.serviceId || "",
                   serviceName: inv.service?.name || "",
@@ -1333,6 +1334,37 @@ export default function NewEncounterPage() {
                   </div>
                 ))}
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setManagementPlanList((p) => [...p, { plan: "" }])}>+ Add Plan</button>
+
+                <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+                  <select
+                    className="form-control"
+                    value={currentOtherServiceId}
+                    onChange={(e) => setCurrentOtherServiceId(e.target.value)}
+                    style={{ flex: 1 }}
+                  >
+                    <option value="">+ Add from services (Other)...</option>
+                    {services.filter((s) => s.category === "OTHER").map((s) => (
+                      <option key={s.id} value={s.id}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      if (!currentOtherServiceId) return;
+                      const svc = services.find((s) => s.id === currentOtherServiceId);
+                      if (svc) {
+                        setManagementPlanList((p) => {
+                          const withoutBlank = p.filter((x) => x.plan.trim() !== "");
+                          return [...withoutBlank, { plan: svc.name }];
+                        });
+                      }
+                      setCurrentOtherServiceId("");
+                    }}
+                  >
+                    + Add to Plan
+                  </button>
+                </div>
               </Section>
 
               <Section title="Investigation Orders" icon="🔬">
@@ -1354,7 +1386,7 @@ export default function NewEncounterPage() {
                               setInvOrders((p) => p.map((x, j) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
                             }}>
                               <option value="">Select lab test...</option>
-                              {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY").map((s) => (
+                              {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY" || s.category === "ULTRASOUND").map((s) => (
                                 <option key={s.id} value={s.id} disabled={invOrders.some((x, idx) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                               ))}
                             </select>
@@ -1587,7 +1619,14 @@ export default function NewEncounterPage() {
                   <label className="form-label" style={{ color: "var(--teal-400)" }}>Admit Patient to Ward</label>
                   <select className="form-control" value={admissionWardId} onChange={(e) => setAdmissionWardId(e.target.value)}>
                     <option value="">-- Do not admit --</option>
-                    {wards.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                    {wards.map(w => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                        {w.service && (w.service.category === "WARD" || w.service.category === "AMENITY_WARD")
+                          ? ` — ${w.service.name} (₦${Number(w.service.price).toLocaleString()})`
+                          : ""}
+                      </option>
+                    ))}
                   </select>
                   <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 10, marginBottom: 0 }}>
                     Selecting a ward generates an admission request and billing invoice. The ward nurse will assign a bed once payment is confirmed.

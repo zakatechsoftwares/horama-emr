@@ -152,6 +152,7 @@ export default function DoctorWardRoundPage() {
   // Procedures selection state
   const [selectedProcedures, setSelectedProcedures] = useState<{ serviceId: string; serviceName: string }[]>([]);
   const [currentProcId, setCurrentProcId] = useState("");
+  const [currentOtherServiceId, setCurrentOtherServiceId] = useState("");
 
   // Fetch admission
   const { data: admission } = useQuery({
@@ -815,6 +816,37 @@ export default function DoctorWardRoundPage() {
                       </div>
                     ))}
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setManagementPlanList((p) => [...p, { plan: "" }])}>+ Add Plan</button>
+
+                    <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+                      <select
+                        className="form-control"
+                        value={currentOtherServiceId}
+                        onChange={(e) => setCurrentOtherServiceId(e.target.value)}
+                        style={{ flex: 1 }}
+                      >
+                        <option value="">+ Add from services (Other)...</option>
+                        {services.filter((s) => s.category === "OTHER").map((s) => (
+                          <option key={s.id} value={s.id}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          if (!currentOtherServiceId) return;
+                          const svc = services.find((s) => s.id === currentOtherServiceId);
+                          if (svc) {
+                            setManagementPlanList((p) => {
+                              const withoutBlank = p.filter((x) => x.plan.trim() !== "");
+                              return [...withoutBlank, { plan: svc.name }];
+                            });
+                          }
+                          setCurrentOtherServiceId("");
+                        }}
+                      >
+                        + Add to Plan
+                      </button>
+                    </div>
                   </Section>
 
                   <Section title="Investigation Orders" icon="🔬">
@@ -836,7 +868,7 @@ export default function DoctorWardRoundPage() {
                                   setInvOrders((p) => p.map((x, j) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
                                 }}>
                                   <option value="">Select investigation...</option>
-                                  {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY").map((s) => (
+                                  {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY" || s.category === "ULTRASOUND").map((s) => (
                                     <option key={s.id} value={s.id} disabled={invOrders.some((x, idx) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                                   ))}
                                 </select>
@@ -1434,7 +1466,7 @@ export default function DoctorWardRoundPage() {
                       setInvOrders(newOrders);
                     }}>
                       <option value="">Select investigation...</option>
-                      {services.filter(s => s.category === "LABORATORY" || s.category === "RADIOLOGY").map(s => (
+                      {services.filter(s => s.category === "LABORATORY" || s.category === "RADIOLOGY" || s.category === "ULTRASOUND").map(s => (
                         <option key={s.id} value={s.id} disabled={invOrders.some((x, idx) => idx !== index && x.serviceId === s.id)}>{s.name} (₦{Number(s.price).toLocaleString()})</option>
                       ))}
                     </select>

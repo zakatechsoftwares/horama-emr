@@ -12,7 +12,8 @@
     "seed": "ts-node prisma/seed.ts",
     "clear:test-data": "npx ts-node scripts/clear-test-data.ts",
     "import:drugs": "npx ts-node scripts/import-drugs.ts",
-    "generate:drugs": "npx ts-node scripts/import-drugs.ts"
+    "generate:drugs": "npx ts-node scripts/import-drugs.ts",
+    "import:services": "npx ts-node scripts/import-services.ts"
   },
   "dependencies": {
     "@emr/shared": "*",

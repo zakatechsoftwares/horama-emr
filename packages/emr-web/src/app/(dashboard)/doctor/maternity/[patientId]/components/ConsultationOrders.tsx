@@ -67,7 +67,7 @@ export function ConsultationOrders({
                       setInvOrders((p: any) => p.map((x: any, j: number) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
                     }}>
                       <option value="">Select test or scan...</option>
-                      {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY").map((s) => (
+                      {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY" || s.category === "ULTRASOUND").map((s) => (
                         <option key={s.id} value={s.id} disabled={invOrders.some((x: any, idx: number) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                       ))}
                     </select>
@@ -190,11 +190,11 @@ export function ConsultationOrders({
 
       {/* 3. Procedures */}
       <div className="glass" style={{ padding: "20px 24px" }}>
-        <h3 className="section-title" style={{ marginBottom: "16px" }}>Procedures</h3>
+        <h3 className="section-title" style={{ marginBottom: "16px" }}>Surgical Procedures</h3>
         <div style={{ display: "flex", gap: 12, marginBottom: 16 }}>
           <select className="form-control" value={currentProcId} onChange={(e) => setCurrentProcId(e.target.value)} style={{ flex: 1 }}>
-            <option value="">Select a procedure...</option>
-            {services.filter(s => s.category === "PROCEDURE").map(proc => (
+            <option value="">Select a surgical procedure...</option>
+            {services.filter(s => s.category === "SURGICAL_PROCEDURE" || s.category === "PROCEDURE" || s.category === "SURGICAL PROCEDURE").map(proc => (
               <option key={proc.id} value={proc.id}>
                 {proc.name} {proc.price ? `— ₦${Number(proc.price).toLocaleString()}` : ""}
               </option>
@@ -212,7 +212,7 @@ export function ConsultationOrders({
               setCurrentProcId("");
             }}
           >
-            + Add Procedure
+            + Add Surgical Procedure
           </button>
         </div>
 
@@ -247,7 +247,14 @@ export function ConsultationOrders({
           <label className="form-label" style={{ color: "var(--teal-400)" }}>Admit Patient to Ward</label>
           <select className="form-control" value={admissionWardId} onChange={(e) => setAdmissionWardId(e.target.value)}>
             <option value="">-- Do not admit --</option>
-            {wards.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+            {wards.map((w: any) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+                {w.service && (w.service.category === "WARD" || w.service.category === "AMENITY_WARD")
+                  ? ` — ${w.service.name} (₦${Number(w.service.price).toLocaleString()})`
+                  : ""}
+              </option>
+            ))}
           </select>
           <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 10, marginBottom: 0 }}>
             Selecting a ward generates an admission request and billing invoice.
