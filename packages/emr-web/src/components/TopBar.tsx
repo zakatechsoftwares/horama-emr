@@ -280,12 +280,7 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div style={{
-      position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
-      background: "rgba(0,0,0,0.6)", zIndex: 9999,
-      display: "flex", alignItems: "center", justifyContent: "center",
-      padding: 20
-    }}>
+    <div className="modal-backdrop">
       <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 400, padding: 24 }}>
         <h2 style={{ marginTop: 0, marginBottom: 20, fontSize: "1.25rem" }}>Change Password</h2>
         

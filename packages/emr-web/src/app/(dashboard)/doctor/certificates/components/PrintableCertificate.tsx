@@ -28,7 +28,7 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
   };
 
   return (
-    <div className="modal-backdrop" style={{ background: "rgba(0,0,0,0.85)", zIndex: 9999 }}>
+    <div className="modal-backdrop" style={{ background: "rgba(0,0,0,0.85)" }}>
       <div
         className="glass animate-fade-up"
         style={{

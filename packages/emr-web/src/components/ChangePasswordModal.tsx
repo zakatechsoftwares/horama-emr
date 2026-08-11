@@ -30,7 +30,7 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <div className="modal-overlay" onClick={onClose} style={{ zIndex: 1060 }}>
+    <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content glass" onClick={e => e.stopPropagation()} style={{ maxWidth: 400 }}>
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
           <h4 style={{ margin: 0 }}>Change Password</h4>

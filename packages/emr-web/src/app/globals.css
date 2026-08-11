@@ -161,7 +161,7 @@ select.form-control option { background: var(--navy-800); }
   background: rgba(4, 13, 26, 0.8) !important;
   backdrop-filter: blur(6px) !important;
   -webkit-backdrop-filter: blur(6px) !important;
-  z-index: 99990 !important;
+  z-index: 2147483646 !important;
   display: flex !important;
   align-items: flex-start !important;
   justify-content: center !important;
@@ -182,7 +182,7 @@ select.form-control option { background: var(--navy-800); }
   margin: auto 0 !important;
   overflow-y: auto !important;
   position: relative !important;
-  z-index: 99991 !important;
+  z-index: 2147483647 !important;
   box-sizing: border-box !important;
 }
 

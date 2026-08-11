@@ -129,7 +129,7 @@ export default function AdmissionsArchivePage() {
       </div>
 
       {selectedPatient && (
-        <div className="modal-backdrop" style={{ background: "rgba(0,0,0,0.8)", zIndex: 999 }}>
+        <div className="modal-backdrop">
           <div className="glass animate-fade-up" style={{ width: 450, padding: 28 }}>
             <h3 style={{ margin: "0 0 16px", fontSize: "1.15rem" }}>Apply for Medical Report</h3>
             <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 20 }}>
