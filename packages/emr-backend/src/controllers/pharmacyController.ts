@@ -10,52 +10,57 @@ router.use(authenticate);
 
 // GET /api/pharmacy/drugs
 router.get("/drugs", async (req: AuthRequest, res: Response) => {
-  const { category } = req.query as Record<string, string>;
-  const categories = category ? category.split(",").map((c) => c.trim()).filter(Boolean) : undefined;
+  try {
+    const { category } = req.query as Record<string, string>;
+    const categories = category ? category.split(",").map((c) => c.trim()).filter(Boolean) : undefined;
 
-  // NURSE role is restricted to IV fluids & consumables/supplies regardless of query params.
-  const allowedCategories = req.user?.role === UserRole.NURSE
-    ? NURSE_PRESCRIBABLE_DRUG_CATEGORIES
-    : categories;
+    // NURSE role is restricted to IV fluids & consumables/supplies regardless of query params.
+    const allowedCategories = req.user?.role === UserRole.NURSE
+      ? NURSE_PRESCRIBABLE_DRUG_CATEGORIES
+      : categories;
 
-  const now = new Date();
-  const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const now = new Date();
+    const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
-  const [drugs, nearExpiryReceipts, nearExpiryAlerts] = await Promise.all([
-    prisma.drugItem.findMany({
-      where: {
-        isActive: true,
-        ...(allowedCategories ? { category: { in: allowedCategories } } : {}),
-      },
-      include: { shopStock: true, storeStock: true },
-      orderBy: { genericName: "asc" },
-    }),
-    prisma.stockReceipt.findMany({
-      where: {
-        expiryDate: { lte: thirtyDaysFromNow },
-      },
-      select: { drugItemId: true },
-    }),
-    prisma.stockAlert.findMany({
-      where: {
-        alertType: { in: ["NEAR_EXPIRY", "EXPIRED"] },
-        resolvedAt: null,
-      },
-      select: { drugItemId: true },
-    }),
-  ]);
+    const [drugs, nearExpiryReceipts, nearExpiryAlerts] = await Promise.all([
+      prisma.drugItem.findMany({
+        where: {
+          isActive: true,
+          ...(allowedCategories ? { category: { in: allowedCategories } } : {}),
+        },
+        include: { shopStock: true, storeStock: true },
+        orderBy: { genericName: "asc" },
+      }),
+      prisma.stockReceipt.findMany({
+        where: {
+          expiryDate: { not: null, lte: thirtyDaysFromNow },
+        },
+        select: { drugItemId: true },
+      }).catch(() => []),
+      prisma.stockAlert.findMany({
+        where: {
+          alertType: { in: ["NEAR_EXPIRY", "EXPIRED"] as any },
+          resolvedAt: null,
+        },
+        select: { drugItemId: true },
+      }).catch(() => []),
+    ]);
 
-  const nearExpirySet = new Set([
-    ...nearExpiryReceipts.map((r) => r.drugItemId),
-    ...nearExpiryAlerts.map((a) => a.drugItemId),
-  ]);
+    const nearExpirySet = new Set([
+      ...(nearExpiryReceipts || []).map((r) => r.drugItemId),
+      ...(nearExpiryAlerts || []).map((a) => a.drugItemId),
+    ]);
 
-  const result = drugs.map((d) => ({
-    ...d,
-    isNearExpiry: nearExpirySet.has(d.id),
-  }));
+    const result = drugs.map((d) => ({
+      ...d,
+      isNearExpiry: nearExpirySet.has(d.id),
+    }));
 
-  return res.json(result);
+    return res.json(result);
+  } catch (err: any) {
+    console.error("Error in GET /api/pharmacy/drugs:", err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
 });
 
 // GET /api/pharmacy/drugs/all (including inactive)
