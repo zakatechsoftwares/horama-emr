@@ -67,6 +67,9 @@ export default function PharmacyStockPage() {
   const [receiveForm, setReceiveForm] = useState({ 
     quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" 
   });
+  const [batchList, setBatchList] = useState<Array<{ batchNumber: string; expiryDate: string; quantity: string }>>([
+    { batchNumber: "", expiryDate: "", quantity: "" }
+  ]);
   const [transferQty, setTransferQty] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
