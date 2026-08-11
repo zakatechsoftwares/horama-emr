@@ -262,16 +262,16 @@ router.post("/receive", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (r
     .map((b) => `Batch ${b.batchNumber || 'N/A'}: ${b.quantity} units (Expires: ${b.expiryDate ? b.expiryDate.toISOString().split('T')[0] : 'N/A'})`)
     .join("; ");
 
-  await prisma.$transaction([
+  const newSellingPrice = req.body.sellingPrice !== undefined && req.body.sellingPrice !== null && req.body.sellingPrice !== ""
+    ? parseFloat(req.body.sellingPrice)
+    : null;
+
+  const transactionOps: any[] = [
     ...receiptCreates,
     prisma.storeStock.upsert({
       where: { drugItemId },
       update: { quantity: { increment: totalQuantity } },
       create: { drugItemId, quantity: totalQuantity },
-    }),
-    prisma.drugItem.update({
-      where: { id: drugItemId },
-      data: { sellingPrice: cost }
     }),
     prisma.expense.create({
       data: {
@@ -284,7 +284,18 @@ router.post("/receive", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (r
         supplierAccountNumber: supplierAccountNumber || null,
       }
     }),
-  ]);
+  ];
+
+  if (newSellingPrice && !isNaN(newSellingPrice) && newSellingPrice > 0) {
+    transactionOps.push(
+      prisma.drugItem.update({
+        where: { id: drugItemId },
+        data: { sellingPrice: newSellingPrice }
+      })
+    );
+  }
+
+  await prisma.$transaction(transactionOps);
 
   const drug = await prisma.drugItem.findUnique({
     where: { id: drugItemId },

@@ -188,6 +188,7 @@ export default function PharmacyStockPage() {
       await api.post("/pharmacy/receive", {
         drugItemId: receiveDrug.id,
         unitCost: receiveForm.unitCost || null,
+        sellingPrice: receiveForm.sellingPrice || null,
         supplier: receiveForm.supplier || null,
         supplierBankCode: receiveForm.supplierBankCode || null,
         supplierAccountNumber: receiveForm.supplierAccountNumber || null,
@@ -199,7 +200,7 @@ export default function PharmacyStockPage() {
       });
       qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
       setReceiveDrug(null);
-      setReceiveForm({ quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" });
+      setReceiveForm({ quantity: "", batchNumber: "", expiryDate: "", unitCost: "", sellingPrice: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" });
       setBatchList([{ batchNumber: "", expiryDate: "", quantity: "" }]);
     } catch (err: any) { setActionError(err.response?.data?.error || "Failed to receive stock"); }
     finally { setActionLoading(false); }
@@ -442,16 +443,22 @@ export default function PharmacyStockPage() {
               {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
               <form onSubmit={handleReceive}>
                 {/* Cost & Supplier Info */}
-                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 16 }}>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 14, marginBottom: 16 }}>
                   <div>
-                    <label className="form-label">Unit Cost (₦) *</label>
-                    <input type="number" className="form-control" value={receiveForm.unitCost} onChange={(e) => setReceiveForm((p) => ({ ...p, unitCost: e.target.value }))} required placeholder="0.00" step="0.01" />
+                    <label className="form-label" title="Supplier purchase cost per unit">Purchase Cost / Unit (₦) *</label>
+                    <input type="number" className="form-control" value={receiveForm.unitCost} onChange={(e) => setReceiveForm((p) => ({ ...p, unitCost: e.target.value }))} required placeholder="e.g. 200.00" step="0.01" />
+                    <span style={{ fontSize: "0.725rem", color: "var(--text-muted)" }}>Supplier purchase cost</span>
+                  </div>
+                  <div>
+                    <label className="form-label" title="Optional: Update retail price charged to patients">Retail Selling Price / Unit (₦)</label>
+                    <input type="number" className="form-control" value={receiveForm.sellingPrice} onChange={(e) => setReceiveForm((p) => ({ ...p, sellingPrice: e.target.value }))} placeholder={`Current: ₦${receiveDrug.sellingPrice || '0.00'}`} step="0.01" />
+                    <span style={{ fontSize: "0.725rem", color: "var(--text-muted)" }}>Leave blank to keep ₦{receiveDrug.sellingPrice || '0.00'}</span>
                   </div>
                   <div>
                     <label className="form-label">Supplier Name</label>
-                    <input className="form-control" value={receiveForm.supplier} onChange={(e) => setReceiveForm((p) => ({ ...p, supplier: e.target.value }))} placeholder="Supplier / vendor name (optional)" />
+                    <input className="form-control" value={receiveForm.supplier} onChange={(e) => setReceiveForm((p) => ({ ...p, supplier: e.target.value }))} placeholder="Vendor name (optional)" />
                   </div>
-                  <div style={{ gridColumn: "span 2" }}>
+                  <div style={{ gridColumn: "1 / -1" }}>
                     <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
                       <div>
                         <label className="form-label">Supplier Bank Name</label>
