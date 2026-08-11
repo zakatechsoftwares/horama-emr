@@ -154,25 +154,52 @@ body {
 select.form-control option { background: var(--navy-800); }
 
 /* ─── Modals ─────────────────────────────────────────────────────────────────── */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 9999;
+.modal-overlay,
+.modal-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  background: rgba(4, 13, 26, 0.8) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+  z-index: 99990 !important;
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  padding: 24px 16px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  box-sizing: border-box !important;
 }
 
 .modal-content {
-  background: var(--navy-800);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
-  max-width: 90vw;
-  max-height: 90vh;
-  overflow-y: auto;
+  background: var(--bg-card, var(--navy-800)) !important;
+  border: 1px solid var(--border-color) !important;
+  box-shadow: var(--shadow-lg, 0 25px 60px rgba(0, 0, 0, 0.6)) !important;
+  border-radius: var(--radius-xl, 12px) !important;
+  max-width: 90vw !important;
+  max-height: calc(100vh - 48px) !important;
+  width: 100% !important;
+  margin: auto 0 !important;
+  overflow-y: auto !important;
+  position: relative !important;
+  z-index: 99991 !important;
+  box-sizing: border-box !important;
+}
+
+.modal-header {
+  position: sticky;
+  top: 0;
+  background: var(--bg-card, var(--navy-800));
+  z-index: 10;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.modal-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg-card, var(--navy-800));
+  z-index: 10;
+  border-top: 1px solid var(--border-color);
 }
 /* ─── Badge ──────────────────────────────────────────────────────────────────── */
 .badge {
@@ -257,28 +284,7 @@ div[style*="overflowX"] .emr-table thead th,
   border-radius: var(--radius-sm);
 }
 
-/* ─── Modals ─────────────────────────────────────────────────────────────────── */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
-.modal-content {
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  box-shadow: var(--shadow-lg);
-  border-radius: var(--radius-xl);
-  max-width: 90vw;
-  max-height: 90vh;
-  overflow-y: auto;
-}
+/* (Modal styles consolidated above) */
 
 /* ─── Layout ─────────────────────────────────────────────────────────────────── */
 .dashboard-layout {

@@ -261,7 +261,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
   const [selectedEncounter, setSelectedEncounter] = useState<any>(null);
 
   return (
-    <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.65)", zIndex: 1000, display: "flex", justifyContent: "center", alignItems: "center", padding: 20 }}>
+    <div className="modal-backdrop">
       <div style={{ width: "100%", maxWidth: 1000, maxHeight: "90vh", display: "flex", flexDirection: "column", background: "var(--navy-900)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-lg)", boxShadow: "0 25px 60px rgba(0,0,0,0.6)" }}>
 
         {/* Header */}

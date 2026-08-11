@@ -40,7 +40,7 @@ function formLabel(f: string) {
 
 function ModalOverlay({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(4,13,26,0.85)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+    <div className="modal-backdrop">
       {children}
     </div>
   );

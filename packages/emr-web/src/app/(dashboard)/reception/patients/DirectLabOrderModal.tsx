@@ -61,11 +61,7 @@ export function DirectLabOrderModal({
   };
 
   return (
-    <div style={{
-      position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
-      backgroundColor: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)",
-      display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000,
-    }}>
+    <div className="modal-backdrop">
       <div className="glass" style={{ width: 600, maxWidth: "90vw", padding: 24, maxHeight: "90vh", overflowY: "auto" }}>
         <h2 style={{ margin: "0 0 16px" }}>Direct Investigation Order for {patient.firstName} {patient.lastName}</h2>
         {error && <div style={{ color: "var(--red-400)", marginBottom: 16 }}>{error}</div>}

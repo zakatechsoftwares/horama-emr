@@ -464,7 +464,7 @@ export default function LabResultPage() {
       </div>
 
       {showConfirmModal && (
-        <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}>
+        <div className="modal-backdrop">
           <div style={{ background: "var(--bg-primary)", padding: 32, borderRadius: 12, maxWidth: 500, width: "100%" }}>
             <h3 style={{ marginTop: 0 }}>Confirm Result Submission</h3>
             <p>You are about to save this result. {isPartial ? "It will be saved as PARTIAL." : "It will be marked as COMPLETED and sent to the doctor."}</p>
