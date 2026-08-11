@@ -87,66 +87,99 @@ export default function PharmacyStockPage() {
     }
   });
 
-  const [receiptsDrug, setReceiptsDrug] = useState<Drug | null>(null);
-  const [editingReceipt, setEditingReceipt] = useState<any | null>(null);
-  const [editReceiptForm, setEditReceiptForm] = useState({
-    batchNumber: "",
-    expiryDate: "",
-    quantity: "",
-    unitCost: "",
-    supplier: ""
-  });
+  interface EditStoreBatch {
+    id?: string | null;
+    batchNumber: string;
+    expiryDate: string;
+    quantity: string;
+    unitCost: string;
+    supplier: string;
+  }
 
-  const { data: storeReceipts = [], refetch: refetchReceipts, isLoading: loadingReceipts } = useQuery({
-    queryKey: ["pharmacy-receipts", receiptsDrug?.id],
-    queryFn: () => api.get(`/pharmacy/receipts?drugItemId=${receiptsDrug?.id}`).then(r => r.data),
-    enabled: !!receiptsDrug,
-  });
+  const [editStoreDrug, setEditStoreDrug] = useState<Drug | null>(null);
+  const [editStoreBatches, setEditStoreBatches] = useState<EditStoreBatch[]>([]);
+  const [loadingStoreBatches, setLoadingStoreBatches] = useState(false);
+
+  const openEditStoreRecord = async (drug: Drug) => {
+    setEditStoreDrug(drug);
+    setActionError("");
+    setLoadingStoreBatches(true);
+    try {
+      const res = await api.get(`/pharmacy/receipts?drugItemId=${drug.id}`);
+      const receipts: any[] = res.data || [];
+      if (receipts.length > 0) {
+        setEditStoreBatches(
+          receipts.map((rc) => ({
+            id: rc.id,
+            batchNumber: rc.batchNumber || "",
+            expiryDate: rc.expiryDate ? new Date(rc.expiryDate).toISOString().split("T")[0] : "",
+            quantity: String(rc.quantity || 0),
+            unitCost: rc.unitCost ? String(rc.unitCost) : "",
+            supplier: rc.supplier || "",
+          }))
+        );
+      } else {
+        setEditStoreBatches([
+          {
+            id: null,
+            batchNumber: "",
+            expiryDate: "",
+            quantity: String(drug.storeStock?.quantity || 0),
+            unitCost: "",
+            supplier: "",
+          },
+        ]);
+      }
+    } catch {
+      setEditStoreBatches([
+        {
+          id: null,
+          batchNumber: "",
+          expiryDate: "",
+          quantity: String(drug.storeStock?.quantity || 0),
+          unitCost: "",
+          supplier: "",
+        },
+      ]);
+    } finally {
+      setLoadingStoreBatches(false);
+    }
+  };
+
+  const handleSaveStoreRecord = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editStoreDrug) return;
+
+    for (let i = 0; i < editStoreBatches.length; i++) {
+      const b = editStoreBatches[i];
+      if (!b.batchNumber.trim() || !b.expiryDate || !b.quantity || parseInt(b.quantity, 10) <= 0) {
+        setActionError(`Please fill in Batch Number, Expiry Date, and a valid Quantity (>0) for Batch #${i + 1}.`);
+        return;
+      }
+    }
+
+    setActionLoading(true);
+    setActionError("");
+    try {
+      await api.put("/pharmacy/store-records", {
+        drugItemId: editStoreDrug.id,
+        batches: editStoreBatches,
+      });
+      toast.success("Store stock record updated successfully!");
+      setEditStoreDrug(null);
+      qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
+    } catch (err: any) {
+      setActionError(err.response?.data?.error || "Failed to update store record");
+    } finally {
+      setActionLoading(false);
+    }
+  };
 
   const handleVerify = () => {
     if (!receiveForm.supplierBankCode || !receiveForm.supplierAccountNumber) {
       return toast.error("Please select a bank and enter account number");
     }
     verifyMutation.mutate({ bankName: receiveForm.supplierBankCode, accountNumber: receiveForm.supplierAccountNumber });
-  };
-
-  const handleSaveReceipt = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingReceipt) return;
-    setActionLoading(true);
-    setActionError("");
-    try {
-      await api.put(`/pharmacy/receipts/${editingReceipt.id}`, {
-        batchNumber: editReceiptForm.batchNumber,
-        expiryDate: editReceiptForm.expiryDate,
-        quantity: parseInt(editReceiptForm.quantity, 10),
-        unitCost: editReceiptForm.unitCost ? parseFloat(editReceiptForm.unitCost) : null,
-        supplier: editReceiptForm.supplier || null,
-      });
-      toast.success("Stock receipt record updated successfully!");
-      setEditingReceipt(null);
-      refetchReceipts();
-      qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
-    } catch (err: any) {
-      setActionError(err.response?.data?.error || "Failed to update stock receipt entry");
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleDeleteReceipt = async (receiptId: string) => {
-    if (!confirm("Are you sure you want to delete this received stock entry? Store stock quantity will be updated.")) return;
-    setActionLoading(true);
-    try {
-      await api.delete(`/pharmacy/receipts/${receiptId}`);
-      toast.success("Stock receipt entry deleted!");
-      refetchReceipts();
-      qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
-    } catch (err: any) {
-      toast.error(err.response?.data?.error || "Failed to delete entry");
-    } finally {
-      setActionLoading(false);
-    }
   };
 
 
@@ -490,7 +523,7 @@ export default function PharmacyStockPage() {
         {/* Receive Stock Modal */}
         {receiveDrug && (
           <ModalOverlay>
-            <div className="animate-fade-up" style={{ width: "100%", maxWidth: 680, padding: 28, background: "var(--navy-900, #0c1a2e)", border: "1px solid var(--border-color)", borderRadius: 16, boxShadow: "0 25px 60px rgba(0,0,0,0.9)" }}>
+            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 680, padding: 28 }}>
               <h2 style={{ margin: "0 0 6px", fontSize: "1.125rem", fontWeight: 700 }}>Receive Stock (Multi-Batch Entry)</h2>
               <p style={{ margin: "0 0 20px", color: "var(--text-muted)", fontSize: "0.875rem" }}>
                 {receiveDrug.genericName} {receiveDrug.strength} — Current Store Stock: <strong>{receiveDrug.storeStock?.quantity ?? 0}</strong>
@@ -739,195 +772,152 @@ export default function PharmacyStockPage() {
           </ModalOverlay>
         )}
 
-        {/* View & Edit Store Receipts / Batches Modal */}
-        {receiptsDrug && (() => {
-          const totalBatches = storeReceipts.length;
-          const totalReceived = storeReceipts.reduce((sum: number, rc: any) => sum + (Number(rc.quantity) || 0), 0);
-          const upcomingExpiry = storeReceipts
-            .filter((rc: any) => rc.expiryDate)
-            .map((rc: any) => new Date(rc.expiryDate).getTime())
-            .sort((a: number, b: number) => a - b)[0];
-          const upcomingExpiryNear = upcomingExpiry && (upcomingExpiry - Date.now()) < 30 * 86400000;
-
-          return (
+        {/* Direct Edit Store Record & Batches Modal */}
+        {editStoreDrug && (
           <ModalOverlay>
-            <div className="animate-fade-up" style={{ width: "100%", maxWidth: 980, minHeight: 480, maxHeight: "85vh", display: "flex", flexDirection: "column", padding: 0, background: "var(--navy-900, #0c1a2e)", border: "1px solid var(--border-color)", borderRadius: 16, boxShadow: "0 25px 60px rgba(0,0,0,0.9)", boxSizing: "border-box", overflow: "hidden" }}>
-              {/* Header */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, padding: "22px 28px", borderBottom: "1px solid var(--border-color)", flexShrink: 0, background: "linear-gradient(180deg, rgba(42,125,183,0.08), transparent)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                  <div style={{ width: 44, height: 44, borderRadius: 12, background: "rgba(42,125,183,0.15)", border: "1px solid rgba(42,125,183,0.3)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1.35rem", flexShrink: 0 }}>
-                    📜
+            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 780, padding: 28 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700 }}>✏️ Edit Store Record & Batches</h2>
+                  <div style={{ color: "var(--text-muted)", fontSize: "0.875rem", marginTop: 2 }}>
+                    {editStoreDrug.genericName} {editStoreDrug.strength} · Store Quantity: <strong>{editStoreDrug.storeStock?.quantity ?? 0}</strong>
                   </div>
-                  <div>
-                    <h2 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700, color: "#fff" }}>Store Stock Records & Batches</h2>
-                    <div style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginTop: 3 }}>
-                      {receiptsDrug.genericName} {receiptsDrug.strength && `· ${receiptsDrug.strength}`}
+                </div>
+                <button className="btn btn-secondary btn-sm" onClick={() => { setEditStoreDrug(null); setActionError(""); }}>✕ Close</button>
+              </div>
+
+              {actionError && (
+                <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>
+                  ⚠️ {actionError}
+                </div>
+              )}
+
+              {loadingStoreBatches ? (
+                <div style={{ padding: "36px 0", textAlign: "center", color: "var(--text-muted)" }}>
+                  Loading batch records...
+                </div>
+              ) : (
+                <form onSubmit={handleSaveStoreRecord}>
+                  <div style={{ background: "rgba(0,0,0,0.15)", borderRadius: "var(--radius-md)", padding: 16, marginBottom: 20, border: "1px solid var(--border-color)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                      <h4 style={{ margin: 0, fontSize: "0.925rem", fontWeight: 700 }}>📦 Store Batches & Expiry Dates</h4>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setEditStoreBatches((prev) => [...prev, { id: null, batchNumber: "", expiryDate: "", quantity: "", unitCost: "", supplier: "" }])}
+                      >
+                        + Add Batch
+                      </button>
+                    </div>
+
+                    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                      {editStoreBatches.map((b, index) => (
+                        <div key={index} style={{ display: "grid", gridTemplateColumns: "1.2fr 1.2fr 1fr 1fr 1.2fr auto", gap: 10, alignItems: "end", background: "rgba(255,255,255,0.03)", padding: 12, borderRadius: 6, border: "1px solid rgba(255,255,255,0.06)" }}>
+                          <div>
+                            <label className="form-label" style={{ fontSize: "0.725rem", marginBottom: 4 }}>Batch Number #{index + 1} *</label>
+                            <input
+                              className="form-control"
+                              value={b.batchNumber}
+                              onChange={(e) => {
+                                const updated = [...editStoreBatches];
+                                updated[index].batchNumber = e.target.value;
+                                setEditStoreBatches(updated);
+                              }}
+                              required
+                              placeholder="e.g. BATCH-101"
+                            />
+                          </div>
+                          <div>
+                            <label className="form-label" style={{ fontSize: "0.725rem", marginBottom: 4 }}>Expiry Date *</label>
+                            <input
+                              type="date"
+                              className="form-control"
+                              value={b.expiryDate}
+                              onChange={(e) => {
+                                const updated = [...editStoreBatches];
+                                updated[index].expiryDate = e.target.value;
+                                setEditStoreBatches(updated);
+                              }}
+                              required
+                            />
+                          </div>
+                          <div>
+                            <label className="form-label" style={{ fontSize: "0.725rem", marginBottom: 4 }}>Quantity *</label>
+                            <input
+                              type="number"
+                              className="form-control"
+                              value={b.quantity}
+                              onChange={(e) => {
+                                const updated = [...editStoreBatches];
+                                updated[index].quantity = e.target.value;
+                                setEditStoreBatches(updated);
+                              }}
+                              required
+                              min={1}
+                              placeholder="e.g. 100"
+                            />
+                          </div>
+                          <div>
+                            <label className="form-label" style={{ fontSize: "0.725rem", marginBottom: 4 }}>Unit Cost (₦)</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              className="form-control"
+                              value={b.unitCost}
+                              onChange={(e) => {
+                                const updated = [...editStoreBatches];
+                                updated[index].unitCost = e.target.value;
+                                setEditStoreBatches(updated);
+                              }}
+                              placeholder="0.00"
+                            />
+                          </div>
+                          <div>
+                            <label className="form-label" style={{ fontSize: "0.725rem", marginBottom: 4 }}>Supplier</label>
+                            <input
+                              className="form-control"
+                              value={b.supplier}
+                              onChange={(e) => {
+                                const updated = [...editStoreBatches];
+                                updated[index].supplier = e.target.value;
+                                setEditStoreBatches(updated);
+                              }}
+                              placeholder="Vendor"
+                            />
+                          </div>
+                          {editStoreBatches.length > 1 && (
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              style={{ padding: "8px 10px" }}
+                              onClick={() => setEditStoreBatches((prev) => prev.filter((_, i) => i !== index))}
+                              title="Remove Batch"
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div style={{ marginTop: 14, fontSize: "0.85rem", fontWeight: 700, textAlign: "right", color: "var(--teal-400)" }}>
+                      Updated Store Stock Balance: {editStoreBatches.reduce((sum, b) => sum + (parseInt(b.quantity, 10) || 0), 0)} units
                     </div>
                   </div>
-                </div>
-                <button className="btn btn-secondary btn-sm" style={{ flexShrink: 0 }} onClick={() => { setReceiptsDrug(null); setEditingReceipt(null); setActionError(""); }}>✕ Close</button>
-              </div>
 
-              {/* Stat strip */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, padding: "18px 28px", borderBottom: "1px solid var(--border-color)", flexShrink: 0 }} className="max-md:!grid-cols-2">
-                <div style={{ background: "rgba(0,0,0,0.15)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", padding: "10px 14px" }}>
-                  <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Current Store Stock</div>
-                  <div style={{ fontSize: "1.15rem", fontWeight: 700, color: "var(--teal-400)", marginTop: 2 }}>{receiptsDrug.storeStock?.quantity ?? 0}</div>
-                </div>
-                <div style={{ background: "rgba(0,0,0,0.15)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", padding: "10px 14px" }}>
-                  <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Batches on Record</div>
-                  <div style={{ fontSize: "1.15rem", fontWeight: 700, color: "#fff", marginTop: 2 }}>{totalBatches}</div>
-                </div>
-                <div style={{ background: "rgba(0,0,0,0.15)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", padding: "10px 14px" }}>
-                  <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Total Units Received</div>
-                  <div style={{ fontSize: "1.15rem", fontWeight: 700, color: "#fff", marginTop: 2 }}>{totalReceived.toLocaleString()}</div>
-                </div>
-                <div style={{ background: "rgba(0,0,0,0.15)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", padding: "10px 14px" }}>
-                  <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Nearest Expiry</div>
-                  <div style={{ fontSize: "1.15rem", fontWeight: 700, color: upcomingExpiryNear ? "var(--red-400)" : "#fff", marginTop: 2 }}>
-                    {upcomingExpiry ? new Date(upcomingExpiry).toLocaleDateString() : "—"}
+                  <div style={{ display: "flex", gap: 10 }}>
+                    <button type="submit" className="btn btn-primary" disabled={actionLoading}>
+                      {actionLoading ? "Saving..." : "💾 Save Changes"}
+                    </button>
+                    <button type="button" className="btn btn-secondary" onClick={() => { setEditStoreDrug(null); setActionError(""); }}>
+                      Cancel
+                    </button>
                   </div>
-                </div>
-              </div>
-
-              <div style={{ flex: 1, overflowY: "auto", padding: "20px 28px 28px" }}>
-                {actionError && (
-                  <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.15)", border: "1px solid rgba(239,68,68,0.3)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>
-                    ⚠️ {actionError}
-                  </div>
-                )}
-
-                {/* Edit Store Entry Form */}
-                {editingReceipt && (
-                  <div style={{ background: "#0d2137", border: "1px solid var(--teal-500)", borderRadius: 12, padding: 20, marginBottom: 20 }}>
-                    <h4 style={{ margin: "0 0 14px", color: "var(--teal-400)", fontSize: "1rem", fontWeight: 700 }}>✏️ Edit Store Record Entry</h4>
-                    <form onSubmit={handleSaveReceipt}>
-                      <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginBottom: 14 }}>
-                        <div>
-                          <label className="form-label" style={{ fontSize: "0.75rem" }}>Batch Number *</label>
-                          <input className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.batchNumber} onChange={(e) => setEditReceiptForm(p => ({ ...p, batchNumber: e.target.value }))} required />
-                        </div>
-                        <div>
-                          <label className="form-label" style={{ fontSize: "0.75rem" }}>Expiry Date *</label>
-                          <input type="date" className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.expiryDate} onChange={(e) => setEditReceiptForm(p => ({ ...p, expiryDate: e.target.value }))} required />
-                        </div>
-                        <div>
-                          <label className="form-label" style={{ fontSize: "0.75rem" }}>Quantity Received *</label>
-                          <input type="number" className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.quantity} onChange={(e) => setEditReceiptForm(p => ({ ...p, quantity: e.target.value }))} required min={1} />
-                        </div>
-                        <div>
-                          <label className="form-label" style={{ fontSize: "0.75rem" }}>Purchase Cost / Unit (₦)</label>
-                          <input type="number" step="0.01" className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.unitCost} onChange={(e) => setEditReceiptForm(p => ({ ...p, unitCost: e.target.value }))} placeholder="0.00" />
-                        </div>
-                        <div style={{ gridColumn: "span 2" }}>
-                          <label className="form-label" style={{ fontSize: "0.75rem" }}>Supplier Name</label>
-                          <input className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.supplier} onChange={(e) => setEditReceiptForm(p => ({ ...p, supplier: e.target.value }))} placeholder="Supplier / Vendor" />
-                        </div>
-                      </div>
-
-                      <div style={{ display: "flex", gap: 10 }}>
-                        <button type="submit" className="btn btn-primary btn-sm" disabled={actionLoading}>
-                          {actionLoading ? "Saving..." : "💾 Save Changes"}
-                        </button>
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingReceipt(null)}>
-                          Cancel
-                        </button>
-                      </div>
-                    </form>
-                  </div>
-                )}
-
-                {/* Receipts List */}
-                {/* <div style={{ border: "1px solid var(--border-color)", borderRadius: 10, background: "var(--navy-950, #040d1a)", overflow: "hidden" }}>
-                  <div style={{ maxHeight: 360, overflowY: "auto" }}>
-                    <table className="emr-table" style={{ width: "100%", margin: 0, borderCollapse: "collapse" }}>
-                      <thead style={{ position: "sticky", top: 0, zIndex: 5 }}>
-                        <tr>
-                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)" }}>Received</th>
-                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)" }}>Batch No.</th>
-                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)" }}>Expiry</th>
-                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)", textAlign: "right" }}>Qty</th>
-                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)", textAlign: "right" }}>Unit Cost</th>
-                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)" }}>Supplier</th>
-                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)", textAlign: "right" }}>Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {loadingReceipts ? (
-                          <tr><td colSpan={7} style={{ textAlign: "center", padding: 40, color: "var(--text-muted)" }}>Loading store records…</td></tr>
-                        ) : storeReceipts.length === 0 ? (
-                          <tr><td colSpan={7} style={{ textAlign: "center", padding: 40 }}>
-                            <div style={{ fontSize: "1.75rem", marginBottom: 6, opacity: 0.5 }}>📭</div>
-                            <div style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}>No store receipts recorded for this drug yet.</div>
-                          </td></tr>
-                        ) : (
-                          storeReceipts.map((rc: any) => {
-                            const expDateStr = rc.expiryDate ? new Date(rc.expiryDate).toISOString().split("T")[0] : "—";
-                            const isNearExp = rc.expiryDate && (new Date(rc.expiryDate).getTime() - Date.now()) < 30 * 86400000;
-                            const isExpired = rc.expiryDate && new Date(rc.expiryDate).getTime() < Date.now();
-                            return (
-                              <tr key={rc.id} style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", transition: "background 0.15s" }}
-                                onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.03)")}
-                                onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-                              >
-                                <td style={{ fontSize: "0.8rem", padding: "12px 14px", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
-                                  {new Date(rc.receivedAt).toLocaleDateString()}
-                                  <div style={{ fontSize: "0.72rem", opacity: 0.7 }}>{new Date(rc.receivedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-                                </td>
-                                <td style={{ padding: "12px 14px" }}>
-                                  <span style={{ fontFamily: "monospace", fontWeight: 700, fontSize: "0.82rem", color: "var(--teal-400)", background: "rgba(42,125,183,0.12)", padding: "3px 8px", borderRadius: 6 }}>
-                                    {rc.batchNumber || "N/A"}
-                                  </span>
-                                </td>
-                                <td style={{ padding: "12px 14px", fontSize: "0.85rem" }}>
-                                  <span className={`badge ${isExpired ? "badge-red" : isNearExp ? "badge-amber" : "badge-slate"}`}>
-                                    {expDateStr}
-                                  </span>
-                                </td>
-                                <td style={{ padding: "12px 14px", fontWeight: 700, color: "var(--text-color, #f8fafc)", textAlign: "right" }}>{rc.quantity}</td>
-                                <td style={{ padding: "12px 14px", color: "var(--text-color, #f8fafc)", textAlign: "right" }}>{rc.unitCost ? `₦${Number(rc.unitCost).toLocaleString()}` : "—"}</td>
-                                <td style={{ padding: "12px 14px", color: "var(--text-muted)", fontSize: "0.85rem" }}>{rc.supplier || "—"}</td>
-                                <td style={{ padding: "12px 14px" }}>
-                                  <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
-                                    <button
-                                      className="btn btn-secondary btn-sm"
-                                      onClick={() => {
-                                        setEditingReceipt(rc);
-                                        setEditReceiptForm({
-                                          batchNumber: rc.batchNumber || "",
-                                          expiryDate: expDateStr !== "—" ? expDateStr : "",
-                                          quantity: String(rc.quantity),
-                                          unitCost: rc.unitCost ? String(rc.unitCost) : "",
-                                          supplier: rc.supplier || ""
-                                        });
-                                      }}
-                                      title="Edit Store Record"
-                                    >
-                                      ✏️
-                                    </button>
-                                    <button
-                                      className="btn btn-secondary btn-sm"
-                                      style={{ color: "var(--red-400)", borderColor: "rgba(239,68,68,0.3)" }}
-                                      onClick={() => handleDeleteReceipt(rc.id)}
-                                      title="Delete Store Record"
-                                    >
-                                      🗑️
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div> */}
-              </div>
+                </form>
+              )}
             </div>
           </ModalOverlay>
-          );
-        })()}
+        )}
 
         {/* Drug Table */}
         </div>
@@ -1015,7 +1005,7 @@ export default function PharmacyStockPage() {
                                 setActionError(""); 
                               }} title="Edit drug details">✏️</button>
                               <button className="btn btn-secondary btn-sm" onClick={() => { setReceiveDrug(drug); setActionError(""); setBatchList([{ batchNumber: "", expiryDate: "", quantity: "" }]); }} title="Receive stock">📦</button>
-                              <button className="btn btn-secondary btn-sm" onClick={() => { setReceiptsDrug(drug); setEditingReceipt(null); setActionError(""); }} title="View & Edit Store Records / Batches">📜</button>
+                              <button className="btn btn-secondary btn-sm" onClick={() => openEditStoreRecord(drug)} title="Edit Store Record & Batches">📜</button>
                               <button className="btn btn-secondary btn-sm" onClick={() => { setTransferDrug(drug); setActionError(""); }} title="Transfer to shop" disabled={storeQty === 0}>→ Shop</button>
                               <button className="btn btn-secondary btn-sm" style={{ color: "var(--red-400)", borderColor: "rgba(239,68,68,0.3)" }} onClick={() => { setDeleteDrug(drug); setActionError(""); }} title="Delete drug from formulary">🗑️</button>
                             </>

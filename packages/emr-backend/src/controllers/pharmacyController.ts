@@ -203,6 +203,90 @@ router.get("/receipts", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (r
   return res.json(receipts);
 });
 
+// PUT /api/pharmacy/store-records — edit store records & batches for a drug directly
+router.put("/store-records", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { drugItemId, batches } = req.body;
+  if (!drugItemId || !Array.isArray(batches)) {
+    return res.status(400).json({ error: "drugItemId and batches array are required" });
+  }
+
+  const drugItem = await prisma.drugItem.findUnique({ where: { id: drugItemId } });
+  if (!drugItem) {
+    return res.status(404).json({ error: "Drug item not found" });
+  }
+
+  const existingReceipts = await prisma.stockReceipt.findMany({ where: { drugItemId } });
+  const existingMap = new Map(existingReceipts.map((r) => [r.id, r]));
+
+  const updatedIds = new Set<string>();
+  const txOps: any[] = [];
+  let newTotalQty = 0;
+
+  for (const b of batches) {
+    const qty = parseInt(b.quantity, 10) || 0;
+    if (qty <= 0) continue;
+    newTotalQty += qty;
+
+    const cost = b.unitCost !== undefined && b.unitCost !== null && b.unitCost !== "" ? parseFloat(b.unitCost) : null;
+    const expDate = b.expiryDate ? new Date(b.expiryDate) : null;
+    const supplierName = b.supplier?.trim() || null;
+    const batchNum = b.batchNumber?.trim() || null;
+
+    if (b.id && existingMap.has(b.id)) {
+      updatedIds.add(b.id);
+      txOps.push(
+        prisma.stockReceipt.update({
+          where: { id: b.id },
+          data: {
+            batchNumber: batchNum,
+            expiryDate: expDate,
+            quantity: qty,
+            unitCost: cost,
+            supplier: supplierName,
+          },
+        })
+      );
+    } else {
+      txOps.push(
+        prisma.stockReceipt.create({
+          data: {
+            drugItemId,
+            batchNumber: batchNum,
+            expiryDate: expDate,
+            quantity: qty,
+            unitCost: cost,
+            supplier: supplierName,
+            receivedById: req.user!.id,
+          },
+        })
+      );
+    }
+  }
+
+  for (const r of existingReceipts) {
+    if (!updatedIds.has(r.id)) {
+      txOps.push(prisma.stockReceipt.delete({ where: { id: r.id } }));
+    }
+  }
+
+  txOps.push(
+    prisma.storeStock.upsert({
+      where: { drugItemId },
+      update: { quantity: newTotalQty },
+      create: { drugItemId, quantity: newTotalQty },
+    })
+  );
+
+  await prisma.$transaction(txOps);
+
+  const updatedDrug = await prisma.drugItem.findUnique({
+    where: { id: drugItemId },
+    include: { storeStock: true, shopStock: true },
+  });
+
+  return res.json({ message: "Store record updated successfully", drug: updatedDrug });
+});
+
 // PUT /api/pharmacy/receipts/:id — edit a received stock record
 router.put("/receipts/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
