@@ -198,9 +198,87 @@ router.get("/receipts", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (r
     where: { drugItemId: drugItemId || undefined },
     include: { drugItem: { select: { genericName: true, strength: true, form: true } } },
     orderBy: { receivedAt: "desc" },
-    take: 50,
+    take: 100,
   });
   return res.json(receipts);
+});
+
+// PUT /api/pharmacy/receipts/:id — edit a received stock record
+router.put("/receipts/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { id } = req.params;
+  const { batchNumber, expiryDate, quantity, unitCost, supplier, notes } = req.body;
+
+  const existingReceipt = await prisma.stockReceipt.findUnique({
+    where: { id: id as string },
+  });
+
+  if (!existingReceipt) {
+    return res.status(404).json({ error: "Stock receipt entry not found" });
+  }
+
+  const oldQty = existingReceipt.quantity;
+  const newQty = quantity !== undefined ? parseInt(quantity, 10) : oldQty;
+  if (isNaN(newQty) || newQty <= 0) {
+    return res.status(400).json({ error: "Quantity must be a positive number greater than 0" });
+  }
+
+  const qtyDiff = newQty - oldQty;
+  const cost = unitCost !== undefined ? parseFloat(unitCost) : Number(existingReceipt.unitCost);
+
+  await prisma.$transaction([
+    prisma.stockReceipt.update({
+      where: { id: id as string },
+      data: {
+        batchNumber: batchNumber !== undefined ? (batchNumber?.trim() || null) : existingReceipt.batchNumber,
+        expiryDate: expiryDate !== undefined ? (expiryDate ? new Date(expiryDate) : null) : existingReceipt.expiryDate,
+        quantity: newQty,
+        unitCost: isNaN(cost) ? existingReceipt.unitCost : cost,
+        supplier: supplier !== undefined ? (supplier?.trim() || null) : existingReceipt.supplier,
+        notes: notes !== undefined ? (notes?.trim() || null) : existingReceipt.notes,
+      },
+    }),
+    ...(qtyDiff !== 0
+      ? [
+          prisma.storeStock.upsert({
+            where: { drugItemId: existingReceipt.drugItemId },
+            update: { quantity: { increment: qtyDiff } },
+            create: { drugItemId: existingReceipt.drugItemId, quantity: Math.max(0, qtyDiff) },
+          }),
+        ]
+      : []),
+  ]);
+
+  const updatedReceipt = await prisma.stockReceipt.findUnique({
+    where: { id: id as string },
+    include: { drugItem: { select: { genericName: true, strength: true, form: true } } },
+  });
+
+  return res.json({ message: "Stock receipt record updated successfully", receipt: updatedReceipt });
+});
+
+// DELETE /api/pharmacy/receipts/:id — remove a stock receipt entry
+router.delete("/receipts/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { id } = req.params;
+
+  const existingReceipt = await prisma.stockReceipt.findUnique({
+    where: { id: id as string },
+  });
+
+  if (!existingReceipt) {
+    return res.status(404).json({ error: "Stock receipt entry not found" });
+  }
+
+  await prisma.$transaction([
+    prisma.stockReceipt.delete({
+      where: { id: id as string },
+    }),
+    prisma.storeStock.updateMany({
+      where: { drugItemId: existingReceipt.drugItemId },
+      data: { quantity: { decrement: existingReceipt.quantity } },
+    }),
+  ]);
+
+  return res.json({ message: "Stock receipt entry deleted successfully", id });
 });
 
 // POST /api/pharmacy/receive — goods received into store (supports multi-batch restock)
