@@ -65,7 +65,7 @@ export default function PharmacyStockPage() {
   // Form states
   const [drugForm, setDrugForm] = useState({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
   const [receiveForm, setReceiveForm] = useState({ 
-    quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" 
+    quantity: "", batchNumber: "", expiryDate: "", unitCost: "", sellingPrice: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" 
   });
   const [batchList, setBatchList] = useState<Array<{ batchNumber: string; expiryDate: string; quantity: string }>>([
     { batchNumber: "", expiryDate: "", quantity: "" }
