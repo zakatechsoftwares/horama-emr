@@ -203,11 +203,11 @@ router.get("/receipts", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (r
   return res.json(receipts);
 });
 
-// POST /api/pharmacy/receive — goods received into store
+// POST /api/pharmacy/receive — goods received into store (supports multi-batch restock)
 router.post("/receive", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { drugItemId, quantity, batchNumber, expiryDate, unitCost, supplier, notes, supplierBankCode, supplierAccountNumber } = req.body;
-  if (!drugItemId || !quantity) {
-    return res.status(400).json({ error: "drugItemId and quantity are required" });
+  const { drugItemId, quantity, batchNumber, expiryDate, unitCost, supplier, notes, supplierBankCode, supplierAccountNumber, batches } = req.body;
+  if (!drugItemId) {
+    return res.status(400).json({ error: "drugItemId is required" });
   }
 
   const cost = parseFloat(unitCost);
@@ -220,25 +220,54 @@ router.post("/receive", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (r
     return res.status(404).json({ error: "Drug item not found" });
   }
 
+  // Parse batch list (supports multi-batch array OR single batch for backward compatibility)
+  const batchList: Array<{ batchNumber: string | null; expiryDate: Date | null; quantity: number }> =
+    Array.isArray(batches) && batches.length > 0
+      ? batches.map((b: any) => ({
+          batchNumber: b.batchNumber?.trim() || null,
+          expiryDate: b.expiryDate ? new Date(b.expiryDate) : null,
+          quantity: parseInt(b.quantity, 10) || 0,
+        }))
+      : [
+          {
+            batchNumber: batchNumber || null,
+            expiryDate: expiryDate ? new Date(expiryDate) : null,
+            quantity: parseInt(quantity, 10) || 0,
+          },
+        ];
+
+  const totalQuantity = batchList.reduce((sum, b) => sum + b.quantity, 0);
+  if (totalQuantity <= 0) {
+    return res.status(400).json({ error: "Total quantity received must be greater than 0." });
+  }
+
   const supplierName = supplier?.trim() || null;
 
-  await prisma.$transaction([
+  const receiptCreates = batchList.map((b) =>
     prisma.stockReceipt.create({
       data: {
         drugItemId,
-        quantity,
-        batchNumber: batchNumber || null,
-        expiryDate: expiryDate ? new Date(expiryDate) : null,
-        unitCost,
+        quantity: b.quantity,
+        batchNumber: b.batchNumber,
+        expiryDate: b.expiryDate,
+        unitCost: cost,
         supplier: supplierName,
         receivedById: req.user!.id,
         notes,
       },
-    }),
+    })
+  );
+
+  const batchSummary = batchList
+    .map((b) => `Batch ${b.batchNumber || 'N/A'}: ${b.quantity} units (Expires: ${b.expiryDate ? b.expiryDate.toISOString().split('T')[0] : 'N/A'})`)
+    .join("; ");
+
+  await prisma.$transaction([
+    ...receiptCreates,
     prisma.storeStock.upsert({
       where: { drugItemId },
-      update: { quantity: { increment: quantity } },
-      create: { drugItemId, quantity },
+      update: { quantity: { increment: totalQuantity } },
+      create: { drugItemId, quantity: totalQuantity },
     }),
     prisma.drugItem.update({
       where: { id: drugItemId },
@@ -246,9 +275,9 @@ router.post("/receive", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (r
     }),
     prisma.expense.create({
       data: {
-        amount: cost * quantity,
+        amount: cost * totalQuantity,
         category: "Pharmacy Restock",
-        description: `Restock of ${quantity} units of ${drugItem.genericName}${supplierName ? ` from ${supplierName}` : ''}. Notes: ${notes || ''}`,
+        description: `Restock of ${totalQuantity} units of ${drugItem.genericName}${supplierName ? ` from ${supplierName}` : ''}. Batches: [${batchSummary}]. Notes: ${notes || ''}`,
         status: "DRAFT",
         recordedById: req.user!.id,
         supplierBankCode: supplierBankCode || null,

@@ -170,19 +170,34 @@ export default function PharmacyStockPage() {
   const handleReceive = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!receiveDrug) return;
+
+    for (let i = 0; i < batchList.length; i++) {
+      const b = batchList[i];
+      if (!b.batchNumber.trim() || !b.expiryDate || !b.quantity || parseInt(b.quantity, 10) <= 0) {
+        setActionError(`Please fill in valid Batch Number, Expiry Date, and Quantity (>0) for Batch #${i + 1}.`);
+        return;
+      }
+    }
+
     setActionLoading(true);
     setActionError("");
     try {
       await api.post("/pharmacy/receive", {
-        drugItemId: receiveDrug.id, quantity: parseInt(receiveForm.quantity),
-        batchNumber: receiveForm.batchNumber || null, expiryDate: receiveForm.expiryDate || null,
-        unitCost: receiveForm.unitCost || null, supplier: receiveForm.supplier || null,
+        drugItemId: receiveDrug.id,
+        unitCost: receiveForm.unitCost || null,
+        supplier: receiveForm.supplier || null,
         supplierBankCode: receiveForm.supplierBankCode || null,
         supplierAccountNumber: receiveForm.supplierAccountNumber || null,
+        batches: batchList.map((b) => ({
+          batchNumber: b.batchNumber.trim(),
+          expiryDate: b.expiryDate,
+          quantity: parseInt(b.quantity, 10),
+        })),
       });
       qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
       setReceiveDrug(null);
       setReceiveForm({ quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" });
+      setBatchList([{ batchNumber: "", expiryDate: "", quantity: "" }]);
     } catch (err: any) { setActionError(err.response?.data?.error || "Failed to receive stock"); }
     finally { setActionLoading(false); }
   };
@@ -416,30 +431,21 @@ export default function PharmacyStockPage() {
         {/* Receive Stock Modal */}
         {receiveDrug && (
           <ModalOverlay>
-            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 480, padding: 28 }}>
-              <h2 style={{ margin: "0 0 6px", fontSize: "1.125rem", fontWeight: 700 }}>Receive Stock</h2>
-              <p style={{ margin: "0 0 20px", color: "var(--text-muted)", fontSize: "0.875rem" }}>{receiveDrug.genericName} {receiveDrug.strength} — Store stock: <strong>{receiveDrug.storeStock?.quantity ?? 0}</strong></p>
+            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 680, padding: 28 }}>
+              <h2 style={{ margin: "0 0 6px", fontSize: "1.125rem", fontWeight: 700 }}>Receive Stock (Multi-Batch Entry)</h2>
+              <p style={{ margin: "0 0 20px", color: "var(--text-muted)", fontSize: "0.875rem" }}>
+                {receiveDrug.genericName} {receiveDrug.strength} — Current Store Stock: <strong>{receiveDrug.storeStock?.quantity ?? 0}</strong>
+              </p>
               {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
               <form onSubmit={handleReceive}>
+                {/* Cost & Supplier Info */}
                 <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 16 }}>
-                  <div>
-                    <label className="form-label">Quantity *</label>
-                    <input type="number" className="form-control" value={receiveForm.quantity} onChange={(e) => setReceiveForm((p) => ({ ...p, quantity: e.target.value }))} required min={1} placeholder="e.g. 500" />
-                  </div>
                   <div>
                     <label className="form-label">Unit Cost (₦) *</label>
                     <input type="number" className="form-control" value={receiveForm.unitCost} onChange={(e) => setReceiveForm((p) => ({ ...p, unitCost: e.target.value }))} required placeholder="0.00" step="0.01" />
                   </div>
                   <div>
-                    <label className="form-label">Batch Number *</label>
-                    <input className="form-control" value={receiveForm.batchNumber} onChange={(e) => setReceiveForm((p) => ({ ...p, batchNumber: e.target.value }))} required placeholder="Batch / lot number" />
-                  </div>
-                  <div>
-                    <label className="form-label">Expiry Date *</label>
-                    <input type="date" className="form-control" value={receiveForm.expiryDate} onChange={(e) => setReceiveForm((p) => ({ ...p, expiryDate: e.target.value }))} required />
-                  </div>
-                  <div style={{ gridColumn: "span 2" }}>
-                    <label className="form-label">Supplier</label>
+                    <label className="form-label">Supplier Name</label>
                     <input className="form-control" value={receiveForm.supplier} onChange={(e) => setReceiveForm((p) => ({ ...p, supplier: e.target.value }))} placeholder="Supplier / vendor name (optional)" />
                   </div>
                   <div style={{ gridColumn: "span 2" }}>
@@ -512,8 +518,89 @@ export default function PharmacyStockPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Multi-Batch Section */}
+                <div style={{ background: "rgba(0,0,0,0.15)", borderRadius: "var(--radius-md)", padding: 16, marginBottom: 20, border: "1px solid var(--border-color)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                    <h4 style={{ margin: 0, fontSize: "0.925rem", fontWeight: 700 }}>📦 Batches & Expiry Dates</h4>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setBatchList((prev) => [...prev, { batchNumber: "", expiryDate: "", quantity: "" }])}
+                    >
+                      + Add Another Batch
+                    </button>
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    {batchList.map((batch, index) => (
+                      <div key={index} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: 10, alignItems: "end", background: "rgba(255,255,255,0.03)", padding: 10, borderRadius: 6, border: "1px solid rgba(255,255,255,0.06)" }}>
+                        <div>
+                          <label className="form-label" style={{ fontSize: "0.75rem", marginBottom: 4 }}>Batch Number #{index + 1} *</label>
+                          <input
+                            className="form-control"
+                            value={batch.batchNumber}
+                            onChange={(e) => {
+                              const updated = [...batchList];
+                              updated[index].batchNumber = e.target.value;
+                              setBatchList(updated);
+                            }}
+                            required
+                            placeholder="e.g. BATCH-101"
+                          />
+                        </div>
+                        <div>
+                          <label className="form-label" style={{ fontSize: "0.75rem", marginBottom: 4 }}>Expiry Date *</label>
+                          <input
+                            type="date"
+                            className="form-control"
+                            value={batch.expiryDate}
+                            onChange={(e) => {
+                              const updated = [...batchList];
+                              updated[index].expiryDate = e.target.value;
+                              setBatchList(updated);
+                            }}
+                            required
+                          />
+                        </div>
+                        <div>
+                          <label className="form-label" style={{ fontSize: "0.75rem", marginBottom: 4 }}>Quantity *</label>
+                          <input
+                            type="number"
+                            className="form-control"
+                            value={batch.quantity}
+                            onChange={(e) => {
+                              const updated = [...batchList];
+                              updated[index].quantity = e.target.value;
+                              setBatchList(updated);
+                            }}
+                            required
+                            min={1}
+                            placeholder="e.g. 100"
+                          />
+                        </div>
+                        {batchList.length > 1 && (
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            style={{ padding: "8px 12px" }}
+                            onClick={() => setBatchList((prev) => prev.filter((_, i) => i !== index))}
+                            title="Remove Batch"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div style={{ marginTop: 12, fontSize: "0.85rem", fontWeight: 700, textAlign: "right", color: "var(--teal-400)" }}>
+                    Total Stock to Receive: {batchList.reduce((sum, b) => sum + (parseInt(b.quantity, 10) || 0), 0)} units
+                  </div>
+                </div>
+
                 <div style={{ display: "flex", gap: 10 }}>
-                  <button type="submit" className="btn btn-primary" disabled={actionLoading}>{actionLoading ? "Receiving..." : "📦 Receive to Store"}</button>
+                  <button type="submit" className="btn btn-primary" disabled={actionLoading}>{actionLoading ? "Receiving..." : "📦 Receive Batches to Store"}</button>
                   <button type="button" className="btn btn-secondary" onClick={() => { setReceiveDrug(null); resetAction(); }}>Cancel</button>
                 </div>
               </form>
@@ -672,7 +759,7 @@ export default function PharmacyStockPage() {
                                 }); 
                                 setActionError(""); 
                               }} title="Edit drug details">✏️</button>
-                              <button className="btn btn-secondary btn-sm" onClick={() => { setReceiveDrug(drug); setActionError(""); }} title="Receive stock">📦</button>
+                              <button className="btn btn-secondary btn-sm" onClick={() => { setReceiveDrug(drug); setActionError(""); setBatchList([{ batchNumber: "", expiryDate: "", quantity: "" }]); }} title="Receive stock">📦</button>
                               <button className="btn btn-secondary btn-sm" onClick={() => { setTransferDrug(drug); setActionError(""); }} title="Transfer to shop" disabled={storeQty === 0}>→ Shop</button>
                               <button className="btn btn-secondary btn-sm" style={{ color: "var(--red-400)", borderColor: "rgba(239,68,68,0.3)" }} onClick={() => { setDeleteDrug(drug); setActionError(""); }} title="Delete drug from formulary">🗑️</button>
                             </>
