@@ -838,7 +838,7 @@ export default function PharmacyStockPage() {
                 )}
 
                 {/* Receipts List */}
-                <div style={{ border: "1px solid var(--border-color)", borderRadius: 10, background: "var(--navy-950, #040d1a)", overflow: "hidden" }}>
+                {/* <div style={{ border: "1px solid var(--border-color)", borderRadius: 10, background: "var(--navy-950, #040d1a)", overflow: "hidden" }}>
                   <div style={{ maxHeight: 360, overflowY: "auto" }}>
                     <table className="emr-table" style={{ width: "100%", margin: 0, borderCollapse: "collapse" }}>
                       <thead style={{ position: "sticky", top: 0, zIndex: 5 }}>
@@ -922,7 +922,7 @@ export default function PharmacyStockPage() {
                       </tbody>
                     </table>
                   </div>
-                </div>
+                </div> */}
               </div>
             </div>
           </ModalOverlay>
