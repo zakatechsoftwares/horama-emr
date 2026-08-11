@@ -740,136 +740,194 @@ export default function PharmacyStockPage() {
         )}
 
         {/* View & Edit Store Receipts / Batches Modal */}
-        {receiptsDrug && (
+        {receiptsDrug && (() => {
+          const totalBatches = storeReceipts.length;
+          const totalReceived = storeReceipts.reduce((sum: number, rc: any) => sum + (Number(rc.quantity) || 0), 0);
+          const upcomingExpiry = storeReceipts
+            .filter((rc: any) => rc.expiryDate)
+            .map((rc: any) => new Date(rc.expiryDate).getTime())
+            .sort((a: number, b: number) => a - b)[0];
+          const upcomingExpiryNear = upcomingExpiry && (upcomingExpiry - Date.now()) < 30 * 86400000;
+
+          return (
           <ModalOverlay>
-            <div className="animate-fade-up" style={{ width: "100%", maxWidth: 950, minHeight: 480, maxHeight: "85vh", display: "flex", flexDirection: "column", padding: 28, background: "var(--navy-900, #0c1a2e)", border: "1px solid var(--border-color)", borderRadius: 16, boxShadow: "0 25px 60px rgba(0,0,0,0.9)", boxSizing: "border-box" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, paddingBottom: 12, borderBottom: "1px solid var(--border-color)", flexShrink: 0 }}>
-                <div>
-                  <h2 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: "#fff" }}>📜 Store Stock Records & Batches</h2>
-                  <div style={{ color: "var(--text-muted)", fontSize: "0.875rem", marginTop: 4 }}>
-                    {receiptsDrug.genericName} {receiptsDrug.strength} · Current Store Stock: <strong style={{ color: "var(--teal-400)" }}>{receiptsDrug.storeStock?.quantity ?? 0}</strong>
+            <div className="animate-fade-up" style={{ width: "100%", maxWidth: 980, minHeight: 480, maxHeight: "85vh", display: "flex", flexDirection: "column", padding: 0, background: "var(--navy-900, #0c1a2e)", border: "1px solid var(--border-color)", borderRadius: 16, boxShadow: "0 25px 60px rgba(0,0,0,0.9)", boxSizing: "border-box", overflow: "hidden" }}>
+              {/* Header */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, padding: "22px 28px", borderBottom: "1px solid var(--border-color)", flexShrink: 0, background: "linear-gradient(180deg, rgba(42,125,183,0.08), transparent)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                  <div style={{ width: 44, height: 44, borderRadius: 12, background: "rgba(42,125,183,0.15)", border: "1px solid rgba(42,125,183,0.3)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1.35rem", flexShrink: 0 }}>
+                    📜
+                  </div>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700, color: "#fff" }}>Store Stock Records & Batches</h2>
+                    <div style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginTop: 3 }}>
+                      {receiptsDrug.genericName} {receiptsDrug.strength && `· ${receiptsDrug.strength}`}
+                    </div>
                   </div>
                 </div>
-                <button className="btn btn-secondary btn-sm" onClick={() => { setReceiptsDrug(null); setEditingReceipt(null); setActionError(""); }}>✕ Close</button>
+                <button className="btn btn-secondary btn-sm" style={{ flexShrink: 0 }} onClick={() => { setReceiptsDrug(null); setEditingReceipt(null); setActionError(""); }}>✕ Close</button>
               </div>
 
-              {actionError && (
-                <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.15)", border: "1px solid rgba(239,68,68,0.3)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem", flexShrink: 0 }}>
-                  ⚠️ {actionError}
+              {/* Stat strip */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, padding: "18px 28px", borderBottom: "1px solid var(--border-color)", flexShrink: 0 }} className="max-md:!grid-cols-2">
+                <div style={{ background: "rgba(0,0,0,0.15)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", padding: "10px 14px" }}>
+                  <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Current Store Stock</div>
+                  <div style={{ fontSize: "1.15rem", fontWeight: 700, color: "var(--teal-400)", marginTop: 2 }}>{receiptsDrug.storeStock?.quantity ?? 0}</div>
                 </div>
-              )}
-
-              {/* Edit Store Entry Form */}
-              {editingReceipt && (
-                <div style={{ background: "#0d2137", border: "1px solid var(--teal-500)", borderRadius: 12, padding: 20, marginBottom: 20, flexShrink: 0 }}>
-                  <h4 style={{ margin: "0 0 14px", color: "var(--teal-400)", fontSize: "1rem", fontWeight: 700 }}>✏️ Edit Store Record Entry</h4>
-                  <form onSubmit={handleSaveReceipt}>
-                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginBottom: 14 }}>
-                      <div>
-                        <label className="form-label" style={{ fontSize: "0.75rem" }}>Batch Number *</label>
-                        <input className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.batchNumber} onChange={(e) => setEditReceiptForm(p => ({ ...p, batchNumber: e.target.value }))} required />
-                      </div>
-                      <div>
-                        <label className="form-label" style={{ fontSize: "0.75rem" }}>Expiry Date *</label>
-                        <input type="date" className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.expiryDate} onChange={(e) => setEditReceiptForm(p => ({ ...p, expiryDate: e.target.value }))} required />
-                      </div>
-                      <div>
-                        <label className="form-label" style={{ fontSize: "0.75rem" }}>Quantity Received *</label>
-                        <input type="number" className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.quantity} onChange={(e) => setEditReceiptForm(p => ({ ...p, quantity: e.target.value }))} required min={1} />
-                      </div>
-                      <div>
-                        <label className="form-label" style={{ fontSize: "0.75rem" }}>Purchase Cost / Unit (₦)</label>
-                        <input type="number" step="0.01" className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.unitCost} onChange={(e) => setEditReceiptForm(p => ({ ...p, unitCost: e.target.value }))} placeholder="0.00" />
-                      </div>
-                      <div style={{ gridColumn: "span 2" }}>
-                        <label className="form-label" style={{ fontSize: "0.75rem" }}>Supplier Name</label>
-                        <input className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.supplier} onChange={(e) => setEditReceiptForm(p => ({ ...p, supplier: e.target.value }))} placeholder="Supplier / Vendor" />
-                      </div>
-                    </div>
-
-                    <div style={{ display: "flex", gap: 10 }}>
-                      <button type="submit" className="btn btn-primary btn-sm" disabled={actionLoading}>
-                        {actionLoading ? "Saving..." : "💾 Save Changes"}
-                      </button>
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingReceipt(null)}>
-                        Cancel
-                      </button>
-                    </div>
-                  </form>
+                <div style={{ background: "rgba(0,0,0,0.15)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", padding: "10px 14px" }}>
+                  <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Batches on Record</div>
+                  <div style={{ fontSize: "1.15rem", fontWeight: 700, color: "#fff", marginTop: 2 }}>{totalBatches}</div>
                 </div>
-              )}
+                <div style={{ background: "rgba(0,0,0,0.15)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", padding: "10px 14px" }}>
+                  <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Total Units Received</div>
+                  <div style={{ fontSize: "1.15rem", fontWeight: 700, color: "#fff", marginTop: 2 }}>{totalReceived.toLocaleString()}</div>
+                </div>
+                <div style={{ background: "rgba(0,0,0,0.15)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", padding: "10px 14px" }}>
+                  <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Nearest Expiry</div>
+                  <div style={{ fontSize: "1.15rem", fontWeight: 700, color: upcomingExpiryNear ? "var(--red-400)" : "#fff", marginTop: 2 }}>
+                    {upcomingExpiry ? new Date(upcomingExpiry).toLocaleDateString() : "—"}
+                  </div>
+                </div>
+              </div>
 
-              {/* Receipts List */}
-              <div style={{ flex: 1, minHeight: 250, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: 10, background: "var(--navy-950, #040d1a)" }}>
-                <table className="emr-table" style={{ width: "100%", margin: 0, borderCollapse: "collapse" }}>
-                  <thead style={{ position: "sticky", top: 0, background: "#061427", zIndex: 5, borderBottom: "1px solid var(--border-color)" }}>
-                    <tr>
-                      <th style={{ background: "#061427", padding: "12px 14px", fontSize: "0.75rem", fontWeight: 700, color: "var(--text-color, #f8fafc)" }}>Received Date</th>
-                      <th style={{ background: "#061427", padding: "12px 14px", fontSize: "0.75rem", fontWeight: 700, color: "var(--text-color, #f8fafc)" }}>Batch Number</th>
-                      <th style={{ background: "#061427", padding: "12px 14px", fontSize: "0.75rem", fontWeight: 700, color: "var(--text-color, #f8fafc)" }}>Expiry Date</th>
-                      <th style={{ background: "#061427", padding: "12px 14px", fontSize: "0.75rem", fontWeight: 700, color: "var(--text-color, #f8fafc)" }}>Quantity</th>
-                      <th style={{ background: "#061427", padding: "12px 14px", fontSize: "0.75rem", fontWeight: 700, color: "var(--text-color, #f8fafc)" }}>Unit Cost (₦)</th>
-                      <th style={{ background: "#061427", padding: "12px 14px", fontSize: "0.75rem", fontWeight: 700, color: "var(--text-color, #f8fafc)" }}>Supplier</th>
-                      <th style={{ background: "#061427", padding: "12px 14px", fontSize: "0.75rem", fontWeight: 700, color: "var(--text-color, #f8fafc)" }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {loadingReceipts ? (
-                      <tr><td colSpan={7} style={{ textAlign: "center", padding: 24, color: "var(--text-muted)", background: "var(--navy-950)" }}>Loading store records...</td></tr>
-                    ) : storeReceipts.length === 0 ? (
-                      <tr><td colSpan={7} style={{ textAlign: "center", padding: 24, color: "var(--text-muted)", background: "var(--navy-950)" }}>No store receipts recorded for this drug yet.</td></tr>
-                    ) : (
-                      storeReceipts.map((rc: any) => {
-                        const expDateStr = rc.expiryDate ? new Date(rc.expiryDate).toISOString().split("T")[0] : "—";
-                        const isNearExp = rc.expiryDate && (new Date(rc.expiryDate).getTime() - Date.now()) < 30 * 86400000;
-                        return (
-                          <tr key={rc.id} style={{ background: "var(--navy-950)", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-                            <td style={{ fontSize: "0.8rem", padding: "12px 14px", color: "var(--text-color)" }}>{new Date(rc.receivedAt).toLocaleDateString()} {new Date(rc.receivedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
-                            <td style={{ padding: "12px 14px" }}><strong style={{ color: "var(--teal-400)" }}>{rc.batchNumber || "N/A"}</strong></td>
-                            <td style={{ padding: "12px 14px", color: isNearExp ? "var(--red-400)" : "var(--text-color)", fontWeight: isNearExp ? 700 : 400, fontSize: "0.85rem" }}>
-                              {expDateStr} {isNearExp && "⚠️"}
-                            </td>
-                            <td style={{ padding: "12px 14px", fontWeight: 700, color: "var(--text-color)" }}>{rc.quantity}</td>
-                            <td style={{ padding: "12px 14px", color: "var(--text-color)" }}>{rc.unitCost ? `₦${Number(rc.unitCost).toLocaleString()}` : "—"}</td>
-                            <td style={{ padding: "12px 14px", color: "var(--text-muted)", fontSize: "0.85rem" }}>{rc.supplier || "—"}</td>
-                            <td style={{ padding: "12px 14px" }}>
-                              <div style={{ display: "flex", gap: 6 }}>
-                                <button
-                                  className="btn btn-secondary btn-sm"
-                                  onClick={() => {
-                                    setEditingReceipt(rc);
-                                    setEditReceiptForm({
-                                      batchNumber: rc.batchNumber || "",
-                                      expiryDate: expDateStr !== "—" ? expDateStr : "",
-                                      quantity: String(rc.quantity),
-                                      unitCost: rc.unitCost ? String(rc.unitCost) : "",
-                                      supplier: rc.supplier || ""
-                                    });
-                                  }}
-                                  title="Edit Store Record"
-                                >
-                                  ✏️ Edit
-                                </button>
-                                <button
-                                  className="btn btn-secondary btn-sm"
-                                  style={{ color: "var(--red-400)", borderColor: "rgba(239,68,68,0.3)" }}
-                                  onClick={() => handleDeleteReceipt(rc.id)}
-                                  title="Delete Store Record"
-                                >
-                                  🗑️
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
+              <div style={{ flex: 1, overflowY: "auto", padding: "20px 28px 28px" }}>
+                {actionError && (
+                  <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.15)", border: "1px solid rgba(239,68,68,0.3)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>
+                    ⚠️ {actionError}
+                  </div>
+                )}
+
+                {/* Edit Store Entry Form */}
+                {editingReceipt && (
+                  <div style={{ background: "#0d2137", border: "1px solid var(--teal-500)", borderRadius: 12, padding: 20, marginBottom: 20 }}>
+                    <h4 style={{ margin: "0 0 14px", color: "var(--teal-400)", fontSize: "1rem", fontWeight: 700 }}>✏️ Edit Store Record Entry</h4>
+                    <form onSubmit={handleSaveReceipt}>
+                      <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginBottom: 14 }}>
+                        <div>
+                          <label className="form-label" style={{ fontSize: "0.75rem" }}>Batch Number *</label>
+                          <input className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.batchNumber} onChange={(e) => setEditReceiptForm(p => ({ ...p, batchNumber: e.target.value }))} required />
+                        </div>
+                        <div>
+                          <label className="form-label" style={{ fontSize: "0.75rem" }}>Expiry Date *</label>
+                          <input type="date" className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.expiryDate} onChange={(e) => setEditReceiptForm(p => ({ ...p, expiryDate: e.target.value }))} required />
+                        </div>
+                        <div>
+                          <label className="form-label" style={{ fontSize: "0.75rem" }}>Quantity Received *</label>
+                          <input type="number" className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.quantity} onChange={(e) => setEditReceiptForm(p => ({ ...p, quantity: e.target.value }))} required min={1} />
+                        </div>
+                        <div>
+                          <label className="form-label" style={{ fontSize: "0.75rem" }}>Purchase Cost / Unit (₦)</label>
+                          <input type="number" step="0.01" className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.unitCost} onChange={(e) => setEditReceiptForm(p => ({ ...p, unitCost: e.target.value }))} placeholder="0.00" />
+                        </div>
+                        <div style={{ gridColumn: "span 2" }}>
+                          <label className="form-label" style={{ fontSize: "0.75rem" }}>Supplier Name</label>
+                          <input className="form-control" style={{ background: "var(--navy-950, #040d1a)" }} value={editReceiptForm.supplier} onChange={(e) => setEditReceiptForm(p => ({ ...p, supplier: e.target.value }))} placeholder="Supplier / Vendor" />
+                        </div>
+                      </div>
+
+                      <div style={{ display: "flex", gap: 10 }}>
+                        <button type="submit" className="btn btn-primary btn-sm" disabled={actionLoading}>
+                          {actionLoading ? "Saving..." : "💾 Save Changes"}
+                        </button>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingReceipt(null)}>
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {/* Receipts List */}
+                <div style={{ border: "1px solid var(--border-color)", borderRadius: 10, background: "var(--navy-950, #040d1a)", overflow: "hidden" }}>
+                  <div style={{ maxHeight: 360, overflowY: "auto" }}>
+                    <table className="emr-table" style={{ width: "100%", margin: 0, borderCollapse: "collapse" }}>
+                      <thead style={{ position: "sticky", top: 0, zIndex: 5 }}>
+                        <tr>
+                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)" }}>Received</th>
+                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)" }}>Batch No.</th>
+                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)" }}>Expiry</th>
+                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)", textAlign: "right" }}>Qty</th>
+                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)", textAlign: "right" }}>Unit Cost</th>
+                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)" }}>Supplier</th>
+                          <th style={{ background: "rgba(10,22,40,0.97)", backdropFilter: "blur(12px)", padding: "12px 14px", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid var(--border-color)", textAlign: "right" }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {loadingReceipts ? (
+                          <tr><td colSpan={7} style={{ textAlign: "center", padding: 40, color: "var(--text-muted)" }}>Loading store records…</td></tr>
+                        ) : storeReceipts.length === 0 ? (
+                          <tr><td colSpan={7} style={{ textAlign: "center", padding: 40 }}>
+                            <div style={{ fontSize: "1.75rem", marginBottom: 6, opacity: 0.5 }}>📭</div>
+                            <div style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}>No store receipts recorded for this drug yet.</div>
+                          </td></tr>
+                        ) : (
+                          storeReceipts.map((rc: any) => {
+                            const expDateStr = rc.expiryDate ? new Date(rc.expiryDate).toISOString().split("T")[0] : "—";
+                            const isNearExp = rc.expiryDate && (new Date(rc.expiryDate).getTime() - Date.now()) < 30 * 86400000;
+                            const isExpired = rc.expiryDate && new Date(rc.expiryDate).getTime() < Date.now();
+                            return (
+                              <tr key={rc.id} style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", transition: "background 0.15s" }}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.03)")}
+                                onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                              >
+                                <td style={{ fontSize: "0.8rem", padding: "12px 14px", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                                  {new Date(rc.receivedAt).toLocaleDateString()}
+                                  <div style={{ fontSize: "0.72rem", opacity: 0.7 }}>{new Date(rc.receivedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                                </td>
+                                <td style={{ padding: "12px 14px" }}>
+                                  <span style={{ fontFamily: "monospace", fontWeight: 700, fontSize: "0.82rem", color: "var(--teal-400)", background: "rgba(42,125,183,0.12)", padding: "3px 8px", borderRadius: 6 }}>
+                                    {rc.batchNumber || "N/A"}
+                                  </span>
+                                </td>
+                                <td style={{ padding: "12px 14px", fontSize: "0.85rem" }}>
+                                  <span className={`badge ${isExpired ? "badge-red" : isNearExp ? "badge-amber" : "badge-slate"}`}>
+                                    {expDateStr}
+                                  </span>
+                                </td>
+                                <td style={{ padding: "12px 14px", fontWeight: 700, color: "var(--text-color, #f8fafc)", textAlign: "right" }}>{rc.quantity}</td>
+                                <td style={{ padding: "12px 14px", color: "var(--text-color, #f8fafc)", textAlign: "right" }}>{rc.unitCost ? `₦${Number(rc.unitCost).toLocaleString()}` : "—"}</td>
+                                <td style={{ padding: "12px 14px", color: "var(--text-muted)", fontSize: "0.85rem" }}>{rc.supplier || "—"}</td>
+                                <td style={{ padding: "12px 14px" }}>
+                                  <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                                    <button
+                                      className="btn btn-secondary btn-sm"
+                                      onClick={() => {
+                                        setEditingReceipt(rc);
+                                        setEditReceiptForm({
+                                          batchNumber: rc.batchNumber || "",
+                                          expiryDate: expDateStr !== "—" ? expDateStr : "",
+                                          quantity: String(rc.quantity),
+                                          unitCost: rc.unitCost ? String(rc.unitCost) : "",
+                                          supplier: rc.supplier || ""
+                                        });
+                                      }}
+                                      title="Edit Store Record"
+                                    >
+                                      ✏️
+                                    </button>
+                                    <button
+                                      className="btn btn-secondary btn-sm"
+                                      style={{ color: "var(--red-400)", borderColor: "rgba(239,68,68,0.3)" }}
+                                      onClick={() => handleDeleteReceipt(rc.id)}
+                                      title="Delete Store Record"
+                                    >
+                                      🗑️
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               </div>
             </div>
           </ModalOverlay>
-        )}
+          );
+        })()}
 
         {/* Drug Table */}
         </div>
