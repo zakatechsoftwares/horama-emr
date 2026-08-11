@@ -742,8 +742,8 @@ export default function PharmacyStockPage() {
         {/* View & Edit Store Receipts / Batches Modal */}
         {receiptsDrug && (
           <ModalOverlay>
-            <div className="animate-fade-up" style={{ width: "100%", maxWidth: 900, padding: 28, background: "var(--navy-900, #0c1a2e)", border: "1px solid var(--border-color)", borderRadius: 16, boxShadow: "0 25px 60px rgba(0,0,0,0.9)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, paddingBottom: 12, borderBottom: "1px solid var(--border-color)" }}>
+            <div className="animate-fade-up" style={{ width: "100%", maxWidth: 950, minHeight: 480, maxHeight: "85vh", display: "flex", flexDirection: "column", padding: 28, background: "var(--navy-900, #0c1a2e)", border: "1px solid var(--border-color)", borderRadius: 16, boxShadow: "0 25px 60px rgba(0,0,0,0.9)", boxSizing: "border-box" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, paddingBottom: 12, borderBottom: "1px solid var(--border-color)", flexShrink: 0 }}>
                 <div>
                   <h2 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 700, color: "#fff" }}>📜 Store Stock Records & Batches</h2>
                   <div style={{ color: "var(--text-muted)", fontSize: "0.875rem", marginTop: 4 }}>
@@ -754,14 +754,14 @@ export default function PharmacyStockPage() {
               </div>
 
               {actionError && (
-                <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.15)", border: "1px solid rgba(239,68,68,0.3)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>
+                <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.15)", border: "1px solid rgba(239,68,68,0.3)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem", flexShrink: 0 }}>
                   ⚠️ {actionError}
                 </div>
               )}
 
               {/* Edit Store Entry Form */}
               {editingReceipt && (
-                <div style={{ background: "#0d2137", border: "1px solid var(--teal-500)", borderRadius: 12, padding: 20, marginBottom: 20 }}>
+                <div style={{ background: "#0d2137", border: "1px solid var(--teal-500)", borderRadius: 12, padding: 20, marginBottom: 20, flexShrink: 0 }}>
                   <h4 style={{ margin: "0 0 14px", color: "var(--teal-400)", fontSize: "1rem", fontWeight: 700 }}>✏️ Edit Store Record Entry</h4>
                   <form onSubmit={handleSaveReceipt}>
                     <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginBottom: 14 }}>
@@ -800,7 +800,7 @@ export default function PharmacyStockPage() {
               )}
 
               {/* Receipts List */}
-              <div style={{ maxHeight: 380, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: 10, background: "var(--navy-950, #040d1a)" }}>
+              <div style={{ flex: 1, minHeight: 250, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: 10, background: "var(--navy-950, #040d1a)" }}>
                 <table className="emr-table" style={{ width: "100%", margin: 0, borderCollapse: "collapse" }}>
                   <thead style={{ position: "sticky", top: 0, background: "#061427", zIndex: 5, borderBottom: "1px solid var(--border-color)" }}>
                     <tr>
