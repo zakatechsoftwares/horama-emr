@@ -243,19 +243,35 @@ export default function PharmacyStockPage() {
     setActionLoading(true);
     setActionError("");
     try {
+      const rawPrice = editDrug.sellingPrice !== undefined && editDrug.sellingPrice !== null && editDrug.sellingPrice !== ""
+        ? parseFloat(String(editDrug.sellingPrice))
+        : null;
+
       await api.patch(`/pharmacy/drugs/${editDrug.id}`, {
-        sku: editDrug.sku, genericName: editDrug.genericName, brandName: editDrug.brandName,
-        manufacturer: editDrug.manufacturer,
-        strength: editDrug.strengthValue ? `${editDrug.strengthValue}${editDrug.strengthUnit}` : null,
+        sku: editDrug.sku || null,
+        genericName: editDrug.genericName.trim(),
+        brandName: editDrug.brandName || null,
+        manufacturer: editDrug.manufacturer || null,
+        form: editDrug.form,
+        strength: editDrug.strength ? editDrug.strength.trim() : null,
         unit: editDrug.unit,
-        baseUnit: editDrug.baseUnit, conversionFactor: editDrug.conversionFactor,
-        minimumStock: editDrug.minimumStock, sellingPrice: editDrug.sellingPrice || null,
-        category: editDrug.category, isActive: editDrug.isActive,
+        baseUnit: editDrug.baseUnit || null,
+        conversionFactor: editDrug.conversionFactor ? parseFloat(String(editDrug.conversionFactor)) : null,
+        minimumStock: editDrug.minimumStock ? parseInt(String(editDrug.minimumStock), 10) : 10,
+        sellingPrice: rawPrice !== null && !isNaN(rawPrice) ? rawPrice : null,
+        category: editDrug.category || null,
+        isActive: editDrug.isActive,
       });
-      qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
+
+      toast.success("Drug details updated successfully!");
       setEditDrug(null);
-    } catch (err: any) { setActionError(err.response?.data?.error || "Failed to update drug"); }
-    finally { setActionLoading(false); }
+      await refetch();
+      qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
+    } catch (err: any) {
+      setActionError(err.response?.data?.error || "Failed to update drug");
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   const handleReceive = async (e: React.FormEvent) => {
@@ -443,18 +459,34 @@ export default function PharmacyStockPage() {
         {/* Edit Drug Modal */}
         {editDrug && (
           <ModalOverlay>
-            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 500, padding: 28 }}>
+            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 520, padding: 28 }}>
               <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>Edit Drug: {editDrug.genericName}</h2>
               {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
               <form onSubmit={handleEditDrug}>
                 <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
                   <div style={{ gridColumn: "span 2" }}>
-                    <label className="form-label">Generic Name</label>
-                    <input className="form-control" value={editDrug.genericName} onChange={(e) => setEditDrug((p) => p ? { ...p, genericName: e.target.value } : p)} />
+                    <label className="form-label">Generic Name *</label>
+                    <input className="form-control" value={editDrug.genericName} onChange={(e) => setEditDrug((p) => p ? { ...p, genericName: e.target.value } : p)} required />
                   </div>
                   <div>
                     <label className="form-label">Brand Name</label>
-                    <input className="form-control" value={editDrug.brandName || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, brandName: e.target.value } : p)} />
+                    <input className="form-control" value={editDrug.brandName || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, brandName: e.target.value } : p)} placeholder="Optional" />
+                  </div>
+                  <div>
+                    <label className="form-label">Form *</label>
+                    <select className="form-control" value={editDrug.form || "TABLET"} onChange={(e) => setEditDrug((p) => p ? { ...p, form: e.target.value } : p)} required>
+                      {DRUG_FORMS.map((f) => <option key={f} value={f}>{formLabel(f)}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="form-label">Strength</label>
+                    <input className="form-control" value={editDrug.strength || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, strength: e.target.value } : p)} placeholder="e.g. 500mg or 10%" />
+                  </div>
+                  <div>
+                    <label className="form-label">Dispensing Unit *</label>
+                    <select className="form-control" value={editDrug.unit || "tablet"} onChange={(e) => setEditDrug((p) => p ? { ...p, unit: e.target.value } : p)} required>
+                      {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                    </select>
                   </div>
                   <div>
                     <label className="form-label">SKU No.</label>
@@ -472,19 +504,8 @@ export default function PharmacyStockPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="form-label">Strength</label>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <input type="number" className="form-control" style={{ flex: 1 }} value={editDrug.strengthValue ?? ""} onChange={(e) => setEditDrug((p) => p ? { ...p, strengthValue: e.target.value } : p)} placeholder="e.g. 500" step="any" />
-                      <select className="form-control" style={{ width: 100 }} value={editDrug.strengthUnit ?? "mg"} onChange={(e) => setEditDrug((p) => p ? { ...p, strengthUnit: e.target.value } : p)}>
-                        {STRENGTH_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-                      </select>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="form-label">Dispensing Unit *</label>
-                    <select className="form-control" value={editDrug.unit} onChange={(e) => setEditDrug((p) => p ? { ...p, unit: e.target.value } : p)}>
-                      {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                    </select>
+                    <label className="form-label">Minimum Stock</label>
+                    <input type="number" className="form-control" value={editDrug.minimumStock} onChange={(e) => setEditDrug((p) => p ? { ...p, minimumStock: parseInt(e.target.value) || 0 } : p)} />
                   </div>
                   <div style={{ gridColumn: "span 2" }}>
                     <label className="form-label">Quantity per Dispensing Unit (e.g. 10 tablets)</label>
@@ -495,10 +516,6 @@ export default function PharmacyStockPage() {
                         {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                       </select>
                     </div>
-                  </div>
-                  <div>
-                    <label className="form-label">Minimum Stock</label>
-                    <input type="number" className="form-control" value={editDrug.minimumStock} onChange={(e) => setEditDrug((p) => p ? { ...p, minimumStock: parseInt(e.target.value) || 0 } : p)} />
                   </div>
                   <div style={{ gridColumn: "span 2" }}>
                     <label className="form-label">Selling Price (₦ per dispensing unit) <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>— used for invoicing</span></label>
@@ -995,15 +1012,7 @@ export default function PharmacyStockPage() {
                         <div style={{ display: "flex", gap: 4 }}>
                           {!isTech && (
                             <>
-                              <button className="btn btn-secondary btn-sm" onClick={() => { 
-                                const match = drug.strength?.match(/^([\d.]+)\s*(.*)$/);
-                                setEditDrug({ 
-                                  ...drug, 
-                                  strengthValue: match ? match[1] : (drug.strength || ""),
-                                  strengthUnit: match && match[2] ? match[2] : "mg"
-                                }); 
-                                setActionError(""); 
-                              }} title="Edit drug details">✏️</button>
+                              <button className="btn btn-secondary btn-sm" onClick={() => { setEditDrug({ ...drug }); setActionError(""); }} title="Edit drug details">✏️</button>
                               <button className="btn btn-secondary btn-sm" onClick={() => { setReceiveDrug(drug); setActionError(""); setBatchList([{ batchNumber: "", expiryDate: "", quantity: "" }]); }} title="Receive stock">📦</button>
                               <button className="btn btn-secondary btn-sm" onClick={() => openEditStoreRecord(drug)} title="Edit Store Record & Batches">📜</button>
                               <button className="btn btn-secondary btn-sm" onClick={() => { setTransferDrug(drug); setActionError(""); }} title="Transfer to shop" disabled={storeQty === 0}>→ Shop</button>
