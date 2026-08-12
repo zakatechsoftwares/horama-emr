@@ -74,94 +74,110 @@ router.get("/drugs/all", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
 
 // POST /api/pharmacy/drugs
 router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { sku, genericName, brandName, manufacturer, form, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category } = req.body;
-  if (!genericName || !form || !unit) {
-    return res.status(400).json({ error: "genericName, form, unit are required" });
-  }
-
-  const existingDrug = await prisma.drugItem.findFirst({
-    where: {
-      genericName: { equals: genericName, mode: "insensitive" },
-      brandName: brandName ? { equals: brandName, mode: "insensitive" } : null,
-      form: (form as string).toUpperCase() as any,
-      strength: strength || null,
+  try {
+    const { sku, genericName, brandName, manufacturer, form, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category } = req.body;
+    if (!genericName || !form || !unit) {
+      return res.status(400).json({ error: "genericName, form, unit are required" });
     }
-  });
-
-  if (existingDrug) {
-    return res.status(400).json({ error: "A drug with this exact Generic Name, Brand Name, Form, and Strength already exists in the formulary." });
-  }
-
-  const drug = await prisma.drugItem.create({
-    data: {
-      sku: sku || null,
-      genericName,
-      brandName: brandName || null,
-      manufacturer: manufacturer || null,
-      form: (form as string).toUpperCase() as any,
-      strength: strength || null,
-      unit,
-      baseUnit: baseUnit || null,
-      conversionFactor: conversionFactor ? parseFloat(conversionFactor) : null,
-      minimumStock: minimumStock || 10,
-      sellingPrice: sellingPrice ? parseFloat(sellingPrice) : null,
-      category: category || null,
-    },
-  });
-  await prisma.storeStock.create({ data: { drugItemId: drug.id, quantity: 0 } });
-  await prisma.shopStock.create({ data: { drugItemId: drug.id, quantity: 0 } });
-
-  return res.status(201).json(drug);
-});
-
-// PATCH /api/pharmacy/drugs/:id
-router.patch("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { sku, genericName, brandName, manufacturer, form, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category, isActive } = req.body;
-  
-  const currentDrug = await prisma.drugItem.findUnique({ where: { id: req.params.id as string } });
-  if (!currentDrug) return res.status(404).json({ error: "Drug not found" });
-
-  if (genericName !== undefined || brandName !== undefined || form !== undefined || strength !== undefined) {
-    const finalGenericName = genericName !== undefined ? genericName : currentDrug.genericName;
-    const finalBrandName = brandName !== undefined ? (brandName || null) : currentDrug.brandName;
-    const finalForm = form !== undefined ? (form as string).toUpperCase() as any : currentDrug.form;
-    const finalStrength = strength !== undefined ? (strength || null) : currentDrug.strength;
 
     const existingDrug = await prisma.drugItem.findFirst({
       where: {
-        id: { not: req.params.id as string },
-        genericName: { equals: finalGenericName, mode: "insensitive" },
-        brandName: finalBrandName ? { equals: finalBrandName, mode: "insensitive" } : null,
-        form: finalForm,
-        strength: finalStrength,
+        genericName: { equals: genericName, mode: "insensitive" },
+        brandName: brandName ? { equals: brandName, mode: "insensitive" } : null,
+        form: (form as string).toUpperCase() as any,
+        strength: strength || null,
       }
     });
 
     if (existingDrug) {
-      return res.status(400).json({ error: "Another drug with this exact Generic Name, Brand Name, Form, and Strength already exists." });
+      return res.status(400).json({ error: "A drug with this exact Generic Name, Brand Name, Form, and Strength already exists in the formulary." });
     }
-  }
 
-  const drug = await prisma.drugItem.update({
-    where: { id: req.params.id as string },
-    data: {
-      ...(sku !== undefined && { sku: sku || null }),
-      ...(genericName !== undefined && { genericName }),
-      ...(brandName !== undefined && { brandName }),
-      ...(manufacturer !== undefined && { manufacturer: manufacturer || null }),
-      ...(form !== undefined && { form: (form as string).toUpperCase() as any }),
-      ...(strength !== undefined && { strength }),
-      ...(unit !== undefined && { unit }),
-      ...(baseUnit !== undefined && { baseUnit }),
-      ...(conversionFactor !== undefined && { conversionFactor: conversionFactor ? parseFloat(conversionFactor) : null }),
-      ...(minimumStock !== undefined && { minimumStock: parseInt(minimumStock) }),
-      ...(sellingPrice !== undefined && { sellingPrice: sellingPrice ? parseFloat(sellingPrice) : null }),
-      ...(category !== undefined && { category }),
-      ...(isActive !== undefined && { isActive }),
-    },
-    include: { shopStock: true, storeStock: true },
-  });
-  return res.json(drug);
+    const drug = await prisma.drugItem.create({
+      data: {
+        sku: sku || null,
+        genericName,
+        brandName: brandName || null,
+        manufacturer: manufacturer || null,
+        form: (form as string).toUpperCase() as any,
+        strength: strength || null,
+        unit,
+        baseUnit: baseUnit || null,
+        conversionFactor: conversionFactor !== undefined && conversionFactor !== null && conversionFactor !== "" ? parseFloat(conversionFactor) : null,
+        minimumStock: minimumStock !== undefined && minimumStock !== null && minimumStock !== "" ? parseInt(minimumStock, 10) : 10,
+        sellingPrice: sellingPrice !== undefined && sellingPrice !== null && sellingPrice !== "" ? parseFloat(sellingPrice) : null,
+        category: category || null,
+      },
+    });
+    await prisma.storeStock.create({ data: { drugItemId: drug.id, quantity: 0 } });
+    await prisma.shopStock.create({ data: { drugItemId: drug.id, quantity: 0 } });
+
+    return res.status(201).json(drug);
+  } catch (err: any) {
+    if (err.code === "P2002") {
+      return res.status(409).json({ error: "A drug with that SKU already exists." });
+    }
+    console.error("Error in POST /api/pharmacy/drugs:", err);
+    return res.status(500).json({ error: "Failed to add drug" });
+  }
+});
+
+// PATCH /api/pharmacy/drugs/:id
+router.patch("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const { sku, genericName, brandName, manufacturer, form, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category, isActive } = req.body;
+
+    const currentDrug = await prisma.drugItem.findUnique({ where: { id: req.params.id as string } });
+    if (!currentDrug) return res.status(404).json({ error: "Drug not found" });
+
+    if (genericName !== undefined || brandName !== undefined || form !== undefined || strength !== undefined) {
+      const finalGenericName = genericName !== undefined ? genericName : currentDrug.genericName;
+      const finalBrandName = brandName !== undefined ? (brandName || null) : currentDrug.brandName;
+      const finalForm = form !== undefined ? (form as string).toUpperCase() as any : currentDrug.form;
+      const finalStrength = strength !== undefined ? (strength || null) : currentDrug.strength;
+
+      const existingDrug = await prisma.drugItem.findFirst({
+        where: {
+          id: { not: req.params.id as string },
+          genericName: { equals: finalGenericName, mode: "insensitive" },
+          brandName: finalBrandName ? { equals: finalBrandName, mode: "insensitive" } : null,
+          form: finalForm,
+          strength: finalStrength,
+        }
+      });
+
+      if (existingDrug) {
+        return res.status(400).json({ error: "Another drug with this exact Generic Name, Brand Name, Form, and Strength already exists." });
+      }
+    }
+
+    const drug = await prisma.drugItem.update({
+      where: { id: req.params.id as string },
+      data: {
+        ...(sku !== undefined && { sku: sku || null }),
+        ...(genericName !== undefined && { genericName }),
+        ...(brandName !== undefined && { brandName }),
+        ...(manufacturer !== undefined && { manufacturer: manufacturer || null }),
+        ...(form !== undefined && { form: (form as string).toUpperCase() as any }),
+        ...(strength !== undefined && { strength }),
+        ...(unit !== undefined && { unit }),
+        ...(baseUnit !== undefined && { baseUnit }),
+        ...(conversionFactor !== undefined && { conversionFactor: conversionFactor !== null && conversionFactor !== "" ? parseFloat(conversionFactor) : null }),
+        ...(minimumStock !== undefined && { minimumStock: minimumStock !== null && minimumStock !== "" ? parseInt(minimumStock, 10) : 10 }),
+        ...(sellingPrice !== undefined && { sellingPrice: sellingPrice !== null && sellingPrice !== "" ? parseFloat(sellingPrice) : null }),
+        ...(category !== undefined && { category }),
+        ...(isActive !== undefined && { isActive }),
+      },
+      include: { shopStock: true, storeStock: true },
+    });
+    return res.json(drug);
+  } catch (err: any) {
+    if (err.code === "P2002") {
+      return res.status(409).json({ error: "A drug with that SKU already exists." });
+    }
+    console.error("Error in PATCH /api/pharmacy/drugs/:id:", err);
+    return res.status(500).json({ error: "Failed to update drug" });
+  }
 });
 
 // DELETE /api/pharmacy/drugs/:id
