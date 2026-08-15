@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { useAuthStore } from "@/store/authStore";
 import Link from "next/link";
 
 interface Patient {
@@ -16,8 +17,16 @@ interface Patient {
   createdAt: string;
 }
 
+interface Visit {
+  id: string;
+  doctorId: string | null;
+  patient: Patient;
+}
+
 export default function BookNewAncPatientPage() {
+  const { user } = useAuthStore();
   const [search, setSearch] = useState("");
+  const today = new Date().toISOString().split("T")[0];
 
   // 1. Fetch active ANC bookings to exclude already-booked patients
   const { data: activeBookings = [] } = useQuery({
@@ -27,18 +36,35 @@ export default function BookNewAncPatientPage() {
 
   const bookedPatientIds = new Set(activeBookings.map((b: any) => b.patientId));
 
-  // 2. Fetch patient index
-  const { data: patientsData, isLoading } = useQuery({
-    queryKey: ["doctor-maternity-patients-search", search],
-    queryFn: () => api.get(`/patients?q=${search}&limit=50`).then((r) => r.data),
+  // 2. Fetch today's visits assigned to this doctor
+  const { data: visits = [], isLoading } = useQuery<Visit[]>({
+    queryKey: ["doctor-maternity-assigned-patients", today, user?.id],
+    queryFn: () => api.get(`/visits?date=${today}&doctorId=${user?.id}`).then((r) => r.data),
+    enabled: !!user?.id,
   });
 
-  const rawPatients: Patient[] = Array.isArray(patientsData)
-    ? patientsData
-    : (patientsData?.data || patientsData?.patients || []);
+  // De-dupe patients from today's visits actually assigned to this doctor (the
+  // /visits endpoint also returns still-unassigned visits so the doctor can pick
+  // them up, which we don't want here — only patients already assigned to them).
+  const assignedPatients = new Map<string, Patient>();
+  for (const v of visits) {
+    if (v.doctorId === user?.id && v.patient) {
+      assignedPatients.set(v.patient.id, v.patient);
+    }
+  }
+  const rawPatients = Array.from(assignedPatients.values());
 
-  // Filter out patients already booked for ANC
-  const availablePatients = rawPatients.filter((p) => !bookedPatientIds.has(p.id));
+  // Filter out patients already booked for ANC, then apply the search box
+  const q = search.trim().toLowerCase();
+  const availablePatients = rawPatients.filter((p) => {
+    if (bookedPatientIds.has(p.id)) return false;
+    if (!q) return true;
+    return (
+      `${p.firstName} ${p.lastName}`.toLowerCase().includes(q) ||
+      p.hospitalNumber.toLowerCase().includes(q) ||
+      (p.phone || "").toLowerCase().includes(q)
+    );
+  });
 
   const calcAge = (dob: string | null) => {
     if (!dob) return "—";
@@ -64,9 +90,9 @@ export default function BookNewAncPatientPage() {
             }}
           >
             <div>
-              <div className="section-title">Patient Search Index</div>
+              <div className="section-title">Patients Assigned to You</div>
               <div className="section-subtitle">
-                Select an unbooked female patient to begin ANC Registration
+                Select an unbooked patient currently assigned to you to begin ANC Registration
               </div>
             </div>
             <div>
@@ -104,14 +130,14 @@ export default function BookNewAncPatientPage() {
                 {isLoading && (
                   <tr>
                     <td colSpan={5} style={{ textAlign: "center", padding: "48px 0" }}>
-                      Searching patient index...
+                      Loading your assigned patients...
                     </td>
                   </tr>
                 )}
                 {!isLoading && availablePatients.length === 0 && (
                   <tr>
                     <td colSpan={5} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
-                      {search ? "🔍 No unbooked patients match your search query." : "No available patients found."}
+                      {search ? "🔍 No unbooked patients match your search query." : "No unbooked patients currently assigned to you today."}
                     </td>
                   </tr>
                 )}
