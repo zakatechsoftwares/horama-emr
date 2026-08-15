@@ -10,17 +10,30 @@ router.use(authenticate);
 
 // GET /api/patients — search & list
 router.get("/", async (req: AuthRequest, res: Response) => {
-  const { q, clinicalOnly, gender, excludeActiveLabour, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const { q, clinicalOnly, gender, excludeActiveLabour, vitalsRecorded, page = "1", limit = "20" } = req.query as Record<string, string>;
   const skip = (parseInt(page) - 1) * parseInt(limit);
 
   const where: any = {};
-  
+
   if (gender) {
     where.gender = gender;
   }
 
   if (excludeActiveLabour === "true") {
     where.labourRecords = { none: { status: "ACTIVE" } };
+  }
+
+  if (vitalsRecorded === "true") {
+    const startOfDay = new Date(new Date().toDateString());
+    const endOfDay = new Date(startOfDay);
+    endOfDay.setDate(endOfDay.getDate() + 1);
+
+    where.visits = {
+      some: {
+        visitDate: { gte: startOfDay, lt: endOfDay },
+        vitalSigns: { recordedBy: { role: "NURSE" } },
+      },
+    };
   }
 
   if (q) {
