@@ -7,7 +7,7 @@ export default function SettingsPage() {
   return (
     <>
       <TopBar title="Settings" subtitle="Manage hospital settings and configurations" />
-      <TabbedSettingsView defaultTab="profile" />
+      <TabbedSettingsView defaultTab="profile" hidePermissionsTab={true} />
     </>
   );
 }

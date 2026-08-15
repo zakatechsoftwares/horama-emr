@@ -6,10 +6,10 @@ import { DedicatedAccountsManager } from "./DedicatedAccountsManager";
 import { StaffAuthManager } from "./StaffAuthManager";
 import { Building2, CreditCard, ShieldCheck } from "lucide-react";
 
-export function TabbedSettingsView({ defaultTab = "profile" }: { defaultTab?: string }) {
+export function TabbedSettingsView({ defaultTab = "profile", hidePermissionsTab = false }: { defaultTab?: string, hidePermissionsTab?: boolean }) {
   const [activeTab, setActiveTab] = useState(defaultTab);
 
-  const tabs = [
+  let tabs = [
     {
       id: "profile",
       label: "Hospital Profile & Letterhead",
@@ -29,6 +29,10 @@ export function TabbedSettingsView({ defaultTab = "profile" }: { defaultTab?: st
       component: <StaffAuthManager />,
     },
   ];
+
+  if (hidePermissionsTab) {
+    tabs = tabs.filter(t => t.id !== "permissions");
+  }
 
   return (
     <div className="page-content">
