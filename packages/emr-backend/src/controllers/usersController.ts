@@ -21,8 +21,8 @@ router.get("/", async (req: AuthRequest, res: Response) => {
   return res.json(users);
 });
 
-// POST /api/users — Proprietor only
-router.post("/", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+// POST /api/users — Admin only
+router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
     const { firstName, lastName, email, password, role, phone, isHeadOfCadre } = req.body;
     if (!firstName || !lastName || !email || !password || !role) {
@@ -128,8 +128,8 @@ router.post("/", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: R
   }
 });
 
-// PATCH /api/users/:id — Proprietor only
-router.patch("/:id", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+// PATCH /api/users/:id — Admin only
+router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
     const { firstName, lastName, phone, isActive, isHeadOfCadre, role } = req.body;
     
@@ -169,8 +169,8 @@ router.patch("/:id", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, re
   }
 });
 
-// DELETE /api/users/:id — Proprietor only
-router.delete("/:id", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+// DELETE /api/users/:id — Admin & Proprietor only
+router.delete("/:id", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
   try {
     const id = req.params.id as string;
     const targetUser = await prisma.user.findUnique({ where: { id } });
@@ -210,8 +210,8 @@ router.delete("/:id", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, r
   }
 });
 
-// POST /api/users/:id/reset-password — Proprietor only
-router.post("/:id/reset-password", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+// POST /api/users/:id/reset-password — Admin & Proprietor only
+router.post("/:id/reset-password", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
   try {
     const { newPassword } = req.body;
     if (!newPassword || newPassword.length < 4) {
@@ -237,8 +237,8 @@ router.post("/:id/reset-password", authorize(UserRole.PROPRIETOR), async (req: A
   }
 });
 
-// PATCH /api/users/:id/finance-approval — Proprietor only
-router.patch("/:id/finance-approval", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+// PATCH /api/users/:id/finance-approval — Proprietor/Admin only
+router.patch("/:id/finance-approval", authorize(UserRole.PROPRIETOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
     const { canApproveFinance } = req.body;
     if (typeof canApproveFinance !== "boolean") {
