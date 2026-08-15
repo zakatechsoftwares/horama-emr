@@ -50,7 +50,7 @@ export default function ConsentPrintPage() {
       <div className="page-content" style={{ paddingBottom: 60 }}>
         {/* Actions */}
         <div className="no-print" style={{ maxWidth: 820, margin: "0 auto 20px", display: "flex", gap: 12, justifyContent: "flex-end" }}>
-          <button className="btn btn-secondary" onClick={() => router.back()}>
+          <button className="btn btn-secondary" onClick={() => router.push(`/doctor/patients/${consent.patientId}`)}>
             ← Back
           </button>
           <button className="btn btn-primary" onClick={() => handlePrint()}>
