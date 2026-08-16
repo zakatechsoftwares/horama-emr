@@ -146,7 +146,7 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
   const isDicom = currentImg.isDicom || currentImg.name?.toLowerCase().endsWith(".dcm");
 
   return (
-    <div className="modal-backdrop" style={{ background: "rgba(0,0,0,0.92)", backdropFilter: "blur(12px)", zIndex: 9999 }}>
+    <div className="modal-backdrop">
       <div 
         style={{ 
           width: "100vw", 

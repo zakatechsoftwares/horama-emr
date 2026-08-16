@@ -262,7 +262,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
 
   return (
     <div className="modal-backdrop">
-      <div style={{ width: "100%", maxWidth: 1000, maxHeight: "90vh", display: "flex", flexDirection: "column", background: "var(--navy-900)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-lg)", boxShadow: "0 25px 60px rgba(0,0,0,0.6)" }}>
+      <div className="modal-content" style={{ width: "100%", maxWidth: 1000, display: "flex", flexDirection: "column" }}>
 
         {/* Header */}
         <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>

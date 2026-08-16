@@ -133,20 +133,7 @@ export default function ConsentFormModal({
       (captureMode === "BIOMETRIC_THUMB" && thumbprintImage));
 
   const modalContent = (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0,0,0,0.55)",
-        zIndex: 10000,
-        display: "flex",
-        alignItems: "flex-start",
-        justifyContent: "center",
-        padding: "40px 16px",
-        overflowY: "auto",
-        backdropFilter: "blur(4px)",
-      }}
-    >
+    <div className="modal-backdrop">
       <div
         style={{
           background: "#fff",

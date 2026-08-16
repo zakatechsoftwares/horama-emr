@@ -123,7 +123,7 @@ export default function DeliveriesArchivePage() {
 
       {birthCertRecord && (
         <div className="modal-backdrop">
-          <div className="glass animate-fade-up" style={{ width: 480, padding: 28 }}>
+          <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 480, padding: 28 }}>
             <h3 style={{ margin: "0 0 16px", fontSize: "1.15rem" }}>Apply for Birth Certificate</h3>
             <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 20 }}>
               Mother: <strong>{birthCertRecord.labourRecord?.patient?.firstName} {birthCertRecord.labourRecord?.patient?.lastName}</strong> ({birthCertRecord.labourRecord?.patient?.hospitalNumber})

@@ -379,7 +379,7 @@ export default function PharmacyStockPage() {
         {/* Add Drug Modal */}
         {showAddDrug && (
           <ModalOverlay>
-            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 620, padding: 28, maxHeight: "90vh", overflowY: "auto" }}>
+            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 620, padding: 28 }}>
               <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>Add Drug to Formulary</h2>
               {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
               <form onSubmit={handleAddDrug}>
@@ -459,7 +459,7 @@ export default function PharmacyStockPage() {
         {/* Edit Drug Modal */}
         {editDrug && (
           <ModalOverlay>
-            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 520, padding: 28 }}>
+            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 520, padding: 28 }}>
               <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>Edit Drug: {editDrug.genericName}</h2>
               {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
               <form onSubmit={handleEditDrug}>
@@ -540,7 +540,7 @@ export default function PharmacyStockPage() {
         {/* Receive Stock Modal */}
         {receiveDrug && (
           <ModalOverlay>
-            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 680, padding: 28 }}>
+            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 680, padding: 28 }}>
               <h2 style={{ margin: "0 0 6px", fontSize: "1.125rem", fontWeight: 700 }}>Receive Stock (Multi-Batch Entry)</h2>
               <p style={{ margin: "0 0 20px", color: "var(--text-muted)", fontSize: "0.875rem" }}>
                 {receiveDrug.genericName} {receiveDrug.strength} — Current Store Stock: <strong>{receiveDrug.storeStock?.quantity ?? 0}</strong>
@@ -726,7 +726,7 @@ export default function PharmacyStockPage() {
         {/* Transfer Modal */}
         {transferDrug && (
           <ModalOverlay>
-            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 380, padding: 28 }}>
+            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 380, padding: 28 }}>
               <h2 style={{ margin: "0 0 6px", fontSize: "1.125rem", fontWeight: 700 }}>Transfer to Shop</h2>
               <p style={{ margin: "0 0 20px", color: "var(--text-muted)", fontSize: "0.875rem" }}>
                 {transferDrug.genericName} {transferDrug.strength}<br />
@@ -751,7 +751,7 @@ export default function PharmacyStockPage() {
         {/* Delete Drug Confirmation Modal */}
         {deleteDrug && (
           <ModalOverlay>
-            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 480, padding: 28, border: "1px solid rgba(239,68,68,0.3)" }}>
+            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 480, padding: 28, border: "1px solid rgba(239,68,68,0.3)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
                 <span style={{ fontSize: "1.8rem" }}>⚠️</span>
                 <div>
@@ -792,7 +792,7 @@ export default function PharmacyStockPage() {
         {/* Direct Edit Store Record & Batches Modal */}
         {editStoreDrug && (
           <ModalOverlay>
-            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 780, padding: 28 }}>
+            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 780, padding: 28 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
                 <div>
                   <h2 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700 }}>✏️ Edit Store Record & Batches</h2>

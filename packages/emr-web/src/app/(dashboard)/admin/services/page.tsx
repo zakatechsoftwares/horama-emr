@@ -105,7 +105,7 @@ export default function AdminServicesPage() {
         {/* Modal */}
         {showModal && (
           <div className="modal-backdrop">
-            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 540, padding: 28 }}>
+            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 540, padding: 28 }}>
               <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>
                 {editService ? "Edit Service" : "Add New Service"}
               </h2>
