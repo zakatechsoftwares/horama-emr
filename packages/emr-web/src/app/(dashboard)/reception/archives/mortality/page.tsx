@@ -123,7 +123,7 @@ export default function MortalityArchivePage() {
 
       {selectedRecord && (
         <div className="modal-backdrop">
-          <div className="glass animate-fade-up" style={{ width: 450, padding: 28 }}>
+          <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 450, padding: 28 }}>
             <h3 style={{ margin: "0 0 16px", fontSize: "1.15rem", color: "var(--red-400)" }}>Apply for Death Certificate</h3>
             <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 20 }}>
               Deceased Patient: <strong>{selectedRecord.patient?.firstName} {selectedRecord.patient?.lastName}</strong> ({selectedRecord.patient?.hospitalNumber})

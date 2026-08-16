@@ -247,7 +247,7 @@ export default function AdmissionsPage() {
       {/* Bed Assignment Modal */}
       {assigningAdmission && (
         <div className="modal-backdrop">
-          <div className="glass animate-scale-in" style={{ width: 400, padding: 24 }}>
+          <div className="glass modal-content animate-scale-in" style={{ width: "100%", maxWidth: 400, padding: 24 }}>
             <h2 style={{ marginTop: 0, marginBottom: 8, fontSize: "1.25rem" }}>Assign Bed</h2>
             <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", marginBottom: 20 }}>
               Assigning bed for <strong>{assigningAdmission.patient.firstName} {assigningAdmission.patient.lastName}</strong> in <strong>{assigningAdmission.ward?.name}</strong>.

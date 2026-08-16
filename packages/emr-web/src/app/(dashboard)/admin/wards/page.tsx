@@ -192,7 +192,7 @@ export default function AdminWardsPage() {
         {/* Add/Edit Ward Modal */}
         {showWardModal && (
           <div className="modal-backdrop">
-            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 480, padding: 28 }}>
+            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 480, padding: 28 }}>
               <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>
                 {editWard ? `Edit Ward: ${editWard.name}` : "Create New Ward"}
               </h2>
@@ -230,7 +230,7 @@ export default function AdminWardsPage() {
         {/* Add New Service Modal (Ward Billing) */}
         {showServiceModal && (
           <div className="modal-backdrop">
-            <div className="glass animate-fade-up" style={{ width: "100%", maxWidth: 540, padding: 28 }}>
+            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 540, padding: 28 }}>
               <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>Add New Service (Ward Billing)</h2>
               <form onSubmit={handleAddService}>
                 <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>

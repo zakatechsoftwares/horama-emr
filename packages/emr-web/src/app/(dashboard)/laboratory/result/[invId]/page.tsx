@@ -465,7 +465,7 @@ export default function LabResultPage() {
 
       {showConfirmModal && (
         <div className="modal-backdrop">
-          <div style={{ background: "var(--bg-primary)", padding: 32, borderRadius: 12, maxWidth: 500, width: "100%" }}>
+          <div className="glass modal-content animate-fade-up" style={{ padding: 32, maxWidth: 500, width: "100%" }}>
             <h3 style={{ marginTop: 0 }}>Confirm Result Submission</h3>
             <p>You are about to save this result. {isPartial ? "It will be saved as PARTIAL." : "It will be marked as COMPLETED and sent to the doctor."}</p>
             {reviewRequested && <p style={{ color: "var(--amber-400)" }}>⚠️ You have requested a review from a Lab Scientist.</p>}

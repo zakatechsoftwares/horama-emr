@@ -176,9 +176,12 @@ select.form-control option { background: var(--navy-800); }
   border: 1px solid var(--border-color) !important;
   box-shadow: var(--shadow-lg, 0 25px 60px rgba(0, 0, 0, 0.6)) !important;
   border-radius: var(--radius-xl, 12px) !important;
-  max-width: 90vw !important;
+  /* Not !important: lets each modal's own inline width/maxWidth (e.g. a small
+     confirm dialog vs. a large form) size the box. This is only a fallback
+     cap for modals that don't set their own, and for small screens. */
+  max-width: 90vw;
+  width: 100%;
   max-height: calc(100vh - 48px) !important;
-  width: 100% !important;
   margin: auto 0 !important;
   overflow-y: auto !important;
   position: relative !important;
