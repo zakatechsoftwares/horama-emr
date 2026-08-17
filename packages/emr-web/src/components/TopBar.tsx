@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { NotificationType } from "@emr/shared";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { useUIStore } from "@/store/uiStore";
+import { X } from "lucide-react";
 
 interface Notification {
   id: string;
@@ -282,8 +283,13 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-backdrop">
       <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 400, padding: 24 }}>
-        <h2 style={{ marginTop: 0, marginBottom: 20, fontSize: "1.25rem" }}>Change Password</h2>
-        
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+          <h2 style={{ margin: 0, fontSize: "1.25rem" }}>Change Password</h2>
+          <button className="btn btn-secondary btn-sm" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+
         {error && (
           <div style={{ padding: "10px", background: "rgba(239,68,68,0.1)", color: "var(--red-400)", borderRadius: 6, marginBottom: 16, fontSize: "0.85rem" }}>
             {error}
