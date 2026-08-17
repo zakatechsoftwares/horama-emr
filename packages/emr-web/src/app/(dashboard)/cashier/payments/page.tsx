@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { PrintableReceipt } from "@/components/print/PrintableReceipt";
 import { useReactToPrint } from "react-to-print";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface PaymentRecord {
   id: string;
@@ -118,10 +119,10 @@ export default function CashierPaymentsPage() {
             </div>
             <div>
               <label className="form-label">Payment Method</label>
-              <select className="form-control" value={method} onChange={(e) => setMethod(e.target.value)}>
+              <SearchableSelect className="form-control" value={method} onChange={(e) => setMethod(e.target.value)}>
                 <option value="">All Methods</option>
                 {METHODS.map((m) => <option key={m} value={m}>{m.replace(/_/g, " ")}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <label className="form-label">Patient Search</label>

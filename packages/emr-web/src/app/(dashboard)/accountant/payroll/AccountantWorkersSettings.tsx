@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 export default function AccountantWorkersSettings() {
   const queryClient = useQueryClient();
@@ -119,7 +120,7 @@ export default function AccountantWorkersSettings() {
                 {editingId === w.id ? (
                   <>
                     <td>
-                      <select
+                      <SearchableSelect
                         className="form-control"
                         value={editForm.bankCode}
                         onChange={(e) => {
@@ -156,7 +157,7 @@ export default function AccountantWorkersSettings() {
                         <option value="Unity Bank">Unity Bank</option>
                         <option value="Wema Bank">Wema Bank</option>
                         <option value="Zenith Bank">Zenith Bank</option>
-                      </select>
+                      </SearchableSelect>
                     </td>
                     <td>
                       <input 

@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { ConsultationOrders } from "./ConsultationOrders";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 
 
@@ -143,32 +144,32 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
           <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
              <div>
                <label className="form-label">General Condition</label>
-               <select className="form-control" value={primaryAssessment.generalCondition || ""} onChange={e => handlePAChange("generalCondition", e.target.value)}>
+               <SearchableSelect className="form-control" value={primaryAssessment.generalCondition || ""} onChange={e => handlePAChange("generalCondition", e.target.value)}>
                  <option value="">Select...</option>
                  <option value="Good">Good</option>
                  <option value="Fair">Fair</option>
                  <option value="Poor">Poor</option>
-               </select>
+               </SearchableSelect>
              </div>
              <div>
                <label className="form-label">Pallor</label>
-               <select className="form-control" value={primaryAssessment.pallor || ""} onChange={e => handlePAChange("pallor", e.target.value)}>
+               <SearchableSelect className="form-control" value={primaryAssessment.pallor || ""} onChange={e => handlePAChange("pallor", e.target.value)}>
                  <option value="">Select...</option>
                  <option value="Pale">Pale</option>
                  <option value="Not pale">Not pale</option>
-               </select>
+               </SearchableSelect>
              </div>
              <div>
                <label className="form-label">Jaundice</label>
-               <select className="form-control" value={primaryAssessment.jaundice || ""} onChange={e => handlePAChange("jaundice", e.target.value)}>
+               <SearchableSelect className="form-control" value={primaryAssessment.jaundice || ""} onChange={e => handlePAChange("jaundice", e.target.value)}>
                  <option value="">Select...</option>
                  <option value="Jaundiced">Jaundiced</option>
                  <option value="Not jaundiced">Not jaundiced</option>
-               </select>
+               </SearchableSelect>
              </div>
               <div>
                 <label className="form-label">Pedal Edema</label>
-                <select className="form-control" value={primaryAssessment.pedalOedema || ""} onChange={e => handlePAChange("pedalOedema", e.target.value)}>
+                <SearchableSelect className="form-control" value={primaryAssessment.pedalOedema || ""} onChange={e => handlePAChange("pedalOedema", e.target.value)}>
                   <option value="">Select...</option>
                   <option value="Absent">Absent (No Edema)</option>
                   <option value="+">+ (Mild / Ankle)</option>
@@ -177,7 +178,7 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
                   <option value="Generalized">Generalized (Anasarca)</option>
                   <option value="Yes">Yes</option>
                   <option value="No">No</option>
-                </select>
+                </SearchableSelect>
                 <input type="text" className="form-control" style={{ marginTop: 8 }} placeholder="Specify severity/location details..." value={primaryAssessment.pedalOedemaDetails || ""} onChange={e => handlePAChange("pedalOedemaDetails", e.target.value)} />
               </div>
           </div>
@@ -189,30 +190,30 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
           <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px" }}>
              <div>
                <label className="form-label">Fundal Height (cm)</label>
-               <select className="form-control" value={primaryAssessment.fundalHeightCm || ""} onChange={e => handlePAChange("fundalHeightCm", e.target.value)}>
+               <SearchableSelect className="form-control" value={primaryAssessment.fundalHeightCm || ""} onChange={e => handlePAChange("fundalHeightCm", e.target.value)}>
                  <option value="">Select...</option>
                  {Array.from({length: 87}, (_, i) => i + 14).map(num => <option key={num} value={num}>{num}</option>)}
-               </select>
+               </SearchableSelect>
              </div>
              <div>
                <label className="form-label">Number of Fetuses</label>
-               <select className="form-control" value={primaryAssessment.noOfFetuses || ""} onChange={e => handlePAChange("noOfFetuses", e.target.value)}>
+               <SearchableSelect className="form-control" value={primaryAssessment.noOfFetuses || ""} onChange={e => handlePAChange("noOfFetuses", e.target.value)}>
                  <option value="">Select...</option>
                  {Array.from({length: 11}, (_, i) => i).map(num => <option key={num} value={num}>{num}</option>)}
-               </select>
+               </SearchableSelect>
              </div>
              <div>
                <label className="form-label">Lie</label>
-               <select className="form-control" value={primaryAssessment.lie || ""} onChange={e => handlePAChange("lie", e.target.value)}>
+               <SearchableSelect className="form-control" value={primaryAssessment.lie || ""} onChange={e => handlePAChange("lie", e.target.value)}>
                  <option value="">Select...</option>
                  <option value="Longitudinal">Longitudinal</option>
                  <option value="Transverse">Transverse</option>
                  <option value="Oblique">Oblique</option>
-               </select>
+               </SearchableSelect>
              </div>
              <div>
                <label className="form-label">Presentation</label>
-               <select className="form-control" value={primaryAssessment.presentation || ""} onChange={e => {
+               <SearchableSelect className="form-control" value={primaryAssessment.presentation || ""} onChange={e => {
                   handlePAChange("presentation", e.target.value);
                   if (e.target.value !== "Others") handlePAChange("presentationOther", "");
                }}>
@@ -222,26 +223,26 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
                  <option value="Shoulder">Shoulder</option>
                  <option value="Cord">Cord</option>
                  <option value="Others">Others</option>
-               </select>
+               </SearchableSelect>
                {primaryAssessment.presentation === "Others" && (
                   <input type="text" className="form-control" style={{ marginTop: 8 }} placeholder="Specify other presentation..." value={primaryAssessment.presentationOther || ""} onChange={e => handlePAChange("presentationOther", e.target.value)} />
                )}
              </div>
              <div>
                <label className="form-label">Descent</label>
-               <select className="form-control" value={primaryAssessment.descent || ""} onChange={e => handlePAChange("descent", e.target.value)}>
+               <SearchableSelect className="form-control" value={primaryAssessment.descent || ""} onChange={e => handlePAChange("descent", e.target.value)}>
                  <option value="">Select...</option>
                  {Array.from({length: 6}, (_, i) => i).map(num => <option key={num} value={num}>{num}/5</option>)}
-               </select>
+               </SearchableSelect>
              </div>
              <div>
                <label className="form-label">Fetal Heart Sounds</label>
-               <select className="form-control" value={primaryAssessment.fetalHeartSounds || ""} onChange={e => handlePAChange("fetalHeartSounds", e.target.value)}>
+               <SearchableSelect className="form-control" value={primaryAssessment.fetalHeartSounds || ""} onChange={e => handlePAChange("fetalHeartSounds", e.target.value)}>
                  <option value="">Select...</option>
                  <option value="Not heard">Not heard</option>
                  <option value="Heard and regular">Heard and regular</option>
                  <option value="Heard and irregular">Heard and irregular</option>
-               </select>
+               </SearchableSelect>
              </div>
           </div>
           <div style={{ marginTop: "16px" }}>
@@ -257,46 +258,46 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16, marginBottom: 16 }}>
                   <div>
                     <label className="form-label" style={{ fontSize: "0.8rem" }}>Dilation</label>
-                    <select className="form-control form-control-sm" value={bishop.dilation} onChange={e => setBishop({...bishop, dilation: parseInt(e.target.value)})}>
+                    <SearchableSelect className="form-control form-control-sm" value={bishop.dilation} onChange={e => setBishop({...bishop, dilation: parseInt(e.target.value)})}>
                       <option value={0}>Closed (0)</option>
                       <option value={1}>1-2cm (1)</option>
                       <option value={2}>3-4cm (2)</option>
                       <option value={3}>&gt;4cm (3)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="form-label" style={{ fontSize: "0.8rem" }}>Effacement</label>
-                    <select className="form-control form-control-sm" value={bishop.effacement} onChange={e => setBishop({...bishop, effacement: parseInt(e.target.value)})}>
+                    <SearchableSelect className="form-control form-control-sm" value={bishop.effacement} onChange={e => setBishop({...bishop, effacement: parseInt(e.target.value)})}>
                       <option value={0}>0-30% (0)</option>
                       <option value={1}>40-50% (1)</option>
                       <option value={2}>60-70% (2)</option>
                       <option value={3}>&gt;80% (3)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="form-label" style={{ fontSize: "0.8rem" }}>Station</label>
-                    <select className="form-control form-control-sm" value={bishop.station} onChange={e => setBishop({...bishop, station: parseInt(e.target.value)})}>
+                    <SearchableSelect className="form-control form-control-sm" value={bishop.station} onChange={e => setBishop({...bishop, station: parseInt(e.target.value)})}>
                       <option value={0}>-3 (0)</option>
                       <option value={1}>-2 (1)</option>
                       <option value={2}>-1 / 0 (2)</option>
                       <option value={3}>+1 / +2 (3)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="form-label" style={{ fontSize: "0.8rem" }}>Consistency</label>
-                    <select className="form-control form-control-sm" value={bishop.consistency} onChange={e => setBishop({...bishop, consistency: parseInt(e.target.value)})}>
+                    <SearchableSelect className="form-control form-control-sm" value={bishop.consistency} onChange={e => setBishop({...bishop, consistency: parseInt(e.target.value)})}>
                       <option value={0}>Firm (0)</option>
                       <option value={1}>Medium (1)</option>
                       <option value={2}>Soft (2)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="form-label" style={{ fontSize: "0.8rem" }}>Position</label>
-                    <select className="form-control form-control-sm" value={bishop.position} onChange={e => setBishop({...bishop, position: parseInt(e.target.value)})}>
+                    <SearchableSelect className="form-control form-control-sm" value={bishop.position} onChange={e => setBishop({...bishop, position: parseInt(e.target.value)})}>
                       <option value={0}>Posterior (0)</option>
                       <option value={1}>Midposition (1)</option>
                       <option value={2}>Anterior (2)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -314,14 +315,14 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
         <div className="glass" style={{ padding: "20px 24px" }}>
           <h3 className="section-title" style={{ marginBottom: "16px" }}>Risk Assessment</h3>
           <div style={{ marginBottom: 16 }}>
-            <select className="form-control" value={primaryAssessment.riskAssessmentStatus || ""} onChange={e => {
+            <SearchableSelect className="form-control" value={primaryAssessment.riskAssessmentStatus || ""} onChange={e => {
               handlePAChange("riskAssessmentStatus", e.target.value);
               if (e.target.value !== "High risk") handlePAChange("riskAssessmentComments", "");
             }}>
               <option value="">Select Risk Level...</option>
               <option value="Low risk">Low Risk</option>
               <option value="High risk">High Risk</option>
-            </select>
+            </SearchableSelect>
           </div>
           
           {primaryAssessment.riskAssessmentStatus === "High risk" && (

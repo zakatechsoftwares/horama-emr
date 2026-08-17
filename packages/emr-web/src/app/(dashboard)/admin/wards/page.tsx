@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface Bed {
   id: string;
@@ -244,10 +245,10 @@ export default function AdminWardsPage() {
                   </div>
                   <div>
                     <label className="form-label">Category *</label>
-                    <select className="form-control" value={serviceForm.category} onChange={(e) => setServiceForm(p => ({ ...p, category: e.target.value }))}>
+                    <SearchableSelect className="form-control" value={serviceForm.category} onChange={(e) => setServiceForm(p => ({ ...p, category: e.target.value }))}>
                       <option value="WARD">WARD</option>
                       <option value="AMENITY_WARD">AMENITY_WARD</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div style={{ gridColumn: "1 / -1" }}>
                     <label className="form-label">Price (₦) *</label>

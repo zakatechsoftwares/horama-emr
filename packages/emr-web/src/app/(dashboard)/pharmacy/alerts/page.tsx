@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface StockAlert {
   id: string;
@@ -68,7 +69,7 @@ export default function PharmacyAlertsPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-              <select
+              <SearchableSelect
                 className="form-control"
                 style={{ width: 180 }}
                 value={typeFilter}
@@ -78,7 +79,7 @@ export default function PharmacyAlertsPage() {
                 {ALERT_TYPES.map((t) => (
                   <option key={t} value={t}>{t.replace("_", " ")}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 

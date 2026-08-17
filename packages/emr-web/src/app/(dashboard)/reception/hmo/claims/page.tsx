@@ -7,6 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/authStore";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface ClaimLine {
   invoiceLineId?: string;
@@ -180,12 +181,12 @@ export default function ReceptionClaimsPage() {
               </div>
               <div>
                 <label className="form-label">HMO Company</label>
-                <select className="form-control" value={selectedCompanyId} onChange={(e) => setSelectedCompanyId(e.target.value)}>
+                <SearchableSelect className="form-control" value={selectedCompanyId} onChange={(e) => setSelectedCompanyId(e.target.value)}>
                   <option value="">Select HMO...</option>
                   {companies.map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
               <div style={{ display: "flex", alignItems: "flex-end" }}>
                 <button className="btn btn-secondary" style={{ width: "100%" }} onClick={loadAuthorizationsAsLines} disabled={!selectedCompanyId}>

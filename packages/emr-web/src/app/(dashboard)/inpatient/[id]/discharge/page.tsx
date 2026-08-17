@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useRouter, useParams } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 export default function DischargeFormPage() {
   const { id } = useParams<{ id: string }>();
@@ -195,7 +196,7 @@ export default function DischargeFormPage() {
             <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 20 }}>
               <div>
                 <label className="form-label">Condition on Discharge</label>
-                <select 
+                <SearchableSelect 
                   className="form-control"
                   value={formData.dischargeCondition}
                   onChange={(e) => setFormData({...formData, dischargeCondition: e.target.value})}
@@ -204,7 +205,7 @@ export default function DischargeFormPage() {
                   <option value="REFERRED">Referred / Transferred</option>
                   <option value="AMA">Discharged Against Medical Advice (DAMA)</option>
                   <option value="DECEASED">Deceased</option>
-                </select>
+                </SearchableSelect>
               </div>
               <div>
                 <label className="form-label">Follow-up Plan</label>

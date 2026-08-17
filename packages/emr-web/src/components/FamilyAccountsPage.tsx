@@ -7,6 +7,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface FamilyProfile {
   id: string;
@@ -148,11 +149,11 @@ export function FamilyAccountsPage() {
                 </div>
                 <div>
                   <label className="form-label">Deposit Method</label>
-                  <select className="form-control" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                  <SearchableSelect className="form-control" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
                     <option value="POS">💳 Moniepoint POS</option>
                     <option value="BANK_TRANSFER">🏦 Moniepoint Bank Transfer</option>
                     <option value="PAYMENT_LINK">🔗 Moniepoint Payment Link</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
 

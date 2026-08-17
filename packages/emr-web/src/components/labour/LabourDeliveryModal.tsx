@@ -6,6 +6,7 @@ import { recordDelivery } from "@/lib/api/labour";
 import toast from "react-hot-toast";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 export default function LabourDeliveryModal({ labourId, patientId, motherLastName, onClose, onSuccess }: { labourId: string, patientId: string, motherLastName: string, onClose: () => void, onSuccess: () => void }) {
   const [loading, setLoading] = useState(false);
@@ -151,20 +152,20 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
                     </div>
                     <div>
                       <label className="form-label">Delivery Procedure (Billing)</label>
-                      <select name="serviceId" value={formData.serviceId} onChange={(e) => handleChange(index, e)} required className="form-control">
+                      <SearchableSelect name="serviceId" value={formData.serviceId} onChange={(e) => handleChange(index, e)} required className="form-control">
                         <option value="">Select Procedure...</option>
                         {services.map((s: any) => (
                           <option key={s.id} value={s.id}>{s.name} (₦{Number(s.price).toLocaleString()})</option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     </div>
                     <div>
                       <label className="form-label">Mode of Delivery</label>
-                      <select name="modeOfDelivery" value={formData.modeOfDelivery} onChange={(e) => handleChange(index, e)} className="form-control">
+                      <SearchableSelect name="modeOfDelivery" value={formData.modeOfDelivery} onChange={(e) => handleChange(index, e)} className="form-control">
                         <option value="SVD">Spontaneous Vaginal Delivery (SVD)</option>
                         <option value="Assisted Vaginal Delivery">Assisted Vaginal Delivery</option>
                         <option value="Cesarean Section">Cesarean Section</option>
-                      </select>
+                      </SearchableSelect>
                     </div>
                   </div>
                   
@@ -186,14 +187,14 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
                     </div>
                     <div>
                       <label className="form-label">Perineum</label>
-                      <select name="perineum" value={formData.perineum} onChange={(e) => handleChange(index, e)} className="form-control">
+                      <SearchableSelect name="perineum" value={formData.perineum} onChange={(e) => handleChange(index, e)} className="form-control">
                         <option value="Intact">Intact</option>
                         <option value="1st Degree Tear">1st Degree Tear</option>
                         <option value="2nd Degree Tear">2nd Degree Tear</option>
                         <option value="3rd Degree Tear">3rd Degree Tear</option>
                         <option value="4th Degree Tear">4th Degree Tear</option>
                         <option value="Episiotomy">Episiotomy</option>
-                      </select>
+                      </SearchableSelect>
                     </div>
                   </div>
 
@@ -204,10 +205,10 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
                     </div>
                     <div>
                       <label className="form-label">3rd Stage Management</label>
-                      <select name="thirdStageManagement" value={formData.thirdStageManagement} onChange={(e) => handleChange(index, e)} className="form-control">
+                      <SearchableSelect name="thirdStageManagement" value={formData.thirdStageManagement} onChange={(e) => handleChange(index, e)} className="form-control">
                         <option value="Active management of third stage of labour">Active Management</option>
                         <option value="Expectant management of third stage of labour">Expectant Management</option>
-                      </select>
+                      </SearchableSelect>
                     </div>
                   </div>
 
@@ -222,11 +223,11 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
                   <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
                     <div>
                       <label className="form-label">Sex</label>
-                      <select name="babySex" value={formData.babySex} onChange={(e) => handleChange(index, e)} className="form-control">
+                      <SearchableSelect name="babySex" value={formData.babySex} onChange={(e) => handleChange(index, e)} className="form-control">
                         <option value="Male">Male</option>
                         <option value="Female">Female</option>
                         <option value="Ambiguous">Ambiguous</option>
-                      </select>
+                      </SearchableSelect>
                     </div>
                     <div>
                       <label className="form-label">Birth Weight (g)</label>
@@ -234,37 +235,37 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
                     </div>
                     <div>
                       <label className="form-label">Outcome</label>
-                      <select name="babyOutcome" value={formData.babyOutcome} onChange={(e) => handleChange(index, e)} className="form-control">
+                      <SearchableSelect name="babyOutcome" value={formData.babyOutcome} onChange={(e) => handleChange(index, e)} className="form-control">
                         <option value="Alive and well">Alive and well</option>
                         <option value="NICU Admission">NICU Admission</option>
                         <option value="Stillbirth (Fresh)">Stillbirth (Fresh)</option>
                         <option value="Stillbirth (Macerated)">Stillbirth (Macerated)</option>
                         <option value="Early Neonatal Death">Early Neonatal Death</option>
-                      </select>
+                      </SearchableSelect>
                     </div>
                   </div>
 
                   <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
                     <div>
                       <label className="form-label">APGAR 1 min</label>
-                      <select name="babyApgar1Min" value={formData.babyApgar1Min} onChange={(e) => handleChange(index, e)} className="form-control">
+                      <SearchableSelect name="babyApgar1Min" value={formData.babyApgar1Min} onChange={(e) => handleChange(index, e)} className="form-control">
                         <option value="">Select...</option>
                         {[0,1,2,3,4,5,6,7,8,9,10].map(n => <option key={n} value={n}>{n}</option>)}
-                      </select>
+                      </SearchableSelect>
                     </div>
                     <div>
                       <label className="form-label">APGAR 5 min</label>
-                      <select name="babyApgar5Min" value={formData.babyApgar5Min} onChange={(e) => handleChange(index, e)} className="form-control">
+                      <SearchableSelect name="babyApgar5Min" value={formData.babyApgar5Min} onChange={(e) => handleChange(index, e)} className="form-control">
                         <option value="">Select...</option>
                         {[0,1,2,3,4,5,6,7,8,9,10].map(n => <option key={n} value={n}>{n}</option>)}
-                      </select>
+                      </SearchableSelect>
                     </div>
                     <div>
                       <label className="form-label">APGAR 10 min</label>
-                      <select name="babyApgar10Min" value={formData.babyApgar10Min} onChange={(e) => handleChange(index, e)} className="form-control">
+                      <SearchableSelect name="babyApgar10Min" value={formData.babyApgar10Min} onChange={(e) => handleChange(index, e)} className="form-control">
                         <option value="">Select...</option>
                         {[0,1,2,3,4,5,6,7,8,9,10].map(n => <option key={n} value={n}>{n}</option>)}
-                      </select>
+                      </SearchableSelect>
                     </div>
                   </div>
 

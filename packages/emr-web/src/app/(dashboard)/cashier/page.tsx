@@ -7,6 +7,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
 import { format } from "date-fns";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface Invoice {
   id: string;
@@ -98,11 +99,11 @@ export default function CashierPage() {
                 onChange={(e) => setSearchQuery(e.target.value)} 
                 style={{ width: 250 }}
               />
-              <select className="form-control form-control-sm" value={paymentTypeFilter} onChange={e => setPaymentTypeFilter(e.target.value)} style={{ width: 180 }}>
+              <SearchableSelect className="form-control form-control-sm" value={paymentTypeFilter} onChange={e => setPaymentTypeFilter(e.target.value)} style={{ width: 180 }}>
                 <option value="">All Payment Types</option>
                 <option value="OUT_OF_POCKET">Out of Pocket</option>
                 <option value="FAMILY_DEFERRED">Family Deferred</option>
-              </select>
+              </SearchableSelect>
               <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
             </div>
           </div>

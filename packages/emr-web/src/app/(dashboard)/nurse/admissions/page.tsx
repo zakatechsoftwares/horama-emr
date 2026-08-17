@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { SearchableSelect } from "@/components/SearchableSelect";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
@@ -254,7 +255,7 @@ export default function AdmissionsPage() {
             </p>
 
             <label className="form-label">Select Available Bed</label>
-            <select 
+            <SearchableSelect 
               className="form-control" 
               value={selectedBedId} 
               onChange={e => setSelectedBedId(e.target.value)}
@@ -264,7 +265,7 @@ export default function AdmissionsPage() {
               {beds.filter(b => b.status === "AVAILABLE").map(b => (
                 <option key={b.id} value={b.id}>Bed {b.bedNo}</option>
               ))}
-            </select>
+            </SearchableSelect>
 
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button className="btn btn-secondary" onClick={() => { setAssigningAdmission(null); setSelectedBedId(""); }} disabled={assigning}>Cancel</button>

@@ -7,6 +7,7 @@ import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 import { Calendar, Plus, Clock, ChevronLeft, ChevronRight, Lock, Eye, Edit3, Trash2, X } from "lucide-react";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 const SHIFT_COLUMNS = [
   { id: "MORNING", label: "Morning Shift", icon: "🌅", colorClass: "badge-cyan" },
@@ -430,24 +431,24 @@ export default function StaffDutyRosterPage() {
               style={{ flex: 1, minWidth: 200 }} 
             />
 
-            <select 
-              className="form-control" 
-              value={filterCadre} 
-              onChange={(e) => setFilterCadre(e.target.value)} 
+            <SearchableSelect
+              className="form-control"
+              value={filterCadre}
+              onChange={(e) => setFilterCadre(e.target.value)}
               style={{ width: 190 }}
             >
               {CADRES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
-            </select>
+            </SearchableSelect>
 
-            <select 
-              className="form-control" 
-              value={filterDept} 
-              onChange={(e) => setFilterDept(e.target.value)} 
+            <SearchableSelect
+              className="form-control"
+              value={filterDept}
+              onChange={(e) => setFilterDept(e.target.value)}
               style={{ width: 190 }}
             >
               <option value="">All Departments</option>
               {getCadreDepartmentOptions("ALL").map(d => <option key={d} value={d}>{d}</option>)}
-            </select>
+            </SearchableSelect>
 
             {(searchStaff || filterCadre !== "ALL" || filterDept) && (
               <button 
@@ -634,7 +635,7 @@ export default function StaffDutyRosterPage() {
                   {/* Cadre Selector */}
                   <div>
                     <label className="form-label">Target Cadre *</label>
-                    <select
+                    <SearchableSelect
                       className="form-control"
                       value={singleEditModal.cadre}
                       onChange={(e) => {
@@ -655,14 +656,14 @@ export default function StaffDutyRosterPage() {
                           {c.label}
                         </option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   {/* Staff Member Selector */}
                   <div>
                     <label className="form-label">Assigned Staff Member *</label>
-                    <select 
-                      className="form-control" 
+                    <SearchableSelect
+                      className="form-control"
                       value={singleEditModal.assignedUserId}
                       onChange={(e) => setSingleEditModal({ ...singleEditModal, assignedUserId: e.target.value })}
                       style={{ background: "var(--bg-card)", color: "var(--text-primary)" }}
@@ -673,13 +674,13 @@ export default function StaffDutyRosterPage() {
                           {staff.firstName} {staff.lastName} ({staff.role?.replace("_", " ")})
                         </option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   {/* Department Selector */}
                   <div>
                     <label className="form-label">Department / Ward *</label>
-                    <select 
+                    <SearchableSelect
                       className="form-control"
                       value={singleEditModal.department}
                       onChange={(e) => setSingleEditModal({ ...singleEditModal, department: e.target.value })}
@@ -688,7 +689,7 @@ export default function StaffDutyRosterPage() {
                       {getCadreDepartmentOptions(singleEditModal.cadre).map((d) => (
                         <option key={d} value={d} style={{ background: "#1e293b", color: "#fff" }}>{d}</option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 
@@ -806,9 +807,9 @@ export default function StaffDutyRosterPage() {
                 <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
                   <div>
                     <label className="form-label">Target Staff Cadre *</label>
-                    <select 
-                      className="form-control" 
-                      value={prepCadre} 
+                    <SearchableSelect
+                      className="form-control"
+                      value={prepCadre}
                       onChange={(e) => setPrepCadre(e.target.value)}
                       disabled={!isAdmin && isHeadOfCadre}
                       style={{ background: "var(--bg-card)", color: "var(--text-primary)" }}
@@ -816,21 +817,21 @@ export default function StaffDutyRosterPage() {
                       {CADRES.filter(c => c.id !== "ALL").map(c => (
                         <option key={c.id} value={c.id} style={{ background: "#1e293b", color: "#fff" }}>{c.label}</option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   <div>
                     <label className="form-label">Department / Ward *</label>
-                    <select 
-                      className="form-control" 
-                      value={prepDept} 
+                    <SearchableSelect
+                      className="form-control"
+                      value={prepDept}
                       onChange={(e) => setPrepDept(e.target.value)}
                       style={{ background: "var(--bg-card)", color: "var(--text-primary)" }}
                     >
                       {activeDeptOptions.map(d => (
                         <option key={d} value={d} style={{ background: "#1e293b", color: "#fff" }}>{d}</option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 
@@ -876,12 +877,12 @@ export default function StaffDutyRosterPage() {
 
                               return (
                                 <td key={shiftObj.id} style={{ padding: "6px 8px", borderRight: "2px solid var(--border-color)", position: "relative" }}>
-                                  <select 
+                                  <SearchableSelect
                                     className="form-control"
-                                    style={{ 
-                                      fontSize: "0.8rem", 
-                                      padding: "6px 8px", 
-                                      width: "100%", 
+                                    style={{
+                                      fontSize: "0.8rem",
+                                      padding: "6px 8px",
+                                      width: "100%",
                                       background: "var(--bg-card)",
                                       color: "var(--text-primary)",
                                       borderColor: "var(--border-color)",
@@ -897,7 +898,7 @@ export default function StaffDutyRosterPage() {
                                         {staff.firstName} {staff.lastName}
                                       </option>
                                     ))}
-                                  </select>
+                                  </SearchableSelect>
                                 </td>
                               );
                             })}

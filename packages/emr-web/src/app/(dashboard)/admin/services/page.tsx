@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { SearchableSelect } from "@/components/SearchableSelect";
 import toast from "react-hot-toast";
 
 interface Service {
@@ -121,9 +122,9 @@ export default function AdminServicesPage() {
                   </div>
                   <div>
                     <label className="form-label">Category *</label>
-                    <select className="form-control" value={form.category} onChange={setF("category")}>
+                    <SearchableSelect className="form-control" value={form.category} onChange={setF("category")}>
                       {CATEGORIES.map((c) => <option key={c} value={c}>{c.replace(/_/g, " ")}</option>)}
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="form-label">Price (₦) *</label>

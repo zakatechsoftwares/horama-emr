@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { Plus, MessageSquare, AlertTriangle } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 const SEVERITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
@@ -160,16 +161,16 @@ export default function StaffIncidentsPage() {
               <div style={{ display: "flex", gap: 16, marginBottom: 24 }}>
                 <div style={{ flex: 1 }}>
                   <label className="form-label">Department</label>
-                  <select className="form-control" value={formData.department} onChange={e => setFormData({ ...formData, department: e.target.value })}>
+                  <SearchableSelect className="form-control" value={formData.department} onChange={e => setFormData({ ...formData, department: e.target.value })}>
                     {dynamicDepartments.map(d => <option key={d} value={d}>{d}</option>)}
-                  </select>
+                  </SearchableSelect>
                 </div>
-                
+
                 <div style={{ flex: 1 }}>
                   <label className="form-label">Severity</label>
-                  <select className="form-control" value={formData.severity} onChange={e => setFormData({ ...formData, severity: e.target.value })}>
+                  <SearchableSelect className="form-control" value={formData.severity} onChange={e => setFormData({ ...formData, severity: e.target.value })}>
                     {SEVERITIES.map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
               

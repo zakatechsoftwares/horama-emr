@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { SearchableSelect } from "@/components/SearchableSelect";
 import Link from "next/link";
 
 interface PaymentLine {
@@ -164,7 +165,7 @@ export default function ProprietorPaymentsPage() {
             </div>
             <div>
               <label className="form-label">Cashier / Staff</label>
-              <select
+              <SearchableSelect
                 className="form-control"
                 value={filters.cashierId}
                 onChange={e => setFilters(f => ({ ...f, cashierId: e.target.value }))}
@@ -175,11 +176,11 @@ export default function ProprietorPaymentsPage() {
                     {c.firstName} {c.lastName} ({c.role})
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <label className="form-label">Payment Method</label>
-              <select
+              <SearchableSelect
                 className="form-control"
                 value={filters.method}
                 onChange={e => setFilters(f => ({ ...f, method: e.target.value }))}
@@ -188,7 +189,7 @@ export default function ProprietorPaymentsPage() {
                 {METHODS.map(m => (
                   <option key={m} value={m}>{m.replace(/_/g, " ")}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <label className="form-label">Patient Search</label>

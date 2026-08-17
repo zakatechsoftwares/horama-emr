@@ -8,6 +8,7 @@ import { useAuthStore } from "@/store/authStore";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 import { calculatePrescriptionQuantity, splitDose, splitDuration } from "@/lib/prescriptionUtils";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 // ── Checkbox Pill helper ─────────────────────────────────────────────────────
 function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -902,7 +903,7 @@ export default function NewEncounterPage() {
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
                 <div>
                   <label className="form-label">Consultation Type</label>
-                  <select className="form-control" value={consultationType} onChange={(e) => setConsultationType(e.target.value)}>
+                  <SearchableSelect className="form-control" value={consultationType} onChange={(e) => setConsultationType(e.target.value)}>
                     {services.filter(s => s.category === "CONSULTATION").map(s => (
                       <option key={s.id} value={s.id}>
                         {s.name} (₦{Number(s.price).toLocaleString()})
@@ -911,23 +912,23 @@ export default function NewEncounterPage() {
                     {consultationType && !services.some(s => s.id === consultationType) && (
                       <option value={consultationType}>{consultationType}</option>
                     )}
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <label className="form-label">Place of Consultation</label>
-                  <select className="form-control" value={consultationPlace} onChange={(e) => setConsultationPlace(e.target.value)}>
+                  <SearchableSelect className="form-control" value={consultationPlace} onChange={(e) => setConsultationPlace(e.target.value)}>
                     <option value="CLINIC">Clinic</option>
                     <option value="EMERGENCY">Emergency Department</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <label className="form-label">Source of History</label>
-                  <select className="form-control" value={historySource} onChange={(e) => setHistorySource(e.target.value)}>
+                  <SearchableSelect className="form-control" value={historySource} onChange={(e) => setHistorySource(e.target.value)}>
                     <option>Patient</option>
                     <option>Relative</option>
                     <option>Referral Letter</option>
                     <option>Patient & Relative</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
               <div style={{ marginTop: 16, display: "flex", alignItems: "center", gap: 12 }}>
@@ -1067,15 +1068,15 @@ export default function NewEncounterPage() {
                           <td style={{ padding: "6px 8px", textAlign: "center" }}><input type="checkbox" checked={misc.confirmed} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, confirmed: e.target.checked } : x))} /></td>
                           <td style={{ padding: "6px 8px" }}><input className="form-control" value={misc.ga} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, ga: e.target.value } : x))} placeholder="Weeks" style={{ width: 70 }} /></td>
                           <td style={{ padding: "6px 8px" }}>
-                            <select className="form-control" value={misc.type} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, type: e.target.value } : x))}>
+                            <SearchableSelect className="form-control" value={misc.type} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, type: e.target.value } : x))}>
                               <option value="spontaneous">Spontaneous</option>
                               <option value="induced">Induced</option>
-                            </select>
+                            </SearchableSelect>
                           </td>
                           <td style={{ padding: "6px 8px" }}>
-                            <select className="form-control" value={misc.management} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, management: e.target.value } : x))}>
+                            <SearchableSelect className="form-control" value={misc.management} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, management: e.target.value } : x))}>
                               <option value="none">None</option><option value="medical">Medical</option><option value="mva">MVA</option><option value="d&c">D&C</option>
-                            </select>
+                            </SearchableSelect>
                           </td>
                           <td style={{ padding: "6px 8px" }}><input className="form-control" value={misc.complications} onChange={(e) => setPastMiscarriages(p => p.map((x, j) => j === i ? { ...x, complications: e.target.value } : x))} placeholder="Sepsis, bleeding..." /></td>
                           <td style={{ padding: "6px 8px" }}>{pastMiscarriages.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setPastMiscarriages(p => p.filter((_, j) => j !== i))}>✕</button>}</td>
@@ -1247,9 +1248,9 @@ export default function NewEncounterPage() {
                   {[["distress", ["no distress", "mild distress", "moderate distress", "severe distress", "respiratory distress"]], ["appearance", ["not ill-looking", "acutely ill-looking", "chronically ill-looking"]], ["hydration", ["well hydrated", "mildly dehydrated", "moderately dehydrated", "severely dehydrated"]], ["nutrition", ["well nourished", "undernourished", "cachectic", "obese"]]].map(([key, opts]) => (
                     <div key={key as string}>
                       <label className="form-label">{(key as string).charAt(0).toUpperCase() + (key as string).slice(1)}</label>
-                      <select className="form-control" value={(generalExam as any)[key as string]} onChange={(e) => setGeneralExam((p) => ({ ...p, [key as string]: e.target.value }))}>
+                      <SearchableSelect className="form-control" value={(generalExam as any)[key as string]} onChange={(e) => setGeneralExam((p) => ({ ...p, [key as string]: e.target.value }))}>
                         {(opts as string[]).map((o) => <option key={o} value={o}>{o}</option>)}
-                      </select>
+                      </SearchableSelect>
                     </div>
                   ))}
                 </div>
@@ -1309,7 +1310,7 @@ export default function NewEncounterPage() {
                   <label className="form-label" style={{ fontWeight: 600, color: "var(--teal-400)", marginBottom: 6 }}>
                     📊 Vital Signs Monitoring Frequency
                   </label>
-                  <select
+                  <SearchableSelect
                     className="form-control"
                     value={vitalsFrequency}
                     onChange={(e) => setVitalsFrequency(e.target.value)}
@@ -1325,7 +1326,7 @@ export default function NewEncounterPage() {
                     <option value="8h">⏱️ 8 Hourly (Every 8 hours)</option>
                     <option value="12h">⏱️ 12 Hourly (Every 12 hours)</option>
                     <option value="24h">📅 Once Daily (Every 24 hours)</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
                 {managementPlanList.map((planItem, i) => (
                   <div key={i} style={{ display: "flex", gap: 10, marginBottom: 8 }}>
@@ -1336,7 +1337,7 @@ export default function NewEncounterPage() {
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setManagementPlanList((p) => [...p, { plan: "" }])}>+ Add Plan</button>
 
                 <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
-                  <select
+                  <SearchableSelect
                     className="form-control"
                     value={currentOtherServiceId}
                     onChange={(e) => setCurrentOtherServiceId(e.target.value)}
@@ -1346,7 +1347,7 @@ export default function NewEncounterPage() {
                     {services.filter((s) => s.category === "OTHER").map((s) => (
                       <option key={s.id} value={s.id}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                   <button
                     type="button"
                     className="btn btn-secondary"
@@ -1381,7 +1382,7 @@ export default function NewEncounterPage() {
                       {invOrders.map((inv, i) => (
                         <tr key={i}>
                           <td style={{ padding: "6px 8px" }}>
-                            <select className="form-control" value={inv.serviceId} onChange={(e) => {
+                            <SearchableSelect className="form-control" value={inv.serviceId} onChange={(e) => {
                               const svc = services.find((s) => s.id === e.target.value);
                               setInvOrders((p) => p.map((x, j) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
                             }}>
@@ -1389,14 +1390,14 @@ export default function NewEncounterPage() {
                               {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY" || s.category === "ULTRASOUND").map((s) => (
                                 <option key={s.id} value={s.id} disabled={invOrders.some((x, idx) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                               ))}
-                            </select>
+                            </SearchableSelect>
                           </td>
                           <td style={{ padding: "6px 8px", width: 160 }}>
-                            <select className="form-control" value={inv.urgency} onChange={(e) => setInvOrders((p) => p.map((x, j) => j === i ? { ...x, urgency: e.target.value } : x))}>
+                            <SearchableSelect className="form-control" value={inv.urgency} onChange={(e) => setInvOrders((p) => p.map((x, j) => j === i ? { ...x, urgency: e.target.value } : x))}>
                               <option value="ROUTINE">Routine</option>
                               <option value="URGENT">Urgent</option>
                               <option value="STAT">STAT</option>
-                            </select>
+                            </SearchableSelect>
                           </td>
                           <td style={{ padding: "6px 8px", width: 50 }}>
                             {invOrders.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setInvOrders((p) => p.filter((_, j) => j !== i))}>✕</button>}
@@ -1423,7 +1424,7 @@ export default function NewEncounterPage() {
                       {radOrders.map((inv, i) => (
                         <tr key={i}>
                           <td style={{ padding: "6px 8px" }}>
-                            <select className="form-control" value={inv.serviceId} onChange={(e) => {
+                            <SearchableSelect className="form-control" value={inv.serviceId} onChange={(e) => {
                               const svc = services.find((s) => s.id === e.target.value);
                               setRadOrders((p) => p.map((x, j) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
                             }}>
@@ -1431,14 +1432,14 @@ export default function NewEncounterPage() {
                               {services.filter((s) => s.category === "RADIOLOGY").map((s) => (
                                 <option key={s.id} value={s.id} disabled={radOrders.some((x, idx) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                               ))}
-                            </select>
+                            </SearchableSelect>
                           </td>
                           <td style={{ padding: "6px 8px", width: 160 }}>
-                            <select className="form-control" value={inv.urgency} onChange={(e) => setRadOrders((p) => p.map((x, j) => j === i ? { ...x, urgency: e.target.value } : x))}>
+                            <SearchableSelect className="form-control" value={inv.urgency} onChange={(e) => setRadOrders((p) => p.map((x, j) => j === i ? { ...x, urgency: e.target.value } : x))}>
                               <option value="ROUTINE">Routine</option>
                               <option value="URGENT">Urgent</option>
                               <option value="STAT">STAT</option>
-                            </select>
+                            </SearchableSelect>
                           </td>
                           <td style={{ padding: "6px 8px", width: 50 }}>
                             {radOrders.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRadOrders((p) => p.filter((_, j) => j !== i))}>✕</button>}
@@ -1467,7 +1468,7 @@ export default function NewEncounterPage() {
                         return (
                           <tr key={i}>
                             <td style={{ padding: "6px 8px" }}>
-                              <select
+                              <SearchableSelect
                                 className="form-control"
                                 value={line.drugItemId}
                                 style={selectedDrug?.isNearExpiry ? { color: "#dc2626", fontWeight: "bold", borderColor: "#ef4444" } : undefined}
@@ -1490,7 +1491,7 @@ export default function NewEncounterPage() {
                                     {(drug as any).price ? ` — ₦${Number((drug as any).price).toLocaleString()}` : ""}
                                   </option>
                                 ))}
-                              </select>
+                              </SearchableSelect>
                               {selectedDrug?.isNearExpiry && (
                                 <div style={{ color: "#dc2626", fontSize: "0.72rem", fontWeight: "bold", marginTop: 2 }}>
                                   ⚠️ Near Expiry Drug Selected
@@ -1507,7 +1508,7 @@ export default function NewEncounterPage() {
                                 placeholder="e.g. 2 or 500"
                                 style={{ flex: 1, minWidth: 60 }}
                               />
-                              <select
+                              <SearchableSelect
                                 className="form-control"
                                 value={line.doseUnit}
                                 onChange={(e) => updateRxLine(i, { doseUnit: e.target.value })}
@@ -1516,11 +1517,11 @@ export default function NewEncounterPage() {
                                 {["mg", "g", "ml", "IU", "tabs", "caps", "sachets", "ampoules", "vials", "puffs", "drops", "bags"].map((u) => (
                                   <option key={u} value={u}>{u}</option>
                                 ))}
-                              </select>
+                              </SearchableSelect>
                             </div>
                           </td>
                           <td style={{ padding: "6px 8px" }}>
-                            <select className="form-control" value={line.frequency} onChange={(e) => updateRxLine(i, { frequency: e.target.value })}>
+                            <SearchableSelect className="form-control" value={line.frequency} onChange={(e) => updateRxLine(i, { frequency: e.target.value })}>
                               <option value="">Select...</option>
                               <option value="STAT">STAT (Once)</option>
                               <option value="OD">OD (Daily)</option>
@@ -1528,7 +1529,7 @@ export default function NewEncounterPage() {
                               <option value="TDS">TDS (Thrice daily)</option>
                               <option value="QDS">QDS (Four times daily)</option>
                               <option value="PRN">PRN (As needed)</option>
-                            </select>
+                            </SearchableSelect>
                           </td>
                           <td style={{ padding: "6px 8px" }}>
                             <div style={{ display: "flex", gap: 6 }}>
@@ -1540,7 +1541,7 @@ export default function NewEncounterPage() {
                                 placeholder="5"
                                 style={{ flex: 1, minWidth: 50 }}
                               />
-                              <select
+                              <SearchableSelect
                                 className="form-control"
                                 value={line.durationUnit}
                                 onChange={(e) => updateRxLine(i, { durationUnit: e.target.value })}
@@ -1550,13 +1551,13 @@ export default function NewEncounterPage() {
                                 <option value="weeks">weeks</option>
                                 <option value="months">months</option>
                                 <option value="doses">doses</option>
-                              </select>
+                              </SearchableSelect>
                             </div>
                           </td>
                           <td style={{ padding: "6px 8px" }}>
-                            <select className="form-control" value={line.route} onChange={(e) => updateRxLine(i, { route: e.target.value })}>
+                            <SearchableSelect className="form-control" value={line.route} onChange={(e) => updateRxLine(i, { route: e.target.value })}>
                               {["oral", "IV", "IM", "SC", "topical", "inhalation", "sublingual", "rectal"].map((r) => <option key={r} value={r}>{r}</option>)}
-                            </select>
+                            </SearchableSelect>
                           </td>
                           <td style={{ padding: "6px 8px" }}>
                             {rxLines.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRxLines((p) => p.filter((_, j) => j !== i))}>✕</button>}
@@ -1572,14 +1573,14 @@ export default function NewEncounterPage() {
 
               <Section title="Surgical Procedures" icon="🩺">
                 <div style={{ display: "flex", gap: 12, marginBottom: 16 }}>
-                  <select className="form-control" value={currentProcId} onChange={(e) => setCurrentProcId(e.target.value)} style={{ flex: 1 }}>
+                  <SearchableSelect className="form-control" value={currentProcId} onChange={(e) => setCurrentProcId(e.target.value)} style={{ flex: 1 }}>
                     <option value="">Select a surgical procedure...</option>
                     {services.filter(s => s.category === "SURGICAL_PROCEDURE" || s.category === "PROCEDURE" || s.category === "SURGICAL PROCEDURE").map(proc => (
                       <option key={proc.id} value={proc.id}>
                         {proc.name} {proc.price ? `— ₦${Number(proc.price).toLocaleString()}` : ""}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                   <button
                     type="button"
                     className="btn btn-primary"
@@ -1636,7 +1637,7 @@ export default function NewEncounterPage() {
               <Section title="Inpatient Admission" icon="🏥">
                 <div style={{ padding: "16px", background: "rgba(26,94,140,0.05)", borderRadius: "var(--radius-md)", border: "1px dashed var(--teal-500)" }}>
                   <label className="form-label" style={{ color: "var(--teal-400)" }}>Admit Patient to Ward</label>
-                  <select className="form-control" value={admissionWardId} onChange={(e) => setAdmissionWardId(e.target.value)}>
+                  <SearchableSelect className="form-control" value={admissionWardId} onChange={(e) => setAdmissionWardId(e.target.value)}>
                     <option value="">-- Do not admit --</option>
                     {wards.map(w => (
                       <option key={w.id} value={w.id}>
@@ -1646,7 +1647,7 @@ export default function NewEncounterPage() {
                           : ""}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                   <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 10, marginBottom: 0 }}>
                     Selecting a ward generates an admission request and billing invoice. The ward nurse will assign a bed once payment is confirmed.
                   </p>

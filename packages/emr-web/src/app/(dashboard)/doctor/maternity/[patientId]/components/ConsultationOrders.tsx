@@ -4,6 +4,7 @@
 import { useState, useEffect } from "react";
 import { api } from "@/lib/api";
 import { calculatePrescriptionQuantity } from "@/lib/prescriptionUtils";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 export function ConsultationOrders({ 
   rxLines, setRxLines, 
@@ -62,7 +63,7 @@ export function ConsultationOrders({
               {invOrders.map((inv: any, i: number) => (
                 <tr key={i}>
                   <td style={{ padding: "6px 8px" }}>
-                    <select className="form-control" value={inv.serviceId} onChange={(e) => {
+                    <SearchableSelect className="form-control" value={inv.serviceId} onChange={(e) => {
                       const svc = services.find((s) => s.id === e.target.value);
                       setInvOrders((p: any) => p.map((x: any, j: number) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
                     }}>
@@ -70,14 +71,14 @@ export function ConsultationOrders({
                       {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY" || s.category === "ULTRASOUND").map((s) => (
                         <option key={s.id} value={s.id} disabled={invOrders.some((x: any, idx: number) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </td>
                   <td style={{ padding: "6px 8px", width: 160 }}>
-                    <select className="form-control" value={inv.urgency} onChange={(e) => setInvOrders((p: any) => p.map((x: any, j: number) => j === i ? { ...x, urgency: e.target.value } : x))}>
+                    <SearchableSelect className="form-control" value={inv.urgency} onChange={(e) => setInvOrders((p: any) => p.map((x: any, j: number) => j === i ? { ...x, urgency: e.target.value } : x))}>
                       <option value="ROUTINE">Routine</option>
                       <option value="URGENT">Urgent</option>
                       <option value="STAT">STAT</option>
-                    </select>
+                    </SearchableSelect>
                   </td>
                   <td style={{ padding: "6px 8px", width: 50 }}>
                     {invOrders.length > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setInvOrders((p: any) => p.filter((_: any, j: number) => j !== i))}>✕</button>}
@@ -108,7 +109,7 @@ export function ConsultationOrders({
                 return (
                   <tr key={i}>
                     <td style={{ padding: "6px 8px" }}>
-                      <select
+                      <SearchableSelect
                         className="form-control"
                         value={line.drugItemId}
                         style={selectedDrug?.isNearExpiry ? { color: "#dc2626", fontWeight: "bold", borderColor: "#ef4444" } : undefined}
@@ -129,7 +130,7 @@ export function ConsultationOrders({
                             {drug.genericName} {drug.strength && `(${drug.strength})`}
                           </option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                       {selectedDrug?.isNearExpiry && (
                         <div style={{ color: "#dc2626", fontSize: "0.72rem", fontWeight: "bold", marginTop: 2 }}>
                           ⚠️ Near Expiry Drug Selected
@@ -146,7 +147,7 @@ export function ConsultationOrders({
                         placeholder="e.g. 2 or 500"
                         style={{ flex: 1, minWidth: 60 }}
                       />
-                      <select
+                      <SearchableSelect
                         className="form-control"
                         value={line.doseUnit}
                         onChange={(e) => updateRxLine(i, { doseUnit: e.target.value })}
@@ -155,11 +156,11 @@ export function ConsultationOrders({
                         {["mg", "g", "ml", "IU", "tabs", "caps", "sachets", "ampoules", "vials", "puffs", "drops", "bags"].map((u) => (
                           <option key={u} value={u}>{u}</option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     </div>
                   </td>
                   <td style={{ padding: "6px 8px" }}>
-                    <select className="form-control" value={line.frequency} onChange={(e) => updateRxLine(i, { frequency: e.target.value })}>
+                    <SearchableSelect className="form-control" value={line.frequency} onChange={(e) => updateRxLine(i, { frequency: e.target.value })}>
                       <option value="">Select...</option>
                       <option value="STAT">STAT (Once)</option>
                       <option value="OD">OD (Daily)</option>
@@ -167,7 +168,7 @@ export function ConsultationOrders({
                       <option value="TDS">TDS (Thrice daily)</option>
                       <option value="QDS">QDS (Four times daily)</option>
                       <option value="PRN">PRN (As needed)</option>
-                    </select>
+                    </SearchableSelect>
                   </td>
                   <td style={{ padding: "6px 8px" }}>
                     <div style={{ display: "flex", gap: 6 }}>
@@ -179,7 +180,7 @@ export function ConsultationOrders({
                         placeholder="5"
                         style={{ flex: 1, minWidth: 50 }}
                       />
-                      <select
+                      <SearchableSelect
                         className="form-control"
                         value={line.durationUnit}
                         onChange={(e) => updateRxLine(i, { durationUnit: e.target.value })}
@@ -189,13 +190,13 @@ export function ConsultationOrders({
                         <option value="weeks">weeks</option>
                         <option value="months">months</option>
                         <option value="doses">doses</option>
-                      </select>
+                      </SearchableSelect>
                     </div>
                   </td>
                   <td style={{ padding: "6px 8px" }}>
-                    <select className="form-control" value={line.route} onChange={(e) => updateRxLine(i, { route: e.target.value })}>
+                    <SearchableSelect className="form-control" value={line.route} onChange={(e) => updateRxLine(i, { route: e.target.value })}>
                       {["oral", "IV", "IM", "SC", "topical", "inhalation", "sublingual", "rectal", "vaginal"].map((r) => <option key={r} value={r}>{r}</option>)}
-                    </select>
+                    </SearchableSelect>
                   </td>
                   <td style={{ padding: "6px 8px" }}>
                     {rxLines.length > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRxLines((p: any) => p.filter((_: any, j: number) => j !== i))}>✕</button>}
@@ -213,14 +214,14 @@ export function ConsultationOrders({
       <div className="glass" style={{ padding: "20px 24px" }}>
         <h3 className="section-title" style={{ marginBottom: "16px" }}>Surgical Procedures</h3>
         <div style={{ display: "flex", gap: 12, marginBottom: 16 }}>
-          <select className="form-control" value={currentProcId} onChange={(e) => setCurrentProcId(e.target.value)} style={{ flex: 1 }}>
+          <SearchableSelect className="form-control" value={currentProcId} onChange={(e) => setCurrentProcId(e.target.value)} style={{ flex: 1 }}>
             <option value="">Select a surgical procedure...</option>
             {services.filter(s => s.category === "SURGICAL_PROCEDURE" || s.category === "PROCEDURE" || s.category === "SURGICAL PROCEDURE").map(proc => (
               <option key={proc.id} value={proc.id}>
                 {proc.name} {proc.price ? `— ₦${Number(proc.price).toLocaleString()}` : ""}
               </option>
             ))}
-          </select>
+          </SearchableSelect>
           <button
             type="button"
             className="btn btn-primary"
@@ -266,7 +267,7 @@ export function ConsultationOrders({
         <h3 className="section-title" style={{ marginBottom: "16px" }}>Inpatient Admission</h3>
         <div style={{ padding: "16px", background: "rgba(26,94,140,0.05)", borderRadius: "var(--radius-md)", border: "1px dashed var(--teal-500)" }}>
           <label className="form-label" style={{ color: "var(--teal-400)" }}>Admit Patient to Ward</label>
-          <select className="form-control" value={admissionWardId} onChange={(e) => setAdmissionWardId(e.target.value)}>
+          <SearchableSelect className="form-control" value={admissionWardId} onChange={(e) => setAdmissionWardId(e.target.value)}>
             <option value="">-- Do not admit --</option>
             {wards.map((w: any) => (
               <option key={w.id} value={w.id}>
@@ -276,7 +277,7 @@ export function ConsultationOrders({
                   : ""}
               </option>
             ))}
-          </select>
+          </SearchableSelect>
           <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 10, marginBottom: 0 }}>
             Selecting a ward generates an admission request and billing invoice.
           </p>

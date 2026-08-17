@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface Invoice {
   id: string;
@@ -79,21 +80,21 @@ export default function AccountantInvoicesPage() {
         <div className="glass animate-fade-up" style={{ padding: "16px 24px", marginBottom: 20, display: "flex", gap: 16, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div>
             <label className="form-label">Status</label>
-            <select className="form-control" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
+            <SearchableSelect className="form-control" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
               <option value="">All Statuses</option>
               {["ISSUED", "PARTIAL", "PAID", "WAIVED", "CANCELLED"].map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Payment Type</label>
-            <select className="form-control" value={paymentType} onChange={(e) => { setPaymentType(e.target.value); setPage(1); }}>
+            <SearchableSelect className="form-control" value={paymentType} onChange={(e) => { setPaymentType(e.target.value); setPage(1); }}>
               <option value="">All Types</option>
               <option value="OUT_OF_POCKET">Out of Pocket</option>
               <option value="INSURANCE">Insurance / HMO</option>
               <option value="FAMILY_DEFERRED">Family Deferred</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">From</label>

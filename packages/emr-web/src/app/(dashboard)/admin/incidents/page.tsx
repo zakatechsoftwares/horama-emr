@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { MessageSquare, ShieldAlert } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 const STATUSES = ["OPEN", "INVESTIGATING", "RESOLVED", "CLOSED"];
 
@@ -141,15 +142,15 @@ export default function AdminIncidentsPage() {
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <strong style={{ fontSize: "0.85rem" }}>Update Status:</strong>
-                <select 
-                  className="emr-input" 
+                <SearchableSelect
+                  className="emr-input"
                   style={{ padding: "6px 12px", width: "auto" }}
                   value={selectedIncident.status}
                   onChange={e => updateStatus.mutate({ id: selectedIncident.id, status: e.target.value })}
                   disabled={updateStatus.isPending}
                 >
                   {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 

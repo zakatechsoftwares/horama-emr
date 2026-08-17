@@ -1,5 +1,6 @@
 "use client";
 import { ConsultationOrders } from "./ConsultationOrders";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 export function Tab5Postnatal({ pelvicAssessment, setPelvicAssessment, patientId, onSaveDraft, isReadOnly, onSave, saving }: any) {
   const handlePAChange = (key: string, val: any) => setPelvicAssessment({ ...pelvicAssessment, [key]: val });
@@ -19,22 +20,22 @@ export function Tab5Postnatal({ pelvicAssessment, setPelvicAssessment, patientId
           </div>
           <div>
             <label className="form-label">Condition of Mother</label>
-            <select className="form-control" value={pelvicAssessment.conditionOfMother || ""} onChange={e => handlePAChange("conditionOfMother", e.target.value)}>
+            <SearchableSelect className="form-control" value={pelvicAssessment.conditionOfMother || ""} onChange={e => handlePAChange("conditionOfMother", e.target.value)}>
               <option value="">Select...</option>
               <option value="Good">Good</option>
               <option value="Fair">Fair</option>
               <option value="Critical">Critical</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Condition of Baby</label>
-            <select className="form-control" value={pelvicAssessment.conditionOfBaby || ""} onChange={e => handlePAChange("conditionOfBaby", e.target.value)}>
+            <SearchableSelect className="form-control" value={pelvicAssessment.conditionOfBaby || ""} onChange={e => handlePAChange("conditionOfBaby", e.target.value)}>
               <option value="">Select...</option>
               <option value="Alive and Well">Alive and Well</option>
               <option value="Nursery Admission">Nursery Admission</option>
               <option value="Stillbirth">Stillbirth</option>
               <option value="Neonatal Death">Neonatal Death</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Baby Weight (kg)</label>

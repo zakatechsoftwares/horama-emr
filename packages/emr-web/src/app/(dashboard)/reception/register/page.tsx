@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 import { DirectLabOrderModal } from "../patients/DirectLabOrderModal";
 
@@ -119,12 +120,12 @@ export default function RegisterPatientPage() {
                 <input type="date" className="form-control" value={form.dob} onChange={set("dob")} required />
               </Field>
               <Field label="Gender *">
-                <select className="form-control" value={form.gender} onChange={set("gender")} required>
+                <SearchableSelect className="form-control" value={form.gender} onChange={set("gender")} required>
                   <option value="">Select gender</option>
                   <option value="MALE">Male</option>
                   <option value="FEMALE">Female</option>
                   <option value="OTHER">Other</option>
-                </select>
+                </SearchableSelect>
               </Field>
               <Field label="Phone Number *">
                 <input type="tel" className="form-control" value={form.phone} onChange={set("phone")} placeholder="08012345678" required />
@@ -191,12 +192,12 @@ export default function RegisterPatientPage() {
             {form.paymentType === "INSURANCE" && (
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
                 <Field label="HMO Company *">
-                  <select className="form-control" value={form.hmoCompanyId} onChange={set("hmoCompanyId")} required={form.paymentType === "INSURANCE"}>
+                  <SearchableSelect className="form-control" value={form.hmoCompanyId} onChange={set("hmoCompanyId")} required={form.paymentType === "INSURANCE"}>
                     <option value="">Select HMO company...</option>
                     {hmoCompanies.map((c) => (
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </Field>
                 <Field label="Membership / Policy Number">
                   <input className="form-control" value={form.insurancePolicyNo} onChange={set("insurancePolicyNo")} placeholder="e.g. NHIS/2026/00123" />
@@ -207,12 +208,12 @@ export default function RegisterPatientPage() {
             {(form.paymentType === "FAMILY_DEFERRED" || form.paymentType === "FAMILY_ACCOUNT") && (
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
                 <Field label="Family Account *">
-                  <select className="form-control" value={form.familyProfileId} onChange={set("familyProfileId")}>
+                  <SearchableSelect className="form-control" value={form.familyProfileId} onChange={set("familyProfileId")}>
                     <option value="">Select account...</option>
                     {familyProfiles.map((f) => (
                       <option key={f.id} value={f.id}>{f.familyName} {f.creditLimit ? `(Limit: ₦${f.creditLimit})` : ""}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </Field>
               </div>
             )}
@@ -220,12 +221,12 @@ export default function RegisterPatientPage() {
             {form.paymentType === "CORPORATE_DEFERRED" && (
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
                 <Field label="Corporate Organization *">
-                  <select className="form-control" value={form.corporateOrganizationId} onChange={set("corporateOrganizationId")}>
+                  <SearchableSelect className="form-control" value={form.corporateOrganizationId} onChange={set("corporateOrganizationId")}>
                     <option value="">Select organization...</option>
                     {corporateOrgs.map((c) => (
                       <option key={c.id} value={c.id}>{c.name} {c.creditLimit ? `(Limit: ₦${c.creditLimit})` : ""}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </Field>
               </div>
             )}

@@ -9,6 +9,7 @@ import { PrintableLabReport } from "@/components/print/PrintableLabReport";
 import { useAuthStore } from "@/store/authStore";
 import { UserRole } from "@emr/shared";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 // ... (keep the same LAB_TEMPLATES and getTemplateForService)
 const LAB_TEMPLATES: Record<string, { key: string; label: string; unit: string; refRange: string }[]> = {
@@ -375,12 +376,12 @@ export default function LabResultPage() {
                 <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", padding: 20 }}>
                   {canEdit && (
                     <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
-                      <select className="form-control" value={selectedParamKey} onChange={(e) => handleSelectParam(e.target.value)}>
+                      <SearchableSelect className="form-control" value={selectedParamKey} onChange={(e) => handleSelectParam(e.target.value)}>
                         <option value="">-- Add standard parameter --</option>
                         {ALL_STANDARD_PARAMS.filter(f => !parameters.some(p => p.name === f.label)).map(f => (
                           <option key={f.key} value={f.key}>{f.label}</option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     </div>
                   )}
 

@@ -9,6 +9,7 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { NursePrescribeModal } from "@/components/NursePrescribeModal";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface Visit {
   id: string;
@@ -211,7 +212,7 @@ export default function NursePage() {
                 <div style={{ display: "flex", gap: 8 }}>
                   {(v.visitType === "MEDICAL_REPORT" || v.visitType === "DEATH_CERTIFICATE") && (
                     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                      <select 
+                      <SearchableSelect 
                         className="form-control" 
                         style={{ padding: "4px 8px", fontSize: "0.85rem", height: "auto", minWidth: 140 }}
                         value={selectedDoctors[v.id] || ""}
@@ -221,7 +222,7 @@ export default function NursePage() {
                         {doctors.map((d: any) => (
                           <option key={d.id} value={d.id}>Dr. {d.firstName} {d.lastName}</option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                       <button
                         onClick={async () => {
                           const docId = selectedDoctors[v.id];
@@ -290,7 +291,7 @@ export default function NursePage() {
                     <td>{v.vitalSigns?.temperature ?? "—"} °C</td>
                     <td>{v.vitalSigns?.spo2 ?? "—"}%</td>
                     <td>
-                      <select 
+                      <SearchableSelect 
                         className="form-control" 
                         value={v.doctor?.id || v.doctorId || ""} 
                         onChange={(e) => updateDoctorMutation.mutate({ visitId: v.id, doctorId: e.target.value })}
@@ -301,7 +302,7 @@ export default function NursePage() {
                         {doctors.map((d: any) => (
                           <option key={d.id} value={d.id}>Dr. {d.firstName ? `${d.firstName} ${d.lastName}` : d.lastName}</option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     </td>
                     <td><span style={{ color: "var(--teal-400)", fontSize: "0.8rem", fontWeight: 600 }}>● {v.status.replace(/_/g, " ")}</span></td>
                     <td>

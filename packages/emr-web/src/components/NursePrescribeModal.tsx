@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { api } from "@/lib/api";
 import { NURSE_PRESCRIBABLE_DRUG_CATEGORIES } from "@emr/shared";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface NursePrescribeModalProps {
   visitId: string;
@@ -95,7 +96,7 @@ export function NursePrescribeModal({ visitId, patientId, onClose, onSuccess }: 
                   const selectedDrug = drugs.find((d) => d.id === line.drugItemId);
                   return (
                     <>
-                      <select
+                      <SearchableSelect
                         className="form-control"
                         value={line.drugItemId}
                         style={selectedDrug?.isNearExpiry ? { color: "#dc2626", fontWeight: "bold", borderColor: "#ef4444" } : undefined}
@@ -117,7 +118,7 @@ export function NursePrescribeModal({ visitId, patientId, onClose, onSuccess }: 
                             {d.genericName} {d.brandName ? `(${d.brandName})` : ""} - {d.form}
                           </option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                       {selectedDrug?.isNearExpiry && (
                         <div style={{ color: "#dc2626", fontSize: "0.72rem", fontWeight: "bold", marginTop: 2 }}>
                           ⚠️ Near Expiry Item Selected

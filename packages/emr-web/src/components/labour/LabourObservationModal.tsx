@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { X } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { api } from "@/lib/api";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 export default function LabourObservationModal({ labourId, latestObs, firstObs, onClose, onSuccess }: { labourId: string, latestObs?: any, firstObs?: any, onClose: () => void, onSuccess: () => void }) {
   const { user } = useAuthStore();
@@ -148,18 +149,18 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
                 )}
                 <div>
                   <label className="form-label">Stage</label>
-                  <select name="stage" value={formData.stage} onChange={handleChange} className="form-control">
+                  <SearchableSelect name="stage" value={formData.stage} onChange={handleChange} className="form-control">
                     {!isFullyDilated && <option value="ACTIVE_FIRST">Active First Stage</option>}
                     <option value="SECOND">Second Stage</option>
                     <option value="THIRD">Third Stage</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <label className="form-label">Fetal Descent (5ths)</label>
-                  <select name="fetalDescent" value={formData.fetalDescent} onChange={handleChange} className="form-control">
+                  <SearchableSelect name="fetalDescent" value={formData.fetalDescent} onChange={handleChange} className="form-control">
                     <option value="">- Select -</option>
                     {[0, 1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div style={{ display: "flex", alignItems: "flex-end", paddingBottom: "10px" }}>
                   <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
@@ -180,50 +181,50 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
                 </div>
                 <div>
                   <label className="form-label">FHR Decelerations</label>
-                  <select name="fhrDeceleration" value={formData.fhrDeceleration} onChange={handleChange} className="form-control">
+                  <SearchableSelect name="fhrDeceleration" value={formData.fhrDeceleration} onChange={handleChange} className="form-control">
                     <option value="None">None</option>
                     <option value="E">Early (E)</option>
                     <option value="V">Variable (V)</option>
                     <option value="L">Late (L)</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <label className="form-label">Amniotic Fluid</label>
-                  <select name="amnioticFluid" value={formData.amnioticFluid} onChange={handleChange} className="form-control">
+                  <SearchableSelect name="amnioticFluid" value={formData.amnioticFluid} onChange={handleChange} className="form-control">
                     <option value="I">Intact (I)</option>
                     <option value="C">Clear (C)</option>
                     <option value="M">Meconium (M)</option>
                     <option value="M+++">Thick Meconium (M+++)</option>
                     <option value="B">Blood (B)</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
                 <div>
                   <label className="form-label">Fetal Position</label>
-                  <select name="fetalPosition" value={formData.fetalPosition} onChange={handleChange} className="form-control">
+                  <SearchableSelect name="fetalPosition" value={formData.fetalPosition} onChange={handleChange} className="form-control">
                     <option value="A">Anterior (A)</option>
                     <option value="T">Transverse (T)</option>
                     <option value="P">Posterior (P)</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <label className="form-label">Caput</label>
-                  <select name="caput" value={formData.caput} onChange={handleChange} className="form-control">
+                  <SearchableSelect name="caput" value={formData.caput} onChange={handleChange} className="form-control">
                     <option value="None">None</option>
                     <option value="+">+</option>
                     <option value="++">++</option>
                     <option value="+++">+++</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <label className="form-label">Moulding</label>
-                  <select name="moulding" value={formData.moulding} onChange={handleChange} className="form-control">
+                  <SearchableSelect name="moulding" value={formData.moulding} onChange={handleChange} className="form-control">
                     <option value="None">None</option>
                     <option value="+">+</option>
                     <option value="++">++</option>
                     <option value="+++">+++</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
             </div>
@@ -234,10 +235,10 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "16px" }}>
                 <div>
                   <label className="form-label">Freq per 10 mins</label>
-                  <select name="contractionsPer10Min" value={formData.contractionsPer10Min} onChange={handleChange} className="form-control">
+                  <SearchableSelect name="contractionsPer10Min" value={formData.contractionsPer10Min} onChange={handleChange} className="form-control">
                     <option value="">- Select -</option>
                     {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <option key={n} value={n}>{n}</option>)}
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <label className="form-label">Duration (secs)</label>
@@ -270,21 +271,21 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "16px" }}>
                 <div>
                   <label className="form-label">Urine Protein</label>
-                  <select name="urineProtein" value={formData.urineProtein} onChange={handleChange} className="form-control">
+                  <SearchableSelect name="urineProtein" value={formData.urineProtein} onChange={handleChange} className="form-control">
                     <option value="None">None</option>
                     <option value="+">+</option>
                     <option value="++">++</option>
                     <option value="+++">+++</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <label className="form-label">Urine Acetone</label>
-                  <select name="urineAcetone" value={formData.urineAcetone} onChange={handleChange} className="form-control">
+                  <SearchableSelect name="urineAcetone" value={formData.urineAcetone} onChange={handleChange} className="form-control">
                     <option value="None">None</option>
                     <option value="+">+</option>
                     <option value="++">++</option>
                     <option value="+++">+++</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
             </div>
@@ -296,34 +297,34 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
                 <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
                   <div>
                     <label className="form-label">Birth Companion</label>
-                    <select name="birthCompanion" value={formData.birthCompanion} onChange={handleChange} className="form-control">
+                    <SearchableSelect name="birthCompanion" value={formData.birthCompanion} onChange={handleChange} className="form-control">
                       <option value="Y">Yes (Y)</option>
                       <option value="N">No (N)</option>
                       <option value="D">Declined (D)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="form-label">Pain Relief</label>
-                    <select name="painRelief" value={formData.painRelief} onChange={handleChange} className="form-control">
+                    <SearchableSelect name="painRelief" value={formData.painRelief} onChange={handleChange} className="form-control">
                       <option value="Y">Yes (Y)</option>
                       <option value="N">No (N)</option>
                       <option value="D">Declined (D)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="form-label">Oral Fluids</label>
-                    <select name="oralFluids" value={formData.oralFluids} onChange={handleChange} className="form-control">
+                    <SearchableSelect name="oralFluids" value={formData.oralFluids} onChange={handleChange} className="form-control">
                       <option value="Y">Yes (Y)</option>
                       <option value="N">No (N)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="form-label">Posture</label>
-                    <select name="posture" value={formData.posture} onChange={handleChange} className="form-control">
+                    <SearchableSelect name="posture" value={formData.posture} onChange={handleChange} className="form-control">
                       <option value="MO">Mobile (MO)</option>
                       <option value="SP">Supine (SP)</option>
                       <option value="other">Other</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
               </div>
@@ -347,7 +348,7 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
                   </div>
                   <div>
                     <label className="form-label">IV Fluids</label>
-                    <select name="ivFluids" value={formData.ivFluids} onChange={e => {
+                    <SearchableSelect name="ivFluids" value={formData.ivFluids} onChange={e => {
                       handleChange(e);
                       if (e.target.value !== "Other") setFormData(prev => ({ ...prev, ivFluidsOther: "" }));
                     }} className="form-control">
@@ -360,7 +361,7 @@ export default function LabourObservationModal({ labourId, latestObs, firstObs, 
                       <option value="Plasmalyte">Plasmalyte</option>
                       <option value="Sterile Water for Injection">Sterile Water for Injection</option>
                       <option value="Other">Other (specify)</option>
-                    </select>
+                    </SearchableSelect>
                     {formData.ivFluids === "Other" && (
                       <input
                         type="text"

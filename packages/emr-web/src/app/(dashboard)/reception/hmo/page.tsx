@@ -8,6 +8,7 @@ import { Eye } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface Invoice {
   id: string;
@@ -178,10 +179,10 @@ export default function HmoDashboard() {
               onChange={e => setSearchQuery(e.target.value)}
               style={{ width: 250 }}
             />
-            <select className="form-control" value={companyFilter} onChange={e => setCompanyFilter(e.target.value)} style={{ width: 220 }}>
+            <SearchableSelect className="form-control" value={companyFilter} onChange={e => setCompanyFilter(e.target.value)} style={{ width: 220 }}>
               <option value="ALL">All HMO Companies</option>
               {distinctCompanies.map(c => typeof c === 'string' ? <option key={c} value={c}>{c}</option> : null)}
-            </select>
+            </SearchableSelect>
             <input 
               type="month" 
               className="form-control" 

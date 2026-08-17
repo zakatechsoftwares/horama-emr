@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useAuthStore } from "@/store/authStore";
 import { UserRole } from "@emr/shared";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface Drug {
   id: string;
@@ -403,40 +404,40 @@ export default function PharmacyStockPage() {
                   </div>
                   <div>
                     <label className="form-label">Category</label>
-                    <select className="form-control" value={drugForm.category} onChange={setD("category")}>
+                    <SearchableSelect className="form-control" value={drugForm.category} onChange={setD("category")}>
                       <option value="">— Select —</option>
                       {DRUG_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="form-label">Form *</label>
-                    <select className="form-control" value={drugForm.form} onChange={setD("form")}>
+                    <SearchableSelect className="form-control" value={drugForm.form} onChange={setD("form")}>
                       {DRUG_FORMS.map((f) => <option key={f} value={f}>{formLabel(f)}</option>)}
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="form-label">Strength</label>
                     <div style={{ display: "flex", gap: 6 }}>
                       <input type="number" className="form-control" style={{ flex: 1 }} value={drugForm.strengthValue} onChange={setD("strengthValue")} placeholder="e.g. 500" step="any" />
-                      <select className="form-control" style={{ width: 100 }} value={drugForm.strengthUnit} onChange={setD("strengthUnit")}>
+                      <SearchableSelect className="form-control" style={{ width: 100 }} value={drugForm.strengthUnit} onChange={setD("strengthUnit")}>
                         {STRENGTH_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-                      </select>
+                      </SearchableSelect>
                     </div>
                   </div>
                   <div>
                     <label className="form-label">Dispensing Unit *</label>
-                    <select className="form-control" value={drugForm.unit} onChange={setD("unit")}>
+                    <SearchableSelect className="form-control" value={drugForm.unit} onChange={setD("unit")}>
                       {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div style={{ gridColumn: "span 2" }}>
                     <label className="form-label">Quantity per Dispensing Unit (e.g. 10 tablets)</label>
                     <div style={{ display: "flex", gap: 6 }}>
                       <input type="number" className="form-control" style={{ flex: 1 }} value={drugForm.conversionFactor || ""} onChange={setD("conversionFactor")} min={0} step="0.01" placeholder="Quantity" />
-                      <select className="form-control" style={{ width: 120 }} value={drugForm.baseUnit || ""} onChange={setD("baseUnit")}>
+                      <SearchableSelect className="form-control" style={{ width: 120 }} value={drugForm.baseUnit || ""} onChange={setD("baseUnit")}>
                         <option value="">— Unit —</option>
                         {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                      </select>
+                      </SearchableSelect>
                     </div>
                   </div>
                   <div>
@@ -475,9 +476,9 @@ export default function PharmacyStockPage() {
                   </div>
                   <div>
                     <label className="form-label">Form *</label>
-                    <select className="form-control" value={editDrug.form || "TABLET"} onChange={(e) => setEditDrug((p) => p ? { ...p, form: e.target.value } : p)} required>
+                    <SearchableSelect className="form-control" value={editDrug.form || "TABLET"} onChange={(e) => setEditDrug((p) => p ? { ...p, form: e.target.value } : p)} required>
                       {DRUG_FORMS.map((f) => <option key={f} value={f}>{formLabel(f)}</option>)}
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="form-label">Strength</label>
@@ -485,9 +486,9 @@ export default function PharmacyStockPage() {
                   </div>
                   <div>
                     <label className="form-label">Dispensing Unit *</label>
-                    <select className="form-control" value={editDrug.unit || "tablet"} onChange={(e) => setEditDrug((p) => p ? { ...p, unit: e.target.value } : p)} required>
+                    <SearchableSelect className="form-control" value={editDrug.unit || "tablet"} onChange={(e) => setEditDrug((p) => p ? { ...p, unit: e.target.value } : p)} required>
                       {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="form-label">SKU No.</label>
@@ -499,10 +500,10 @@ export default function PharmacyStockPage() {
                   </div>
                   <div>
                     <label className="form-label">Category</label>
-                    <select className="form-control" value={editDrug.category || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, category: e.target.value } : p)}>
+                    <SearchableSelect className="form-control" value={editDrug.category || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, category: e.target.value } : p)}>
                       <option value="">— None —</option>
                       {DRUG_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="form-label">Minimum Stock</label>
@@ -512,10 +513,10 @@ export default function PharmacyStockPage() {
                     <label className="form-label">Quantity per Dispensing Unit (e.g. 10 tablets)</label>
                     <div style={{ display: "flex", gap: 6 }}>
                       <input type="number" className="form-control" style={{ flex: 1 }} value={editDrug.conversionFactor || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, conversionFactor: e.target.value ? parseFloat(e.target.value) : null } : p)} min={0} step="0.01" placeholder="Quantity" />
-                      <select className="form-control" style={{ width: 120 }} value={editDrug.baseUnit || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, baseUnit: e.target.value } : p)}>
+                      <SearchableSelect className="form-control" style={{ width: 120 }} value={editDrug.baseUnit || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, baseUnit: e.target.value } : p)}>
                         <option value="">— Unit —</option>
                         {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
-                      </select>
+                      </SearchableSelect>
                     </div>
                   </div>
                   <div style={{ gridColumn: "span 2" }}>
@@ -568,7 +569,7 @@ export default function PharmacyStockPage() {
                     <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
                       <div>
                         <label className="form-label">Supplier Bank Name</label>
-                        <select
+                        <SearchableSelect
                           className="form-control"
                           value={receiveForm.supplierBankCode}
                           onChange={(e) => {
@@ -605,7 +606,7 @@ export default function PharmacyStockPage() {
                           <option value="Unity Bank">Unity Bank</option>
                           <option value="Wema Bank">Wema Bank</option>
                           <option value="Zenith Bank">Zenith Bank</option>
-                        </select>
+                        </SearchableSelect>
                       </div>
                       <div>
                         <label className="form-label">Supplier Account Number</label>
@@ -946,10 +947,10 @@ export default function PharmacyStockPage() {
               <div className="section-subtitle">Manage inventory, prices & stock levels</div>
             </div>
             <input className="form-control" style={{ width: 200 }} placeholder="Search drugs..." value={search} onChange={(e) => setSearch(e.target.value)} />
-            <select className="form-control" style={{ width: 180 }} value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+            <SearchableSelect className="form-control" style={{ width: 180 }} value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
               <option value="ALL">All Categories</option>
               {DRUG_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
+            </SearchableSelect>
             <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.82rem", cursor: "pointer", whiteSpace: "nowrap" }}>
               <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
               Show inactive
