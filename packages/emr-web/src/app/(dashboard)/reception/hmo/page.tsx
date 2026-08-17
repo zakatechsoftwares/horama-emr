@@ -138,11 +138,12 @@ export default function HmoDashboard() {
             <Link href="/reception/hmo/claims" className="btn btn-secondary" style={{ width: "100%", justifyContent: "center" }}>📄 HMO Monthly Claims</Link>
           </div>
         </div>
+        </div>
 
         <div className="glass animate-fade-up">
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div style={{ display: "flex", gap: 24, borderBottom: "2px solid transparent" }}>
-              <div 
+              <div
                 onClick={() => setActiveTab("PENDING")}
                 style={{ cursor: "pointer", paddingBottom: 8, borderBottom: activeTab === "PENDING" ? "2px solid var(--teal-400)" : "2px solid transparent", color: activeTab === "PENDING" ? "var(--text-primary)" : "var(--text-muted)", fontWeight: activeTab === "PENDING" ? 700 : 500 }}
               >
@@ -165,7 +166,6 @@ export default function HmoDashboard() {
               <button className="btn btn-secondary btn-sm" onClick={() => { refetch(); refetchAdmissions(); }}>↻ Refresh</button>
             </div>
           </div>
-        </div>
         </div>
 
         <div className="table-scroll-container animate-fade-up">

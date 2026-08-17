@@ -375,6 +375,7 @@ export default function PharmacyStockPage() {
             </div>
           ))}
         </div>
+        </div>
 
         {/* Add Drug Modal */}
         {showAddDrug && (
@@ -1026,8 +1027,8 @@ export default function PharmacyStockPage() {
                 })}
               </tbody>
             </table>
-        </div>
       </div>
     </>
   );
 }
+
