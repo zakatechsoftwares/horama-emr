@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
+import { KeyRound, X } from "lucide-react";
 
 export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -30,11 +31,15 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content glass" onClick={e => e.stopPropagation()} style={{ maxWidth: 400 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
-          <h4 style={{ margin: 0 }}>Change Password</h4>
-          <button className="btn-close" onClick={onClose} />
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="glass modal-content animate-fade-up" onClick={e => e.stopPropagation()} style={{ width: "100%", maxWidth: 400 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+          <div className="section-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <KeyRound size={18} color="#3b82f6" /> Change Password
+          </div>
+          <button className="btn btn-secondary btn-sm" onClick={onClose}>
+            <X size={16} />
+          </button>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
