@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { consentApi } from "@/lib/api/consents";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 const SignaturePadComponent = lazy(() => import("./SignaturePad"));
 const BiometricCapture = lazy(() => import("./BiometricCapture"));
@@ -213,7 +214,7 @@ export default function ConsentFormModal({
               {field("Name of Patient / Consenting Relative", "patientName", "text", true)}
               <div style={{ marginBottom: 14 }}>
                 <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, marginBottom: 4, color: "#555" }}>Relationship to Patient</label>
-                <select
+                <SearchableSelect
                   value={form.relationship}
                   onChange={(e) => setForm((f) => ({ ...f, relationship: e.target.value }))}
                   style={{ width: "100%", padding: "8px 12px", border: "1px solid #ddd", borderRadius: 6, fontSize: "0.9rem" }}
@@ -221,7 +222,7 @@ export default function ConsentFormModal({
                   {["Self", "Spouse", "Parent", "Child", "Sibling", "Guardian", "Other"].map((r) => (
                     <option key={r} value={r}>{r}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
             </div>
             {field("Witness Name (Optional)", "witnessName")}

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface BirthCertificateModalProps {
   initialMother?: any;
@@ -161,14 +162,14 @@ export function BirthCertificateModal({ initialMother, onClose, onSuccess }: Bir
             {/* Sex & Weight */}
             <div>
               <label className="form-label">Sex / Gender</label>
-              <select
+              <SearchableSelect
                 className="form-control"
                 value={formData.sex}
                 onChange={(e) => setFormData({ ...formData, sex: e.target.value })}
               >
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <label className="form-label">Birth Weight (kg)</label>
@@ -208,7 +209,7 @@ export function BirthCertificateModal({ initialMother, onClose, onSuccess }: Bir
             {/* Delivery Mode & Place */}
             <div>
               <label className="form-label">Mode of Delivery</label>
-              <select
+              <SearchableSelect
                 className="form-control"
                 value={formData.deliveryMode}
                 onChange={(e) => setFormData({ ...formData, deliveryMode: e.target.value })}
@@ -217,7 +218,7 @@ export function BirthCertificateModal({ initialMother, onClose, onSuccess }: Bir
                 <option value="CS">Caesarean Section (CS)</option>
                 <option value="Instrumental">Instrumental / Vacuum Delivery</option>
                 <option value="Breech">Breech Delivery</option>
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <label className="form-label">Place of Birth</label>

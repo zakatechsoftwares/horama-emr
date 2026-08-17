@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 const PMH_FIELDS = [
   { key: "hypertension", label: "Hypertension", detailKey: "hypertensionDetails" },
@@ -383,21 +384,21 @@ export function Tab1Booking({
                 </div>
                 <div>
                   <label className="form-label">Pregnancy, Labour & Puerperium</label>
-                  <select className="form-control" value={pregForm.pregnancyLabourPuerperium} onChange={e => setPregForm({...pregForm, pregnancyLabourPuerperium: e.target.value})}>
+                  <SearchableSelect className="form-control" value={pregForm.pregnancyLabourPuerperium} onChange={e => setPregForm({...pregForm, pregnancyLabourPuerperium: e.target.value})}>
                     <option value="Uncomplicated">Uncomplicated</option>
                     <option value="Complicated">Complicated</option>
-                  </select>
+                  </SearchableSelect>
                   {pregForm.pregnancyLabourPuerperium === "Complicated" && (
                     <input type="text" className="form-control" placeholder="Specify complications..." style={{ marginTop: 8 }} value={pregForm.pregnancyLabourPuerperiumDetails} onChange={e => setPregForm({...pregForm, pregnancyLabourPuerperiumDetails: e.target.value})} />
                   )}
                 </div>
                 <div>
                   <label className="form-label">Mode of Delivery</label>
-                  <select className="form-control" value={pregForm.modeOfDelivery} onChange={e => setPregForm({...pregForm, modeOfDelivery: e.target.value})}>
+                  <SearchableSelect className="form-control" value={pregForm.modeOfDelivery} onChange={e => setPregForm({...pregForm, modeOfDelivery: e.target.value})}>
                     <option value="SVD">SVD</option>
                     <option value="CS">Caesarean Section (CS)</option>
                     <option value="Instrumental">Instrumental</option>
-                  </select>
+                  </SearchableSelect>
                   {(pregForm.modeOfDelivery === "CS" || pregForm.modeOfDelivery === "Instrumental") && (
                     <input type="text" className="form-control" placeholder={`Specify ${pregForm.modeOfDelivery} details...`} style={{ marginTop: 8 }} value={pregForm.modeOfDeliveryDetails} onChange={e => setPregForm({...pregForm, modeOfDeliveryDetails: e.target.value})} />
                   )}
@@ -408,17 +409,17 @@ export function Tab1Booking({
                 </div>
                 <div>
                   <label className="form-label">Sex</label>
-                  <select className="form-control" value={pregForm.sex} onChange={e => setPregForm({...pregForm, sex: e.target.value})}>
+                  <SearchableSelect className="form-control" value={pregForm.sex} onChange={e => setPregForm({...pregForm, sex: e.target.value})}>
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <label className="form-label">Status of Child</label>
-                  <select className="form-control" value={pregForm.statusOfChild} onChange={e => setPregForm({...pregForm, statusOfChild: e.target.value})}>
+                  <SearchableSelect className="form-control" value={pregForm.statusOfChild} onChange={e => setPregForm({...pregForm, statusOfChild: e.target.value})}>
                     <option value="Alive">Alive</option>
                     <option value="Dead">Dead</option>
-                  </select>
+                  </SearchableSelect>
                   {pregForm.statusOfChild === "Dead" && (
                     <input type="text" className="form-control" placeholder="Specify details..." style={{ marginTop: 8 }} value={pregForm.statusOfChildDetails} onChange={e => setPregForm({...pregForm, statusOfChildDetails: e.target.value})} />
                   )}

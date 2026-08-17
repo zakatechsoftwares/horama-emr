@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { AncBookingDto } from "@emr/shared";
 import { useAuthStore } from "@/store/authStore";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface BookingWithPatient extends AncBookingDto {
   patient: {
@@ -132,7 +133,7 @@ export default function MaternityDashboardPage() {
 
             {/* Trimester Filter */}
             <div style={{ width: 170 }}>
-              <select
+              <SearchableSelect
                 className="form-control"
                 value={trimesterFilter}
                 onChange={(e) => setTrimesterFilter(e.target.value)}
@@ -141,12 +142,12 @@ export default function MaternityDashboardPage() {
                 <option value="1ST">1st Trimester (0-13w)</option>
                 <option value="2ND">2nd Trimester (14-27w)</option>
                 <option value="3RD">3rd Trimester (28+w)</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* Parity Filter */}
             <div style={{ width: 170 }}>
-              <select
+              <SearchableSelect
                 className="form-control"
                 value={parityFilter}
                 onChange={(e) => setParityFilter(e.target.value)}
@@ -155,12 +156,12 @@ export default function MaternityDashboardPage() {
                 <option value="PRIMI">Primigravida (G1)</option>
                 <option value="MULTI">Multigravida (G2+)</option>
                 <option value="HIGH_PARITY">Grand Multipara (P4+)</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* Status Filter */}
             <div style={{ width: 140 }}>
-              <select
+              <SearchableSelect
                 className="form-control"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
@@ -169,7 +170,7 @@ export default function MaternityDashboardPage() {
                 <option value="DELIVERED">Delivered</option>
                 <option value="CLOSED">Closed</option>
                 <option value="ALL">All Statuses</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* Reset Filters Button */}

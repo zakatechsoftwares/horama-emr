@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface MedicalReportModalProps {
   initialPatient?: any;
@@ -117,7 +118,7 @@ export function MedicalReportModal({ initialPatient, onClose, onSuccess }: Medic
           {/* Report Type */}
           <div>
             <label className="form-label">Report Category</label>
-            <select
+            <SearchableSelect
               className="form-control"
               value={formData.reportType}
               onChange={(e) => setFormData({ ...formData, reportType: e.target.value })}
@@ -127,7 +128,7 @@ export function MedicalReportModal({ initialPatient, onClose, onSuccess }: Medic
               <option value="SICK_LEAVE">Sick Leave / Excuse Duty Certificate</option>
               <option value="INSURANCE">Insurance Medical Evaluation</option>
               <option value="MEDICO_LEGAL">Medico-Legal Evaluation Report</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Clinical Summary */}

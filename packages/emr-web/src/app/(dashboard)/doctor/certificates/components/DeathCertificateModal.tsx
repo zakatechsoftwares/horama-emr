@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface DeathCertificateModalProps {
   initialPatient?: any;
@@ -139,7 +140,7 @@ export function DeathCertificateModal({ initialPatient, onClose, onSuccess }: De
           {/* Manner of Death */}
           <div>
             <label className="form-label">Manner of Death</label>
-            <select
+            <SearchableSelect
               className="form-control"
               value={formData.mannerOfDeath}
               onChange={(e) => setFormData({ ...formData, mannerOfDeath: e.target.value })}
@@ -148,7 +149,7 @@ export function DeathCertificateModal({ initialPatient, onClose, onSuccess }: De
               <option value="ACCIDENTAL">Accidental Injury</option>
               <option value="PENDING">Pending Autopsy / Investigation</option>
               <option value="OTHER">Other Causes</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Immediate Cause */}

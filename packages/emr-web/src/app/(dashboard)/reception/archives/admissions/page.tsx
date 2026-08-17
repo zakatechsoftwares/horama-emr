@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 export default function AdmissionsArchivePage() {
   const { data, isLoading } = useQuery({
@@ -67,10 +68,10 @@ export default function AdmissionsArchivePage() {
           </div>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 20 }}>
             <input type="text" className="form-control" placeholder="Search by patient name or hospital number..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
-            <select className="form-control" value={filterWard} onChange={e => setFilterWard(e.target.value)} style={{ width: 200 }}>
+            <SearchableSelect className="form-control" value={filterWard} onChange={e => setFilterWard(e.target.value)} style={{ width: 200 }}>
               <option value="">All Wards</option>
               {WARDS.map(w => <option key={w} value={w}>{w}</option>)}
-            </select>
+            </SearchableSelect>
             {(searchQuery || filterWard) && (
               <button className="btn btn-secondary" onClick={() => { setSearchQuery(""); setFilterWard(""); }}>Clear Filters</button>
             )}
@@ -138,13 +139,13 @@ export default function AdmissionsArchivePage() {
             <form onSubmit={handleApplyReport}>
               <div style={{ marginBottom: 16 }}>
                 <label className="form-label">Report Type</label>
-                <select className="form-control" value={reportType} onChange={e => setReportType(e.target.value)}>
+                <SearchableSelect className="form-control" value={reportType} onChange={e => setReportType(e.target.value)}>
                   <option value="GENERAL">General Medical Report</option>
                   <option value="FITNESS">Medical Fitness Certificate</option>
                   <option value="SICK_LEAVE">Sick Leave Report</option>
                   <option value="INSURANCE">Insurance Medical Report</option>
                   <option value="MEDICO_LEGAL">Medico-Legal Report</option>
-                </select>
+                </SearchableSelect>
               </div>
               <div style={{ marginBottom: 20 }}>
                 <label className="form-label">Notes / Purpose of Request</label>

@@ -7,6 +7,7 @@ import { useAuthStore } from "@/store/authStore";
 import { CommentsModal } from "@/components/CommentsModal";
 import toast from "react-hot-toast";
 import WalletBalance from "@/components/WalletBalance";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 export default function ExpensesPage() {
   const { user } = useAuthStore();
@@ -140,13 +141,13 @@ export default function ExpensesPage() {
               onChange={e => setSearchQuery(e.target.value)}
               style={{ width: 250 }}
             />
-            <select className="form-control" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={{ width: 150 }}>
+            <SearchableSelect className="form-control" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={{ width: 150 }}>
               <option value="ALL">All Statuses</option>
               <option value="DRAFT">Drafts</option>
               <option value="APPROVED">Approved</option>
               <option value="PAID">Paid</option>
-            </select>
-            <select className="form-control" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} style={{ width: 180 }}>
+            </SearchableSelect>
+            <SearchableSelect className="form-control" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} style={{ width: 180 }}>
               <option value="ALL">All Categories</option>
               <option value="SUPPLIES">Supplies</option>
               <option value="UTILITIES">Utilities</option>
@@ -155,7 +156,7 @@ export default function ExpensesPage() {
               <option value="TAXES">Taxes</option>
               <option value="PHARMACY_RESTOCK">Pharmacy Restock</option>
               <option value="OTHER">Other</option>
-            </select>
+            </SearchableSelect>
             <div style={{ flex: 1 }}></div>
             {user?.role === "PROPRIETOR" && selectedExpenseIds.length > 0 && (
               <button 
@@ -296,7 +297,7 @@ export default function ExpensesPage() {
               
               <div>
                 <label className="form-label">Category</label>
-                <select className="form-control" value={formData.category} onChange={e => setFormData({ ...formData, category: e.target.value })} required>
+                <SearchableSelect className="form-control" value={formData.category} onChange={e => setFormData({ ...formData, category: e.target.value })} required>
                   <option value="" disabled>Select a category...</option>
                   <option value="SUPPLIES">Supplies</option>
                   <option value="UTILITIES">Utilities</option>
@@ -305,7 +306,7 @@ export default function ExpensesPage() {
                   <option value="TAXES">Taxes</option>
                   <option value="PHARMACY_RESTOCK">Pharmacy Restock</option>
                   <option value="OTHER">Other</option>
-                </select>
+                </SearchableSelect>
               </div>
               
               <div>

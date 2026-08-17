@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { CommentsModal } from "@/components/CommentsModal";
 import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface Requisition {
   id: string;
@@ -117,21 +118,21 @@ export default function ProprietorRequisitionsPage() {
           <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center", background: "rgba(255,255,255,0.02)", padding: 16, borderRadius: 12, border: "1px solid rgba(255,255,255,0.05)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <label style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Department:</label>
-            <select className="form-control" style={{ padding: "6px 12px", fontSize: "0.85rem", width: "auto" }} value={filterDept} onChange={e => setFilterDept(e.target.value)}>
+            <SearchableSelect className="form-control" style={{ padding: "6px 12px", fontSize: "0.85rem", width: "auto" }} value={filterDept} onChange={e => setFilterDept(e.target.value)}>
               {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
-            </select>
+            </SearchableSelect>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <label style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Status:</label>
-            <select className="form-control" style={{ padding: "6px 12px", fontSize: "0.85rem", width: "auto" }} value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
+            <SearchableSelect className="form-control" style={{ padding: "6px 12px", fontSize: "0.85rem", width: "auto" }} value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
               {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
+            </SearchableSelect>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <label style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Priority:</label>
-            <select className="form-control" style={{ padding: "6px 12px", fontSize: "0.85rem", width: "auto" }} value={filterPriority} onChange={e => setFilterPriority(e.target.value)}>
+            <SearchableSelect className="form-control" style={{ padding: "6px 12px", fontSize: "0.85rem", width: "auto" }} value={filterPriority} onChange={e => setFilterPriority(e.target.value)}>
               {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
-            </select>
+            </SearchableSelect>
           </div>
           <button className="btn btn-secondary btn-sm" style={{ marginLeft: "auto" }} onClick={fetchRequisitions}>↻ Refresh</button>
           </div>

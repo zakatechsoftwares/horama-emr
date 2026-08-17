@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { X } from "lucide-react";
 import { api } from "@/lib/api";
 import { createLabourRecord } from "@/lib/api/labour";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface Props {
   onClose: () => void;
@@ -77,7 +78,7 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
           <form id="admit-form" onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             <div>
               <label className="form-label">Select Patient</label>
-              <select
+              <SearchableSelect
                 required
                 value={formData.patientId}
                 onChange={(e) => setFormData({...formData, patientId: e.target.value})}
@@ -89,7 +90,7 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
                     {p.hospitalNumber} - {p.firstName} {p.lastName}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
@@ -106,7 +107,7 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
               </div>
               <div>
                 <label className="form-label">Type of Labour Onset</label>
-                <select
+                <SearchableSelect
                   required
                   value={formData.labourOnsetType}
                   onChange={(e) => setFormData({...formData, labourOnsetType: e.target.value})}
@@ -115,7 +116,7 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
                   <option value="Spontaneous">Spontaneous</option>
                   <option value="Induced">Induced</option>
                   <option value="Augmented">Augmented</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 
@@ -147,7 +148,7 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
                 <div>
                   <label className="form-label">ROM Type</label>
-                  <select
+                  <SearchableSelect
                     value={formData.romType}
                     onChange={(e) => setFormData({...formData, romType: e.target.value})}
                     className="form-control"
@@ -155,7 +156,7 @@ export default function AdmitLabourPatientModal({ onClose, onSuccess }: Props) {
                     <option value="Intact">Intact</option>
                     <option value="Spontaneous">Spontaneous</option>
                     <option value="Artificial">Artificial</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
                 {formData.romType !== "Intact" && (
                   <>

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface DedicatedAccount {
   id: string;
@@ -134,17 +135,17 @@ export const DedicatedAccountsManager = () => {
             <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
               <div>
                 <label className="form-label">Bank Name</label>
-                <select 
-                  className="form-control" 
-                  required 
-                  value={form.bankName} 
+                <SearchableSelect
+                  className="form-control"
+                  required
+                  value={form.bankName}
                   onChange={e => setForm({...form, bankName: e.target.value})}
                 >
                   <option value="" disabled>Select a bank</option>
                   {NIGERIAN_BANKS.map(bank => (
                     <option key={bank} value={bank}>{bank}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
               <div>
                 <label className="form-label">Account Number</label>

@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 const SHIFTS = ["Morning", "Afternoon", "Night"];
 
@@ -58,40 +59,40 @@ export default function AdminHandoversPage() {
               style={{ flex: 1, minWidth: 200 }} 
             />
             
-            <select 
-              className="form-control" 
-              value={filterDept} 
-              onChange={e => setFilterDept(e.target.value)} 
+            <SearchableSelect
+              className="form-control"
+              value={filterDept}
+              onChange={e => setFilterDept(e.target.value)}
               style={{ width: 180 }}
             >
               <option value="">All Departments</option>
               {allDepartments.map((d: string) => (
                 <option key={d} value={d}>{d}</option>
               ))}
-            </select>
+            </SearchableSelect>
 
-            <select 
-              className="form-control" 
-              value={filterShift} 
-              onChange={e => setFilterShift(e.target.value)} 
+            <SearchableSelect
+              className="form-control"
+              value={filterShift}
+              onChange={e => setFilterShift(e.target.value)}
               style={{ width: 140 }}
             >
               <option value="">All Shifts</option>
               {SHIFTS.map(s => (
                 <option key={s} value={s}>{s} Shift</option>
               ))}
-            </select>
+            </SearchableSelect>
 
-            <select 
-              className="form-control" 
-              value={filterStatus} 
-              onChange={e => setFilterStatus(e.target.value)} 
+            <SearchableSelect
+              className="form-control"
+              value={filterStatus}
+              onChange={e => setFilterStatus(e.target.value)}
               style={{ width: 140 }}
             >
               <option value="">All Statuses</option>
               <option value="PENDING">Pending</option>
               <option value="TAKEN_OVER">Taken Over</option>
-            </select>
+            </SearchableSelect>
 
             {(searchQuery || filterDept || filterShift || filterStatus) && (
               <button 

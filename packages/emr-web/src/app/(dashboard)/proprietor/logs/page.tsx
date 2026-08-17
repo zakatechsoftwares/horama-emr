@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface AuditLog {
   id: string;
@@ -74,12 +75,12 @@ export default function SessionLogsPage() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <select className="form-control" style={{ width: 180 }} value={filterAction} onChange={(e) => setFilterAction(e.target.value)}>
+            <SearchableSelect className="form-control" style={{ width: 180 }} value={filterAction} onChange={(e) => setFilterAction(e.target.value)}>
               <option value="">All Actions</option>
               <option value="USER_LOGIN">Login</option>
               <option value="USER_LOGOUT">Logout</option>
-            </select>
-            <select className="form-control" style={{ width: 180 }} value={filterRole} onChange={(e) => setFilterRole(e.target.value)}>
+            </SearchableSelect>
+            <SearchableSelect className="form-control" style={{ width: 180 }} value={filterRole} onChange={(e) => setFilterRole(e.target.value)}>
               <option value="">All Roles</option>
               <option value="DOCTOR">Doctor</option>
               <option value="NURSE">Nurse</option>
@@ -90,7 +91,7 @@ export default function SessionLogsPage() {
               <option value="LAB_TECHNICIAN">Lab Technician</option>
               <option value="RADIOLOGIST">Radiologist</option>
               <option value="ADMIN">Admin</option>
-            </select>
+            </SearchableSelect>
           </div>
         </div>
 

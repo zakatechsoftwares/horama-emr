@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { api } from "@/lib/api";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 export function DirectLabOrderModal({
   patient,
@@ -81,9 +82,9 @@ export function DirectLabOrderModal({
           <div style={{ marginBottom: 16 }}>
             <label className="form-label">Select Investigations</label>
             <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
-              <select 
-                className="form-control" 
-                value={currentSelection} 
+              <SearchableSelect
+                className="form-control"
+                value={currentSelection}
                 onChange={(e) => setCurrentSelection(e.target.value)}
                 style={{ flex: 1 }}
               >
@@ -93,7 +94,7 @@ export function DirectLabOrderModal({
                     {s.name} (₦{Number(s.price).toLocaleString()})
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
               <button type="button" className="btn btn-secondary" onClick={handleAddService} disabled={!currentSelection}>
                 Add
               </button>

@@ -8,6 +8,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
 import WalletBalance from "@/components/WalletBalance";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
   const { user } = useAuthStore();
@@ -152,8 +153,8 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{ flex: 1, maxWidth: 300 }}
           />
-          <select 
-            className="form-control" 
+          <SearchableSelect
+            className="form-control"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             style={{ width: 160 }}
@@ -161,7 +162,7 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
             <option value="ALL">All Statuses</option>
             <option value="DRAFT">Draft</option>
             <option value="PAID">Paid</option>
-          </select>
+          </SearchableSelect>
         </div>
 
         <div className="glass table-container animate-fade-up">

@@ -11,6 +11,7 @@ import { PrintableInvoice } from "@/components/print/PrintableInvoice";
 import { UserRole, NotificationType } from "@emr/shared";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface HmoAuth {
   id: string;
@@ -529,7 +530,7 @@ export default function InvoicePage() {
                   </div>
                   <div style={{ marginBottom: 14 }}>
                     <label className="form-label">Payment Method</label>
-                    <select className="form-control" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                    <SearchableSelect className="form-control" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
                       <option value="CASH">Cash</option>
                       <option value="BANK_TRANSFER">Bank Transfer</option>
                       <option value="POS">POS / ATM Card</option>
@@ -538,7 +539,7 @@ export default function InvoicePage() {
                           Family Account ({inv.patient.familyProfile.familyName} - Bal: ₦{Number(inv.patient.familyProfile.accountBalance || 0).toLocaleString()})
                         </option>
                       )}
-                    </select>
+                    </SearchableSelect>
                   </div>
                   {payMethod !== "CASH" && payMethod !== "POS" && payMethod !== "BANK_TRANSFER" && (
                     <div style={{ marginBottom: 14 }}>

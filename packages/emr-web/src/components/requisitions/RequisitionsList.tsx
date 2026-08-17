@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 import { CommentsModal } from "@/components/CommentsModal";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface Requisition {
   id: string;
@@ -282,7 +283,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                   onChange={e => setSearchTerm(e.target.value)}
                   style={{ width: 200 }}
                 />
-                <select className="form-control form-control-sm" value={filterStatus} onChange={e => setFilterStatus(e.target.value)} style={{ width: 130 }}>
+                <SearchableSelect className="form-control form-control-sm" value={filterStatus} onChange={e => setFilterStatus(e.target.value)} style={{ width: 130 }}>
                   <option value="ALL">All Status</option>
                   <option value="PENDING">Pending</option>
                   <option value="REVIEWED">Reviewed</option>
@@ -291,15 +292,15 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                   <option value="RECEIPTS_VERIFIED">Receipt Verified</option>
                   <option value="RECEIPTS_REJECTED">Receipt Rejected</option>
                   <option value="REJECTED">Rejected</option>
-                </select>
+                </SearchableSelect>
                 {(user?.role === "ADMIN" || user?.role === "PROPRIETOR" || user?.role === "ACCOUNTANT") && (
-                  <select className="form-control form-control-sm" value={filterDept} onChange={e => setFilterDept(e.target.value)} style={{ width: 130 }}>
+                  <SearchableSelect className="form-control form-control-sm" value={filterDept} onChange={e => setFilterDept(e.target.value)} style={{ width: 130 }}>
                     <option value="ALL">All Depts</option>
                     <option value="NURSING">Nursing</option>
                     <option value="PHARMACY">Pharmacy</option>
                     <option value="LABORATORY">Laboratory</option>
                     <option value="ADMIN">Admin</option>
-                  </select>
+                  </SearchableSelect>
                 )}
               </div>
             )}
@@ -519,10 +520,10 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
               
               <div style={{ marginBottom: 16 }}>
                 <label className="form-label">Dedicated Bank Account *</label>
-                <select 
-                  className="form-control" 
-                  required 
-                  value={adminDedicatedAccountId} 
+                <SearchableSelect
+                  className="form-control"
+                  required
+                  value={adminDedicatedAccountId}
                   onChange={e => setAdminDedicatedAccountId(e.target.value)}
                 >
                   <option value="">Select Account...</option>
@@ -531,7 +532,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                       {acc.bankName} - {acc.accountName} ({acc.accountNumber})
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
                 {accounts.length === 0 && <div style={{ fontSize: "0.8rem", color: "var(--red-400)", marginTop: 4 }}>No active dedicated accounts found. Please add them in Settings.</div>}
               </div>
               <div style={{ marginBottom: 24 }}>

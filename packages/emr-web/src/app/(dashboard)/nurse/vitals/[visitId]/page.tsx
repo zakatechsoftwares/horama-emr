@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { NursePrescribeModal } from "@/components/NursePrescribeModal";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface VFieldProps {
   label: string;
@@ -168,7 +169,7 @@ export default function RecordVitalsPage() {
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 2fr", gap: 16 }}>
                 <div>
                   <label className="form-label">Urinalysis Protein</label>
-                  <select className="form-control" value={form.urinalysisProtein} onChange={set("urinalysisProtein")}>
+                  <SearchableSelect className="form-control" value={form.urinalysisProtein} onChange={set("urinalysisProtein")}>
                     <option value="">Select Protein...</option>
                     <option value="Nil">Nil / Negative</option>
                     <option value="Trace">Trace</option>
@@ -176,12 +177,12 @@ export default function RecordVitalsPage() {
                     <option value="2+">2+ (+1.0 g/L)</option>
                     <option value="3+">3+ (+3.0 g/L)</option>
                     <option value="4+">4+ (&gt;10 g/L)</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div>
                   <label className="form-label">Urinalysis Glucose</label>
-                  <select className="form-control" value={form.urinalysisGlucose} onChange={set("urinalysisGlucose")}>
+                  <SearchableSelect className="form-control" value={form.urinalysisGlucose} onChange={set("urinalysisGlucose")}>
                     <option value="">Select Glucose...</option>
                     <option value="Nil">Nil / Negative</option>
                     <option value="Trace">Trace</option>
@@ -189,7 +190,7 @@ export default function RecordVitalsPage() {
                     <option value="2+">2+ (+15 mmol/L)</option>
                     <option value="3+">3+ (+30 mmol/L)</option>
                     <option value="4+">4+ (+60 mmol/L)</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div>
@@ -207,12 +208,12 @@ export default function RecordVitalsPage() {
 
             <div style={{ marginTop: 16 }}>
               <label className="form-label">Assign to Doctor *</label>
-              <select className="form-control" value={form.doctorId} onChange={set("doctorId")} required>
+              <SearchableSelect className="form-control" value={form.doctorId} onChange={set("doctorId")} required>
                 <option value="">Select doctor...</option>
                 {doctors.map((d: any) => (
                   <option key={d.id} value={d.id}>Dr. {d.firstName} {d.lastName}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div style={{ marginTop: 16 }}>

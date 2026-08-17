@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
 import { KeyRound, X, UserPlus } from "lucide-react";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface User {
   id: string;
@@ -189,7 +190,7 @@ export default function ProprietorUsersPage() {
             onChange={(e) => setSearchQuery(e.target.value)} 
             style={{ flex: 1, maxWidth: 400 }}
           />
-          <select 
+          <SearchableSelect 
             className="form-control" 
             value={filterRole} 
             onChange={(e) => setFilterRole(e.target.value)} 
@@ -197,7 +198,7 @@ export default function ProprietorUsersPage() {
           >
             <option value="">All Roles</option>
             {ROLES.map((r) => <option key={r} value={r}>{r.replace("_", " ")}</option>)}
-          </select>
+          </SearchableSelect>
         </div>
 
         <div className="table-scroll-container animate-fade-up">
@@ -330,9 +331,9 @@ export default function ProprietorUsersPage() {
                   <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                     <div>
                       <label className="form-label" style={{ fontWeight: 600 }}>System Role <span style={{ color: "var(--red-400)" }}>*</span></label>
-                      <select className="form-control" value={form.role} onChange={setF("role")}>
+                      <SearchableSelect className="form-control" value={form.role} onChange={setF("role")}>
                         {ROLES.map((r) => <option key={r} value={r}>{r.replace("_", " ")}</option>)}
-                      </select>
+                      </SearchableSelect>
                     </div>
                     <div>
                       <label className="form-label" style={{ fontWeight: 600 }}>Phone Number</label>

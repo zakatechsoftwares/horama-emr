@@ -1,4 +1,5 @@
 "use client";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 export function Tab4Pelvic({ pelvicAssessment, setPelvicAssessment, onSaveDraft, isReadOnly, onSave, saving }: any) {
   const handlePChange = (key: string, val: any) => setPelvicAssessment({ ...pelvicAssessment, [key]: val });
@@ -13,53 +14,53 @@ export function Tab4Pelvic({ pelvicAssessment, setPelvicAssessment, onSaveDraft,
         <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
           <div>
             <label className="form-label">Promontory</label>
-            <select className="form-control" value={pelvicAssessment.promontory || ""} onChange={e => handlePChange("promontory", e.target.value)}>
+            <SearchableSelect className="form-control" value={pelvicAssessment.promontory || ""} onChange={e => handlePChange("promontory", e.target.value)}>
                <option value="">Select...</option>
                <option value="Not reached">Not reached</option>
                <option value="Reached">Reached</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Sacrum</label>
-            <select className="form-control" value={pelvicAssessment.sacrum || ""} onChange={e => handlePChange("sacrum", e.target.value)}>
+            <SearchableSelect className="form-control" value={pelvicAssessment.sacrum || ""} onChange={e => handlePChange("sacrum", e.target.value)}>
                <option value="">Select...</option>
                <option value="Concave">Concave</option>
                <option value="Straight">Straight</option>
                <option value="Convergent">Convergent</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Side Walls</label>
-            <select className="form-control" value={pelvicAssessment.sideWalls || ""} onChange={e => handlePChange("sideWalls", e.target.value)}>
+            <SearchableSelect className="form-control" value={pelvicAssessment.sideWalls || ""} onChange={e => handlePChange("sideWalls", e.target.value)}>
                <option value="">Select...</option>
                <option value="Not convergent">Not convergent</option>
                <option value="Convergent">Convergent</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Ischial Spines</label>
-            <select className="form-control" value={pelvicAssessment.ischialSpines || ""} onChange={e => handlePChange("ischialSpines", e.target.value)}>
+            <SearchableSelect className="form-control" value={pelvicAssessment.ischialSpines || ""} onChange={e => handlePChange("ischialSpines", e.target.value)}>
                <option value="">Select...</option>
                <option value="Not prominent">Not prominent</option>
                <option value="Prominent">Prominent</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Sub-pubic Angle</label>
-            <select className="form-control" value={pelvicAssessment.subPubicAngle || ""} onChange={e => handlePChange("subPubicAngle", e.target.value)}>
+            <SearchableSelect className="form-control" value={pelvicAssessment.subPubicAngle || ""} onChange={e => handlePChange("subPubicAngle", e.target.value)}>
                <option value="">Select...</option>
                <option value="Wide">Wide</option>
                <option value="Narrow">Narrow</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Overall Assessment</label>
-            <select className="form-control" value={pelvicAssessment.overallAssessment || ""} onChange={e => handlePChange("overallAssessment", e.target.value)}>
+            <SearchableSelect className="form-control" value={pelvicAssessment.overallAssessment || ""} onChange={e => handlePChange("overallAssessment", e.target.value)}>
                <option value="">Select...</option>
                <option value="Clinically adequate">Clinically adequate</option>
                <option value="Borderline">Borderline</option>
                <option value="Contracted">Contracted</option>
-            </select>
+            </SearchableSelect>
           </div>
         </div>
 

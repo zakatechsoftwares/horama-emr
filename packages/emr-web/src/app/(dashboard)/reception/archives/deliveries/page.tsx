@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { Eye, X, Baby, User, Activity } from "lucide-react";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 export default function DeliveriesArchivePage() {
   const { data, isLoading } = useQuery({
@@ -49,14 +50,14 @@ export default function DeliveriesArchivePage() {
           </div>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 20 }}>
             <input type="text" className="form-control" placeholder="Search by patient name or hospital number..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
-            <select className="form-control" value={filterMode} onChange={e => setFilterMode(e.target.value)} style={{ width: 220 }}>
+            <SearchableSelect className="form-control" value={filterMode} onChange={e => setFilterMode(e.target.value)} style={{ width: 220 }}>
               <option value="">All Modes of Delivery</option>
               {MODES.map(m => <option key={m} value={m}>{m}</option>)}
-            </select>
-            <select className="form-control" value={filterOutcome} onChange={e => setFilterOutcome(e.target.value)} style={{ width: 200 }}>
+            </SearchableSelect>
+            <SearchableSelect className="form-control" value={filterOutcome} onChange={e => setFilterOutcome(e.target.value)} style={{ width: 200 }}>
               <option value="">All Baby Outcomes</option>
               {OUTCOMES.map(o => <option key={o} value={o}>{o}</option>)}
-            </select>
+            </SearchableSelect>
             {(searchQuery || filterMode || filterOutcome) && (
               <button className="btn btn-secondary" onClick={() => { setSearchQuery(""); setFilterMode(""); setFilterOutcome(""); }}>Clear Filters</button>
             )}

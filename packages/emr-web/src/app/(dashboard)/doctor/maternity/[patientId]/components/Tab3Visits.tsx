@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { ConsultationOrders } from "./ConsultationOrders";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, patientId: string, isReadOnly?: boolean }) {
   const queryClient = useQueryClient();
@@ -171,34 +172,34 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
           </div>
           <div>
             <label className="form-label">Pedal Oedema</label>
-            <select className="form-control" value={formData.oedema} onChange={e => setFormData({...formData, oedema: e.target.value})}>
+            <SearchableSelect className="form-control" value={formData.oedema} onChange={e => setFormData({...formData, oedema: e.target.value})}>
               <option value="">Select...</option>
               <option value="Nil">Nil (Absent)</option>
               <option value="+">+ (Mild)</option>
               <option value="++">++ (Moderate)</option>
               <option value="+++">+++ (Severe)</option>
               <option value="Generalized">Generalized (Anasarca)</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Fundal Height (cm)</label>
-            <select className="form-control" value={formData.fundalHeightCm} onChange={e => setFormData({...formData, fundalHeightCm: e.target.value})}>
+            <SearchableSelect className="form-control" value={formData.fundalHeightCm} onChange={e => setFormData({...formData, fundalHeightCm: e.target.value})}>
               <option value="">Select...</option>
               {Array.from({length: 87}, (_, i) => i + 14).map(num => <option key={num} value={num}>{num}</option>)}
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Lie</label>
-            <select className="form-control" value={formData.lie} onChange={e => setFormData({...formData, lie: e.target.value})}>
+            <SearchableSelect className="form-control" value={formData.lie} onChange={e => setFormData({...formData, lie: e.target.value})}>
               <option value="">Select...</option>
               <option value="Longitudinal">Longitudinal</option>
               <option value="Transverse">Transverse</option>
               <option value="Oblique">Oblique</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Presentation</label>
-            <select className="form-control" value={formData.presentationPosition} onChange={e => {
+            <SearchableSelect className="form-control" value={formData.presentationPosition} onChange={e => {
               setFormData({...formData, presentationPosition: e.target.value});
               if (e.target.value !== "Others") setFormData(prev => ({...prev, presentationOther: ""}));
             }}>
@@ -209,48 +210,48 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
               <option value="Hand">Hand</option>
               <option value="Cord">Cord</option>
               <option value="Others">Others</option>
-            </select>
+            </SearchableSelect>
             {formData.presentationPosition === "Others" && (
               <input type="text" className="form-control" style={{ marginTop: 8 }} placeholder="Specify other presentation..." value={formData.presentationOther} onChange={e => setFormData({...formData, presentationOther: e.target.value})} />
             )}
           </div>
           <div>
             <label className="form-label">Descent</label>
-            <select className="form-control" value={formData.descent} onChange={e => setFormData({...formData, descent: e.target.value})}>
+            <SearchableSelect className="form-control" value={formData.descent} onChange={e => setFormData({...formData, descent: e.target.value})}>
               <option value="">Select...</option>
               {Array.from({length: 6}, (_, i) => i).map(num => <option key={num} value={num}>{num}/5</option>)}
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Fetal Heart Sounds</label>
-            <select className="form-control" value={formData.fetalHeartSounds} onChange={e => setFormData({...formData, fetalHeartSounds: e.target.value})}>
+            <SearchableSelect className="form-control" value={formData.fetalHeartSounds} onChange={e => setFormData({...formData, fetalHeartSounds: e.target.value})}>
               <option value="">Select...</option>
               <option value="Not heard">Not heard</option>
               <option value="Heard and regular">Heard and regular</option>
               <option value="Heard and irregular">Heard and irregular</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Urine Protein</label>
-            <select className="form-control" value={formData.urineProtein} onChange={e => setFormData({...formData, urineProtein: e.target.value})}>
+            <SearchableSelect className="form-control" value={formData.urineProtein} onChange={e => setFormData({...formData, urineProtein: e.target.value})}>
               <option value="">Select...</option>
               <option value="-">-</option>
               <option value="1+">1+</option>
               <option value="2+">2+</option>
               <option value="3+">3+</option>
               <option value="4+">4+</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="form-label">Urine Sugar</label>
-            <select className="form-control" value={formData.urineSugar} onChange={e => setFormData({...formData, urineSugar: e.target.value})}>
+            <SearchableSelect className="form-control" value={formData.urineSugar} onChange={e => setFormData({...formData, urineSugar: e.target.value})}>
               <option value="">Select...</option>
               <option value="-">-</option>
               <option value="1+">1+</option>
               <option value="2+">2+</option>
               <option value="3+">3+</option>
               <option value="4+">4+</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div style={{ gridColumn: "span 2" }}>
             <label className="form-label">Remarks (IPT, TT, etc.)</label>

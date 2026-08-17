@@ -4,6 +4,7 @@ import { useRouter, useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 const SectionTitle = ({ children }: { children: React.ReactNode }) => (
   <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--teal-400)", textTransform: "uppercase", letterSpacing: "0.1em", margin: "28px 0 16px", display: "flex", alignItems: "center", gap: 8 }}>
@@ -148,12 +149,12 @@ export default function EditPatientPage() {
                 <input className="form-control" value={form.lastName} disabled style={{ background: "rgba(0,0,0,0.1)" }} />
               </Field>
               <Field label="Gender (Locked)">
-                <select className="form-control" value={form.gender} disabled style={{ background: "rgba(0,0,0,0.1)" }}>
+                <SearchableSelect className="form-control" value={form.gender} disabled style={{ background: "rgba(0,0,0,0.1)" }}>
                   <option value="">Select gender</option>
                   <option value="MALE">Male</option>
                   <option value="FEMALE">Female</option>
                   <option value="OTHER">Other</option>
-                </select>
+                </SearchableSelect>
               </Field>
               <Field label="Hospital Number (Locked)">
                 <input className="form-control" value={form.hospitalNumber} disabled style={{ background: "rgba(0,0,0,0.1)", fontFamily: "monospace" }} />
@@ -230,12 +231,12 @@ export default function EditPatientPage() {
             {form.paymentType === "INSURANCE" && (
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
                 <Field label="HMO Company *">
-                  <select className="form-control" value={form.hmoCompanyId} onChange={set("hmoCompanyId")} required>
+                  <SearchableSelect className="form-control" value={form.hmoCompanyId} onChange={set("hmoCompanyId")} required>
                     <option value="">Select HMO company...</option>
                     {hmoCompanies.map((c) => (
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </Field>
                 <Field label="Membership / Policy Number">
                   <input className="form-control" value={form.insurancePolicyNo} onChange={set("insurancePolicyNo")} placeholder="e.g. NHIS/2026/00123" />
@@ -246,12 +247,12 @@ export default function EditPatientPage() {
             {(form.paymentType === "FAMILY_DEFERRED" || form.paymentType === "FAMILY_ACCOUNT") && (
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
                 <Field label="Family Account *">
-                  <select className="form-control" value={form.familyProfileId} onChange={set("familyProfileId")} required>
+                  <SearchableSelect className="form-control" value={form.familyProfileId} onChange={set("familyProfileId")} required>
                     <option value="">Select account...</option>
                     {familyProfiles.map((f) => (
                       <option key={f.id} value={f.id}>{f.familyName} {f.creditLimit ? `(Limit: ₦${f.creditLimit})` : ""}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </Field>
               </div>
             )}
@@ -259,12 +260,12 @@ export default function EditPatientPage() {
             {form.paymentType === "CORPORATE_DEFERRED" && (
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
                 <Field label="Corporate Organization *">
-                  <select className="form-control" value={form.corporateOrganizationId} onChange={set("corporateOrganizationId")} required>
+                  <SearchableSelect className="form-control" value={form.corporateOrganizationId} onChange={set("corporateOrganizationId")} required>
                     <option value="">Select organization...</option>
                     {corporateOrgs.map((c) => (
                       <option key={c.id} value={c.id}>{c.name} {c.creditLimit ? `(Limit: ₦${c.creditLimit})` : ""}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </Field>
               </div>
             )}

@@ -3,6 +3,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { SearchableSelect } from "@/components/SearchableSelect";
 import { Calendar, dateFnsLocalizer, View, Views } from "react-big-calendar";
 import { format, parse, startOfWeek, getDay } from "date-fns";
 import { enUS } from "date-fns/locale/en-US";
@@ -209,12 +210,12 @@ export default function DoctorAppointmentsPage() {
                 </div>
                 <div>
                   <label>Select Patient</label>
-                  <select className="emr-input" value={form.patientId} onChange={(e) => setForm({ ...form, patientId: e.target.value })}>
+                  <SearchableSelect className="emr-input" value={form.patientId} onChange={(e) => setForm({ ...form, patientId: e.target.value })}>
                     <option value="">-- Choose Patient --</option>
                     {patients.map((p: any) => (
                       <option key={p.id} value={p.id}>{p.firstName} {p.lastName} ({p.hospitalNumber})</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <label>Reason for Visit</label>
