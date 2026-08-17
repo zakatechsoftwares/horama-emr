@@ -1,6 +1,7 @@
 "use client";
 
-import React, { forwardRef, useEffect, useMemo, useRef, useState } from "react";
+import React, { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 interface Option {
   value: string;
@@ -8,22 +9,38 @@ interface Option {
   disabled: boolean;
 }
 
+function childrenToText(node: React.ReactNode): string {
+  if (node === null || node === undefined || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(childrenToText).join("");
+  if (React.isValidElement(node)) return childrenToText((node.props as { children?: React.ReactNode }).children);
+  return "";
+}
+
 function optionsFromChildren(children: React.ReactNode): Option[] {
   return React.Children.toArray(children).flatMap((child) => {
     if (!React.isValidElement(child) || child.type !== "option") return [];
     const props = child.props as React.OptionHTMLAttributes<HTMLOptionElement>;
-    const label = typeof props.children === "string" || typeof props.children === "number"
-      ? String(props.children)
-      : String(props.value ?? "");
-    const value = props.value !== undefined ? String(props.value) : label;
+    const text = childrenToText(props.children);
+    const value = props.value !== undefined ? String(props.value) : text;
+    const label = text || value;
     return [{ value, label, disabled: !!props.disabled }];
   });
 }
+
+const DROPDOWN_MAX_HEIGHT = 280;
+const GAP = 4;
 
 /**
  * Drop-in replacement for a native <select className="form-control" value={} onChange={}>
  * with the same children/value/onChange shape, but with a type-to-filter search box
  * instead of the browser's single-keystroke jump-to-option behavior.
+ *
+ * The dropdown panel is portaled to document.body and positioned from the trigger's
+ * bounding rect (not CSS position:absolute inside the component's own DOM position) so
+ * it can never be clipped by a scrollable/overflow:hidden ancestor (a table's scroll
+ * container, a modal's own overflow, etc.), and it flips to open upward when there
+ * isn't enough room below.
  */
 interface SearchableSelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   placeholder?: string;
@@ -40,8 +57,11 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
     const [highlight, setHighlight] = useState(0);
+    const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
 
     const containerRef = useRef<HTMLDivElement>(null);
+    const triggerRef = useRef<HTMLButtonElement>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
     const searchRef = useRef<HTMLInputElement>(null);
 
     const filtered = useMemo(() => {
@@ -49,6 +69,35 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
       if (!q) return options;
       return options.filter((o) => o.label.toLowerCase().includes(q));
     }, [options, query]);
+
+    const setTriggerRef = (el: HTMLButtonElement | null) => {
+      triggerRef.current = el;
+      if (typeof forwardedRef === "function") forwardedRef(el);
+      else if (forwardedRef) (forwardedRef as React.MutableRefObject<HTMLButtonElement | null>).current = el;
+    };
+
+    function computePosition() {
+      const el = triggerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      const needed = Math.min(DROPDOWN_MAX_HEIGHT, filtered.length * 36 + 50);
+      const openUpward = spaceBelow < needed && spaceAbove > spaceBelow;
+
+      setPos({
+        left: rect.left,
+        width: rect.width,
+        top: openUpward ? undefined : rect.bottom + GAP,
+        bottom: openUpward ? window.innerHeight - rect.top + GAP : undefined,
+      });
+    }
+
+    useLayoutEffect(() => {
+      if (!open) return;
+      computePosition();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, filtered.length]);
 
     useEffect(() => {
       if (!open) return;
@@ -62,10 +111,23 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
 
     useEffect(() => {
       if (!open) return;
+      function reposition() { computePosition(); }
+      window.addEventListener("scroll", reposition, true);
+      window.addEventListener("resize", reposition);
+      return () => {
+        window.removeEventListener("scroll", reposition, true);
+        window.removeEventListener("resize", reposition);
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open]);
+
+    useEffect(() => {
+      if (!open) return;
       function onDocMouseDown(e: MouseEvent) {
-        if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-          setOpen(false);
-        }
+        const target = e.target as Node;
+        if (containerRef.current?.contains(target)) return;
+        if (panelRef.current?.contains(target)) return;
+        setOpen(false);
       }
       document.addEventListener("mousedown", onDocMouseDown);
       return () => document.removeEventListener("mousedown", onDocMouseDown);
@@ -102,7 +164,7 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
       <div ref={containerRef} style={{ position: "relative", ...style }}>
         <button
           type="button"
-          ref={forwardedRef}
+          ref={setTriggerRef}
           id={id}
           disabled={disabled}
           onClick={() => setOpen((o) => !o)}
@@ -138,28 +200,30 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
           {children}
         </select>
 
-        {open && !disabled && (
+        {open && !disabled && pos && typeof document !== "undefined" && createPortal(
           <div
+            ref={panelRef}
             style={{
-              position: "absolute",
-              top: "calc(100% + 4px)",
-              left: 0,
-              right: 0,
-              zIndex: 40,
+              position: "fixed",
+              left: pos.left,
+              width: pos.width,
+              top: pos.top,
+              bottom: pos.bottom,
+              zIndex: 2147483647,
               background: "var(--bg-card, var(--navy-800))",
               border: "1px solid var(--border-color)",
               borderRadius: "var(--radius-md)",
               boxShadow: "0 12px 32px rgba(0,0,0,0.5)",
               display: "flex",
-              flexDirection: "column",
-              maxHeight: 280,
+              flexDirection: pos.bottom !== undefined ? "column-reverse" : "column",
+              maxHeight: DROPDOWN_MAX_HEIGHT,
               overflow: "hidden",
             }}
           >
             <input
               ref={searchRef}
               className="form-control"
-              style={{ borderRadius: 0, border: 0, borderBottom: "1px solid var(--border-color)" }}
+              style={{ borderRadius: 0, border: 0, borderBottom: pos.bottom === undefined ? "1px solid var(--border-color)" : undefined, borderTop: pos.bottom !== undefined ? "1px solid var(--border-color)" : undefined }}
               placeholder="Type to search..."
               value={query}
               onChange={(e) => { setQuery(e.target.value); setHighlight(0); }}
@@ -187,7 +251,8 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
                 </div>
               ))}
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
     );
