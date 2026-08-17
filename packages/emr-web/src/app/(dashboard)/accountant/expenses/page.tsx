@@ -129,6 +129,7 @@ export default function ExpensesPage() {
             <button className="btn btn-primary" onClick={() => setIsModalOpen(true)} style={{ width: "100%", justifyContent: "center" }}>+ Log Expense</button>
           </div>
         </div>
+        </div>
 
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", background: "rgba(255,255,255,0.02)", padding: 16, borderRadius: 12, border: "1px solid rgba(255,255,255,0.05)" }}>
             <input 
@@ -166,7 +167,6 @@ export default function ExpensesPage() {
               </button>
             )}
           </div>
-        </div>
 
         <div className="table-scroll-container animate-fade-up">
           {isLoading ? (

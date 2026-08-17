@@ -80,12 +80,13 @@ export default function DiscountLogPage() {
             </div>
             ))}
           </div>
+        </div>
 
           <div style={{ display: "flex", gap: 12, alignItems: "center", background: "rgba(255,255,255,0.02)", padding: 16, borderRadius: 12, border: "1px solid rgba(255,255,255,0.05)" }}>
-            <input 
-              type="text" 
-              className="form-control" 
-              placeholder="Search by patient name or invoice no..." 
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Search by patient name or invoice no..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               style={{ width: 300 }}
@@ -93,7 +94,6 @@ export default function DiscountLogPage() {
             <div style={{ flex: 1 }}></div>
             <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
           </div>
-        </div>
 
         <div className="table-scroll-container animate-fade-up">
           <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>

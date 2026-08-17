@@ -70,6 +70,7 @@ export default function CashierPage() {
             </div>
           ))}
         </div>
+        </div>
 
         <div className="glass animate-fade-up">
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -105,7 +106,6 @@ export default function CashierPage() {
               <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
             </div>
           </div>
-        </div>
         </div>
 
         <div className="table-scroll-container animate-fade-up">
