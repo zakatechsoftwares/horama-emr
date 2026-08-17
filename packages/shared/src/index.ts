@@ -169,6 +169,7 @@ export enum ServiceCategory {
   NURSING = "NURSING",
   WARD = "WARD",
   OTHER = "OTHER",
+  BLOOD_BANK = "BLOOD_BANK",
 }
 
 // DrugItem.category values a NURSE role is permitted to prescribe (IV fluids &
@@ -554,6 +555,133 @@ export interface DeathCertificateDto {
   certifyingDoctorId: string;
   certifyingDoctor?: any;
   issuedById: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ─── Blood Transfusion ──────────────────────────────────────────────────────
+
+export enum BloodGroup {
+  A_POSITIVE = "A_POSITIVE",
+  A_NEGATIVE = "A_NEGATIVE",
+  B_POSITIVE = "B_POSITIVE",
+  B_NEGATIVE = "B_NEGATIVE",
+  AB_POSITIVE = "AB_POSITIVE",
+  AB_NEGATIVE = "AB_NEGATIVE",
+  O_POSITIVE = "O_POSITIVE",
+  O_NEGATIVE = "O_NEGATIVE",
+}
+
+export enum BloodComponent {
+  WHOLE_BLOOD = "WHOLE_BLOOD",
+  PACKED_RED_CELLS = "PACKED_RED_CELLS",
+  FRESH_FROZEN_PLASMA = "FRESH_FROZEN_PLASMA",
+  PLATELETS = "PLATELETS",
+  CRYOPRECIPITATE = "CRYOPRECIPITATE",
+}
+
+export enum BloodUnitStatus {
+  AVAILABLE = "AVAILABLE",
+  RESERVED = "RESERVED",
+  ISSUED = "ISSUED",
+  TRANSFUSED = "TRANSFUSED",
+  EXPIRED = "EXPIRED",
+  DISCARDED = "DISCARDED",
+}
+
+export enum TransfusionRequestStatus {
+  PENDING = "PENDING",
+  CROSSMATCH_PENDING = "CROSSMATCH_PENDING",
+  CROSSMATCH_COMPLETE = "CROSSMATCH_COMPLETE",
+  READY = "READY",
+  IN_PROGRESS = "IN_PROGRESS",
+  COMPLETED = "COMPLETED",
+  CANCELLED = "CANCELLED",
+}
+
+export enum CrossMatchResult {
+  PENDING = "PENDING",
+  COMPATIBLE = "COMPATIBLE",
+  INCOMPATIBLE = "INCOMPATIBLE",
+}
+
+export enum TransfusionReactionSeverity {
+  NONE = "NONE",
+  MILD = "MILD",
+  MODERATE = "MODERATE",
+  SEVERE = "SEVERE",
+}
+
+export interface BloodUnitDto {
+  id: string;
+  unitNumber: string;
+  bloodGroup: BloodGroup;
+  component: BloodComponent;
+  volumeMl?: number | null;
+  source?: string | null;
+  collectionDate?: string | null;
+  expiryDate: string;
+  status: BloodUnitStatus;
+  screeningConfirmed: boolean;
+  receivedById?: string | null;
+  receivedBy?: { firstName: string; lastName: string } | null;
+  receivedAt: string;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BloodCrossMatchDto {
+  id: string;
+  requestId: string;
+  bloodUnitId: string;
+  bloodUnit?: BloodUnitDto;
+  performedById?: string | null;
+  performedBy?: { firstName: string; lastName: string } | null;
+  result: CrossMatchResult;
+  sampleCollectedAt?: string | null;
+  resultAt?: string | null;
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface TransfusionRecordDto {
+  id: string;
+  requestId: string;
+  bloodUnitId: string;
+  bloodUnit?: BloodUnitDto;
+  administeredById?: string | null;
+  administeredBy?: { firstName: string; lastName: string } | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  preTransfusionVitals?: Record<string, unknown> | null;
+  monitoringVitals?: Array<Record<string, unknown>> | null;
+  reactionOccurred: boolean;
+  reactionSeverity: TransfusionReactionSeverity;
+  reactionDetails?: string | null;
+  actionTaken?: string | null;
+  status: string;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TransfusionRequestDto {
+  id: string;
+  patientId: string;
+  patient?: { firstName: string; lastName: string; hospitalNumber: string; gender?: string | null; dob?: string | null };
+  encounterId?: string | null;
+  admissionId?: string | null;
+  requestedById?: string | null;
+  requestedBy?: { firstName: string; lastName: string } | null;
+  bloodGroup: BloodGroup;
+  component: BloodComponent;
+  unitsRequested: number;
+  urgency: string;
+  indication: string;
+  status: TransfusionRequestStatus;
+  crossMatches?: BloodCrossMatchDto[];
+  transfusionRecords?: TransfusionRecordDto[];
   createdAt: string;
   updatedAt: string;
 }

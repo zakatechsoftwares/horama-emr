@@ -27,6 +27,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Labour Ward", href: "/nurse/labour", icon: "👶" },
     { label: "Ward Rounds", href: "/nurse/ward", icon: "🛏️" },
     { label: "Admissions", href: "/nurse/admissions", icon: "🏥" },
+    { label: "Blood Transfusion", href: "/nurse/blood-transfusion", icon: "🩸" },
     { label: "Requisitions", href: "/nurse/requisitions", icon: "🛒" },
   ],
   [UserRole.DOCTOR]: [
@@ -39,6 +40,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Pending Results", href: "/doctor/results", icon: "🧪" },
     { label: "Radiology Queue", href: "/radiology/queue", icon: "🩻" },
     { label: "Inpatients", href: "/doctor/inpatients", icon: "🛏️" },
+    { label: "Blood Transfusion", href: "/doctor/blood-transfusion", icon: "🩸" },
   ],
   [UserRole.PHARMACIST]: [
     { label: "Dashboard & Queue", href: "/pharmacy", icon: "🏠" },
@@ -56,11 +58,13 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   [UserRole.LAB_TECHNICIAN]: [
     { label: "Dashboard", href: "/laboratory", icon: "🏠" },
     { label: "Test Queue", href: "/laboratory/queue", icon: "🔬" },
+    { label: "Blood Bank", href: "/laboratory/blood-bank", icon: "🩸" },
     { label: "Results Archive", href: "/laboratory/archive", icon: "🗄️" },
   ],
   [UserRole.LAB_SCIENTIST]: [
     { label: "Dashboard", href: "/laboratory", icon: "📊" },
     { label: "Test Queue", href: "/laboratory/queue", icon: "🔬" },
+    { label: "Blood Bank", href: "/laboratory/blood-bank", icon: "🩸" },
     { label: "Requisitions", href: "/laboratory/requisitions", icon: "📝" },
     { label: "Results Archive", href: "/laboratory/archive", icon: "🗄️" },
   ],

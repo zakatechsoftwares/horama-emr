@@ -94,6 +94,7 @@ import certificatesRoutes from "./controllers/certificatesController";
 
 import rosterRoutes from "./controllers/rosterController";
 import volusonRoutes from "./controllers/volusonController";
+import bloodTransfusionRoutes from "./controllers/bloodTransfusionController";
 import { startVolusonDicomServer } from "./services/volusonDicomService";
 
 // ── API Routes ───────────────────────────────────────────────────────────────
@@ -136,6 +137,7 @@ app.use("/api/incidents", incidentsRoutes);
 app.use("/api/certificates", certificatesRoutes);
 app.use("/api/roster", rosterRoutes);
 app.use("/api/voluson", volusonRoutes);
+app.use("/api/blood-transfusion", bloodTransfusionRoutes);
 
 // ── Error Handler ────────────────────────────────────────────────────────────
 app.use(errorHandler);

@@ -1,0 +1,359 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { wsManager } from "../lib/wsManager";
+import { NotificationType, UserRole } from "@emr/shared";
+
+const router = Router();
+router.use(authenticate);
+
+const BLOOD_BANK_STAFF = [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.ADMIN] as const;
+
+const bloodUnitInclude = {
+  receivedBy: { select: { firstName: true, lastName: true } },
+};
+
+const requestInclude = {
+  patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true } },
+  requestedBy: { select: { firstName: true, lastName: true } },
+  crossMatches: {
+    include: { bloodUnit: true, performedBy: { select: { firstName: true, lastName: true } } },
+    orderBy: { createdAt: "desc" as const },
+  },
+  transfusionRecords: {
+    include: { bloodUnit: true, administeredBy: { select: { firstName: true, lastName: true } } },
+    orderBy: { createdAt: "desc" as const },
+  },
+};
+
+// ─── Blood Unit Inventory (LAB_TECHNICIAN / LAB_SCIENTIST / ADMIN) ────────────
+
+// GET /api/blood-transfusion/units — inventory list
+router.get("/units", async (req: AuthRequest, res: Response) => {
+  const { status, bloodGroup, component } = req.query as Record<string, string>;
+  const units = await prisma.bloodUnit.findMany({
+    where: {
+      status: status ? (status as any) : undefined,
+      bloodGroup: bloodGroup ? (bloodGroup as any) : undefined,
+      component: component ? (component as any) : undefined,
+    },
+    orderBy: [{ status: "asc" }, { expiryDate: "asc" }],
+    include: bloodUnitInclude,
+  });
+  return res.json(units);
+});
+
+// POST /api/blood-transfusion/units — receive a new unit into inventory
+router.post("/units", authorize(...BLOOD_BANK_STAFF), async (req: AuthRequest, res: Response) => {
+  const { unitNumber, bloodGroup, component, volumeMl, source, collectionDate, expiryDate, notes } = req.body;
+  if (!unitNumber || !bloodGroup || !component || !expiryDate) {
+    return res.status(400).json({ error: "unitNumber, bloodGroup, component and expiryDate are required" });
+  }
+
+  try {
+    const unit = await prisma.bloodUnit.create({
+      data: {
+        unitNumber,
+        bloodGroup,
+        component,
+        volumeMl: volumeMl ? Number(volumeMl) : null,
+        source,
+        collectionDate: collectionDate ? new Date(collectionDate) : null,
+        expiryDate: new Date(expiryDate),
+        notes,
+        receivedById: req.user!.id,
+      },
+      include: bloodUnitInclude,
+    });
+    return res.status(201).json(unit);
+  } catch (err: any) {
+    if (err.code === "P2002") return res.status(409).json({ error: "A unit with this unit number already exists" });
+    return res.status(500).json({ error: "Failed to receive blood unit" });
+  }
+});
+
+// PATCH /api/blood-transfusion/units/:id — edit unit details or status (e.g. mark discarded/expired)
+router.patch("/units/:id", authorize(...BLOOD_BANK_STAFF), async (req: AuthRequest, res: Response) => {
+  const { bloodGroup, component, volumeMl, source, collectionDate, expiryDate, status, notes } = req.body;
+  try {
+    const unit = await prisma.bloodUnit.update({
+      where: { id: req.params.id as string },
+      data: {
+        bloodGroup,
+        component,
+        volumeMl: volumeMl !== undefined ? Number(volumeMl) : undefined,
+        source,
+        collectionDate: collectionDate ? new Date(collectionDate) : undefined,
+        expiryDate: expiryDate ? new Date(expiryDate) : undefined,
+        status,
+        notes,
+      },
+      include: bloodUnitInclude,
+    });
+    return res.json(unit);
+  } catch (err: any) {
+    if (err.code === "P2025") return res.status(404).json({ error: "Blood unit not found" });
+    return res.status(500).json({ error: "Failed to update blood unit" });
+  }
+});
+
+// ─── Transfusion Requests (DOCTOR orders, everyone involved can view) ─────────
+
+// GET /api/blood-transfusion/requests — queue (default: active/pending), or ?status=
+router.get("/requests", async (req: AuthRequest, res: Response) => {
+  const { status, patientId } = req.query as Record<string, string>;
+  const statusFilter = status
+    ? (status.includes(",") ? { in: status.split(",") } : status)
+    : { notIn: ["COMPLETED", "CANCELLED"] };
+
+  const requests = await prisma.transfusionRequest.findMany({
+    where: {
+      status: statusFilter as any,
+      patientId: patientId || undefined,
+    },
+    orderBy: [{ urgency: "asc" }, { createdAt: "asc" }],
+    include: requestInclude,
+  });
+  return res.json(requests);
+});
+
+// GET /api/blood-transfusion/requests/:id
+router.get("/requests/:id", async (req: AuthRequest, res: Response) => {
+  const request = await prisma.transfusionRequest.findUnique({
+    where: { id: req.params.id as string },
+    include: requestInclude,
+  });
+  if (!request) return res.status(404).json({ error: "Transfusion request not found" });
+  return res.json(request);
+});
+
+// POST /api/blood-transfusion/requests — doctor orders a transfusion
+router.post("/requests", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { patientId, encounterId, admissionId, bloodGroup, component, unitsRequested, urgency, indication } = req.body;
+  if (!patientId || !bloodGroup || !component || !indication) {
+    return res.status(400).json({ error: "patientId, bloodGroup, component and indication are required" });
+  }
+
+  const request = await prisma.transfusionRequest.create({
+    data: {
+      patientId,
+      encounterId: encounterId || null,
+      admissionId: admissionId || null,
+      requestedById: req.user!.id,
+      bloodGroup,
+      component,
+      unitsRequested: unitsRequested ? Number(unitsRequested) : 1,
+      urgency: urgency || "ROUTINE",
+      indication,
+    },
+    include: requestInclude,
+  });
+
+  wsManager.broadcast(
+    NotificationType.SYSTEM_MESSAGE,
+    {
+      message: `Blood transfusion request (${request.urgency}) for ${request.patient.firstName} ${request.patient.lastName} — ${request.unitsRequested} unit(s) of ${request.bloodGroup.replace("_", " ")} ${request.component.replace(/_/g, " ")}.`,
+    },
+    [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST]
+  );
+
+  return res.status(201).json(request);
+});
+
+// PATCH /api/blood-transfusion/requests/:id/cancel — cancel a request (doctor who ordered it, or admin)
+router.patch("/requests/:id/cancel", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const request = await prisma.transfusionRequest.update({
+      where: { id: req.params.id as string },
+      data: { status: "CANCELLED" },
+      include: requestInclude,
+    });
+    return res.json(request);
+  } catch (err: any) {
+    if (err.code === "P2025") return res.status(404).json({ error: "Transfusion request not found" });
+    return res.status(500).json({ error: "Failed to cancel request" });
+  }
+});
+
+// ─── Cross-matching (LAB_TECHNICIAN / LAB_SCIENTIST) ──────────────────────────
+
+// POST /api/blood-transfusion/requests/:id/cross-match — start a cross-match against a specific unit
+router.post("/requests/:id/cross-match", authorize(...BLOOD_BANK_STAFF), async (req: AuthRequest, res: Response) => {
+  const { bloodUnitId, sampleCollectedAt } = req.body;
+  if (!bloodUnitId) return res.status(400).json({ error: "bloodUnitId is required" });
+
+  const [request, unit] = await Promise.all([
+    prisma.transfusionRequest.findUnique({ where: { id: req.params.id as string } }),
+    prisma.bloodUnit.findUnique({ where: { id: bloodUnitId } }),
+  ]);
+  if (!request) return res.status(404).json({ error: "Transfusion request not found" });
+  if (!unit) return res.status(404).json({ error: "Blood unit not found" });
+  if (unit.status !== "AVAILABLE") return res.status(409).json({ error: `Unit ${unit.unitNumber} is not available (status: ${unit.status})` });
+
+  const [crossMatch] = await prisma.$transaction([
+    prisma.bloodCrossMatch.create({
+      data: {
+        requestId: request.id,
+        bloodUnitId,
+        performedById: req.user!.id,
+        sampleCollectedAt: sampleCollectedAt ? new Date(sampleCollectedAt) : new Date(),
+      },
+      include: { bloodUnit: true, performedBy: { select: { firstName: true, lastName: true } } },
+    }),
+    prisma.bloodUnit.update({ where: { id: bloodUnitId }, data: { status: "RESERVED" } }),
+    prisma.transfusionRequest.update({ where: { id: request.id }, data: { status: "CROSSMATCH_PENDING" } }),
+  ]);
+
+  return res.status(201).json(crossMatch);
+});
+
+// PATCH /api/blood-transfusion/cross-matches/:id — record cross-match result
+router.patch("/cross-matches/:id", authorize(...BLOOD_BANK_STAFF), async (req: AuthRequest, res: Response) => {
+  const { result, notes } = req.body;
+  if (!result || !["COMPATIBLE", "INCOMPATIBLE"].includes(result)) {
+    return res.status(400).json({ error: "result must be COMPATIBLE or INCOMPATIBLE" });
+  }
+
+  const crossMatch = await prisma.bloodCrossMatch.findUnique({ where: { id: req.params.id as string } });
+  if (!crossMatch) return res.status(404).json({ error: "Cross-match not found" });
+
+  const updated = await prisma.bloodCrossMatch.update({
+    where: { id: crossMatch.id },
+    data: { result, notes, resultAt: new Date() },
+    include: { bloodUnit: true },
+  });
+
+  if (result === "INCOMPATIBLE") {
+    // Free the unit back up for other patients, request goes back to pending so lab can try another unit
+    await Promise.all([
+      prisma.bloodUnit.update({ where: { id: crossMatch.bloodUnitId }, data: { status: "AVAILABLE" } }),
+      prisma.transfusionRequest.update({ where: { id: crossMatch.requestId }, data: { status: "PENDING" } }),
+    ]);
+  } else {
+    await prisma.transfusionRequest.update({ where: { id: crossMatch.requestId }, data: { status: "READY" } });
+  }
+
+  const request = await prisma.transfusionRequest.findUnique({ where: { id: crossMatch.requestId } });
+  if (request?.requestedById) {
+    wsManager.sendToUser(request.requestedById, NotificationType.SYSTEM_MESSAGE, {
+      message: `Cross-match ${result === "COMPATIBLE" ? "compatible" : "incompatible"} for unit ${updated.bloodUnit.unitNumber}.`,
+    });
+  }
+
+  return res.json(updated);
+});
+
+// ─── Administration (NURSE) ────────────────────────────────────────────────
+
+// POST /api/blood-transfusion/requests/:id/administer — start administering a cross-matched unit
+router.post("/requests/:id/administer", authorize(UserRole.NURSE, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { bloodUnitId, preTransfusionVitals } = req.body;
+  if (!bloodUnitId) return res.status(400).json({ error: "bloodUnitId is required" });
+
+  const [request, unit] = await Promise.all([
+    prisma.transfusionRequest.findUnique({ where: { id: req.params.id as string } }),
+    prisma.bloodUnit.findUnique({ where: { id: bloodUnitId } }),
+  ]);
+  if (!request) return res.status(404).json({ error: "Transfusion request not found" });
+  if (!unit) return res.status(404).json({ error: "Blood unit not found" });
+
+  const compatibleMatch = await prisma.bloodCrossMatch.findFirst({
+    where: { requestId: request.id, bloodUnitId, result: "COMPATIBLE" },
+  });
+  if (!compatibleMatch) return res.status(409).json({ error: "This unit has not been confirmed compatible for this request" });
+
+  const [record] = await prisma.$transaction([
+    prisma.transfusionRecord.create({
+      data: {
+        requestId: request.id,
+        bloodUnitId,
+        administeredById: req.user!.id,
+        startedAt: new Date(),
+        preTransfusionVitals: preTransfusionVitals || undefined,
+        status: "IN_PROGRESS",
+      },
+      include: { bloodUnit: true },
+    }),
+    prisma.bloodUnit.update({ where: { id: bloodUnitId }, data: { status: "ISSUED" } }),
+    prisma.transfusionRequest.update({ where: { id: request.id }, data: { status: "IN_PROGRESS" } }),
+  ]);
+
+  return res.status(201).json(record);
+});
+
+// PATCH /api/blood-transfusion/records/:id/vitals — append a monitoring vitals reading during transfusion
+router.patch("/records/:id/vitals", authorize(UserRole.NURSE, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { vitals } = req.body;
+  if (!vitals) return res.status(400).json({ error: "vitals is required" });
+
+  const current = await prisma.transfusionRecord.findUnique({ where: { id: req.params.id as string } });
+  if (!current) return res.status(404).json({ error: "Transfusion record not found" });
+
+  const existing = Array.isArray(current.monitoringVitals) ? current.monitoringVitals : [];
+  const entry = { ...vitals, recordedAt: new Date().toISOString(), recordedById: req.user!.id };
+
+  const updated = await prisma.transfusionRecord.update({
+    where: { id: current.id },
+    data: { monitoringVitals: [...existing, entry] },
+  });
+  return res.json(updated);
+});
+
+// PATCH /api/blood-transfusion/records/:id/reaction — log an adverse reaction
+router.patch("/records/:id/reaction", authorize(UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { severity, reactionDetails, actionTaken } = req.body;
+  if (!severity) return res.status(400).json({ error: "severity is required" });
+
+  const current = await prisma.transfusionRecord.findUnique({ where: { id: req.params.id as string } });
+  if (!current) return res.status(404).json({ error: "Transfusion record not found" });
+
+  const updated = await prisma.transfusionRecord.update({
+    where: { id: current.id },
+    data: {
+      reactionOccurred: true,
+      reactionSeverity: severity,
+      reactionDetails,
+      actionTaken,
+      status: severity === "SEVERE" || severity === "MODERATE" ? "STOPPED_REACTION" : current.status,
+    },
+    include: { request: true },
+  });
+
+  if (updated.request.requestedById) {
+    wsManager.sendToUser(updated.request.requestedById, NotificationType.SYSTEM_MESSAGE, {
+      message: `Transfusion reaction (${severity}) reported for patient. ${reactionDetails || ""}`.trim(),
+    });
+  }
+
+  return res.json(updated);
+});
+
+// PATCH /api/blood-transfusion/records/:id/complete — finish the transfusion
+router.patch("/records/:id/complete", authorize(UserRole.NURSE, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const current = await prisma.transfusionRecord.findUnique({ where: { id: req.params.id as string } });
+  if (!current) return res.status(404).json({ error: "Transfusion record not found" });
+
+  const [record] = await prisma.$transaction([
+    prisma.transfusionRecord.update({
+      where: { id: current.id },
+      data: { completedAt: new Date(), status: current.status === "STOPPED_REACTION" ? current.status : "COMPLETED" },
+    }),
+    prisma.bloodUnit.update({ where: { id: current.bloodUnitId }, data: { status: "TRANSFUSED" } }),
+  ]);
+
+  // If all requested units for this request now have a completed record, close out the request.
+  const request = await prisma.transfusionRequest.findUnique({
+    where: { id: current.requestId },
+    include: { transfusionRecords: true },
+  });
+  if (request) {
+    const completedCount = request.transfusionRecords.filter((r) => r.status === "COMPLETED").length;
+    if (completedCount >= request.unitsRequested) {
+      await prisma.transfusionRequest.update({ where: { id: request.id }, data: { status: "COMPLETED" } });
+    }
+  }
+
+  return res.json(record);
+});
+
+export default router;

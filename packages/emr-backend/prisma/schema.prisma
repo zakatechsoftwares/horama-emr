@@ -92,6 +92,11 @@ model User {
   rostersCreated          DutyRoster[]               @relation("rosterCreatedBy")
   rostersUpdated          DutyRoster[]               @relation("rosterUpdatedBy")
 
+  bloodUnitsReceived      BloodUnit[]                @relation("bloodUnitReceivedBy")
+  transfusionRequestsOrdered TransfusionRequest[]     @relation("transfusionRequestedBy")
+  crossMatchesPerformed   BloodCrossMatch[]           @relation("crossMatchPerformedBy")
+  transfusionsAdministered TransfusionRecord[]        @relation("transfusionAdministeredBy")
+
   @@map("users")
 }
 
@@ -155,6 +160,8 @@ model Patient {
   medicalReports        MedicalReport[]            @relation("patientMedicalReports")
   birthCertificates     BirthCertificate[]         @relation("motherBirthCertificates")
   deathCertificates     DeathCertificate[]         @relation("patientDeathCertificates")
+
+  transfusionRequests   TransfusionRequest[]
 
   @@map("patients")
 }
@@ -301,6 +308,7 @@ model Encounter {
   prescriptions                Prescription[]
   operationNote                OperationNote?     @relation("EncounterOperationNote")
   procedureConsents            ProcedureConsent[]
+  transfusionRequests          TransfusionRequest[]
 
   @@map("encounters")
 }
@@ -421,6 +429,7 @@ model Admission {
 
   labourRecords      LabourRecord[]
   procedureConsents  ProcedureConsent[]
+  transfusionRequests TransfusionRequest[]
 
   @@map("admissions")
 }
@@ -1139,6 +1148,7 @@ enum ServiceCategory {
   OTHER
   RADIOLOGY
   LABORATORY
+  BLOOD_BANK
 }
 
 enum NotificationType {
@@ -1909,4 +1919,149 @@ model DutyRoster {
 
   @@unique([userId, date])
   @@map("duty_rosters")
+}
+
+// ─── Blood Transfusion ──────────────────────────────────────────────────────
+
+enum BloodGroup {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+}
+
+enum BloodComponent {
+  WHOLE_BLOOD
+  PACKED_RED_CELLS
+  FRESH_FROZEN_PLASMA
+  PLATELETS
+  CRYOPRECIPITATE
+}
+
+enum BloodUnitStatus {
+  AVAILABLE
+  RESERVED
+  ISSUED
+  TRANSFUSED
+  EXPIRED
+  DISCARDED
+}
+
+enum TransfusionRequestStatus {
+  PENDING
+  CROSSMATCH_PENDING
+  CROSSMATCH_COMPLETE
+  READY
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum CrossMatchResult {
+  PENDING
+  COMPATIBLE
+  INCOMPATIBLE
+}
+
+enum TransfusionReactionSeverity {
+  NONE
+  MILD
+  MODERATE
+  SEVERE
+}
+
+model BloodUnit {
+  id                 String           @id @default(uuid())
+  unitNumber         String           @unique
+  bloodGroup         BloodGroup
+  component          BloodComponent
+  volumeMl           Int?
+  source             String?
+  collectionDate     DateTime?
+  expiryDate         DateTime
+  status             BloodUnitStatus  @default(AVAILABLE)
+  screeningConfirmed Boolean          @default(true)
+  receivedById       String?
+  receivedAt         DateTime         @default(now())
+  notes              String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  receivedBy         User?              @relation("bloodUnitReceivedBy", fields: [receivedById], references: [id])
+  crossMatches       BloodCrossMatch[]
+  transfusionRecord  TransfusionRecord?
+
+  @@map("blood_units")
+}
+
+model TransfusionRequest {
+  id                 String                    @id @default(uuid())
+  patientId          String
+  encounterId        String?
+  admissionId        String?
+  requestedById      String?
+  bloodGroup         BloodGroup
+  component          BloodComponent
+  unitsRequested     Int                       @default(1)
+  urgency            String                    @default("ROUTINE")
+  indication         String
+  status             TransfusionRequestStatus  @default(PENDING)
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+
+  patient            Patient                   @relation(fields: [patientId], references: [id])
+  encounter          Encounter?                @relation(fields: [encounterId], references: [id])
+  admission          Admission?                @relation(fields: [admissionId], references: [id])
+  requestedBy        User?                     @relation("transfusionRequestedBy", fields: [requestedById], references: [id])
+  crossMatches       BloodCrossMatch[]
+  transfusionRecords TransfusionRecord[]
+
+  @@map("transfusion_requests")
+}
+
+model BloodCrossMatch {
+  id                String            @id @default(uuid())
+  requestId         String
+  bloodUnitId       String
+  performedById     String?
+  result            CrossMatchResult  @default(PENDING)
+  sampleCollectedAt DateTime?
+  resultAt          DateTime?
+  notes             String?
+  createdAt         DateTime          @default(now())
+
+  request           TransfusionRequest @relation(fields: [requestId], references: [id])
+  bloodUnit         BloodUnit          @relation(fields: [bloodUnitId], references: [id])
+  performedBy       User?              @relation("crossMatchPerformedBy", fields: [performedById], references: [id])
+
+  @@map("blood_cross_matches")
+}
+
+model TransfusionRecord {
+  id                   String                        @id @default(uuid())
+  requestId            String
+  bloodUnitId          String                        @unique
+  administeredById     String?
+  startedAt            DateTime?
+  completedAt          DateTime?
+  preTransfusionVitals Json?
+  monitoringVitals     Json?
+  reactionOccurred     Boolean                       @default(false)
+  reactionSeverity     TransfusionReactionSeverity   @default(NONE)
+  reactionDetails      String?
+  actionTaken          String?
+  status               String                        @default("PENDING")
+  notes                String?
+  createdAt            DateTime                      @default(now())
+  updatedAt            DateTime                      @updatedAt
+
+  request              TransfusionRequest @relation(fields: [requestId], references: [id])
+  bloodUnit            BloodUnit          @relation(fields: [bloodUnitId], references: [id])
+  administeredBy       User?              @relation("transfusionAdministeredBy", fields: [administeredById], references: [id])
+
+  @@map("transfusion_records")
 }
