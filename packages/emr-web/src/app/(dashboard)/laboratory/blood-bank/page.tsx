@@ -6,7 +6,7 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { BloodUnitDto, TransfusionRequestDto } from "@emr/shared";
 import {
   getBloodUnits, receiveBloodUnit, updateBloodUnit,
-  getTransfusionRequests, startCrossMatch, recordCrossMatchResult,
+  getTransfusionRequests, startCrossMatch, recordCrossMatchResult, recordBloodGroup,
 } from "@/lib/api/bloodTransfusion";
 import { bloodGroupLabel, bloodComponentLabel, BLOOD_UNIT_STATUS_BADGE, REQUEST_STATUS_BADGE } from "@/lib/bloodLabels";
 import toast from "react-hot-toast";
@@ -243,9 +243,23 @@ function CrossMatchModal({ request, availableUnits, onClose, onChanged }: {
   request: TransfusionRequestDto; availableUnits: BloodUnitDto[]; onClose: () => void; onChanged: () => void;
 }) {
   const [selectedUnitId, setSelectedUnitId] = useState("");
+  const [groupInput, setGroupInput] = useState("O_POSITIVE");
   const [busy, setBusy] = useState(false);
 
   const compatibleUnits = availableUnits.filter((u) => u.bloodGroup === request.bloodGroup && u.component === request.component);
+
+  const handleSetGroup = async () => {
+    setBusy(true);
+    try {
+      await recordBloodGroup(request.id, groupInput);
+      toast.success("Blood group recorded");
+      onChanged();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to record blood group");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleStart = async () => {
     if (!selectedUnitId) return toast.error("Select a unit to cross-match");
@@ -286,6 +300,23 @@ function CrossMatchModal({ request, availableUnits, onClose, onChanged }: {
           Requires {request.unitsRequested} unit(s) of {bloodGroupLabel(request.bloodGroup)} {bloodComponentLabel(request.component)}
         </div>
 
+        {!request.bloodGroup ? (
+          <div style={{ padding: "16px", background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)", borderRadius: 8, marginBottom: 4 }}>
+            <div style={{ fontWeight: 600, color: "var(--amber-400)", marginBottom: 10, fontSize: "0.9rem" }}>⚠️ Blood group not yet determined</div>
+            <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginBottom: 12 }}>
+              Type the patient's sample and record the result below before cross-matching can start. This will also be saved to the patient's record.
+            </div>
+            <div style={{ display: "flex", gap: 10 }}>
+              <div style={{ flex: 1 }}>
+                <SearchableSelect className="form-control" value={groupInput} onChange={(e) => setGroupInput(e.target.value)}>
+                  {BLOOD_GROUPS.map((g) => <option key={g} value={g}>{bloodGroupLabel(g)}</option>)}
+                </SearchableSelect>
+              </div>
+              <button className="btn btn-primary" disabled={busy} onClick={handleSetGroup}>Record Blood Group</button>
+            </div>
+          </div>
+        ) : (
+        <>
         {request.crossMatches && request.crossMatches.length > 0 && (
           <div style={{ marginBottom: 20 }}>
             <div className="section-title" style={{ fontSize: "0.9rem", marginBottom: 10 }}>Cross-Match History</div>
@@ -325,6 +356,8 @@ function CrossMatchModal({ request, availableUnits, onClose, onChanged }: {
             </div>
             <button className="btn btn-primary" disabled={busy} onClick={handleStart}>Start Cross-Match</button>
           </div>
+        )}
+        </>
         )}
       </div>
     </div>

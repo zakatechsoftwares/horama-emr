@@ -14,7 +14,7 @@ const bloodUnitInclude = {
 };
 
 const requestInclude = {
-  patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true } },
+  patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true, bloodGroup: true } },
   requestedBy: { select: { firstName: true, lastName: true } },
   crossMatches: {
     include: { bloodUnit: true, performedBy: { select: { firstName: true, lastName: true } } },
@@ -127,11 +127,20 @@ router.get("/requests/:id", async (req: AuthRequest, res: Response) => {
   return res.json(request);
 });
 
-// POST /api/blood-transfusion/requests — doctor orders a transfusion
+// POST /api/blood-transfusion/requests — doctor orders a transfusion.
+// bloodGroup is optional — if the doctor doesn't know it, the lab determines it
+// via PATCH /requests/:id/blood-group before cross-matching can start. If the
+// patient already has a known group on file, it's used automatically.
 router.post("/requests", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   const { patientId, encounterId, admissionId, bloodGroup, component, unitsRequested, urgency, indication } = req.body;
-  if (!patientId || !bloodGroup || !component || !indication) {
-    return res.status(400).json({ error: "patientId, bloodGroup, component and indication are required" });
+  if (!patientId || !component || !indication) {
+    return res.status(400).json({ error: "patientId, component and indication are required" });
+  }
+
+  let resolvedBloodGroup = bloodGroup || null;
+  if (!resolvedBloodGroup) {
+    const patient = await prisma.patient.findUnique({ where: { id: patientId }, select: { bloodGroup: true } });
+    resolvedBloodGroup = patient?.bloodGroup || null;
   }
 
   const request = await prisma.transfusionRequest.create({
@@ -140,7 +149,7 @@ router.post("/requests", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req:
       encounterId: encounterId || null,
       admissionId: admissionId || null,
       requestedById: req.user!.id,
-      bloodGroup,
+      bloodGroup: resolvedBloodGroup,
       component,
       unitsRequested: unitsRequested ? Number(unitsRequested) : 1,
       urgency: urgency || "ROUTINE",
@@ -149,15 +158,38 @@ router.post("/requests", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req:
     include: requestInclude,
   });
 
+  const groupLabel = request.bloodGroup ? request.bloodGroup.replace("_", " ") : "unknown group — needs typing";
   wsManager.broadcast(
     NotificationType.SYSTEM_MESSAGE,
     {
-      message: `Blood transfusion request (${request.urgency}) for ${request.patient.firstName} ${request.patient.lastName} — ${request.unitsRequested} unit(s) of ${request.bloodGroup.replace("_", " ")} ${request.component.replace(/_/g, " ")}.`,
+      message: `Blood transfusion request (${request.urgency}) for ${request.patient.firstName} ${request.patient.lastName} — ${request.unitsRequested} unit(s) of ${groupLabel} ${request.component.replace(/_/g, " ")}.`,
     },
     [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST]
   );
 
   return res.status(201).json(request);
+});
+
+// PATCH /api/blood-transfusion/requests/:id/blood-group — lab records the
+// patient's determined blood group (also caches it onto the Patient record
+// for future requests).
+router.patch("/requests/:id/blood-group", authorize(...BLOOD_BANK_STAFF), async (req: AuthRequest, res: Response) => {
+  const { bloodGroup } = req.body;
+  if (!bloodGroup) return res.status(400).json({ error: "bloodGroup is required" });
+
+  const current = await prisma.transfusionRequest.findUnique({ where: { id: req.params.id as string } });
+  if (!current) return res.status(404).json({ error: "Transfusion request not found" });
+
+  const [request] = await prisma.$transaction([
+    prisma.transfusionRequest.update({
+      where: { id: current.id },
+      data: { bloodGroup },
+      include: requestInclude,
+    }),
+    prisma.patient.update({ where: { id: current.patientId }, data: { bloodGroup } }),
+  ]);
+
+  return res.json(request);
 });
 
 // PATCH /api/blood-transfusion/requests/:id/cancel — cancel a request (doctor who ordered it, or admin)
@@ -188,6 +220,7 @@ router.post("/requests/:id/cross-match", authorize(...BLOOD_BANK_STAFF), async (
   ]);
   if (!request) return res.status(404).json({ error: "Transfusion request not found" });
   if (!unit) return res.status(404).json({ error: "Blood unit not found" });
+  if (!request.bloodGroup) return res.status(409).json({ error: "Patient's blood group must be determined before cross-matching (record it via the blood-group action first)" });
   if (unit.status !== "AVAILABLE") return res.status(409).json({ error: `Unit ${unit.unitNumber} is not available (status: ${unit.status})` });
 
   const [crossMatch] = await prisma.$transaction([

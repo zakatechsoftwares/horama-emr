@@ -119,6 +119,7 @@ model Patient {
   lastName              String
   dob                   DateTime?
   gender                Gender?
+  bloodGroup            BloodGroup?
   phone                 String?
   address               String?
   city                  String?
@@ -2004,7 +2005,7 @@ model TransfusionRequest {
   encounterId        String?
   admissionId        String?
   requestedById      String?
-  bloodGroup         BloodGroup
+  bloodGroup         BloodGroup?
   component          BloodComponent
   unitsRequested     Int                       @default(1)
   urgency            String                    @default("ROUTINE")
