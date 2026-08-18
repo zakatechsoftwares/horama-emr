@@ -12,13 +12,14 @@ import toast from "react-hot-toast";
 
 export default function NurseBloodTransfusionPage() {
   const qc = useQueryClient();
-  const [manageTarget, setManageTarget] = useState<TransfusionRequestDto | null>(null);
+  const [manageTargetId, setManageTargetId] = useState<string | null>(null);
 
   const { data: requests = [], isLoading } = useQuery<TransfusionRequestDto[]>({
     queryKey: ["transfusion-requests", "NURSE"],
     queryFn: () => getTransfusionRequests({ status: "READY,IN_PROGRESS" }),
     refetchInterval: 15_000,
   });
+  const manageTarget = requests.find((r) => r.id === manageTargetId) || null;
 
   const readyCount = requests.filter((r) => r.status === "READY").length;
   const inProgressCount = requests.filter((r) => r.status === "IN_PROGRESS").length;
@@ -59,7 +60,7 @@ export default function NurseBloodTransfusionPage() {
                   <td>{r.unitsRequested}</td>
                   <td><span className={`badge ${REQUEST_STATUS_BADGE[r.status] || "badge-slate"}`}>{r.status.replace(/_/g, " ")}</span></td>
                   <td style={{ textAlign: "right" }}>
-                    <button className="btn btn-primary btn-sm" onClick={() => setManageTarget(r)}>Manage</button>
+                    <button className="btn btn-primary btn-sm" onClick={() => setManageTargetId(r.id)}>Manage</button>
                   </td>
                 </tr>
               ))}
@@ -70,7 +71,7 @@ export default function NurseBloodTransfusionPage() {
         {manageTarget && (
           <ManageTransfusionModal
             request={manageTarget}
-            onClose={() => setManageTarget(null)}
+            onClose={() => setManageTargetId(null)}
             onChanged={() => qc.invalidateQueries({ queryKey: ["transfusion-requests"] })}
           />
         )}
@@ -104,7 +105,7 @@ function ManageTransfusionModal({ request, onClose, onChanged }: {
     queryFn: () => api.get("/users").then((r) => r.data),
   });
   const witnessOptions: any[] = (Array.isArray(staffData) ? staffData : [])
-    .filter((u: any) => ["NURSE", "DOCTOR", "ADMIN"].includes(u.role) && u.isActive && u.id !== user?.id);
+    .filter((u: any) => ["NURSE", "DOCTOR"].includes(u.role) && u.isActive && u.id !== user?.id);
 
   const checklistComplete = patientIdConfirmed && unitNumberConfirmed && compatibilityConfirmed;
 

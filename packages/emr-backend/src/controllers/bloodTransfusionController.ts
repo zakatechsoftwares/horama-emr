@@ -412,8 +412,8 @@ router.post("/requests/:id/administer", authorize(UserRole.NURSE, UserRole.ADMIN
   if (!request) return res.status(404).json({ error: "Transfusion request not found" });
   if (!unit) return res.status(404).json({ error: "Blood unit not found" });
   if (request.status !== "READY") return res.status(409).json({ error: "This request has not been authorized for administration yet" });
-  if (!witness || ![UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN].includes(witness.role as UserRole)) {
-    return res.status(400).json({ error: "Witness must be a valid clinician (nurse, doctor, or admin)" });
+  if (!witness || ![UserRole.NURSE, UserRole.DOCTOR].includes(witness.role as UserRole)) {
+    return res.status(400).json({ error: "Witness must be a nurse or doctor" });
   }
 
   const compatibleMatch = await prisma.bloodCrossMatch.findFirst({

@@ -23,9 +23,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <Providers>{children}</Providers>
-        <Toaster 
-          position="top-center" 
-          containerStyle={{ top: "50%", bottom: "auto", transform: "translateY(-50%)" }}
+        <Toaster
+          position="top-center"
+          containerStyle={{ top: "50%", bottom: "auto", transform: "translateY(-50%)", zIndex: 2147483647 }}
           toastOptions={{
             style: { background: "var(--glass-bg)", color: "var(--text)", border: "1px solid var(--border-color)", backdropFilter: "blur(12px)" },
             success: { iconTheme: { primary: "var(--green-400)", secondary: "#000" } },
