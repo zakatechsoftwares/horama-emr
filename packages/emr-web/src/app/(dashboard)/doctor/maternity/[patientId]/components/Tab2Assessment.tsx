@@ -8,7 +8,12 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 
 
 export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patientId, onSaveDraft, isReadOnly, onSave, saving }: any) {
-  const handlePAChange = (key: string, val: any) => setPrimaryAssessment({ ...primaryAssessment, [key]: val });
+  // Functional update: some onChange handlers below call this twice in the same tick
+  // (e.g. setting a field then clearing a dependent one) — a plain
+  // `setPrimaryAssessment({ ...primaryAssessment, ... })` would have both calls read
+  // the same stale `primaryAssessment` closure, so the second call silently discards
+  // the first's change instead of building on it.
+  const handlePAChange = (key: string, val: any) => setPrimaryAssessment((prev: any) => ({ ...prev, [key]: val }));
 
   const [showBishopScore, setShowBishopScore] = useState(false);
   const [bishop, setBishop] = useState({ dilation: 0, effacement: 0, station: 0, consistency: 0, position: 0 });

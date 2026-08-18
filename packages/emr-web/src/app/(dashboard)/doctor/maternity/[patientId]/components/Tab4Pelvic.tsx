@@ -2,7 +2,7 @@
 import { SearchableSelect } from "@/components/SearchableSelect";
 
 export function Tab4Pelvic({ pelvicAssessment, setPelvicAssessment, onSaveDraft, isReadOnly, onSave, saving }: any) {
-  const handlePChange = (key: string, val: any) => setPelvicAssessment({ ...pelvicAssessment, [key]: val });
+  const handlePChange = (key: string, val: any) => setPelvicAssessment((prev: any) => ({ ...prev, [key]: val }));
 
   return (
     <fieldset disabled={isReadOnly} style={{ border: "none", padding: 0, margin: 0 }}>

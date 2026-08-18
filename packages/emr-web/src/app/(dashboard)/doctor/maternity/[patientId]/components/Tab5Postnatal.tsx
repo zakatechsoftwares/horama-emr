@@ -3,7 +3,7 @@ import { ConsultationOrders } from "./ConsultationOrders";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
 export function Tab5Postnatal({ pelvicAssessment, setPelvicAssessment, patientId, onSaveDraft, isReadOnly, onSave, saving }: any) {
-  const handlePAChange = (key: string, val: any) => setPelvicAssessment({ ...pelvicAssessment, [key]: val });
+  const handlePAChange = (key: string, val: any) => setPelvicAssessment((prev: any) => ({ ...prev, [key]: val }));
 
   return (
     <fieldset disabled={isReadOnly} style={{ border: "none", padding: 0, margin: 0 }}>
