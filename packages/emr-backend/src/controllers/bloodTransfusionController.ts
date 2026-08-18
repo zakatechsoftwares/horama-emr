@@ -16,6 +16,8 @@ const bloodUnitInclude = {
 const requestInclude = {
   patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true, bloodGroup: true } },
   requestedBy: { select: { firstName: true, lastName: true } },
+  service: { select: { id: true, name: true, price: true } },
+  invoiceLine: { select: { id: true, totalPrice: true, invoice: { select: { id: true, invoiceNo: true, isClearedToQueue: true, isClearedForInpatient: true, status: true } } } },
   crossMatches: {
     include: { bloodUnit: true, performedBy: { select: { firstName: true, lastName: true } } },
     orderBy: { createdAt: "desc" as const },
@@ -25,6 +27,18 @@ const requestInclude = {
     orderBy: { createdAt: "desc" as const },
   },
 };
+
+// A billed request blocks cross-matching until payment clears, unless it's
+// tied to an inpatient admission/encounter (same bypass Investigations use).
+function isBillingClearedForCrossMatch(request: {
+  admissionId: string | null;
+  invoiceLine: { invoice: { isClearedToQueue: boolean; isClearedForInpatient: boolean } | null } | null;
+}): boolean {
+  if (!request.invoiceLine) return true; // not billed (e.g. no encounter) — nothing to gate on
+  if (request.admissionId) return true;
+  const invoice = request.invoiceLine.invoice;
+  return !!(invoice?.isClearedToQueue || invoice?.isClearedForInpatient);
+}
 
 // ─── Blood Unit Inventory (LAB_TECHNICIAN / LAB_SCIENTIST / ADMIN) ────────────
 
@@ -131,8 +145,16 @@ router.get("/requests/:id", async (req: AuthRequest, res: Response) => {
 // bloodGroup is optional — if the doctor doesn't know it, the lab determines it
 // via PATCH /requests/:id/blood-group before cross-matching can start. If the
 // patient already has a known group on file, it's used automatically.
+//
+// Billing: if serviceId + encounterId are provided and that encounter already
+// has an Invoice (created at encounter submit, same as everywhere else in the
+// app), an InvoiceLine is appended and the invoice totals are recalculated —
+// same pattern inpatientController uses for ward-round service charges. If
+// there's no encounter/invoice yet, the request is still created unbilled;
+// cross-matching is blocked until it's billed AND paid (see
+// isBillingClearedForCrossMatch), unless the request is tied to an admission.
 router.post("/requests", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { patientId, encounterId, admissionId, bloodGroup, component, unitsRequested, urgency, indication } = req.body;
+  const { patientId, encounterId, admissionId, serviceId, bloodGroup, component, unitsRequested, urgency, indication } = req.body;
   if (!patientId || !component || !indication) {
     return res.status(400).json({ error: "patientId, component and indication are required" });
   }
@@ -143,15 +165,54 @@ router.post("/requests", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req:
     resolvedBloodGroup = patient?.bloodGroup || null;
   }
 
+  const units = unitsRequested ? Number(unitsRequested) : 1;
+
+  let invoiceLineId: string | null = null;
+  if (serviceId && encounterId) {
+    const [service, invoice] = await Promise.all([
+      prisma.service.findUnique({ where: { id: serviceId } }),
+      prisma.invoice.findUnique({ where: { encounterId } }),
+    ]);
+    if (service && invoice) {
+      const totalPrice = Number(service.price) * units;
+      const line = await prisma.invoiceLine.create({
+        data: {
+          invoiceId: invoice.id,
+          serviceId: service.id,
+          description: `${service.name} x${units}`,
+          quantity: units,
+          unitPrice: service.price,
+          totalPrice,
+        },
+      });
+      invoiceLineId = line.id;
+
+      if (invoice.paymentType === "INSURANCE") {
+        const { recalculateInsuranceInvoice } = await import("../services/invoiceService");
+        await recalculateInsuranceInvoice(invoice.id);
+      } else {
+        const newTotal = Number(invoice.totalAmount) + totalPrice;
+        const newNet = Math.max(0, newTotal - Number(invoice.discount));
+        const newBalance = Math.max(0, newNet - Number(invoice.paidAmount));
+        await prisma.invoice.update({
+          where: { id: invoice.id },
+          data: { totalAmount: newTotal, netAmount: newNet, balanceDue: newBalance },
+        });
+      }
+    }
+  }
+
   const request = await prisma.transfusionRequest.create({
     data: {
       patientId,
       encounterId: encounterId || null,
       admissionId: admissionId || null,
       requestedById: req.user!.id,
+      serviceId: serviceId || null,
+      invoiceLineId,
       bloodGroup: resolvedBloodGroup,
       component,
-      unitsRequested: unitsRequested ? Number(unitsRequested) : 1,
+      unitsRequested: units,
       urgency: urgency || "ROUTINE",
       indication,
     },
@@ -215,12 +276,16 @@ router.post("/requests/:id/cross-match", authorize(...BLOOD_BANK_STAFF), async (
   if (!bloodUnitId) return res.status(400).json({ error: "bloodUnitId is required" });
 
   const [request, unit] = await Promise.all([
-    prisma.transfusionRequest.findUnique({ where: { id: req.params.id as string } }),
+    prisma.transfusionRequest.findUnique({
+      where: { id: req.params.id as string },
+      include: { invoiceLine: { select: { invoice: { select: { isClearedToQueue: true, isClearedForInpatient: true } } } } },
+    }),
     prisma.bloodUnit.findUnique({ where: { id: bloodUnitId } }),
   ]);
   if (!request) return res.status(404).json({ error: "Transfusion request not found" });
   if (!unit) return res.status(404).json({ error: "Blood unit not found" });
   if (!request.bloodGroup) return res.status(409).json({ error: "Patient's blood group must be determined before cross-matching (record it via the blood-group action first)" });
+  if (!isBillingClearedForCrossMatch(request)) return res.status(402).json({ error: "This request has not been paid for yet — cross-matching is blocked until payment clears." });
   if (unit.status !== "AVAILABLE") return res.status(409).json({ error: `Unit ${unit.unitNumber} is not available (status: ${unit.status})` });
 
   const [crossMatch] = await prisma.$transaction([

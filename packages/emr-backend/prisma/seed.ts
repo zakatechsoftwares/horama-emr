@@ -68,6 +68,12 @@ async function main() {
     { name: "Ward Admission (per day)", code: "WARD-GEN", category: ServiceCategory.WARD, price: 8000 },
     { name: "ICU Bed (per day)", code: "WARD-ICU", category: ServiceCategory.WARD, price: 25000 },
     { name: "Nursing Care", code: "NURS-GEN", category: ServiceCategory.NURSING, price: 2000 },
+    { name: "Blood Cross-Match (per unit)", code: "BLD-XM", category: ServiceCategory.BLOOD_BANK, price: 5000 },
+    { name: "Whole Blood Transfusion (per unit)", code: "BLD-WB", category: ServiceCategory.BLOOD_BANK, price: 20000 },
+    { name: "Packed Red Cells Transfusion (per unit)", code: "BLD-PRC", category: ServiceCategory.BLOOD_BANK, price: 18000 },
+    { name: "Fresh Frozen Plasma Transfusion (per unit)", code: "BLD-FFP", category: ServiceCategory.BLOOD_BANK, price: 15000 },
+    { name: "Platelets Transfusion (per unit)", code: "BLD-PLT", category: ServiceCategory.BLOOD_BANK, price: 22000 },
+    { name: "Cryoprecipitate Transfusion (per unit)", code: "BLD-CRYO", category: ServiceCategory.BLOOD_BANK, price: 25000 },
   ];
 
   for (const svc of services) {

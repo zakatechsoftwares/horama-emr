@@ -34,6 +34,7 @@ export const createTransfusionRequest = async (payload: {
   patientId: string;
   encounterId?: string;
   admissionId?: string;
+  serviceId?: string;
   bloodGroup?: string;
   component: string;
   unitsRequested?: number;

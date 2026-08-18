@@ -8,7 +8,7 @@ import {
   getBloodUnits, receiveBloodUnit, updateBloodUnit,
   getTransfusionRequests, startCrossMatch, recordCrossMatchResult, recordBloodGroup,
 } from "@/lib/api/bloodTransfusion";
-import { bloodGroupLabel, bloodComponentLabel, BLOOD_UNIT_STATUS_BADGE, REQUEST_STATUS_BADGE } from "@/lib/bloodLabels";
+import { bloodGroupLabel, bloodComponentLabel, BLOOD_UNIT_STATUS_BADGE, REQUEST_STATUS_BADGE, billingStatus } from "@/lib/bloodLabels";
 import toast from "react-hot-toast";
 
 const BLOOD_GROUPS = ["A_POSITIVE", "A_NEGATIVE", "B_POSITIVE", "B_NEGATIVE", "AB_POSITIVE", "AB_NEGATIVE", "O_POSITIVE", "O_NEGATIVE"];
@@ -79,12 +79,12 @@ export default function BloodBankPage() {
             <table className="emr-table">
               <thead>
                 <tr>
-                  <th>Patient</th><th>Group / Component</th><th>Units</th><th>Urgency</th><th>Indication</th><th>Status</th><th style={{ textAlign: "right" }}>Actions</th>
+                  <th>Patient</th><th>Group / Component</th><th>Units</th><th>Urgency</th><th>Indication</th><th>Status</th><th>Billing</th><th style={{ textAlign: "right" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {requests.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No transfusion requests.</td></tr>
+                  <tr><td colSpan={8} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No transfusion requests.</td></tr>
                 )}
                 {requests.map((r) => (
                   <tr key={r.id}>
@@ -94,6 +94,7 @@ export default function BloodBankPage() {
                     <td><span className={`badge ${r.urgency === "EMERGENCY" ? "badge-red" : r.urgency === "URGENT" ? "badge-amber" : "badge-slate"}`}>{r.urgency}</span></td>
                     <td style={{ maxWidth: 220, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.indication}</td>
                     <td><span className={`badge ${REQUEST_STATUS_BADGE[r.status] || "badge-slate"}`}>{r.status.replace(/_/g, " ")}</span></td>
+                    <td><span className={`badge ${billingStatus(r).badge}`}>{billingStatus(r).label}</span></td>
                     <td style={{ textAlign: "right" }}>
                       {(r.status === "PENDING" || r.status === "CROSSMATCH_PENDING") && (
                         <button className="btn btn-secondary btn-sm" onClick={() => setCrossMatchTarget(r)}>Cross-Match</button>
@@ -243,15 +244,15 @@ function CrossMatchModal({ request, availableUnits, onClose, onChanged }: {
   request: TransfusionRequestDto; availableUnits: BloodUnitDto[]; onClose: () => void; onChanged: () => void;
 }) {
   const [selectedUnitId, setSelectedUnitId] = useState("");
-  const [groupInput, setGroupInput] = useState("O_POSITIVE");
+  const [groupInput, setGroupInput] = useState(request.patient?.bloodGroup || "O_POSITIVE");
   const [busy, setBusy] = useState(false);
 
   const compatibleUnits = availableUnits.filter((u) => u.bloodGroup === request.bloodGroup && u.component === request.component);
 
-  const handleSetGroup = async () => {
+  const handleSetGroup = async (group?: string) => {
     setBusy(true);
     try {
-      await recordBloodGroup(request.id, groupInput);
+      await recordBloodGroup(request.id, group || groupInput);
       toast.success("Blood group recorded");
       onChanged();
     } catch (err: any) {
@@ -302,17 +303,31 @@ function CrossMatchModal({ request, availableUnits, onClose, onChanged }: {
 
         {!request.bloodGroup ? (
           <div style={{ padding: "16px", background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)", borderRadius: 8, marginBottom: 4 }}>
-            <div style={{ fontWeight: 600, color: "var(--amber-400)", marginBottom: 10, fontSize: "0.9rem" }}>⚠️ Blood group not yet determined</div>
-            <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginBottom: 12 }}>
-              Type the patient's sample and record the result below before cross-matching can start. This will also be saved to the patient's record.
-            </div>
+            <div style={{ fontWeight: 600, color: "var(--amber-400)", marginBottom: 10, fontSize: "0.9rem" }}>⚠️ Blood group not yet determined on this request</div>
+
+            {request.patient?.bloodGroup ? (
+              <>
+                <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginBottom: 12 }}>
+                  This patient already has a blood group on file from a previous typing: <strong>{bloodGroupLabel(request.patient.bloodGroup)}</strong>.
+                </div>
+                <button className="btn btn-primary" disabled={busy} onClick={() => handleSetGroup(request.patient!.bloodGroup!)} style={{ marginBottom: 12 }}>
+                  Use {bloodGroupLabel(request.patient.bloodGroup)} (on file)
+                </button>
+                <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginBottom: 8 }}>Or re-type the sample and record a fresh result:</div>
+              </>
+            ) : (
+              <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginBottom: 12 }}>
+                Type the patient's sample and record the result below before cross-matching can start. This will also be saved to the patient's record.
+              </div>
+            )}
+
             <div style={{ display: "flex", gap: 10 }}>
               <div style={{ flex: 1 }}>
                 <SearchableSelect className="form-control" value={groupInput} onChange={(e) => setGroupInput(e.target.value)}>
                   {BLOOD_GROUPS.map((g) => <option key={g} value={g}>{bloodGroupLabel(g)}</option>)}
                 </SearchableSelect>
               </div>
-              <button className="btn btn-primary" disabled={busy} onClick={handleSetGroup}>Record Blood Group</button>
+              <button className="btn btn-secondary" disabled={busy} onClick={() => handleSetGroup()}>Record Blood Group</button>
             </div>
           </div>
         ) : (
