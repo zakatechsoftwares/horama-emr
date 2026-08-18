@@ -209,7 +209,6 @@ export default function DoctorPage() {
             <div className="glass animate-fade-up" style={{ padding: 16 }}>
               <div style={{ fontWeight: 700, marginBottom: 12, fontSize: "0.875rem" }}>Quick Actions</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                <Link href="/doctor/patients" className="btn btn-secondary" style={{ justifyContent: "flex-start" }}>🗂️ All Patients</Link>
                 <Link href="/doctor/appointments" className="btn btn-secondary" style={{ justifyContent: "flex-start" }}>📅 My Appointments</Link>
                 <Link href="/doctor/inpatients" className="btn btn-secondary" style={{ justifyContent: "flex-start" }}>🛏️ My Inpatients</Link>
                 <Link href="/doctor/results" className="btn btn-secondary" style={{ justifyContent: "flex-start" }}>🔬 All Results</Link>
