@@ -346,13 +346,20 @@ export default function NewEncounterPage() {
   }, [patientId, visitId]);
 
   useEffect(() => {
-    // Initialize exam systems state
-    const initialExams: any = {};
+    // Seed exam systems state. `patient` loads asynchronously (starts null), so this
+    // must merge in newly-applicable systems (female/obstetric) as they become known
+    // rather than gating on "already initialized" — otherwise Pelvic/Breast/Obstetrics
+    // never get added since the base systems already populated the object on mount.
     const allSystems = { ...examSystemsList, ...(patient?.gender === "FEMALE" ? femaleExamSystems : {}), ...(patient?.gender === "FEMALE" && isObstetric ? obsExamSystems : {}) };
-    for (const [sys, findings] of Object.entries(allSystems)) {
-      initialExams[sys] = findings.map(f => ({ label: f, present: false, details: "" }));
-    }
-    setSysExams(prev => Object.keys(prev).length > 0 ? prev : initialExams);
+    setSysExams(prev => {
+      const next = { ...prev };
+      for (const [sys, findings] of Object.entries(allSystems)) {
+        if (!next[sys]) {
+          next[sys] = findings.map(f => ({ label: f, present: false, details: "" }));
+        }
+      }
+      return next;
+    });
   }, [patient, isObstetric]);
 
   const isFemale = patient?.gender === "FEMALE";
