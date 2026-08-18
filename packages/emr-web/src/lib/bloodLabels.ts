@@ -33,6 +33,7 @@ export const REQUEST_STATUS_BADGE: Record<string, string> = {
   PENDING: "badge-amber",
   CROSSMATCH_PENDING: "badge-amber",
   CROSSMATCH_COMPLETE: "badge-teal",
+  AWAITING_AUTHORIZATION: "badge-amber",
   READY: "badge-green",
   IN_PROGRESS: "badge-teal",
   COMPLETED: "badge-slate",

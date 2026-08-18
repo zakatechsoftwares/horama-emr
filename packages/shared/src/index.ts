@@ -593,6 +593,7 @@ export enum TransfusionRequestStatus {
   PENDING = "PENDING",
   CROSSMATCH_PENDING = "CROSSMATCH_PENDING",
   CROSSMATCH_COMPLETE = "CROSSMATCH_COMPLETE",
+  AWAITING_AUTHORIZATION = "AWAITING_AUTHORIZATION",
   READY = "READY",
   IN_PROGRESS = "IN_PROGRESS",
   COMPLETED = "COMPLETED",
@@ -662,6 +663,12 @@ export interface TransfusionRecordDto {
   actionTaken?: string | null;
   status: string;
   notes?: string | null;
+  witnessedById?: string | null;
+  witnessedBy?: { firstName: string; lastName: string } | null;
+  witnessedAt?: string | null;
+  patientIdConfirmed: boolean;
+  unitNumberConfirmed: boolean;
+  compatibilityConfirmed: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -674,6 +681,10 @@ export interface TransfusionRequestDto {
   admissionId?: string | null;
   requestedById?: string | null;
   requestedBy?: { firstName: string; lastName: string } | null;
+  authorizedById?: string | null;
+  authorizedBy?: { firstName: string; lastName: string } | null;
+  authorizedAt?: string | null;
+  authorizationNotes?: string | null;
   serviceId?: string | null;
   service?: { id: string; name: string; price: number | string } | null;
   invoiceLineId?: string | null;
