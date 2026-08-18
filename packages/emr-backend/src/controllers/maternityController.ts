@@ -1,10 +1,12 @@
 import { Router } from "express";
-import { authenticate } from "../middleware/authMiddleware";
+import { authenticate, authorize } from "../middleware/authMiddleware";
+import { UserRole } from "@emr/shared";
 import prisma from "../lib/prisma";
 import { calculateEDD, calculateEGA, calculateGestationalAgeDays } from "../utils/ancCalculators";
 
 const router = Router();
 router.use(authenticate);
+router.use(authorize(UserRole.DOCTOR, UserRole.ADMIN));
 
 const parseDate = (d: any) => {
   if (!d) return null;
@@ -41,6 +43,12 @@ const buildCleanMedicalHistory = (input: any) => {
   };
 };
 
+// Order-builder state (ConsultationOrders) rides on the same frontend object as the
+// assessment fields but is only meant to drive separate /prescriptions, /investigations
+// and /admissions calls after the assessment save — it has no column on either
+// AncPrimaryAssessment or AncPelvicAssessment and must never reach the Prisma upsert.
+const TRANSIENT_KEYS = ["rxLines", "invOrders", "selectedProcedures", "admissionWardId"];
+
 const sanitizePayload = (body: any) => {
   const {
     id,
@@ -55,6 +63,11 @@ const sanitizePayload = (body: any) => {
     medicalHistory,
     ...cleanData
   } = body || {};
+  for (const key of Object.keys(cleanData)) {
+    // `has_<symptom>` is Tab1's UI-only checkbox flag for whether to show a detail
+    // field — not a real column (the detail text itself, e.g. `bleeding`, is).
+    if (key.startsWith("has_") || TRANSIENT_KEYS.includes(key)) delete cleanData[key];
+  }
   return cleanData;
 };
 
@@ -155,22 +168,32 @@ router.get("/bookings/:id", async (req, res) => {
 
 router.put("/bookings/:id", async (req, res) => {
   try {
-    const { lmp, edd, egaAtBooking, husbandName, husbandOccupation, husbandAddress, husbandPhone, gravida, para, miscarriages, livingChildren } = req.body;
+    const { lmp, husbandName, husbandOccupation, husbandAddress, husbandPhone, gravida, para, miscarriages, livingChildren } = req.body;
+
+    const data: any = {
+      husbandName,
+      husbandOccupation,
+      husbandAddress,
+      husbandPhone,
+      gravida: Number(gravida) || 1,
+      para: Number(para) || 0,
+      miscarriages: Number(miscarriages) || 0,
+      livingChildren: Number(livingChildren) || 0,
+    };
+
+    // edd/egaAtBooking are always derived server-side from lmp (never trust client-sent
+    // values) so correcting the LMP later actually updates them instead of leaving them
+    // frozen at whatever was computed at booking time.
+    if (lmp !== undefined) {
+      const parsedLmp = parseDate(lmp);
+      data.lmp = parsedLmp;
+      data.edd = parsedLmp ? calculateEDD(parsedLmp) : null;
+      data.egaAtBooking = parsedLmp ? calculateEGA(parsedLmp) : null;
+    }
+
     const booking = await prisma.ancBooking.update({
       where: { id: req.params.id },
-      data: {
-        lmp: parseDate(lmp),
-        edd: parseDate(edd),
-        egaAtBooking,
-        husbandName,
-        husbandOccupation,
-        husbandAddress,
-        husbandPhone,
-        gravida: Number(gravida) || 1,
-        para: Number(para) || 0,
-        miscarriages: Number(miscarriages) || 0,
-        livingChildren: Number(livingChildren) || 0,
-      }
+      data
     });
     res.json(booking);
   } catch (error: any) {

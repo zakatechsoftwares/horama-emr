@@ -192,7 +192,11 @@ export function Tab1Booking({
         {expandedSection.indexPregnancy && (
           <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: 20 }}>
             {SYMPTOMS.map(s => {
-               const isChecked = primaryAssessment[`has_${s.key}`] === true || primaryAssessment[`has_${s.key}`] === "true";
+               // `has_${s.key}` is local-only UI state for whether to show the detail
+               // input during this editing session — it isn't persisted (the backend
+               // strips it), so after a reload fall back to "does the saved detail
+               // text exist" to keep the checkbox in sync with what's actually saved.
+               const isChecked = primaryAssessment[`has_${s.key}`] === true || primaryAssessment[`has_${s.key}`] === "true" || Boolean(primaryAssessment[s.key]);
                return (
                 <div key={s.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   <div 
