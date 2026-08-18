@@ -84,6 +84,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
         lastName: true,
         dob: true,
         gender: true,
+        bloodGroup: true,
         phone: true,
         address: true,
         paymentType: true,

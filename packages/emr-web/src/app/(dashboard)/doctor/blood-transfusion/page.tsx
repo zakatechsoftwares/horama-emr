@@ -90,7 +90,8 @@ export default function DoctorBloodTransfusionPage() {
 
 function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [search, setSearch] = useState("");
-  const [selectedPatient, setSelectedPatient] = useState<{ id: string; firstName: string; lastName: string; hospitalNumber: string } | null>(null);
+  const [selectedPatient, setSelectedPatient] = useState<{ id: string; firstName: string; lastName: string; hospitalNumber: string; bloodGroup?: string | null } | null>(null);
+  const [groupUnknown, setGroupUnknown] = useState(false);
   const [form, setForm] = useState({
     patientId: "", bloodGroup: "O_POSITIVE", component: "WHOLE_BLOOD",
     unitsRequested: "1", urgency: "ROUTINE", indication: "",
@@ -106,13 +107,24 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
 
   const set = (k: string) => (e: React.ChangeEvent<any>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
+  const pickPatient = (p: any) => {
+    setSelectedPatient(p);
+    setForm((f) => ({ ...f, patientId: p.id, bloodGroup: p.bloodGroup || f.bloodGroup }));
+    setGroupUnknown(!p.bloodGroup);
+    setSearch("");
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.patientId) return toast.error("Select a patient");
     if (!form.indication.trim()) return toast.error("Indication is required");
     setSaving(true);
     try {
-      await createTransfusionRequest({ ...form, unitsRequested: Number(form.unitsRequested) });
+      await createTransfusionRequest({
+        ...form,
+        bloodGroup: groupUnknown ? undefined : form.bloodGroup,
+        unitsRequested: Number(form.unitsRequested),
+      });
       toast.success("Transfusion request created");
       onSaved();
     } catch (err: any) {
@@ -132,7 +144,7 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
             {selectedPatient ? (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", background: "rgba(255,255,255,0.05)", borderRadius: 8 }}>
                 <span>{selectedPatient.firstName} {selectedPatient.lastName} <span style={{ color: "var(--text-muted)" }}>({selectedPatient.hospitalNumber})</span></span>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setSelectedPatient(null); setForm((f) => ({ ...f, patientId: "" })); }}>Change</button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setSelectedPatient(null); setForm((f) => ({ ...f, patientId: "" })); setGroupUnknown(false); }}>Change</button>
               </div>
             ) : (
               <>
@@ -141,7 +153,7 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
                   <div style={{ marginTop: 6, maxHeight: 160, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: 8 }}>
                     {patients.map((p) => (
                       <div key={p.id} style={{ padding: "8px 12px", cursor: "pointer", fontSize: "0.85rem", borderBottom: "1px solid var(--border-color)" }}
-                        onClick={() => { setSelectedPatient(p); setForm((f) => ({ ...f, patientId: p.id })); setSearch(""); }}>
+                        onClick={() => pickPatient(p)}>
                         {p.firstName} {p.lastName} <span style={{ color: "var(--text-muted)" }}>({p.hospitalNumber})</span>
                       </div>
                     ))}
@@ -151,13 +163,33 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
             )}
           </div>
 
-          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
-            <div>
-              <label className="form-label">Blood Group *</label>
-              <SearchableSelect className="form-control" value={form.bloodGroup} onChange={set("bloodGroup")}>
-                {BLOOD_GROUPS.map((g) => <option key={g} value={g}>{bloodGroupLabel(g)}</option>)}
-              </SearchableSelect>
+          <div style={{ marginBottom: 14, display: "flex", alignItems: "center", gap: 8 }}>
+            <input
+              id="groupUnknown"
+              type="checkbox"
+              checked={groupUnknown}
+              onChange={(e) => setGroupUnknown(e.target.checked)}
+              style={{ width: 16, height: 16, cursor: "pointer" }}
+            />
+            <label htmlFor="groupUnknown" style={{ fontSize: "0.85rem", cursor: "pointer", color: "var(--text-secondary)" }}>
+              Blood group unknown — lab to determine before cross-matching
+            </label>
+          </div>
+          {!groupUnknown && selectedPatient?.bloodGroup && (
+            <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: -8, marginBottom: 14 }}>
+              Using {selectedPatient.firstName}&apos;s blood group on file: {bloodGroupLabel(selectedPatient.bloodGroup)}
             </div>
+          )}
+
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+            {!groupUnknown && (
+              <div>
+                <label className="form-label">Blood Group *</label>
+                <SearchableSelect className="form-control" value={form.bloodGroup} onChange={set("bloodGroup")}>
+                  {BLOOD_GROUPS.map((g) => <option key={g} value={g}>{bloodGroupLabel(g)}</option>)}
+                </SearchableSelect>
+              </div>
+            )}
             <div>
               <label className="form-label">Component *</label>
               <SearchableSelect className="form-control" value={form.component} onChange={set("component")}>

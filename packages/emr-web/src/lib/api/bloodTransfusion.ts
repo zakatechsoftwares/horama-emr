@@ -34,13 +34,18 @@ export const createTransfusionRequest = async (payload: {
   patientId: string;
   encounterId?: string;
   admissionId?: string;
-  bloodGroup: string;
+  bloodGroup?: string;
   component: string;
   unitsRequested?: number;
   urgency?: string;
   indication: string;
 }): Promise<TransfusionRequestDto> => {
   const { data } = await api.post("/blood-transfusion/requests", payload);
+  return data;
+};
+
+export const recordBloodGroup = async (requestId: string, bloodGroup: string): Promise<TransfusionRequestDto> => {
+  const { data } = await api.patch(`/blood-transfusion/requests/${requestId}/blood-group`, { bloodGroup });
   return data;
 };
 

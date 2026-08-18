@@ -669,12 +669,12 @@ export interface TransfusionRecordDto {
 export interface TransfusionRequestDto {
   id: string;
   patientId: string;
-  patient?: { firstName: string; lastName: string; hospitalNumber: string; gender?: string | null; dob?: string | null };
+  patient?: { firstName: string; lastName: string; hospitalNumber: string; gender?: string | null; dob?: string | null; bloodGroup?: BloodGroup | null };
   encounterId?: string | null;
   admissionId?: string | null;
   requestedById?: string | null;
   requestedBy?: { firstName: string; lastName: string } | null;
-  bloodGroup: BloodGroup;
+  bloodGroup?: BloodGroup | null;
   component: BloodComponent;
   unitsRequested: number;
   urgency: string;

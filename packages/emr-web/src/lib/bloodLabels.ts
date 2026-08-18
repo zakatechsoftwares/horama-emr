@@ -17,7 +17,7 @@ export const BLOOD_COMPONENT_LABELS: Record<string, string> = {
   CRYOPRECIPITATE: "Cryoprecipitate",
 };
 
-export const bloodGroupLabel = (g: string) => BLOOD_GROUP_LABELS[g] || g;
+export const bloodGroupLabel = (g?: string | null) => (g ? BLOOD_GROUP_LABELS[g] || g : "Unknown");
 export const bloodComponentLabel = (c: string) => BLOOD_COMPONENT_LABELS[c] || c.replace(/_/g, " ");
 
 export const BLOOD_UNIT_STATUS_BADGE: Record<string, string> = {
