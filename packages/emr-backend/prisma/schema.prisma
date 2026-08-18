@@ -1451,12 +1451,15 @@ model AncPelvicAssessment {
   postnatalVaginalExam     String?
   postnatalPapSmear        String?
   postnatalFamilyPlanning  String?
-  
+  conditionOfMother        String?
+  postnatalRemarks         String?
+
   babySex                  String?
   babyWeight               Float?
   babyGeneralAssessment    String?
   babyImmunization         String?
   feeding                  String?
+  conditionOfBaby          String?
 
   booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 

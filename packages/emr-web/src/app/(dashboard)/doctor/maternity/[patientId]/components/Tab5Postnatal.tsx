@@ -11,7 +11,7 @@ export function Tab5Postnatal({ pelvicAssessment, setPelvicAssessment, patientId
       <div className="glass" style={{ padding: "20px 24px" }}>
         <h3 className="section-title" style={{ marginBottom: "16px" }}>Postnatal Assessment</h3>
         <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginBottom: "16px" }}>
-          Entering a postnatal date will automatically transition this pregnancy profile to "Delivered".
+          Postnatal follow-up details for this pregnancy, recorded after delivery. Delivery itself is recorded in the Labour Ward, which transitions this profile to "Delivered" and unlocks this tab.
         </p>
         <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
           <div>

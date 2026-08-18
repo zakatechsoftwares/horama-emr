@@ -310,12 +310,14 @@ export interface AncPrimaryAssessmentDto {
   vaginalDischarge: string | null;
   urinarySymptoms: string | null;
   fever: string | null;
+  drainageOfLiquor: string | null;
+  reducedFetalMovement: string | null;
   otherComplaints: string | null;
   generalCondition: string | null;
   pallor: string | null;
   jaundice: string | null;
-  oedema: string | null;
-  breasts: string | null;
+  pedalOedema: string | null;
+  pedalOedemaDetails: string | null;
   pulse: string | null;
   bp: string | null;
   temperature: string | null;
@@ -328,6 +330,7 @@ export interface AncPrimaryAssessmentDto {
   noOfFetuses: number | null;
   lie: string | null;
   presentation: string | null;
+  presentationOther: string | null;
   position: string | null;
   descent: string | null;
   fetalHeartSounds: string | null;
@@ -336,6 +339,7 @@ export interface AncPrimaryAssessmentDto {
   kidneys: string | null;
   vaginalExamination: string | null;
   otherAbnormalities: string | null;
+  riskAssessmentStatus: string | null;
   riskAssessmentComments: string | null;
   assessedById: string | null;
 }
@@ -386,11 +390,14 @@ export interface AncPelvicAssessmentDto {
   postnatalVaginalExam: string | null;
   postnatalPapSmear: string | null;
   postnatalFamilyPlanning: string | null;
+  conditionOfMother: string | null;
+  postnatalRemarks: string | null;
   babySex: string | null;
   babyWeight: number | null;
   babyGeneralAssessment: string | null;
   babyImmunization: string | null;
   feeding: string | null;
+  conditionOfBaby: string | null;
 }
 
 export interface LabourRecordDto {
