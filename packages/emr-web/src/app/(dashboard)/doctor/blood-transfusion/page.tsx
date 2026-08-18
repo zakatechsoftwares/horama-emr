@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
@@ -169,6 +169,8 @@ interface PickablePatient {
 function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const { user } = useAuthStore();
   const [search, setSearch] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
   const [selectedPatient, setSelectedPatient] = useState<PickablePatient | null>(null);
   const [groupUnknown, setGroupUnknown] = useState(false);
   const [encounterId, setEncounterId] = useState<string | null>(null);
@@ -220,12 +222,22 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
 
   const set = (k: string) => (e: React.ChangeEvent<any>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) setPickerOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [pickerOpen]);
+
   const pickPatient = async (p: PickablePatient) => {
     setSelectedPatient(p);
     setForm((f) => ({ ...f, patientId: p.id }));
     setEncounterId(p.encounterId || null);
     setAdmissionId(p.admissionId || null);
     setSearch("");
+    setPickerOpen(false);
     try {
       const { data } = await api.get(`/patients/${p.id}`);
       setSelectedPatient({ ...p, bloodGroup: data?.bloodGroup || null });
@@ -272,23 +284,32 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setSelectedPatient(null); setForm((f) => ({ ...f, patientId: "" })); setGroupUnknown(false); setEncounterId(null); setAdmissionId(null); }}>Change</button>
               </div>
             ) : (
-              <>
-                <input className="form-control" placeholder="Filter by name or hospital number..." value={search} onChange={(e) => setSearch(e.target.value)} />
-                <div style={{ marginTop: 6, maxHeight: 220, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: 8 }}>
-                  {filteredPickable.length === 0 && (
-                    <div style={{ padding: "12px", fontSize: "0.8rem", color: "var(--text-muted)" }}>
-                      No patients on your queue or currently admitted{search ? " match that search" : ""}.
-                    </div>
-                  )}
-                  {filteredPickable.map((p) => (
-                    <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", cursor: "pointer", fontSize: "0.85rem", borderBottom: "1px solid var(--border-color)" }}
-                      onClick={() => pickPatient(p)}>
-                      <span>{p.firstName} {p.lastName} <span style={{ color: "var(--text-muted)" }}>({p.hospitalNumber})</span></span>
-                      <span className={`badge ${p.source === "admission" ? "badge-teal" : "badge-slate"}`} style={{ fontSize: "0.7rem" }}>{p.contextLabel}</span>
-                    </div>
-                  ))}
-                </div>
-              </>
+              <div ref={pickerRef} style={{ position: "relative" }}>
+                <input
+                  className="form-control"
+                  placeholder="Click to pick from your queue or admitted patients..."
+                  value={search}
+                  onFocus={() => setPickerOpen(true)}
+                  onClick={() => setPickerOpen(true)}
+                  onChange={(e) => { setSearch(e.target.value); setPickerOpen(true); }}
+                />
+                {pickerOpen && (
+                  <div style={{ marginTop: 6, maxHeight: 220, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: 8 }}>
+                    {filteredPickable.length === 0 && (
+                      <div style={{ padding: "12px", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                        No patients on your queue or currently admitted{search ? " match that search" : ""}.
+                      </div>
+                    )}
+                    {filteredPickable.map((p) => (
+                      <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", cursor: "pointer", fontSize: "0.85rem", borderBottom: "1px solid var(--border-color)" }}
+                        onClick={() => pickPatient(p)}>
+                        <span>{p.firstName} {p.lastName} <span style={{ color: "var(--text-muted)" }}>({p.hospitalNumber})</span></span>
+                        <span className={`badge ${p.source === "admission" ? "badge-teal" : "badge-slate"}`} style={{ fontSize: "0.7rem" }}>{p.contextLabel}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
