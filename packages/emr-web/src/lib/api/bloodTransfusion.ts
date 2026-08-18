@@ -55,6 +55,11 @@ export const cancelTransfusionRequest = async (id: string): Promise<TransfusionR
   return data;
 };
 
+export const authorizeTransfusionRequest = async (id: string, notes?: string): Promise<TransfusionRequestDto> => {
+  const { data } = await api.patch(`/blood-transfusion/requests/${id}/authorize`, { notes });
+  return data;
+};
+
 // ─── Cross-matching ─────────────────────────────────────────────────────────
 
 export const startCrossMatch = async (requestId: string, bloodUnitId: string): Promise<BloodCrossMatchDto> => {
@@ -69,8 +74,15 @@ export const recordCrossMatchResult = async (crossMatchId: string, result: "COMP
 
 // ─── Administration ─────────────────────────────────────────────────────────
 
-export const startTransfusion = async (requestId: string, bloodUnitId: string, preTransfusionVitals?: Record<string, unknown>): Promise<TransfusionRecordDto> => {
-  const { data } = await api.post(`/blood-transfusion/requests/${requestId}/administer`, { bloodUnitId, preTransfusionVitals });
+export const startTransfusion = async (requestId: string, payload: {
+  bloodUnitId: string;
+  witnessedById: string;
+  patientIdConfirmed: boolean;
+  unitNumberConfirmed: boolean;
+  compatibilityConfirmed: boolean;
+  preTransfusionVitals?: Record<string, unknown>;
+}): Promise<TransfusionRecordDto> => {
+  const { data } = await api.post(`/blood-transfusion/requests/${requestId}/administer`, payload);
   return data;
 };
 

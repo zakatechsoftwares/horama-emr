@@ -6,7 +6,7 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import { TransfusionRequestDto } from "@emr/shared";
-import { getTransfusionRequests, createTransfusionRequest, cancelTransfusionRequest } from "@/lib/api/bloodTransfusion";
+import { getTransfusionRequests, createTransfusionRequest, cancelTransfusionRequest, authorizeTransfusionRequest } from "@/lib/api/bloodTransfusion";
 import { bloodGroupLabel, bloodComponentLabel, REQUEST_STATUS_BADGE, billingStatus } from "@/lib/bloodLabels";
 import toast from "react-hot-toast";
 
@@ -17,15 +17,16 @@ export default function DoctorBloodTransfusionPage() {
   const qc = useQueryClient();
   const { user } = useAuthStore();
   const [showNewModal, setShowNewModal] = useState(false);
+  const [authorizeTarget, setAuthorizeTarget] = useState<TransfusionRequestDto | null>(null);
 
   const { data: requests = [], isLoading } = useQuery<TransfusionRequestDto[]>({
     queryKey: ["transfusion-requests", "ALL"],
-    queryFn: () => getTransfusionRequests({ status: "PENDING,CROSSMATCH_PENDING,CROSSMATCH_COMPLETE,READY,IN_PROGRESS" }),
+    queryFn: () => getTransfusionRequests({ status: "PENDING,CROSSMATCH_PENDING,CROSSMATCH_COMPLETE,AWAITING_AUTHORIZATION,READY,IN_PROGRESS" }),
     refetchInterval: 20_000,
   });
 
   const handleCancel = async (id: string) => {
-    if (!confirm("Cancel this transfusion request?")) return;
+    if (!confirm("Cancel this transfusion request? Any blood unit already held for it will be released back into inventory.")) return;
     try {
       await cancelTransfusionRequest(id);
       toast.success("Request cancelled");
@@ -67,8 +68,11 @@ export default function DoctorBloodTransfusionPage() {
                   <td><span className={`badge ${REQUEST_STATUS_BADGE[r.status] || "badge-slate"}`}>{r.status.replace(/_/g, " ")}</span></td>
                   <td><span className={`badge ${billingStatus(r).badge}`}>{billingStatus(r).label}</span></td>
                   <td style={{ color: "var(--text-muted)" }}>{r.requestedBy ? `${r.requestedBy.firstName} ${r.requestedBy.lastName}` : "—"}</td>
-                  <td style={{ textAlign: "right" }}>
-                    {r.requestedById === user?.id && r.status === "PENDING" && (
+                  <td style={{ textAlign: "right", display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                    {r.status === "AWAITING_AUTHORIZATION" && (
+                      <button className="btn btn-primary btn-sm" onClick={() => setAuthorizeTarget(r)}>Authorize</button>
+                    )}
+                    {r.requestedById === user?.id && ["PENDING", "CROSSMATCH_PENDING", "CROSSMATCH_COMPLETE", "AWAITING_AUTHORIZATION", "READY"].includes(r.status) && (
                       <button className="btn btn-danger btn-sm" onClick={() => handleCancel(r.id)}>Cancel</button>
                     )}
                   </td>
@@ -84,29 +88,129 @@ export default function DoctorBloodTransfusionPage() {
             onSaved={() => { setShowNewModal(false); qc.invalidateQueries({ queryKey: ["transfusion-requests"] }); }}
           />
         )}
+
+        {authorizeTarget && (
+          <AuthorizeModal
+            request={authorizeTarget}
+            onClose={() => setAuthorizeTarget(null)}
+            onSaved={() => { setAuthorizeTarget(null); qc.invalidateQueries({ queryKey: ["transfusion-requests"] }); }}
+          />
+        )}
       </div>
     </>
   );
 }
 
+function AuthorizeModal({ request, onClose, onSaved }: { request: TransfusionRequestDto; onClose: () => void; onSaved: () => void }) {
+  const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const compatibleMatch = (request.crossMatches || []).find((cm) => cm.result === "COMPATIBLE");
+
+  const handleAuthorize = async () => {
+    setSaving(true);
+    try {
+      await authorizeTransfusionRequest(request.id, notes.trim() || undefined);
+      toast.success("Transfusion authorized");
+      onSaved();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to authorize transfusion");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop">
+      <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 520, padding: 28 }}>
+        <h2 style={{ margin: "0 0 8px", fontSize: "1.125rem", fontWeight: 700 }}>Authorize Transfusion</h2>
+        <div style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginBottom: 20 }}>
+          {request.patient?.firstName} {request.patient?.lastName} ({request.patient?.hospitalNumber})
+        </div>
+
+        <div style={{ padding: "14px", background: "rgba(255,255,255,0.03)", borderRadius: 8, marginBottom: 16, fontSize: "0.85rem" }}>
+          <div style={{ marginBottom: 6 }}><strong>{bloodGroupLabel(request.bloodGroup)} {bloodComponentLabel(request.component)}</strong> · {request.unitsRequested} unit(s)</div>
+          <div style={{ color: "var(--text-muted)", marginBottom: 6 }}>Indication: {request.indication}</div>
+          {compatibleMatch ? (
+            <div style={{ color: "var(--green-400)" }}>
+              ✓ Cross-matched compatible — unit {compatibleMatch.bloodUnit?.unitNumber}
+              {compatibleMatch.performedBy ? ` (by ${compatibleMatch.performedBy.firstName} ${compatibleMatch.performedBy.lastName})` : ""}
+            </div>
+          ) : (
+            <div style={{ color: "var(--amber-400)" }}>⚠️ No compatible cross-match record found — verify with the lab before authorizing.</div>
+          )}
+        </div>
+
+        <div style={{ marginBottom: 16 }}>
+          <label className="form-label">Authorization Notes (optional)</label>
+          <textarea className="form-control" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Reviewed indication and cross-match, cleared to proceed" />
+        </div>
+
+        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn btn-primary" disabled={saving} onClick={handleAuthorize}>{saving ? "Authorizing..." : "Authorize Transfusion"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface PickablePatient {
+  id: string;
+  firstName: string;
+  lastName: string;
+  hospitalNumber: string;
+  bloodGroup?: string | null;
+  source: "queue" | "admission";
+  encounterId?: string | null;
+  admissionId?: string | null;
+  contextLabel: string;
+}
+
 function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const { user } = useAuthStore();
   const [search, setSearch] = useState("");
-  const [selectedPatient, setSelectedPatient] = useState<{ id: string; firstName: string; lastName: string; hospitalNumber: string; bloodGroup?: string | null } | null>(null);
+  const [selectedPatient, setSelectedPatient] = useState<PickablePatient | null>(null);
   const [groupUnknown, setGroupUnknown] = useState(false);
   const [encounterId, setEncounterId] = useState<string | null>(null);
-  const [checkingEncounter, setCheckingEncounter] = useState(false);
+  const [admissionId, setAdmissionId] = useState<string | null>(null);
   const [form, setForm] = useState({
     patientId: "", serviceId: "", bloodGroup: "O_POSITIVE", component: "WHOLE_BLOOD",
     unitsRequested: "1", urgency: "ROUTINE", indication: "",
   });
   const [saving, setSaving] = useState(false);
 
-  const { data: patientsData } = useQuery({
-    queryKey: ["patient-search-transfusion", search],
-    queryFn: () => api.get(`/patients?q=${encodeURIComponent(search)}&limit=20`).then((r) => r.data),
-    enabled: search.length > 1,
+  const today = new Date().toISOString().split("T")[0];
+  const { data: visits = [] } = useQuery({
+    queryKey: ["doctor-queue-transfusion", today, user?.id],
+    queryFn: () => api.get(`/visits?date=${today}&doctorId=${user?.id}`).then((r) => r.data),
+    enabled: !!user?.id,
   });
-  const patients: any[] = Array.isArray(patientsData) ? patientsData : (patientsData?.data || []);
+  const { data: admissions = [] } = useQuery({
+    queryKey: ["admissions-active-transfusion"],
+    queryFn: () => api.get("/admissions?status=ACTIVE").then((r) => r.data),
+  });
+
+  const queuePatients: PickablePatient[] = (visits as any[])
+    .filter((v) => v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT"))
+    .map((v) => ({
+      id: v.patient.id, firstName: v.patient.firstName, lastName: v.patient.lastName, hospitalNumber: v.patient.hospitalNumber,
+      source: "queue", encounterId: v.encounter?.id || null, admissionId: null, contextLabel: "On queue",
+    }));
+  const admittedPatients: PickablePatient[] = (admissions as any[]).map((a) => ({
+    id: a.patient.id, firstName: a.patient.firstName, lastName: a.patient.lastName, hospitalNumber: a.patient.hospitalNumber,
+    source: "admission", encounterId: null, admissionId: a.id, contextLabel: `Admitted${a.bed ? ` — ${a.bed.ward.name}` : ""}`,
+  }));
+  const seen = new Set<string>();
+  const pickable: PickablePatient[] = [...queuePatients, ...admittedPatients].filter((p) => {
+    if (seen.has(p.id)) return false;
+    seen.add(p.id);
+    return true;
+  });
+  const filteredPickable = pickable.filter((p) => {
+    if (!search) return true;
+    const q = search.toLowerCase();
+    return `${p.firstName} ${p.lastName}`.toLowerCase().includes(q) || p.hospitalNumber.toLowerCase().includes(q);
+  });
 
   const { data: servicesData } = useQuery({
     queryKey: ["services-blood-bank"],
@@ -116,21 +220,19 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
 
   const set = (k: string) => (e: React.ChangeEvent<any>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const pickPatient = async (p: any) => {
+  const pickPatient = async (p: PickablePatient) => {
     setSelectedPatient(p);
-    setForm((f) => ({ ...f, patientId: p.id, bloodGroup: p.bloodGroup || f.bloodGroup }));
-    setGroupUnknown(!p.bloodGroup);
+    setForm((f) => ({ ...f, patientId: p.id }));
+    setEncounterId(p.encounterId || null);
+    setAdmissionId(p.admissionId || null);
     setSearch("");
-    setEncounterId(null);
-    setCheckingEncounter(true);
     try {
-      const { data } = await api.get(`/encounters/patient/${p.id}`);
-      const recent = Array.isArray(data) ? data[0] : null;
-      setEncounterId(recent?.id || null);
+      const { data } = await api.get(`/patients/${p.id}`);
+      setSelectedPatient({ ...p, bloodGroup: data?.bloodGroup || null });
+      setForm((f) => ({ ...f, bloodGroup: data?.bloodGroup || f.bloodGroup }));
+      setGroupUnknown(!data?.bloodGroup);
     } catch {
-      setEncounterId(null);
-    } finally {
-      setCheckingEncounter(false);
+      setGroupUnknown(true);
     }
   };
 
@@ -144,6 +246,7 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
         ...form,
         serviceId: form.serviceId || undefined,
         encounterId: encounterId || undefined,
+        admissionId: admissionId || undefined,
         bloodGroup: groupUnknown ? undefined : form.bloodGroup,
         unitsRequested: Number(form.unitsRequested),
       });
@@ -166,29 +269,33 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
             {selectedPatient ? (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", background: "rgba(255,255,255,0.05)", borderRadius: 8 }}>
                 <span>{selectedPatient.firstName} {selectedPatient.lastName} <span style={{ color: "var(--text-muted)" }}>({selectedPatient.hospitalNumber})</span></span>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setSelectedPatient(null); setForm((f) => ({ ...f, patientId: "" })); setGroupUnknown(false); }}>Change</button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setSelectedPatient(null); setForm((f) => ({ ...f, patientId: "" })); setGroupUnknown(false); setEncounterId(null); setAdmissionId(null); }}>Change</button>
               </div>
             ) : (
               <>
-                <input className="form-control" placeholder="Search patient by name or hospital number..." value={search} onChange={(e) => setSearch(e.target.value)} />
-                {patients.length > 0 && (
-                  <div style={{ marginTop: 6, maxHeight: 160, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: 8 }}>
-                    {patients.map((p) => (
-                      <div key={p.id} style={{ padding: "8px 12px", cursor: "pointer", fontSize: "0.85rem", borderBottom: "1px solid var(--border-color)" }}
-                        onClick={() => pickPatient(p)}>
-                        {p.firstName} {p.lastName} <span style={{ color: "var(--text-muted)" }}>({p.hospitalNumber})</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <input className="form-control" placeholder="Filter by name or hospital number..." value={search} onChange={(e) => setSearch(e.target.value)} />
+                <div style={{ marginTop: 6, maxHeight: 220, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: 8 }}>
+                  {filteredPickable.length === 0 && (
+                    <div style={{ padding: "12px", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                      No patients on your queue or currently admitted{search ? " match that search" : ""}.
+                    </div>
+                  )}
+                  {filteredPickable.map((p) => (
+                    <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", cursor: "pointer", fontSize: "0.85rem", borderBottom: "1px solid var(--border-color)" }}
+                      onClick={() => pickPatient(p)}>
+                      <span>{p.firstName} {p.lastName} <span style={{ color: "var(--text-muted)" }}>({p.hospitalNumber})</span></span>
+                      <span className={`badge ${p.source === "admission" ? "badge-teal" : "badge-slate"}`} style={{ fontSize: "0.7rem" }}>{p.contextLabel}</span>
+                    </div>
+                  ))}
+                </div>
               </>
             )}
           </div>
 
           {selectedPatient && (
-            <div style={{ fontSize: "0.78rem", color: checkingEncounter ? "var(--text-muted)" : (encounterId ? "var(--green-400)" : "var(--amber-400)"), marginBottom: 14 }}>
-              {checkingEncounter
-                ? "Checking for an active clinical encounter to bill this to..."
+            <div style={{ fontSize: "0.78rem", color: admissionId ? "var(--teal-400)" : (encounterId ? "var(--green-400)" : "var(--amber-400)"), marginBottom: 14 }}>
+              {admissionId
+                ? "✓ Inpatient — billed via the admission, no upfront payment required."
                 : encounterId
                 ? "✓ Will be billed to this patient's current encounter."
                 : "⚠️ No submitted clinical encounter found for this patient — this request won't be billed automatically (bill manually via the cashier if needed)."}
@@ -247,18 +354,20 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
               <label className="form-label">Units Requested *</label>
               <input type="number" min={1} className="form-control" value={form.unitsRequested} onChange={set("unitsRequested")} required />
             </div>
-            <div>
-              <label className="form-label">Urgency *</label>
-              <SearchableSelect className="form-control" value={form.urgency} onChange={set("urgency")}>
-                <option value="ROUTINE">Routine</option>
-                <option value="URGENT">Urgent</option>
-                <option value="EMERGENCY">Emergency</option>
-              </SearchableSelect>
-            </div>
-            <div style={{ gridColumn: "span 2" }}>
-              <label className="form-label">Indication *</label>
-              <textarea className="form-control" rows={3} value={form.indication} onChange={set("indication")} placeholder="e.g. Postpartum haemorrhage, Hb 5.2 g/dL" required />
-            </div>
+          </div>
+
+          <div style={{ marginBottom: 14 }}>
+            <label className="form-label">Urgency *</label>
+            <SearchableSelect className="form-control" value={form.urgency} onChange={set("urgency")}>
+              <option value="ROUTINE">Routine</option>
+              <option value="URGENT">Urgent</option>
+              <option value="EMERGENCY">Emergency</option>
+            </SearchableSelect>
+          </div>
+
+          <div style={{ marginBottom: 14 }}>
+            <label className="form-label">Clinical Indication *</label>
+            <textarea className="form-control" rows={3} value={form.indication} onChange={set("indication")} placeholder="e.g. Postpartum haemorrhage, Hb 5.2 g/dL" required />
           </div>
 
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 8 }}>

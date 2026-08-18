@@ -16,6 +16,7 @@ const bloodUnitInclude = {
 const requestInclude = {
   patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true, bloodGroup: true } },
   requestedBy: { select: { firstName: true, lastName: true } },
+  authorizedBy: { select: { firstName: true, lastName: true } },
   service: { select: { id: true, name: true, price: true } },
   invoiceLine: { select: { id: true, totalPrice: true, invoice: { select: { id: true, invoiceNo: true, isClearedToQueue: true, isClearedForInpatient: true, status: true } } } },
   crossMatches: {
@@ -23,7 +24,11 @@ const requestInclude = {
     orderBy: { createdAt: "desc" as const },
   },
   transfusionRecords: {
-    include: { bloodUnit: true, administeredBy: { select: { firstName: true, lastName: true } } },
+    include: {
+      bloodUnit: true,
+      administeredBy: { select: { firstName: true, lastName: true } },
+      witnessedBy: { select: { firstName: true, lastName: true } },
+    },
     orderBy: { createdAt: "desc" as const },
   },
 };
@@ -253,19 +258,31 @@ router.patch("/requests/:id/blood-group", authorize(...BLOOD_BANK_STAFF), async 
   return res.json(request);
 });
 
-// PATCH /api/blood-transfusion/requests/:id/cancel — cancel a request (doctor who ordered it, or admin)
+// PATCH /api/blood-transfusion/requests/:id/cancel — cancel a request (doctor who
+// ordered it, or admin). Any unit already cross-matched and held (RESERVED) for
+// this request — e.g. typed & cross-matched in anticipation of a need that never
+// materialized — is released back to AVAILABLE so it re-enters the general pool.
 router.patch("/requests/:id/cancel", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  try {
-    const request = await prisma.transfusionRequest.update({
-      where: { id: req.params.id as string },
-      data: { status: "CANCELLED" },
-      include: requestInclude,
-    });
-    return res.json(request);
-  } catch (err: any) {
-    if (err.code === "P2025") return res.status(404).json({ error: "Transfusion request not found" });
-    return res.status(500).json({ error: "Failed to cancel request" });
+  const current = await prisma.transfusionRequest.findUnique({ where: { id: req.params.id as string } });
+  if (!current) return res.status(404).json({ error: "Transfusion request not found" });
+  if (current.status === "IN_PROGRESS" || current.status === "COMPLETED") {
+    return res.status(409).json({ error: `Cannot cancel a request that is already ${current.status.toLowerCase().replace("_", " ")}` });
   }
+  if (current.status === "CANCELLED") {
+    return res.status(409).json({ error: "This request is already cancelled" });
+  }
+
+  const reservedMatches = await prisma.bloodCrossMatch.findMany({
+    where: { requestId: current.id, bloodUnit: { status: "RESERVED" } },
+    select: { bloodUnitId: true },
+  });
+
+  const [request] = await prisma.$transaction([
+    prisma.transfusionRequest.update({ where: { id: current.id }, data: { status: "CANCELLED" }, include: requestInclude }),
+    ...reservedMatches.map((m) => prisma.bloodUnit.update({ where: { id: m.bloodUnitId }, data: { status: "AVAILABLE" } })),
+  ]);
+
+  return res.json(request);
 });
 
 // ─── Cross-matching (LAB_TECHNICIAN / LAB_SCIENTIST) ──────────────────────────
@@ -328,32 +345,76 @@ router.patch("/cross-matches/:id", authorize(...BLOOD_BANK_STAFF), async (req: A
       prisma.transfusionRequest.update({ where: { id: crossMatch.requestId }, data: { status: "PENDING" } }),
     ]);
   } else {
-    await prisma.transfusionRequest.update({ where: { id: crossMatch.requestId }, data: { status: "READY" } });
+    // Compatible doesn't mean "go" yet — a clinician must explicitly authorize before it's READY for the nurse to administer.
+    await prisma.transfusionRequest.update({ where: { id: crossMatch.requestId }, data: { status: "AWAITING_AUTHORIZATION" } });
   }
 
   const request = await prisma.transfusionRequest.findUnique({ where: { id: crossMatch.requestId } });
+  if (result === "COMPATIBLE") {
+    wsManager.broadcast(
+      NotificationType.SYSTEM_MESSAGE,
+      { message: `Transfusion request for ${updated.bloodUnit.unitNumber} is cross-matched compatible and awaiting clinician authorization.` },
+      [UserRole.DOCTOR]
+    );
+  }
   if (request?.requestedById) {
     wsManager.sendToUser(request.requestedById, NotificationType.SYSTEM_MESSAGE, {
-      message: `Cross-match ${result === "COMPATIBLE" ? "compatible" : "incompatible"} for unit ${updated.bloodUnit.unitNumber}.`,
+      message: `Cross-match ${result === "COMPATIBLE" ? "compatible — awaiting your authorization" : "incompatible"} for unit ${updated.bloodUnit.unitNumber}.`,
     });
   }
 
   return res.json(updated);
 });
 
+// PATCH /api/blood-transfusion/requests/:id/authorize — explicit clinician
+// "proceed" checkpoint. Any doctor (not necessarily the orderer — a covering
+// physician can authorize) reviews the compatible cross-match and releases the
+// request to READY, unlocking the nurse's Start Transfusion action.
+router.patch("/requests/:id/authorize", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { notes } = req.body;
+  const current = await prisma.transfusionRequest.findUnique({ where: { id: req.params.id as string } });
+  if (!current) return res.status(404).json({ error: "Transfusion request not found" });
+  if (current.status !== "AWAITING_AUTHORIZATION") {
+    return res.status(409).json({ error: "This request is not awaiting authorization" });
+  }
+
+  const request = await prisma.transfusionRequest.update({
+    where: { id: current.id },
+    data: { status: "READY", authorizedById: req.user!.id, authorizedAt: new Date(), authorizationNotes: notes || null },
+    include: requestInclude,
+  });
+
+  return res.json(request);
+});
+
 // ─── Administration (NURSE) ────────────────────────────────────────────────
 
-// POST /api/blood-transfusion/requests/:id/administer — start administering a cross-matched unit
+// POST /api/blood-transfusion/requests/:id/administer — start administering a
+// cross-matched unit. Requires bedside two-person verification: a second
+// clinician (witness, distinct from the administering nurse) co-signs a
+// checklist confirming patient identity, unit number, and compatibility right
+// before the unit is spiked — this is captured on the record itself, not a
+// separate status gate.
 router.post("/requests/:id/administer", authorize(UserRole.NURSE, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { bloodUnitId, preTransfusionVitals } = req.body;
+  const { bloodUnitId, preTransfusionVitals, witnessedById, patientIdConfirmed, unitNumberConfirmed, compatibilityConfirmed } = req.body;
   if (!bloodUnitId) return res.status(400).json({ error: "bloodUnitId is required" });
+  if (!witnessedById) return res.status(400).json({ error: "A witnessing clinician is required for bedside verification" });
+  if (witnessedById === req.user!.id) return res.status(400).json({ error: "The witness must be a different clinician from the one administering" });
+  if (!patientIdConfirmed || !unitNumberConfirmed || !compatibilityConfirmed) {
+    return res.status(400).json({ error: "Patient ID, unit number, and compatibility must all be confirmed before starting" });
+  }
 
-  const [request, unit] = await Promise.all([
+  const [request, unit, witness] = await Promise.all([
     prisma.transfusionRequest.findUnique({ where: { id: req.params.id as string } }),
     prisma.bloodUnit.findUnique({ where: { id: bloodUnitId } }),
+    prisma.user.findUnique({ where: { id: witnessedById }, select: { id: true, role: true } }),
   ]);
   if (!request) return res.status(404).json({ error: "Transfusion request not found" });
   if (!unit) return res.status(404).json({ error: "Blood unit not found" });
+  if (request.status !== "READY") return res.status(409).json({ error: "This request has not been authorized for administration yet" });
+  if (!witness || ![UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN].includes(witness.role as UserRole)) {
+    return res.status(400).json({ error: "Witness must be a valid clinician (nurse, doctor, or admin)" });
+  }
 
   const compatibleMatch = await prisma.bloodCrossMatch.findFirst({
     where: { requestId: request.id, bloodUnitId, result: "COMPATIBLE" },
@@ -369,6 +430,11 @@ router.post("/requests/:id/administer", authorize(UserRole.NURSE, UserRole.ADMIN
         startedAt: new Date(),
         preTransfusionVitals: preTransfusionVitals || undefined,
         status: "IN_PROGRESS",
+        witnessedById,
+        witnessedAt: new Date(),
+        patientIdConfirmed: true,
+        unitNumberConfirmed: true,
+        compatibilityConfirmed: true,
       },
       include: { bloodUnit: true },
     }),

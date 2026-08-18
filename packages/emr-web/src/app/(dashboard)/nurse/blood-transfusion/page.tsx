@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { api } from "@/lib/api";
+import { useAuthStore } from "@/store/authStore";
 import { TransfusionRequestDto, TransfusionRecordDto } from "@emr/shared";
 import { getTransfusionRequests, startTransfusion, addMonitoringVitals, logReaction, completeTransfusion } from "@/lib/api/bloodTransfusion";
 import { bloodGroupLabel, bloodComponentLabel, REQUEST_STATUS_BADGE } from "@/lib/bloodLabels";
@@ -80,8 +82,13 @@ export default function NurseBloodTransfusionPage() {
 function ManageTransfusionModal({ request, onClose, onChanged }: {
   request: TransfusionRequestDto; onClose: () => void; onChanged: () => void;
 }) {
+  const { user } = useAuthStore();
   const [busy, setBusy] = useState(false);
   const [startingUnitId, setStartingUnitId] = useState("");
+  const [witnessId, setWitnessId] = useState("");
+  const [patientIdConfirmed, setPatientIdConfirmed] = useState(false);
+  const [unitNumberConfirmed, setUnitNumberConfirmed] = useState(false);
+  const [compatibilityConfirmed, setCompatibilityConfirmed] = useState(false);
   const [vitalsRecordId, setVitalsRecordId] = useState<string | null>(null);
   const [reactionRecordId, setReactionRecordId] = useState<string | null>(null);
 
@@ -92,13 +99,34 @@ function ManageTransfusionModal({ request, onClose, onChanged }: {
   const activeRecords = (request.transfusionRecords || []).filter((r) => r.status === "IN_PROGRESS" || r.status === "STOPPED_REACTION");
   const completedRecords = (request.transfusionRecords || []).filter((r) => r.status === "COMPLETED");
 
+  const { data: staffData } = useQuery({
+    queryKey: ["clinician-witnesses"],
+    queryFn: () => api.get("/users").then((r) => r.data),
+  });
+  const witnessOptions: any[] = (Array.isArray(staffData) ? staffData : [])
+    .filter((u: any) => ["NURSE", "DOCTOR", "ADMIN"].includes(u.role) && u.isActive && u.id !== user?.id);
+
+  const checklistComplete = patientIdConfirmed && unitNumberConfirmed && compatibilityConfirmed;
+
   const handleStart = async () => {
     if (!startingUnitId) return toast.error("Select a compatible unit");
+    if (!witnessId) return toast.error("Select the witnessing clinician for bedside verification");
+    if (!checklistComplete) return toast.error("Confirm all three bedside verification checks");
     setBusy(true);
     try {
-      await startTransfusion(request.id, startingUnitId);
+      await startTransfusion(request.id, {
+        bloodUnitId: startingUnitId,
+        witnessedById: witnessId,
+        patientIdConfirmed,
+        unitNumberConfirmed,
+        compatibilityConfirmed,
+      });
       toast.success("Transfusion started");
       setStartingUnitId("");
+      setWitnessId("");
+      setPatientIdConfirmed(false);
+      setUnitNumberConfirmed(false);
+      setCompatibilityConfirmed(false);
       onChanged();
     } catch (err: any) {
       toast.error(err.response?.data?.error || "Failed to start transfusion");
@@ -143,6 +171,7 @@ function ManageTransfusionModal({ request, onClose, onChanged }: {
                 </div>
                 <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginBottom: 10 }}>
                   Started {rec.startedAt ? new Date(rec.startedAt).toLocaleTimeString() : "—"} · {(rec.monitoringVitals || []).length} monitoring reading(s)
+                  {rec.witnessedBy && ` · witnessed by ${rec.witnessedBy.firstName} ${rec.witnessedBy.lastName}`}
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button className="btn btn-secondary btn-sm" onClick={() => setVitalsRecordId(rec.id)}>+ Vitals</button>
@@ -172,8 +201,9 @@ function ManageTransfusionModal({ request, onClose, onChanged }: {
             {compatibleUnusedUnits.length === 0 ? (
               <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>No compatible cross-matched units available to start.</div>
             ) : (
-              <div style={{ display: "flex", gap: 10 }}>
-                <div style={{ flex: 1 }}>
+              <>
+                <div style={{ marginBottom: 12 }}>
+                  <label className="form-label">Cross-matched Unit</label>
                   <SearchableSelect className="form-control" value={startingUnitId} onChange={(e) => setStartingUnitId(e.target.value)}>
                     <option value="">-- Select cross-matched unit --</option>
                     {compatibleUnusedUnits.map((cm) => (
@@ -181,8 +211,37 @@ function ManageTransfusionModal({ request, onClose, onChanged }: {
                     ))}
                   </SearchableSelect>
                 </div>
-                <button className="btn btn-primary" disabled={busy} onClick={handleStart}>Start Transfusion</button>
-              </div>
+
+                <div style={{ marginBottom: 12 }}>
+                  <label className="form-label">Witnessing Clinician *</label>
+                  <SearchableSelect className="form-control" value={witnessId} onChange={(e) => setWitnessId(e.target.value)}>
+                    <option value="">-- Select second clinician present at bedside --</option>
+                    {witnessOptions.map((w) => (
+                      <option key={w.id} value={w.id}>{w.firstName} {w.lastName} ({w.role})</option>
+                    ))}
+                  </SearchableSelect>
+                </div>
+
+                <div style={{ padding: "12px 14px", background: "rgba(255,255,255,0.03)", borderRadius: 8, marginBottom: 14 }}>
+                  <div style={{ fontSize: "0.8rem", fontWeight: 600, marginBottom: 8, color: "var(--text-secondary)" }}>Bedside Verification (both clinicians confirm together)</div>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.83rem", marginBottom: 6, cursor: "pointer" }}>
+                    <input type="checkbox" checked={patientIdConfirmed} onChange={(e) => setPatientIdConfirmed(e.target.checked)} style={{ width: 15, height: 15, cursor: "pointer" }} />
+                    Patient identity confirmed at bedside (name + hospital number match)
+                  </label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.83rem", marginBottom: 6, cursor: "pointer" }}>
+                    <input type="checkbox" checked={unitNumberConfirmed} onChange={(e) => setUnitNumberConfirmed(e.target.checked)} style={{ width: 15, height: 15, cursor: "pointer" }} />
+                    Unit number on the bag matches the cross-match record
+                  </label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.83rem", cursor: "pointer" }}>
+                    <input type="checkbox" checked={compatibilityConfirmed} onChange={(e) => setCompatibilityConfirmed(e.target.checked)} style={{ width: 15, height: 15, cursor: "pointer" }} />
+                    Blood group / compatibility label checked against the request
+                  </label>
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <button className="btn btn-primary" disabled={busy} onClick={handleStart}>Start Transfusion</button>
+                </div>
+              </>
             )}
           </div>
         )}
