@@ -25,6 +25,7 @@ export default function MaternityPatientBinder() {
   const [primaryAssessment, setPrimaryAssessment] = useState<any>({});
   const [pelvicAssessment, setPelvicAssessment] = useState<any>({});
   const [previousPregnancies, setPreviousPregnancies] = useState<any[]>([]);
+  const [deletedPregnancyIds, setDeletedPregnancyIds] = useState<string[]>([]);
 
   // 1. Fetch Patient
   const { data: patient, isLoading: loadingPatient } = useQuery({
@@ -165,6 +166,29 @@ export default function MaternityPatientBinder() {
       if (Object.keys(medicalHistory).length > 0) {
         await api.post("/maternity/medical-history", { bookingId: activeBookingMeta.id, ...medicalHistory });
       }
+
+      // Previous pregnancies are edited purely as local state in the modal (add/remove) —
+      // sync that to the backend here: create any not-yet-persisted (draft-*) entries,
+      // and delete any real entries the doctor removed since the booking was loaded.
+      for (const id of deletedPregnancyIds) {
+        await api.delete(`/maternity/previous-pregnancies/${id}`);
+      }
+      const draftPregnancies = previousPregnancies.filter((p: any) => typeof p.id === "string" && p.id.startsWith("draft-"));
+      for (const p of draftPregnancies) {
+        await api.post("/maternity/previous-pregnancies", {
+          bookingId: activeBookingMeta.id,
+          orderNumber: p.orderNumber,
+          dateOfBirth: p.dateOfBirth,
+          durationOfPregnancy: p.durationOfPregnancy,
+          pregnancyLabourPuerperium: p.pregnancyLabourPuerperium,
+          modeOfDelivery: p.modeOfDelivery,
+          birthWeight: p.birthWeight,
+          sex: p.sex,
+          statusOfChild: p.statusOfChild,
+        });
+      }
+      setDeletedPregnancyIds([]);
+
       toast.success("Booking History Saved Successfully");
       queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
     } catch (e: any) { toast.error(e.response?.data?.error || "Error saving booking history"); }
@@ -312,6 +336,7 @@ export default function MaternityPatientBinder() {
                 booking={bookingData} setBooking={setBookingData}
                 medicalHistory={medicalHistory} setMedicalHistory={setMedicalHistory}
                 previousPregnancies={previousPregnancies} setPreviousPregnancies={setPreviousPregnancies}
+                onDeletePregnancy={(id: string) => setDeletedPregnancyIds((prev) => [...prev, id])}
                 primaryAssessment={primaryAssessment} setPrimaryAssessment={setPrimaryAssessment}
                 patientId={patient.id} onSaveDraft={handleSaveDraftOnly}
                 isReadOnly={readOnlyTab12} onSave={handleSaveTab1} saving={saving} />}
