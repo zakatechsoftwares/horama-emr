@@ -31,7 +31,7 @@ const SYMPTOMS = [
 export function Tab1Booking({ 
   booking, setBooking,
   medicalHistory, setMedicalHistory,
-  previousPregnancies, setPreviousPregnancies,
+  previousPregnancies, setPreviousPregnancies, onDeletePregnancy,
   primaryAssessment, setPrimaryAssessment,
   patientId, onSaveDraft,
   isReadOnly, onSave, saving 
@@ -61,8 +61,7 @@ export function Tab1Booking({
 
   const toggleSection = (sec: string) => setExpandedSection((prev: any) => ({ ...prev, [sec]: !prev[sec] }));
 
-  const [showPregModal, setShowPregModal] = useState(false);
-  const [pregForm, setPregForm] = useState({
+  const DEFAULT_PREG_FORM = {
     dateOfBirth: "",
     durationOfPregnancy: "",
     pregnancyLabourPuerperium: "Uncomplicated",
@@ -73,6 +72,11 @@ export function Tab1Booking({
     sex: "Male",
     statusOfChild: "Alive",
     statusOfChildDetails: ""
+  };
+
+  const [showPregModal, setShowPregModal] = useState(false);
+  const [pregForm, setPregForm] = useState({
+    ...DEFAULT_PREG_FORM
   });
 
   const handleAddPregnancy = (e: React.FormEvent) => {
@@ -102,13 +106,19 @@ export function Tab1Booking({
       statusOfChild: childStatusStr
     };
     setPreviousPregnancies([...previousPregnancies, newPreg]);
+    setPregForm(DEFAULT_PREG_FORM);
     setShowPregModal(false);
   };
 
   const handleRemovePregnancy = (idx: number) => {
     const updated = [...previousPregnancies];
-    updated.splice(idx, 1);
+    const [removed] = updated.splice(idx, 1);
     setPreviousPregnancies(updated);
+    // Only real (already-persisted) entries need a backend delete on save — a
+    // draft-* entry was never sent to the server, so just dropping it locally is enough.
+    if (removed?.id && !String(removed.id).startsWith("draft-") && onDeletePregnancy) {
+      onDeletePregnancy(removed.id);
+    }
   };
   
   return (
@@ -323,7 +333,7 @@ export function Tab1Booking({
       <div className="glass" style={{ padding: "20px 24px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
           <h3 className="section-title" style={{ margin: 0 }}>Previous Pregnancies</h3>
-          {!isReadOnly && <button className="btn btn-primary btn-sm" onClick={() => setShowPregModal(true)}>+ Add Pregnancy</button>}
+          {!isReadOnly && <button className="btn btn-primary btn-sm" onClick={() => { setPregForm(DEFAULT_PREG_FORM); setShowPregModal(true); }}>+ Add Pregnancy</button>}
         </div>
         <div style={{ overflowX: "auto" }}>
           <table className="emr-table">
@@ -429,7 +439,7 @@ export function Tab1Booking({
                   )}
                 </div>
                 <div style={{ gridColumn: "span 2", display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "16px" }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowPregModal(false)}>Cancel</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => { setPregForm(DEFAULT_PREG_FORM); setShowPregModal(false); }}>Cancel</button>
                   <button type="submit" className="btn btn-primary">Add Pregnancy</button>
                 </div>
               </form>
