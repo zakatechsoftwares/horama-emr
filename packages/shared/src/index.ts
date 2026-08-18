@@ -674,6 +674,10 @@ export interface TransfusionRequestDto {
   admissionId?: string | null;
   requestedById?: string | null;
   requestedBy?: { firstName: string; lastName: string } | null;
+  serviceId?: string | null;
+  service?: { id: string; name: string; price: number | string } | null;
+  invoiceLineId?: string | null;
+  invoiceLine?: { id: string; totalPrice: number | string; invoice: { id: string; invoiceNo: string; isClearedToQueue: boolean; isClearedForInpatient: boolean; status: string } | null } | null;
   bloodGroup?: BloodGroup | null;
   component: BloodComponent;
   unitsRequested: number;

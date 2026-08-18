@@ -38,3 +38,17 @@ export const REQUEST_STATUS_BADGE: Record<string, string> = {
   COMPLETED: "badge-slate",
   CANCELLED: "badge-red",
 };
+
+interface BillingInfo {
+  admissionId?: string | null;
+  invoiceLine?: { invoice: { isClearedToQueue: boolean; isClearedForInpatient: boolean } | null } | null;
+}
+
+/** Mirrors the backend's isBillingClearedForCrossMatch gate, for display purposes. */
+export function billingStatus(request: BillingInfo): { label: string; badge: string } {
+  if (!request.invoiceLine) return { label: "Unbilled", badge: "badge-slate" };
+  if (request.admissionId) return { label: "Inpatient (billed)", badge: "badge-teal" };
+  const invoice = request.invoiceLine.invoice;
+  if (invoice?.isClearedToQueue || invoice?.isClearedForInpatient) return { label: "Paid", badge: "badge-green" };
+  return { label: "Payment Pending", badge: "badge-amber" };
+}

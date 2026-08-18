@@ -448,6 +448,7 @@ model Service {
   investigations Investigation[]
   invoiceLines   InvoiceLine[]
   Ward           Ward[]
+  transfusionRequests TransfusionRequest[]
 
   @@map("services")
 }
@@ -626,6 +627,7 @@ model InvoiceLine {
   hmoAuthorization   HmoAuthorization? @relation(fields: [hmoAuthorizationId], references: [id])
   invoice            Invoice           @relation(fields: [invoiceId], references: [id])
   service            Service?          @relation(fields: [serviceId], references: [id])
+  transfusionRequest TransfusionRequest?
 
   @@map("invoice_lines")
 }
@@ -2005,6 +2007,8 @@ model TransfusionRequest {
   encounterId        String?
   admissionId        String?
   requestedById      String?
+  serviceId          String?
+  invoiceLineId      String?                   @unique
   bloodGroup         BloodGroup?
   component          BloodComponent
   unitsRequested     Int                       @default(1)
@@ -2018,6 +2022,8 @@ model TransfusionRequest {
   encounter          Encounter?                @relation(fields: [encounterId], references: [id])
   admission          Admission?                @relation(fields: [admissionId], references: [id])
   requestedBy        User?                     @relation("transfusionRequestedBy", fields: [requestedById], references: [id])
+  service            Service?                  @relation(fields: [serviceId], references: [id])
+  invoiceLine        InvoiceLine?              @relation(fields: [invoiceLineId], references: [id])
   crossMatches       BloodCrossMatch[]
   transfusionRecords TransfusionRecord[]
 
