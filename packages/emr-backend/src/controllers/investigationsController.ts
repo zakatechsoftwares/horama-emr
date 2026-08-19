@@ -6,6 +6,8 @@ import { NotificationType, UserRole } from "@emr/shared";
 import { sendWhatsappMessage } from "../services/whatsappService";
 import { Prisma } from "@prisma/client";
 import { uploadToDrive } from "../services/driveService";
+import { generateInvoiceNumber } from "../services/numberService";
+import { recalculateInsuranceInvoice } from "../services/invoiceService";
 
 const router = Router();
 router.use(authenticate);
@@ -80,8 +82,11 @@ router.post(
     if (!encounter) return res.status(404).json({ error: "Encounter not found" });
 
     if (encounter.status === "DRAFT") {
+      // Ordinary draft rows are disposable (re-derived from the frontend's current
+      // array on every Save Draft/Submit) — but anything ordered via "Order Now"
+      // mid-consultation is already real and lab-visible, so it must survive this wipe.
       await prisma.investigation.deleteMany({
-        where: { encounterId }
+        where: { encounterId, committedEarly: false }
       });
     }
 
@@ -126,6 +131,96 @@ router.post(
     return res.status(201).json(created);
   }
 );
+
+// POST /api/investigations/quick-order — "Order Now": commits a single investigation
+// immediately while the encounter is still DRAFT, so the doctor can send a patient for
+// a quick test and move on to the next patient without finishing/submitting the whole
+// consultation note. It's billed the same way any other investigation is — appended to
+// the encounter's invoice (opening one now if it doesn't exist yet, left incomplete via
+// fullyGenerated: false until generateInvoiceForEncounter adds everything else at
+// submit) — so it's subject to the exact same payment-clearance gate as normal orders
+// (see the GET / listing below), not a bypass.
+router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { encounterId, patientId, serviceId, urgency, notes } = req.body;
+  if (!encounterId || !patientId || !serviceId) {
+    return res.status(400).json({ error: "encounterId, patientId and serviceId are required" });
+  }
+
+  const [encounter, service, patient] = await Promise.all([
+    prisma.encounter.findUnique({ where: { id: encounterId }, select: { status: true } }),
+    prisma.service.findUnique({ where: { id: serviceId } }),
+    prisma.patient.findUnique({ where: { id: patientId }, select: { firstName: true, lastName: true, hospitalNumber: true, paymentType: true } }),
+  ]);
+  if (!encounter) return res.status(404).json({ error: "Encounter not found" });
+  if (encounter.status !== "DRAFT") {
+    return res.status(409).json({ error: "This encounter is already submitted — use the regular investigation order instead" });
+  }
+  if (!service) return res.status(404).json({ error: "Service not found" });
+  if (!patient) return res.status(404).json({ error: "Patient not found" });
+
+  const investigation = await prisma.investigation.create({
+    data: {
+      encounterId,
+      patientId,
+      serviceId,
+      orderedById: req.user!.id,
+      urgency: urgency || "ROUTINE",
+      notes,
+      status: "PENDING",
+      committedEarly: true,
+    },
+    include: { service: true },
+  });
+
+  const totalPrice = Number(service.price);
+  const existingInvoice = await prisma.invoice.findUnique({ where: { encounterId } });
+
+  if (existingInvoice) {
+    await prisma.invoiceLine.create({
+      data: { invoiceId: existingInvoice.id, serviceId: service.id, description: service.name, quantity: 1, unitPrice: service.price, totalPrice },
+    });
+    const newTotal = Number(existingInvoice.totalAmount) + totalPrice;
+    const newNet = Math.max(0, newTotal - Number(existingInvoice.discount));
+    const newBalance = Math.max(0, newNet - Number(existingInvoice.paidAmount));
+    await prisma.invoice.update({
+      where: { id: existingInvoice.id },
+      data: { totalAmount: newTotal, netAmount: newNet, balanceDue: newBalance },
+    });
+    if (existingInvoice.paymentType === "INSURANCE") {
+      await recalculateInsuranceInvoice(existingInvoice.id);
+    }
+  } else {
+    const invoiceNo = await generateInvoiceNumber();
+    await prisma.invoice.create({
+      data: {
+        invoiceNo,
+        patientId,
+        encounterId,
+        paymentType: patient.paymentType,
+        totalAmount: totalPrice,
+        netAmount: totalPrice,
+        balanceDue: totalPrice,
+        status: "ISSUED",
+        issuedAt: new Date(),
+        fullyGenerated: false,
+        lines: { create: [{ serviceId: service.id, description: service.name, quantity: 1, unitPrice: service.price, totalPrice }] },
+      },
+    });
+  }
+
+  wsManager.broadcast(
+    NotificationType.INVESTIGATION_ORDERED,
+    {
+      investigations: [investigation],
+      patientName: `${patient.firstName} ${patient.lastName}`,
+      hospitalNumber: patient.hospitalNumber,
+      count: 1,
+    },
+    [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST]
+  );
+
+  return res.status(201).json(investigation);
+});
 
 // GET /api/investigations/dashboard — lab/radiology dashboard metrics
 router.get("/dashboard", async (req: AuthRequest, res: Response) => {
@@ -265,7 +360,7 @@ router.get("/archive", async (req: AuthRequest, res: Response) => {
 
 // GET /api/investigations — queue
 router.get("/", async (req: AuthRequest, res: Response) => {
-  const { status, patientId, category, isDisputed } = req.query as Record<string, string>;
+  const { status, patientId, category, isDisputed, orderedById } = req.query as Record<string, string>;
 
   const statusFilter = status ? (status.includes(",") ? { in: status.split(",") } : status) : undefined;
 
@@ -273,6 +368,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     where: {
       ...(statusFilter ? { status: statusFilter as any } : (status ? { status: status as any } : { status: "PENDING" })),
       patientId: patientId || undefined,
+      orderedById: orderedById || undefined,
       ...(category ? { service: { category: category as any } } : {}),
       ...(isDisputed === "true" ? { isDisputed: true } : {}),
     },
@@ -296,8 +392,13 @@ router.get("/", async (req: AuthRequest, res: Response) => {
   });
 
   const filtered = await Promise.all(investigations.map(async (inv) => {
-    if (inv.encounter?.status === "DRAFT") return null;
-    
+    // Ordinary draft rows are just disposable placeholders until the encounter is
+    // submitted. A committedEarly ("Order Now") investigation is real and already
+    // billed (see the quick-order endpoint) even though its encounter is still
+    // DRAFT, so it falls through to the same payment-clearance check as everything
+    // else below rather than being hidden here.
+    if (inv.encounter?.status === "DRAFT" && !inv.committedEarly) return null;
+
     const invoice = inv.encounter?.invoice;
 
     // For INSURANCE invoices, always check per-line approval.

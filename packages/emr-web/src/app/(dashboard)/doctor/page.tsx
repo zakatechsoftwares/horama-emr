@@ -23,7 +23,7 @@ interface Investigation {
   result: string | null;
   resultedAt: string | null;
   service: { name: string };
-  encounter: { patient: { firstName: string; lastName: string; hospitalNumber: string } };
+  encounter: { status: string; visitId: string | null; patient: { id: string; firstName: string; lastName: string; hospitalNumber: string } };
 }
 
 export default function DoctorPage() {
@@ -38,9 +38,10 @@ export default function DoctorPage() {
   });
 
   const { data: pendingResults = [], refetch: refetchResults } = useQuery<Investigation[]>({
-    queryKey: ["pending-results"],
-    queryFn: () => api.get("/investigations?status=COMPLETED").then((r) => r.data.slice(0, 10)),
+    queryKey: ["pending-results", user?.id],
+    queryFn: () => api.get(`/investigations?status=COMPLETED&orderedById=${user?.id}`).then((r) => r.data.slice(0, 10)),
     refetchInterval: 30_000,
+    enabled: !!user,
   });
 
   const { data: recentEncounters = [], refetch: refetchRecent } = useQuery({
@@ -189,19 +190,28 @@ export default function DoctorPage() {
                 {pendingResults.length === 0 && (
                   <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "20px 0", fontSize: "0.875rem" }}>No pending results</div>
                 )}
-                {pendingResults.slice(0, 6).map((inv) => (
-                  <div key={inv.id} style={{ padding: "10px 12px", borderRadius: "var(--radius-md)", border: "1px solid rgba(26,94,140,0.15)", background: "rgba(26,94,140,0.05)" }}>
-                    <div style={{ fontWeight: 600, fontSize: "0.8rem" }}>{inv.service.name}</div>
-                    <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
-                      {inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName} • {inv.encounter.patient.hospitalNumber}
-                    </div>
-                    {inv.result && (
-                      <div style={{ marginTop: 4, fontSize: "0.78rem", color: "var(--teal-400)", fontWeight: 500 }}>
-                        ✅ {inv.result.slice(0, 80)}{inv.result.length > 80 ? "..." : ""}
+                {pendingResults.slice(0, 6).map((inv) => {
+                  const isDraft = inv.encounter.status === "DRAFT" && inv.encounter.visitId;
+                  const href = isDraft
+                    ? `/doctor/encounter/new?visitId=${inv.encounter.visitId}&patientId=${inv.encounter.patient.id}`
+                    : `/doctor/patients/${inv.encounter.patient.id}`;
+                  return (
+                    <Link key={inv.id} href={href} style={{ padding: "10px 12px", borderRadius: "var(--radius-md)", border: "1px solid rgba(26,94,140,0.15)", background: "rgba(26,94,140,0.05)", display: "block", color: "inherit", textDecoration: "none" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                        <div style={{ fontWeight: 600, fontSize: "0.8rem" }}>{inv.service.name}</div>
+                        {isDraft && <span className="badge badge-amber" style={{ fontSize: "0.65rem", flexShrink: 0 }}>Resume consult</span>}
                       </div>
-                    )}
-                  </div>
-                ))}
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
+                        {inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName} • {inv.encounter.patient.hospitalNumber}
+                      </div>
+                      {inv.result && (
+                        <div style={{ marginTop: 4, fontSize: "0.78rem", color: "var(--teal-400)", fontWeight: 500 }}>
+                          ✅ {inv.result.slice(0, 80)}{inv.result.length > 80 ? "..." : ""}
+                        </div>
+                      )}
+                    </Link>
+                  );
+                })}
               </div>
             </div>
 
