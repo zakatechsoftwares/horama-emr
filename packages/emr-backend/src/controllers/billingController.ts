@@ -58,9 +58,12 @@ router.get("/invoices", async (req: AuthRequest, res: Response) => {
 });
 
 // GET /api/billing/cashier-invoices  <-- Dedicated cashier endpoint, always excludes INSURANCE
+// This is a live work queue (like the lab/pharmacy dashboards), not a paginated browse view —
+// the cashier page fetches it with no page/limit params and expects the complete queue back.
+// Paginating it with an ascending sort silently hid the newest invoices once unpaid volume
+// passed one page, since nothing in the UI ever requested page 2.
 router.get("/cashier-invoices", async (req: AuthRequest, res: Response) => {
-  const { status, patientId, paymentType, startDate, endDate, page = "1", limit = "20" } = req.query as Record<string, string>;
-  const skip = (parseInt(page) - 1) * parseInt(limit);
+  const { status, patientId, paymentType, startDate, endDate } = req.query as Record<string, string>;
 
   const where: any = {
     // Always exclude INSURANCE – handled by HMO desk
@@ -79,25 +82,20 @@ router.get("/cashier-invoices", async (req: AuthRequest, res: Response) => {
     }
   }
 
-  const [invoices, total] = await Promise.all([
-    prisma.invoice.findMany({
-      where,
-      skip,
-      take: parseInt(limit),
-      orderBy: { createdAt: "asc" },
-      include: {
-        patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, paymentType: true, hmoCompany: true } },
-        lines: true,
-        payments: true,
-        discountRequest: true,
-        partPaymentRequest: true,
-        exemptionRequest: true,
-      },
-    }),
-    prisma.invoice.count({ where }),
-  ]);
+  const invoices = await prisma.invoice.findMany({
+    where,
+    orderBy: { createdAt: "asc" },
+    include: {
+      patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, paymentType: true, hmoCompany: true } },
+      lines: true,
+      payments: true,
+      discountRequest: true,
+      partPaymentRequest: true,
+      exemptionRequest: true,
+    },
+  });
 
-  return res.json({ data: invoices, total, page: parseInt(page) });
+  return res.json({ data: invoices, total: invoices.length, page: 1 });
 });
 
 // GET /api/billing/invoices/:id

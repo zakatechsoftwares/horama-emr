@@ -175,6 +175,9 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
   const totalPrice = Number(service.price);
   const existingInvoice = await prisma.invoice.findUnique({ where: { encounterId } });
 
+  let invoiceId: string;
+  let invoiceNoForBroadcast: string;
+
   if (existingInvoice) {
     await prisma.invoiceLine.create({
       data: { invoiceId: existingInvoice.id, serviceId: service.id, description: service.name, quantity: 1, unitPrice: service.price, totalPrice },
@@ -182,16 +185,24 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
     const newTotal = Number(existingInvoice.totalAmount) + totalPrice;
     const newNet = Math.max(0, newTotal - Number(existingInvoice.discount));
     const newBalance = Math.max(0, newNet - Number(existingInvoice.paidAmount));
+    const isNowFullyPaid = newBalance <= 0;
+    // A second quick order can land on an invoice the patient already fully paid off —
+    // status/isClearedToQueue must be re-derived from the new balance (see the same fix
+    // in generateInvoiceForEncounter's append branch), or the new unpaid line would
+    // silently inherit the old "cleared" state.
+    const newStatus = isNowFullyPaid ? "PAID" : (Number(existingInvoice.paidAmount) > 0 ? "PARTIAL" : existingInvoice.status);
     await prisma.invoice.update({
       where: { id: existingInvoice.id },
-      data: { totalAmount: newTotal, netAmount: newNet, balanceDue: newBalance },
+      data: { totalAmount: newTotal, netAmount: newNet, balanceDue: newBalance, status: newStatus, isClearedToQueue: isNowFullyPaid },
     });
     if (existingInvoice.paymentType === "INSURANCE") {
       await recalculateInsuranceInvoice(existingInvoice.id);
     }
+    invoiceId = existingInvoice.id;
+    invoiceNoForBroadcast = existingInvoice.invoiceNo;
   } else {
     const invoiceNo = await generateInvoiceNumber();
-    await prisma.invoice.create({
+    const invoice = await prisma.invoice.create({
       data: {
         invoiceNo,
         patientId,
@@ -206,6 +217,8 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
         lines: { create: [{ serviceId: service.id, description: service.name, quantity: 1, unitPrice: service.price, totalPrice }] },
       },
     });
+    invoiceId = invoice.id;
+    invoiceNoForBroadcast = invoice.invoiceNo;
   }
 
   wsManager.broadcast(
@@ -217,6 +230,17 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
       count: 1,
     },
     [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST]
+  );
+
+  wsManager.broadcast(
+    NotificationType.INVOICE_GENERATED,
+    {
+      invoiceId,
+      invoiceNo: invoiceNoForBroadcast,
+      patientName: `${patient.firstName} ${patient.lastName}`,
+      hospitalNumber: patient.hospitalNumber,
+    },
+    patient.paymentType === "INSURANCE" ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT] : [UserRole.CASHIER, UserRole.ACCOUNTANT]
   );
 
   return res.status(201).json(investigation);
