@@ -84,12 +84,15 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
           <div>
             <div style={{ fontWeight: 800, fontSize: "1.15rem", display: "flex", alignItems: "center", gap: 10, color: "var(--text-primary)" }}>
               <span>📡 GE Voluson Scanner Integration</span>
-              <span className="badge badge-green" style={{ fontSize: "0.72rem", background: "#10b981", color: "#fff" }}>
-                DICOM C-STORE ACTIVE
+              <span
+                className={`badge ${config?.listenerActive ? "badge-green" : "badge-amber"}`}
+                style={{ fontSize: "0.72rem", background: config?.listenerActive ? "#10b981" : "#f59e0b", color: "#fff" }}
+              >
+                {config?.listenerActive ? "DICOM C-STORE ACTIVE" : "NETWORK LISTENER OFFLINE"}
               </span>
             </div>
             <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 2 }}>
-              Compatible with GE Voluson E8 / S8 / S6 / P8 / X300 OB-GYN Ultrasound Systems
+              Compatible with GE Voluson E8 / S8 / S10 / S6 / P8 / X300 OB-GYN Ultrasound Systems
             </div>
           </div>
 
@@ -123,9 +126,16 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
         {/* Tab 1: Live Scanner Feeds */}
         {activeTab === "live" && (
           <div style={{ padding: 24 }}>
+            {config && !config.listenerActive && (
+              <div style={{ padding: 14, background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)", borderRadius: "var(--radius-md)", marginBottom: 16, fontSize: "0.82rem", color: "var(--text-primary)" }}>
+                ⚠️ The network DICOM receiver isn't running on this server right now, so the scanner can't push images directly. Use the <b>Import from Voluson USB / Folder</b> tab instead, or check with IT that the DICOM listener service is deployed.
+              </div>
+            )}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
               <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
-                Auto-polling GE Voluson DICOM C-STORE network receiver on port <b>11112</b>...
+                {config?.listenerActive
+                  ? <>Auto-polling GE Voluson DICOM C-STORE network receiver on port <b>11112</b>...</>
+                  : "Network DICOM receiver offline."}
               </div>
               <button className="btn btn-secondary btn-sm" onClick={() => refetchScans()} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <RefreshCw size={14} /> Refresh Feeds
@@ -297,9 +307,17 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
                   <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Service Class</div>
                   <div style={{ fontWeight: 700, fontSize: "0.9rem", color: "var(--text-primary)" }}>Storage C-STORE SCP</div>
                 </div>
-                <CheckCircle2 size={16} color="#10b981" />
+                {config?.listenerActive
+                  ? <CheckCircle2 size={16} color="#10b981" />
+                  : <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#f59e0b" }}>OFFLINE</span>}
               </div>
             </div>
+
+            {config && !config.listenerActive && (
+              <div style={{ padding: 12, background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)", borderRadius: "var(--radius-md)", marginBottom: 16, fontSize: "0.8rem", color: "var(--text-primary)" }}>
+                ⚠️ The Echo/Verify test below will fail until the DICOM listener service is running on the server — check with IT before configuring the scanner.
+              </div>
+            )}
 
             <div style={{ fontWeight: 700, fontSize: "0.9rem", marginBottom: 8, color: "var(--text-primary)" }}>
               Step-by-Step GE Voluson Machine Setup Steps:

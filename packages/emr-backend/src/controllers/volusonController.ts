@@ -2,10 +2,11 @@ import { Router, Response } from "express";
 import { AuthRequest, authenticate, authorize } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 import os from "os";
-import { 
-  getReceivedVolusonScans, 
-  registerVolusonScan, 
-  parseVolusonDicomHeader 
+import {
+  getReceivedVolusonScans,
+  registerVolusonScan,
+  parseVolusonDicomHeader,
+  isDicomListenerActive
 } from "../services/volusonDicomService";
 import { uploadToDrive } from "../services/driveService";
 
@@ -28,17 +29,17 @@ function getLocalNetworkIp(): string {
 // GET /api/voluson/config — Get DICOM connection settings for GE Voluson Setup
 router.get("/config", async (req: AuthRequest, res: Response) => {
   const localIp = getLocalNetworkIp();
+  const listenerActive = isDicomListenerActive();
   res.json({
     aeTitle: "HORAMA_EMR",
     port: 11112,
     ipAddress: localIp,
-    scannerModel: "GE Voluson Series (Voluson E8 / S8 / S6 / P8 / X300 / Signature)",
-    supportedServices: [
-      "DICOM C-STORE SCP (Image Push)",
-      "DICOM Structured Reporting (OB-GYN SR)",
-      "DICOM Modality Worklist (MWL C-FIND)",
-    ],
-    status: "ACTIVE",
+    scannerModel: "GE Voluson Series (E8 / S8 / S10 / S6 / P8 / X300 / Signature)",
+    supportedServices: listenerActive
+      ? ["DICOM C-STORE SCP (Image Push)", "DICOM Verification (C-ECHO)"]
+      : [],
+    listenerActive,
+    status: listenerActive ? "ACTIVE" : "INACTIVE",
   });
 });
 
