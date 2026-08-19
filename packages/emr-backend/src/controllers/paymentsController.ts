@@ -18,6 +18,7 @@ import {
 import {
   recalculateInsuranceInvoice,
   broadcastClearedServicesForEncounter,
+  creditInvoicePayment,
 } from "../services/invoiceService";
 
 const router = Router();
@@ -56,13 +57,14 @@ router.all("/moniepoint-webhook", async (req, res) => {
       }
     }
   } else {
-    // Sandbox webhooks often do not contain a signature header.
-    // If we are strictly in a production environment pointing to the live API, we should require it.
+    // Sandbox webhooks often do not contain a signature header, so that's allowed.
+    // A real production webhook without one is indistinguishable from anyone who
+    // simply omits the header to skip verification — this must be rejected, not
+    // just logged, or the signature check is opt-in for an attacker.
     const isSandbox = process.env.MONIEPOINT_BASE_URL?.includes("sandbox") || (!process.env.MONIEPOINT_BASE_URL && process.env.NODE_ENV !== "production");
     if (!isSandbox && !isMock) {
-      console.warn("[Moniepoint Webhook] Missing signature in production");
-      // Some Monnify endpoints or testing tools still omit it, so we'll log it but not block it entirely unless strict mode is enabled.
-      // To prevent dashboard validation from failing when saving the URL, we'll allow it but log a warning.
+      console.warn("[Moniepoint Webhook] Rejected: missing signature in production");
+      return res.status(401).json({ error: "Missing signature" });
     } else {
       console.log("[Moniepoint Webhook] Missing signature header (Allowed in Sandbox/Mock)");
     }
@@ -139,25 +141,7 @@ router.all("/moniepoint-webhook", async (req, res) => {
           if (invoice.paymentType === "INSURANCE") {
             await recalculateInsuranceInvoice(invoice.id);
           } else {
-            const newPaid =
-              Number(invoice.paidAmount) + Number(transaction.amount);
-            const newBalance = Math.max(0, Number(invoice.netAmount) - newPaid);
-            const newStatus =
-              newBalance <= 0
-                ? "PAID"
-                : newPaid > 0
-                  ? "PARTIAL"
-                  : invoice.status;
-
-            await prisma.invoice.update({
-              where: { id: invoice.id },
-              data: {
-                paidAmount: newPaid,
-                balanceDue: newBalance,
-                status: newStatus,
-                paidAt: newBalance <= 0 ? new Date() : null,
-              },
-            });
+            await creditInvoicePayment(invoice.id, Number(transaction.amount));
           }
 
           // Fetch the fully updated invoice to check final balance
@@ -366,27 +350,18 @@ router.post(
 
     // Update invoice paid/balance
     let newBalance = 0;
+    let newPaidAmount = 0;
     if (invoice.paymentType === "INSURANCE") {
       await recalculateInsuranceInvoice(invoiceId);
       const updatedInvoice = await prisma.invoice.findUniqueOrThrow({
         where: { id: invoiceId },
       });
       newBalance = Number(updatedInvoice.balanceDue);
+      newPaidAmount = Number(updatedInvoice.paidAmount);
     } else {
-      const newPaid = Number(invoice.paidAmount) + parseFloat(amount);
-      newBalance = Math.max(0, Number(invoice.netAmount) - newPaid);
-      const newStatus =
-        newBalance <= 0 ? "PAID" : newPaid > 0 ? "PARTIAL" : invoice.status;
-
-      await prisma.invoice.update({
-        where: { id: invoiceId },
-        data: {
-          paidAmount: newPaid,
-          balanceDue: newBalance,
-          status: newStatus,
-          paidAt: newBalance <= 0 ? new Date() : null,
-        },
-      });
+      const updatedInvoice = await creditInvoicePayment(invoiceId, parseFloat(amount));
+      newBalance = Number(updatedInvoice.balanceDue);
+      newPaidAmount = Number(updatedInvoice.paidAmount);
     }
 
     // Update patient outstanding balance for family/deferred accounts
@@ -398,7 +373,6 @@ router.post(
     }
 
     // Check if this payment completes the invoice or fulfills an approved part-payment
-    const newPaidAmount = invoice.paymentType === "INSURANCE" ? Number(invoice.paidAmount) : Number(invoice.paidAmount) + parseFloat(amount);
     const isFullyPaid = newBalance <= 0;
     const approvedPartPayment = invoice.partPaymentRequest?.status === "APPROVED" ? invoice.partPaymentRequest : null;
     const isPartPaymentFulfilled = approvedPartPayment && newPaidAmount >= Number(approvedPartPayment.amountNow);
@@ -991,19 +965,7 @@ router.post(
               },
             });
 
-            const newPaid = Number(invoice.paidAmount) + Number(updatedTx.amount);
-            const newBalance = Math.max(0, Number(invoice.netAmount) - newPaid);
-            const newStatus = newBalance <= 0 ? "PAID" : newPaid > 0 ? "PARTIAL" : invoice.status;
-
-            await prisma.invoice.update({
-              where: { id: invoice.id },
-              data: {
-                paidAmount: newPaid,
-                balanceDue: newBalance,
-                status: newStatus,
-                paidAt: newBalance <= 0 ? new Date() : null,
-              },
-            });
+            await creditInvoicePayment(invoice.id, Number(updatedTx.amount));
           }
         }
       }

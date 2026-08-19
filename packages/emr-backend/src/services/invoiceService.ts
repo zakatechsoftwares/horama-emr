@@ -4,6 +4,28 @@ import { wsManager } from "../lib/wsManager";
 import { NotificationType, UserRole } from "@emr/shared";
 
 /**
+ * Credits a non-insurance invoice with a payment atomically — the increment happens
+ * at the database level (`paidAmount: { increment }`) rather than a client-computed
+ * read-then-write, so two payments landing on the same invoice close together (two
+ * cashiers, a webhook retry racing a manual confirmation, etc.) can never silently
+ * lose one payment's effect on the tracked balance. Callers still create the
+ * `Payment` row themselves; this only reconciles the invoice's own totals.
+ */
+export async function creditInvoicePayment(invoiceId: string, amount: number) {
+  const afterIncrement = await prisma.invoice.update({
+    where: { id: invoiceId },
+    data: { paidAmount: { increment: amount } },
+  });
+  const newPaid = Number(afterIncrement.paidAmount);
+  const newBalance = Math.max(0, Number(afterIncrement.netAmount) - newPaid);
+  const newStatus = newBalance <= 0 ? "PAID" : newPaid > 0 ? "PARTIAL" : afterIncrement.status;
+  return prisma.invoice.update({
+    where: { id: invoiceId },
+    data: { balanceDue: newBalance, status: newStatus, paidAt: newBalance <= 0 ? new Date() : null },
+  });
+}
+
+/**
  * Checks whether a patient was charged a consultation fee in the last 72 hours.
  */
 export async function hasBeenChargedConsultationRecently(patientId: string): Promise<boolean> {
@@ -249,14 +271,23 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     const newTotal = Number(existing.totalAmount) + addedTotal;
     const newNet = Math.max(0, newTotal - Number(existing.discount));
     const newBalance = Math.max(0, newNet - Number(existing.paidAmount));
+    const isNowFullyPaid = newBalance <= 0;
+    // Newly appended charges can turn an already-fully-paid quick-order invoice into
+    // one with a real balance again — status and isClearedToQueue must be
+    // re-derived from the new balance, not left at whatever they were before
+    // (isClearedToQueue is exactly what gates pharmacy/investigation visibility
+    // elsewhere, so leaving it stale would let unpaid new charges through silently).
+    const newStatus = isNowFullyPaid ? "PAID" : (Number(existing.paidAmount) > 0 ? "PARTIAL" : existing.status);
     await prisma.invoice.update({
       where: { id: existing.id },
       data: {
         totalAmount: newTotal,
         netAmount: newNet,
         balanceDue: newBalance,
+        status: newStatus,
         fullyGenerated: true,
         isClearedForInpatient: existing.isClearedForInpatient || !!isAdmitted,
+        isClearedToQueue: isNowFullyPaid,
       },
     });
     if (existing.paymentType === "INSURANCE") {

@@ -151,22 +151,30 @@ router.post(
   "/:id/submit",
   authorize(UserRole.DOCTOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
-    const enc = await prisma.encounter.findUniqueOrThrow({
-      where: { id: (req.params.id as string) },
+    const encounterId = req.params.id as string;
+
+    // Atomic conditional transition — a plain read-then-check-then-write here would
+    // let two near-simultaneous submit calls (double-click, client retry) both pass
+    // the DRAFT check and both go on to generate an invoice and advance the visit.
+    // Only one concurrent call can actually flip DRAFT -> SUBMITTED; the other gets
+    // count: 0 and bails out immediately instead of double-processing.
+    const transition = await prisma.encounter.updateMany({
+      where: { id: encounterId, status: "DRAFT" },
+      data: { status: "SUBMITTED", submittedAt: new Date() },
+    });
+    if (transition.count === 0) {
+      return res.status(400).json({ error: "Encounter already submitted" });
+    }
+
+    const updated = await prisma.encounter.findUniqueOrThrow({
+      where: { id: encounterId },
       include: {
         patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
         prescriptions: true,
         investigations: true,
       }
     });
-    if (enc.status !== "DRAFT") {
-      return res.status(400).json({ error: "Encounter already submitted" });
-    }
-
-    const updated = await prisma.encounter.update({
-      where: { id: (req.params.id as string) },
-      data: { status: "SUBMITTED", submittedAt: new Date() },
-    });
+    const enc = updated;
 
     // Auto-generate invoice
     await generateInvoiceForEncounter(enc.id);
