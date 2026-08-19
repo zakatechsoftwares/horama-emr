@@ -97,30 +97,39 @@ export function calculatePrescriptionQuantity(dose: string, frequency: string, d
 
   // 3. Parse Duration
   const normDur = (duration || "").toLowerCase().trim();
-  const dayMatch = normDur.match(/^(\d+)\s*(?:day|night)s?/i);
-  const weekMatch = normDur.match(/^(\d+)\s*(?:week)s?/i);
-  const monthMatch = normDur.match(/^(\d+)\s*(?:month)s?/i);
 
-  if (dayMatch) {
-    durationDays = parseInt(dayMatch[1]);
-  } else if (weekMatch) {
-    durationDays = parseInt(weekMatch[1]) * 7;
-  } else if (monthMatch) {
-    durationDays = parseInt(monthMatch[1]) * 30;
+  // "X doses" is a total administration count, not a time span — frequency doesn't
+  // multiply on top of it (e.g. "1 tablet, BD, 3 doses" means 3 tablets total, not 6).
+  const doseCountMatch = normDur.match(/^(\d+(?:\.\d+)?)\s*dose/i);
+  if (doseCountMatch) {
+    freqMultiplier = 1;
+    durationDays = parseFloat(doseCountMatch[1]);
   } else {
-    // If it's just a number, assume days
-    const justNum = normDur.match(/^(\d+)$/);
-    if (justNum) {
-      durationDays = parseInt(justNum[1]);
+    const dayMatch = normDur.match(/^(\d+)\s*(?:day|night)s?/i);
+    const weekMatch = normDur.match(/^(\d+)\s*(?:week)s?/i);
+    const monthMatch = normDur.match(/^(\d+)\s*(?:month)s?/i);
+
+    if (dayMatch) {
+      durationDays = parseInt(dayMatch[1]);
+    } else if (weekMatch) {
+      durationDays = parseInt(weekMatch[1]) * 7;
+    } else if (monthMatch) {
+      durationDays = parseInt(monthMatch[1]) * 30;
     } else {
-      // Look for any number in the duration string
-      const numberInDur = normDur.match(/(\d+)/);
-      if (numberInDur) {
-        durationDays = parseInt(numberInDur[1]);
-        if (normDur.includes("week")) durationDays *= 7;
-        else if (normDur.includes("month")) durationDays *= 30;
+      // If it's just a number, assume days
+      const justNum = normDur.match(/^(\d+)$/);
+      if (justNum) {
+        durationDays = parseInt(justNum[1]);
       } else {
-        durationDays = 1;
+        // Look for any number in the duration string
+        const numberInDur = normDur.match(/(\d+)/);
+        if (numberInDur) {
+          durationDays = parseInt(numberInDur[1]);
+          if (normDur.includes("week")) durationDays *= 7;
+          else if (normDur.includes("month")) durationDays *= 30;
+        } else {
+          durationDays = 1;
+        }
       }
     }
   }
