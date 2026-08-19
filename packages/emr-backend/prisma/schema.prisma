@@ -372,6 +372,10 @@ model Investigation {
   reviewRequested     Boolean  @default(false)
   reviewedByScientist Boolean  @default(false)
   activityLogs        Json?
+  // Ordered mid-consultation via "Order Now" while the encounter is still DRAFT —
+  // real and lab-visible immediately, unlike ordinary draft rows which are disposable
+  // (wiped and replaced on every Save Draft) until the encounter is submitted.
+  committedEarly Boolean @default(false)
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   encounter   Encounter           @relation(fields: [encounterId], references: [id])
@@ -581,6 +585,11 @@ model Invoice {
   updatedAt              DateTime                @updatedAt
   isClearedForInpatient  Boolean                 @default(false)
   isClearedToQueue       Boolean                 @default(false)
+  // false only for an invoice created early by a quick-ordered investigation (see
+  // investigationsController.ts "Order Now") — generateInvoiceForEncounter() still
+  // needs to run its full pass (consultation fee, remaining lines) once the encounter
+  // is actually submitted. Existing invoices predate this and were always complete.
+  fullyGenerated         Boolean                 @default(true)
   discountRequest        DiscountRequest?
   exemptionRequest       ExemptionRequest?
   insuranceClaim         InsuranceClaim?

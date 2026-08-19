@@ -45,9 +45,18 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     },
   });
 
-  // Check if invoice already exists
-  const existing = await prisma.invoice.findUnique({ where: { encounterId } });
-  if (existing) return;
+  // An invoice may already exist here — not just from a prior call to this function,
+  // but also from a quick-ordered investigation ("Order Now") billed while the
+  // encounter was still a draft. That invoice is deliberately incomplete
+  // (fullyGenerated: false) until this runs its full pass at submit time. A
+  // fullyGenerated invoice means this has already run to completion — nothing to do.
+  const existing = await prisma.invoice.findUnique({ where: { encounterId }, include: { lines: true } });
+  if (existing?.fullyGenerated) return;
+
+  // Service-based lines already on a pre-existing (quick-order) invoice must not be
+  // re-added here. Drugs are exempt from this check: prescriptions are only ever
+  // billed once, right here, and can't have been added earlier by a quick order.
+  const existingServiceIds = new Set((existing?.lines || []).map((l) => l.serviceId).filter(Boolean));
 
   const lines: {
     serviceId?: string;
@@ -90,7 +99,7 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     consultService = await prisma.service.findUnique({ where: { code: consultCode } });
   }
 
-  if (consultService) {
+  if (consultService && !existingServiceIds.has(consultService.id)) {
     const isRecentlyCharged = await hasBeenChargedConsultationRecently(encounter.patientId);
     if (!isRecentlyCharged) {
       lines.push({
@@ -105,6 +114,7 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
 
   // ── Investigations ─────────────────────────────────────────────────────────
   for (const inv of encounter.investigations) {
+    if (existingServiceIds.has(inv.service.id)) continue;
     lines.push({
       serviceId: inv.service.id,
       description: inv.service.name,
@@ -118,7 +128,7 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   if (encounter.procedures) {
     const selectedProcedures = encounter.procedures as Array<{ serviceId: string }>;
     for (const proc of selectedProcedures) {
-      if (proc?.serviceId) {
+      if (proc?.serviceId && !existingServiceIds.has(proc.serviceId)) {
         const svc = await prisma.service.findUnique({ where: { id: proc.serviceId } });
         if (svc) {
           lines.push({
@@ -148,7 +158,7 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
         where: { name: { contains: admission.ward.name, mode: "insensitive" }, category: "WARD" }
       });
     }
-    if (wardService) {
+    if (wardService && !existingServiceIds.has(wardService.id)) {
       lines.push({
         serviceId: wardService.id,
         description: `Admission Fee - ${admission.ward.name}`,
@@ -213,42 +223,78 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     }
   }
 
-  const totalAmount = lines.reduce((sum, l) => sum + l.totalPrice, 0);
-  const invoiceNo = await generateInvoiceNumber();
+  const addedTotal = lines.reduce((sum, l) => sum + l.totalPrice, 0);
 
   const activeAdmission = await prisma.admission.findFirst({
     where: { patientId: encounter.patientId, status: "ACTIVE" }
   });
   const isAdmitted = encounter.type === "INPATIENT" || encounter.admissionId || !!activeAdmission;
 
-  const invoice = await prisma.invoice.create({
-    data: {
-      invoiceNo,
-      patientId: encounter.patientId,
-      encounterId,
-      paymentType: encounter.patient.paymentType,
-      totalAmount,
-      netAmount: totalAmount,
-      balanceDue: totalAmount,
-      status: "ISSUED",
-      issuedAt: new Date(),
-      isClearedForInpatient: !!isAdmitted,
-      lines: {
-        create: lines,
-      },
-    },
-  });
-
   // Broadcast to appropriate roles based on payment type
-  const targetRoles = encounter.patient.paymentType === "INSURANCE" 
-    ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT] 
+  const targetRoles = encounter.patient.paymentType === "INSURANCE"
+    ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT]
     : [UserRole.CASHIER, UserRole.ACCOUNTANT];
+
+  let invoiceId: string;
+  let invoiceNoForBroadcast: string;
+  let totalAmount: number;
+
+  if (existing) {
+    // Completing an invoice a quick-ordered investigation already opened early —
+    // append whatever's new (consultation fee, any further investigations,
+    // procedures, admission fee, all prescriptions) instead of creating a second one.
+    if (lines.length > 0) {
+      await prisma.invoiceLine.createMany({ data: lines.map((l) => ({ invoiceId: existing.id, ...l })) });
+    }
+    const newTotal = Number(existing.totalAmount) + addedTotal;
+    const newNet = Math.max(0, newTotal - Number(existing.discount));
+    const newBalance = Math.max(0, newNet - Number(existing.paidAmount));
+    await prisma.invoice.update({
+      where: { id: existing.id },
+      data: {
+        totalAmount: newTotal,
+        netAmount: newNet,
+        balanceDue: newBalance,
+        fullyGenerated: true,
+        isClearedForInpatient: existing.isClearedForInpatient || !!isAdmitted,
+      },
+    });
+    if (existing.paymentType === "INSURANCE") {
+      await recalculateInsuranceInvoice(existing.id);
+    }
+    invoiceId = existing.id;
+    invoiceNoForBroadcast = existing.invoiceNo;
+    totalAmount = newTotal;
+  } else {
+    const invoiceNo = await generateInvoiceNumber();
+    const invoice = await prisma.invoice.create({
+      data: {
+        invoiceNo,
+        patientId: encounter.patientId,
+        encounterId,
+        paymentType: encounter.patient.paymentType,
+        totalAmount: addedTotal,
+        netAmount: addedTotal,
+        balanceDue: addedTotal,
+        status: "ISSUED",
+        issuedAt: new Date(),
+        isClearedForInpatient: !!isAdmitted,
+        fullyGenerated: true,
+        lines: {
+          create: lines,
+        },
+      },
+    });
+    invoiceId = invoice.id;
+    invoiceNoForBroadcast = invoice.invoiceNo;
+    totalAmount = addedTotal;
+  }
 
   wsManager.broadcast(
     NotificationType.INVOICE_GENERATED,
     {
-      invoiceId: invoice.id,
-      invoiceNo: invoice.invoiceNo,
+      invoiceId,
+      invoiceNo: invoiceNoForBroadcast,
       patientName: `${encounter.patient.firstName} ${encounter.patient.lastName}`,
       amount: totalAmount,
     },

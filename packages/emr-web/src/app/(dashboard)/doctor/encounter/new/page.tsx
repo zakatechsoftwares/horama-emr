@@ -113,7 +113,7 @@ export default function NewEncounterPage() {
   const [pastPregComps, setPastPregComps] = useState({ hyperemesis: false, anemia: false, gestationalDiabetes: false, hypertensiveDisorders: false, pretermLabor: false, placentaPrevia: false, abruption: false, cervicalInsufficiency: false, multipleGestation: false, fetalGrowthRestriction: false });
   const [pastDeliveries, setPastDeliveries] = useState([{ year: "", spontaneousConception: true, modeOfDelivery: "", indicationForOperative: "", neonatalOutcome: "", birthWeight: "", complications: "" }]);
   const [pastMiscarriages, setPastMiscarriages] = useState([{ spontaneousConception: true, confirmed: false, ga: "", type: "spontaneous", management: "none", complications: "" }]);
-  const [gynHistory, setGynHistory] = useState({ menarcheAge: "", cycleLength: "", regularity: "", duration: "", amountOfFlow: "", clots: false, intermenstrualBleeding: false, postcoitalBleeding: false, dysmenorrhea: false, stis: false, partnerSymptoms: false, dyspareunia: false, priorPelvicInfections: false, lastPapSmear: "", priorAbnormalResults: false, colposcopy: false, cervicalTreatment: "", followUp: "", menopauseAge: "", postmenopausalBleeding: false, hormoneTherapy: false, vaginalDryness: false, vasomotorSymptoms: false, breastLumps: false, breastPain: false, nippleDischarge: false, breastSkinChanges: false, priorImaging: "", familyHistoryCancer: false });
+  const [gynHistory, setGynHistory] = useState({ lmp: "", lastChildbirth: "", menarcheAge: "", cycleLength: "", regularity: "", duration: "", amountOfFlow: "", clots: false, intermenstrualBleeding: false, postcoitalBleeding: false, dysmenorrhea: false, stis: false, partnerSymptoms: false, dyspareunia: false, priorPelvicInfections: false, lastPapSmear: "", priorAbnormalResults: false, colposcopy: false, cervicalTreatment: "", followUp: "", menopauseAge: "", postmenopausalBleeding: false, hormoneTherapy: false, vaginalDryness: false, vasomotorSymptoms: false, breastLumps: false, breastPain: false, nippleDischarge: false, breastSkinChanges: false, priorImaging: "", familyHistoryCancer: false });
 
   const [pastConditions, setPastConditions] = useState([
     { label: "Hypertension", present: false, details: "" },
@@ -171,6 +171,12 @@ export default function NewEncounterPage() {
   const [invOrders, setInvOrders] = useState([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
   const [radOrders, setRadOrders] = useState([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
   const [services, setServices] = useState<{ id: string; name: string; category: string; price: any; code?: string | null; }[]>([]);
+
+  // Investigations sent to the lab immediately via "Order Now" — real orders already
+  // in the lab's queue, separate from invOrders (which stay editable drafts until
+  // submit). Keeping these out of invOrders avoids re-sending them as duplicates.
+  const [orderedInvestigations, setOrderedInvestigations] = useState<any[]>([]);
+  const [quickOrderingIdx, setQuickOrderingIdx] = useState<number | null>(null);
 
   // Procedure selection state
   const [selectedProcedures, setSelectedProcedures] = useState<{ serviceId: string; serviceName: string }[]>([]);
@@ -324,8 +330,15 @@ export default function NewEncounterPage() {
             }
 
             if (data.investigations && data.investigations.length > 0) {
-              const mergedInvestigations = data.investigations
-                .filter((inv: any) => inv.service?.category === "LABORATORY" || inv.service?.category === "RADIOLOGY" || inv.service?.category === "ULTRASOUND")
+              const relevant = data.investigations.filter((inv: any) => inv.service?.category === "LABORATORY" || inv.service?.category === "RADIOLOGY" || inv.service?.category === "ULTRASOUND");
+
+              // Already sent to the lab via "Order Now" — real orders, shown read-only,
+              // never re-added to the editable draft list below (that would duplicate them).
+              const alreadyOrdered = relevant.filter((inv: any) => inv.committedEarly);
+              if (alreadyOrdered.length > 0) setOrderedInvestigations(alreadyOrdered);
+
+              const mergedInvestigations = relevant
+                .filter((inv: any) => !inv.committedEarly)
                 .map((inv: any) => ({
                   serviceId: inv.serviceId || "",
                   serviceName: inv.service?.name || "",
@@ -565,6 +578,34 @@ export default function NewEncounterPage() {
       localStorage.removeItem(`emr_draft_encounter_${patientId}_${visitId}`);
     }
     setShowRestoreBanner(false);
+  };
+
+  // Sends one investigation to the lab right now, without finishing/submitting the
+  // rest of the note — for when the patient should go get a quick test done while
+  // the doctor moves on to the next patient in queue, then comes back to this draft
+  // once the result is in.
+  const handleQuickOrder = async (index: number) => {
+    const order = invOrders[index];
+    if (!order?.serviceId || !encounterId) return;
+    setQuickOrderingIdx(index);
+    try {
+      const { data } = await api.post("/investigations/quick-order", {
+        encounterId,
+        patientId,
+        serviceId: order.serviceId,
+        urgency: order.urgency,
+      });
+      setOrderedInvestigations((prev) => [...prev, data]);
+      setInvOrders((prev) => {
+        const remaining = prev.filter((_, i) => i !== index);
+        return remaining.length > 0 ? remaining : [{ serviceName: "", serviceId: "", urgency: "ROUTINE" }];
+      });
+      toast.success(`${order.serviceName || "Test"} ordered and billed to the patient's invoice`);
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to send this test to the lab");
+    } finally {
+      setQuickOrderingIdx(null);
+    }
   };
 
   const handleSaveDraftClick = async () => {
@@ -1122,6 +1163,14 @@ export default function NewEncounterPage() {
                   <div>
                     <label className="form-label" style={{ fontWeight: "bold" }}>Menstrual History</label>
                     <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
+                      <div>
+                        <label className="form-label" style={{ fontWeight: 400, fontSize: "0.78rem" }}>Last Menstrual Period</label>
+                        <input type="date" className="form-control" value={gynHistory.lmp} onChange={e => setGynHistory(p => ({ ...p, lmp: e.target.value }))} />
+                      </div>
+                      <div>
+                        <label className="form-label" style={{ fontWeight: 400, fontSize: "0.78rem" }}>Last Childbirth</label>
+                        <input type="date" className="form-control" value={gynHistory.lastChildbirth} onChange={e => setGynHistory(p => ({ ...p, lastChildbirth: e.target.value }))} />
+                      </div>
                       <input className="form-control" placeholder="Menarche age" value={gynHistory.menarcheAge} onChange={e => setGynHistory(p => ({ ...p, menarcheAge: e.target.value }))} />
                       <input className="form-control" placeholder="Cycle length (days)" value={gynHistory.cycleLength} onChange={e => setGynHistory(p => ({ ...p, cycleLength: e.target.value }))} />
                       <input className="form-control" placeholder="Duration of flow" value={gynHistory.duration} onChange={e => setGynHistory(p => ({ ...p, duration: e.target.value }))} />
@@ -1376,6 +1425,29 @@ export default function NewEncounterPage() {
               </Section>
 
               <Section title="Investigation Orders" icon="🔬">
+                {orderedInvestigations.length > 0 && (
+                  <div style={{ marginBottom: 16 }}>
+                    <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 8 }}>
+                      Already sent to the lab
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      {orderedInvestigations.map((inv) => (
+                        <div key={inv.id} style={{ padding: "8px 12px", borderRadius: 8, background: "rgba(34,197,94,0.08)", border: "1px solid rgba(34,197,94,0.25)", fontSize: "0.85rem" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                            <span>{inv.status === "COMPLETED" ? "✅" : "✓"} {inv.service?.name || "Test"}</span>
+                            <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                              <span className={`badge ${inv.status === "COMPLETED" ? "badge-green" : "badge-teal"}`} style={{ fontSize: "0.7rem" }}>{inv.status}</span>
+                              <span style={{ color: "var(--text-muted)", fontSize: "0.78rem" }}>{inv.urgency}</span>
+                            </span>
+                          </div>
+                          {inv.result && (
+                            <div style={{ marginTop: 6, fontSize: "0.8rem", color: "var(--teal-400)" }}>{inv.result}</div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div style={{ overflowX: "auto" }}>
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", marginBottom: 12 }}>
                     <thead>
@@ -1406,8 +1478,21 @@ export default function NewEncounterPage() {
                               <option value="STAT">STAT</option>
                             </SearchableSelect>
                           </td>
-                          <td style={{ padding: "6px 8px", width: 50 }}>
-                            {invOrders.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setInvOrders((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                          <td style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>
+                            <div style={{ display: "flex", gap: 6 }}>
+                              {encounterId && (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  disabled={!inv.serviceId || quickOrderingIdx !== null}
+                                  onClick={() => handleQuickOrder(i)}
+                                  title="Send this test to the lab now, without submitting the whole note"
+                                >
+                                  {quickOrderingIdx === i ? "Sending..." : "Order Now"}
+                                </button>
+                              )}
+                              {invOrders.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setInvOrders((p) => p.filter((_, j) => j !== i))}>✕</button>}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1415,6 +1500,9 @@ export default function NewEncounterPage() {
                   </table>
                 </div>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInvOrders((p) => [...p, { serviceId: "", serviceName: "", urgency: "ROUTINE" }])}>+ Add Lab Test</button>
+                <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: 10, marginBottom: 0 }}>
+                  "Order Now" bills that one test to the patient's invoice right away, same as any other order — useful if the patient should go pay and get it done while you see someone else. The lab still waits for payment to clear before acting on it. Everything else here stays a draft until you submit the full note.
+                </p>
               </Section>
 
               {/* <Section title="Imaging / Radiology" icon="🩻">
