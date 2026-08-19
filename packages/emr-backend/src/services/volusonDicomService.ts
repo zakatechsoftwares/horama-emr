@@ -1,5 +1,11 @@
 import prisma from "../lib/prisma";
-import net from "net";
+import { spawn, ChildProcess } from "child_process";
+import path from "path";
+import fs from "fs";
+import os from "os";
+import chokidar, { FSWatcher } from "chokidar";
+import dcmjs from "dcmjs";
+import { uploadToDrive } from "./driveService";
 
 export interface VolusonBiometrics {
   bpd?: string; // Biparietal Diameter (mm)
@@ -30,7 +36,11 @@ export interface VolusonDicomScan {
 const receivedVolusonScans: VolusonDicomScan[] = [];
 
 /**
- * Parse GE Voluson DICOM headers and extract ultrasound biometrics
+ * Fallback parser: regex-matches plausible biometric/ID text directly out of
+ * raw file bytes. Kept as a last-resort layer for manually-imported files
+ * (JPEG/PNG stills, or DICOM files whose real tags parseDicomTags() below
+ * can't make sense of) — real DICOM tag parsing (used for network-received
+ * files) is far more reliable and should be preferred wherever available.
  */
 export function parseVolusonDicomHeader(base64Data: string, filename: string): {
   patientHospitalNumber?: string;
@@ -94,10 +104,15 @@ export async function registerVolusonScan(scanItem: {
   patientHospitalNumber?: string;
   accessionNumber?: string;
   caption?: string;
+  biometrics?: VolusonBiometrics;
 }): Promise<VolusonDicomScan> {
-  const parsed = scanItem.base64Data 
+  const parsed = scanItem.base64Data
     ? parseVolusonDicomHeader(scanItem.base64Data, scanItem.filename)
-    : { biometrics: {} };
+    : { biometrics: {} as VolusonBiometrics };
+
+  // Real DICOM tag / SR-derived biometrics (network path) take priority over
+  // the raw-bytes regex fallback (manual import path).
+  const biometrics: VolusonBiometrics = { ...parsed.biometrics, ...scanItem.biometrics };
 
   const hospitalNum = scanItem.patientHospitalNumber || parsed.patientHospitalNumber;
   const accession = scanItem.accessionNumber || parsed.accessionNumber;
@@ -134,7 +149,7 @@ export async function registerVolusonScan(scanItem: {
           mimeType: scanItem.filename.toLowerCase().endsWith(".dcm") ? "application/dicom" : "image/png",
           isDicom: scanItem.filename.toLowerCase().endsWith(".dcm"),
           uploadedAt: new Date().toISOString(),
-          biometrics: parsed.biometrics,
+          biometrics,
         };
 
         await prisma.investigation.update({
@@ -145,7 +160,7 @@ export async function registerVolusonScan(scanItem: {
               images: [...existingImages, newImageEntry],
               volusonBiometrics: {
                 ...(existingData.volusonBiometrics || {}),
-                ...parsed.biometrics,
+                ...biometrics,
               },
             },
           },
@@ -164,7 +179,7 @@ export async function registerVolusonScan(scanItem: {
     filename: scanItem.filename,
     fileUrl: scanItem.fileUrl,
     isDicom: scanItem.filename.toLowerCase().endsWith(".dcm"),
-    biometrics: parsed.biometrics,
+    biometrics,
     receivedAt: new Date().toISOString(),
     matchedInvestigationId,
   };
@@ -182,36 +197,201 @@ export function getReceivedVolusonScans(): VolusonDicomScan[] {
   return receivedVolusonScans;
 }
 
-/**
- * DICOM C-STORE Listener Service on Port 11112
- */
-let dicomServer: net.Server | null = null;
+// ─────────────────────────────────────────────────────────────────────────
+// Real DICOM network reception
+//
+// Node has no mature DICOM Upper Layer Protocol (PS3.8) / DIMSE (PS3.7)
+// implementation, and reimplementing that protocol from scratch is a large,
+// high-risk undertaking. Instead we shell out to DCMTK's `storescp` — a
+// free, open-source, spec-compliant DICOM Storage SCP used throughout
+// healthcare IT — to actually negotiate associations and receive C-STORE
+// (and C-ECHO/Verify) transfers, and just watch the directory it writes
+// received files to. This is what makes the "Verify/Echo Test" step in the
+// setup guide, and genuine network image push from the scanner, actually work.
+//
+// Requires the `dcmtk` package to be installed on the host (see
+// Dockerfile.backend). If it isn't, this fails closed: no listener starts,
+// nothing crashes, and the manual USB/folder import path keeps working.
+// ─────────────────────────────────────────────────────────────────────────
 
+const DICOM_INCOMING_DIR = path.join(os.tmpdir(), "voluson-dicom-incoming");
+
+let storescpProcess: ChildProcess | null = null;
+let watcher: FSWatcher | null = null;
+let listenerActive = false;
+
+export function isDicomListenerActive(): boolean {
+  return listenerActive;
+}
+
+const SR_BIOMETRIC_LABELS: Record<string, keyof VolusonBiometrics> = {
+  "biparietal diameter": "bpd",
+  "femur length": "fl",
+  "abdominal circumference": "ac",
+  "head circumference": "hc",
+  "amniotic fluid index": "afi",
+  "estimated fetal weight": "efw",
+  "gestational age": "ga",
+};
+
+// Best-effort: GE's exact private-tag layout for OB/GYN measurements isn't
+// publicly documented, but when a scanner sends its measurements as a
+// standard DICOM Structured Report, this walks the content tree looking for
+// recognizable measurement labels. Silently yields nothing if the report
+// shape doesn't match — callers should treat these as "if we found them",
+// not a guarantee.
+function walkSrContentForBiometrics(items: any[], out: VolusonBiometrics) {
+  if (!Array.isArray(items)) return;
+  for (const item of items) {
+    try {
+      const label = String(item?.ConceptNameCodeSequence?.CodeMeaning || "").toLowerCase();
+      const measured = item?.MeasuredValueSequence;
+      if (label && measured?.NumericValue !== undefined) {
+        for (const [needle, field] of Object.entries(SR_BIOMETRIC_LABELS)) {
+          if (label.includes(needle)) {
+            const unit = measured?.MeasurementUnitsCodeSequence?.CodeValue || "";
+            out[field] = `${measured.NumericValue}${unit ? ` ${unit}` : ""}`;
+          }
+        }
+      }
+      if (Array.isArray(item?.ContentSequence)) {
+        walkSrContentForBiometrics(item.ContentSequence, out);
+      }
+    } catch {
+      // One malformed SR content item shouldn't abort extraction of the rest.
+    }
+  }
+}
+
+/**
+ * Extract identification tags (+ best-effort SR biometrics) from a real
+ * DICOM Part10 file using proper tag parsing, rather than the raw-bytes
+ * regex fallback — this is what makes patient/investigation auto-matching
+ * trustworthy for network-received scans.
+ */
+function parseDicomTags(buffer: Buffer): {
+  patientHospitalNumber?: string;
+  accessionNumber?: string;
+  modality?: string;
+  biometrics: VolusonBiometrics;
+} {
+  const biometrics: VolusonBiometrics = {};
+  try {
+    const arrayBuffer = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
+    const dicomData = (dcmjs as any).data.DicomMessage.readFile(arrayBuffer);
+    const dataset = (dcmjs as any).data.DicomMetaDictionary.naturalizeDataset(dicomData.dict);
+
+    if (dataset.Modality === "SR" && dataset.ContentSequence) {
+      walkSrContentForBiometrics(dataset.ContentSequence, biometrics);
+    }
+
+    return {
+      patientHospitalNumber: dataset.PatientID || undefined,
+      accessionNumber: dataset.AccessionNumber || undefined,
+      modality: dataset.Modality || undefined,
+      biometrics,
+    };
+  } catch (err: any) {
+    console.error("[GE Voluson DICOM Listener] Failed to parse DICOM tags, file may not be valid Part10 DICOM:", err.message);
+    return { biometrics };
+  }
+}
+
+async function handleIncomingDicomFile(filePath: string) {
+  try {
+    const buffer = fs.readFileSync(filePath);
+    const parsed = parseDicomTags(buffer);
+    const baseName = path.basename(filePath);
+    const filename = baseName.toLowerCase().endsWith(".dcm") ? baseName : `${baseName}.dcm`;
+    const base64Data = buffer.toString("base64");
+
+    let fileUrl: string;
+    try {
+      fileUrl = await uploadToDrive(base64Data, "application/dicom", filename);
+    } catch (e: any) {
+      console.warn("[GE Voluson DICOM Listener] Drive upload fallback to data URI:", e.message);
+      fileUrl = `data:application/dicom;base64,${base64Data}`;
+    }
+
+    const scan = await registerVolusonScan({
+      filename,
+      fileUrl,
+      patientHospitalNumber: parsed.patientHospitalNumber,
+      accessionNumber: parsed.accessionNumber,
+      biometrics: parsed.biometrics,
+      caption: `GE Voluson Scan (network) — ${parsed.modality || "US"}`,
+    });
+
+    console.log(
+      `[GE Voluson DICOM Listener] Registered ${filename} — patient ${parsed.patientHospitalNumber || "unmatched"}` +
+      (scan.matchedInvestigationId ? ` (matched investigation ${scan.matchedInvestigationId})` : " (no matching pending investigation found)")
+    );
+  } catch (err: any) {
+    console.error(`[GE Voluson DICOM Listener] Failed to process incoming file ${filePath}:`, err.message);
+  } finally {
+    fs.unlink(filePath, () => {});
+  }
+}
+
+/**
+ * Start the real DICOM Storage SCP (via DCMTK's storescp) and watch its
+ * output directory for received files. Safe to call even if DCMTK isn't
+ * installed — logs a clear warning and leaves the manual import path as the
+ * only way to bring scans in, rather than crashing the backend.
+ */
 export function startVolusonDicomServer(port: number = 11112) {
-  if (dicomServer) return;
+  if (storescpProcess) return;
 
   try {
-    dicomServer = net.createServer((socket) => {
-      console.log(`[GE Voluson DICOM Listener] Connection established from ${socket.remoteAddress}`);
-
-      socket.on("data", (data) => {
-        // Log incoming DICOM PDU data frame
-        console.log(`[GE Voluson DICOM Listener] Received ${data.length} bytes from Voluson scanner.`);
-      });
-
-      socket.on("end", () => {
-        console.log(`[GE Voluson DICOM Listener] Connection closed by Voluson scanner.`);
-      });
-
-      socket.on("error", (err) => {
-        console.error(`[GE Voluson DICOM Listener] Socket error:`, err.message);
-      });
-    });
-
-    dicomServer.listen(port, () => {
-      console.log(`📡 [GE Voluson DICOM Listener] Server listening on DICOM TCP Port ${port} (AE Title: HORAMA_EMR)`);
-    });
+    fs.mkdirSync(DICOM_INCOMING_DIR, { recursive: true });
   } catch (err: any) {
-    console.error(`[GE Voluson DICOM Listener] Failed to start DICOM TCP server:`, err.message);
+    console.error(`[GE Voluson DICOM Listener] Could not create incoming directory:`, err.message);
+    return;
   }
+
+  const proc = spawn("storescp", [
+    "--aetitle", "HORAMA_EMR",
+    "--output-directory", DICOM_INCOMING_DIR,
+    "--promiscuous", // accept any standard Storage SOP class, not just DCMTK's default list
+    String(port),
+  ]);
+  storescpProcess = proc;
+
+  proc.on("spawn", () => {
+    listenerActive = true;
+    console.log(`📡 [GE Voluson DICOM Listener] storescp listening on TCP port ${port} (AE Title: HORAMA_EMR)`);
+
+    watcher = chokidar.watch(DICOM_INCOMING_DIR, {
+      ignoreInitial: true,
+      awaitWriteFinish: { stabilityThreshold: 500, pollInterval: 100 },
+    });
+    watcher.on("add", (filePath) => { handleIncomingDicomFile(filePath); });
+  });
+
+  proc.stderr?.on("data", (chunk) => {
+    console.log(`[storescp] ${chunk.toString().trim()}`);
+  });
+
+  proc.on("error", (err: any) => {
+    listenerActive = false;
+    if (err.code === "ENOENT") {
+      console.error(
+        "[GE Voluson DICOM Listener] storescp (DCMTK) is not installed on this host — network DICOM " +
+        "reception is disabled. Manual import via the EMR's \"Import from Voluson USB / Folder\" screen still works."
+      );
+    } else {
+      console.error(`[GE Voluson DICOM Listener] Failed to start storescp:`, err.message);
+    }
+  });
+
+  proc.on("exit", (code) => {
+    listenerActive = false;
+    storescpProcess = null;
+    if (watcher) { watcher.close(); watcher = null; }
+    if (code !== null) {
+      console.error(`[GE Voluson DICOM Listener] storescp exited unexpectedly (code ${code}) — network DICOM reception is now disabled until the backend restarts.`);
+    }
+  });
+
+  process.once("exit", () => { storescpProcess?.kill(); });
 }

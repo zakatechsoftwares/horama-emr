@@ -19,7 +19,10 @@ RUN npm run build
 
 FROM node:20-slim AS runner
 
-RUN apt-get update -y && apt-get install -y openssl
+# dcmtk provides `storescp`, used by volusonDicomService.ts to actually receive
+# DICOM images pushed over the network from the GE Voluson scanner (real DICOM
+# Upper Layer Protocol handling — not something worth reimplementing by hand).
+RUN apt-get update -y && apt-get install -y openssl dcmtk
 
 WORKDIR /app
 ENV NODE_ENV=production
