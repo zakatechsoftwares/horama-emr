@@ -236,13 +236,31 @@ export const generateDynamicAccount = async (invoiceId: string | null, amount: n
 };
 
 // Common Webhook Handler
+//
+// Payment providers retry webhooks on timeout as routine behavior — the same
+// "PAID" callback for the same transactionRef can arrive more than once. Returns
+// null when this call didn't actually cause a PENDING/FAILED -> PAID transition
+// (already paid, or lost a race to a concurrent delivery of the same webhook), so
+// callers know not to re-credit the invoice/family account a second time.
 export const handleWebhookCallback = async (transactionRef: string, status: "PAID" | "FAILED", amountPaid: number) => {
   const transaction = await prisma.moniepointTransaction.findUnique({
     where: { transactionRef }
   });
 
   if (!transaction) throw new Error("Transaction not found");
-  if (transaction.status === "PAID") return transaction;
+
+  if (status === "PAID") {
+    // Atomic conditional update: only transitions rows that are NOT already PAID.
+    // If two deliveries of the same webhook race each other, Postgres serializes
+    // the two UPDATEs on this row — only one can match `status: { not: "PAID" }`
+    // and actually flip it; the other gets count: 0.
+    const result = await prisma.moniepointTransaction.updateMany({
+      where: { id: transaction.id, status: { not: "PAID" } },
+      data: { status: "PAID" },
+    });
+    if (result.count === 0) return null;
+    return { ...transaction, status: "PAID" as const };
+  }
 
   const updatedTx = await prisma.moniepointTransaction.update({
     where: { id: transaction.id },
