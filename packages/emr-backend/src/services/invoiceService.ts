@@ -192,55 +192,28 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   }
 
   // ── Drugs (from prescription lines) ───────────────────────────────────────
+  // line.quantity is already the final dispensable-unit count — it comes from
+  // calculatePrescriptionQuantity() on the frontend, which is strength- and form-aware
+  // (converts a weight-based dose like "500mg" against the drug's per-unit strength,
+  // and caps liquids/creams to 1 unit). Pharmacy dispensing decrements stock by this
+  // same number (see pharmacyController.ts's dispense handlers), so billing must use
+  // it as-is to match what's actually dispensed — re-deriving a quantity from dose/
+  // strength/conversionFactor here would double-apply the strength conversion.
   for (const prescription of encounter.prescriptions) {
     for (const line of prescription.lines) {
       let unitPrice = 0;
-      let billedQuantity = line.quantity;
-
       if (line.drugItemId) {
         const drug = await prisma.drugItem.findUnique({ where: { id: line.drugItemId } });
         if (drug && drug.sellingPrice) {
           unitPrice = Number(drug.sellingPrice);
-          
-          // Parse dose string to extract unit
-          let doseUnit = "";
-          if (line.dose) {
-            const match = line.dose.match(/[\d.]+\s*(.*)/);
-            if (match) doseUnit = match[1].toLowerCase().trim();
-          }
-
-          // Parse strength string to extract value and unit
-          let strengthValue = 1;
-          let strengthUnit = "";
-          if (drug.strength) {
-            const match = drug.strength.match(/^([\d.]+)\s*(.*)/);
-            if (match) {
-              strengthValue = parseFloat(match[1]) || 1;
-              strengthUnit = match[2].toLowerCase().trim();
-            }
-          }
-
-          // Check if dose unit matches the numerator of the strength unit
-          const strengthNumerator = strengthUnit.split('/')[0].trim();
-          let baseUnitsRequired = line.quantity;
-          
-          if (doseUnit && strengthNumerator && doseUnit === strengthNumerator) {
-             baseUnitsRequired = line.quantity / strengthValue;
-          }
-
-          if (drug.conversionFactor && drug.conversionFactor > 0) {
-            billedQuantity = Math.ceil(baseUnitsRequired / drug.conversionFactor);
-          } else {
-            billedQuantity = Math.ceil(baseUnitsRequired);
-          }
         }
       }
       lines.push({
         drugItemId: line.drugItemId ?? undefined,
         description: `${line.drugName} ${line.dose} (${line.frequency} for ${line.duration}) x${line.quantity}`,
-        quantity: billedQuantity,
+        quantity: line.quantity,
         unitPrice: unitPrice,
-        totalPrice: unitPrice * billedQuantity,
+        totalPrice: unitPrice * line.quantity,
       });
     }
   }
