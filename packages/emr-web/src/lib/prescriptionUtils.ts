@@ -18,7 +18,11 @@ export function calculatePrescriptionQuantity(dose: string, frequency: string, d
   const normDose = (dose || "").toLowerCase().trim();
   
   // Look for explicit unit counts like "2 tabs", "1 capsule", "3 sachet", etc.
-  const explicitUnitMatch = normDose.match(/(\d+(?:\.\d+)?)\s*(?:tab|tablet|cap|capsule|pill|unit|puff|vial|ampoule|sachet)s?/i);
+  // Every unit offered in the dose-unit dropdown that represents a whole administrable
+  // item (not a measured amount like mg/ml) must be listed here — anything missing
+  // falls through to the "bare number" branch below, which caps at 10 and silently
+  // discards larger doses (e.g. "12 bags" of IV fluid became a quantity of 1).
+  const explicitUnitMatch = normDose.match(/(\d+(?:\.\d+)?)\s*(?:tab|tablet|cap|capsule|pill|unit|puff|vial|ampoule|sachet|bag)s?/i);
   
   if (explicitUnitMatch) {
     doseMultiplier = parseFloat(explicitUnitMatch[1]);
