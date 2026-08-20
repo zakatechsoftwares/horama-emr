@@ -51,16 +51,29 @@ const NestedObjectRenderer = ({ data }: { data: any }) => {
       "problem" in data[0] || 
       "complaint" in data[0]
     )) {
-      const present = data.filter((x: any) => x.present !== false);
+      // Two different shapes share this branch: checklist items (present: true/false, e.g.
+      // past medical conditions) and free-text entry rows with no present flag at all (e.g.
+      // past surgical history, presenting complaints) that default to a single blank
+      // {procedure: "", ...} template row until the doctor actually fills one in. A
+      // checklist item is excluded when explicitly unchecked; a free-text row has no such
+      // flag, so it's excluded instead when it has no real content to show — otherwise an
+      // untouched blank row rendered as raw JSON (there's nothing else to display it as).
+      const present = data.filter((x: any) => {
+        if (x.present === false) return false;
+        const eventName = x.label || x.diagnosis || x.procedure || x.problem || x.complaint;
+        if (x.present === undefined && !eventName) return false;
+        return true;
+      });
       if (present.length === 0) return <span style={{ color: "var(--text-muted)", fontStyle: "italic", fontSize: "0.85rem" }}>No significant findings</span>;
       return (
         <ul style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 4 }}>
           {present.map((f: any, i: number) => {
             const eventName = f.label || f.diagnosis || f.procedure || f.problem || f.complaint;
+            if (!eventName) return null;
             const extraDetails = f.details || f.treatment;
             return (
               <li key={i}>
-                <strong>{eventName || JSON.stringify(f)}</strong>
+                <strong>{eventName}</strong>
                 {f.duration ? ` — ${f.duration}` : ""}
                 {f.date ? ` (${f.date})` : ""}
                 {extraDetails ? ` — ${extraDetails}` : ""}
