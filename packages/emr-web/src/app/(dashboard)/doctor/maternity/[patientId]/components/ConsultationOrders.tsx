@@ -127,7 +127,7 @@ export function ConsultationOrders({
                             style={(drug as any).isNearExpiry ? { color: "#dc2626", fontWeight: "bold" } : undefined}
                           >
                             {(drug as any).isNearExpiry ? "⚠️ [NEAR EXPIRY] " : ""}
-                            {drug.genericName} {drug.strength && `(${drug.strength})`}
+                            {drug.genericName}{drug.brandName ? ` · ${drug.brandName}` : ""} {drug.strength && `(${drug.strength})`}
                           </option>
                         ))}
                       </SearchableSelect>
