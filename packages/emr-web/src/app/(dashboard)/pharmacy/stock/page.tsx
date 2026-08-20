@@ -34,6 +34,13 @@ const DRUG_FORMS = ["TABLET", "CAPSULE", "SYRUP", "SUSPENSION", "INJECTION", "IV
 const DRUG_CATEGORIES = ["Antibiotic", "Analgesic / Antipyretic", "Antihypertensive", "Antidiabetic", "Antimalarial", "Antiretroviral", "Antifungal", "Antiparasitic", "Antifibrinolytic", "Anticoagulant", "Antigout", "Cardiovascular", "Respiratory", "Gastrointestinal", "Neurological", "Hormonal", "Vitamin / Supplement", "IV Fluid", "Consumable / Supply", "Other"];
 const DRUG_UNITS = ["tablet", "capsule", "card", "pack", "vial", "ampoule", "bottle", "sachet", "tube", "bag", "ml", "g", "mg", "patch", "puffs", "device", "suppository", "pessary"];
 const STRENGTH_UNITS = ["%", "g", "g/ampoule", "g/bottle", "g/ml", "g/vial", "IU", "IU/ml", "mcg", "mcg/ml", "mg", "mg/ampoule", "mg/bottle", "mg/capsule", "mg/ml", "mg/tablet", "mg/vial", "ml", "ml/bottle", "mmol", "mmol/L"];
+// Forms the prescribing-quantity calculation (calculatePrescriptionQuantity) recognizes as
+// "dispense the whole container regardless of dose" — quantity is always 1 for these, so a
+// liquid-style strength (e.g. "2mg/5ml") only matters if the form is one of these.
+const LIQUID_FORMS = ["SYRUP", "SUSPENSION", "DROPS", "CREAM", "OINTMENT", "INHALER"];
+const isVolumeStrengthUnit = (u: string) => /\/(ml|bottle)$/i.test(u || "");
+const looksLiquidButFormIsnt = (strengthText: string, form: string) =>
+  /\/(ml|bottle)\b/i.test(strengthText || "") && !LIQUID_FORMS.includes(form);
 
 function formLabel(f: string) {
   return f.split("_").map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join(" ");
@@ -64,7 +71,7 @@ export default function PharmacyStockPage() {
   const [editItem, setEditItem] = useState<any>(null);
 
   // Form states
-  const [drugForm, setDrugForm] = useState({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
+  const [drugForm, setDrugForm] = useState({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
   const [receiveForm, setReceiveForm] = useState({ 
     quantity: "", batchNumber: "", expiryDate: "", unitCost: "", sellingPrice: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" 
   });
@@ -225,15 +232,18 @@ export default function PharmacyStockPage() {
     setActionLoading(true);
     setActionError("");
     try {
-      await api.post("/pharmacy/drugs", { 
-        ...drugForm, 
-        strength: drugForm.strengthValue ? `${drugForm.strengthValue}${drugForm.strengthUnit}` : null,
-        minimumStock: parseInt(drugForm.minimumStock), 
-        sellingPrice: drugForm.sellingPrice || null 
+      const strengthUnitFinal = drugForm.strengthPerVolume && isVolumeStrengthUnit(drugForm.strengthUnit)
+        ? `${drugForm.strengthUnit.replace(/\/(ml|bottle)$/i, "")}/${drugForm.strengthPerVolume}${drugForm.strengthUnit.match(/\/(ml|bottle)$/i)![1]}`
+        : drugForm.strengthUnit;
+      await api.post("/pharmacy/drugs", {
+        ...drugForm,
+        strength: drugForm.strengthValue ? `${drugForm.strengthValue}${strengthUnitFinal}` : null,
+        minimumStock: parseInt(drugForm.minimumStock),
+        sellingPrice: drugForm.sellingPrice || null
       });
       qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
       setShowAddDrug(false);
-      setDrugForm({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
+      setDrugForm({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
     } catch (err: any) { setActionError(err.response?.data?.error || "Failed to add drug"); }
     finally { setActionLoading(false); }
   };
@@ -422,7 +432,18 @@ export default function PharmacyStockPage() {
                       <SearchableSelect className="form-control" style={{ width: 100 }} value={drugForm.strengthUnit} onChange={setD("strengthUnit")}>
                         {STRENGTH_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
                       </SearchableSelect>
+                      {isVolumeStrengthUnit(drugForm.strengthUnit) && (
+                        <>
+                          <span style={{ alignSelf: "center", color: "var(--text-muted)", fontSize: "0.8rem" }}>per</span>
+                          <input type="number" className="form-control" style={{ width: 64 }} value={drugForm.strengthPerVolume} onChange={setD("strengthPerVolume")} min={1} step="any" placeholder="1" title="Leave blank for 'per 1 ml/bottle'. Set to e.g. 5 for a syrup labelled '120mg/5ml'." />
+                        </>
+                      )}
                     </div>
+                    {looksLiquidButFormIsnt(`${drugForm.strengthValue}${drugForm.strengthUnit}`, drugForm.form) && (
+                      <div style={{ marginTop: 6, fontSize: "0.78rem", color: "var(--amber-500)" }}>
+                        ⚠️ This strength looks like a liquid concentration, but Form is "{formLabel(drugForm.form)}" — if this is actually a syrup, suspension, drops, cream, ointment, or inhaler, set Form accordingly so it dispenses as one bottle/tube rather than a dose-calculated count.
+                      </div>
+                    )}
                   </div>
                   <div>
                     <label className="form-label">Dispensing Unit *</label>
@@ -482,7 +503,12 @@ export default function PharmacyStockPage() {
                   </div>
                   <div>
                     <label className="form-label">Strength</label>
-                    <input className="form-control" value={editDrug.strength || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, strength: e.target.value } : p)} placeholder="e.g. 500mg or 10%" />
+                    <input className="form-control" value={editDrug.strength || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, strength: e.target.value } : p)} placeholder="e.g. 500mg, 120mg/5ml, or 10%" />
+                    {looksLiquidButFormIsnt(editDrug.strength || "", editDrug.form) && (
+                      <div style={{ marginTop: 6, fontSize: "0.78rem", color: "var(--amber-500)" }}>
+                        ⚠️ This strength looks like a liquid concentration, but Form is "{formLabel(editDrug.form)}" — if this is actually a syrup, suspension, drops, cream, ointment, or inhaler, set Form accordingly so it dispenses as one bottle/tube rather than a dose-calculated count.
+                      </div>
+                    )}
                   </div>
                   <div>
                     <label className="form-label">Dispensing Unit *</label>
