@@ -225,8 +225,26 @@ model LabParameter {
   refRange  String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  services  ServiceLabParameter[]
 
   @@map("lab_parameters")
+}
+
+// Links a LABORATORY-category Service (a specific test, e.g. "Full Blood Count") to the
+// LabParameters a lab scientist has chosen as that test's result fields (e.g. WBC, RBC, Hb),
+// so result entry can present the right structured fields for that test instead of a
+// hardcoded, name-matched template or a fully manual per-parameter pick.
+model ServiceLabParameter {
+  id             String       @id @default(uuid())
+  serviceId      String
+  labParameterId String
+  order          Int          @default(0)
+  createdAt      DateTime     @default(now())
+  service        Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  labParameter   LabParameter @relation(fields: [labParameterId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, labParameterId])
+  @@map("service_lab_parameters")
 }
 
 model Encounter {
@@ -455,6 +473,7 @@ model Service {
   invoiceLines   InvoiceLine[]
   Ward           Ward[]
   transfusionRequests TransfusionRequest[]
+  labParameters  ServiceLabParameter[]
 
   @@map("services")
 }
