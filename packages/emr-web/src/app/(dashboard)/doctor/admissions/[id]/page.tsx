@@ -926,7 +926,7 @@ export default function DoctorWardRoundPage() {
                                         style={(drug as any).isNearExpiry ? { color: "#dc2626", fontWeight: "bold" } : undefined}
                                       >
                                         {(drug as any).isNearExpiry ? "⚠️ [NEAR EXPIRY] " : ""}
-                                        {drug.genericName} {drug.strength && `(${drug.strength})`} {(drug as any).price ? `— ₦${Number((drug as any).price).toLocaleString()}` : ""}
+                                        {drug.genericName}{drug.brandName ? ` · ${drug.brandName}` : ""} {drug.strength && `(${drug.strength})`} {(drug as any).price ? `— ₦${Number((drug as any).price).toLocaleString()}` : ""}
                                       </option>
                                     ))}
                                   </SearchableSelect>

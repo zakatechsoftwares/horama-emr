@@ -1566,7 +1566,7 @@ export default function NewEncounterPage() {
                                     style={(drug as any).isNearExpiry ? { color: "#dc2626", fontWeight: "bold" } : undefined}
                                   >
                                     {(drug as any).isNearExpiry ? "⚠️ [NEAR EXPIRY] " : ""}
-                                    {drug.genericName} {drug.strength && `(${drug.strength})`}
+                                    {drug.genericName}{drug.brandName ? ` · ${drug.brandName}` : ""} {drug.strength && `(${drug.strength})`}
                                     {(drug as any).conversionFactor ? ` [Sold per ${drug.unit}, 1 = ${(drug as any).conversionFactor} ${(drug as any).baseUnit || 'units'}]` : ` [Sold per ${drug.unit}]`}
                                     {(drug as any).price ? ` — ₦${Number((drug as any).price).toLocaleString()}` : ""}
                                   </option>
