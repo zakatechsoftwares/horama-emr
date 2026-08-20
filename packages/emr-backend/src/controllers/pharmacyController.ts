@@ -76,8 +76,11 @@ router.get("/drugs/all", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
 router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
     const { sku, genericName, brandName, manufacturer, form, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category } = req.body;
-    if (!genericName || !form || !unit) {
-      return res.status(400).json({ error: "genericName, form, unit are required" });
+    // baseUnit is the required "Dispensing Unit" the frontend collects (the small,
+    // patient-facing unit); unit is the optional bulk/purchasing unit alongside
+    // conversionFactor — the DB column names are unswapped, only their roles are.
+    if (!genericName || !form || !baseUnit) {
+      return res.status(400).json({ error: "genericName, form, and Dispensing Unit are required" });
     }
 
     const existingDrug = await prisma.drugItem.findFirst({
@@ -101,8 +104,8 @@ router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req
         manufacturer: manufacturer || null,
         form: (form as string).toUpperCase() as any,
         strength: strength || null,
-        unit,
-        baseUnit: baseUnit || null,
+        unit: unit || baseUnit,
+        baseUnit,
         conversionFactor: conversionFactor !== undefined && conversionFactor !== null && conversionFactor !== "" ? parseFloat(conversionFactor) : null,
         minimumStock: minimumStock !== undefined && minimumStock !== null && minimumStock !== "" ? parseInt(minimumStock, 10) : 10,
         sellingPrice: sellingPrice !== undefined && sellingPrice !== null && sellingPrice !== "" ? parseFloat(sellingPrice) : null,

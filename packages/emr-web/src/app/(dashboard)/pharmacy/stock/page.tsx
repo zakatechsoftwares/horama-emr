@@ -71,7 +71,7 @@ export default function PharmacyStockPage() {
   const [editItem, setEditItem] = useState<any>(null);
 
   // Form states
-  const [drugForm, setDrugForm] = useState({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
+  const [drugForm, setDrugForm] = useState({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "", baseUnit: "tablet", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
   const [receiveForm, setReceiveForm] = useState({ 
     quantity: "", batchNumber: "", expiryDate: "", unitCost: "", sellingPrice: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" 
   });
@@ -243,7 +243,7 @@ export default function PharmacyStockPage() {
       });
       qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
       setShowAddDrug(false);
-      setDrugForm({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "tablet", baseUnit: "", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
+      setDrugForm({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "", baseUnit: "tablet", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
     } catch (err: any) { setActionError(err.response?.data?.error || "Failed to add drug"); }
     finally { setActionLoading(false); }
   };
@@ -265,7 +265,7 @@ export default function PharmacyStockPage() {
         manufacturer: editDrug.manufacturer || null,
         form: editDrug.form,
         strength: editDrug.strength ? editDrug.strength.trim() : null,
-        unit: editDrug.unit,
+        unit: editDrug.unit || editDrug.baseUnit,
         baseUnit: editDrug.baseUnit || null,
         conversionFactor: editDrug.conversionFactor !== undefined && editDrug.conversionFactor !== null ? parseFloat(String(editDrug.conversionFactor)) : null,
         minimumStock: editDrug.minimumStock !== undefined && editDrug.minimumStock !== null ? parseInt(String(editDrug.minimumStock), 10) : 10,
@@ -446,8 +446,14 @@ export default function PharmacyStockPage() {
                     )}
                   </div>
                   <div>
+                    {/* "Dispensing Unit" saves to the baseUnit column and "Quantity per
+                        Dispensing Unit" (below) saves to the unit column — intentionally
+                        swapped from the field names, per the pharmacy team's convention:
+                        baseUnit is the small patient-facing unit (e.g. tablet), unit is the
+                        bulk/purchasing unit (e.g. pack) that baseUnit converts from via
+                        conversionFactor. */}
                     <label className="form-label">Dispensing Unit *</label>
-                    <SearchableSelect className="form-control" value={drugForm.unit} onChange={setD("unit")}>
+                    <SearchableSelect className="form-control" value={drugForm.baseUnit} onChange={setD("baseUnit")}>
                       {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                     </SearchableSelect>
                   </div>
@@ -455,7 +461,7 @@ export default function PharmacyStockPage() {
                     <label className="form-label">Quantity per Dispensing Unit (e.g. 10 tablets)</label>
                     <div style={{ display: "flex", gap: 6 }}>
                       <input type="number" className="form-control" style={{ flex: 1 }} value={drugForm.conversionFactor || ""} onChange={setD("conversionFactor")} min={0} step="0.01" placeholder="Quantity" />
-                      <SearchableSelect className="form-control" style={{ width: 120 }} value={drugForm.baseUnit || ""} onChange={setD("baseUnit")}>
+                      <SearchableSelect className="form-control" style={{ width: 120 }} value={drugForm.unit || ""} onChange={setD("unit")}>
                         <option value="">— Unit —</option>
                         {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                       </SearchableSelect>
@@ -512,7 +518,7 @@ export default function PharmacyStockPage() {
                   </div>
                   <div>
                     <label className="form-label">Dispensing Unit *</label>
-                    <SearchableSelect className="form-control" value={editDrug.unit || "tablet"} onChange={(e) => setEditDrug((p) => p ? { ...p, unit: e.target.value } : p)} required>
+                    <SearchableSelect className="form-control" value={editDrug.baseUnit || "tablet"} onChange={(e) => setEditDrug((p) => p ? { ...p, baseUnit: e.target.value } : p)} required>
                       {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                     </SearchableSelect>
                   </div>
@@ -539,7 +545,7 @@ export default function PharmacyStockPage() {
                     <label className="form-label">Quantity per Dispensing Unit (e.g. 10 tablets)</label>
                     <div style={{ display: "flex", gap: 6 }}>
                       <input type="number" className="form-control" style={{ flex: 1 }} value={editDrug.conversionFactor || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, conversionFactor: e.target.value ? parseFloat(e.target.value) : null } : p)} min={0} step="0.01" placeholder="Quantity" />
-                      <SearchableSelect className="form-control" style={{ width: 120 }} value={editDrug.baseUnit || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, baseUnit: e.target.value } : p)}>
+                      <SearchableSelect className="form-control" style={{ width: 120 }} value={editDrug.unit || ""} onChange={(e) => setEditDrug((p) => p ? { ...p, unit: e.target.value } : p)}>
                         <option value="">— Unit —</option>
                         {DRUG_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                       </SearchableSelect>

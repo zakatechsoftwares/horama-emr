@@ -130,8 +130,11 @@ async function main() {
     const brandName = brandNameRaw || null;
     const formRaw     = col(row, "form", "Form", "FORM", "Drug Form", "DRUG FORM", "dosage form", "Dosage Form");
     const strength    = col(row, "strength", "Strength", "STRENGTH", "Dose", "DOSE") || null;
-    const unit        = col(row, "unit", "Unit", "UNIT", "Dispensing Unit", "DISPENSING UNIT") || "tablet";
-    const baseUnit    = col(row, "baseUnit", "Base Unit", "BASE UNIT", "base_unit") || null;
+    // "Dispensing Unit" columns feed baseUnit (the small, patient-facing unit) and
+    // "Base Unit" columns feed unit (the bulk/purchasing unit) — matching the swapped
+    // roles used everywhere else (see pharmacyController.ts POST /drugs).
+    const baseUnit    = col(row, "unit", "Unit", "UNIT", "Dispensing Unit", "DISPENSING UNIT") || "tablet";
+    const unit        = col(row, "baseUnit", "Base Unit", "BASE UNIT", "base_unit") || null;
     const category    = col(row, "category", "Category", "CATEGORY") || null;
 
     const sellingPrice     = toNum(col(row, "sellingPrice", "Selling Price", "SELLING PRICE", "Price", "PRICE", "selling_price", "cost", "Cost"));
@@ -152,7 +155,7 @@ async function main() {
           brandName: brandName || undefined,
           form: normalizeForm(formRaw),
           strength: strength || undefined,
-          unit,
+          unit: unit || baseUnit,
           baseUnit: baseUnit || undefined,
           conversionFactor: conversionFactor || undefined,
           minimumStock: Math.round(minimumStock),
