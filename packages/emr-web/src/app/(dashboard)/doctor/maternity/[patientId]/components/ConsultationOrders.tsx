@@ -153,7 +153,7 @@ export function ConsultationOrders({
                         onChange={(e) => updateRxLine(i, { doseUnit: e.target.value })}
                         style={{ width: 90, flexShrink: 0 }}
                       >
-                        {["mg", "g", "ml", "IU", "tabs", "caps", "sachets", "ampoules", "vials", "puffs", "drops", "bags"].map((u) => (
+                        {["mg", "g", "ml", "IU", "tablet", "capsule", "sachets", "ampoules", "vials", "puffs", "drops", "bags"].map((u) => (
                           <option key={u} value={u}>{u}</option>
                         ))}
                       </SearchableSelect>
