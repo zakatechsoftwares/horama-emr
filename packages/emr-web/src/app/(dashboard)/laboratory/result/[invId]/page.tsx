@@ -100,6 +100,15 @@ export default function LabResultPage() {
     queryFn: () => api.get("/investigations/parameters").then((r) => r.data),
   });
 
+  // Parameters a lab scientist has explicitly attached to this test on /laboratory/parameters —
+  // takes priority over the hardcoded name-matched templates below, since it's an exact,
+  // deliberate mapping rather than a guess from the service name.
+  const { data: testParams = [] } = useQuery<{ id: string; name: string; unit: string; refRange: string }[]>({
+    queryKey: ["test-lab-parameters", inv?.service?.id],
+    queryFn: () => api.get(`/investigations/parameters/by-service/${inv.service.id}`).then((r) => r.data),
+    enabled: !!inv?.service?.id,
+  });
+
   const ALL_STANDARD_PARAMS = useMemo(() => {
     return dbParams.map(p => ({
       key: p.id,
@@ -121,6 +130,14 @@ export default function LabResultPage() {
           setUseStructured(true);
           setParameters(inv.resultData.parameters);
         }
+      } else if (testParams.length > 0) {
+        setUseStructured(true);
+        setParameters(testParams.map((p) => ({
+          name: p.name,
+          value: "",
+          unit: p.unit || "",
+          refRange: p.refRange || "",
+        })));
       } else if (template && ALL_STANDARD_PARAMS.length > 0) {
         setUseStructured(true);
         setParameters(template.fields.map((f) => {
@@ -134,7 +151,7 @@ export default function LabResultPage() {
         }));
       }
     }
-  }, [inv, template, ALL_STANDARD_PARAMS]);
+  }, [inv, template, ALL_STANDARD_PARAMS, testParams]);
 
   const handleSelectParam = (paramKey: string) => {
     if (!paramKey) return;

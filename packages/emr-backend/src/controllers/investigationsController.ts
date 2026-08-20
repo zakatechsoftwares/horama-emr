@@ -63,6 +63,75 @@ router.delete("/parameters/:id", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMI
   }
 });
 
+// --- PER-TEST LAB PARAMETERS (which parameters make up a given LABORATORY service) ---
+
+// GET /api/investigations/parameters/by-service/:serviceId — ordered parameters attached to a test
+router.get("/parameters/by-service/:serviceId", async (req: AuthRequest, res: Response) => {
+  const links = await prisma.serviceLabParameter.findMany({
+    where: { serviceId: req.params.serviceId as string },
+    orderBy: { order: "asc" },
+    include: { labParameter: true },
+  });
+  return res.json(links.map((l) => ({ linkId: l.id, ...l.labParameter })));
+});
+
+// POST /api/investigations/parameters/by-service/:serviceId — attach one or more existing
+// parameters to a test, appended after whatever's already attached. Skips any already linked.
+router.post("/parameters/by-service/:serviceId", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const serviceId = req.params.serviceId as string;
+  const { labParameterIds } = req.body as { labParameterIds: string[] };
+  if (!Array.isArray(labParameterIds) || labParameterIds.length === 0) {
+    return res.status(400).json({ error: "labParameterIds must be a non-empty array" });
+  }
+
+  const service = await prisma.service.findUnique({ where: { id: serviceId } });
+  if (!service) return res.status(404).json({ error: "Service not found" });
+
+  const existing = await prisma.serviceLabParameter.findMany({ where: { serviceId } });
+  const existingIds = new Set(existing.map((l) => l.labParameterId));
+  const nextOrder = existing.length > 0 ? Math.max(...existing.map((l) => l.order)) + 1 : 0;
+
+  const toCreate = labParameterIds.filter((id) => !existingIds.has(id));
+  await prisma.serviceLabParameter.createMany({
+    data: toCreate.map((labParameterId, i) => ({ serviceId, labParameterId, order: nextOrder + i })),
+  });
+
+  const links = await prisma.serviceLabParameter.findMany({
+    where: { serviceId },
+    orderBy: { order: "asc" },
+    include: { labParameter: true },
+  });
+  return res.status(201).json(links.map((l) => ({ linkId: l.id, ...l.labParameter })));
+});
+
+// PATCH /api/investigations/parameters/by-service/:serviceId/reorder — persist a new parameter order
+router.patch("/parameters/by-service/:serviceId/reorder", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const serviceId = req.params.serviceId as string;
+  const { labParameterIds } = req.body as { labParameterIds: string[] };
+  if (!Array.isArray(labParameterIds)) {
+    return res.status(400).json({ error: "labParameterIds must be an array" });
+  }
+  await prisma.$transaction(
+    labParameterIds.map((labParameterId, order) =>
+      prisma.serviceLabParameter.updateMany({
+        where: { serviceId, labParameterId },
+        data: { order },
+      })
+    )
+  );
+  return res.json({ success: true });
+});
+
+// DELETE /api/investigations/parameters/by-service/:serviceId/:paramId — unlink a parameter from a test
+router.delete("/parameters/by-service/:serviceId/:paramId", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  await prisma.serviceLabParameter.deleteMany({
+    where: { serviceId: req.params.serviceId as string, labParameterId: req.params.paramId as string },
+  });
+  return res.json({ success: true });
+});
+
+// --- END PER-TEST LAB PARAMETERS ---
+
 // --- END LAB PARAMETERS CRUD ---
 
 // POST /api/investigations — doctor orders investigation
