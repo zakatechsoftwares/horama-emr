@@ -12,6 +12,8 @@ interface Drug {
   genericName: string;
   strength: string | null;
   unit: string;
+  baseUnit?: string | null;
+  conversionFactor?: number | null;
   category: string | null;
   isActive: boolean;
 }
@@ -290,11 +292,11 @@ export default function PharmacyProcurementPage() {
                   )}
                 </div>
                 <div style={{ flex: 1 }}>
-                  <label>Quantity</label>
+                  <label>Quantity ({selectedDrug?.baseUnit || "dispensing unit"}s)</label>
                   <input type="number" className="emr-input" value={lineQty} onChange={e => setLineQty(e.target.value)} placeholder="Qty" />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <label>Unit Cost (₦)</label>
+                  <label>Unit Cost (₦ per {selectedDrug?.baseUnit || "dispensing unit"})</label>
                   <input type="number" className="emr-input" value={lineUnitCost} onChange={e => setLineUnitCost(e.target.value)} placeholder="Cost" />
                 </div>
                 <button className="btn btn-secondary" onClick={handleAddLine} disabled={!selectedDrug || !lineQty || !lineUnitCost}>Add Item</button>

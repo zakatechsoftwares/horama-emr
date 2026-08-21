@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
-import { NotificationType } from "@emr/shared";
+import { NotificationType, getPacksNeeded } from "@emr/shared";
 import Link from "next/link";
 import { format } from "date-fns";
 
@@ -14,7 +14,7 @@ interface Prescription {
   createdAt: string;
   doctor?: { firstName: string; lastName: string };
   encounter: { patient: { id: string; firstName: string; lastName: string; hospitalNumber: string; paymentType: string } };
-  lines: { id: string; drugName: string; dose: string; frequency: string; duration: string; route: string; quantity: number; dispensedQty: number; status: string; isCleared?: boolean }[];
+  lines: { id: string; drugName: string; dose: string; frequency: string; duration: string; route: string; quantity: number; dispensedQty: number; status: string; isCleared?: boolean; drugItem?: { conversionFactor?: number | null; baseUnit?: string | null } }[];
 }
 
 const STATUS_TABS = ["PENDING", "PARTIAL", "DISPENSED"] as const;
@@ -258,7 +258,7 @@ export default function PharmacyPage() {
                           fontWeight: 700, minWidth: 60, textAlign: "right",
                           color: done ? "var(--green-400)" : partial ? "var(--teal-400)" : "var(--text-muted)",
                         }}>
-                          {line.dispensedQty}/{line.quantity}
+                          {line.dispensedQty}/{getPacksNeeded(line.quantity, line.drugItem?.conversionFactor ?? null)}
                         </span>
                       </div>
                     );

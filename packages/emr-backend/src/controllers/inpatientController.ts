@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { UserRole, NotificationType } from "@emr/shared";
+import { UserRole, NotificationType, getPacksNeeded } from "@emr/shared";
 import { wsManager } from "../lib/wsManager";
 import { hasBeenChargedConsultationRecently } from "../services/invoiceService";
 
@@ -449,7 +449,7 @@ router.patch(
     const { action, newDose } = req.body;
     const lineId = req.params.lineId as string;
 
-    const line = await prisma.prescriptionLine.findUniqueOrThrow({ where: { id: lineId } });
+    const line = await prisma.prescriptionLine.findUniqueOrThrow({ where: { id: lineId }, include: { drugItem: true } });
 
     if (action === "EDIT") {
       const { newDose, newFrequency, newDuration } = req.body;
@@ -472,7 +472,10 @@ router.patch(
       });
       return res.json(updatedLine);
     } else if (action === "RECOMMENCE") {
-      const newStatus = line.dispensedQty >= line.quantity ? "DISPENSED" : (line.dispensedQty > 0 ? "PARTIAL" : "PENDING");
+      // line.quantity is atomic (tablets); dispensedQty is whole-pack counts — see
+      // getPacksNeeded in @emr/shared.
+      const packsNeeded = getPacksNeeded(line.quantity, line.drugItem?.conversionFactor ?? null);
+      const newStatus = line.dispensedQty >= packsNeeded ? "DISPENSED" : (line.dispensedQty > 0 ? "PARTIAL" : "PENDING");
       const recNote = `(Recommenced by Dr. ${req.user!.name} on ${new Date().toLocaleString()})`;
       const updatedLine = await prisma.prescriptionLine.update({
         where: { id: lineId },
