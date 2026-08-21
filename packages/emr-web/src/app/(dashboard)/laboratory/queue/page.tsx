@@ -164,7 +164,6 @@ export default function LaboratoryPage() {
         </div>
 
         </div>
-        </div>
 
         <div className="table-scroll-container animate-fade-up">
           <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -265,6 +264,7 @@ export default function LaboratoryPage() {
               </tbody>
             </table>
           </div>
+      </div>
     </>
   );
 }
