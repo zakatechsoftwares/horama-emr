@@ -19,17 +19,22 @@ interface Service {
   category: string;
 }
 
+type ParamFormData = { name: string; unit: string; refRange: string };
+
+const EMPTY_FORM: ParamFormData = { name: "", unit: "", refRange: "" };
+
 export default function LabParametersPage() {
   const qc = useQueryClient();
+  const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [formData, setFormData] = useState({ name: "", unit: "", refRange: "" });
+  const [formData, setFormData] = useState<ParamFormData>(EMPTY_FORM);
   const [error, setError] = useState("");
 
   const [selectedServiceId, setSelectedServiceId] = useState("");
   const [paramFilter, setParamFilter] = useState("");
   const [toAdd, setToAdd] = useState<string[]>([]);
 
-  const { data: parameters = [], isLoading } = useQuery<LabParameter[]>({
+  const { data: parameters = [] } = useQuery<LabParameter[]>({
     queryKey: ["lab-parameters"],
     queryFn: () => api.get("/investigations/parameters").then((res) => res.data),
   });
@@ -49,32 +54,17 @@ export default function LabParametersPage() {
     enabled: !!selectedServiceId,
   });
 
-  const createMut = useMutation({
-    mutationFn: (data: typeof formData) => api.post("/investigations/parameters", data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["lab-parameters"] });
-      setFormData({ name: "", unit: "", refRange: "" });
-      setError("");
-    },
-    onError: (err: any) => setError(err.response?.data?.error || "Failed to create parameter"),
-  });
+  const selectedService = useMemo(
+    () => labServices.find((s) => s.id === selectedServiceId),
+    [labServices, selectedServiceId]
+  );
 
-  const updateMut = useMutation({
-    mutationFn: (data: { id: string } & typeof formData) => api.patch(`/investigations/parameters/${data.id}`, data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["lab-parameters"] });
-      setEditingId(null);
-      setFormData({ name: "", unit: "", refRange: "" });
-      setError("");
-    },
-    onError: (err: any) => setError(err.response?.data?.error || "Failed to update parameter"),
-  });
-
-  const deleteMut = useMutation({
-    mutationFn: (id: string) => api.delete(`/investigations/parameters/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["lab-parameters"] }),
-    onError: () => toast.error("Failed to delete parameter"),
-  });
+  const closeModal = () => {
+    setShowModal(false);
+    setEditingId(null);
+    setFormData(EMPTY_FORM);
+    setError("");
+  };
 
   const attachMut = useMutation({
     mutationFn: (labParameterIds: string[]) =>
@@ -85,6 +75,39 @@ export default function LabParametersPage() {
       setParamFilter("");
     },
     onError: () => toast.error("Failed to add parameters to this test"),
+  });
+
+  const createMut = useMutation({
+    mutationFn: (data: ParamFormData) =>
+      api.post("/investigations/parameters", data).then((res) => res.data as LabParameter),
+    onSuccess: (created) => {
+      qc.invalidateQueries({ queryKey: ["lab-parameters"] });
+      if (selectedServiceId) {
+        attachMut.mutate([created.id]);
+      }
+      closeModal();
+    },
+    onError: (err: any) => setError(err.response?.data?.error || "Failed to create parameter"),
+  });
+
+  const updateMut = useMutation({
+    mutationFn: (data: { id: string } & ParamFormData) => api.patch(`/investigations/parameters/${data.id}`, data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["lab-parameters"] });
+      qc.invalidateQueries({ queryKey: ["test-lab-parameters", selectedServiceId] });
+      closeModal();
+    },
+    onError: (err: any) => setError(err.response?.data?.error || "Failed to update parameter"),
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => api.delete(`/investigations/parameters/${id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["lab-parameters"] });
+      qc.invalidateQueries({ queryKey: ["test-lab-parameters", selectedServiceId] });
+      closeModal();
+    },
+    onError: () => toast.error("Failed to delete parameter"),
   });
 
   const detachMut = useMutation({
@@ -117,16 +140,25 @@ export default function LabParametersPage() {
     }
   };
 
-  const handleEdit = (param: LabParameter) => {
+  const openCreateModal = () => {
+    setEditingId(null);
+    setFormData(EMPTY_FORM);
+    setError("");
+    setShowModal(true);
+  };
+
+  const openEditModal = (param: LabParameter) => {
     setEditingId(param.id);
     setFormData({ name: param.name, unit: param.unit || "", refRange: param.refRange || "" });
     setError("");
+    setShowModal(true);
   };
 
-  const handleCancel = () => {
-    setEditingId(null);
-    setFormData({ name: "", unit: "", refRange: "" });
-    setError("");
+  const handleDelete = () => {
+    if (!editingId) return;
+    if (confirm("Delete this parameter? It will be removed from every test it's attached to.")) {
+      deleteMut.mutate(editingId);
+    }
   };
 
   const attachedIds = useMemo(() => new Set(testParams.map((p) => p.id)), [testParams]);
@@ -144,113 +176,14 @@ export default function LabParametersPage() {
 
   return (
     <>
-      <TopBar title="Standard Lab Parameters" subtitle="Manage dynamic standard parameters and reference ranges" />
-      <div className="max-lg:!grid-cols-1 page-content" style={{ display: "grid", gridTemplateColumns: "350px 1fr", gap: 24 }}>
-
-        {/* Editor Form */}
-        <div className="glass animate-fade-up" style={{ padding: 24, alignSelf: "start" }}>
-          <div className="section-title" style={{ marginBottom: 20 }}>
-            {editingId ? "Edit Parameter" : "Add New Parameter"}
-          </div>
-
-          {error && <div style={{ color: "var(--red-400)", marginBottom: 16, fontSize: "0.85rem", background: "rgba(239,68,68,0.1)", padding: 8, borderRadius: 4 }}>{error}</div>}
-
-          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-            <div>
-              <label className="form-label">Parameter Name *</label>
-              <input
-                className="form-control"
-                value={formData.name}
-                onChange={e => setFormData({ ...formData, name: e.target.value })}
-                placeholder="e.g. Glucose, Fasting"
-                required
-              />
-            </div>
-            <div>
-              <label className="form-label">Unit</label>
-              <input
-                className="form-control"
-                value={formData.unit}
-                onChange={e => setFormData({ ...formData, unit: e.target.value })}
-                placeholder="e.g. mg/dL, mmol/L"
-              />
-            </div>
-            <div>
-              <label className="form-label">Reference Range</label>
-              <input
-                className="form-control"
-                value={formData.refRange}
-                onChange={e => setFormData({ ...formData, refRange: e.target.value })}
-                placeholder="e.g. 70 - 100"
-              />
-            </div>
-            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-              <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={createMut.isPending || updateMut.isPending}>
-                {editingId ? "Update" : "Add Parameter"}
-              </button>
-              {editingId && (
-                <button type="button" className="btn btn-secondary" onClick={handleCancel}>
-                  Cancel
-                </button>
-              )}
-            </div>
-          </form>
-        </div>
-
-        {/* Parameters List */}
+      <TopBar title="Standard Lab Parameters" subtitle="Manage which parameters make up each laboratory test" />
+      <div className="page-content">
         <div className="glass animate-fade-up">
-          <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div className="section-title">All Parameters</div>
-            <div className="badge badge-teal">{parameters.length} total</div>
-          </div>
-
-          {isLoading ? (
-            <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading parameters...</div>
-          ) : (
-            <div className="overflow-x-auto"><table className="emr-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Unit</th>
-                  <th>Reference Range</th>
-                  <th style={{ width: 120 }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {parameters.length === 0 && (
-                  <tr><td colSpan={4} style={{ textAlign: "center", padding: 40, color: "var(--text-muted)" }}>No parameters defined yet. Add one to the left.</td></tr>
-                )}
-                {parameters.map((p) => (
-                  <tr key={p.id}>
-                    <td style={{ fontWeight: 600 }}>{p.name}</td>
-                    <td style={{ color: "var(--text-secondary)" }}>{p.unit || "-"}</td>
-                    <td style={{ color: "var(--text-secondary)" }}>{p.refRange || "-"}</td>
-                    <td>
-                      <div style={{ display: "flex", gap: 8 }}>
-                        <button className="btn btn-secondary btn-sm" onClick={() => handleEdit(p)}>Edit</button>
-                        <button
-                          className="btn btn-danger btn-sm"
-                          onClick={() => { if (confirm("Delete this parameter?")) deleteMut.mutate(p.id) }}
-                          disabled={deleteMut.isPending}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table></div>
-          )}
-        </div>
-
-        {/* Per-Test Parameter Assignment */}
-        <div className="glass animate-fade-up" style={{ gridColumn: "1 / -1" }}>
           <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)" }}>
             <div className="section-title">Test Parameters</div>
             <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>
-              Choose which of the standard parameters above make up each laboratory test, so result entry
-              shows the right fields automatically instead of a generic list.
+              Choose which standard parameters make up each laboratory test, so result entry shows the
+              right fields automatically instead of a generic list.
             </div>
           </div>
 
@@ -295,6 +228,7 @@ export default function LabParametersPage() {
                             <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{p.name}</div>
                             <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{p.unit || "no unit"} · {p.refRange || "no range set"}</div>
                           </div>
+                          <button className="btn btn-secondary btn-sm" title="Edit parameter" onClick={() => openEditModal(p)}>Edit</button>
                           <button className="btn btn-secondary btn-sm" title="Move up" disabled={idx === 0 || reorderMut.isPending} onClick={() => moveTestParam(idx, -1)}>↑</button>
                           <button className="btn btn-secondary btn-sm" title="Move down" disabled={idx === testParams.length - 1 || reorderMut.isPending} onClick={() => moveTestParam(idx, 1)}>↓</button>
                           <button className="btn btn-danger btn-sm" title="Remove from test" disabled={detachMut.isPending} onClick={() => detachMut.mutate(p.id)}>✕</button>
@@ -306,8 +240,11 @@ export default function LabParametersPage() {
 
                 {/* Add more */}
                 <div>
-                  <div style={{ fontWeight: 700, marginBottom: 10, fontSize: "0.85rem", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.02em" }}>
-                    Add Parameters
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                    <div style={{ fontWeight: 700, fontSize: "0.85rem", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.02em" }}>
+                      Add Parameters
+                    </div>
+                    <button className="btn btn-primary btn-sm" onClick={openCreateModal}>+ New Parameter</button>
                   </div>
                   <input
                     className="form-control"
@@ -319,7 +256,7 @@ export default function LabParametersPage() {
                   <div style={{ maxHeight: 260, overflowY: "auto", border: "1px solid var(--border-color)", borderRadius: 8 }}>
                     {availableToAttach.length === 0 ? (
                       <div style={{ padding: 16, color: "var(--text-muted)", fontSize: "0.85rem" }}>
-                        {parameters.length === 0 ? "No standard parameters defined yet — add some on the left." : "All matching parameters are already attached, or none match your search."}
+                        {parameters.length === 0 ? "No standard parameters defined yet — create one above." : "All matching parameters are already attached, or none match your search."}
                       </div>
                     ) : (
                       availableToAttach.map((p) => (
@@ -346,8 +283,116 @@ export default function LabParametersPage() {
             )}
           </div>
         </div>
-
       </div>
+
+      {showModal && (
+        <ParameterModal
+          mode={editingId ? "edit" : "create"}
+          formData={formData}
+          setFormData={setFormData}
+          error={error}
+          testName={selectedService?.name}
+          isSaving={createMut.isPending || updateMut.isPending}
+          isDeleting={deleteMut.isPending}
+          onSubmit={handleSubmit}
+          onClose={closeModal}
+          onDelete={editingId ? handleDelete : undefined}
+        />
+      )}
     </>
+  );
+}
+
+function ParameterModal({
+  mode,
+  formData,
+  setFormData,
+  error,
+  testName,
+  isSaving,
+  isDeleting,
+  onSubmit,
+  onClose,
+  onDelete,
+}: {
+  mode: "create" | "edit";
+  formData: ParamFormData;
+  setFormData: (d: ParamFormData) => void;
+  error: string;
+  testName?: string;
+  isSaving: boolean;
+  isDeleting: boolean;
+  onSubmit: (e: React.FormEvent) => void;
+  onClose: () => void;
+  onDelete?: () => void;
+}) {
+  return (
+    <div className="modal-overlay">
+      <div className="modal-content glass animate-fade-up" style={{ maxWidth: 460 }}>
+        <div className="modal-header" style={{ padding: "16px 24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <h3 style={{ margin: 0 }}>{mode === "edit" ? "Edit Parameter" : "New Parameter"}</h3>
+          <button className="btn btn-secondary btn-sm" onClick={onClose}>✕</button>
+        </div>
+
+        <div style={{ padding: 24 }}>
+          {mode === "create" && testName && (
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: 16 }}>
+              Will be added to <strong style={{ color: "var(--text-secondary)" }}>{testName}</strong> once created.
+            </div>
+          )}
+
+          {error && <div style={{ color: "var(--red-400)", marginBottom: 16, fontSize: "0.85rem", background: "rgba(239,68,68,0.1)", padding: 8, borderRadius: 4 }}>{error}</div>}
+
+          <form onSubmit={onSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <div>
+              <label className="form-label">Parameter Name *</label>
+              <input
+                className="form-control"
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="e.g. Glucose, Fasting"
+                required
+                autoFocus
+              />
+            </div>
+            <div>
+              <label className="form-label">Unit</label>
+              <input
+                className="form-control"
+                value={formData.unit}
+                onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                placeholder="e.g. mg/dL, mmol/L"
+              />
+            </div>
+            <div>
+              <label className="form-label">Reference Range</label>
+              <input
+                className="form-control"
+                value={formData.refRange}
+                onChange={(e) => setFormData({ ...formData, refRange: e.target.value })}
+                placeholder="e.g. 70 - 100"
+              />
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+              <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={isSaving}>
+                {isSaving ? "Saving..." : mode === "edit" ? "Update" : "Add Parameter"}
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
+            </div>
+            {onDelete && (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                style={{ alignSelf: "flex-start" }}
+                disabled={isDeleting}
+                onClick={onDelete}
+              >
+                {isDeleting ? "Deleting..." : "Delete Parameter"}
+              </button>
+            )}
+          </form>
+        </div>
+      </div>
+    </div>
   );
 }
