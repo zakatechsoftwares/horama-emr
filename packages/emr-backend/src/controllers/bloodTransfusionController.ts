@@ -130,7 +130,7 @@ router.get("/requests", async (req: AuthRequest, res: Response) => {
       status: statusFilter as any,
       patientId: patientId || undefined,
     },
-    orderBy: [{ urgency: "asc" }, { createdAt: "asc" }],
+    orderBy: [{ urgency: "asc" }, { createdAt: "desc" }],
     include: requestInclude,
   });
   return res.json(requests);

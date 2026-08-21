@@ -87,7 +87,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
   const visits = await prisma.visit.findMany({
     where: whereClause,
-    orderBy: [{ queueNumber: "asc" }, { createdAt: "asc" }],
+    orderBy: [{ queueNumber: "desc" }, { createdAt: "desc" }],
     include: {
       patient: {
         select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, gender: true, phone: true, paymentType: true },

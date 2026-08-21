@@ -123,7 +123,7 @@ export default function LaboratoryPage() {
     if (b.urgency === "STAT" && a.urgency !== "STAT") return 1;
     if (a.urgency === "URGENT" && b.urgency === "ROUTINE") return -1;
     if (b.urgency === "URGENT" && a.urgency === "ROUTINE") return 1;
-    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
   });
 
   return (
