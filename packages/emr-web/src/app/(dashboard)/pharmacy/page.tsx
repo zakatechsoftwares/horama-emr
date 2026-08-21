@@ -102,21 +102,21 @@ export default function PharmacyPage() {
         <div className="sticky-stats-container">
 
         {/* Stats Bar */}
-        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 16 }}>
-          <div className="glass animate-fade-up" style={{ padding: 20 }}>
-            <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8, letterSpacing: "0.06em" }}>Pending RX</div>
-            <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--amber-400)" }}>{dashboard?.pendingRx ?? "—"}</div>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 12 }}>
+          <div className="glass animate-fade-up" style={{ padding: 12 }}>
+            <div style={{ fontSize: "0.68rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4, letterSpacing: "0.06em" }}>Pending RX</div>
+            <div style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--amber-400)" }}>{dashboard?.pendingRx ?? "—"}</div>
           </div>
-          <div className="glass animate-fade-up" style={{ padding: 20 }}>
-            <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8, letterSpacing: "0.06em" }}>Dispensed Today</div>
-            <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--teal-400)" }}>{dashboard?.dispensedToday ?? "—"}</div>
+          <div className="glass animate-fade-up" style={{ padding: 12 }}>
+            <div style={{ fontSize: "0.68rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4, letterSpacing: "0.06em" }}>Dispensed Today</div>
+            <div style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--teal-400)" }}>{dashboard?.dispensedToday ?? "—"}</div>
           </div>
-          <div className="glass animate-fade-up" style={{ padding: 20 }}>
-            <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8, letterSpacing: "0.06em" }}>Stock Alerts</div>
-            <div style={{ fontSize: "2rem", fontWeight: 800, color: alerts.length > 0 ? "var(--red-400)" : "var(--green-400)" }}>{alerts.length}</div>
+          <div className="glass animate-fade-up" style={{ padding: 12 }}>
+            <div style={{ fontSize: "0.68rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4, letterSpacing: "0.06em" }}>Stock Alerts</div>
+            <div style={{ fontSize: "1.4rem", fontWeight: 800, color: alerts.length > 0 ? "var(--red-400)" : "var(--green-400)" }}>{alerts.length}</div>
           </div>
-          <div className="glass animate-fade-up" style={{ padding: 20, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-            <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8, letterSpacing: "0.06em" }}>Quick Access</div>
+          <div className="glass animate-fade-up" style={{ padding: 12, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+            <div style={{ fontSize: "0.68rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4, letterSpacing: "0.06em" }}>Quick Access</div>
             <div style={{ display: "flex", gap: 6 }}>
               <Link href="/pharmacy/stock" className="btn btn-secondary btn-sm" style={{ flex: 1, justifyContent: "center" }}>📦 Stock</Link>
               <Link href="/pharmacy/dashboard" className="btn btn-secondary btn-sm" style={{ flex: 1, justifyContent: "center" }}>📊 Report</Link>

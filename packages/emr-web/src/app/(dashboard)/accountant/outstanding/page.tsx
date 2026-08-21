@@ -51,16 +51,16 @@ export default function AccountantOutstandingPage() {
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
         {/* Summary Card */}
-        <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 16, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div className="glass animate-fade-up" style={{ padding: "14px 20px", marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
-            <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Total Outstanding Balance</div>
-            <div style={{ fontSize: "2.5rem", fontWeight: 700, color: "var(--amber-400)" }}>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: 4 }}>Total Outstanding Balance</div>
+            <div style={{ fontSize: "1.9rem", fontWeight: 700, color: "var(--amber-400)" }}>
               ₦{totalOutstandingAmount.toLocaleString()}
             </div>
           </div>
           <div style={{ textAlign: "right" }}>
-            <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Total Unpaid Invoices</div>
-            <div style={{ fontSize: "2rem", fontWeight: 700 }}>{outstanding.length}</div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: 4 }}>Total Unpaid Invoices</div>
+            <div style={{ fontSize: "1.5rem", fontWeight: 700 }}>{outstanding.length}</div>
           </div>
         </div>
         </div>

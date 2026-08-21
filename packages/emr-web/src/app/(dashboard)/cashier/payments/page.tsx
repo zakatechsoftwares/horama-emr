@@ -107,8 +107,8 @@ export default function CashierPaymentsPage() {
         </div>
 
         {/* Filters */}
-        <div className="glass animate-fade-up" style={{ padding: "16px 24px", marginBottom: 20 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 14 }}>
+        <div className="glass animate-fade-up" style={{ padding: "12px 16px", marginBottom: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 12 }}>
             <div>
               <label className="form-label">Date From</label>
               <input type="date" className="form-control" value={from} onChange={(e) => setFrom(e.target.value)} />
@@ -129,7 +129,7 @@ export default function CashierPaymentsPage() {
               <input className="form-control" placeholder="Name or hospital no..." value={patient} onChange={(e) => setPatient(e.target.value)} />
             </div>
           </div>
-          <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+          <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
             <button className="btn btn-primary" onClick={handleApply}>Apply</button>
             <button className="btn btn-secondary" onClick={() => { setFrom(monthStart); setTo(today); setMethod(""); setPatient(""); setApplied({ from: monthStart, to: today, method: "", patient: "" }); setPage(1); }}>Reset</button>
           </div>
@@ -139,14 +139,14 @@ export default function CashierPaymentsPage() {
         {payments.length > 0 && (
           <div
             className="glass animate-fade-up"
-            style={{ padding: "14px 24px", marginBottom: 20, display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center", borderLeft: "4px solid var(--teal-400)" }}
+            style={{ padding: "10px 16px", marginBottom: 12, display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center", borderLeft: "4px solid var(--teal-400)" }}
           >
             <div>
-              <div style={{ fontSize: "0.7rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)" }}>
+              <div style={{ fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)" }}>
                 Showing {payments.length} of {total}
               </div>
-              <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--teal-400)" }}>{fmt(totalAmt)}</div>
-              <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Total in current view</div>
+              <div style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--teal-400)" }}>{fmt(totalAmt)}</div>
+              <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>Total in current view</div>
             </div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               {METHODS.map((m) => {

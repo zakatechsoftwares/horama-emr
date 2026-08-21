@@ -373,16 +373,16 @@ export default function PharmacyStockPage() {
         )}
 
         {/* Stats */}
-        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 16 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 12 }}>
           {[
             { label: "Total Drugs", value: filtered.filter(d => d.isActive).length, color: "var(--teal-400)" },
             { label: "Critical Stock", value: criticalCount, color: criticalCount > 0 ? "var(--red-400)" : "var(--green-400)" },
             { label: "Total Shop Units", value: filtered.reduce((s, d) => s + (d.shopStock?.quantity || 0), 0).toLocaleString(), color: "var(--text-primary)" },
             { label: "Total Store Units", value: filtered.reduce((s, d) => s + (d.storeStock?.quantity || 0), 0).toLocaleString(), color: "var(--text-primary)" },
           ].map((stat) => (
-            <div key={stat.label} className="glass animate-fade-up" style={{ padding: 20 }}>
-              <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8, letterSpacing: "0.06em" }}>{stat.label}</div>
-              <div style={{ fontSize: "1.75rem", fontWeight: 800, color: stat.color }}>{stat.value}</div>
+            <div key={stat.label} className="glass animate-fade-up" style={{ padding: 12 }}>
+              <div style={{ fontSize: "0.68rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4, letterSpacing: "0.06em" }}>{stat.label}</div>
+              <div style={{ fontSize: "1.4rem", fontWeight: 800, color: stat.color }}>{stat.value}</div>
             </div>
           ))}
         </div>

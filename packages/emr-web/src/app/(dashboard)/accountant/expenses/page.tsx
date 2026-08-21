@@ -113,20 +113,20 @@ export default function ExpensesPage() {
         {user?.role === "PROPRIETOR" && <WalletBalance />}
 
         <div className="sticky-stats-container animate-fade-up">
-          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 12 }}>
           {[
             { label: "Total Paid Expenses", value: fmt(totalPaid), icon: "💸", color: "var(--red-400)" },
             { label: "Pending/Draft Expenses", value: fmt(totalPending), icon: "⏳", color: "var(--amber-400)" },
           ].map((s) => (
             <div key={s.label} className="glass stat-card animate-fade-up">
-              <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8 }}>
-                <span style={{ fontSize: "1.5rem" }}>{s.icon}</span>
-                <span style={{ fontSize: "1.1rem", fontWeight: 800, color: s.color }}>{s.value}</span>
+              <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 6 }}>
+                <span style={{ fontSize: "1.1rem" }}>{s.icon}</span>
+                <span style={{ fontSize: "1rem", fontWeight: 800, color: s.color }}>{s.value}</span>
               </div>
-              <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>{s.label}</div>
+              <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>{s.label}</div>
             </div>
           ))}
-          <div className="glass animate-fade-up" style={{ padding: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div className="glass animate-fade-up" style={{ padding: 14, display: "flex", alignItems: "center", justifyContent: "center" }}>
             <button className="btn btn-primary" onClick={() => setIsModalOpen(true)} style={{ width: "100%", justifyContent: "center" }}>+ Log Expense</button>
           </div>
         </div>

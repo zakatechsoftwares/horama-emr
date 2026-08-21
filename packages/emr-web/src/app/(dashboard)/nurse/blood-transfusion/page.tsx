@@ -29,14 +29,14 @@ export default function NurseBloodTransfusionPage() {
       <TopBar title="Blood Transfusion" subtitle="Administer and monitor cross-matched transfusions" />
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
-          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 16, marginBottom: 16 }}>
-            <div className="glass animate-fade-up" style={{ padding: 20 }}>
-              <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8 }}>Ready for Administration</div>
-              <div style={{ fontSize: "1.75rem", fontWeight: 800, color: "var(--green-400)" }}>{readyCount}</div>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12, marginBottom: 12 }}>
+            <div className="glass animate-fade-up" style={{ padding: 12 }}>
+              <div style={{ fontSize: "0.68rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>Ready for Administration</div>
+              <div style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--green-400)" }}>{readyCount}</div>
             </div>
-            <div className="glass animate-fade-up" style={{ padding: 20 }}>
-              <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8 }}>In Progress</div>
-              <div style={{ fontSize: "1.75rem", fontWeight: 800, color: "var(--teal-400)" }}>{inProgressCount}</div>
+            <div className="glass animate-fade-up" style={{ padding: 12 }}>
+              <div style={{ fontSize: "0.68rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>In Progress</div>
+              <div style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--teal-400)" }}>{inProgressCount}</div>
             </div>
           </div>
         </div>

@@ -99,18 +99,18 @@ export default function ProprietorRequisitionsPage() {
 
         <div className="sticky-stats-container">
           {/* Summary cards */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 16, marginBottom: 16 }}>
-          <div className="glass" style={{ padding: 20, textAlign: "center" }}>
-            <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--teal-400)" }}>{requisitions.length}</div>
-            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>Total Shown</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12, marginBottom: 12 }}>
+          <div className="glass" style={{ padding: 12, textAlign: "center" }}>
+            <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--teal-400)" }}>{requisitions.length}</div>
+            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>Total Shown</div>
           </div>
-          <div className="glass" style={{ padding: 20, textAlign: "center" }}>
-            <div style={{ fontSize: "2rem", fontWeight: 800, color: "#ca8a04" }}>{pendingCount}</div>
-            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>Awaiting Action</div>
+          <div className="glass" style={{ padding: 12, textAlign: "center" }}>
+            <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "#ca8a04" }}>{pendingCount}</div>
+            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>Awaiting Action</div>
           </div>
-          <div className="glass" style={{ padding: 20, textAlign: "center" }}>
-            <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--red-400)" }}>{urgentCount}</div>
-            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>Urgent Pending</div>
+          <div className="glass" style={{ padding: 12, textAlign: "center" }}>
+            <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--red-400)" }}>{urgentCount}</div>
+            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>Urgent Pending</div>
           </div>
           </div>
 

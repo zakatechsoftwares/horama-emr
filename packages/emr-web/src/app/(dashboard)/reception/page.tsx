@@ -56,7 +56,7 @@ export default function ReceptionPage() {
         <div className="sticky-stats-container">
 
         {/* Stats Row */}
-        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 16 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 12 }}>
           {[
             { label: "Total Today", value: visits.length, icon: "👥", color: "var(--teal-400)" },
             { label: "Waiting", value: statusGroups.waiting.length, icon: "⏳", color: "var(--amber-400)" },
@@ -64,11 +64,11 @@ export default function ReceptionPage() {
             { label: "Completed", value: statusGroups.done.length, icon: "✅", color: "var(--slate-400)" },
           ].map((s) => (
             <div key={s.label} className="glass stat-card animate-fade-up">
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-                <span style={{ fontSize: "1.5rem" }}>{s.icon}</span>
-                <span style={{ fontSize: "2rem", fontWeight: 800, color: s.color }}>{s.value}</span>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                <span style={{ fontSize: "1.1rem" }}>{s.icon}</span>
+                <span style={{ fontSize: "1.5rem", fontWeight: 800, color: s.color }}>{s.value}</span>
               </div>
-              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>{s.label}</div>
+              <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>{s.label}</div>
             </div>
           ))}
         </div>
