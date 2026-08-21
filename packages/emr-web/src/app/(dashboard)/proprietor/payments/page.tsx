@@ -140,11 +140,11 @@ export default function ProprietorPaymentsPage() {
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
         {/* Filter Panel */}
-        <div className="glass animate-fade-up" style={{ padding: "20px 24px", marginBottom: 20 }}>
-          <div style={{ fontWeight: 700, fontSize: "0.875rem", marginBottom: 16, color: "var(--teal-400)" }}>
+        <div className="glass animate-fade-up" style={{ padding: "12px 16px", marginBottom: 12 }}>
+          <div style={{ fontWeight: 700, fontSize: "0.8rem", marginBottom: 10, color: "var(--teal-400)" }}>
             🔍 Filters
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 12 }}>
             <div>
               <label className="form-label">Date From</label>
               <input
@@ -210,7 +210,7 @@ export default function ProprietorPaymentsPage() {
               />
             </div>
           </div>
-          <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+          <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
             <button className="btn btn-primary" onClick={handleApply}>Apply Filters</button>
             <button className="btn btn-secondary" onClick={handleReset}>Reset</button>
           </div>
@@ -221,8 +221,8 @@ export default function ProprietorPaymentsPage() {
           <div
             className="glass animate-fade-up"
             style={{
-              padding: "14px 24px",
-              marginBottom: 20,
+              padding: "10px 16px",
+              marginBottom: 12,
               display: "flex",
               gap: 24,
               flexWrap: "wrap",
@@ -231,11 +231,11 @@ export default function ProprietorPaymentsPage() {
             }}
           >
             <div>
-              <div style={{ fontSize: "0.7rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)", letterSpacing: "0.06em" }}>
+              <div style={{ fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)", letterSpacing: "0.06em" }}>
                 Showing {payments.length} of {data?.total} results
               </div>
-              <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--teal-400)" }}>{fmt(totalAmt)}</div>
-              <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Total in current view</div>
+              <div style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--teal-400)" }}>{fmt(totalAmt)}</div>
+              <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>Total in current view</div>
             </div>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               {Object.entries(byMethod).map(([m, amt]) => {

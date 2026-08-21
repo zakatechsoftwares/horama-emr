@@ -149,22 +149,22 @@ export default function ReceptionClaimsPage() {
         )}
 
         {(user?.role === "ACCOUNTANT" || user?.role === "PROPRIETOR") && (
-          <div className="glass animate-fade-up" style={{ padding: "16px 24px", marginBottom: 20, display: "flex", gap: 24, flexWrap: "wrap" }}>
+          <div className="glass animate-fade-up" style={{ padding: "10px 16px", marginBottom: 12, display: "flex", gap: 24, flexWrap: "wrap" }}>
             <div>
-              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 700 }}>Total Billed</div>
-              <div style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--text-primary)" }}>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 700 }}>Total Billed</div>
+              <div style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--text-primary)" }}>
                 {fmt(claims.reduce((s, c) => s + Number(c.claimAmount || 0), 0))}
               </div>
             </div>
             <div>
-              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 700 }}>Total Received</div>
-              <div style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--green-400)" }}>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 700 }}>Total Received</div>
+              <div style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--green-400)" }}>
                 {fmt(claims.reduce((s, c) => s + Number(c.amountReceived || 0), 0))}
               </div>
             </div>
             <div>
-              <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 700 }}>Total Discrepancy</div>
-              <div style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--red-400)" }}>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 700 }}>Total Discrepancy</div>
+              <div style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--red-400)" }}>
                 {fmt(claims.reduce((s, c) => s + Math.max(0, Number(c.claimAmount || 0) - Number(c.amountReceived || 0)), 0))}
               </div>
             </div>

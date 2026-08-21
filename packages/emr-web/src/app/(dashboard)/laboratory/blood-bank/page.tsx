@@ -44,22 +44,22 @@ export default function BloodBankPage() {
       <TopBar title="Blood Bank" subtitle="Unit inventory, transfusion requests & cross-matching" />
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
-          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16, marginBottom: 16 }}>
-            <div className="glass animate-fade-up" style={{ padding: 20 }}>
-              <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8 }}>Available Units</div>
-              <div style={{ fontSize: "1.75rem", fontWeight: 800, color: "var(--green-400)" }}>{availableUnits.length}</div>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 12 }}>
+            <div className="glass animate-fade-up" style={{ padding: 12 }}>
+              <div style={{ fontSize: "0.68rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>Available Units</div>
+              <div style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--green-400)" }}>{availableUnits.length}</div>
             </div>
-            <div className="glass animate-fade-up" style={{ padding: 20 }}>
-              <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8 }}>Pending Requests</div>
-              <div style={{ fontSize: "1.75rem", fontWeight: 800 }}>{requests.filter(r => r.status === "PENDING").length}</div>
+            <div className="glass animate-fade-up" style={{ padding: 12 }}>
+              <div style={{ fontSize: "0.68rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>Pending Requests</div>
+              <div style={{ fontSize: "1.4rem", fontWeight: 800 }}>{requests.filter(r => r.status === "PENDING").length}</div>
             </div>
-            <div className="glass animate-fade-up" style={{ padding: 20 }}>
-              <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8 }}>Cross-Match Pending</div>
-              <div style={{ fontSize: "1.75rem", fontWeight: 800, color: crossMatchPendingCount > 0 ? "var(--amber-400)" : "var(--text-primary)" }}>{crossMatchPendingCount}</div>
+            <div className="glass animate-fade-up" style={{ padding: 12 }}>
+              <div style={{ fontSize: "0.68rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>Cross-Match Pending</div>
+              <div style={{ fontSize: "1.4rem", fontWeight: 800, color: crossMatchPendingCount > 0 ? "var(--amber-400)" : "var(--text-primary)" }}>{crossMatchPendingCount}</div>
             </div>
-            <div className="glass animate-fade-up" style={{ padding: 20 }}>
-              <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8 }}>Expiring ≤7 Days</div>
-              <div style={{ fontSize: "1.75rem", fontWeight: 800, color: expiringSoon.length > 0 ? "var(--red-400)" : "var(--text-primary)" }}>{expiringSoon.length}</div>
+            <div className="glass animate-fade-up" style={{ padding: 12 }}>
+              <div style={{ fontSize: "0.68rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>Expiring ≤7 Days</div>
+              <div style={{ fontSize: "1.4rem", fontWeight: 800, color: expiringSoon.length > 0 ? "var(--red-400)" : "var(--text-primary)" }}>{expiringSoon.length}</div>
             </div>
           </div>
         </div>

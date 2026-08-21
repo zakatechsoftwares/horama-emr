@@ -55,26 +55,26 @@ export default function CashierInsurancePage() {
         <div className="sticky-stats-container">
 
         {/* KPI Cards */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 20, marginBottom: 16 }}>
-          <div className="glass animate-fade-up" style={{ padding: 20, animationDelay: "0ms" }}>
-            <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Total Claimed</div>
-            <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--teal-400)" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12, marginBottom: 12 }}>
+          <div className="glass animate-fade-up" style={{ padding: 12, animationDelay: "0ms" }}>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: 4 }}>Total Claimed</div>
+            <div style={{ fontSize: "1.4rem", fontWeight: 700, color: "var(--teal-400)" }}>
               ₦{totalClaimed.toLocaleString()}
             </div>
           </div>
-          <div className="glass animate-fade-up" style={{ padding: 20, animationDelay: "50ms" }}>
-            <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Pending Claims</div>
-            <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--amber-400)" }}>{pendingCount}</div>
+          <div className="glass animate-fade-up" style={{ padding: 12, animationDelay: "50ms" }}>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: 4 }}>Pending Claims</div>
+            <div style={{ fontSize: "1.4rem", fontWeight: 700, color: "var(--amber-400)" }}>{pendingCount}</div>
           </div>
-          <div className="glass animate-fade-up" style={{ padding: 20, animationDelay: "100ms" }}>
-            <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Approved Amount</div>
-            <div style={{ fontSize: "1.75rem", fontWeight: 700, color: "var(--green-400)" }}>
+          <div className="glass animate-fade-up" style={{ padding: 12, animationDelay: "100ms" }}>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: 4 }}>Approved Amount</div>
+            <div style={{ fontSize: "1.4rem", fontWeight: 700, color: "var(--green-400)" }}>
               ₦{approvedTotal.toLocaleString()}
             </div>
           </div>
-          <div className="glass animate-fade-up" style={{ padding: 20, animationDelay: "150ms" }}>
-            <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 8 }}>Total Claims</div>
-            <div style={{ fontSize: "1.75rem", fontWeight: 700 }}>{claims.length}</div>
+          <div className="glass animate-fade-up" style={{ padding: 12, animationDelay: "150ms" }}>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: 4 }}>Total Claims</div>
+            <div style={{ fontSize: "1.4rem", fontWeight: 700 }}>{claims.length}</div>
           </div>
         </div>
         </div>

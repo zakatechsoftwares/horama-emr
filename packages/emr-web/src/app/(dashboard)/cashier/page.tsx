@@ -57,17 +57,17 @@ export default function CashierPage() {
       <TopBar title="Cashier" subtitle="Invoice management & payment processing" />
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
-        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 16 }}>
+        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12, marginBottom: 12 }}>
           {[
             { label: "Pending Invoices", value: displayedInvoices.length, icon: "🧾", color: "var(--amber-400)" },
             { label: "Total Outstanding", value: fmt(displayedInvoices.reduce((s, i) => s + Number(i.balanceDue), 0)), icon: "💰", color: "var(--red-400)" },
           ].map((s) => (
             <div key={s.label} className="glass stat-card animate-fade-up">
-              <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8 }}>
-                <span style={{ fontSize: "1.5rem" }}>{s.icon}</span>
-                <span style={{ fontSize: typeof s.value === "string" ? "1.25rem" : "2rem", fontWeight: 800, color: s.color }}>{s.value}</span>
+              <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 6 }}>
+                <span style={{ fontSize: "1.1rem" }}>{s.icon}</span>
+                <span style={{ fontSize: typeof s.value === "string" ? "1.05rem" : "1.5rem", fontWeight: 800, color: s.color }}>{s.value}</span>
               </div>
-              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>{s.label}</div>
+              <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>{s.label}</div>
             </div>
           ))}
         </div>
