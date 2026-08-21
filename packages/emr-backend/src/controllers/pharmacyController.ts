@@ -214,7 +214,7 @@ router.delete("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), asyn
 // ── Stock Receipts ────────────────────────────────────────────────────────────
 
 // GET /api/pharmacy/receipts
-router.get("/receipts", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+router.get("/receipts", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   const { drugItemId } = req.query as Record<string, string>;
   const receipts = await prisma.stockReceipt.findMany({
     where: { drugItemId: drugItemId || undefined },

@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { SearchableSelect } from "@/components/SearchableSelect";
 import { getPacksNeeded } from "@emr/shared";
 
 interface PrescriptionLine {
@@ -17,7 +18,7 @@ interface PrescriptionLine {
   route: string;
   notes: string | null;
   status: string;
-  drugItem?: { id: string; sellingPrice: string | null; unit?: string; baseUnit?: string | null; conversionFactor?: number | null; shopStock?: { quantity: number }; brandName?: string | null; form?: string | null; strength?: string | null };
+  drugItem?: { id: string; unit?: string; baseUnit?: string | null; conversionFactor?: number | null; shopStock?: { quantity: number }; brandName?: string | null; form?: string | null; strength?: string | null };
   dispenses: { id: string; quantity: number; dispensedAt: string; batchNumber: string | null }[];
   isCleared?: boolean;
 }
@@ -58,7 +59,6 @@ export default function DispensePage() {
 
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [batches, setBatches] = useState<Record<string, string>>({});
-  const [prices, setPrices] = useState<Record<string, string>>({});
   const [dispensing, setDispensing] = useState<Record<string, boolean>>({});
   const [dispensingAll, setDispensingAll] = useState(false);
   const [error, setError] = useState("");
@@ -68,15 +68,48 @@ export default function DispensePage() {
   const { data: rx, isLoading } = useQuery<Prescription>({
     queryKey: ["prescription", rxId],
     queryFn: () => api.get(`/prescriptions/${rxId}`).then((r) => r.data),
-    onSuccess: (data: Prescription) => {
-      // Pre-fill prices from drug item selling price
-      const priceMap: Record<string, string> = {};
-      data.lines.forEach((l: any) => {
-        if (l.drugItem?.sellingPrice) priceMap[l.id] = l.drugItem.sellingPrice;
-      });
-      setPrices((prev) => ({ ...priceMap, ...prev }));
-    },
-  } as any);
+  });
+
+  // Batch numbers on record for each drug still awaiting dispensing, so the pharmacist
+  // picks from what's actually been received rather than free-typing a batch number.
+  // Keyed off a stable joined string (not the `rx` object) so a background refetch that
+  // returns the same ids in a new object doesn't hand useQueries a new array identity —
+  // that would restart every in-flight batch query before it ever resolves.
+  const activeDrugItemIdsKey = (rx?.lines ?? [])
+    .filter((l) => l.status !== "DISPENSED" && l.status !== "CANCELLED")
+    .map((l) => l.drugItem?.id)
+    .filter((id): id is string => !!id)
+    .sort()
+    .join(",");
+
+  const activeDrugItemIds = useMemo(
+    () => (activeDrugItemIdsKey ? Array.from(new Set(activeDrugItemIdsKey.split(","))) : []),
+    [activeDrugItemIdsKey]
+  );
+
+  const batchQueries = useQueries({
+    queries: activeDrugItemIds.map((drugItemId) => ({
+      queryKey: ["drug-receipts", drugItemId],
+      queryFn: () => api.get(`/pharmacy/receipts?drugItemId=${drugItemId}`).then((r) => r.data),
+    })),
+  });
+
+  const batchOptionsByDrugId = useMemo(() => {
+    const map: Record<string, { batchNumber: string; expiryDate: string | null }[]> = {};
+    activeDrugItemIds.forEach((drugItemId, idx) => {
+      const receipts: { batchNumber: string | null; expiryDate: string | null }[] = batchQueries[idx]?.data || [];
+      const seen = new Set<string>();
+      const options: { batchNumber: string; expiryDate: string | null }[] = [];
+      for (const r of receipts) {
+        if (r.batchNumber && !seen.has(r.batchNumber)) {
+          seen.add(r.batchNumber);
+          options.push({ batchNumber: r.batchNumber, expiryDate: r.expiryDate });
+        }
+      }
+      map[drugItemId] = options;
+    });
+    return map;
+  }, [activeDrugItemIds, batchQueries]);
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["prescription", rxId] });
@@ -98,7 +131,6 @@ export default function DispensePage() {
         prescriptionLineId: line.id,
         quantity: qty,
         batchNumber: batches[line.id] || null,
-        sellingPrice: prices[line.id] || null,
       });
       setSuccess(`✅ Dispensed ${qty} ${line.drugItem?.baseUnit || "pack"}(s) of ${line.drugName}`);
       invalidate();
@@ -203,8 +235,7 @@ export default function DispensePage() {
             const isCancelled = line.status === "CANCELLED";
             const shopQty = line.drugItem?.shopStock?.quantity ?? null;
             const hasStock = shopQty === null || shopQty >= remaining;
-            const unitPriceForTotal = parseFloat(prices[line.id] || "0") || 0;
-            const qtyForTotal = quantities[line.id] ?? remaining;
+            const batchOptions = line.drugItem?.id ? batchOptionsByDrugId[line.drugItem.id] || [] : [];
 
             return (
               <div
@@ -272,7 +303,7 @@ export default function DispensePage() {
                         ⚠️ Insufficient shop stock ({shopQty} {packUnit}(s) available, {remaining} needed). Transfer from store first.
                       </div>
                     )}
-                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "100px 1fr 1fr auto", gap: 12, alignItems: "flex-end" }}>
+                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "100px 1fr auto", gap: 12, alignItems: "flex-end" }}>
                       <div>
                         <label className="form-label">Qty ({packUnit}s)</label>
                         <input
@@ -286,28 +317,20 @@ export default function DispensePage() {
                       </div>
                       <div>
                         <label className="form-label">Batch No. <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>(optional)</span></label>
-                        <input
+                        <SearchableSelect
                           className="form-control"
                           value={batches[line.id] || ""}
                           onChange={(e) => setBatches((p) => ({ ...p, [line.id]: e.target.value }))}
-                          placeholder="Batch number"
-                        />
-                      </div>
-                      <div>
-                        <label className="form-label">Price (₦ per {packUnit}) <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>— updates catalog & this invoice</span></label>
-                        <input
-                          type="number"
-                          className="form-control"
-                          value={prices[line.id] || ""}
-                          onChange={(e) => setPrices((p) => ({ ...p, [line.id]: e.target.value }))}
-                          placeholder="0.00"
-                          min={0}
-                          step="0.01"
-                        />
-                        {unitPriceForTotal > 0 && (
-                          <div style={{ fontSize: "0.72rem", color: "var(--teal-400)", fontWeight: 600, marginTop: 4 }}>
-                            Total: ₦{(unitPriceForTotal * qtyForTotal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </div>
+                        >
+                          <option value="">— No batch selected —</option>
+                          {batchOptions.map((b) => (
+                            <option key={b.batchNumber} value={b.batchNumber}>
+                              {b.batchNumber}{b.expiryDate ? ` (exp. ${new Date(b.expiryDate).toLocaleDateString()})` : ""}
+                            </option>
+                          ))}
+                        </SearchableSelect>
+                        {batchOptions.length === 0 && (
+                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 4 }}>No batches on record for this drug</div>
                         )}
                       </div>
                       <button
