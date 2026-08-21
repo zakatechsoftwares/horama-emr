@@ -1,7 +1,7 @@
 import prisma from "../lib/prisma";
 import { generateInvoiceNumber } from "./numberService";
 import { wsManager } from "../lib/wsManager";
-import { NotificationType, UserRole } from "@emr/shared";
+import { NotificationType, UserRole, getPacksNeeded } from "@emr/shared";
 
 /**
  * Credits a non-insurance invoice with a payment atomically — the increment happens
@@ -192,28 +192,33 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   }
 
   // ── Drugs (from prescription lines) ───────────────────────────────────────
-  // line.quantity is already the final dispensable-unit count — it comes from
-  // calculatePrescriptionQuantity() on the frontend, which is strength- and form-aware
-  // (converts a weight-based dose like "500mg" against the drug's per-unit strength,
-  // and caps liquids/creams to 1 unit). Pharmacy dispensing decrements stock by this
-  // same number (see pharmacyController.ts's dispense handlers), so billing must use
-  // it as-is to match what's actually dispensed — re-deriving a quantity from dose/
-  // strength/conversionFactor here would double-apply the strength conversion.
+  // line.quantity is the atomic (tablet-level) count a doctor's dose/frequency/
+  // duration works out to — it comes from calculatePrescriptionQuantity() on the
+  // frontend and must not be re-derived here (that would double-apply the strength
+  // conversion). But DrugItem.sellingPrice/ShopStock/StoreStock/Dispense are all
+  // denominated in whole dispensing-unit containers (baseUnit, e.g. a 10-tablet
+  // pack) — a pharmacist can't sell or hand over a fractional pack. Billing has to
+  // convert the atomic quantity up to the number of packs that covers it before
+  // pricing, not price the atomic quantity directly.
   for (const prescription of encounter.prescriptions) {
     for (const line of prescription.lines) {
       let unitPrice = 0;
+      let packsNeeded = line.quantity;
       if (line.drugItemId) {
         const drug = await prisma.drugItem.findUnique({ where: { id: line.drugItemId } });
-        if (drug && drug.sellingPrice) {
-          unitPrice = Number(drug.sellingPrice);
+        if (drug) {
+          packsNeeded = getPacksNeeded(line.quantity, drug.conversionFactor);
+          if (drug.sellingPrice) {
+            unitPrice = Number(drug.sellingPrice);
+          }
         }
       }
       lines.push({
         drugItemId: line.drugItemId ?? undefined,
         description: `${line.drugName} ${line.dose} (${line.frequency} for ${line.duration}) x${line.quantity}`,
-        quantity: line.quantity,
+        quantity: packsNeeded,
         unitPrice: unitPrice,
-        totalPrice: unitPrice * line.quantity,
+        totalPrice: unitPrice * packsNeeded,
       });
     }
   }

@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { UserRole, NURSE_PRESCRIBABLE_DRUG_CATEGORIES } from "@emr/shared";
+import { UserRole, NURSE_PRESCRIBABLE_DRUG_CATEGORIES, getPacksNeeded } from "@emr/shared";
 
 const router = Router();
 router.use(authenticate);
@@ -76,9 +76,10 @@ router.get("/drugs/all", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
 router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
     const { sku, genericName, brandName, manufacturer, form, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category } = req.body;
-    // baseUnit is the required "Dispensing Unit" the frontend collects (the small,
-    // patient-facing unit); unit is the optional bulk/purchasing unit alongside
-    // conversionFactor — the DB column names are unswapped, only their roles are.
+    // baseUnit is the required "Dispensing Unit" the frontend collects (the bulk/
+    // selling container, e.g. "pack"); unit is the optional atomic/patient-facing
+    // unit (e.g. "tablet") alongside conversionFactor — the DB column names are
+    // unswapped, only their roles are.
     if (!genericName || !form || !baseUnit) {
       return res.status(400).json({ error: "genericName, form, and Dispensing Unit are required" });
     }
@@ -570,11 +571,17 @@ router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
     return res.status(400).json({ error: "This drug has been discontinued and cannot be dispensed." });
   }
 
+  // line.quantity is the atomic (tablet-level) clinical need; dispensedQty and this
+  // request's `quantity` are both counted in whole dispensing-unit packs (a pharmacist
+  // can't hand over a fraction of a sealed pack). packsNeeded bridges the two — see
+  // getPacksNeeded in @emr/shared.
+  const packsNeeded = getPacksNeeded(line.quantity, line.drugItem?.conversionFactor ?? null);
+
   // Anti-Fraud Validation: Prevent over-dispensing
-  const remainingQty = line.quantity - line.dispensedQty;
+  const remainingQty = packsNeeded - line.dispensedQty;
   if (quantity > remainingQty) {
-    return res.status(400).json({ 
-      error: `Fraud Prevention: You cannot dispense more than the prescribed and paid amount. Maximum allowed is ${remainingQty}.` 
+    return res.status(400).json({
+      error: `Fraud Prevention: You cannot dispense more than the prescribed and paid amount. Maximum allowed is ${remainingQty}.`
     });
   }
 
@@ -621,7 +628,7 @@ router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
 
   // Update line dispensed quantity & status
   const newDispensed = line.dispensedQty + quantity;
-  const newStatus = newDispensed >= line.quantity ? "DISPENSED" : "PARTIAL";
+  const newStatus = newDispensed >= packsNeeded ? "DISPENSED" : "PARTIAL";
   await prisma.prescriptionLine.update({
     where: { id: prescriptionLineId },
     data: { dispensedQty: newDispensed, status: newStatus },
@@ -639,7 +646,7 @@ router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
         where: { id: existingLine.id },
         data: {
           unitPrice: unitP,
-          totalPrice: unitP * line.quantity,
+          totalPrice: unitP * packsNeeded,
         },
       });
       // Recalc invoice totals
@@ -734,7 +741,10 @@ router.post("/dispense-all", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TE
       }
     }
 
-    const remaining = line.quantity - line.dispensedQty;
+    // line.quantity is atomic (tablets); dispensedQty/ShopStock/Dispense are all
+    // whole-pack counts — see getPacksNeeded in @emr/shared.
+    const packsNeeded = getPacksNeeded(line.quantity, line.drugItem?.conversionFactor ?? null);
+    const remaining = packsNeeded - line.dispensedQty;
     if (line.drugItemId) {
       const shopQty = line.drugItem?.shopStock?.quantity ?? 0;
       if (shopQty < remaining) {
@@ -751,7 +761,7 @@ router.post("/dispense-all", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TE
     });
     await prisma.prescriptionLine.update({
       where: { id: line.id },
-      data: { dispensedQty: line.quantity, status: "DISPENSED" },
+      data: { dispensedQty: packsNeeded, status: "DISPENSED" },
     });
   }
 

@@ -4,6 +4,7 @@ import { useRouter, useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { getPacksNeeded } from "@emr/shared";
 
 interface PrescriptionLine {
   id: string;
@@ -16,7 +17,7 @@ interface PrescriptionLine {
   route: string;
   notes: string | null;
   status: string;
-  drugItem?: { id: string; sellingPrice: string | null; shopStock?: { quantity: number } };
+  drugItem?: { id: string; sellingPrice: string | null; unit?: string; baseUnit?: string | null; conversionFactor?: number | null; shopStock?: { quantity: number } };
   dispenses: { id: string; quantity: number; dispensedAt: string; batchNumber: string | null }[];
   isCleared?: boolean;
 }
@@ -73,7 +74,8 @@ export default function DispensePage() {
   };
 
   const handleDispenseLine = async (line: PrescriptionLine) => {
-    const remaining = line.quantity - line.dispensedQty;
+    const packsNeeded = getPacksNeeded(line.quantity, line.drugItem?.conversionFactor ?? null);
+    const remaining = packsNeeded - line.dispensedQty;
     const qty = quantities[line.id] ?? remaining;
     if (!qty || qty <= 0) return;
 
@@ -87,7 +89,7 @@ export default function DispensePage() {
         batchNumber: batches[line.id] || null,
         sellingPrice: prices[line.id] || null,
       });
-      setSuccess(`✅ Dispensed ${qty} × ${line.drugName}`);
+      setSuccess(`✅ Dispensed ${qty} ${line.drugItem?.baseUnit || "pack"}(s) of ${line.drugName}`);
       invalidate();
     } catch (err: any) {
       setError(err.response?.data?.error || "Failed to dispense");
@@ -183,11 +185,15 @@ export default function DispensePage() {
         {/* Drug Lines */}
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {rx.lines.map((line) => {
-            const remaining = line.quantity - line.dispensedQty;
+            const packUnit = line.drugItem?.baseUnit || "pack";
+            const packsNeeded = getPacksNeeded(line.quantity, line.drugItem?.conversionFactor ?? null);
+            const remaining = packsNeeded - line.dispensedQty;
             const isDone = line.status === "DISPENSED";
             const isCancelled = line.status === "CANCELLED";
             const shopQty = line.drugItem?.shopStock?.quantity ?? null;
             const hasStock = shopQty === null || shopQty >= remaining;
+            const unitPriceForTotal = parseFloat(prices[line.id] || "0") || 0;
+            const qtyForTotal = quantities[line.id] ?? remaining;
 
             return (
               <div
@@ -209,9 +215,9 @@ export default function DispensePage() {
 
 
                     <div style={{ display: "flex", gap: 16, marginTop: 8, fontSize: "0.82rem" }}>
-                      <span>Ordered: <strong>{line.quantity}</strong></span>
-                      <span>Dispensed: <strong style={{ color: "var(--teal-400)" }}>{line.dispensedQty}</strong></span>
-                      <span>Remaining: <strong style={{ color: remaining > 0 ? "var(--amber-400)" : "var(--green-400)" }}>{remaining}</strong></span>
+                      <span>Ordered: <strong>{packsNeeded} {packUnit}(s)</strong> <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>({line.quantity} {line.drugItem?.unit || "unit"}s prescribed)</span></span>
+                      <span>Dispensed: <strong style={{ color: "var(--teal-400)" }}>{line.dispensedQty} {packUnit}(s)</strong></span>
+                      <span>Remaining: <strong style={{ color: remaining > 0 ? "var(--amber-400)" : "var(--green-400)" }}>{remaining} {packUnit}(s)</strong></span>
                       {shopQty !== null && (
                         <span>In Stock: <strong style={{ color: shopQty < remaining ? "var(--red-400)" : "var(--green-400)" }}>{shopQty}</strong></span>
                       )}
@@ -247,12 +253,12 @@ export default function DispensePage() {
                   <>
                     {!hasStock && (
                       <div style={{ padding: "8px 12px", background: "rgba(239,68,68,0.1)", borderRadius: "var(--radius-sm)", color: "var(--red-400)", fontSize: "0.78rem", marginBottom: 12 }}>
-                        ⚠️ Insufficient shop stock ({shopQty} available, {remaining} needed). Transfer from store first.
+                        ⚠️ Insufficient shop stock ({shopQty} {packUnit}(s) available, {remaining} needed). Transfer from store first.
                       </div>
                     )}
                     <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "100px 1fr 1fr auto", gap: 12, alignItems: "flex-end" }}>
                       <div>
-                        <label className="form-label">Qty</label>
+                        <label className="form-label">Qty ({packUnit}s)</label>
                         <input
                           type="number"
                           className="form-control"
@@ -272,7 +278,7 @@ export default function DispensePage() {
                         />
                       </div>
                       <div>
-                        <label className="form-label">Unit Price (₦) <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>(for invoice)</span></label>
+                        <label className="form-label">Price (₦ per {packUnit}) <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>— updates catalog & this invoice</span></label>
                         <input
                           type="number"
                           className="form-control"
@@ -282,6 +288,11 @@ export default function DispensePage() {
                           min={0}
                           step="0.01"
                         />
+                        {unitPriceForTotal > 0 && (
+                          <div style={{ fontSize: "0.72rem", color: "var(--teal-400)", fontWeight: 600, marginTop: 4 }}>
+                            Total: ₦{(unitPriceForTotal * qtyForTotal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </div>
+                        )}
                       </div>
                       <button
                         className="btn btn-primary"

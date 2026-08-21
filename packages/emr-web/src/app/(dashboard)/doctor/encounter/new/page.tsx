@@ -1567,7 +1567,7 @@ export default function NewEncounterPage() {
                                   >
                                     {(drug as any).isNearExpiry ? "⚠️ [NEAR EXPIRY] " : ""}
                                     {drug.genericName}{drug.brandName ? ` · ${drug.brandName}` : ""} {drug.strength && `(${drug.strength})`}
-                                    {(drug as any).conversionFactor ? ` [Sold per ${(drug as any).baseUnit}, 1 ${drug.unit} = ${(drug as any).conversionFactor} ${(drug as any).baseUnit}]` : ` [Sold per ${(drug as any).baseUnit}]`}
+                                    {(drug as any).conversionFactor ? ` [Sold per ${drug.unit}, 1 ${(drug as any).baseUnit} = ${(drug as any).conversionFactor} ${drug.unit}]` : ` [Sold per ${drug.unit || (drug as any).baseUnit}]`}
                                     {(drug as any).price ? ` — ₦${Number((drug as any).price).toLocaleString()}` : ""}
                                   </option>
                                 ))}

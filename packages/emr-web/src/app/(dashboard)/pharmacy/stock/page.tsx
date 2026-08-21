@@ -577,19 +577,19 @@ export default function PharmacyStockPage() {
             <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 680, padding: 28 }}>
               <h2 style={{ margin: "0 0 6px", fontSize: "1.125rem", fontWeight: 700 }}>Receive Stock (Multi-Batch Entry)</h2>
               <p style={{ margin: "0 0 20px", color: "var(--text-muted)", fontSize: "0.875rem" }}>
-                {receiveDrug.genericName} {receiveDrug.strength} — Current Store Stock: <strong>{receiveDrug.storeStock?.quantity ?? 0}</strong>
+                {receiveDrug.genericName} {receiveDrug.strength} — Current Store Stock: <strong>{receiveDrug.storeStock?.quantity ?? 0} {receiveDrug.baseUnit || "dispensing unit"}(s)</strong>
               </p>
               {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
               <form onSubmit={handleReceive}>
                 {/* Cost & Supplier Info */}
                 <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 14, marginBottom: 16 }}>
                   <div>
-                    <label className="form-label" title="Supplier purchase cost per unit">Purchase Cost / Unit (₦) *</label>
+                    <label className="form-label" title="Supplier purchase cost per dispensing unit">Purchase Cost (₦ per {receiveDrug.baseUnit || "dispensing unit"}) *</label>
                     <input type="number" className="form-control" value={receiveForm.unitCost} onChange={(e) => setReceiveForm((p) => ({ ...p, unitCost: e.target.value }))} required placeholder="e.g. 200.00" step="0.01" />
                     <span style={{ fontSize: "0.725rem", color: "var(--text-muted)" }}>Supplier purchase cost</span>
                   </div>
                   <div>
-                    <label className="form-label" title="Optional: Update retail price charged to patients">Retail Selling Price / Unit (₦)</label>
+                    <label className="form-label" title="Optional: Update retail price charged to patients">Retail Selling Price (₦ per {receiveDrug.baseUnit || "dispensing unit"})</label>
                     <input type="number" className="form-control" value={receiveForm.sellingPrice} onChange={(e) => setReceiveForm((p) => ({ ...p, sellingPrice: e.target.value }))} placeholder={`Current: ₦${receiveDrug.sellingPrice || '0.00'}`} step="0.01" />
                     <span style={{ fontSize: "0.725rem", color: "var(--text-muted)" }}>Leave blank to keep ₦{receiveDrug.sellingPrice || '0.00'}</span>
                   </div>
@@ -713,7 +713,7 @@ export default function PharmacyStockPage() {
                           />
                         </div>
                         <div>
-                          <label className="form-label" style={{ fontSize: "0.75rem", marginBottom: 4 }}>Quantity *</label>
+                          <label className="form-label" style={{ fontSize: "0.75rem", marginBottom: 4 }}>Quantity ({receiveDrug.baseUnit || "dispensing unit"}s) *</label>
                           <input
                             type="number"
                             className="form-control"
@@ -744,7 +744,7 @@ export default function PharmacyStockPage() {
                   </div>
 
                   <div style={{ marginTop: 12, fontSize: "0.85rem", fontWeight: 700, textAlign: "right", color: "var(--teal-400)" }}>
-                    Total Stock to Receive: {batchList.reduce((sum, b) => sum + (parseInt(b.quantity, 10) || 0), 0)} units
+                    Total Stock to Receive: {batchList.reduce((sum, b) => sum + (parseInt(b.quantity, 10) || 0), 0)} {receiveDrug.baseUnit || "dispensing unit"}(s)
                   </div>
                 </div>
 
@@ -893,7 +893,7 @@ export default function PharmacyStockPage() {
                             />
                           </div>
                           <div>
-                            <label className="form-label" style={{ fontSize: "0.725rem", marginBottom: 4 }}>Quantity *</label>
+                            <label className="form-label" style={{ fontSize: "0.725rem", marginBottom: 4 }}>Quantity ({editStoreDrug?.baseUnit || "dispensing unit"}s) *</label>
                             <input
                               type="number"
                               className="form-control"
@@ -952,7 +952,7 @@ export default function PharmacyStockPage() {
                     </div>
 
                     <div style={{ marginTop: 14, fontSize: "0.85rem", fontWeight: 700, textAlign: "right", color: "var(--teal-400)" }}>
-                      Updated Store Stock Balance: {editStoreBatches.reduce((sum, b) => sum + (parseInt(b.quantity, 10) || 0), 0)} units
+                      Updated Store Stock Balance: {editStoreBatches.reduce((sum, b) => sum + (parseInt(b.quantity, 10) || 0), 0)} {editStoreDrug?.baseUnit || "dispensing unit"}(s)
                     </div>
                   </div>
 

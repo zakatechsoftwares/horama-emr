@@ -176,6 +176,22 @@ export enum ServiceCategory {
 // consumables/supplies only — must match the strings used in DrugItem.category).
 export const NURSE_PRESCRIBABLE_DRUG_CATEGORIES = ["IV Fluid", "Consumable / Supply"];
 
+// DrugItem.conversionFactor null/0/negative means the dispensing unit (baseUnit,
+// e.g. "pack") and the atomic unit (unit, e.g. "tablet") are the same thing —
+// sold individually, one pack = one unit.
+export function getEffectiveConversionFactor(conversionFactor: number | null | undefined): number {
+  return conversionFactor && conversionFactor > 0 ? conversionFactor : 1;
+}
+
+// How many whole dispensing-unit containers (packs/cards) are needed to cover an
+// atomic-unit (tablet) quantity — always rounds up, since a pharmacist can't dispense
+// a fractional pack. This is the bridge between PrescriptionLine.quantity (atomic,
+// clinical need) and everything else in pharmacy — Dispense.quantity, ShopStock,
+// StoreStock, and billing — which are all denominated in dispensing units (packs).
+export function getPacksNeeded(atomicQuantity: number, conversionFactor: number | null | undefined): number {
+  return Math.ceil(atomicQuantity / getEffectiveConversionFactor(conversionFactor));
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // WebSocket event payload types
 // ─────────────────────────────────────────────────────────────────────────────
