@@ -30,7 +30,11 @@ export default function RadiologyQueuePage() {
   });
 
   const urgencyOrder: Record<string, number> = { STAT: 0, URGENT: 1, ROUTINE: 2 };
-  let displayQueue = [...queue].sort((a, b) => (urgencyOrder[a.urgency] ?? 2) - (urgencyOrder[b.urgency] ?? 2));
+  let displayQueue = [...queue].sort((a, b) => {
+    const urgencyDiff = (urgencyOrder[a.urgency] ?? 2) - (urgencyOrder[b.urgency] ?? 2);
+    if (urgencyDiff !== 0) return urgencyDiff;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
 
   const priorityClasses: Record<string, string> = {
     STAT: "badge-red",

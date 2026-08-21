@@ -101,6 +101,7 @@ router.get("/active", authenticate, async (req: Request, res: Response) => {
   try {
     const activeRecords = await prisma.labourRecord.findMany({
       where: { status: "ACTIVE" },
+      orderBy: { createdAt: "desc" },
       include: {
         patient: true,
         observations: {
