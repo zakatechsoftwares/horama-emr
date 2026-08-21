@@ -243,7 +243,6 @@ export default function ReceptionClaimsPage() {
           )}
         </div>
         </div>
-        </div>
 
         <div className="table-scroll-container animate-fade-up">
           <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
@@ -300,6 +299,7 @@ export default function ReceptionClaimsPage() {
                 ))}
               </tbody>
             </table>
+        </div>
         </div>
 
         {/* Audit Modal */}
