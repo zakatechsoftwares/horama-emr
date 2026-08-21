@@ -17,7 +17,7 @@ interface PrescriptionLine {
   route: string;
   notes: string | null;
   status: string;
-  drugItem?: { id: string; sellingPrice: string | null; unit?: string; baseUnit?: string | null; conversionFactor?: number | null; shopStock?: { quantity: number } };
+  drugItem?: { id: string; sellingPrice: string | null; unit?: string; baseUnit?: string | null; conversionFactor?: number | null; shopStock?: { quantity: number }; brandName?: string | null; form?: string | null; strength?: string | null };
   dispenses: { id: string; quantity: number; dispensedAt: string; batchNumber: string | null }[];
   isCleared?: boolean;
 }
@@ -39,6 +39,17 @@ const statusBadge: Record<string, string> = {
   PARTIAL: "badge-teal",
   DISPENSED: "badge-green",
 };
+
+function formLabel(f: string) {
+  return f.split("_").map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join(" ");
+}
+
+function drugDetails(drugItem?: { brandName?: string | null; form?: string | null; strength?: string | null }): string {
+  if (!drugItem) return "";
+  return [drugItem.brandName, drugItem.form ? formLabel(drugItem.form) : null, drugItem.strength]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 export default function DispensePage() {
   const { rxId } = useParams<{ rxId: string }>();
@@ -208,7 +219,12 @@ export default function DispensePage() {
                 {/* Drug header */}
                 <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: isDone ? 0 : 16 }}>
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 4 }}>{line.drugName}</div>
+                    <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 4 }}>
+                      {line.drugName}
+                      {drugDetails(line.drugItem) && (
+                        <span style={{ fontWeight: 400, color: "var(--text-muted)", fontSize: "0.85rem" }}> ({drugDetails(line.drugItem)})</span>
+                      )}
+                    </div>
                     <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
                       {line.dose} · {line.frequency} · {line.duration} · {line.route}
                     </div>
