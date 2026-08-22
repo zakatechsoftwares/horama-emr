@@ -24,6 +24,7 @@ export interface LoadingDoseRegimen {
   route: string;
   steps: LoadingDoseStep[];
   maintenance: {
+    frequency: string;
     doseQty: string;
     doseUnit: string;
     durationQty: string;
@@ -33,12 +34,14 @@ export interface LoadingDoseRegimen {
 
 /**
  * Expands an in-progress loading-dose regimen (e.g. artesunate at 0h/12h/24h,
- * then daily) into the flat PrescriptionLine-shaped objects the backend expects —
- * one line per administration time, sharing a regimenGroupId. Rows with no dose
- * entered are skipped (that's how a doctor "removes" a step without deleting the
- * whole regimen entry). Quantity for each line reuses calculatePrescriptionQuantity
- * unchanged: loading steps use duration "1 dose" (an exact one-administration
- * count), the maintenance step uses frequency "OD" with a normal day/week duration.
+ * then continuing at a doctor-chosen frequency) into the flat PrescriptionLine-shaped
+ * objects the backend expects — one line per administration time, sharing a
+ * regimenGroupId, all carrying the same doctor-set route. Rows with no dose entered
+ * are skipped (that's how a doctor "removes" a step without deleting the whole
+ * regimen entry). Quantity for each line reuses calculatePrescriptionQuantity
+ * unchanged: loading steps use duration "1 dose" (an exact one-administration count);
+ * the continuation step uses whatever frequency the doctor picked (same options as
+ * a regular, non-loading-dose prescription), with a normal day/week duration.
  */
 export function expandLoadingDoseRegimens(regimens: LoadingDoseRegimen[], pharmacyDrugs: any[]): any[] {
   const lines: any[] = [];
@@ -67,9 +70,9 @@ export function expandLoadingDoseRegimens(regimens: LoadingDoseRegimen[], pharma
       });
     }
 
-    if (regimen.maintenance.doseQty) {
+    if (regimen.maintenance.doseQty && regimen.maintenance.frequency) {
       const dose = `${regimen.maintenance.doseQty} ${regimen.maintenance.doseUnit}`.trim();
-      const frequency = "OD (loading dose regimen, daily thereafter)";
+      const frequency = regimen.maintenance.frequency;
       const duration = `${regimen.maintenance.durationQty} ${regimen.maintenance.durationUnit}`.trim();
       lines.push({
         drugItemId: regimen.drugItemId,
@@ -80,7 +83,7 @@ export function expandLoadingDoseRegimens(regimens: LoadingDoseRegimen[], pharma
         duration,
         quantity: calculatePrescriptionQuantity(dose, frequency, duration, drug?.strength, drug?.form),
         regimenGroupId: regimen.regimenGroupId,
-        regimenStep: "Daily",
+        regimenStep: "Maintenance",
       });
     }
   }

@@ -303,7 +303,7 @@ export default function DispensePage() {
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: isDone ? 0 : 16 }}>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 4 }}>
-              {line.regimenStep ? `${line.regimenStep === "Daily" ? "Then daily" : `At ${line.regimenStep}`}` : line.drugName}
+              {line.regimenStep ? `${line.regimenStep === "Maintenance" ? "Then" : `At ${line.regimenStep}`}` : line.drugName}
               {drugDetails(line.drugItem) && (
                 <span style={{ fontWeight: 400, color: "var(--text-muted)", fontSize: "0.85rem" }}> ({drugDetails(line.drugItem)})</span>
               )}

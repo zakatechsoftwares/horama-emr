@@ -88,7 +88,7 @@ export default function ParenteralAdministrationPage() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
           <div>
             <div style={{ fontWeight: 700 }}>
-              {line.regimenStep ? (line.regimenStep === "Daily" ? "Then daily" : `At ${line.regimenStep}`) : line.drugName} <span className={`badge ${routeBadge[line.route] || "badge-slate"}`} style={{ marginLeft: 6 }}>{line.route}</span>
+              {line.regimenStep ? (line.regimenStep === "Maintenance" ? "Then" : `At ${line.regimenStep}`) : line.drugName} <span className={`badge ${routeBadge[line.route] || "badge-slate"}`} style={{ marginLeft: 6 }}>{line.route}</span>
             </div>
             <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: 2 }}>
               {line.dose} · {line.frequency} · {line.duration}
