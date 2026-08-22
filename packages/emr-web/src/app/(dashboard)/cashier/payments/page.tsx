@@ -18,10 +18,26 @@ interface PaymentRecord {
   paidAt: string;
   processedBy?: { firstName: string; lastName: string; staffId: string; role: string };
   invoice: {
+    id?: string;
     invoiceNo: string;
     totalAmount: number;
+    discount?: number;
+    netAmount?: number;
+    paidAmount?: number;
+    balanceDue?: number;
     paymentType: string;
-    patient: { firstName: string; lastName: string; hospitalNumber: string };
+    createdAt?: string;
+    patient: { firstName: string; lastName: string; hospitalNumber: string; phone?: string };
+    lines?: {
+      id?: string;
+      description?: string;
+      quantity?: number;
+      unitPrice?: number;
+      totalPrice?: number;
+      amount?: number;
+      service?: { name?: string };
+      drugItem?: { genericName?: string };
+    }[];
   };
 }
 
@@ -96,6 +112,8 @@ export default function CashierPaymentsPage() {
   const totalAmt = payments.reduce((s, p) => s + Number(p.amount), 0);
 
   const handleApply = () => { setApplied({ from, to, method, patient }); setPage(1); };
+
+  const [breakdownPayment, setBreakdownPayment] = useState<PaymentRecord | null>(null);
 
   return (
     <>
@@ -191,7 +209,7 @@ export default function CashierPaymentsPage() {
                     <th>Method</th>
                     <th style={{ textAlign: "right" }}>Amount</th>
                     <th>Reference</th>
-                    <th style={{ textAlign: "right" }}>Action</th>
+                    <th style={{ textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -245,11 +263,20 @@ export default function CashierPaymentsPage() {
                           {p.reference || "—"}
                         </td>
                         <td style={{ textAlign: "right" }}>
-                          <button className="btn btn-secondary btn-sm" onClick={() => handlePrintClick(p)} disabled={isPrinting && selectedPayment?.id === p.id}>
-                            {isPrinting && selectedPayment?.id === p.id ? (
-                              <span style={{ display: "inline-block", animation: "spin 1s linear infinite" }}>⏳</span>
-                            ) : "🖨️ Print"}
-                          </button>
+                          <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                            <button
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => setBreakdownPayment(p)}
+                              title="View Invoice Items Breakdown"
+                            >
+                              📋 Items
+                            </button>
+                            <button className="btn btn-primary btn-sm" onClick={() => handlePrintClick(p)} disabled={isPrinting && selectedPayment?.id === p.id}>
+                              {isPrinting && selectedPayment?.id === p.id ? (
+                                <span style={{ display: "inline-block", animation: "spin 1s linear infinite" }}>⏳</span>
+                              ) : "🖨️ Print"}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -267,6 +294,133 @@ export default function CashierPaymentsPage() {
           )}
         </div>
       </div>
+
+      {/* Itemized Invoice Breakdown Modal */}
+      {breakdownPayment && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+          <div className="glass card animate-scale-up" style={{ maxWidth: 700, width: "100%", maxHeight: "90vh", overflowY: "auto", padding: 24, borderRadius: "var(--radius-lg)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16, borderBottom: "1px solid var(--border-color)", paddingBottom: 12 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: "1.25rem", fontWeight: 700 }}>
+                  Invoice Items Breakdown
+                </h2>
+                <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 2 }}>
+                  Invoice <strong style={{ color: "var(--teal-400)" }}>#{breakdownPayment.invoice?.invoiceNo}</strong> • Receipt <strong style={{ color: "var(--green-400)" }}>#{breakdownPayment.receiptNo}</strong>
+                </div>
+              </div>
+              <button className="btn btn-secondary btn-sm" onClick={() => setBreakdownPayment(null)}>✕ Close</button>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16, background: "rgba(255,255,255,0.03)", padding: 12, borderRadius: 8 }}>
+              <div>
+                <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", textTransform: "uppercase", fontWeight: 700 }}>Patient</div>
+                <div style={{ fontWeight: 600, fontSize: "0.95rem" }}>
+                  {breakdownPayment.invoice?.patient?.firstName} {breakdownPayment.invoice?.patient?.lastName}
+                </div>
+                <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                  Hospital No: {breakdownPayment.invoice?.patient?.hospitalNumber}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", textTransform: "uppercase", fontWeight: 700 }}>Payment Details</div>
+                <div style={{ fontSize: "0.85rem" }}>
+                  Method: <strong>{breakdownPayment.method.replace(/_/g, " ")}</strong>
+                </div>
+                <div style={{ fontSize: "0.85rem", color: "var(--green-400)", fontWeight: 700 }}>
+                  Paid Amount: {fmt(Number(breakdownPayment.amount))}
+                </div>
+              </div>
+            </div>
+
+            <h4 style={{ margin: "16px 0 8px", fontSize: "0.9rem", textTransform: "uppercase", color: "var(--teal-400)", fontWeight: 700 }}>
+              Billed Items List ({breakdownPayment.invoice?.lines?.length || 0})
+            </h4>
+
+            <div className="overflow-x-auto" style={{ background: "rgba(0,0,0,0.2)", borderRadius: 8, border: "1px solid var(--border-color)", marginBottom: 16 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+                <thead>
+                  <tr style={{ borderBottom: "1px solid var(--border-color)", background: "rgba(255,255,255,0.05)" }}>
+                    <th style={{ padding: "8px 12px", textAlign: "left" }}>#</th>
+                    <th style={{ padding: "8px 12px", textAlign: "left" }}>Description</th>
+                    <th style={{ padding: "8px 12px", textAlign: "center", width: 60 }}>Qty</th>
+                    <th style={{ padding: "8px 12px", textAlign: "right", width: 110 }}>Unit Price</th>
+                    <th style={{ padding: "8px 12px", textAlign: "right", width: 120 }}>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {breakdownPayment.invoice?.lines && breakdownPayment.invoice.lines.length > 0 ? (
+                    breakdownPayment.invoice.lines.map((line, idx) => {
+                      const desc = line.description || line.service?.name || line.drugItem?.genericName || `Item #${idx + 1}`;
+                      const qty = line.quantity || 1;
+                      const price = Number(line.unitPrice || 0);
+                      const total = Number(line.totalPrice || line.amount || price * qty);
+                      return (
+                        <tr key={idx} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                          <td style={{ padding: "8px 12px", color: "var(--text-muted)" }}>{idx + 1}</td>
+                          <td style={{ padding: "8px 12px", fontWeight: 600 }}>{desc}</td>
+                          <td style={{ padding: "8px 12px", textAlign: "center" }}>{qty}</td>
+                          <td style={{ padding: "8px 12px", textAlign: "right" }}>{fmt(price)}</td>
+                          <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 700, color: "var(--teal-400)" }}>{fmt(total)}</td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td colSpan={5} style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)", fontStyle: "italic" }}>
+                        No individual line items detailed for this invoice.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Financial Summary Box */}
+            <div style={{ background: "rgba(0,0,0,0.3)", padding: 14, borderRadius: 8, border: "1px solid var(--border-color)", fontSize: "0.85rem", marginBottom: 20 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                <span style={{ color: "var(--text-muted)" }}>Gross Invoice Total:</span>
+                <span style={{ fontWeight: 600 }}>{fmt(Number(breakdownPayment.invoice?.totalAmount || breakdownPayment.amount))}</span>
+              </div>
+              {Number(breakdownPayment.invoice?.discount || 0) > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4, color: "var(--green-400)" }}>
+                  <span>Discount Applied:</span>
+                  <span>- {fmt(Number(breakdownPayment.invoice?.discount))}</span>
+                </div>
+              )}
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4, borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: 4, fontWeight: 700 }}>
+                <span>Net Invoice Amount:</span>
+                <span>{fmt(Number(breakdownPayment.invoice?.netAmount || breakdownPayment.invoice?.totalAmount || breakdownPayment.amount))}</span>
+              </div>
+              {breakdownPayment.invoice?.paidAmount !== undefined && (
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4, color: "var(--teal-400)" }}>
+                  <span>Total Paid to Date:</span>
+                  <span>{fmt(Number(breakdownPayment.invoice.paidAmount))}</span>
+                </div>
+              )}
+              {breakdownPayment.invoice?.balanceDue !== undefined && (
+                <div style={{ display: "flex", justifyContent: "space-between", color: Number(breakdownPayment.invoice.balanceDue) > 0 ? "var(--red-400)" : "var(--green-400)", fontWeight: 700 }}>
+                  <span>Balance Remaining Due:</span>
+                  <span>{fmt(Number(breakdownPayment.invoice.balanceDue))}</span>
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+              <button className="btn btn-secondary" onClick={() => setBreakdownPayment(null)}>Close</button>
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  const p = breakdownPayment;
+                  setBreakdownPayment(null);
+                  handlePrintClick(p);
+                }}
+              >
+                🖨️ Print Full Receipt
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

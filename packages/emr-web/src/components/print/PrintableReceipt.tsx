@@ -43,39 +43,117 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
           </div>
         </div>
 
-        {/* Details */}
-        <div style={{ marginBottom: 40, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 30 }}>
+        {/* Customer & Payment Info Details */}
+        <div style={{ marginBottom: 30, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 30 }}>
           <div>
-            <h3 style={{ margin: "0 0 8px", fontSize: "1rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4 }}>Received From</h3>
+            <h3 style={{ margin: "0 0 8px", fontSize: "0.95rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4, textTransform: "uppercase" }}>Patient Details</h3>
             {payment.invoice?.patient ? (
               <>
-                <div style={{ fontSize: "0.95rem", fontWeight: 600 }}>{payment.invoice.patient.firstName} {payment.invoice.patient.lastName}</div>
-                <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Hospital No: {payment.invoice.patient.hospitalNumber}</div>
+                <div style={{ fontSize: "0.95rem", fontWeight: 700 }}>{payment.invoice.patient.firstName} {payment.invoice.patient.lastName}</div>
+                <div style={{ fontSize: "0.85rem", marginTop: 4, color: "#333" }}>Hospital No: <strong>{payment.invoice.patient.hospitalNumber}</strong></div>
+                {payment.invoice.patient.phone && (
+                  <div style={{ fontSize: "0.85rem", marginTop: 2, color: "#555" }}>Phone: {payment.invoice.patient.phone}</div>
+                )}
               </>
             ) : (
               <div style={{ fontSize: "0.95rem", fontWeight: 600 }}>N/A</div>
             )}
           </div>
           <div>
-            <h3 style={{ margin: "0 0 8px", fontSize: "1rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4 }}>Payment Information</h3>
-            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Method: <strong>{payment.method.replace(/_/g, " ")}</strong></div>
-            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Reference: {payment.reference || "N/A"}</div>
+            <h3 style={{ margin: "0 0 8px", fontSize: "0.95rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4, textTransform: "uppercase" }}>Payment Info</h3>
+            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Payment Method: <strong>{payment.method.replace(/_/g, " ")}</strong></div>
+            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Reference: <strong>{payment.reference || "N/A"}</strong></div>
             {payment.invoice?.invoiceNo && (
-              <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Invoice No: {payment.invoice.invoiceNo}</div>
+              <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Invoice No: <strong>{payment.invoice.invoiceNo}</strong></div>
             )}
           </div>
         </div>
 
-        {/* Amount */}
-        <div style={{ padding: "20px 30px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8, textAlign: "center", marginBottom: 40 }}>
-          <div style={{ fontSize: "1rem", color: "#64748b", marginBottom: 8, textTransform: "uppercase", letterSpacing: 1 }}>Amount Paid</div>
-          <div style={{ fontSize: "2.5rem", fontWeight: 800, color: "#0f172a" }}>
-            ₦{Number(payment.amount).toLocaleString("en-NG", { minimumFractionDigits: 2 })}
+        {/* Itemized Invoice Breakdown Table */}
+        <div style={{ marginBottom: 30 }}>
+          <h3 style={{ margin: "0 0 12px", fontSize: "0.95rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, borderBottom: "2px solid #000", paddingBottom: 6 }}>
+            Billed Items Breakdown
+          </h3>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+            <thead>
+              <tr style={{ background: "#f1f5f9", borderBottom: "2px solid #cbd5e1" }}>
+                <th style={{ padding: "8px 10px", textAlign: "left" }}>#</th>
+                <th style={{ padding: "8px 10px", textAlign: "left" }}>Item Description</th>
+                <th style={{ padding: "8px 10px", textAlign: "center", width: 60 }}>Qty</th>
+                <th style={{ padding: "8px 10px", textAlign: "right", width: 110 }}>Unit Price (₦)</th>
+                <th style={{ padding: "8px 10px", textAlign: "right", width: 120 }}>Total (₦)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payment.invoice?.lines && payment.invoice.lines.length > 0 ? (
+                payment.invoice.lines.map((line: any, idx: number) => {
+                  const desc = line.description || line.service?.name || line.drugItem?.genericName || `Item #${idx + 1}`;
+                  const qty = line.quantity || 1;
+                  const price = Number(line.unitPrice || 0);
+                  const total = Number(line.totalPrice || line.amount || price * qty);
+                  return (
+                    <tr key={idx} style={{ borderBottom: "1px solid #e2e8f0" }}>
+                      <td style={{ padding: "8px 10px", color: "#64748b" }}>{idx + 1}</td>
+                      <td style={{ padding: "8px 10px", fontWeight: 600, color: "#1e293b" }}>{desc}</td>
+                      <td style={{ padding: "8px 10px", textAlign: "center" }}>{qty}</td>
+                      <td style={{ padding: "8px 10px", textAlign: "right" }}>{price.toLocaleString("en-NG", { minimumFractionDigits: 2 })}</td>
+                      <td style={{ padding: "8px 10px", textAlign: "right", fontWeight: 700 }}>{total.toLocaleString("en-NG", { minimumFractionDigits: 2 })}</td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan={5} style={{ padding: "16px 10px", textAlign: "center", color: "#64748b", fontStyle: "italic" }}>
+                    Payment towards Invoice #{payment.invoice?.invoiceNo || "N/A"}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Financial Summary & Amount Paid */}
+        <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 30, marginBottom: 40, alignItems: "start" }}>
+          <div style={{ padding: "16px 20px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8 }}>
+            <div style={{ fontSize: "0.8rem", color: "#64748b", textTransform: "uppercase", fontWeight: 700, marginBottom: 8 }}>Financial Summary</div>
+            <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: "0.85rem" }}>
+              <span style={{ color: "#475569" }}>Invoice Subtotal:</span>
+              <span style={{ fontWeight: 600 }}>₦{Number(payment.invoice?.totalAmount || payment.amount).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</span>
+            </div>
+            {Number(payment.invoice?.discount || 0) > 0 && (
+              <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: "0.85rem", color: "#059669" }}>
+                <span>Discount Applied:</span>
+                <span style={{ fontWeight: 600 }}>- ₦{Number(payment.invoice.discount).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</span>
+              </div>
+            )}
+            <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: "0.85rem", borderTop: "1px solid #cbd5e1", marginTop: 4, fontWeight: 700 }}>
+              <span>Net Payable:</span>
+              <span>₦{Number(payment.invoice?.netAmount || payment.invoice?.totalAmount || payment.amount).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</span>
+            </div>
+            {payment.invoice?.paidAmount !== undefined && (
+              <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: "0.85rem", color: "#0284c7" }}>
+                <span>Total Paid to Date:</span>
+                <span style={{ fontWeight: 700 }}>₦{Number(payment.invoice.paidAmount).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</span>
+              </div>
+            )}
+            {payment.invoice?.balanceDue !== undefined && (
+              <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", fontSize: "0.85rem", color: Number(payment.invoice.balanceDue) > 0 ? "#dc2626" : "#059669", fontWeight: 700 }}>
+                <span>Balance Remaining:</span>
+                <span>₦{Number(payment.invoice.balanceDue).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</span>
+              </div>
+            )}
+          </div>
+
+          <div style={{ padding: "20px 24px", background: "#f0fdf4", border: "2px solid #16a34a", borderRadius: 8, textAlign: "center" }}>
+            <div style={{ fontSize: "0.85rem", color: "#15803d", marginBottom: 6, textTransform: "uppercase", fontWeight: 800, letterSpacing: 1 }}>Amount Paid (This Receipt)</div>
+            <div style={{ fontSize: "2.2rem", fontWeight: 900, color: "#166534" }}>
+              ₦{Number(payment.amount).toLocaleString("en-NG", { minimumFractionDigits: 2 })}
+            </div>
           </div>
         </div>
 
         {/* Signatures */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 40, marginTop: 80 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 40, marginTop: 40 }}>
           <div style={{ textAlign: "center" }}>
             <div style={{ borderBottom: "1px solid #000", width: "80%", margin: "0 auto", height: 40 }}></div>
             <div style={{ marginTop: 8, fontSize: "0.85rem", fontWeight: 600 }}>Customer Signature</div>
@@ -93,9 +171,9 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
         </div>
 
         {/* Footer */}
-        <div style={{ marginTop: 80, fontSize: "0.85rem", color: "#555", textAlign: "center", borderTop: "1px solid #eee", paddingTop: 20 }}>
-          <p>Thank you for choosing Horama Specialist Hospital.</p>
-          <p>Printed by {user ? `${user.firstName} ${user.lastName}` : 'System'} on {new Date().toLocaleString()}</p>
+        <div style={{ marginTop: 40, fontSize: "0.8rem", color: "#64748b", textAlign: "center", borderTop: "1px solid #eee", paddingTop: 16 }}>
+          <p style={{ margin: 0 }}>Thank you for choosing Horama Specialist Hospital.</p>
+          <p style={{ margin: "4px 0 0" }}>Printed by {user ? `${user.firstName} ${user.lastName}` : 'System'} on {new Date().toLocaleString()}</p>
         </div>
       </div>
     );
