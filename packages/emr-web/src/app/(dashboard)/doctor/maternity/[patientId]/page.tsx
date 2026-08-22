@@ -135,7 +135,14 @@ export default function MaternityPatientBinder() {
       const encounterId = encRes.data.id;
       
       if (moduleData.rxLines?.length > 0) {
-         await api.post("/prescriptions", { encounterId, patientId, lines: moduleData.rxLines, notes: `${notes} prescriptions` });
+         // Loading-dose regimen lines already carry a combined dose/duration string
+         // (built by expandLoadingDoseRegimens) — only combine for manually-entered
+         // lines, which still hold the split doseQty/doseUnit/durationQty/durationUnit
+         // fields ConsultationOrders' rx table edits directly.
+         const mappedLines = moduleData.rxLines.map((l: any) => (
+           l.regimenGroupId ? l : { ...l, dose: `${l.doseQty || ""} ${l.doseUnit || ""}`.trim(), duration: `${l.durationQty || ""} ${l.durationUnit || ""}`.trim() }
+         ));
+         await api.post("/prescriptions", { encounterId, patientId, lines: mappedLines, notes: `${notes} prescriptions` });
       }
       if (moduleData.invOrders?.length > 0) {
          await api.post("/investigations", { encounterId, patientId, orders: moduleData.invOrders });

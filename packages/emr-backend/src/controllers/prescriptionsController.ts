@@ -71,6 +71,8 @@ router.post(
             quantity: l.quantity,
             route: l.route,
             notes: l.notes,
+            regimenGroupId: l.regimenGroupId || null,
+            regimenStep: l.regimenStep || null,
           })),
         },
       },

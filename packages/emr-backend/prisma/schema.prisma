@@ -367,6 +367,12 @@ model PrescriptionLine {
   // pharmacist to a specific IV/IM drug line for the nurse's administration — not a
   // separately billed prescription item, just a normal dispensable line scoped to its parent.
   parentLineId    String?
+  // Groups the several PrescriptionLines that make up one irregular loading-dose
+  // regimen (e.g. artesunate at 0h/12h/24h then daily) — each administration time
+  // is its own ordinary line, sharing this id, tagged with regimenStep (e.g. "0h",
+  // "12h", "Daily") for display/ordering. Not a relation: siblings, not parent/child.
+  regimenGroupId  String?
+  regimenStep     String?
   dispenses       Dispense[]
   administrations MedicationAdministration[]
   drugItem        DrugItem?                  @relation(fields: [drugItemId], references: [id])
@@ -499,6 +505,7 @@ model DrugItem {
   sellingPrice      Decimal?           @db.Decimal(12, 2)
   category          String?
   isActive          Boolean            @default(true)
+  requiresLoadingDose Boolean          @default(false)
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   invoiceLines      InvoiceLine[]

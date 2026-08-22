@@ -75,7 +75,7 @@ router.get("/drugs/all", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
 // POST /api/pharmacy/drugs
 router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
-    const { sku, genericName, brandName, manufacturer, form, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category } = req.body;
+    const { sku, genericName, brandName, manufacturer, form, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category, requiresLoadingDose } = req.body;
     // baseUnit is the required "Dispensing Unit" the frontend collects (the bulk/
     // selling container, e.g. "pack"); unit is the optional atomic/patient-facing
     // unit (e.g. "tablet") alongside conversionFactor — the DB column names are
@@ -111,6 +111,7 @@ router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req
         minimumStock: minimumStock !== undefined && minimumStock !== null && minimumStock !== "" ? parseInt(minimumStock, 10) : 10,
         sellingPrice: sellingPrice !== undefined && sellingPrice !== null && sellingPrice !== "" ? parseFloat(sellingPrice) : null,
         category: category || null,
+        requiresLoadingDose: !!requiresLoadingDose,
       },
     });
     await prisma.storeStock.create({ data: { drugItemId: drug.id, quantity: 0 } });
@@ -129,7 +130,7 @@ router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req
 // PATCH /api/pharmacy/drugs/:id
 router.patch("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
-    const { sku, genericName, brandName, manufacturer, form, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category, isActive } = req.body;
+    const { sku, genericName, brandName, manufacturer, form, strength, unit, baseUnit, conversionFactor, minimumStock, sellingPrice, category, isActive, requiresLoadingDose } = req.body;
 
     const currentDrug = await prisma.drugItem.findUnique({ where: { id: req.params.id as string } });
     if (!currentDrug) return res.status(404).json({ error: "Drug not found" });
@@ -171,6 +172,7 @@ router.patch("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async
         ...(sellingPrice !== undefined && { sellingPrice: sellingPrice !== null && sellingPrice !== "" ? parseFloat(sellingPrice) : null }),
         ...(category !== undefined && { category }),
         ...(isActive !== undefined && { isActive }),
+        ...(requiresLoadingDose !== undefined && { requiresLoadingDose }),
       },
       include: { shopStock: true, storeStock: true },
     });
