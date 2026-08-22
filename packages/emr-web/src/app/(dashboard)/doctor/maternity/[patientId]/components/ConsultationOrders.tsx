@@ -138,13 +138,12 @@ export function ConsultationOrders({
                               regimenGroupId: crypto.randomUUID(),
                               drugItemId: drug.id,
                               drugName: drug.genericName,
-                              route: line.route || "IV",
                               steps: [
-                                { hour: "0", doseQty: "", doseUnit: "mg" },
-                                { hour: "12", doseQty: "", doseUnit: "mg" },
-                                { hour: "24", doseQty: "", doseUnit: "mg" },
+                                { hour: "0", doseQty: "", doseUnit: "mg", route: line.route || "IV" },
+                                { hour: "12", doseQty: "", doseUnit: "mg", route: line.route || "IV" },
+                                { hour: "24", doseQty: "", doseUnit: "mg", route: line.route || "IV" },
                               ],
-                              maintenance: { frequency: "OD", doseQty: "", doseUnit: "mg", durationQty: "", durationUnit: "days" },
+                              maintenance: { frequency: "OD", doseQty: "", doseUnit: "mg", durationQty: "", durationUnit: "days", route: line.route || "IV" },
                             }]);
                             return;
                           }

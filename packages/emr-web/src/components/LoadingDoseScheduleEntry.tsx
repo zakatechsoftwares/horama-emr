@@ -13,18 +13,21 @@ interface Props {
 
 /**
  * Captures an irregular loading-dose regimen (e.g. artesunate: 0h/12h/24h, then
- * continuing at a doctor-chosen frequency) for one drug — a shared route, a free
- * add/remove list of administration times (not fixed to exactly 3), each with its
- * own dose, plus one continuation row with the same frequency options as a regular
- * prescription. Reused identically across encounter/new, the ward round note, and
- * ANC's ConsultationOrders — the only place this input shape needs to exist.
+ * continuing at a doctor-chosen frequency) for one drug — a free add/remove list
+ * of administration times (not fixed to exactly 3), each with its own dose AND
+ * route (a regimen can switch route partway, e.g. IV loading then an oral
+ * continuation), plus one continuation row with the same frequency options as a
+ * regular prescription. Reused identically across encounter/new, the ward round
+ * note, and ANC's ConsultationOrders — the only place this input shape needs to
+ * exist.
  */
 export function LoadingDoseScheduleEntry({ regimen, onChange, onRemove }: Props) {
   const updateStep = (index: number, fields: Partial<LoadingDoseRegimen["steps"][0]>) => {
     onChange({ ...regimen, steps: regimen.steps.map((s, i) => (i === index ? { ...s, ...fields } : s)) });
   };
   const addStep = () => {
-    onChange({ ...regimen, steps: [...regimen.steps, { hour: "", doseQty: "", doseUnit: "mg" }] });
+    const lastRoute = regimen.steps[regimen.steps.length - 1]?.route || "IV";
+    onChange({ ...regimen, steps: [...regimen.steps, { hour: "", doseQty: "", doseUnit: "mg", route: lastRoute }] });
   };
   const removeStep = (index: number) => {
     onChange({ ...regimen, steps: regimen.steps.filter((_, i) => i !== index) });
@@ -43,19 +46,12 @@ export function LoadingDoseScheduleEntry({ regimen, onChange, onRemove }: Props)
         <button type="button" className="btn btn-danger btn-sm" onClick={onRemove}>✕ Remove</button>
       </div>
 
-      <div style={{ marginBottom: 12 }}>
-        <label className="form-label" style={{ fontSize: "0.72rem" }}>Route of Administration</label>
-        <SearchableSelect className="form-control" value={regimen.route} onChange={(e) => onChange({ ...regimen, route: e.target.value })} style={{ maxWidth: 200 }}>
-          {ROUTES.map((r) => <option key={r} value={r}>{r}</option>)}
-        </SearchableSelect>
-      </div>
-
       <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
         Loading phase — administration times (hours from first dose)
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {regimen.steps.map((step, i) => (
-          <div key={i} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <div key={i} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
             <input
               type="number"
               className="form-control"
@@ -77,6 +73,9 @@ export function LoadingDoseScheduleEntry({ regimen, onChange, onRemove }: Props)
             />
             <SearchableSelect className="form-control" value={step.doseUnit} onChange={(e) => updateStep(i, { doseUnit: e.target.value })} style={{ width: 100, flexShrink: 0 }}>
               {DOSE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+            </SearchableSelect>
+            <SearchableSelect className="form-control" value={step.route} onChange={(e) => updateStep(i, { route: e.target.value })} style={{ width: 110, flexShrink: 0 }}>
+              {ROUTES.map((r) => <option key={r} value={r}>{r}</option>)}
             </SearchableSelect>
             <button type="button" className="btn btn-danger btn-sm" onClick={() => removeStep(i)}>✕</button>
           </div>
@@ -115,6 +114,9 @@ export function LoadingDoseScheduleEntry({ regimen, onChange, onRemove }: Props)
           <option value="days">days</option>
           <option value="weeks">weeks</option>
           <option value="doses">doses</option>
+        </SearchableSelect>
+        <SearchableSelect className="form-control" value={regimen.maintenance.route} onChange={(e) => updateMaintenance({ route: e.target.value })} style={{ width: 110, flexShrink: 0 }}>
+          {ROUTES.map((r) => <option key={r} value={r}>{r}</option>)}
         </SearchableSelect>
       </div>
       <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 8 }}>

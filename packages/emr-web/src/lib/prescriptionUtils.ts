@@ -15,13 +15,13 @@ export interface LoadingDoseStep {
   hour: string;
   doseQty: string;
   doseUnit: string;
+  route: string;
 }
 
 export interface LoadingDoseRegimen {
   regimenGroupId: string;
   drugItemId: string;
   drugName: string;
-  route: string;
   steps: LoadingDoseStep[];
   maintenance: {
     frequency: string;
@@ -29,6 +29,7 @@ export interface LoadingDoseRegimen {
     doseUnit: string;
     durationQty: string;
     durationUnit: string;
+    route: string;
   };
 }
 
@@ -36,12 +37,14 @@ export interface LoadingDoseRegimen {
  * Expands an in-progress loading-dose regimen (e.g. artesunate at 0h/12h/24h,
  * then continuing at a doctor-chosen frequency) into the flat PrescriptionLine-shaped
  * objects the backend expects — one line per administration time, sharing a
- * regimenGroupId, all carrying the same doctor-set route. Rows with no dose entered
- * are skipped (that's how a doctor "removes" a step without deleting the whole
- * regimen entry). Quantity for each line reuses calculatePrescriptionQuantity
- * unchanged: loading steps use duration "1 dose" (an exact one-administration count);
- * the continuation step uses whatever frequency the doctor picked (same options as
- * a regular, non-loading-dose prescription), with a normal day/week duration.
+ * regimenGroupId. Each time-point (and the continuation dose) carries its own
+ * route, since a real regimen can switch route partway (e.g. IV loading doses,
+ * then an oral continuation). Rows with no dose entered are skipped (that's how a
+ * doctor "removes" a step without deleting the whole regimen entry). Quantity for
+ * each line reuses calculatePrescriptionQuantity unchanged: loading steps use
+ * duration "1 dose" (an exact one-administration count); the continuation step
+ * uses whatever frequency the doctor picked (same options as a regular,
+ * non-loading-dose prescription), with a normal day/week duration.
  */
 export function expandLoadingDoseRegimens(regimens: LoadingDoseRegimen[], pharmacyDrugs: any[]): any[] {
   const lines: any[] = [];
@@ -60,7 +63,7 @@ export function expandLoadingDoseRegimens(regimens: LoadingDoseRegimen[], pharma
       lines.push({
         drugItemId: regimen.drugItemId,
         drugName: regimen.drugName,
-        route: regimen.route,
+        route: step.route,
         dose,
         frequency,
         duration,
@@ -77,7 +80,7 @@ export function expandLoadingDoseRegimens(regimens: LoadingDoseRegimen[], pharma
       lines.push({
         drugItemId: regimen.drugItemId,
         drugName: regimen.drugName,
-        route: regimen.route,
+        route: regimen.maintenance.route,
         dose,
         frequency,
         duration,
