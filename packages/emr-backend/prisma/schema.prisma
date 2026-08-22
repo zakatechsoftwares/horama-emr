@@ -363,10 +363,16 @@ model PrescriptionLine {
   notes           String?
   dispensedQty    Int                        @default(0)
   status          PrescriptionStatus         @default(PENDING)
+  // Tags a line as a device/consumable (syringe, needle, cannula, etc.) attached by the
+  // pharmacist to a specific IV/IM drug line for the nurse's administration — not a
+  // separately billed prescription item, just a normal dispensable line scoped to its parent.
+  parentLineId    String?
   dispenses       Dispense[]
   administrations MedicationAdministration[]
   drugItem        DrugItem?                  @relation(fields: [drugItemId], references: [id])
   prescription    Prescription               @relation(fields: [prescriptionId], references: [id])
+  parent          PrescriptionLine?          @relation("LineDevices", fields: [parentLineId], references: [id])
+  deviceLines     PrescriptionLine[]         @relation("LineDevices")
 
   @@map("prescription_lines")
 }

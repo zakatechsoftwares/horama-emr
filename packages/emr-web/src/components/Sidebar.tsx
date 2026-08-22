@@ -28,6 +28,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Ward Rounds", href: "/nurse/ward", icon: "🛏️" },
     { label: "Admissions", href: "/nurse/admissions", icon: "🏥" },
     { label: "Blood Transfusion", href: "/nurse/blood-transfusion", icon: "🩸" },
+    { label: "IV/IM Administration", href: "/nurse/parenteral", icon: "💉" },
     { label: "Requisitions", href: "/nurse/requisitions", icon: "🛒" },
   ],
   [UserRole.DOCTOR]: [

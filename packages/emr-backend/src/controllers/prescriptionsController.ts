@@ -138,12 +138,12 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     },
     orderBy: { createdAt: "asc" },
     include: {
-      lines: { include: { drugItem: true } },
+      lines: { include: { drugItem: true, deviceLines: { include: { drugItem: true, dispenses: true } } } },
       encounter: {
         include: {
           patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, paymentType: true } },
           invoice: {
-            include: { 
+            include: {
               lines: { include: { hmoAuthorization: true } },
               partPaymentRequest: true
             }
@@ -159,11 +159,14 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     if (prescription.encounter?.status === "DRAFT") continue;
     
     const invoice = prescription.encounter?.invoice;
-    let validLines = prescription.lines;
+    // Device/consumable lines only ever appear nested under their parent's deviceLines —
+    // never as their own row here.
+    const topLevelLines = prescription.lines.filter((l: any) => !l.parentLineId);
+    let validLines = topLevelLines;
 
     // Attach isCleared flag to each line instead of removing them
     if (invoice?.paymentType === "INSURANCE") {
-      const validLinePromises = prescription.lines.map(async (line: any) => {
+      const validLinePromises = topLevelLines.map(async (line: any) => {
         let isCleared = false;
         // Check the INSURANCE invoice first
         const iLine = invoice.lines.find((il: any) => 
@@ -213,7 +216,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
         prescription.encounter?.admissionId ||
         (await prisma.admission.findFirst({ where: { patientId: prescription.patientId, status: "ACTIVE" } }));
       const isCleared = !!invoice?.isClearedToQueue || !!invoice?.isClearedForInpatient || !!isAdmitted;
-      validLines = prescription.lines.map((l: any) => ({ ...l, isCleared }));
+      validLines = topLevelLines.map((l: any) => ({ ...l, isCleared }));
     }
 
     // Filter out dispensed/cancelled lines unless we are explicitly looking at the DISPENSED queue
@@ -236,12 +239,60 @@ router.get("/", async (req: AuthRequest, res: Response) => {
   return res.json(final);
 });
 
+// GET /api/prescriptions/parenteral-queue — outpatient IV/IM lines dispensed and ready
+// for a nurse to administer. Admitted patients are excluded — they use the existing
+// inpatient MAR at /nurse/admissions/[id] instead. No clearance check needed: reaching
+// DISPENSED/PARTIAL status already required the invoice to be cleared.
+// NOTE: must stay above GET /:id so Express doesn't match "parenteral-queue" as an :id.
+router.get("/parenteral-queue", authorize(UserRole.NURSE, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const lines = await prisma.prescriptionLine.findMany({
+    where: {
+      route: { in: ["IV", "IM"] },
+      status: { in: ["DISPENSED", "PARTIAL"] },
+      parentLineId: null,
+      prescription: {
+        encounter: {
+          type: { not: "INPATIENT" },
+          admissionId: null,
+        },
+      },
+    },
+    include: {
+      drugItem: true,
+      deviceLines: { include: { drugItem: true } },
+      administrations: {
+        orderBy: { administeredAt: "desc" },
+        include: { administeredBy: { select: { firstName: true, lastName: true } } },
+      },
+      prescription: {
+        include: {
+          doctor: { select: { firstName: true, lastName: true } },
+          encounter: {
+            include: {
+              patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true } },
+            },
+          },
+        },
+      },
+    },
+    orderBy: { id: "desc" },
+  });
+
+  return res.json(lines);
+});
+
 // GET /api/prescriptions/:id
 router.get("/:id", async (req: AuthRequest, res: Response) => {
   const p = await prisma.prescription.findUnique({
     where: { id: (req.params.id as string) },
     include: {
-      lines: { include: { drugItem: { include: { shopStock: true } }, dispenses: true } },
+      lines: {
+        include: {
+          drugItem: { include: { shopStock: true } },
+          dispenses: true,
+          deviceLines: { include: { drugItem: { include: { shopStock: true } }, dispenses: true } },
+        },
+      },
       encounter: {
         include: {
           patient: true,
@@ -258,12 +309,15 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
   if (!p) return res.status(404).json({ error: "Prescription not found" });
 
   const invoice = p.encounter?.invoice;
-  let validLines = p.lines;
+  // Device/consumable lines only ever appear nested under their parent's deviceLines —
+  // never as their own row here.
+  const topLevelLines = p.lines.filter((l: any) => !l.parentLineId);
+  let validLines = topLevelLines;
 
   if (p.encounter?.status !== "DRAFT") {
     // For INSURANCE invoices, always check per-line approval
     if (invoice?.paymentType === "INSURANCE") {
-      const validLinePromises = p.lines.map(async (line: any) => {
+      const validLinePromises = topLevelLines.map(async (line: any) => {
         let isCleared = false;
         const iLine = invoice.lines.find((il: any) => 
           (line.drugItemId && il.drugItemId === line.drugItemId) ||
@@ -309,7 +363,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
         p.encounter?.admissionId ||
         (await prisma.admission.findFirst({ where: { patientId: p.patientId, status: "ACTIVE" } }));
       const isCleared = !!invoice?.isClearedToQueue || !!invoice?.isClearedForInpatient || !!isAdmitted;
-      validLines = p.lines.map((l: any) => ({ ...l, isCleared }));
+      validLines = topLevelLines.map((l: any) => ({ ...l, isCleared }));
     }
   }
 
@@ -323,5 +377,31 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
     encounter: encounterRest
   });
 });
+
+// POST /api/prescriptions/lines/:lineId/administer — nurse (or covering doctor) records
+// giving a dose to the patient. Mirrors POST /api/inpatient/mar/:prescriptionLineId exactly
+// (same MedicationAdministration model) but reachable outside the inpatient/admission
+// context, for the outpatient IV/IM queue at /nurse/parenteral.
+router.post(
+  "/lines/:lineId/administer",
+  authorize(UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { status, notes } = req.body;
+
+    const admin = await prisma.medicationAdministration.create({
+      data: {
+        prescriptionLineId: req.params.lineId as string,
+        administeredById: req.user!.id,
+        status: status || "GIVEN",
+        notes,
+      },
+      include: {
+        administeredBy: { select: { firstName: true, lastName: true } },
+      },
+    });
+
+    return res.status(201).json(admin);
+  }
+);
 
 export default router;
