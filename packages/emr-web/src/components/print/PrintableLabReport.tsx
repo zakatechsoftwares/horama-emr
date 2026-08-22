@@ -2,6 +2,7 @@ import React from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { formatExponents } from '@/lib/labFormat';
 
 interface PrintableLabReportProps {
   labResult: any;
@@ -81,8 +82,8 @@ export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabR
                   return data.parameters.map((p: any, i: number) => (
                     <tr key={i}>
                       <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 500 }}>{p.name}</td>
-                      <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{p.value} {p.unit}</td>
-                      <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.85rem", color: "#555" }}>{p.refRange || '--'}</td>
+                      <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{formatExponents(p.value)} {p.unit}</td>
+                      <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.85rem", color: "#555" }}>{p.refRange ? formatExponents(p.refRange) : '--'}</td>
                     </tr>
                   ));
                 }

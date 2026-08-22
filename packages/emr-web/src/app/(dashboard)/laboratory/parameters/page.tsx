@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { formatExponents } from "@/lib/labFormat";
 import toast from "react-hot-toast";
 
 interface LabParameter {
@@ -226,7 +227,7 @@ export default function LabParametersPage() {
                         <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", borderRadius: 8 }}>
                           <div style={{ flex: 1 }}>
                             <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{p.name}</div>
-                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{p.unit || "no unit"} · {p.refRange || "no range set"}</div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{p.unit || "no unit"} · {p.refRange ? formatExponents(p.refRange) : "no range set"}</div>
                           </div>
                           <button className="btn btn-secondary btn-sm" title="Edit parameter" onClick={() => openEditModal(p)}>Edit</button>
                           <button className="btn btn-secondary btn-sm" title="Move up" disabled={idx === 0 || reorderMut.isPending} onClick={() => moveTestParam(idx, -1)}>↑</button>
@@ -264,7 +265,7 @@ export default function LabParametersPage() {
                           <input type="checkbox" checked={toAdd.includes(p.id)} onChange={() => toggleToAdd(p.id)} />
                           <div>
                             <div style={{ fontWeight: 600, fontSize: "0.85rem" }}>{p.name}</div>
-                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{p.unit || "no unit"} · {p.refRange || "no range set"}</div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{p.unit || "no unit"} · {p.refRange ? formatExponents(p.refRange) : "no range set"}</div>
                           </div>
                         </label>
                       ))

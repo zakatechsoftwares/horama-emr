@@ -10,6 +10,7 @@ import { useAuthStore } from "@/store/authStore";
 import { UserRole } from "@emr/shared";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { formatExponents } from "@/lib/labFormat";
 
 // ... (keep the same LAB_TEMPLATES and getTemplateForService)
 const LAB_TEMPLATES: Record<string, { key: string; label: string; unit: string; refRange: string }[]> = {
@@ -411,14 +412,15 @@ export default function LabResultPage() {
                           <tr key={idx}>
                             <td>{p.name}</td>
                             <td>
-                              <input 
-                                type="text" className="form-control" value={p.value}
+                              <input
+                                type="text" className="form-control"
+                                value={!isCompleted && canEdit && !alreadySaved ? p.value : formatExponents(p.value)}
                                 onChange={e => setParameters(prev => prev.map((x, j) => j === idx ? { ...x, value: e.target.value } : x))}
                                 disabled={!canEdit || !!alreadySaved}
                               />
                             </td>
                             <td>{p.unit}</td>
-                            <td>{p.refRange}</td>
+                            <td>{formatExponents(p.refRange)}</td>
                             {canEdit && <td>{!alreadySaved && <button type="button" className="btn btn-danger btn-sm" onClick={() => setParameters(prev => prev.filter((_, j) => j !== idx))}>✕</button>}</td>}
                           </tr>
                         );
@@ -490,7 +492,7 @@ export default function LabResultPage() {
             
             <div style={{ background: "var(--bg-tertiary)", padding: 16, borderRadius: 8, margin: "20px 0", maxHeight: 200, overflowY: "auto" }}>
               <strong>Summary:</strong> {result || "N/A"}<br/><br/>
-              {useStructured ? parameters.map(p => <div key={p.name}>{p.name}: {p.value || "(empty)"} {p.unit}</div>) : rawTextData}
+              {useStructured ? parameters.map(p => <div key={p.name}>{p.name}: {p.value ? formatExponents(p.value) : "(empty)"} {p.unit}</div>) : rawTextData}
             </div>
 
             <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
