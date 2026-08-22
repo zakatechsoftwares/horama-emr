@@ -26,6 +26,10 @@ router.get("/drugs", async (req: AuthRequest, res: Response) => {
       prisma.drugItem.findMany({
         where: {
           isActive: true,
+          OR: [
+            { shopStock: { quantity: { gt: 0 } } },
+            { storeStock: { quantity: { gt: 0 } } },
+          ],
           ...(allowedCategories ? { category: { in: allowedCategories } } : {}),
         },
         include: { shopStock: true, storeStock: true },
@@ -46,12 +50,29 @@ router.get("/drugs", async (req: AuthRequest, res: Response) => {
       }).catch(() => []),
     ]);
 
+    // Clean up / auto-deactivate any drug items that have zero total stock in background
+    prisma.drugItem.updateMany({
+      where: {
+        isActive: true,
+        AND: [
+          { OR: [{ shopStock: null }, { shopStock: { quantity: { lte: 0 } } }] },
+          { OR: [{ storeStock: null }, { storeStock: { quantity: { lte: 0 } } }] },
+        ]
+      },
+      data: { isActive: false }
+    }).catch(err => console.error("Error auto-deactivating zero-stock drugs:", err));
+
     const nearExpirySet = new Set([
       ...(nearExpiryReceipts || []).map((r) => r.drugItemId),
       ...(nearExpiryAlerts || []).map((a) => a.drugItemId),
     ]);
 
-    const result = drugs.map((d) => ({
+    const availableDrugs = drugs.filter((d) => {
+      const totalStock = (d.shopStock?.quantity || 0) + (d.storeStock?.quantity || 0);
+      return d.isActive && totalStock > 0;
+    });
+
+    const result = availableDrugs.map((d) => ({
       ...d,
       isNearExpiry: nearExpirySet.has(d.id),
     }));
@@ -111,6 +132,7 @@ router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req
         minimumStock: minimumStock !== undefined && minimumStock !== null && minimumStock !== "" ? parseInt(minimumStock, 10) : 10,
         sellingPrice: sellingPrice !== undefined && sellingPrice !== null && sellingPrice !== "" ? parseFloat(sellingPrice) : null,
         category: category || null,
+        isActive: false, // New drugs remain inactive until stock is received via receipt/inventory
       },
     });
     await prisma.storeStock.create({ data: { drugItemId: drug.id, quantity: 0 } });

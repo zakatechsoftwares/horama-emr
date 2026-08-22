@@ -55,6 +55,27 @@ router.post(
       }
     }
 
+    // Validate that all catalog drugs being prescribed have available stock (> 0 in shop or store) and are active
+    const prescribedDrugIds = lines.map((l: any) => l.drugItemId).filter(Boolean);
+    if (prescribedDrugIds.length > 0) {
+      const dbDrugItems = await prisma.drugItem.findMany({
+        where: { id: { in: prescribedDrugIds } },
+        include: { shopStock: true, storeStock: true },
+      });
+      const dbDrugMap = new Map(dbDrugItems.map((d) => [d.id, d]));
+      for (const line of lines) {
+        if (!line.drugItemId) continue;
+        const item = dbDrugMap.get(line.drugItemId);
+        const totalStock = (item?.shopStock?.quantity || 0) + (item?.storeStock?.quantity || 0);
+        if (!item || !item.isActive || totalStock <= 0) {
+          const name = line.drugName || item?.genericName || "Selected drug";
+          return res.status(400).json({
+            error: `Cannot prescribe "${name}": item is currently out of stock (0 available in shop and store).`
+          });
+        }
+      }
+    }
+
     const prescription = await prisma.prescription.create({
       data: {
         encounterId,

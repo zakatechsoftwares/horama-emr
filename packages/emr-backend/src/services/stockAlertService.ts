@@ -24,6 +24,11 @@ export async function runStockAlerts() {
     const storeQty = drug.storeStock?.quantity ?? 0;
     const totalQty = shopQty + storeQty;
 
+    // Auto-deactivate zero stock items
+    if (totalQty <= 0) {
+      await prisma.drugItem.update({ where: { id: drug.id }, data: { isActive: false } });
+    }
+
     // Critically low
     if (totalQty <= drug.minimumStock) {
       const existing = await prisma.stockAlert.findFirst({
