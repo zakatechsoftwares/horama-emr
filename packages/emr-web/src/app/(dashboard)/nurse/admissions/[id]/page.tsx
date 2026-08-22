@@ -242,7 +242,7 @@ export default function NurseChartingPage() {
                           )}
                           <tr key={line.id} style={{ opacity: line.status === "CANCELLED" ? 0.6 : 1, borderLeft: line.regimenGroupId ? "3px solid var(--amber-400)" : undefined }}>
                           <td>
-                            <strong>{line.regimenStep ? (line.regimenStep === "Daily" ? "Then daily" : `At ${line.regimenStep}`) : line.drugName}</strong>
+                            <strong>{line.regimenStep ? (line.regimenStep === "Maintenance" ? "Then" : `At ${line.regimenStep}`) : line.drugName}</strong>
                             {line.status === "CANCELLED" && <span style={{ marginLeft: 8, fontSize: "0.7rem", background: "var(--red-400)", color: "#fff", padding: "2px 6px", borderRadius: 10 }}>Discontinued</span>}
                             <br/>
                             <span style={{ color: "var(--teal-400)" }}>{line.dose}</span>

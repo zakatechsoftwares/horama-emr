@@ -1,8 +1,9 @@
 "use client";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import type { LoadingDoseRegimen } from "@/lib/prescriptionUtils";
+import { FREQUENCY_OPTIONS, type LoadingDoseRegimen } from "@/lib/prescriptionUtils";
 
 const DOSE_UNITS = ["mg", "g", "ml", "IU", "tablet", "capsule", "sachets", "ampoules", "vials", "puffs", "drops", "bags"];
+const ROUTES = ["oral", "IV", "IM", "SC", "topical", "inhalation", "sublingual", "rectal", "vaginal"];
 
 interface Props {
   regimen: LoadingDoseRegimen;
@@ -12,11 +13,11 @@ interface Props {
 
 /**
  * Captures an irregular loading-dose regimen (e.g. artesunate: 0h/12h/24h, then
- * daily) for one drug — a free, add/remove list of administration times (not
- * fixed to exactly 3), each with its own dose, plus one fixed "then daily
- * thereafter" maintenance row. Reused identically across encounter/new, the
- * ward round note, and ANC's ConsultationOrders — the only place this input
- * shape needs to exist.
+ * continuing at a doctor-chosen frequency) for one drug — a shared route, a free
+ * add/remove list of administration times (not fixed to exactly 3), each with its
+ * own dose, plus one continuation row with the same frequency options as a regular
+ * prescription. Reused identically across encounter/new, the ward round note, and
+ * ANC's ConsultationOrders — the only place this input shape needs to exist.
  */
 export function LoadingDoseScheduleEntry({ regimen, onChange, onRemove }: Props) {
   const updateStep = (index: number, fields: Partial<LoadingDoseRegimen["steps"][0]>) => {
@@ -40,6 +41,13 @@ export function LoadingDoseScheduleEntry({ regimen, onChange, onRemove }: Props)
           <span style={{ fontWeight: 700 }}>{regimen.drugName}</span>
         </div>
         <button type="button" className="btn btn-danger btn-sm" onClick={onRemove}>✕ Remove</button>
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <label className="form-label" style={{ fontSize: "0.72rem" }}>Route of Administration</label>
+        <SearchableSelect className="form-control" value={regimen.route} onChange={(e) => onChange({ ...regimen, route: e.target.value })} style={{ maxWidth: 200 }}>
+          {ROUTES.map((r) => <option key={r} value={r}>{r}</option>)}
+        </SearchableSelect>
       </div>
 
       <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
@@ -77,7 +85,7 @@ export function LoadingDoseScheduleEntry({ regimen, onChange, onRemove }: Props)
       <button type="button" className="btn btn-secondary btn-sm" onClick={addStep} style={{ marginTop: 8 }}>+ Add time-point</button>
 
       <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em", margin: "14px 0 6px" }}>
-        Then, daily thereafter
+        Then, continuing at
       </div>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
         <input
@@ -90,6 +98,9 @@ export function LoadingDoseScheduleEntry({ regimen, onChange, onRemove }: Props)
         />
         <SearchableSelect className="form-control" value={regimen.maintenance.doseUnit} onChange={(e) => updateMaintenance({ doseUnit: e.target.value })} style={{ width: 100, flexShrink: 0 }}>
           {DOSE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+        </SearchableSelect>
+        <SearchableSelect className="form-control" value={regimen.maintenance.frequency} onChange={(e) => updateMaintenance({ frequency: e.target.value })} style={{ width: 150, flexShrink: 0 }}>
+          {FREQUENCY_OPTIONS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
         </SearchableSelect>
         <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>for</span>
         <input

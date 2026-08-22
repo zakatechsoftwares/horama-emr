@@ -144,7 +144,7 @@ export function ConsultationOrders({
                                 { hour: "12", doseQty: "", doseUnit: "mg" },
                                 { hour: "24", doseQty: "", doseUnit: "mg" },
                               ],
-                              maintenance: { doseQty: "", doseUnit: "mg", durationQty: "", durationUnit: "days" },
+                              maintenance: { frequency: "OD", doseQty: "", doseUnit: "mg", durationQty: "", durationUnit: "days" },
                             }]);
                             return;
                           }
