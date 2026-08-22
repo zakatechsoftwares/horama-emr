@@ -21,6 +21,15 @@ interface PrescriptionLine {
   drugItem?: { id: string; unit?: string; baseUnit?: string | null; conversionFactor?: number | null; shopStock?: { quantity: number }; brandName?: string | null; form?: string | null; strength?: string | null };
   dispenses: { id: string; quantity: number; dispensedAt: string; batchNumber: string | null }[];
   isCleared?: boolean;
+  parentLineId?: string | null;
+  deviceLines?: PrescriptionLine[];
+}
+
+interface ConsumableDrug {
+  id: string;
+  genericName: string;
+  category: string | null;
+  baseUnit?: string | null;
 }
 
 interface Prescription {
@@ -75,8 +84,11 @@ export default function DispensePage() {
   // Keyed off a stable joined string (not the `rx` object) so a background refetch that
   // returns the same ids in a new object doesn't hand useQueries a new array identity —
   // that would restart every in-flight batch query before it ever resolves.
-  const activeDrugItemIdsKey = (rx?.lines ?? [])
-    .filter((l) => l.status !== "DISPENSED" && l.status !== "CANCELLED")
+  const allActiveLines = (rx?.lines ?? [])
+    .flatMap((l) => [l, ...(l.deviceLines ?? [])])
+    .filter((l) => l.status !== "DISPENSED" && l.status !== "CANCELLED");
+
+  const activeDrugItemIdsKey = allActiveLines
     .map((l) => l.drugItem?.id)
     .filter((id): id is string => !!id)
     .sort()
@@ -115,6 +127,42 @@ export default function DispensePage() {
     qc.invalidateQueries({ queryKey: ["prescription", rxId] });
     qc.invalidateQueries({ queryKey: ["pharmacy-queue"] });
     qc.invalidateQueries({ queryKey: ["pharmacy-dashboard-mini"] });
+  };
+
+  // Devices/consumables the pharmacist can attach to an IV/IM line for the nurse to
+  // administer with — dispensed like a real drug but never billed (see POST
+  // /pharmacy/dispense/:lineId/devices).
+  const { data: allDrugs = [] } = useQuery<ConsumableDrug[]>({
+    queryKey: ["pharmacy-drugs-all"],
+    queryFn: () => api.get("/pharmacy/drugs/all").then((r) => r.data),
+  });
+  const consumableDrugs = useMemo(
+    () => allDrugs.filter((d) => d.category === "Consumable / Supply"),
+    [allDrugs]
+  );
+
+  const [addingDeviceFor, setAddingDeviceFor] = useState<string | null>(null);
+  const [deviceDrugId, setDeviceDrugId] = useState("");
+  const [deviceQty, setDeviceQty] = useState(1);
+  const [addingDevice, setAddingDevice] = useState(false);
+
+  const handleAddDevice = async (parentLineId: string) => {
+    if (!deviceDrugId || deviceQty <= 0) return;
+    setAddingDevice(true);
+    setError("");
+    try {
+      await api.post(`/pharmacy/dispense/${parentLineId}/devices`, {
+        items: [{ drugItemId: deviceDrugId, quantity: deviceQty }],
+      });
+      setAddingDeviceFor(null);
+      setDeviceDrugId("");
+      setDeviceQty(1);
+      invalidate();
+    } catch (err: any) {
+      setError(err.response?.data?.error || "Failed to add device");
+    } finally {
+      setAddingDevice(false);
+    }
   };
 
   const handleDispenseLine = async (line: PrescriptionLine) => {
@@ -158,6 +206,72 @@ export default function DispensePage() {
     } finally {
       setDispensingAll(false);
     }
+  };
+
+  // Compact dispense row for a device/consumable attached to an IV/IM line — same
+  // handler and state as the main line's dispense form, just a smaller footprint.
+  const renderDeviceLineRow = (device: PrescriptionLine) => {
+    const unit = device.drugItem?.baseUnit || "unit";
+    const packsNeeded = getPacksNeeded(device.quantity, device.drugItem?.conversionFactor ?? null);
+    const remaining = packsNeeded - device.dispensedQty;
+    const isDone = device.status === "DISPENSED";
+    const shopQty = device.drugItem?.shopStock?.quantity ?? null;
+    const hasStock = shopQty === null || shopQty >= remaining;
+    const batchOptions = device.drugItem?.id ? batchOptionsByDrugId[device.drugItem.id] || [] : [];
+
+    return (
+      <div
+        key={device.id}
+        style={{ padding: "10px 12px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", marginBottom: 8 }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: isDone ? 0 : 8 }}>
+          <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>{device.drugName}</div>
+          <span className={`badge ${statusBadge[device.status] || "badge-slate"}`} style={{ fontSize: "0.68rem" }}>{device.status}</span>
+        </div>
+        {!isDone && (
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "80px 1fr auto", gap: 8, alignItems: "flex-end" }}>
+            <div>
+              <label className="form-label" style={{ fontSize: "0.7rem" }}>Qty ({unit}s)</label>
+              <input
+                type="number"
+                className="form-control"
+                value={quantities[device.id] ?? remaining}
+                onChange={(e) => setQuantities((p) => ({ ...p, [device.id]: parseInt(e.target.value) || 0 }))}
+                min={1}
+                max={remaining}
+              />
+            </div>
+            <div>
+              <label className="form-label" style={{ fontSize: "0.7rem" }}>Batch No.</label>
+              <SearchableSelect
+                className="form-control"
+                value={batches[device.id] || ""}
+                onChange={(e) => setBatches((p) => ({ ...p, [device.id]: e.target.value }))}
+              >
+                <option value="">— No batch selected —</option>
+                {batchOptions.map((b) => (
+                  <option key={b.batchNumber} value={b.batchNumber}>
+                    {b.batchNumber}{b.expiryDate ? ` (exp. ${new Date(b.expiryDate).toLocaleDateString()})` : ""}
+                  </option>
+                ))}
+              </SearchableSelect>
+            </div>
+            <button
+              className="btn btn-primary btn-sm"
+              onClick={() => handleDispenseLine(device)}
+              disabled={dispensing[device.id] || !hasStock}
+            >
+              {dispensing[device.id] ? "..." : "Dispense"}
+            </button>
+          </div>
+        )}
+        {!isDone && !hasStock && (
+          <div style={{ fontSize: "0.7rem", color: "var(--red-400)", marginTop: 4 }}>
+            ⚠️ Insufficient stock ({shopQty} {unit}(s) available, {remaining} needed)
+          </div>
+        )}
+      </div>
+    );
   };
 
   if (isLoading || !rx) {
@@ -342,6 +456,63 @@ export default function DispensePage() {
                       </button>
                     </div>
                   </>
+                )}
+
+                {(line.route === "IV" || line.route === "IM") && !isCancelled && (
+                  <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--border-color)" }}>
+                    <div style={{ fontSize: "0.85rem", fontWeight: 700, marginBottom: 10 }}>
+                      🔧 Devices for Administration
+                    </div>
+                    {(line.deviceLines ?? []).map((device) => renderDeviceLineRow(device))}
+                    {(line.deviceLines ?? []).length === 0 && (
+                      <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginBottom: 8 }}>
+                        No devices added yet.
+                      </div>
+                    )}
+                    {line.isCleared && (
+                      addingDeviceFor === line.id ? (
+                        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 90px auto auto", gap: 8, alignItems: "flex-end" }}>
+                          <div>
+                            <label className="form-label" style={{ fontSize: "0.7rem" }}>Device / Consumable</label>
+                            <SearchableSelect
+                              className="form-control"
+                              value={deviceDrugId}
+                              onChange={(e) => setDeviceDrugId(e.target.value)}
+                            >
+                              <option value="">-- Select item --</option>
+                              {consumableDrugs.map((d) => (
+                                <option key={d.id} value={d.id}>{d.genericName}</option>
+                              ))}
+                            </SearchableSelect>
+                          </div>
+                          <div>
+                            <label className="form-label" style={{ fontSize: "0.7rem" }}>Qty</label>
+                            <input
+                              type="number"
+                              className="form-control"
+                              value={deviceQty}
+                              onChange={(e) => setDeviceQty(parseInt(e.target.value) || 1)}
+                              min={1}
+                            />
+                          </div>
+                          <button
+                            className="btn btn-primary btn-sm"
+                            onClick={() => handleAddDevice(line.id)}
+                            disabled={addingDevice || !deviceDrugId}
+                          >
+                            {addingDevice ? "..." : "Add"}
+                          </button>
+                          <button className="btn btn-secondary btn-sm" onClick={() => { setAddingDeviceFor(null); setDeviceDrugId(""); setDeviceQty(1); }}>
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button className="btn btn-secondary btn-sm" onClick={() => setAddingDeviceFor(line.id)}>
+                          + Add Device
+                        </button>
+                      )
+                    )}
+                  </div>
                 )}
               </div>
             );

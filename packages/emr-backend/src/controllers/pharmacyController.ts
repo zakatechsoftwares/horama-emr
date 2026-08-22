@@ -703,6 +703,101 @@ router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
   return res.status(201).json(dispense);
 });
 
+// POST /api/pharmacy/dispense/:lineId/devices — pharmacist attaches devices/consumables
+// (syringes, needles, cannulas, giving sets) needed to administer an IV/IM drug line, once
+// its invoice is cleared. These are dispensed like real stock but never billed — the
+// patient's invoice was already cleared before this point and this isn't a new charge.
+router.post("/dispense/:lineId/devices", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { items } = req.body as { items?: { drugItemId: string; quantity: number }[] };
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: "items must be a non-empty array of { drugItemId, quantity }" });
+  }
+
+  const parentLine = await prisma.prescriptionLine.findUniqueOrThrow({
+    where: { id: req.params.lineId as string },
+    include: {
+      prescription: {
+        include: {
+          encounter: {
+            include: {
+              invoice: {
+                include: {
+                  lines: { include: { hmoAuthorization: true } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+  });
+
+  if (parentLine.route !== "IV" && parentLine.route !== "IM") {
+    return res.status(400).json({ error: "Devices can only be added to an IV or IM prescription line" });
+  }
+
+  // Same clearance gate as POST /dispense — devices share the parent's invoice/prescription,
+  // so this is the same one-time check, not a second billing cycle.
+  const invoice = parentLine.prescription?.encounter?.invoice;
+  const isAdmitted = parentLine.prescription?.encounter?.type === "INPATIENT" ||
+    parentLine.prescription?.encounter?.admissionId ||
+    (await prisma.admission.findFirst({ where: { patientId: parentLine.prescription.patientId, status: "ACTIVE" } }));
+
+  if (!invoice?.isClearedToQueue && !invoice?.isClearedForInpatient && !isAdmitted) {
+    if (invoice?.paymentType === "INSURANCE") {
+      const iLine = invoice.lines.find((il: any) =>
+        (parentLine.drugItemId && il.drugItemId === parentLine.drugItemId) ||
+        (!parentLine.drugItemId && !il.drugItemId && il.description.includes(parentLine.drugName))
+      );
+      if (iLine?.hmoAuthorization?.status !== "AUTHORIZED" && iLine?.approvalStatus !== "APPROVED") {
+        return res.status(400).json({ error: "This item has not been authorized by the HMO yet." });
+      }
+    } else {
+      return res.status(400).json({ error: "This prescription has not been financially cleared by the cashier." });
+    }
+  }
+
+  const drugItemIds = items.map((i) => i.drugItemId);
+  const drugItems = await prisma.drugItem.findMany({ where: { id: { in: drugItemIds } } });
+  const drugItemsById = new Map(drugItems.map((d) => [d.id, d]));
+
+  for (const item of items) {
+    const drugItem = drugItemsById.get(item.drugItemId);
+    if (!drugItem) {
+      return res.status(404).json({ error: `Drug item ${item.drugItemId} not found` });
+    }
+    if (drugItem.category !== "Consumable / Supply") {
+      return res.status(400).json({ error: `${drugItem.genericName} is not a Consumable / Supply item and cannot be added as a device` });
+    }
+    if (!item.quantity || item.quantity <= 0) {
+      return res.status(400).json({ error: `A positive quantity is required for ${drugItem.genericName}` });
+    }
+  }
+
+  const created = await prisma.$transaction(
+    items.map((item) => {
+      const drugItem = drugItemsById.get(item.drugItemId)!;
+      return prisma.prescriptionLine.create({
+        data: {
+          prescriptionId: parentLine.prescriptionId,
+          parentLineId: parentLine.id,
+          drugItemId: drugItem.id,
+          drugName: drugItem.genericName,
+          dose: "N/A",
+          frequency: "Once",
+          duration: "Single use",
+          quantity: item.quantity,
+          route: "N/A",
+          status: "PENDING",
+        },
+        include: { drugItem: true },
+      });
+    })
+  );
+
+  return res.status(201).json(created);
+});
+
 // POST /api/pharmacy/dispense-all — dispense all pending lines on a prescription
 router.post("/dispense-all", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   const { prescriptionId } = req.body;
