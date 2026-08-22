@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, Fragment } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -225,10 +225,24 @@ export default function NurseChartingPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {rx.lines.map((line: any) => (
-                        <tr key={line.id} style={{ opacity: line.status === "CANCELLED" ? 0.6 : 1 }}>
+                      {rx.lines.map((line: any, idx: number) => {
+                        // Loading-dose regimen lines (0h/12h/24h/daily) share a regimenGroupId —
+                        // render a small header row before the first step of each regimen so
+                        // they read as one connected schedule instead of unrelated drug rows.
+                        const isFirstOfRegimen = !!line.regimenGroupId && rx.lines.findIndex((l: any) => l.regimenGroupId === line.regimenGroupId) === idx;
+                        return (
+                        <Fragment key={line.id}>
+                          {isFirstOfRegimen && (
+                            <tr key={`${line.regimenGroupId}-header`}>
+                              <td colSpan={5} style={{ background: "rgba(245,158,11,0.08)", padding: "6px 12px" }}>
+                                <span className="badge badge-amber">🕐 Loading Dose Regimen</span>{" "}
+                                <span style={{ fontWeight: 700, fontSize: "0.85rem" }}>{line.drugName}</span>
+                              </td>
+                            </tr>
+                          )}
+                          <tr key={line.id} style={{ opacity: line.status === "CANCELLED" ? 0.6 : 1, borderLeft: line.regimenGroupId ? "3px solid var(--amber-400)" : undefined }}>
                           <td>
-                            <strong>{line.drugName}</strong>
+                            <strong>{line.regimenStep ? (line.regimenStep === "Daily" ? "Then daily" : `At ${line.regimenStep}`) : line.drugName}</strong>
                             {line.status === "CANCELLED" && <span style={{ marginLeft: 8, fontSize: "0.7rem", background: "var(--red-400)", color: "#fff", padding: "2px 6px", borderRadius: 10 }}>Discontinued</span>}
                             <br/>
                             <span style={{ color: "var(--teal-400)" }}>{line.dose}</span>
@@ -274,7 +288,9 @@ export default function NurseChartingPage() {
                             )}
                           </td>
                         </tr>
-                      ))}
+                        </Fragment>
+                        );
+                      })}
                     </tbody>
                   </table></div>
                 </div>

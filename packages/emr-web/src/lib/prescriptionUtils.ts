@@ -1,3 +1,92 @@
+// Single source of truth for the drug-frequency dropdown, replacing what was
+// previously duplicated inline across encounter/new, admissions/[id] (x2), and
+// ConsultationOrders.tsx.
+export const FREQUENCY_OPTIONS = [
+  { value: "", label: "Select..." },
+  { value: "STAT", label: "STAT (Once)" },
+  { value: "OD", label: "OD (Daily)" },
+  { value: "BD", label: "BD (Twice daily)" },
+  { value: "TDS", label: "TDS (Thrice daily)" },
+  { value: "QDS", label: "QDS (Four times daily)" },
+  { value: "PRN", label: "PRN (As needed)" },
+];
+
+export interface LoadingDoseStep {
+  hour: string;
+  doseQty: string;
+  doseUnit: string;
+}
+
+export interface LoadingDoseRegimen {
+  regimenGroupId: string;
+  drugItemId: string;
+  drugName: string;
+  route: string;
+  steps: LoadingDoseStep[];
+  maintenance: {
+    doseQty: string;
+    doseUnit: string;
+    durationQty: string;
+    durationUnit: string;
+  };
+}
+
+/**
+ * Expands an in-progress loading-dose regimen (e.g. artesunate at 0h/12h/24h,
+ * then daily) into the flat PrescriptionLine-shaped objects the backend expects —
+ * one line per administration time, sharing a regimenGroupId. Rows with no dose
+ * entered are skipped (that's how a doctor "removes" a step without deleting the
+ * whole regimen entry). Quantity for each line reuses calculatePrescriptionQuantity
+ * unchanged: loading steps use duration "1 dose" (an exact one-administration
+ * count), the maintenance step uses frequency "OD" with a normal day/week duration.
+ */
+export function expandLoadingDoseRegimens(regimens: LoadingDoseRegimen[], pharmacyDrugs: any[]): any[] {
+  const lines: any[] = [];
+  for (const regimen of regimens) {
+    const drug = pharmacyDrugs.find((d) => d.id === regimen.drugItemId);
+
+    const sortedSteps = regimen.steps
+      .filter((s) => s.doseQty)
+      .slice()
+      .sort((a, b) => parseFloat(a.hour || "0") - parseFloat(b.hour || "0"));
+
+    for (const step of sortedSteps) {
+      const dose = `${step.doseQty} ${step.doseUnit}`.trim();
+      const frequency = `Loading dose — ${step.hour}h`;
+      const duration = "1 dose";
+      lines.push({
+        drugItemId: regimen.drugItemId,
+        drugName: regimen.drugName,
+        route: regimen.route,
+        dose,
+        frequency,
+        duration,
+        quantity: calculatePrescriptionQuantity(dose, frequency, duration, drug?.strength, drug?.form),
+        regimenGroupId: regimen.regimenGroupId,
+        regimenStep: `${step.hour}h`,
+      });
+    }
+
+    if (regimen.maintenance.doseQty) {
+      const dose = `${regimen.maintenance.doseQty} ${regimen.maintenance.doseUnit}`.trim();
+      const frequency = "OD (loading dose regimen, daily thereafter)";
+      const duration = `${regimen.maintenance.durationQty} ${regimen.maintenance.durationUnit}`.trim();
+      lines.push({
+        drugItemId: regimen.drugItemId,
+        drugName: regimen.drugName,
+        route: regimen.route,
+        dose,
+        frequency,
+        duration,
+        quantity: calculatePrescriptionQuantity(dose, frequency, duration, drug?.strength, drug?.form),
+        regimenGroupId: regimen.regimenGroupId,
+        regimenStep: "Daily",
+      });
+    }
+  }
+  return lines;
+}
+
 /**
  * Automatically calculates the quantity of a prescription line
  * based on the dose, frequency, and duration strings.

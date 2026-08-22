@@ -32,6 +32,8 @@ interface ParenteralLine {
   drugItem?: { baseUnit?: string | null };
   deviceLines: DeviceLine[];
   administrations: Administration[];
+  regimenGroupId?: string | null;
+  regimenStep?: string | null;
   prescription: {
     doctor?: { firstName: string; lastName: string };
     encounter: {
@@ -79,6 +81,63 @@ export default function ParenteralAdministrationPage() {
   }, {});
   const groups = Object.values(groupedByPatient);
 
+  const renderLineCard = (line: ParenteralLine) => {
+    const fullyDispensedDevices = line.deviceLines.every((d) => d.status === "DISPENSED");
+    return (
+      <div key={line.id} style={{ padding: 16, background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+          <div>
+            <div style={{ fontWeight: 700 }}>
+              {line.regimenStep ? (line.regimenStep === "Daily" ? "Then daily" : `At ${line.regimenStep}`) : line.drugName} <span className={`badge ${routeBadge[line.route] || "badge-slate"}`} style={{ marginLeft: 6 }}>{line.route}</span>
+            </div>
+            <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: 2 }}>
+              {line.dose} · {line.frequency} · {line.duration}
+              {line.prescription.doctor && <> · Prescribed by Dr. {line.prescription.doctor.firstName} {line.prescription.doctor.lastName}</>}
+            </div>
+          </div>
+          <button
+            className="btn btn-primary btn-sm"
+            onClick={() => handleAdminister(line)}
+            disabled={administering[line.id]}
+          >
+            {administering[line.id] ? "..." : "💉 Administer"}
+          </button>
+        </div>
+
+        {line.deviceLines.length > 0 && (
+          <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border-color)" }}>
+            <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
+              Devices {!fullyDispensedDevices && <span style={{ color: "var(--amber-400)" }}>(some not yet dispensed)</span>}
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {line.deviceLines.map((d) => (
+                <span key={d.id} style={{ fontSize: "0.75rem", padding: "3px 10px", borderRadius: 20, background: d.status === "DISPENSED" ? "rgba(34,197,94,0.12)" : "rgba(245,158,11,0.12)", color: d.status === "DISPENSED" ? "var(--green-400)" : "var(--amber-400)" }}>
+                  {d.status === "DISPENSED" ? "✓" : "⏳"} {d.drugName} × {d.quantity} {d.drugItem?.baseUnit || "unit"}(s)
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {line.administrations.length > 0 && (
+          <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border-color)" }}>
+            <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
+              Administration History
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              {line.administrations.map((a) => (
+                <div key={a.id} style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                  ✓ Given {new Date(a.administeredAt).toLocaleString("en-GB")}
+                  {a.administeredBy && <> by {a.administeredBy.firstName} {a.administeredBy.lastName}</>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <>
       <TopBar title="IV/IM Administration" subtitle="Outpatient parenteral medications ready to give" />
@@ -109,62 +168,37 @@ export default function ParenteralAdministrationPage() {
                   <span style={{ fontWeight: 400, color: "var(--text-muted)", fontSize: "0.82rem" }}> — {patient.hospitalNumber}</span>
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                  {patientLines.map((line) => {
-                    const fullyDispensedDevices = line.deviceLines.every((d) => d.status === "DISPENSED");
-                    return (
-                      <div key={line.id} style={{ padding: 16, background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)" }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-                          <div>
-                            <div style={{ fontWeight: 700 }}>
-                              {line.drugName} <span className={`badge ${routeBadge[line.route] || "badge-slate"}`} style={{ marginLeft: 6 }}>{line.route}</span>
-                            </div>
-                            <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: 2 }}>
-                              {line.dose} · {line.frequency} · {line.duration}
-                              {line.prescription.doctor && <> · Prescribed by Dr. {line.prescription.doctor.firstName} {line.prescription.doctor.lastName}</>}
-                            </div>
+                  {(() => {
+                    const byGroupId = new Map<string, ParenteralLine[]>();
+                    const orderedGroups: { groupId: string; lines: ParenteralLine[] }[] = [];
+                    for (const line of patientLines) {
+                      if (line.regimenGroupId) {
+                        if (!byGroupId.has(line.regimenGroupId)) {
+                          const arr: ParenteralLine[] = [];
+                          byGroupId.set(line.regimenGroupId, arr);
+                          orderedGroups.push({ groupId: line.regimenGroupId, lines: arr });
+                        }
+                        byGroupId.get(line.regimenGroupId)!.push(line);
+                      } else {
+                        orderedGroups.push({ groupId: line.id, lines: [line] });
+                      }
+                    }
+                    return orderedGroups.map((group) =>
+                      group.lines.length > 1 ? (
+                        <div key={group.groupId} style={{ padding: 16, border: "1px solid var(--amber-400)", borderRadius: "var(--radius-md)" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                            <span className="badge badge-amber">🕐 Loading Dose Regimen</span>
+                            <span style={{ fontWeight: 700 }}>{group.lines[0].drugName}</span>
                           </div>
-                          <button
-                            className="btn btn-primary btn-sm"
-                            onClick={() => handleAdminister(line)}
-                            disabled={administering[line.id]}
-                          >
-                            {administering[line.id] ? "..." : "💉 Administer"}
-                          </button>
+                          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                            {group.lines.map((line) => renderLineCard(line))}
+                          </div>
                         </div>
-
-                        {line.deviceLines.length > 0 && (
-                          <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border-color)" }}>
-                            <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
-                              Devices {!fullyDispensedDevices && <span style={{ color: "var(--amber-400)" }}>(some not yet dispensed)</span>}
-                            </div>
-                            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                              {line.deviceLines.map((d) => (
-                                <span key={d.id} style={{ fontSize: "0.75rem", padding: "3px 10px", borderRadius: 20, background: d.status === "DISPENSED" ? "rgba(34,197,94,0.12)" : "rgba(245,158,11,0.12)", color: d.status === "DISPENSED" ? "var(--green-400)" : "var(--amber-400)" }}>
-                                  {d.status === "DISPENSED" ? "✓" : "⏳"} {d.drugName} × {d.quantity} {d.drugItem?.baseUnit || "unit"}(s)
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {line.administrations.length > 0 && (
-                          <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border-color)" }}>
-                            <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
-                              Administration History
-                            </div>
-                            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                              {line.administrations.map((a) => (
-                                <div key={a.id} style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-                                  ✓ Given {new Date(a.administeredAt).toLocaleString("en-GB")}
-                                  {a.administeredBy && <> by {a.administeredBy.firstName} {a.administeredBy.lastName}</>}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
+                      ) : (
+                        renderLineCard(group.lines[0])
+                      )
                     );
-                  })}
+                  })()}
                 </div>
               </div>
             ))}

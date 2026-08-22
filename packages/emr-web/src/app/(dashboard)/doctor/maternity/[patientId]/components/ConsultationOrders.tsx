@@ -3,26 +3,42 @@
 "use client";
 import { useState, useEffect } from "react";
 import { api } from "@/lib/api";
-import { calculatePrescriptionQuantity } from "@/lib/prescriptionUtils";
+import { calculatePrescriptionQuantity, FREQUENCY_OPTIONS, expandLoadingDoseRegimens, LoadingDoseRegimen } from "@/lib/prescriptionUtils";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { LoadingDoseScheduleEntry } from "@/components/LoadingDoseScheduleEntry";
 
-export function ConsultationOrders({ 
-  rxLines, setRxLines, 
-  invOrders, setInvOrders, 
-  selectedProcedures, setSelectedProcedures, 
-  admissionWardId, setAdmissionWardId 
+export function ConsultationOrders({
+  rxLines, setRxLines,
+  invOrders, setInvOrders,
+  selectedProcedures, setSelectedProcedures,
+  admissionWardId, setAdmissionWardId
 }: any) {
-  
+
   const [services, setServices] = useState<any[]>([]);
   const [pharmacyDrugs, setPharmacyDrugs] = useState<any[]>([]);
   const [wards, setWards] = useState<any[]>([]);
   const [currentProcId, setCurrentProcId] = useState("");
+  // Loading-dose regimens (e.g. artesunate at 0h/12h/24h then daily) are edited here
+  // locally, then expanded into normal rxLines entries (tagged with regimenGroupId)
+  // via the effect below — rxLines stays the single source of truth this component
+  // already lifts to its parent, so no new props are needed on ConsultationOrders.
+  const [loadingDoseRegimens, setLoadingDoseRegimens] = useState<LoadingDoseRegimen[]>([]);
 
   useEffect(() => {
     api.get("/services").then((r) => setServices(r.data));
     api.get("/pharmacy/drugs").then((r) => setPharmacyDrugs(r.data));
     api.get("/wards").then((r) => setWards(r.data));
   }, []);
+
+  useEffect(() => {
+    // Guard against wiping regimen lines that were already saved in a previous
+    // session (restored into rxLines from a draft) before the doctor has touched
+    // this UI at all in the current one — only sync once there's something to sync.
+    if (loadingDoseRegimens.length === 0) return;
+    const expandedLines = expandLoadingDoseRegimens(loadingDoseRegimens, pharmacyDrugs);
+    setRxLines((prev: any[]) => [...prev.filter((l) => !l.regimenGroupId), ...expandedLines]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(loadingDoseRegimens), pharmacyDrugs]);
 
   const updateRxLine = (index: number, fields: any) => {
     setRxLines((prev: any) =>
@@ -105,6 +121,8 @@ export function ConsultationOrders({
             </thead>
             <tbody>
               {rxLines.map((line: any, i: number) => {
+                // Loading-dose regimen steps render as their own card below, not in this table.
+                if (line.regimenGroupId) return null;
                 const selectedDrug = pharmacyDrugs.find(d => d.id === line.drugItemId);
                 return (
                   <tr key={i}>
@@ -115,6 +133,21 @@ export function ConsultationOrders({
                         style={selectedDrug?.isNearExpiry ? { color: "#dc2626", fontWeight: "bold", borderColor: "#ef4444" } : undefined}
                         onChange={(e) => {
                           const drug = pharmacyDrugs.find(d => d.id === e.target.value);
+                          if (drug?.requiresLoadingDose) {
+                            setLoadingDoseRegimens((prev) => [...prev, {
+                              regimenGroupId: crypto.randomUUID(),
+                              drugItemId: drug.id,
+                              drugName: drug.genericName,
+                              route: line.route || "IV",
+                              steps: [
+                                { hour: "0", doseQty: "", doseUnit: "mg" },
+                                { hour: "12", doseQty: "", doseUnit: "mg" },
+                                { hour: "24", doseQty: "", doseUnit: "mg" },
+                              ],
+                              maintenance: { doseQty: "", doseUnit: "mg", durationQty: "", durationUnit: "days" },
+                            }]);
+                            return;
+                          }
                           updateRxLine(i, { drugItemId: e.target.value, drugName: drug?.genericName || "" });
                         }}
                       >
@@ -123,7 +156,7 @@ export function ConsultationOrders({
                           <option
                             key={drug.id}
                             value={drug.id}
-                            disabled={rxLines.some((x: any, idx: number) => idx !== i && x.drugItemId === drug.id)}
+                            disabled={rxLines.some((x: any, idx: number) => idx !== i && x.drugItemId === drug.id) || loadingDoseRegimens.some((r) => r.drugItemId === drug.id)}
                             style={(drug as any).isNearExpiry ? { color: "#dc2626", fontWeight: "bold" } : undefined}
                           >
                             {(drug as any).isNearExpiry ? "⚠️ [NEAR EXPIRY] " : ""}
@@ -161,13 +194,7 @@ export function ConsultationOrders({
                   </td>
                   <td style={{ padding: "6px 8px" }}>
                     <SearchableSelect className="form-control" value={line.frequency} onChange={(e) => updateRxLine(i, { frequency: e.target.value })}>
-                      <option value="">Select...</option>
-                      <option value="STAT">STAT (Once)</option>
-                      <option value="OD">OD (Daily)</option>
-                      <option value="BD">BD (Twice daily)</option>
-                      <option value="TDS">TDS (Thrice daily)</option>
-                      <option value="QDS">QDS (Four times daily)</option>
-                      <option value="PRN">PRN (As needed)</option>
+                      {FREQUENCY_OPTIONS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
                     </SearchableSelect>
                   </td>
                   <td style={{ padding: "6px 8px" }}>
@@ -208,6 +235,17 @@ export function ConsultationOrders({
           </table>
         </div>
         <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setRxLines((p: any) => [...p, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }])}>+ Add Drug</button>
+        {loadingDoseRegimens.map((regimen, i) => (
+          <LoadingDoseScheduleEntry
+            key={regimen.regimenGroupId}
+            regimen={regimen}
+            onChange={(updated) => setLoadingDoseRegimens((p) => p.map((r, j) => (j === i ? updated : r)))}
+            onRemove={() => {
+              setLoadingDoseRegimens((p) => p.filter((_, j) => j !== i));
+              setRxLines((prev: any[]) => prev.filter((l) => l.regimenGroupId !== regimen.regimenGroupId));
+            }}
+          />
+        ))}
       </div>
 
       {/* 3. Procedures */}

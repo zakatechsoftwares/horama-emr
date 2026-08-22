@@ -23,6 +23,8 @@ interface PrescriptionLine {
   isCleared?: boolean;
   parentLineId?: string | null;
   deviceLines?: PrescriptionLine[];
+  regimenGroupId?: string | null;
+  regimenStep?: string | null;
 }
 
 interface ConsumableDrug {
@@ -274,6 +276,186 @@ export default function DispensePage() {
     );
   };
 
+  // Renders one drug/device line's dispense card. `nested` drops the outer glass/border
+  // wrapper when this line is being rendered inside a loading-dose regimen group card
+  // (which already supplies that wrapper) — everything else is identical either way.
+  const renderLineCard = (line: PrescriptionLine, nested: boolean) => {
+    const packUnit = line.drugItem?.baseUnit || "pack";
+    const packsNeeded = getPacksNeeded(line.quantity, line.drugItem?.conversionFactor ?? null);
+    const remaining = packsNeeded - line.dispensedQty;
+    const isDone = line.status === "DISPENSED";
+    const isCancelled = line.status === "CANCELLED";
+    const shopQty = line.drugItem?.shopStock?.quantity ?? null;
+    const hasStock = shopQty === null || shopQty >= remaining;
+    const batchOptions = line.drugItem?.id ? batchOptionsByDrugId[line.drugItem.id] || [] : [];
+
+    return (
+      <div
+        key={line.id}
+        className={nested ? undefined : "glass animate-fade-up"}
+        style={{
+          padding: nested ? 0 : 20,
+          opacity: isDone || isCancelled ? 0.65 : 1,
+          border: nested ? undefined : isCancelled ? "1px solid rgba(239,68,68,0.3)" : isDone ? "1px solid rgba(34,197,94,0.25)" : !hasStock ? "1px solid rgba(239,68,68,0.3)" : "1px solid var(--border-color)",
+        }}
+      >
+        {/* Drug header */}
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: isDone ? 0 : 16 }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 4 }}>
+              {line.regimenStep ? `${line.regimenStep === "Daily" ? "Then daily" : `At ${line.regimenStep}`}` : line.drugName}
+              {drugDetails(line.drugItem) && (
+                <span style={{ fontWeight: 400, color: "var(--text-muted)", fontSize: "0.85rem" }}> ({drugDetails(line.drugItem)})</span>
+              )}
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+              {line.dose} · {line.frequency} · {line.duration} · {line.route}
+            </div>
+
+
+            <div style={{ display: "flex", gap: 16, marginTop: 8, fontSize: "0.82rem" }}>
+              <span>Ordered: <strong>{packsNeeded} {packUnit}(s)</strong> <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>({line.quantity} {line.drugItem?.unit || "unit"}s prescribed)</span></span>
+              <span>Dispensed: <strong style={{ color: "var(--teal-400)" }}>{line.dispensedQty} {packUnit}(s)</strong></span>
+              <span>Remaining: <strong style={{ color: remaining > 0 ? "var(--amber-400)" : "var(--green-400)" }}>{remaining} {packUnit}(s)</strong></span>
+              {shopQty !== null && (
+                <span>In Stock: <strong style={{ color: shopQty < remaining ? "var(--red-400)" : "var(--green-400)" }}>{shopQty}</strong></span>
+              )}
+            </div>
+
+            {/* Dispense history */}
+            {line.dispenses.length > 0 && (
+              <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {line.dispenses.map((d) => (
+                  <span key={d.id} style={{ fontSize: "0.72rem", padding: "2px 8px", borderRadius: 20, background: "rgba(26,94,140,0.12)", color: "var(--teal-400)" }}>
+                    {d.quantity} dispensed {new Date(d.dispensedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+                    {d.batchNumber && ` · Batch: ${d.batchNumber}`}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          <span className={`badge ${statusBadge[line.status] || "badge-slate"}`}>{line.status}</span>
+        </div>
+
+        {/* Dispense form */}
+        {isCancelled && (
+          <div style={{ padding: "8px 12px", background: "rgba(239,68,68,0.1)", borderRadius: "var(--radius-sm)", color: "var(--red-400)", fontSize: "0.82rem", fontWeight: 600 }}>
+            🚫 Discontinued — cannot be dispensed
+          </div>
+        )}
+        {!line.isCleared && !isDone && !isCancelled && (
+          <div style={{ padding: "8px 12px", background: "rgba(245,158,11,0.1)", borderRadius: "var(--radius-sm)", color: "var(--amber-500)", fontSize: "0.82rem", fontWeight: 600, marginBottom: 12 }}>
+            ⏳ Pending Payment / HMO Authorization — cannot be dispensed yet.
+          </div>
+        )}
+        {!isDone && !isCancelled && line.isCleared && (
+          <>
+            {!hasStock && (
+              <div style={{ padding: "8px 12px", background: "rgba(239,68,68,0.1)", borderRadius: "var(--radius-sm)", color: "var(--red-400)", fontSize: "0.78rem", marginBottom: 12 }}>
+                ⚠️ Insufficient shop stock ({shopQty} {packUnit}(s) available, {remaining} needed). Transfer from store first.
+              </div>
+            )}
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "100px 1fr auto", gap: 12, alignItems: "flex-end" }}>
+              <div>
+                <label className="form-label">Qty ({packUnit}s)</label>
+                <input
+                  type="number"
+                  className="form-control"
+                  value={quantities[line.id] ?? remaining}
+                  onChange={(e) => setQuantities((p) => ({ ...p, [line.id]: parseInt(e.target.value) || 0 }))}
+                  min={1}
+                  max={remaining}
+                />
+              </div>
+              <div>
+                <label className="form-label">Batch No. <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>(optional)</span></label>
+                <SearchableSelect
+                  className="form-control"
+                  value={batches[line.id] || ""}
+                  onChange={(e) => setBatches((p) => ({ ...p, [line.id]: e.target.value }))}
+                >
+                  <option value="">— No batch selected —</option>
+                  {batchOptions.map((b) => (
+                    <option key={b.batchNumber} value={b.batchNumber}>
+                      {b.batchNumber}{b.expiryDate ? ` (exp. ${new Date(b.expiryDate).toLocaleDateString()})` : ""}
+                    </option>
+                  ))}
+                </SearchableSelect>
+                {batchOptions.length === 0 && (
+                  <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 4 }}>No batches on record for this drug</div>
+                )}
+              </div>
+              <button
+                className="btn btn-primary"
+                onClick={() => handleDispenseLine(line)}
+                disabled={dispensing[line.id] || !hasStock}
+              >
+                {dispensing[line.id] ? "..." : "💊 Dispense"}
+              </button>
+            </div>
+          </>
+        )}
+
+        {(line.route === "IV" || line.route === "IM") && !isCancelled && (
+          <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--border-color)" }}>
+            <div style={{ fontSize: "0.85rem", fontWeight: 700, marginBottom: 10 }}>
+              🔧 Devices for Administration
+            </div>
+            {(line.deviceLines ?? []).map((device) => renderDeviceLineRow(device))}
+            {(line.deviceLines ?? []).length === 0 && (
+              <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginBottom: 8 }}>
+                No devices added yet.
+              </div>
+            )}
+            {line.isCleared && (
+              addingDeviceFor === line.id ? (
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 90px auto auto", gap: 8, alignItems: "flex-end" }}>
+                  <div>
+                    <label className="form-label" style={{ fontSize: "0.7rem" }}>Device / Consumable</label>
+                    <SearchableSelect
+                      className="form-control"
+                      value={deviceDrugId}
+                      onChange={(e) => setDeviceDrugId(e.target.value)}
+                    >
+                      <option value="">-- Select item --</option>
+                      {consumableDrugs.map((d) => (
+                        <option key={d.id} value={d.id}>{d.genericName}</option>
+                      ))}
+                    </SearchableSelect>
+                  </div>
+                  <div>
+                    <label className="form-label" style={{ fontSize: "0.7rem" }}>Qty</label>
+                    <input
+                      type="number"
+                      className="form-control"
+                      value={deviceQty}
+                      onChange={(e) => setDeviceQty(parseInt(e.target.value) || 1)}
+                      min={1}
+                    />
+                  </div>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={() => handleAddDevice(line.id)}
+                    disabled={addingDevice || !deviceDrugId}
+                  >
+                    {addingDevice ? "..." : "Add"}
+                  </button>
+                  <button className="btn btn-secondary btn-sm" onClick={() => { setAddingDeviceFor(null); setDeviceDrugId(""); setDeviceQty(1); }}>
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button className="btn btn-secondary btn-sm" onClick={() => setAddingDeviceFor(line.id)}>
+                  + Add Device
+                </button>
+              )
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   if (isLoading || !rx) {
     return (
       <>
@@ -341,182 +523,40 @@ export default function DispensePage() {
 
         {/* Drug Lines */}
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {rx.lines.map((line) => {
-            const packUnit = line.drugItem?.baseUnit || "pack";
-            const packsNeeded = getPacksNeeded(line.quantity, line.drugItem?.conversionFactor ?? null);
-            const remaining = packsNeeded - line.dispensedQty;
-            const isDone = line.status === "DISPENSED";
-            const isCancelled = line.status === "CANCELLED";
-            const shopQty = line.drugItem?.shopStock?.quantity ?? null;
-            const hasStock = shopQty === null || shopQty >= remaining;
-            const batchOptions = line.drugItem?.id ? batchOptionsByDrugId[line.drugItem.id] || [] : [];
+          {(() => {
+            // Loading-dose regimen lines (0h/12h/24h/daily) share a regimenGroupId —
+            // cluster them under one header card; everything else renders standalone.
+            const groups: { groupId: string; lines: PrescriptionLine[] }[] = [];
+            const byGroupId = new Map<string, PrescriptionLine[]>();
+            for (const line of rx.lines) {
+              if (line.regimenGroupId) {
+                if (!byGroupId.has(line.regimenGroupId)) {
+                  const arr: PrescriptionLine[] = [];
+                  byGroupId.set(line.regimenGroupId, arr);
+                  groups.push({ groupId: line.regimenGroupId, lines: arr });
+                }
+                byGroupId.get(line.regimenGroupId)!.push(line);
+              } else {
+                groups.push({ groupId: line.id, lines: [line] });
+              }
+            }
 
-            return (
-              <div
-                key={line.id}
-                className="glass animate-fade-up"
-                style={{
-                  padding: 20,
-                  opacity: isDone || isCancelled ? 0.65 : 1,
-                  border: isCancelled ? "1px solid rgba(239,68,68,0.3)" : isDone ? "1px solid rgba(34,197,94,0.25)" : !hasStock ? "1px solid rgba(239,68,68,0.3)" : "1px solid var(--border-color)",
-                }}
-              >
-                {/* Drug header */}
-                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: isDone ? 0 : 16 }}>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 4 }}>
-                      {line.drugName}
-                      {drugDetails(line.drugItem) && (
-                        <span style={{ fontWeight: 400, color: "var(--text-muted)", fontSize: "0.85rem" }}> ({drugDetails(line.drugItem)})</span>
-                      )}
-                    </div>
-                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
-                      {line.dose} · {line.frequency} · {line.duration} · {line.route}
-                    </div>
-
-
-                    <div style={{ display: "flex", gap: 16, marginTop: 8, fontSize: "0.82rem" }}>
-                      <span>Ordered: <strong>{packsNeeded} {packUnit}(s)</strong> <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>({line.quantity} {line.drugItem?.unit || "unit"}s prescribed)</span></span>
-                      <span>Dispensed: <strong style={{ color: "var(--teal-400)" }}>{line.dispensedQty} {packUnit}(s)</strong></span>
-                      <span>Remaining: <strong style={{ color: remaining > 0 ? "var(--amber-400)" : "var(--green-400)" }}>{remaining} {packUnit}(s)</strong></span>
-                      {shopQty !== null && (
-                        <span>In Stock: <strong style={{ color: shopQty < remaining ? "var(--red-400)" : "var(--green-400)" }}>{shopQty}</strong></span>
-                      )}
-                    </div>
-
-                    {/* Dispense history */}
-                    {line.dispenses.length > 0 && (
-                      <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
-                        {line.dispenses.map((d) => (
-                          <span key={d.id} style={{ fontSize: "0.72rem", padding: "2px 8px", borderRadius: 20, background: "rgba(26,94,140,0.12)", color: "var(--teal-400)" }}>
-                            {d.quantity} dispensed {new Date(d.dispensedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
-                            {d.batchNumber && ` · Batch: ${d.batchNumber}`}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+            return groups.map((group) =>
+              group.lines.length > 1 ? (
+                <div key={group.groupId} className="glass animate-fade-up" style={{ padding: 20, border: "1px solid var(--amber-400)" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
+                    <span className="badge badge-amber">🕐 Loading Dose Regimen</span>
+                    <span style={{ fontWeight: 700 }}>{group.lines[0].drugName}</span>
                   </div>
-                  <span className={`badge ${statusBadge[line.status] || "badge-slate"}`}>{line.status}</span>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                    {group.lines.map((line) => renderLineCard(line, true))}
+                  </div>
                 </div>
-
-                {/* Dispense form */}
-                {isCancelled && (
-                  <div style={{ padding: "8px 12px", background: "rgba(239,68,68,0.1)", borderRadius: "var(--radius-sm)", color: "var(--red-400)", fontSize: "0.82rem", fontWeight: 600 }}>
-                    🚫 Discontinued — cannot be dispensed
-                  </div>
-                )}
-                {!line.isCleared && !isDone && !isCancelled && (
-                  <div style={{ padding: "8px 12px", background: "rgba(245,158,11,0.1)", borderRadius: "var(--radius-sm)", color: "var(--amber-500)", fontSize: "0.82rem", fontWeight: 600, marginBottom: 12 }}>
-                    ⏳ Pending Payment / HMO Authorization — cannot be dispensed yet.
-                  </div>
-                )}
-                {!isDone && !isCancelled && line.isCleared && (
-                  <>
-                    {!hasStock && (
-                      <div style={{ padding: "8px 12px", background: "rgba(239,68,68,0.1)", borderRadius: "var(--radius-sm)", color: "var(--red-400)", fontSize: "0.78rem", marginBottom: 12 }}>
-                        ⚠️ Insufficient shop stock ({shopQty} {packUnit}(s) available, {remaining} needed). Transfer from store first.
-                      </div>
-                    )}
-                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "100px 1fr auto", gap: 12, alignItems: "flex-end" }}>
-                      <div>
-                        <label className="form-label">Qty ({packUnit}s)</label>
-                        <input
-                          type="number"
-                          className="form-control"
-                          value={quantities[line.id] ?? remaining}
-                          onChange={(e) => setQuantities((p) => ({ ...p, [line.id]: parseInt(e.target.value) || 0 }))}
-                          min={1}
-                          max={remaining}
-                        />
-                      </div>
-                      <div>
-                        <label className="form-label">Batch No. <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>(optional)</span></label>
-                        <SearchableSelect
-                          className="form-control"
-                          value={batches[line.id] || ""}
-                          onChange={(e) => setBatches((p) => ({ ...p, [line.id]: e.target.value }))}
-                        >
-                          <option value="">— No batch selected —</option>
-                          {batchOptions.map((b) => (
-                            <option key={b.batchNumber} value={b.batchNumber}>
-                              {b.batchNumber}{b.expiryDate ? ` (exp. ${new Date(b.expiryDate).toLocaleDateString()})` : ""}
-                            </option>
-                          ))}
-                        </SearchableSelect>
-                        {batchOptions.length === 0 && (
-                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 4 }}>No batches on record for this drug</div>
-                        )}
-                      </div>
-                      <button
-                        className="btn btn-primary"
-                        onClick={() => handleDispenseLine(line)}
-                        disabled={dispensing[line.id] || !hasStock}
-                      >
-                        {dispensing[line.id] ? "..." : "💊 Dispense"}
-                      </button>
-                    </div>
-                  </>
-                )}
-
-                {(line.route === "IV" || line.route === "IM") && !isCancelled && (
-                  <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--border-color)" }}>
-                    <div style={{ fontSize: "0.85rem", fontWeight: 700, marginBottom: 10 }}>
-                      🔧 Devices for Administration
-                    </div>
-                    {(line.deviceLines ?? []).map((device) => renderDeviceLineRow(device))}
-                    {(line.deviceLines ?? []).length === 0 && (
-                      <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginBottom: 8 }}>
-                        No devices added yet.
-                      </div>
-                    )}
-                    {line.isCleared && (
-                      addingDeviceFor === line.id ? (
-                        <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 90px auto auto", gap: 8, alignItems: "flex-end" }}>
-                          <div>
-                            <label className="form-label" style={{ fontSize: "0.7rem" }}>Device / Consumable</label>
-                            <SearchableSelect
-                              className="form-control"
-                              value={deviceDrugId}
-                              onChange={(e) => setDeviceDrugId(e.target.value)}
-                            >
-                              <option value="">-- Select item --</option>
-                              {consumableDrugs.map((d) => (
-                                <option key={d.id} value={d.id}>{d.genericName}</option>
-                              ))}
-                            </SearchableSelect>
-                          </div>
-                          <div>
-                            <label className="form-label" style={{ fontSize: "0.7rem" }}>Qty</label>
-                            <input
-                              type="number"
-                              className="form-control"
-                              value={deviceQty}
-                              onChange={(e) => setDeviceQty(parseInt(e.target.value) || 1)}
-                              min={1}
-                            />
-                          </div>
-                          <button
-                            className="btn btn-primary btn-sm"
-                            onClick={() => handleAddDevice(line.id)}
-                            disabled={addingDevice || !deviceDrugId}
-                          >
-                            {addingDevice ? "..." : "Add"}
-                          </button>
-                          <button className="btn btn-secondary btn-sm" onClick={() => { setAddingDeviceFor(null); setDeviceDrugId(""); setDeviceQty(1); }}>
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button className="btn btn-secondary btn-sm" onClick={() => setAddingDeviceFor(line.id)}>
-                          + Add Device
-                        </button>
-                      )
-                    )}
-                  </div>
-                )}
-              </div>
+              ) : (
+                renderLineCard(group.lines[0], false)
+              )
             );
-          })}
+          })()}
         </div>
 
         <div style={{ marginTop: 24, display: "flex", gap: 12 }}>

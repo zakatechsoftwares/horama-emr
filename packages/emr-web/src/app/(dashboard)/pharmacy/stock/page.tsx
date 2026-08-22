@@ -24,6 +24,7 @@ interface Drug {
   sellingPrice: string | null;
   category: string | null;
   isActive: boolean;
+  requiresLoadingDose: boolean;
   shopStock?: { quantity: number };
   storeStock?: { quantity: number };
   strengthValue?: string;
@@ -71,7 +72,7 @@ export default function PharmacyStockPage() {
   const [editItem, setEditItem] = useState<any>(null);
 
   // Form states
-  const [drugForm, setDrugForm] = useState({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "", baseUnit: "tablet", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
+  const [drugForm, setDrugForm] = useState({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "", baseUnit: "tablet", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "", requiresLoadingDose: false });
   const [receiveForm, setReceiveForm] = useState({ 
     quantity: "", batchNumber: "", expiryDate: "", unitCost: "", sellingPrice: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" 
   });
@@ -243,7 +244,7 @@ export default function PharmacyStockPage() {
       });
       qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
       setShowAddDrug(false);
-      setDrugForm({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "", baseUnit: "tablet", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "" });
+      setDrugForm({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "", baseUnit: "tablet", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "", requiresLoadingDose: false });
     } catch (err: any) { setActionError(err.response?.data?.error || "Failed to add drug"); }
     finally { setActionLoading(false); }
   };
@@ -272,6 +273,7 @@ export default function PharmacyStockPage() {
         sellingPrice: rawPrice !== null && !isNaN(rawPrice) ? rawPrice : null,
         category: editDrug.category || null,
         isActive: editDrug.isActive,
+        requiresLoadingDose: editDrug.requiresLoadingDose,
       });
 
       toast.success("Drug details updated successfully!");
@@ -475,6 +477,12 @@ export default function PharmacyStockPage() {
                     <label className="form-label">Selling Price (₦ per dispensing unit) <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>— used for invoicing</span></label>
                     <input type="number" className="form-control" value={drugForm.sellingPrice} onChange={setD("sellingPrice")} placeholder="0.00" min={0} step="0.01" />
                   </div>
+                  <div style={{ gridColumn: "span 2" }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                      <input type="checkbox" checked={drugForm.requiresLoadingDose} onChange={(e) => setDrugForm((p) => ({ ...p, requiresLoadingDose: e.target.checked }))} />
+                      <span style={{ fontSize: "0.875rem" }}>Requires loading-dose schedule (e.g. artesunate: 0h, 12h, 24h then OD)</span>
+                    </label>
+                  </div>
                 </div>
                 <div style={{ display: "flex", gap: 10 }}>
                   <button type="submit" className="btn btn-primary" disabled={actionLoading}>{actionLoading ? "Adding..." : "✅ Add Drug"}</button>
@@ -559,6 +567,12 @@ export default function PharmacyStockPage() {
                     <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
                       <input type="checkbox" checked={editDrug.isActive} onChange={(e) => setEditDrug((p) => p ? { ...p, isActive: e.target.checked } : p)} />
                       <span style={{ fontSize: "0.875rem" }}>Active in formulary</span>
+                    </label>
+                  </div>
+                  <div style={{ gridColumn: "span 2" }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                      <input type="checkbox" checked={editDrug.requiresLoadingDose} onChange={(e) => setEditDrug((p) => p ? { ...p, requiresLoadingDose: e.target.checked } : p)} />
+                      <span style={{ fontSize: "0.875rem" }}>Requires loading-dose schedule (e.g. artesunate: 0h, 12h, 24h then OD)</span>
                     </label>
                   </div>
                 </div>
@@ -1016,7 +1030,10 @@ export default function PharmacyStockPage() {
                   return (
                     <tr key={drug.id} style={{ opacity: drug.isActive ? 1 : 0.5 }}>
                       <td>
-                        <div style={{ fontWeight: 600 }}>{drug.genericName}</div>
+                        <div style={{ fontWeight: 600 }}>
+                          {drug.genericName}
+                          {drug.requiresLoadingDose && <span className="badge badge-amber" style={{ marginLeft: 6, fontSize: "0.65rem" }} title="Requires loading-dose schedule (0h, 12h, 24h then OD)">🕐 Loading dose</span>}
+                        </div>
                         {(drug.brandName || drug.manufacturer) && (
                           <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
                             {[drug.brandName, drug.manufacturer].filter(Boolean).join(" · ")}

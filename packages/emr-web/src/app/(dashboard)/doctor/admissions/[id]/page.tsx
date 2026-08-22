@@ -5,13 +5,14 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
-import { calculatePrescriptionQuantity, splitDose, splitDuration } from "@/lib/prescriptionUtils";
+import { calculatePrescriptionQuantity, splitDose, splitDuration, FREQUENCY_OPTIONS, expandLoadingDoseRegimens, LoadingDoseRegimen } from "@/lib/prescriptionUtils";
 import toast from "react-hot-toast";
 import ConsentHistoryPanel from "@/components/consent/ConsentHistoryPanel";
 import { MedicalReportModal } from "@/app/(dashboard)/doctor/certificates/components/MedicalReportModal";
 import { BirthCertificateModal } from "@/app/(dashboard)/doctor/certificates/components/BirthCertificateModal";
 import { DeathCertificateModal } from "@/app/(dashboard)/doctor/certificates/components/DeathCertificateModal";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { LoadingDoseScheduleEntry } from "@/components/LoadingDoseScheduleEntry";
 
 // ── Checkbox Pill helper ─────────────────────────────────────────────────────
 function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -90,6 +91,7 @@ export default function DoctorWardRoundPage() {
   // Drug prescription state
   const [rxLines, setRxLines] = useState([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }]);
   const [pharmacyDrugs, setPharmacyDrugs] = useState<any[]>([]);
+  const [loadingDoseRegimens, setLoadingDoseRegimens] = useState<LoadingDoseRegimen[]>([]);
 
   const updateRxLine = (index: number, fields: Partial<typeof rxLines[0]>) => {
     setRxLines((prev) =>
@@ -352,7 +354,7 @@ export default function DoctorWardRoundPage() {
     if (!admission?.encounterId) return toast.error("Admission is missing encounterId");
     setSaving(true);
     try {
-      const validRx = rxLines.filter((l) => l.drugItemId && l.doseQty);
+      const validRx = [...rxLines.filter((l) => l.drugItemId && l.doseQty), ...expandLoadingDoseRegimens(loadingDoseRegimens, pharmacyDrugs)];
       const validInv = invOrders.filter((o) => o.serviceId);
 
       await api.post(`/inpatient/admissions/${admissionId}/ward-rounds/draft`, {
@@ -444,8 +446,10 @@ export default function DoctorWardRoundPage() {
         quantity: l.quantity,
         route: l.route
       }));
-      if (mappedRx.length > 0) {
-        await api.post("/prescriptions", { encounterId: wardRoundEncounterId, patientId: admission.patientId, lines: mappedRx });
+      const regimenLines = expandLoadingDoseRegimens(loadingDoseRegimens, pharmacyDrugs);
+      const allRxLines = [...mappedRx, ...regimenLines];
+      if (allRxLines.length > 0) {
+        await api.post("/prescriptions", { encounterId: wardRoundEncounterId, patientId: admission.patientId, lines: allRxLines });
       }
 
       // 3. Submit Investigations to Draft
@@ -468,6 +472,7 @@ export default function DoctorWardRoundPage() {
       setDifferentials([{ diagnosis: "" }]);
       setManagementPlanList([{ plan: "" }]);
       setRxLines([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }]);
+      setLoadingDoseRegimens([]);
       setInvOrders([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
       setSelectedProcedures([]);
       setCurrentProcId("");
@@ -515,8 +520,10 @@ export default function DoctorWardRoundPage() {
         quantity: l.quantity,
         route: l.route
       }));
-      if (mappedRx.length > 0) {
-        await api.post("/prescriptions", { encounterId, patientId: admission.patientId, lines: mappedRx });
+      const regimenLines = expandLoadingDoseRegimens(loadingDoseRegimens, pharmacyDrugs);
+      const allRxLines = [...mappedRx, ...regimenLines];
+      if (allRxLines.length > 0) {
+        await api.post("/prescriptions", { encounterId, patientId: admission.patientId, lines: allRxLines });
       }
 
       // 3. Submit Investigations
@@ -554,6 +561,7 @@ export default function DoctorWardRoundPage() {
       setOpPreOpDx(""); setOpPostOpDx(""); setOpProcedure(""); setOpFindings(""); setOpProcedureDetails(""); setOpSpecimenSample(""); setOpEbl("");
       setManagementPlanList([{ plan: "" }]);
       setRxLines([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }]);
+      setLoadingDoseRegimens([]);
       setInvOrders([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
       refetchOpNotes();
       
@@ -914,6 +922,21 @@ export default function DoctorWardRoundPage() {
                                     style={selectedDrug?.isNearExpiry ? { color: "#dc2626", fontWeight: "bold", borderColor: "#ef4444" } : undefined}
                                     onChange={(e) => {
                                       const drug = pharmacyDrugs.find(d => d.id === e.target.value);
+                                      if (drug?.requiresLoadingDose) {
+                                        setLoadingDoseRegimens((prev) => [...prev, {
+                                          regimenGroupId: crypto.randomUUID(),
+                                          drugItemId: drug.id,
+                                          drugName: drug.genericName,
+                                          route: line.route || "IV",
+                                          steps: [
+                                            { hour: "0", doseQty: "", doseUnit: "mg" },
+                                            { hour: "12", doseQty: "", doseUnit: "mg" },
+                                            { hour: "24", doseQty: "", doseUnit: "mg" },
+                                          ],
+                                          maintenance: { doseQty: "", doseUnit: "mg", durationQty: "", durationUnit: "days" },
+                                        }]);
+                                        return;
+                                      }
                                       updateRxLine(i, { drugItemId: e.target.value, drugName: drug?.genericName || "" });
                                     }}
                                   >
@@ -922,7 +945,7 @@ export default function DoctorWardRoundPage() {
                                       <option
                                         key={drug.id}
                                         value={drug.id}
-                                        disabled={rxLines.some((x, idx) => idx !== i && x.drugItemId === drug.id)}
+                                        disabled={rxLines.some((x, idx) => idx !== i && x.drugItemId === drug.id) || loadingDoseRegimens.some((r) => r.drugItemId === drug.id)}
                                         style={(drug as any).isNearExpiry ? { color: "#dc2626", fontWeight: "bold" } : undefined}
                                       >
                                         {(drug as any).isNearExpiry ? "⚠️ [NEAR EXPIRY] " : ""}
@@ -960,13 +983,7 @@ export default function DoctorWardRoundPage() {
                               </td>
                               <td style={{ padding: "6px 8px" }}>
                                 <SearchableSelect className="form-control" value={line.frequency} onChange={(e) => updateRxLine(i, { frequency: e.target.value })}>
-                                  <option value="">Select...</option>
-                                  <option value="STAT">STAT (Once)</option>
-                                  <option value="OD">OD (Daily)</option>
-                                  <option value="BD">BD (Twice daily)</option>
-                                  <option value="TDS">TDS (Thrice daily)</option>
-                                  <option value="QDS">QDS (Four times daily)</option>
-                                  <option value="PRN">PRN (As needed)</option>
+                                  {FREQUENCY_OPTIONS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
                                 </SearchableSelect>
                               </td>
                               <td style={{ padding: "6px 8px" }}>
@@ -1007,6 +1024,14 @@ export default function DoctorWardRoundPage() {
                       </table>
                     </div>
                     <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setRxLines((p) => [...p, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }])}>+ Add Drug</button>
+                    {loadingDoseRegimens.map((regimen, i) => (
+                      <LoadingDoseScheduleEntry
+                        key={regimen.regimenGroupId}
+                        regimen={regimen}
+                        onChange={(updated) => setLoadingDoseRegimens((p) => p.map((r, j) => (j === i ? updated : r)))}
+                        onRemove={() => setLoadingDoseRegimens((p) => p.filter((_, j) => j !== i))}
+                      />
+                    ))}
                   </Section>
 
                   <Section title="Surgical Procedures" icon="🩺">
@@ -1432,13 +1457,7 @@ export default function DoctorWardRoundPage() {
                     <div style={{ flex: "1 1 120px" }}>
                       <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Frequency</label>
                       <SearchableSelect className="form-control" value={line.frequency} onChange={e => updateRxLine(index, { frequency: e.target.value })}>
-                        <option value="">Select...</option>
-                        <option value="STAT">STAT (Once)</option>
-                        <option value="OD">OD (Daily)</option>
-                        <option value="BD">BD (Twice daily)</option>
-                        <option value="TDS">TDS (Thrice daily)</option>
-                        <option value="QDS">QDS (Four times daily)</option>
-                        <option value="PRN">PRN (As needed)</option>
+                        {FREQUENCY_OPTIONS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
                       </SearchableSelect>
                     </div>
                     <div style={{ flex: "1 1 100px" }}>

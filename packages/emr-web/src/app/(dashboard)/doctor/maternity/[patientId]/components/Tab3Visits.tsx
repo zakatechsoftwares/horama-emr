@@ -85,7 +85,14 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
         const encounterId = encRes.data.id;
         
         if (formData.rxLines.length > 0) {
-           await api.post("/prescriptions", { encounterId, patientId, lines: formData.rxLines, notes: "Follow-up visit prescriptions" });
+           // Loading-dose regimen lines already carry a combined dose/duration string
+           // (built by expandLoadingDoseRegimens) — only combine for manually-entered
+           // lines, which still hold the split doseQty/doseUnit/durationQty/durationUnit
+           // fields ConsultationOrders' rx table edits directly.
+           const mappedRxLines = formData.rxLines.map((l: any) => (
+             l.regimenGroupId ? l : { ...l, dose: `${l.doseQty || ""} ${l.doseUnit || ""}`.trim(), duration: `${l.durationQty || ""} ${l.durationUnit || ""}`.trim() }
+           ));
+           await api.post("/prescriptions", { encounterId, patientId, lines: mappedRxLines, notes: "Follow-up visit prescriptions" });
         }
         if (formData.invOrders.length > 0) {
            await api.post("/investigations", { encounterId, patientId, orders: formData.invOrders });
