@@ -254,7 +254,9 @@ router.get("/parenteral-queue", authorize(UserRole.NURSE, UserRole.ADMIN), async
         },
       },
     },
-    orderBy: { id: "desc" },
+    // PrescriptionLine.id is a random UUID (not time-ordered), so sort by the
+    // parent prescription's createdAt to get genuine newest-first ordering.
+    orderBy: { prescription: { createdAt: "desc" } },
   });
 
   return res.json(lines);
