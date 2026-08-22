@@ -32,7 +32,7 @@ interface Drug {
 
 const DRUG_FORMS = ["TABLET", "CAPSULE", "SYRUP", "SUSPENSION", "INJECTION", "IV_FLUID", "CREAM", "OINTMENT", "DROPS", "INHALER", "SUPPOSITORY", "SACHET", "PATCH", "CONSUMABLE", "OTHER"];
 const DRUG_CATEGORIES = ["Antibiotic", "Analgesic / Antipyretic", "Antihypertensive", "Antidiabetic", "Antimalarial", "Antiretroviral", "Antifungal", "Antiparasitic", "Antifibrinolytic", "Anticoagulant", "Antigout", "Cardiovascular", "Respiratory", "Gastrointestinal", "Neurological", "Hormonal", "Vitamin / Supplement", "IV Fluid", "Consumable / Supply", "Other"];
-const DRUG_UNITS = ["tablet", "capsule", "card", "pack", "vial", "ampoule", "bottle", "sachet", "tube", "bag", "ml", "g", "mg", "patch", "puffs", "device", "suppository", "pessary"];
+const DRUG_UNITS = ["tablet", "capsule", "card", "pack", "vial", "ampoule", "bottle", "sachet", "tube", "bag", "ml", "g", "mg", "patch", "puffs", "device", "suppository", "pessary", "Rx course"];
 const STRENGTH_UNITS = ["%", "g", "g/ampoule", "g/bottle", "g/ml", "g/vial", "IU", "IU/ml", "mcg", "mcg/ml", "mg", "mg/ampoule", "mg/bottle", "mg/capsule", "mg/ml", "mg/tablet", "mg/vial", "ml", "ml/bottle", "mmol", "mmol/L"];
 // Forms the prescribing-quantity calculation (calculatePrescriptionQuantity) recognizes as
 // "dispense the whole container regardless of dose" — quantity is always 1 for these, so a

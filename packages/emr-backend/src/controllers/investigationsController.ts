@@ -461,11 +461,18 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     where: {
       ...(statusFilter ? { status: statusFilter as any } : (status ? { status: status as any } : { status: "PENDING" })),
       patientId: patientId || undefined,
-      orderedById: orderedById || undefined,
+      ...(orderedById ? {
+        OR: [
+          { orderedById },
+          { encounter: { doctorId: orderedById } }
+        ]
+      } : {}),
       ...(category ? { service: { category: category as any } } : {}),
       ...(isDisputed === "true" ? { isDisputed: true } : {}),
     },
-    orderBy: [{ urgency: "asc" }, { createdAt: "asc" }],
+    orderBy: (status?.includes("COMPLETED") || status?.includes("PARTIAL"))
+      ? [{ resultedAt: "desc" }, { createdAt: "desc" }]
+      : [{ urgency: "asc" }, { createdAt: "asc" }],
     include: {
       service: true,
       encounter: {

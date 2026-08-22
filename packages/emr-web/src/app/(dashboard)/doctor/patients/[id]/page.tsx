@@ -197,26 +197,79 @@ export default function DoctorPatientProfilePage() {
                   )}
 
                   {enc.investigations && enc.investigations.length > 0 && (
-                    <div style={{ marginBottom: 12 }}>
-                      <strong style={{ fontSize: "0.8rem", textTransform: "uppercase", color: "var(--teal-500)" }}>Investigation Results:</strong>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
-                        {enc.investigations.map((inv: any) => (
-                          <div key={inv.id} style={{ background: "rgba(20, 184, 166, 0.05)", padding: "10px 14px", borderRadius: 6, border: "1px solid rgba(20, 184, 166, 0.1)" }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                              <strong style={{ fontSize: "0.85rem" }}>{inv.service?.name}</strong>
-                              <span className={`badge ${inv.status === "COMPLETED" ? "badge-green" : "badge-amber"}`} style={{ fontSize: "0.7rem" }}>{inv.status}</span>
+                    <div style={{ marginBottom: 16 }}>
+                      <strong style={{ fontSize: "0.8rem", textTransform: "uppercase", color: "var(--teal-500)", display: "block", marginBottom: 8 }}>
+                        🔬 Investigation & Diagnostic Results ({enc.investigations.length}):
+                      </strong>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                        {enc.investigations.map((inv: any) => {
+                          const cat = (inv.service?.category || "").toUpperCase();
+                          const isObs = cat === "ULTRASOUND" || cat.includes("OBSTETRIC") || cat.includes("ULTRASOUND");
+                          const isRad = cat === "RADIOLOGY" || cat === "IMAGING" || cat === "X-RAY" || cat === "CT" || cat === "MRI";
+                          const categoryLabel = isObs ? "👶 Ultrasound" : (isRad ? "🩻 Radiology" : "🧪 Laboratory");
+
+                          return (
+                            <div key={inv.id} style={{ background: "rgba(20, 184, 166, 0.05)", padding: "12px 14px", borderRadius: 8, border: "1px solid rgba(20, 184, 166, 0.15)" }}>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, flexWrap: "wrap", gap: 6 }}>
+                                <div>
+                                  <strong style={{ fontSize: "0.88rem" }}>{inv.service?.name}</strong>
+                                  <span style={{ marginLeft: 8, fontSize: "0.68rem", padding: "2px 6px", borderRadius: 4, background: "rgba(20,184,166,0.15)", color: "var(--teal-400)", fontWeight: 700 }}>
+                                    {categoryLabel}
+                                  </span>
+                                </div>
+                                <span className={`badge ${inv.status === "COMPLETED" ? "badge-green" : "badge-amber"}`} style={{ fontSize: "0.7rem" }}>{inv.status}</span>
+                              </div>
+
+                              {(inv.status === "COMPLETED" || inv.status === "PARTIAL") ? (
+                                <div>
+                                  {inv.result && (
+                                    <div style={{ fontSize: "0.85rem", color: "var(--text-primary)", whiteSpace: "pre-wrap", background: "rgba(0,0,0,0.15)", padding: "8px 10px", borderRadius: 6, marginBottom: inv.resultData ? 6 : 0, lineHeight: 1.5 }}>
+                                      {inv.result}
+                                    </div>
+                                  )}
+
+                                  {/* Lab parameters */}
+                                  {inv.resultData?.parameters && Array.isArray(inv.resultData.parameters) && (
+                                    <div style={{ marginTop: 6, fontSize: "0.8rem" }}>
+                                      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                                        <tbody>
+                                          {inv.resultData.parameters.map((p: any, idx: number) => (
+                                            <tr key={idx} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                                              <td style={{ padding: "3px 0", color: "var(--text-muted)" }}>{p.name}</td>
+                                              <td style={{ padding: "3px 0", fontWeight: 700, textAlign: "right", color: "var(--teal-400)" }}>{p.value} {p.unit || ""}</td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  )}
+
+                                  {/* Scan images preview */}
+                                  {inv.resultData?.images && Array.isArray(inv.resultData.images) && inv.resultData.images.length > 0 && (
+                                    <div style={{ display: "flex", gap: 8, marginTop: 8, overflowX: "auto" }}>
+                                      {inv.resultData.images.map((img: any, imgIdx: number) => (
+                                        <a key={imgIdx} href={img.url} target="_blank" rel="noreferrer" title={img.caption || img.name} style={{ display: "inline-block", textDecoration: "none" }}>
+                                          <img src={img.url} alt={img.name} style={{ width: 60, height: 60, objectFit: "cover", borderRadius: 4, border: "1px solid var(--teal-500)" }} />
+                                        </a>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {/* Notes */}
+                                  {inv.notes && (
+                                    <div style={{ marginTop: 6, fontSize: "0.78rem", color: "var(--text-muted)", fontStyle: "italic" }}>
+                                      Note: {inv.notes}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", fontStyle: "italic" }}>
+                                  Awaiting result...
+                                </div>
+                              )}
                             </div>
-                            {(inv.status === "COMPLETED" || inv.status === "PARTIAL") ? (
-                              <div style={{ fontSize: "0.85rem", color: "var(--text-primary)" }}>
-                                {inv.result || "(No summary provided)"}
-                              </div>
-                            ) : (
-                              <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", fontStyle: "italic" }}>
-                                Awaiting result...
-                              </div>
-                            )}
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}

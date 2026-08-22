@@ -4,40 +4,63 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
+import { useAuthStore } from "@/store/authStore";
 
 interface Investigation {
   id: string;
   result: string;
   resultData: any;
   resultedAt: string;
+  createdAt?: string;
+  orderedById?: string;
   notes: string | null;
   isDisputed: boolean;
   disputeReason: string | null;
   disputeReply: string | null;
   service: { name: string };
   encounter: {
+    doctorId?: string;
     patient: { id: string; firstName: string; lastName: string; hospitalNumber: string; };
     doctor: { firstName: string; lastName: string } | null;
   };
 }
 
 export default function DoctorResultsPage() {
+  const { user } = useAuthStore();
   const [searchQuery, setSearchQuery] = useState("");
   const [disputingId, setDisputingId] = useState<string | null>(null);
   const [disputeReason, setDisputeReason] = useState("");
   const [submittingDispute, setSubmittingDispute] = useState(false);
 
   const { data: investigations = [], isLoading, refetch } = useQuery<Investigation[]>({
-    queryKey: ["doctor-results"],
-    queryFn: () => api.get(`/investigations?status=COMPLETED,PARTIAL`).then((r) => r.data),
+    queryKey: ["doctor-results", user?.id],
+    queryFn: () => {
+      if (!user?.id) return [];
+      return api.get(`/investigations?status=COMPLETED,PARTIAL&orderedById=${user.id}`).then((r) => r.data);
+    },
+    enabled: !!user?.id,
     refetchInterval: 30_000,
   });
 
-  const filteredInvestigations = investigations.filter((inv) => {
-    if (!searchQuery) return true;
-    const name = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`.toLowerCase();
-    return name.includes(searchQuery.toLowerCase());
-  });
+  const filteredInvestigations = investigations
+    .filter((inv) => {
+      // Ensure only results ordered by the logged in doctor are displayed
+      const isMyOrder = inv.orderedById === user?.id || inv.encounter?.doctorId === user?.id;
+      if (user?.id && !isMyOrder) return false;
+
+      if (!searchQuery) return true;
+      const q = searchQuery.toLowerCase();
+      const name = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`.toLowerCase();
+      const hospitalNumber = inv.encounter.patient.hospitalNumber.toLowerCase();
+      const serviceName = inv.service.name.toLowerCase();
+      return name.includes(q) || hospitalNumber.includes(q) || serviceName.includes(q);
+    })
+    .sort((a, b) => {
+      // Latest results on top, older results below
+      const timeA = new Date(a.resultedAt || a.createdAt || 0).getTime();
+      const timeB = new Date(b.resultedAt || b.createdAt || 0).getTime();
+      return timeB - timeA;
+    });
 
   const handleDispute = async (id: string) => {
     if (!disputeReason.trim()) return;

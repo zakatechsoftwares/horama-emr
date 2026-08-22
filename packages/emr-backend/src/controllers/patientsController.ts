@@ -129,7 +129,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
           problemList: true, managementPlan: true, historyOfPresentingComplaint: true,
           createdAt: true, doctor: { select: { firstName: true, lastName: true } },
           investigations: {
-            select: { id: true, urgency: true, status: true, result: true, resultedAt: true, service: { select: { name: true } }, reviewRequested: true, reviewedByScientist: true }
+            select: { id: true, urgency: true, status: true, result: true, resultData: true, notes: true, resultedAt: true, service: { select: { name: true, category: true } }, reviewRequested: true, reviewedByScientist: true }
           }
         },
       },
