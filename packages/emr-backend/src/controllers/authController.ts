@@ -201,6 +201,11 @@ router.post("/change-password", authenticate, async (req: AuthRequest, res: Resp
     data: { passwordHash: newHash },
   });
 
+  // Revoke all refresh tokens so any other active session (e.g. an attacker who
+  // already had the old password) is forced to log in again with the new one —
+  // same as the admin-initiated reset in usersController.ts.
+  await prisma.refreshToken.deleteMany({ where: { userId: user.id } });
+
   return res.json({ ok: true });
 });
 
