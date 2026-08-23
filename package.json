@@ -10,7 +10,8 @@
     "dev:backend": "npm run dev --workspace=packages/emr-backend",
     "dev:web": "npm run dev --workspace=packages/emr-web",
     "build": "npm run build --workspaces",
-    "lint": "npm run lint --workspaces"
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
   },
   "devDependencies": {
     "concurrently": "^10.0.3"
