@@ -48,7 +48,7 @@ export default function DeliveriesArchivePage() {
               Back to Archives
             </Link>
           </div>
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 20 }}>
+          <div className="sticky-toolbar" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 20, padding: "12px 4px" }}>
             <input type="text" className="form-control" placeholder="Search by patient name or hospital number..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
             <SearchableSelect className="form-control" value={filterMode} onChange={e => setFilterMode(e.target.value)} style={{ width: 220 }}>
               <option value="">All Modes of Delivery</option>

@@ -66,7 +66,7 @@ export default function AdmissionsArchivePage() {
               Back to Archives
             </Link>
           </div>
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 20 }}>
+          <div className="sticky-toolbar" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 20, padding: "12px 4px" }}>
             <input type="text" className="form-control" placeholder="Search by patient name or hospital number..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
             <SearchableSelect className="form-control" value={filterWard} onChange={e => setFilterWard(e.target.value)} style={{ width: 200 }}>
               <option value="">All Wards</option>

@@ -373,6 +373,31 @@ div[style*="overflowX"] .emr-table thead th,
   background: var(--bg-base);
 }
 
+/* Search/filter toolbar that stays pinned under the top bar as the page scrolls, for
+   pages that don't use the layout-full-height + table-scroll-container split (where the
+   table itself scrolls internally and everything above it is already stationary). Apply
+   directly to the element wrapping the search input + filter controls. */
+.sticky-toolbar {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 20;
+  background: rgba(10, 22, 40, 0.95);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+/* Same idea, but for a search/filter row placed INSIDE a .table-scroll-container
+   (which scrolls internally rather than the whole page) — sticks to that container's
+   own top instead of the page top, and layers above the table's sticky thead (z-index 10). */
+.sticky-toolbar-inner {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  background: rgba(10, 22, 40, 0.95);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
 .table-scroll-container {
   flex: 1;
   overflow-y: auto;

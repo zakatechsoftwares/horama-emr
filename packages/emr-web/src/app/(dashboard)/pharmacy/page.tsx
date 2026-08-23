@@ -85,7 +85,9 @@ export default function PharmacyPage() {
 
   const filtered = prescriptions.filter((rx) => {
     const q = search.toLowerCase();
-    return !q || rx.encounter.patient.firstName + ' ' + rx.encounter.patient.lastName.toLowerCase().includes(q) || rx.encounter.patient.hospitalNumber.toLowerCase().includes(q);
+    if (!q) return true;
+    const fullName = `${rx.encounter.patient.firstName} ${rx.encounter.patient.lastName}`.toLowerCase();
+    return fullName.includes(q) || rx.encounter.patient.hospitalNumber.toLowerCase().includes(q);
   }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const handleDispenseAll = async (rxId: string) => {
@@ -145,7 +147,7 @@ export default function PharmacyPage() {
         {/* Queue List */}
         <div className="table-scroll-container animate-fade-up">
           {/* Header */}
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+          <div className="sticky-toolbar-inner" style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
             <div style={{ flex: 1 }}>
               <div className="section-title">Prescription Queue</div>
               <div className="section-subtitle">

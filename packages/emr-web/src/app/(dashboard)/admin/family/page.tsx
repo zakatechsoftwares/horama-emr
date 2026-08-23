@@ -134,13 +134,13 @@ export default function FamilyProfilesPage() {
           </div>
         )}
 
-        <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
-          <input 
-            type="text" 
-            className="form-control" 
-            placeholder="Search by family name or contact..." 
-            value={searchQuery} 
-            onChange={(e) => setSearchQuery(e.target.value)} 
+        <div className="sticky-toolbar" style={{ display: "flex", gap: 16, marginBottom: 20, padding: "12px 4px" }}>
+          <input
+            type="text"
+            className="form-control"
+            placeholder="Search by family name or contact..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
             style={{ flex: 1, maxWidth: 400 }}
           />
         </div>

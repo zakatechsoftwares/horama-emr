@@ -82,7 +82,7 @@ export default function DoctorResultsPage() {
       <TopBar title="Lab Results" subtitle="All completed investigation results" />
       <div className="page-content">
         <div className="glass animate-fade-up">
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div className="sticky-toolbar" style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between", borderRadius: "var(--radius-lg) var(--radius-lg) 0 0" }}>
             <div>
               <div className="section-title">Completed Results</div>
               <div className="section-subtitle">Latest laboratory findings</div>

@@ -263,6 +263,8 @@ export default function StaffDutyRosterPage() {
         if (filterCadre === "LAB_SCIENTIST" && !["LAB_SCIENTIST", "LAB_TECHNICIAN"].includes(r.user?.role)) return;
         if (filterCadre !== r.user?.role) return;
       }
+      // Filter by Department
+      if (filterDept && r.department !== filterDept) return;
 
       const dStr = new Date(r.date).toISOString().split("T")[0];
       const key = `${dStr}_${r.shift.toUpperCase()}`;
@@ -270,7 +272,7 @@ export default function StaffDutyRosterPage() {
       map.get(key)!.push(r);
     });
     return map;
-  }, [rosterEntries, searchStaff, filterCadre]);
+  }, [rosterEntries, searchStaff, filterCadre, filterDept]);
 
   // Find Handover Note for a given date, shift & department
   const getHandoverForShift = (dStr: string, shift: string, dept: string) => {
@@ -421,7 +423,7 @@ export default function StaffDutyRosterPage() {
           </div>
 
           {/* Filter Bar */}
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", padding: "14px 24px", background: "rgba(0,0,0,0.015)", borderBottom: "1px solid var(--border-color)", alignItems: "center" }}>
+          <div className="sticky-toolbar" style={{ display: "flex", gap: 12, flexWrap: "wrap", padding: "14px 24px", borderBottom: "1px solid var(--border-color)", alignItems: "center" }}>
             <input 
               type="text" 
               className="form-control" 

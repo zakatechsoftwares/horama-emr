@@ -73,16 +73,16 @@ export default function DoctorPatientsPage() {
       <TopBar title="Active Patients" subtitle="Search clinical patients currently in the hospital" />
       <div className="page-content">
         <div className="glass animate-fade-up">
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div className="sticky-toolbar" style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between", borderRadius: "var(--radius-lg) var(--radius-lg) 0 0" }}>
             <div>
               <div className="section-title">Active Patients</div>
               <div className="section-subtitle">Find patients by name or hospital number</div>
             </div>
             <div>
-              <input 
-                type="text" 
-                className="form-control" 
-                placeholder="Search patients..." 
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Search patients..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 style={{ width: 250 }}

@@ -92,13 +92,13 @@ export default function ReceptionAppointmentsPage() {
       <TopBar title="Hospital Schedule" subtitle="View all patient appointments" />
       <div className="page-content" style={{ height: "calc(100vh - 100px)", display: "flex", flexDirection: "column" }}>
 
-        <div style={{ display: "flex", gap: 16, marginBottom: 16 }}>
-          <input 
-            type="text" 
-            className="form-control" 
-            placeholder="Search appointments by patient or doctor..." 
-            value={searchQuery} 
-            onChange={(e) => setSearchQuery(e.target.value)} 
+        <div className="sticky-toolbar" style={{ display: "flex", gap: 16, marginBottom: 16, padding: "12px 4px" }}>
+          <input
+            type="text"
+            className="form-control"
+            placeholder="Search appointments by patient or doctor..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
             style={{ flex: 1, maxWidth: 400 }}
           />
         </div>

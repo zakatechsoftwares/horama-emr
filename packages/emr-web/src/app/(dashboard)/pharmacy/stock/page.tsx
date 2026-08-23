@@ -986,7 +986,7 @@ export default function PharmacyStockPage() {
 
         {/* Drug Table */}
         <div className="table-scroll-container animate-fade-up">
-          <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div className="sticky-toolbar-inner" style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <div style={{ flex: 1 }}>
               <div className="section-title">Drug Formulary ({filtered.length} drugs)</div>
               <div className="section-subtitle">Manage inventory, prices & stock levels</div>

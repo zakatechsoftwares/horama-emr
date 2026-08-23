@@ -42,16 +42,16 @@ export default function DoctorInpatientsPage() {
       <TopBar title="My Inpatients" subtitle="Ward rounds and admissions" />
       <div className="page-content">
         <div className="glass animate-fade-up">
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div className="sticky-toolbar" style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between", borderRadius: "var(--radius-lg) var(--radius-lg) 0 0" }}>
             <div>
               <div className="section-title">Active Admissions</div>
               <div className="section-subtitle">{admissions.length} patient(s) currently admitted</div>
             </div>
             <div style={{ display: "flex", gap: 12 }}>
-              <input 
-                type="text" 
-                className="form-control" 
-                placeholder="Search by patient name, ID, or ward..." 
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Search by patient name, ID, or ward..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 style={{ width: 250 }}
