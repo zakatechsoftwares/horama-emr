@@ -417,10 +417,7 @@ export default function RadiologyResultPage() {
                         setFindings((prev) => prev ? `${prev}\n\n${bioText}` : bioText);
                         toast.success("GE Voluson biometrics auto-filled into findings!");
                       } else {
-                        // Sample template fallback for GE Voluson OB/GYN Ultrasound
-                        const templateText = `OBSTETRIC ULTRASOUND BIOMETRICS (GE VOLUSON SCANNER):\n• Single live intrauterine fetus in cephalic presentation.\n• Biparietal Diameter (BPD): 78.4 mm\n• Femur Length (FL): 58.2 mm\n• Abdominal Circumference (AC): 264.1 mm\n• Head Circumference (HC): 282.5 mm\n• Gestational Age (GA): 31w+4d\n• Estimated Date of Delivery (EDD): 2026-09-24\n• Amniotic Fluid Index (AFI): 14.2 cm (Normal)\n• Placenta: Posterior, High-lying, Grade II maturation.\n• Fetal Heart Rate: 142 bpm (Regular rhythm).`;
-                        setFindings((prev) => prev ? `${prev}\n\n${templateText}` : templateText);
-                        toast.success("GE Voluson Obstetric Scan template loaded!");
+                        toast.error("No biometrics were captured from the Voluson scan — please enter findings manually.");
                       }
                     }}
                   >
