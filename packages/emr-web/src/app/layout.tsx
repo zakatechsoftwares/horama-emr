@@ -6,6 +6,11 @@ import { Toaster } from "react-hot-toast";
 export const metadata: Metadata = {
   title: { default: "Horama Specialist Hospital EMR", template: "%s | Horama Specialist Hospital" },
   description: "Comprehensive hospital EMR system for managing patients, clinical notes, pharmacy, and billing for Horama Specialist Hospital.",
+  icons: {
+    icon: "/logo.jpg",
+    shortcut: "/logo.jpg",
+    apple: "/logo.jpg",
+  },
 };
 
 export const viewport: Viewport = {
