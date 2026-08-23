@@ -570,7 +570,6 @@ router.get(
                   quantity: true,
                   unitPrice: true,
                   totalPrice: true,
-                  amount: true,
                   service: { select: { name: true } },
                   drugItem: { select: { genericName: true, strength: true } },
                 },
