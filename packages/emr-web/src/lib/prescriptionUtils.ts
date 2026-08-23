@@ -5,6 +5,7 @@ export const FREQUENCY_OPTIONS = [
   { value: "", label: "Select..." },
   { value: "STAT", label: "STAT (Once)" },
   { value: "OD", label: "OD (Daily)" },
+  { value: "NOCTE", label: "Nocte (At night)" },
   { value: "BD", label: "BD (Twice daily)" },
   { value: "TDS", label: "TDS (Thrice daily)" },
   { value: "QDS", label: "QDS (Four times daily)" },
