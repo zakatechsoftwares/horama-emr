@@ -88,7 +88,7 @@ export default function NewEncounterPage() {
   const [cachedDraftData, setCachedDraftData] = useState<any>(null);
 
   // Form state
-  const [consultationType, setConsultationType] = useState("New Patient");
+  const [consultationType, setConsultationType] = useState("");
   const [consultationPlace, setConsultationPlace] = useState("CLINIC");
   const [historySource, setHistorySource] = useState("Patient");
   const [isObstetric, setIsObstetric] = useState(false);
@@ -190,24 +190,31 @@ export default function NewEncounterPage() {
   const [wards, setWards] = useState<{ id: string; name: string; service?: { name: string; category: string; price: any } | null }[]>([]);
 
   useEffect(() => {
-    if (services.length > 0) {
-      const consults = services.filter((s) => s.category === "CONSULTATION");
-      if (consults.length > 0) {
-        const matched = consults.find(
-          (s) =>
-            s.id === consultationType ||
-            s.code === consultationType ||
-            s.name === consultationType ||
-            s.name.toLowerCase().includes(consultationType.toLowerCase())
-        );
-        if (matched && matched.id !== consultationType) {
-          setConsultationType(matched.id);
-        } else if (!consultationType || consultationType === "New Patient") {
-          setConsultationType(consults[0].id);
-        }
-      }
+    // Maps a previously-saved legacy text value (e.g. an old draft that stored
+    // "New Patient" as a plain label rather than a service id) onto the matching
+    // CONSULTATION service id. Leaves a genuinely empty selection alone — the
+    // field defaults empty and must be chosen explicitly, it is never auto-picked.
+    if (!consultationType || services.length === 0) return;
+    const consults = services.filter((s) => s.category === "CONSULTATION");
+    const matched = consults.find(
+      (s) =>
+        s.id === consultationType ||
+        s.code === consultationType ||
+        s.name === consultationType ||
+        s.name.toLowerCase().includes(consultationType.toLowerCase())
+    );
+    if (matched && matched.id !== consultationType) {
+      setConsultationType(matched.id);
     }
   }, [services, consultationType]);
+
+  // Consultation Type is compulsory unless the patient already had a consultation
+  // encounter submitted within the last 72 hours (a fast follow-up doesn't need it
+  // re-selected every time).
+  const hasRecentConsultation = (patient?.encounters || []).some(
+    (e: any) => e.status !== "DRAFT" && e.submittedAt && (Date.now() - new Date(e.submittedAt).getTime()) < 72 * 60 * 60 * 1000
+  );
+  const consultationTypeRequired = !hasRecentConsultation;
 
   useEffect(() => {
     api.get("/services").then((r) => setServices(r.data));
@@ -661,6 +668,15 @@ export default function NewEncounterPage() {
   };
 
   const handleSubmit = async () => {
+    if (consultationTypeRequired && !consultationType) {
+      const msg = "Please select a Consultation Type before submitting.";
+      setError(msg);
+      toast.error(msg);
+      setActiveTab(0);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
     const validDifferentials = differentials.map((d) => d.diagnosis).filter(Boolean);
     if (validDifferentials.length === 0) {
       const msg = "Please add at least one differential diagnosis before submitting.";
@@ -745,7 +761,7 @@ export default function NewEncounterPage() {
 
   return (
     <>
-      <TopBar title="Clinical Consultation Note" subtitle={`New Encounter — ${consultationType}`} />
+      <TopBar title="Clinical Consultation Note" subtitle={`New Encounter${consultationType ? ` — ${consultationType}` : ""}`} />
       <div className="page-content page-with-bottom-bar">
 
         {error && (
@@ -939,8 +955,11 @@ export default function NewEncounterPage() {
             <Section title="Encounter Information" icon="📋">
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
                 <div>
-                  <label className="form-label">Consultation Type</label>
+                  <label className="form-label">
+                    Consultation Type{consultationTypeRequired && <span style={{ color: "var(--red-400)" }}> *</span>}
+                  </label>
                   <SearchableSelect className="form-control" value={consultationType} onChange={(e) => setConsultationType(e.target.value)}>
+                    <option value="">— Select —</option>
                     {services.filter(s => s.category === "CONSULTATION").map(s => (
                       <option key={s.id} value={s.id}>
                         {s.name} (₦{Number(s.price).toLocaleString()})
@@ -950,6 +969,11 @@ export default function NewEncounterPage() {
                       <option value={consultationType}>{consultationType}</option>
                     )}
                   </SearchableSelect>
+                  {!consultationTypeRequired && (
+                    <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 4 }}>
+                      Optional — patient had a consultation encounter within the last 72 hours.
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="form-label">Place of Consultation</label>
