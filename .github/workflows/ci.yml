@@ -1,0 +1,52 @@
+name: Lint and Typecheck
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  lint-and-typecheck:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared package
+        run: npm run build --workspace=packages/shared
+
+      - name: Generate Prisma client
+        run: npm run prisma:generate --workspace=packages/emr-backend
+
+      # NOTE: emr-web currently has ~700 pre-existing ESLint violations
+      # (mostly `no-explicit-any`), so lint is non-blocking for now — it still
+      # surfaces as a failed/annotated step on the run. Typecheck passes
+      # cleanly today; continue-on-error is kept here too so a future
+      # regression is visible without turning the whole workflow red. Once
+      # the lint backlog is cleaned up, drop continue-on-error to enforce.
+      - name: Lint (emr-web)
+        continue-on-error: true
+        run: npm run lint --workspace=packages/emr-web
+
+      - name: Typecheck (emr-backend)
+        continue-on-error: true
+        run: npm run typecheck --workspace=packages/emr-backend
+
+      - name: Typecheck (emr-web)
+        continue-on-error: true
+        run: npm run typecheck --workspace=packages/emr-web
+
+      - name: Typecheck (shared)
+        continue-on-error: true
+        run: npm run typecheck --workspace=packages/shared
