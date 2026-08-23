@@ -90,7 +90,9 @@ export default function CashierPage() {
                     fontSize: "0.75rem",
                     display: "inline-flex",
                     alignItems: "center",
-                    gap: 4
+                    gap: 4,
+                    position: "relative",
+                    zIndex: 1
                   }}
                 >
                   {showTotalOutstanding ? "🙈 Hide" : "👁️ Show"}
