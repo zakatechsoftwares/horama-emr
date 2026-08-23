@@ -40,6 +40,7 @@ export default function CashierPage() {
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
   const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED">("PENDING");
+  const [showTotalOutstanding, setShowTotalOutstanding] = useState(false);
   
   const filteredInvoices = invoices.filter(inv => {
     if (!searchQuery) return true;
@@ -52,24 +53,54 @@ export default function CashierPage() {
   const clearedInvoices = filteredInvoices.filter(inv => inv.isClearedToQueue || inv.isClearedForInpatient);
   const displayedInvoices = activeTab === "PENDING" ? pendingInvoices : clearedInvoices;
 
+  const rawOutstanding = displayedInvoices.reduce((s, i) => s + Number(i.balanceDue), 0);
+
   return (
     <>
       <TopBar title="Cashier" subtitle="Invoice management & payment processing" />
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
         <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 12, marginBottom: 12 }}>
-          {[
-            { label: "Pending Invoices", value: displayedInvoices.length, icon: "🧾", color: "var(--amber-400)" },
-            { label: "Total Outstanding", value: fmt(displayedInvoices.reduce((s, i) => s + Number(i.balanceDue), 0)), icon: "💰", color: "var(--red-400)" },
-          ].map((s) => (
-            <div key={s.label} className="glass stat-card animate-fade-up">
-              <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 6 }}>
-                <span style={{ fontSize: "1.1rem" }}>{s.icon}</span>
-                <span style={{ fontSize: typeof s.value === "string" ? "1.05rem" : "1.5rem", fontWeight: 800, color: s.color }}>{s.value}</span>
-              </div>
-              <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>{s.label}</div>
+          <div className="glass stat-card animate-fade-up">
+            <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 6 }}>
+              <span style={{ fontSize: "1.1rem" }}>🧾</span>
+              <span style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--amber-400)" }}>{displayedInvoices.length}</span>
             </div>
-          ))}
+            <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>Pending Invoices</div>
+          </div>
+
+          <div className="glass stat-card animate-fade-up">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+              <span style={{ fontSize: "1.1rem" }}>💰</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: "1.05rem", fontWeight: 800, color: "var(--red-400)", fontFamily: showTotalOutstanding ? "inherit" : "monospace" }}>
+                  {showTotalOutstanding ? fmt(rawOutstanding) : "₦ ••••••••"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowTotalOutstanding(!showTotalOutstanding)}
+                  title={showTotalOutstanding ? "Hide total outstanding" : "Show total outstanding"}
+                  style={{
+                    background: "rgba(255,255,255,0.08)",
+                    border: "1px solid var(--border-color)",
+                    borderRadius: 4,
+                    color: "var(--text-secondary)",
+                    cursor: "pointer",
+                    padding: "2px 6px",
+                    fontSize: "0.75rem",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                    position: "relative",
+                    zIndex: 1
+                  }}
+                >
+                  {showTotalOutstanding ? "🙈 Hide" : "👁️ Show"}
+                </button>
+              </div>
+            </div>
+            <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>Total Outstanding</div>
+          </div>
         </div>
         </div>
 

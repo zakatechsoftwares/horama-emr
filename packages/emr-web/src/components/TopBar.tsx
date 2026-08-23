@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { useQuery } from "@tanstack/react-query";
@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { NotificationType } from "@emr/shared";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { useUIStore } from "@/store/uiStore";
+import { playAlertTone, unlockAudioAlert } from "@/lib/audioAlert";
 import { X } from "lucide-react";
 
 interface Notification {
@@ -22,6 +23,17 @@ interface TopBarProps {
   title: string;
   subtitle?: string;
 }
+
+// Notification types that mean "a new item landed in someone's queue" — these are
+// what the repeating alert tone below rings for, as opposed to one-off info like
+// STOCK_ALERT or PAYMENT_RECEIVED which the bell still surfaces but doesn't chase.
+const QUEUE_ALERT_TYPES: NotificationType[] = [
+  NotificationType.QUEUE_UPDATE,
+  NotificationType.PRESCRIPTION_READY,
+  NotificationType.INVESTIGATION_ORDERED,
+  NotificationType.INVOICE_GENERATED,
+  NotificationType.LABOUR_UPDATE,
+];
 
 export function TopBar({ title, subtitle }: TopBarProps) {
   const { user } = useAuthStore();
@@ -46,9 +58,34 @@ export function TopBar({ title, subtitle }: TopBarProps) {
     [NotificationType.APPROVAL_REQUEST]: () => refetch(),
     [NotificationType.STOCK_ALERT]: () => refetch(),
     [NotificationType.INVOICE_GENERATED]: () => refetch(),
+    [NotificationType.LABOUR_UPDATE]: () => refetch(),
   });
 
   const unreadCount = notifs.filter((n) => !n.isRead).length;
+  const queueUnreadCount = notifs.filter((n) => !n.isRead && QUEUE_ALERT_TYPES.includes(n.type)).length;
+
+  // Repeating alert tone: rings every ~8s while there are unacknowledged queue
+  // arrivals, and resumes automatically if a fresh one lands after the bell was
+  // last opened. acknowledgedCountRef (not state) so silencing on dropdown-open
+  // doesn't need to tear down/rebuild the interval itself.
+  const acknowledgedCountRef = useRef(0);
+
+  useEffect(() => {
+    unlockAudioAlert();
+    document.addEventListener("click", unlockAudioAlert, { once: true });
+    return () => document.removeEventListener("click", unlockAudioAlert);
+  }, []);
+
+  useEffect(() => {
+    if (queueUnreadCount <= acknowledgedCountRef.current) return;
+    playAlertTone();
+    const interval = setInterval(() => {
+      if (queueUnreadCount > acknowledgedCountRef.current) {
+        playAlertTone();
+      }
+    }, 8_000);
+    return () => clearInterval(interval);
+  }, [queueUnreadCount]);
 
   const markRead = async (id: string) => {
     await api.patch(`/notifications/${id}/read`);
@@ -101,7 +138,11 @@ export function TopBar({ title, subtitle }: TopBarProps) {
       {/* Notifications Bell */}
       <div style={{ position: "relative" }}>
         <button
-          onClick={() => setShowNotifs(!showNotifs)}
+          onClick={() => {
+            const opening = !showNotifs;
+            setShowNotifs(opening);
+            if (opening) acknowledgedCountRef.current = queueUnreadCount;
+          }}
           style={{
             width: 40, height: 40, borderRadius: "var(--radius-md)",
             background: "rgba(255,255,255,0.06)",

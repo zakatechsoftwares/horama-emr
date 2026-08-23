@@ -100,6 +100,12 @@ router.get("/", async (req: AuthRequest, res: Response) => {
             status: { in: ["WAITING_TRIAGE", "WAITING_DOCTOR", "WITH_DOCTOR"] }
           },
           select: { id: true }
+        },
+        encounters: {
+          where: { status: { in: ["SUBMITTED", "LOCKED"] } },
+          orderBy: { submittedAt: "desc" },
+          take: 1,
+          select: { submittedAt: true }
         }
       },
     }),
@@ -127,9 +133,9 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
         select: {
           id: true, type: true, status: true, consultationType: true,
           problemList: true, managementPlan: true, historyOfPresentingComplaint: true,
-          createdAt: true, doctor: { select: { firstName: true, lastName: true } },
+          createdAt: true, submittedAt: true, doctor: { select: { firstName: true, lastName: true } },
           investigations: {
-            select: { id: true, urgency: true, status: true, result: true, resultedAt: true, service: { select: { name: true } }, reviewRequested: true, reviewedByScientist: true }
+            select: { id: true, urgency: true, status: true, result: true, resultData: true, notes: true, resultedAt: true, service: { select: { name: true, category: true } }, reviewRequested: true, reviewedByScientist: true }
           }
         },
       },

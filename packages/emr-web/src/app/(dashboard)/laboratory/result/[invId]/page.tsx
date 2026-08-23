@@ -12,6 +12,8 @@ import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { formatExponents } from "@/lib/labFormat";
 
+interface NamedRange { label: string; rangeText: string }
+
 // ... (keep the same LAB_TEMPLATES and getTemplateForService)
 const LAB_TEMPLATES: Record<string, { key: string; label: string; unit: string; refRange: string }[]> = {
   "Full Blood Count (FBC)": [
@@ -77,7 +79,7 @@ export default function LabResultPage() {
   
   const [result, setResult] = useState("");
   const [useStructured, setUseStructured] = useState(false);
-  const [parameters, setParameters] = useState<{ name: string; value: string; unit: string; refRange: string; isCustom?: boolean }[]>([]);
+  const [parameters, setParameters] = useState<{ name: string; value: string; unit: string; refRange: string; referenceRanges?: NamedRange[]; isCustom?: boolean }[]>([]);
   const [rawTextData, setRawTextData] = useState("");
   const [selectedParamKey, setSelectedParamKey] = useState("");
   const [reviewRequested, setReviewRequested] = useState(false);
@@ -96,7 +98,7 @@ export default function LabResultPage() {
 
   const template = useMemo(() => inv?.service?.name ? getTemplateForService(inv.service.name) : null, [inv?.service?.name]);
 
-  const { data: dbParams = [] } = useQuery<{ id: string; name: string; unit: string; refRange: string }[]>({
+  const { data: dbParams = [] } = useQuery<{ id: string; name: string; unit: string; refRange: string; referenceRanges?: NamedRange[] }[]>({
     queryKey: ["lab-parameters"],
     queryFn: () => api.get("/investigations/parameters").then((r) => r.data),
   });
@@ -104,7 +106,7 @@ export default function LabResultPage() {
   // Parameters a lab scientist has explicitly attached to this test on /laboratory/parameters —
   // takes priority over the hardcoded name-matched templates below, since it's an exact,
   // deliberate mapping rather than a guess from the service name.
-  const { data: testParams = [] } = useQuery<{ id: string; name: string; unit: string; refRange: string }[]>({
+  const { data: testParams = [] } = useQuery<{ id: string; name: string; unit: string; refRange: string; referenceRanges?: NamedRange[] }[]>({
     queryKey: ["test-lab-parameters", inv?.service?.id],
     queryFn: () => api.get(`/investigations/parameters/by-service/${inv.service.id}`).then((r) => r.data),
     enabled: !!inv?.service?.id,
@@ -115,7 +117,8 @@ export default function LabResultPage() {
       key: p.id,
       label: p.name,
       unit: p.unit || "",
-      refRange: p.refRange || ""
+      refRange: p.refRange || "",
+      referenceRanges: p.referenceRanges || [],
     })).sort((a, b) => a.label.localeCompare(b.label));
   }, [dbParams]);
 
@@ -138,6 +141,7 @@ export default function LabResultPage() {
           value: "",
           unit: p.unit || "",
           refRange: p.refRange || "",
+          referenceRanges: p.referenceRanges || [],
         })));
       } else if (template && ALL_STANDARD_PARAMS.length > 0) {
         setUseStructured(true);
@@ -148,6 +152,7 @@ export default function LabResultPage() {
             value: "",
             unit: dbMatch ? dbMatch.unit : f.unit,
             refRange: dbMatch ? dbMatch.refRange : f.refRange,
+            referenceRanges: dbMatch ? dbMatch.referenceRanges : [],
           };
         }));
       }
@@ -161,7 +166,7 @@ export default function LabResultPage() {
       if (!parameters.some((p) => p.name === field.label)) {
         setParameters((prev) => [
           ...prev,
-          { name: field.label, value: "", unit: field.unit, refRange: field.refRange },
+          { name: field.label, value: "", unit: field.unit, refRange: field.refRange, referenceRanges: field.referenceRanges },
         ]);
       }
     }
@@ -200,6 +205,7 @@ export default function LabResultPage() {
           value: p.value || "",
           unit: p.unit,
           refRange: p.refRange,
+          referenceRanges: p.referenceRanges,
           isCustom: p.isCustom
         }))
       };
@@ -420,7 +426,19 @@ export default function LabResultPage() {
                               />
                             </td>
                             <td>{p.unit}</td>
-                            <td>{formatExponents(p.refRange)}</td>
+                            <td>
+                              {p.referenceRanges && p.referenceRanges.length > 0 ? (
+                                <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                                  {p.referenceRanges.map((r, ri) => (
+                                    <div key={ri} style={{ fontSize: "0.82rem" }}>
+                                      <strong>{r.label}:</strong> {formatExponents(r.rangeText)}
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                formatExponents(p.refRange)
+                              )}
+                            </td>
                             {canEdit && <td>{!alreadySaved && <button type="button" className="btn btn-danger btn-sm" onClick={() => setParameters(prev => prev.filter((_, j) => j !== idx))}>✕</button>}</td>}
                           </tr>
                         );

@@ -461,80 +461,155 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                 )}
 
                 {selectedEncounter.investigations && selectedEncounter.investigations.length > 0 && (
-                  <SectionCard title={`Investigations (${selectedEncounter.investigations.length})`}>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                      {selectedEncounter.investigations.map((inv: any) => (
-                        <div key={inv.id} style={{ padding: "12px 14px", background: "rgba(0,0,0,0.15)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: inv.result ? 8 : 0 }}>
-                            <div>
-                              <span style={{ fontWeight: 600, fontSize: "0.9rem" }}>{inv.service?.name}</span>
-                              <span style={{ marginLeft: 8, fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.urgency}</span>
-                            </div>
-                            {statusBadge(inv.status)}
-                          </div>
-                          {inv.result && (
-                            <div style={{ marginTop: 8 }}>
-                              <div style={{ fontSize: "0.75rem", color: "var(--teal-400)", textTransform: "uppercase", marginBottom: 4, fontWeight: 700 }}>Result:</div>
-                              <div style={{ whiteSpace: "pre-wrap", fontSize: "0.875rem", background: "rgba(26,94,140,0.06)", padding: "8px 12px", borderRadius: 6, borderLeft: "3px solid var(--teal-500)", marginBottom: inv.resultData ? 8 : 0 }}>
-                                {inv.result}
+                  <SectionCard title={`Investigations & Diagnostic Results (${selectedEncounter.investigations.length})`}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                      {selectedEncounter.investigations.map((inv: any) => {
+                        const cat = (inv.service?.category || "").toUpperCase();
+                        const isLab = cat === "LABORATORY" || cat === "LAB" || cat === "PATHOLOGY";
+                        const isRad = cat === "RADIOLOGY" || cat === "IMAGING" || cat === "X-RAY" || cat === "CT" || cat === "MRI";
+                        const isObs = cat === "ULTRASOUND" || cat.includes("OBSTETRIC") || cat.includes("ULTRASOUND");
+                        
+                        const categoryLabel = isObs ? "👶 Ultrasound Scan" : (isRad ? "🩻 Radiology" : (isLab ? "🧪 Laboratory" : `🔬 ${inv.service?.category || "Diagnostic"}`));
+
+                        return (
+                          <div key={inv.id} style={{ padding: "14px 16px", background: "rgba(0,0,0,0.18)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                <span style={{ fontWeight: 700, fontSize: "0.92rem" }}>{inv.service?.name}</span>
+                                <span style={{ padding: "2px 8px", borderRadius: 4, background: "rgba(20,184,166,0.12)", color: "var(--teal-400)", fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase" }}>
+                                  {categoryLabel}
+                                </span>
+                                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.urgency}</span>
                               </div>
-                              {inv.resultData && (
-                                <div style={{ fontSize: "0.85rem", padding: "10px 12px", background: "rgba(0,0,0,0.2)", borderRadius: 6, border: "1px solid rgba(255,255,255,0.05)", marginTop: 8 }}>
-                                  {typeof inv.resultData === "string" ? (
-                                    <pre style={{ whiteSpace: "pre-wrap", margin: 0, fontFamily: "inherit" }}>{inv.resultData}</pre>
-                                  ) : inv.resultData.parameters ? (
-                                    <div className="overflow-x-auto"><table style={{ width: "100%", borderCollapse: "collapse" }}>
-                                      <thead>
-                                        <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
-                                          <th style={{ textAlign: "left", padding: "2px 0", fontSize: "0.68rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Parameter</th>
-                                          <th style={{ textAlign: "right", padding: "2px 0", fontSize: "0.68rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Value</th>
-                                          <th style={{ textAlign: "center", padding: "2px 0", fontSize: "0.68rem", color: "var(--text-muted)", textTransform: "uppercase", width: 60 }}>Unit</th>
-                                          <th style={{ textAlign: "right", padding: "2px 0", fontSize: "0.68rem", color: "var(--text-muted)", textTransform: "uppercase", width: 80 }}>Ref. Range</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {inv.resultData.parameters.map((p: any, idx: number) => (
-                                          <tr key={idx} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-                                            <td style={{ padding: "4px 0", fontWeight: 600 }}>{p.name}</td>
-                                            <td style={{ padding: "4px 0", fontWeight: 700, color: "var(--teal-400)", textAlign: "right" }}>{p.value}</td>
-                                            <td style={{ padding: "4px 0", color: "var(--text-muted)", textAlign: "center", fontSize: "0.75rem" }}>{p.unit || "—"}</td>
-                                            <td style={{ padding: "4px 0", color: "var(--text-muted)", textAlign: "right", fontSize: "0.75rem" }}>{p.refRange || "—"}</td>
-                                          </tr>
-                                        ))}
-                                      </tbody>
-                                    </table></div>
-                                  ) : inv.resultData.template ? (
-                                    <div className="overflow-x-auto"><table style={{ width: "100%", borderCollapse: "collapse" }}>
-                                      <tbody>
-                                        {Object.entries(inv.resultData.data || {}).map(([key, val]) => (
-                                          <tr key={key} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-                                            <td style={{ padding: "3px 0", color: "var(--text-muted)", fontSize: "0.8rem" }}>
-                                              {key.toUpperCase().replace(/_/g, " ")}
-                                            </td>
-                                            <td style={{ padding: "3px 0", fontWeight: 600, textAlign: "right", fontSize: "0.8rem" }}>
-                                              {val as string}
-                                            </td>
-                                          </tr>
-                                        ))}
-                                      </tbody>
-                                    </table></div>
-                                  ) : (
-                                    <pre style={{ whiteSpace: "pre-wrap", margin: 0, fontFamily: "inherit" }}>{JSON.stringify(inv.resultData, null, 2)}</pre>
-                                  )}
-                                </div>
-                              )}
-                              {inv.resultedAt && (
-                                <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 6 }}>
-                                  Resulted: {new Date(inv.resultedAt).toLocaleString()}
-                                </div>
-                              )}
+                              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                {statusBadge(inv.status)}
+                              </div>
                             </div>
-                          )}
-                          {!inv.result && inv.status === "PENDING" && (
-                            <div style={{ marginTop: 4, fontSize: "0.8rem", color: "var(--text-muted)", fontStyle: "italic" }}>Awaiting result</div>
-                          )}
-                        </div>
-                      ))}
+
+                            {/* Result Findings Narrative */}
+                            {inv.result && (
+                              <div style={{ marginTop: 8 }}>
+                                <div style={{ fontSize: "0.75rem", color: "var(--teal-400)", textTransform: "uppercase", marginBottom: 4, fontWeight: 700 }}>
+                                  Findings / Report Narrative:
+                                </div>
+                                <div style={{ whiteSpace: "pre-wrap", fontSize: "0.875rem", background: "rgba(26,94,140,0.08)", padding: "10px 14px", borderRadius: 6, borderLeft: "3px solid var(--teal-500)", marginBottom: inv.resultData ? 8 : 0, lineHeight: 1.6 }}>
+                                  {inv.result}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Structured resultData (Lab Parameters, Biometrics, Images) */}
+                            {inv.resultData && (
+                              <div style={{ marginTop: 8 }}>
+                                {/* 1. Lab Parameters Table */}
+                                {inv.resultData.parameters && Array.isArray(inv.resultData.parameters) && inv.resultData.parameters.length > 0 && (
+                                  <div style={{ marginTop: 8 }}>
+                                    <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase", marginBottom: 4, fontWeight: 700 }}>
+                                      Laboratory Parameter Breakdown:
+                                    </div>
+                                    <div className="overflow-x-auto" style={{ background: "rgba(0,0,0,0.25)", padding: 8, borderRadius: 6, border: "1px solid rgba(255,255,255,0.05)" }}>
+                                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
+                                        <thead>
+                                          <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
+                                            <th style={{ textAlign: "left", padding: "4px 6px", fontSize: "0.68rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Parameter</th>
+                                            <th style={{ textAlign: "right", padding: "4px 6px", fontSize: "0.68rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Value</th>
+                                            <th style={{ textAlign: "center", padding: "4px 6px", fontSize: "0.68rem", color: "var(--text-muted)", textTransform: "uppercase", width: 70 }}>Unit</th>
+                                            <th style={{ textAlign: "right", padding: "4px 6px", fontSize: "0.68rem", color: "var(--text-muted)", textTransform: "uppercase", width: 90 }}>Ref. Range</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody>
+                                          {inv.resultData.parameters.map((p: any, idx: number) => (
+                                            <tr key={idx} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                                              <td style={{ padding: "4px 6px", fontWeight: 600 }}>{p.name}</td>
+                                              <td style={{ padding: "4px 6px", fontWeight: 700, color: "var(--teal-400)", textAlign: "right" }}>{p.value}</td>
+                                              <td style={{ padding: "4px 6px", color: "var(--text-muted)", textAlign: "center", fontSize: "0.75rem" }}>{p.unit || "—"}</td>
+                                              <td style={{ padding: "4px 6px", color: "var(--text-muted)", textAlign: "right", fontSize: "0.75rem" }}>
+                                                {p.referenceRanges && p.referenceRanges.length > 0
+                                                  ? p.referenceRanges.map((r: any, ri: number) => <div key={ri}>{r.label}: {r.rangeText}</div>)
+                                                  : (p.refRange || "—")}
+                                              </td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* 2. Biometrics / Scan Measurements (Ultrasound / GE Voluson) */}
+                                {inv.resultData.biometrics && (
+                                  <div style={{ marginTop: 8 }}>
+                                    <div style={{ fontSize: "0.75rem", color: "var(--teal-400)", textTransform: "uppercase", marginBottom: 4, fontWeight: 700 }}>
+                                      Ultrasound Biometrics & Fetal Evaluation:
+                                    </div>
+                                    <div style={{ background: "rgba(0,0,0,0.25)", padding: "10px 12px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.05)", fontSize: "0.82rem" }}>
+                                      {renderJSONExam(inv.resultData.biometrics)}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* 3. Report Template / Text */}
+                                {inv.resultData.templateText && !inv.result && (
+                                  <div style={{ marginTop: 8, whiteSpace: "pre-wrap", fontSize: "0.85rem", background: "rgba(0,0,0,0.2)", padding: 10, borderRadius: 6, fontFamily: "monospace" }}>
+                                    {inv.resultData.templateText}
+                                  </div>
+                                )}
+
+                                {/* 4. Radiology / Ultrasound Scan Images & DICOM Files */}
+                                {inv.resultData.images && Array.isArray(inv.resultData.images) && inv.resultData.images.length > 0 && (
+                                  <div style={{ marginTop: 10 }}>
+                                    <div style={{ fontSize: "0.75rem", color: "var(--teal-400)", textTransform: "uppercase", marginBottom: 6, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
+                                      📸 Diagnostic Scan Images & Attachments ({inv.resultData.images.length}):
+                                    </div>
+                                    <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                                      {inv.resultData.images.map((img: any, imgIdx: number) => {
+                                        const isImg = !img.isDicom && (img.mimeType?.startsWith("image/") || (img.url && (img.url.startsWith("data:image") || img.url.match(/\.(png|jpg|jpeg|webp)$/i))));
+                                        return (
+                                          <div key={imgIdx} style={{ width: 130, background: "rgba(0,0,0,0.3)", borderRadius: 6, padding: 6, border: "1px solid var(--border-color)", textAlign: "center" }}>
+                                            {isImg ? (
+                                              <a href={img.url} target="_blank" rel="noreferrer" title="Click to view full scan image">
+                                                <img src={img.url} alt={img.caption || img.name} style={{ width: "100%", height: 80, objectFit: "cover", borderRadius: 4, cursor: "pointer" }} />
+                                              </a>
+                                            ) : (
+                                              <div style={{ height: 80, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.05)", borderRadius: 4 }}>
+                                                <span style={{ fontSize: "1.3rem" }}>📁</span>
+                                                <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: 2 }}>{img.isDicom ? "DICOM Scan" : "File Attachment"}</span>
+                                              </div>
+                                            )}
+                                            <div style={{ fontSize: "0.68rem", fontWeight: 600, marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                              {img.caption || img.name}
+                                            </div>
+                                            <a href={img.url} target="_blank" rel="noreferrer" style={{ fontSize: "0.68rem", color: "var(--teal-400)", textDecoration: "underline", marginTop: 2, display: "inline-block" }}>
+                                              View Scan
+                                            </a>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Notes & Clinical Comments */}
+                            {inv.notes && (
+                              <div style={{ marginTop: 8, fontSize: "0.8rem", color: "var(--text-muted)", fontStyle: "italic" }}>
+                                <strong>Notes:</strong> {inv.notes}
+                              </div>
+                            )}
+
+                            {inv.resultedAt && (
+                              <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 6, textAlign: "right" }}>
+                                Resulted: {new Date(inv.resultedAt).toLocaleString()}
+                              </div>
+                            )}
+
+                            {!inv.result && !inv.resultData && inv.status === "PENDING" && (
+                              <div style={{ marginTop: 4, fontSize: "0.8rem", color: "var(--text-muted)", fontStyle: "italic" }}>Awaiting result</div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </SectionCard>
                 )}

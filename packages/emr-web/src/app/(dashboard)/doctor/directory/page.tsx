@@ -8,22 +8,49 @@ import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
 
+const RECENT_ENCOUNTER_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 interface Patient { id: string; hospitalNumber: string; firstName: string; lastName: string;
   dob: string | null;
   gender: string | null;
   phone: string | null;
   createdAt: string;
+  visits?: { id: string }[];
+  encounters?: { submittedAt: string | null }[];
 }
 
 export default function DoctorDirectoryPage() {
   const router = useRouter();
   const { user } = useAuthStore();
   const [search, setSearch] = useState("");
+  const [checkingIn, setCheckingIn] = useState<string | null>(null);
   const { data, isLoading } = useQuery({
     queryKey: ["doctor-directory", search],
     queryFn: () => api.get(`/patients?q=${search}&limit=30`).then((r) => r.data),
     placeholderData: (prev) => prev,
   });
+
+  const handleStartConsultation = async (patientId: string, activeVisitId?: string) => {
+    if (activeVisitId) {
+      router.push(`/doctor/encounter/new?patientId=${patientId}&visitId=${activeVisitId}`);
+      return;
+    }
+
+    setCheckingIn(patientId);
+    try {
+      const res = await api.post("/visits", {
+        patientId,
+        doctorId: user?.id,
+        status: "WITH_DOCTOR"
+      });
+      const visit = res.data;
+      router.push(`/doctor/encounter/new?patientId=${patientId}&visitId=${visit.id}`);
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to start encounter");
+    } finally {
+      setCheckingIn(null);
+    }
+  };
 
   const patients: Patient[] = data?.data || [];
 
@@ -76,6 +103,11 @@ export default function DoctorDirectoryPage() {
                     ageStr = `${age} yrs`;
                   }
                   
+                  const activeVisitId = p.visits?.[0]?.id;
+                  const lastSubmittedAt = p.encounters?.[0]?.submittedAt;
+                  const hasRecentEncounter = !!lastSubmittedAt && (Date.now() - new Date(lastSubmittedAt).getTime()) < RECENT_ENCOUNTER_WINDOW_MS;
+                  const canStartConsultation = !!activeVisitId || hasRecentEncounter;
+
                   return (
                     <tr key={p.id}>
                       <td style={{ fontWeight: 600, color: "var(--teal-400)" }}>{p.hospitalNumber}</td>
@@ -91,6 +123,14 @@ export default function DoctorDirectoryPage() {
                           <Link href={`/doctor/directory/${p.id}`} className="btn btn-secondary btn-sm">
                             View Profile
                           </Link>
+                          <button
+                            onClick={() => handleStartConsultation(p.id, activeVisitId)}
+                            className="btn btn-primary btn-sm"
+                            disabled={!canStartConsultation || checkingIn === p.id}
+                            title={canStartConsultation ? undefined : "Only available if the patient has an active visit or had a doctor encounter submitted within the last 24 hours"}
+                          >
+                            {checkingIn === p.id ? "Starting..." : activeVisitId ? "Continue Consultation" : "Start Consultation"}
+                          </button>
                         </div>
                       </td>
                     </tr>

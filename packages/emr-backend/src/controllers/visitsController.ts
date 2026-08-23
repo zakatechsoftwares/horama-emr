@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { generateInvoiceForEncounter } from "../services/invoiceService";
 
@@ -148,10 +148,12 @@ router.post(
           },
         });
 
-        wsManager.broadcast(
+        await notifyRoles(
+          [UserRole.NURSE, UserRole.DOCTOR, UserRole.RECEPTIONIST],
           NotificationType.QUEUE_UPDATE,
-          { action: "STATUS_UPDATE", visitId: updatedVisit.id, status: updatedVisit.status, patientName: `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName}` },
-          [UserRole.NURSE, UserRole.DOCTOR, UserRole.RECEPTIONIST]
+          "Patient Queue Update",
+          `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName} is now ${updatedVisit.status.replace(/_/g, " ").toLowerCase()}`,
+          { action: "STATUS_UPDATE", visitId: updatedVisit.id, status: updatedVisit.status, patientName: `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName}` }
         );
 
         return res.status(200).json(updatedVisit);
@@ -189,10 +191,12 @@ router.post(
     });
 
     // Broadcast queue update
-    wsManager.broadcast(
+    await notifyRoles(
+      [UserRole.NURSE, UserRole.DOCTOR],
       NotificationType.QUEUE_UPDATE,
-      { action: "NEW_VISIT", visit },
-      [UserRole.NURSE, UserRole.DOCTOR]
+      "New Patient in Queue",
+      `${visit.patient.firstName} ${visit.patient.lastName} has joined the queue`,
+      { action: "NEW_VISIT", visit }
     );
 
     return res.status(201).json(visit);
@@ -255,10 +259,12 @@ router.post(
     // Generate invoice
     await generateInvoiceForEncounter(encounter.id);
 
-    wsManager.broadcast(
+    await notifyRoles(
+      [UserRole.CASHIER, UserRole.RECEPTIONIST],
       NotificationType.QUEUE_UPDATE,
-      { action: "NEW_VISIT", visit },
-      [UserRole.CASHIER, UserRole.RECEPTIONIST]
+      "New Invoice Awaiting Payment",
+      `${referringClinic ? "A referred" : "A"} direct-lab visit needs payment.`,
+      { action: "NEW_VISIT", visit }
     );
 
     return res.status(201).json({ visit, encounter });
@@ -281,10 +287,12 @@ router.patch("/:id", async (req: AuthRequest, res: Response) => {
     },
   });
 
-  wsManager.broadcast(
+  await notifyRoles(
+    [UserRole.NURSE, UserRole.DOCTOR, UserRole.RECEPTIONIST],
     NotificationType.QUEUE_UPDATE,
-    { action: "STATUS_UPDATE", visitId: visit.id, status, patientName: `${visit.patient.firstName} ${visit.patient.lastName}` },
-    [UserRole.NURSE, UserRole.DOCTOR, UserRole.RECEPTIONIST]
+    "Patient Queue Update",
+    `${visit.patient.firstName} ${visit.patient.lastName} status updated`,
+    { action: "STATUS_UPDATE", visitId: visit.id, status, patientName: `${visit.patient.firstName} ${visit.patient.lastName}` }
   );
 
   return res.json(visit);

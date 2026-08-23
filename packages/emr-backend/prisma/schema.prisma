@@ -219,15 +219,30 @@ model VitalSigns {
 }
 
 model LabParameter {
-  id        String   @id @default(uuid())
-  name      String   @unique
-  unit      String?
-  refRange  String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  services  ServiceLabParameter[]
+  id              String               @id @default(uuid())
+  name            String               @unique
+  unit            String?
+  refRange        String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  services        ServiceLabParameter[]
+  referenceRanges LabReferenceRange[]
 
   @@map("lab_parameters")
+}
+
+// Named reference ranges for a parameter (e.g. "Male", "Female", "Child") — additive to
+// the legacy single refRange string above, which stays as the default/fallback range for
+// parameters that don't need to vary by demographic.
+model LabReferenceRange {
+  id             String       @id @default(uuid())
+  labParameterId String
+  label          String
+  rangeText      String
+  order          Int          @default(0)
+  labParameter   LabParameter @relation(fields: [labParameterId], references: [id], onDelete: Cascade)
+
+  @@map("lab_reference_ranges")
 }
 
 // Links a LABORATORY-category Service (a specific test, e.g. "Full Blood Count") to the

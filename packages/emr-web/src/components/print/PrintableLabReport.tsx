@@ -83,7 +83,13 @@ export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabR
                     <tr key={i}>
                       <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 500 }}>{p.name}</td>
                       <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{formatExponents(p.value)} {p.unit}</td>
-                      <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.85rem", color: "#555" }}>{p.refRange ? formatExponents(p.refRange) : '--'}</td>
+                      <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.85rem", color: "#555" }}>
+                        {p.referenceRanges && p.referenceRanges.length > 0
+                          ? p.referenceRanges.map((r: any, ri: number) => (
+                              <div key={ri}><strong>{r.label}:</strong> {formatExponents(r.rangeText)}</div>
+                            ))
+                          : (p.refRange ? formatExponents(p.refRange) : '--')}
+                      </td>
                     </tr>
                   ));
                 }

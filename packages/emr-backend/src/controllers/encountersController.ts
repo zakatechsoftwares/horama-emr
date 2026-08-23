@@ -307,7 +307,11 @@ router.get("/patient/:patientId", async (req: AuthRequest, res: Response) => {
           result: true,
           resultData: true,
           resultedAt: true,
-          service: { select: { name: true, category: true } },
+          notes: true,
+          isDisputed: true,
+          disputeReason: true,
+          disputeReply: true,
+          service: { select: { id: true, name: true, category: true } },
         }
       },
       procedures: true,
