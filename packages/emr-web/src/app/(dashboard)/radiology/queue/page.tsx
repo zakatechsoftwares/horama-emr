@@ -7,6 +7,8 @@ import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { Radio } from "lucide-react";
 import { VolusonIntegrationModal } from "@/components/radiology/VolusonIntegrationModal";
+import { useWebSocket } from "@/hooks/useWebSocket";
+import { NotificationType } from "@emr/shared";
 
 interface Investigation {
   id: string;
@@ -24,10 +26,13 @@ export default function RadiologyQueuePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [showVolusonModal, setShowVolusonModal] = useState(false);
 
-  const { data: queue = [], isLoading } = useQuery<Investigation[]>({
+  const { data: queue = [], isLoading, refetch } = useQuery<Investigation[]>({
     queryKey: ["radiology-queue"],
     queryFn: () => api.get("/investigations?status=PENDING&category=RADIOLOGY").then((r) => r.data),
+    refetchInterval: 20_000,
   });
+
+  useWebSocket({ [NotificationType.INVESTIGATION_ORDERED]: () => refetch() });
 
   const urgencyOrder: Record<string, number> = { STAT: 0, URGENT: 1, ROUTINE: 2 };
   let displayQueue = [...queue].sort((a, b) => {

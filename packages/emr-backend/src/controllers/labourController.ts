@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate, authorize } from "../middleware/authMiddleware";
 import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { evaluateAlerts } from "../utils/labourAlertEngine";
 import { generateInvoiceNumber } from "../services/numberService";
@@ -89,7 +90,13 @@ router.post("/records", authenticate, async (req: Request, res: Response) => {
     // Notify clients to refresh queues
     wsManager.broadcast(NotificationType.QUEUE_UPDATE, { action: "QUEUE_CLEARED", patientId: data.patientId });
 
-    wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "NEW_LABOUR_RECORD", recordId: newRecord.id });
+    await notifyRoles(
+      [UserRole.NURSE, UserRole.DOCTOR],
+      NotificationType.LABOUR_UPDATE,
+      "New Labour Ward Admission",
+      "A new patient has been admitted to the Labour Ward.",
+      { action: "NEW_LABOUR_RECORD", recordId: newRecord.id }
+    );
     res.status(201).json(newRecord);
   } catch (err: any) {
     res.status(400).json({ error: err.message });

@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 
 const router = Router();
@@ -69,10 +69,12 @@ router.post(
       include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } },
     });
 
-    wsManager.broadcast(
+    await notifyRoles(
+      [UserRole.DOCTOR, UserRole.NURSE],
       NotificationType.QUEUE_UPDATE,
-      { action: "VITALS_RECORDED", visitId, patient: visit?.patient },
-      [UserRole.DOCTOR, UserRole.NURSE]
+      "Patient Ready for Consultation",
+      `${visit?.patient?.firstName ?? "A patient"} ${visit?.patient?.lastName ?? ""} has had vitals recorded and is ready.`.trim(),
+      { action: "VITALS_RECORDED", visitId, patient: visit?.patient }
     );
 
     return res.status(201).json(vitals);

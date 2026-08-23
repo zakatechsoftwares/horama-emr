@@ -1,6 +1,6 @@
 import prisma from "../lib/prisma";
 import { generateInvoiceNumber } from "./numberService";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole, getPacksNeeded } from "@emr/shared";
 
 /**
@@ -299,15 +299,17 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     totalAmount = addedTotal;
   }
 
-  wsManager.broadcast(
+  await notifyRoles(
+    targetRoles,
     NotificationType.INVOICE_GENERATED,
+    "New Invoice Generated",
+    `Invoice ${invoiceNoForBroadcast} generated for ${encounter.patient.firstName} ${encounter.patient.lastName}`,
     {
       invoiceId,
       invoiceNo: invoiceNoForBroadcast,
       patientName: `${encounter.patient.firstName} ${encounter.patient.lastName}`,
       amount: totalAmount,
-    },
-    targetRoles
+    }
   );
 
   // If totalAmount is 0 (free encounter), instantly update admission
@@ -321,14 +323,12 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
         where: { id: admission.id },
         data: { status: "PENDING_BED_ASSIGNMENT" }
       });
-      wsManager.broadcast(
+      await notifyRoles(
+        [UserRole.NURSE],
         NotificationType.GENERAL,
-        {
-          title: "New Admission Ready",
-          message: `Patient ${admission.patient.firstName} ${admission.patient.lastName} has a cleared admission fee and needs a bed assignment.`,
-          admissionId: admission.id,
-        },
-        [UserRole.NURSE]
+        "New Admission Ready",
+        `Patient ${admission.patient.firstName} ${admission.patient.lastName} has a cleared admission fee and needs a bed assignment.`,
+        { admissionId: admission.id }
       );
     }
     await broadcastClearedServicesForEncounter(encounterId);
@@ -360,29 +360,33 @@ export async function broadcastClearedServicesForEncounter(encounterId: string, 
 
   for (const prescription of enc.prescriptions) {
     if (prescription.lines.length > 0) {
-      wsManager.broadcast(
+      await notifyRoles(
+        [UserRole.PHARMACIST],
         NotificationType.PRESCRIPTION_READY,
+        "Prescription Ready to Dispense",
+        `${prescription.lines.length} drug${prescription.lines.length === 1 ? "" : "s"} for ${enc.patient.firstName} ${enc.patient.lastName}`,
         {
           prescriptionId: prescription.id,
           patientName: `${enc.patient.firstName} ${enc.patient.lastName}`,
           hospitalNumber: enc.patient.hospitalNumber,
           drugCount: prescription.lines.length,
-        },
-        [UserRole.PHARMACIST]
+        }
       );
     }
   }
 
   if (enc.investigations.length > 0) {
-    wsManager.broadcast(
+    await notifyRoles(
+      [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST],
       NotificationType.INVESTIGATION_ORDERED,
+      "New Investigation Order",
+      `${enc.investigations.length} test${enc.investigations.length === 1 ? "" : "s"} for ${enc.patient.firstName} ${enc.patient.lastName}`,
       {
         investigations: enc.investigations,
         patientName: `${enc.patient.firstName} ${enc.patient.lastName}`,
         hospitalNumber: enc.patient.hospitalNumber,
         count: enc.investigations.length,
-      },
-      [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST]
+      }
     );
   }
 }
@@ -474,14 +478,12 @@ export async function recalculateInsuranceInvoice(invoiceId: string): Promise<vo
         data: { status: "PENDING_BED_ASSIGNMENT" }
       });
       // Notify nurses
-      wsManager.broadcast(
+      await notifyRoles(
+        [UserRole.NURSE],
         NotificationType.GENERAL,
-        {
-          title: "New Admission Ready",
-          message: `Patient ${admission.patient.firstName} ${admission.patient.lastName} has paid or authorized the admission fee and needs a bed assignment.`,
-          admissionId: admission.id,
-        },
-        [UserRole.NURSE]
+        "New Admission Ready",
+        `Patient ${admission.patient.firstName} ${admission.patient.lastName} has paid or authorized the admission fee and needs a bed assignment.`,
+        { admissionId: admission.id }
       );
     }
   }
@@ -503,28 +505,32 @@ export async function recalculateInsuranceInvoice(invoiceId: string): Promise<vo
     if (enc) {
       for (const prescription of enc.prescriptions) {
         if (prescription.lines.length > 0) {
-          wsManager.broadcast(
+          await notifyRoles(
+            [UserRole.PHARMACIST],
             NotificationType.PRESCRIPTION_READY,
+            "Prescription Ready to Dispense",
+            `${prescription.lines.length} drug${prescription.lines.length === 1 ? "" : "s"} for ${enc.patient.firstName} ${enc.patient.lastName}`,
             {
               prescriptionId: prescription.id,
               patientName: `${enc.patient.firstName} ${enc.patient.lastName}`,
               hospitalNumber: enc.patient.hospitalNumber,
               drugCount: prescription.lines.length,
-            },
-            [UserRole.PHARMACIST]
+            }
           );
         }
       }
       if (enc.investigations.length > 0) {
-        wsManager.broadcast(
+        await notifyRoles(
+          [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST],
           NotificationType.INVESTIGATION_ORDERED,
+          "New Investigation Order",
+          `${enc.investigations.length} test${enc.investigations.length === 1 ? "" : "s"} for ${enc.patient.firstName} ${enc.patient.lastName}`,
           {
             investigations: enc.investigations,
             patientName: `${enc.patient.firstName} ${enc.patient.lastName}`,
             hospitalNumber: enc.patient.hospitalNumber,
             count: enc.investigations.length,
-          },
-          [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST]
+          }
         );
       }
     }

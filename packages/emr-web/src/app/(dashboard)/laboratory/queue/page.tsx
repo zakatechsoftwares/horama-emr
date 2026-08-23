@@ -49,24 +49,8 @@ export default function LaboratoryPage() {
   });
 
   const alertLabStaff = useCallback((title: string, body: string) => {
-    // 1. Audio Chime (Web Audio API)
-    try {
-      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-      if (AudioContext) {
-        const ctx = new AudioContext();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(880, ctx.currentTime); // High pitch A5
-        gain.gain.setValueAtTime(0.1, ctx.currentTime);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        setTimeout(() => osc.stop(), 400);
-      }
-    } catch (e) {}
-
-    // 2. Browser Push Notification
+    // Audio chime is now handled globally by TopBar's repeating queue alert (rings
+    // until the bell is opened) — this only fires the browser push notification.
     if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
       new Notification(title, { body });
     }
