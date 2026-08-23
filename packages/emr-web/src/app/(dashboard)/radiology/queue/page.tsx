@@ -84,7 +84,7 @@ export default function RadiologyQueuePage() {
         </div>
 
         <div className="table-scroll-container animate-fade-up">
-          <div style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+          <div className="sticky-toolbar-inner" style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
             <div>
               <div className="section-title">Imaging Queue ({displayQueue.length})</div>
               <div className="section-subtitle">STAT → Urgent → Routine order</div>

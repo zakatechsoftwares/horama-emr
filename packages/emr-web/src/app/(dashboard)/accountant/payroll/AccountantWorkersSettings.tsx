@@ -70,21 +70,21 @@ export default function AccountantWorkersSettings() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       <div className="glass table-container animate-fade-up">
-        <div style={{ padding: "16px 24px", display: "flex", gap: 16, borderBottom: "1px solid var(--border-color)", alignItems: "center" }}>
+        <div className="sticky-toolbar" style={{ padding: "16px 24px", display: "flex", gap: 16, borderBottom: "1px solid var(--border-color)", alignItems: "center", borderRadius: "var(--radius-lg) var(--radius-lg) 0 0" }}>
           <h3 style={{ margin: 0, flex: 1 }}>Staff Members (Account Details)</h3>
-          <input 
-            type="text" 
-            className="form-control" 
-            placeholder="Search name..." 
-            value={searchName} 
+          <input
+            type="text"
+            className="form-control"
+            placeholder="Search name..."
+            value={searchName}
             onChange={e => setSearchName(e.target.value)}
             style={{ width: 200 }}
           />
-          <input 
-            type="text" 
-            className="form-control" 
-            placeholder="Filter role..." 
-            value={searchRole} 
+          <input
+            type="text"
+            className="form-control"
+            placeholder="Filter role..."
+            value={searchRole}
             onChange={e => setSearchRole(e.target.value)}
             style={{ width: 150 }}
           />

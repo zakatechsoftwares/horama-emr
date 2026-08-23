@@ -92,7 +92,7 @@ export default function DoctorQueuePage() {
       <TopBar title="My Patient Queue" subtitle="Manage waiting patients and review recent consultations" />
       <div className="page-content animate-fade-up">
         <div className="glass">
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
+          <div className="sticky-toolbar" style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <div style={{ display: "flex", gap: 12 }}>
                 <button

@@ -64,7 +64,7 @@ export default function MortalityArchivePage() {
               Back to Archives
             </Link>
           </div>
-          <div style={{ marginBottom: 20 }}>
+          <div className="sticky-toolbar" style={{ marginBottom: 20, padding: "12px 4px" }}>
             <input type="text" className="form-control" placeholder="Search by patient name, hospital number, or cause of death..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} style={{ maxWidth: 500 }} />
           </div>
 

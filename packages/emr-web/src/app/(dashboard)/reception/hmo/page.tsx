@@ -170,7 +170,7 @@ export default function HmoDashboard() {
         </div>
 
         <div className="table-scroll-container animate-fade-up">
-          <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "16px 24px", borderBottom: "1px solid var(--border-color)", background: "rgba(0,0,0,0.1)" }}>
+          <div className="sticky-toolbar-inner" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "16px 24px", borderBottom: "1px solid var(--border-color)" }}>
             <input 
               type="text" 
               className="form-control" 

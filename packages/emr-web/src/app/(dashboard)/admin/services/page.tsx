@@ -146,27 +146,29 @@ export default function AdminServicesPage() {
         )}
 
         {/* Header + Filter */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button className={`btn btn-sm ${filterCat === "ALL" ? "btn-primary" : "btn-secondary"}`} onClick={() => setFilterCat("ALL")}>All</button>
-            {CATEGORIES.map((cat) => (
-              <button key={cat} className={`btn btn-sm ${filterCat === cat ? "btn-primary" : "btn-secondary"}`} onClick={() => setFilterCat(cat)}>
-                {cat.replace(/_/g, " ")}
-              </button>
-            ))}
+        <div className="sticky-toolbar" style={{ marginBottom: 20, padding: "12px 4px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button className={`btn btn-sm ${filterCat === "ALL" ? "btn-primary" : "btn-secondary"}`} onClick={() => setFilterCat("ALL")}>All</button>
+              {CATEGORIES.map((cat) => (
+                <button key={cat} className={`btn btn-sm ${filterCat === cat ? "btn-primary" : "btn-secondary"}`} onClick={() => setFilterCat(cat)}>
+                  {cat.replace(/_/g, " ")}
+                </button>
+              ))}
+            </div>
+            <button className="btn btn-primary" onClick={openAdd}>+ Add Service</button>
           </div>
-          <button className="btn btn-primary" onClick={openAdd}>+ Add Service</button>
-        </div>
 
-        <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
-          <input 
-            type="text" 
-            className="form-control" 
-            placeholder="Search service by name or code..." 
-            value={searchQuery} 
-            onChange={(e) => setSearchQuery(e.target.value)} 
-            style={{ flex: 1, maxWidth: 400 }}
-          />
+          <div style={{ display: "flex", gap: 16 }}>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Search service by name or code..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{ flex: 1, maxWidth: 400 }}
+            />
+          </div>
         </div>
 
         {/* Table */}

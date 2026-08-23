@@ -89,13 +89,13 @@ export default function AdmissionsPage() {
       <TopBar title="Admissions Queue" subtitle="Manage incoming admissions and bed assignments" />
       <div className="page-content">
 
-        <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
-          <input 
-            type="text" 
-            className="form-control" 
-            placeholder="Search patient by name, ID, or ward..." 
-            value={searchQuery} 
-            onChange={(e) => setSearchQuery(e.target.value)} 
+        <div className="sticky-toolbar" style={{ display: "flex", gap: 16, marginBottom: 20, padding: "12px 4px" }}>
+          <input
+            type="text"
+            className="form-control"
+            placeholder="Search patient by name, ID, or ward..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
             style={{ flex: 1, maxWidth: 400 }}
           />
         </div>

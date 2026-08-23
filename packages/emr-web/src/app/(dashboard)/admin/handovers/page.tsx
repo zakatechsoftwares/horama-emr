@@ -49,7 +49,7 @@ export default function AdminHandoversPage() {
           </div>
 
           {/* Filter Bar */}
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", padding: "16px 24px", background: "rgba(0,0,0,0.015)", borderBottom: "1px solid var(--border-color)", alignItems: "center" }}>
+          <div className="sticky-toolbar" style={{ display: "flex", gap: 12, flexWrap: "wrap", padding: "16px 24px", borderBottom: "1px solid var(--border-color)", alignItems: "center" }}>
             <input 
               type="text" 
               className="form-control" 

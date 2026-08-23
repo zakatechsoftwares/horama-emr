@@ -55,7 +55,7 @@ export default function PharmacyAlertsPage() {
       <TopBar title="Stock Alerts" subtitle="Low stock & near-expiry warnings" />
       <div className="page-content">
         <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+          <div className="sticky-toolbar" style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
             <div>
               <div className="section-title">Active Alerts</div>
               <div className="section-subtitle">Unresolved inventory warnings</div>
