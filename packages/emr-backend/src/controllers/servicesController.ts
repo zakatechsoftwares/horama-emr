@@ -56,10 +56,14 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
   category = normalizeCategoryInput(category);
   try {
     const service = await prisma.service.create({
-      data: { name, code, category: category as any, price: parseFloat(price), description },
+      data: { name, code: code ? code : null, category: category as any, price: parseFloat(price), description },
     });
     return res.status(201).json(service);
   } catch (error: any) {
+    if (error.code === "P2002") {
+      const field = Array.isArray(error.meta?.target) ? error.meta.target.join(", ") : "name/code";
+      return res.status(409).json({ error: `A service with that ${field} already exists` });
+    }
     return res.status(400).json({ error: "Failed to create service" });
   }
 });
@@ -77,13 +81,17 @@ router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Re
     const service = await prisma.service.update({
       where: { id: (req.params.id as string) },
       data: {
-        name, code, category,
+        name, code: code !== undefined ? (code ? code : null) : undefined, category,
         price: price !== undefined ? parseFloat(price) : undefined,
         description, isActive,
       },
     });
     return res.json(service);
   } catch (error: any) {
+    if (error.code === "P2002") {
+      const field = Array.isArray(error.meta?.target) ? error.meta.target.join(", ") : "name/code";
+      return res.status(409).json({ error: `A service with that ${field} already exists` });
+    }
     return res.status(400).json({ error: "Failed to update service" });
   }
 });
