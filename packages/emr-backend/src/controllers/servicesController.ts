@@ -31,6 +31,8 @@ const VALID_CATEGORIES = [
   "RADIOLOGY",
   "NURSING",
   "WARD",
+  "BLOOD_BANK",
+  "BLOOD BANK",
   "OTHER"
 ];
 
@@ -38,6 +40,7 @@ function normalizeCategoryInput(cat: string): string {
   const norm = cat.trim().toUpperCase();
   if (norm === "SURGICAL PROCEDURE" || norm === "SURGICAL_PROCEDURE") return "SURGICAL_PROCEDURE";
   if (norm === "AMENITY WARD" || norm === "AMENITY_WARD") return "AMENITY_WARD";
+  if (norm === "BLOOD BANK" || norm === "BLOOD_BANK") return "BLOOD_BANK";
   return norm;
 }
 
