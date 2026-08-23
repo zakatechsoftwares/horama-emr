@@ -729,8 +729,9 @@ router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
 
 // POST /api/pharmacy/dispense/:lineId/devices — pharmacist attaches devices/consumables
 // (syringes, needles, cannulas, giving sets) needed to administer an IV/IM drug line, once
-// its invoice is cleared. These are dispensed like real stock but never billed — the
-// patient's invoice was already cleared before this point and this isn't a new charge.
+// its invoice is cleared. Billed onto the same invoice like any other dispensed item —
+// clearance already happened for the parent drug, so this only ever adds a balance, it
+// never re-locks dispensing behind a second payment/authorization cycle.
 router.post("/dispense/:lineId/devices", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   const { items } = req.body as { items?: { drugItemId: string; quantity: number }[] };
   if (!Array.isArray(items) || items.length === 0) {
@@ -798,10 +799,11 @@ router.post("/dispense/:lineId/devices", authorize(UserRole.PHARMACIST, UserRole
     }
   }
 
-  const created = await prisma.$transaction(
-    items.map((item) => {
+  const created = await prisma.$transaction(async (tx) => {
+    const lines = [];
+    for (const item of items) {
       const drugItem = drugItemsById.get(item.drugItemId)!;
-      return prisma.prescriptionLine.create({
+      const line = await tx.prescriptionLine.create({
         data: {
           prescriptionId: parentLine.prescriptionId,
           parentLineId: parentLine.id,
@@ -816,8 +818,45 @@ router.post("/dispense/:lineId/devices", authorize(UserRole.PHARMACIST, UserRole
         },
         include: { drugItem: true },
       });
-    })
-  );
+      lines.push(line);
+
+      if (invoice) {
+        // Same billing convention as a normal drug line (see invoiceService.ts's
+        // generateInvoiceForEncounter): atomic quantity -> whole dispensing-unit
+        // packs before pricing, since a pharmacist can't sell a fractional pack.
+        const packsNeeded = getPacksNeeded(item.quantity, drugItem.conversionFactor);
+        const unitPrice = Number(drugItem.sellingPrice || 0);
+        await tx.invoiceLine.create({
+          data: {
+            invoiceId: invoice.id,
+            drugItemId: drugItem.id,
+            description: `${drugItem.genericName} (device) x${packsNeeded}`,
+            quantity: packsNeeded,
+            unitPrice,
+            totalPrice: unitPrice * packsNeeded,
+          },
+        });
+      }
+    }
+
+    if (invoice) {
+      const allLines = await tx.invoiceLine.findMany({ where: { invoiceId: invoice.id } });
+      const newTotal = allLines.reduce((sum, l) => sum + Number(l.totalPrice), 0);
+      const paidAmount = Number(invoice.paidAmount);
+      const newBalance = Math.max(0, newTotal - paidAmount);
+      await tx.invoice.update({
+        where: { id: invoice.id },
+        data: {
+          totalAmount: newTotal,
+          netAmount: newTotal,
+          balanceDue: newBalance,
+          status: newBalance <= 0 ? "PAID" : paidAmount > 0 ? "PARTIAL" : invoice.status,
+        },
+      });
+    }
+
+    return lines;
+  });
 
   return res.status(201).json(created);
 });

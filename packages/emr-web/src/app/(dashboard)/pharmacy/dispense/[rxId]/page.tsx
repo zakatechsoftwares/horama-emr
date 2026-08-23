@@ -132,8 +132,8 @@ export default function DispensePage() {
   };
 
   // Devices/consumables the pharmacist can attach to an IV/IM line for the nurse to
-  // administer with — dispensed like a real drug but never billed (see POST
-  // /pharmacy/dispense/:lineId/devices).
+  // administer with — dispensed and billed onto the same invoice like a real drug
+  // (see POST /pharmacy/dispense/:lineId/devices).
   const { data: allDrugs = [] } = useQuery<ConsumableDrug[]>({
     queryKey: ["pharmacy-drugs-all"],
     queryFn: () => api.get("/pharmacy/drugs/all").then((r) => r.data),
