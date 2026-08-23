@@ -149,7 +149,11 @@ export default function DoctorResultsPage() {
                                     <td style={{ padding: "6px 0", fontWeight: 600 }}>{p.name}</td>
                                     <td style={{ padding: "6px 0", fontWeight: 700, color: "var(--teal-400)", textAlign: "right" }}>{p.value}</td>
                                     <td style={{ padding: "6px 0", color: "var(--text-muted)", textAlign: "center" }}>{p.unit || "—"}</td>
-                                    <td style={{ padding: "6px 0", color: "var(--text-muted)", textAlign: "right", fontSize: "0.8rem" }}>{p.refRange || "—"}</td>
+                                    <td style={{ padding: "6px 0", color: "var(--text-muted)", textAlign: "right", fontSize: "0.8rem" }}>
+                                      {p.referenceRanges && p.referenceRanges.length > 0
+                                        ? p.referenceRanges.map((r: any, ri: number) => <div key={ri}>{r.label}: {r.rangeText}</div>)
+                                        : (p.refRange || "—")}
+                                    </td>
                                   </tr>
                                 ))}
                               </tbody>

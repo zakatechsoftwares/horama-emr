@@ -7,11 +7,17 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { formatExponents } from "@/lib/labFormat";
 import toast from "react-hot-toast";
 
+interface NamedRange {
+  label: string;
+  rangeText: string;
+}
+
 interface LabParameter {
   id: string;
   name: string;
   unit: string | null;
   refRange: string | null;
+  referenceRanges?: NamedRange[];
 }
 
 interface Service {
@@ -20,9 +26,9 @@ interface Service {
   category: string;
 }
 
-type ParamFormData = { name: string; unit: string; refRange: string };
+type ParamFormData = { name: string; unit: string; refRange: string; referenceRanges: NamedRange[] };
 
-const EMPTY_FORM: ParamFormData = { name: "", unit: "", refRange: "" };
+const EMPTY_FORM: ParamFormData = { name: "", unit: "", refRange: "", referenceRanges: [] };
 
 export default function LabParametersPage() {
   const qc = useQueryClient();
@@ -134,10 +140,11 @@ export default function LabParametersPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const cleaned = { ...formData, referenceRanges: formData.referenceRanges.filter((r) => r.label.trim() && r.rangeText.trim()) };
     if (editingId) {
-      updateMut.mutate({ id: editingId, ...formData });
+      updateMut.mutate({ id: editingId, ...cleaned });
     } else {
-      createMut.mutate(formData);
+      createMut.mutate(cleaned);
     }
   };
 
@@ -150,7 +157,7 @@ export default function LabParametersPage() {
 
   const openEditModal = (param: LabParameter) => {
     setEditingId(param.id);
-    setFormData({ name: param.name, unit: param.unit || "", refRange: param.refRange || "" });
+    setFormData({ name: param.name, unit: param.unit || "", refRange: param.refRange || "", referenceRanges: param.referenceRanges || [] });
     setError("");
     setShowModal(true);
   };
@@ -227,7 +234,8 @@ export default function LabParametersPage() {
                         <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", borderRadius: 8 }}>
                           <div style={{ flex: 1 }}>
                             <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{p.name}</div>
-                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{p.unit || "no unit"} · {p.refRange ? formatExponents(p.refRange) : "no range set"}</div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{p.unit || "no unit"} · {p.refRange ? formatExponents(p.refRange) : "no range set"}
+                            {(p.referenceRanges?.length ?? 0) > 0 && ` · +${p.referenceRanges!.length} named range${p.referenceRanges!.length === 1 ? "" : "s"}`}</div>
                           </div>
                           <button className="btn btn-secondary btn-sm" title="Edit parameter" onClick={() => openEditModal(p)}>Edit</button>
                           <button className="btn btn-secondary btn-sm" title="Move up" disabled={idx === 0 || reorderMut.isPending} onClick={() => moveTestParam(idx, -1)}>↑</button>
@@ -265,7 +273,8 @@ export default function LabParametersPage() {
                           <input type="checkbox" checked={toAdd.includes(p.id)} onChange={() => toggleToAdd(p.id)} />
                           <div>
                             <div style={{ fontWeight: 600, fontSize: "0.85rem" }}>{p.name}</div>
-                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{p.unit || "no unit"} · {p.refRange ? formatExponents(p.refRange) : "no range set"}</div>
+                            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{p.unit || "no unit"} · {p.refRange ? formatExponents(p.refRange) : "no range set"}
+                            {(p.referenceRanges?.length ?? 0) > 0 && ` · +${p.referenceRanges!.length} named range${p.referenceRanges!.length === 1 ? "" : "s"}`}</div>
                           </div>
                         </label>
                       ))
@@ -366,13 +375,51 @@ function ParameterModal({
               />
             </div>
             <div>
-              <label className="form-label">Reference Range</label>
+              <label className="form-label">Reference Range <span style={{ color: "var(--text-muted)", fontWeight: 400, textTransform: "none" }}>(default, used when no named ranges apply)</span></label>
               <input
                 className="form-control"
                 value={formData.refRange}
                 onChange={(e) => setFormData({ ...formData, refRange: e.target.value })}
                 placeholder="e.g. 70 - 100"
               />
+            </div>
+            <div>
+              <label className="form-label">Named Reference Ranges <span style={{ color: "var(--text-muted)", fontWeight: 400, textTransform: "none" }}>(optional — e.g. Male/Female/Child)</span></label>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {formData.referenceRanges.map((r, i) => (
+                  <div key={i} style={{ display: "flex", gap: 6 }}>
+                    <input
+                      className="form-control"
+                      placeholder="Label (e.g. Male)"
+                      value={r.label}
+                      onChange={(e) => setFormData({ ...formData, referenceRanges: formData.referenceRanges.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })}
+                      style={{ flex: "0 1 120px" }}
+                    />
+                    <input
+                      className="form-control"
+                      placeholder="Range (e.g. 13.5 - 17.5 g/dL)"
+                      value={r.rangeText}
+                      onChange={(e) => setFormData({ ...formData, referenceRanges: formData.referenceRanges.map((x, j) => (j === i ? { ...x, rangeText: e.target.value } : x)) })}
+                      style={{ flex: 1 }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => setFormData({ ...formData, referenceRanges: formData.referenceRanges.filter((_, j) => j !== i) })}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ marginTop: 8 }}
+                onClick={() => setFormData({ ...formData, referenceRanges: [...formData.referenceRanges, { label: "", rangeText: "" }] })}
+              >
+                + Add Named Range
+              </button>
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
               <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={isSaving}>

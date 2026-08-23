@@ -2,6 +2,7 @@ import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { sendWhatsappMessage } from "../services/whatsappService";
 import { Prisma } from "@prisma/client";
@@ -16,18 +17,25 @@ router.use(authenticate);
 
 router.get("/parameters", async (req: AuthRequest, res: Response) => {
   const params = await prisma.labParameter.findMany({
-    orderBy: { name: "asc" }
+    orderBy: { name: "asc" },
+    include: { referenceRanges: { orderBy: { order: "asc" } } },
   });
   return res.json(params);
 });
 
 router.post("/parameters", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { name, unit, refRange } = req.body;
+  const { name, unit, refRange, referenceRanges } = req.body as { name: string; unit?: string; refRange?: string; referenceRanges?: { label: string; rangeText: string }[] };
   if (!name) return res.status(400).json({ error: "Name is required" });
-  
+
   try {
     const param = await prisma.labParameter.create({
-      data: { name, unit, refRange }
+      data: {
+        name, unit, refRange,
+        referenceRanges: Array.isArray(referenceRanges) && referenceRanges.length > 0
+          ? { create: referenceRanges.map((r, i) => ({ label: r.label, rangeText: r.rangeText, order: i })) }
+          : undefined,
+      },
+      include: { referenceRanges: { orderBy: { order: "asc" } } },
     });
     return res.status(201).json(param);
   } catch (err: any) {
@@ -39,11 +47,22 @@ router.post("/parameters", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), as
 });
 
 router.patch("/parameters/:id", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { name, unit, refRange } = req.body;
+  const { name, unit, refRange, referenceRanges } = req.body as { name?: string; unit?: string; refRange?: string; referenceRanges?: { label: string; rangeText: string }[] };
   try {
     const param = await prisma.labParameter.update({
       where: { id: req.params.id as string },
-      data: { name, unit, refRange }
+      data: {
+        name, unit, refRange,
+        // Named ranges are a small, doctor-curated list — replace wholesale on every
+        // save rather than diffing, same as re-ordering is handled elsewhere in this file.
+        ...(referenceRanges !== undefined && {
+          referenceRanges: {
+            deleteMany: {},
+            create: referenceRanges.map((r, i) => ({ label: r.label, rangeText: r.rangeText, order: i })),
+          },
+        }),
+      },
+      include: { referenceRanges: { orderBy: { order: "asc" } } },
     });
     return res.json(param);
   } catch (err: any) {
@@ -70,7 +89,7 @@ router.get("/parameters/by-service/:serviceId", async (req: AuthRequest, res: Re
   const links = await prisma.serviceLabParameter.findMany({
     where: { serviceId: req.params.serviceId as string },
     orderBy: { order: "asc" },
-    include: { labParameter: true },
+    include: { labParameter: { include: { referenceRanges: { orderBy: { order: "asc" } } } } },
   });
   return res.json(links.map((l) => ({ linkId: l.id, ...l.labParameter })));
 });
@@ -185,15 +204,17 @@ router.post(
         select: { firstName: true, lastName: true, hospitalNumber: true },
       });
 
-      wsManager.broadcast(
+      await notifyRoles(
+        [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST],
         NotificationType.INVESTIGATION_ORDERED,
+        "New Investigation Order",
+        `${created.length} test${created.length === 1 ? "" : "s"} ordered for ${patient?.firstName} ${patient?.lastName}`,
         {
           investigations: created,
           patientName: `${patient?.firstName} ${patient?.lastName}`,
           hospitalNumber: patient?.hospitalNumber,
           count: created.length,
-        },
-        [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST]
+        }
       );
     }
 
@@ -290,26 +311,30 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
     invoiceNoForBroadcast = invoice.invoiceNo;
   }
 
-  wsManager.broadcast(
+  await notifyRoles(
+    [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST],
     NotificationType.INVESTIGATION_ORDERED,
+    "New Investigation Order",
+    `1 test ordered for ${patient.firstName} ${patient.lastName}`,
     {
       investigations: [investigation],
       patientName: `${patient.firstName} ${patient.lastName}`,
       hospitalNumber: patient.hospitalNumber,
       count: 1,
-    },
-    [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST]
+    }
   );
 
-  wsManager.broadcast(
+  await notifyRoles(
+    patient.paymentType === "INSURANCE" ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT] : [UserRole.CASHIER, UserRole.ACCOUNTANT],
     NotificationType.INVOICE_GENERATED,
+    "New Invoice Generated",
+    `Invoice ${invoiceNoForBroadcast} generated for ${patient.firstName} ${patient.lastName}`,
     {
       invoiceId,
       invoiceNo: invoiceNoForBroadcast,
       patientName: `${patient.firstName} ${patient.lastName}`,
       hospitalNumber: patient.hospitalNumber,
-    },
-    patient.paymentType === "INSURANCE" ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT] : [UserRole.CASHIER, UserRole.ACCOUNTANT]
+    }
   );
 
   return res.status(201).json(investigation);
