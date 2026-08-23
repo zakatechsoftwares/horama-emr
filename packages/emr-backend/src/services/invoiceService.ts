@@ -1,5 +1,6 @@
 import prisma from "../lib/prisma";
 import { generateInvoiceNumber } from "./numberService";
+import { wsManager } from "../lib/wsManager";
 import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole, getPacksNeeded } from "@emr/shared";
 
