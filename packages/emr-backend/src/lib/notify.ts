@@ -31,3 +31,34 @@ export async function notifyRoles(
     });
   }
 }
+
+// Only the cadre that actually handles a given investigation category should be
+// alerted about it — a lab-only order has nothing for a radiologist to act on,
+// and vice versa. Shared by every investigation-order notification call site.
+export function rolesForInvestigationCategories(categories: Iterable<string>): UserRole[] {
+  const roles = new Set<UserRole>();
+  for (const category of categories) {
+    if (category === "LABORATORY") {
+      roles.add(UserRole.LAB_TECHNICIAN);
+      roles.add(UserRole.LAB_SCIENTIST);
+    } else if (category === "RADIOLOGY" || category === "ULTRASOUND") {
+      roles.add(UserRole.RADIOLOGIST);
+    }
+  }
+  return Array.from(roles);
+}
+
+// Who is actually expected to act next on a visit sitting at a given status —
+// e.g. a patient WAITING_DOCTOR needs a doctor, not a cashier. Statuses with no
+// entry here (WITH_DOCTOR, WAITING_RESULTS, COMPLETED, CANCELLED, ...) mean
+// nobody has a new task from the transition itself, so no one gets alerted.
+const VISIT_STATUS_ACTOR_ROLES: Partial<Record<string, UserRole[]>> = {
+  WAITING_TRIAGE: [UserRole.NURSE],
+  WAITING_DOCTOR: [UserRole.DOCTOR],
+  WAITING_PHARMACY: [UserRole.PHARMACIST, UserRole.PHARMACY_TECH],
+  WAITING_PAYMENT: [UserRole.CASHIER],
+};
+
+export function rolesForVisitStatus(status: string): UserRole[] {
+  return VISIT_STATUS_ACTOR_ROLES[status] ?? [];
+}

@@ -69,8 +69,10 @@ router.post(
       include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } },
     });
 
+    // Only the doctor has a new task here — the nurse who just recorded these
+    // vitals doesn't need to be told to act on their own patient.
     await notifyRoles(
-      [UserRole.DOCTOR, UserRole.NURSE],
+      [UserRole.DOCTOR],
       NotificationType.QUEUE_UPDATE,
       "Patient Ready for Consultation",
       `${visit?.patient?.firstName ?? "A patient"} ${visit?.patient?.lastName ?? ""} has had vitals recorded and is ready.`.trim(),

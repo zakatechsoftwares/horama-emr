@@ -1,7 +1,6 @@
 import prisma from "../lib/prisma";
 import { generateInvoiceNumber } from "./numberService";
-import { wsManager } from "../lib/wsManager";
-import { notifyRoles } from "../lib/notify";
+import { notifyRoles, rolesForInvestigationCategories } from "../lib/notify";
 import { NotificationType, UserRole, getPacksNeeded } from "@emr/shared";
 
 /**
@@ -346,7 +345,7 @@ export async function broadcastClearedServicesForEncounter(encounterId: string, 
     include: {
       patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
       prescriptions: { include: { lines: true } },
-      investigations: true,
+      investigations: { include: { service: { select: { category: true } } } },
       invoice: true
     }
   });
@@ -377,18 +376,21 @@ export async function broadcastClearedServicesForEncounter(encounterId: string, 
   }
 
   if (enc.investigations.length > 0) {
-    await notifyRoles(
-      [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST],
-      NotificationType.INVESTIGATION_ORDERED,
-      "New Investigation Order",
-      `${enc.investigations.length} test${enc.investigations.length === 1 ? "" : "s"} for ${enc.patient.firstName} ${enc.patient.lastName}`,
-      {
-        investigations: enc.investigations,
-        patientName: `${enc.patient.firstName} ${enc.patient.lastName}`,
-        hospitalNumber: enc.patient.hospitalNumber,
-        count: enc.investigations.length,
-      }
-    );
+    const clearedTargetRoles = rolesForInvestigationCategories(enc.investigations.map((i) => i.service.category));
+    if (clearedTargetRoles.length > 0) {
+      await notifyRoles(
+        clearedTargetRoles,
+        NotificationType.INVESTIGATION_ORDERED,
+        "New Investigation Order",
+        `${enc.investigations.length} test${enc.investigations.length === 1 ? "" : "s"} for ${enc.patient.firstName} ${enc.patient.lastName}`,
+        {
+          investigations: enc.investigations,
+          patientName: `${enc.patient.firstName} ${enc.patient.lastName}`,
+          hospitalNumber: enc.patient.hospitalNumber,
+          count: enc.investigations.length,
+        }
+      );
+    }
   }
 }
 
@@ -500,7 +502,7 @@ export async function recalculateInsuranceInvoice(invoiceId: string): Promise<vo
       include: {
         patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
         prescriptions: { include: { lines: true } },
-        investigations: true
+        investigations: { include: { service: { select: { category: true } } } }
       }
     });
     if (enc) {
@@ -521,18 +523,21 @@ export async function recalculateInsuranceInvoice(invoiceId: string): Promise<vo
         }
       }
       if (enc.investigations.length > 0) {
-        await notifyRoles(
-          [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST],
-          NotificationType.INVESTIGATION_ORDERED,
-          "New Investigation Order",
-          `${enc.investigations.length} test${enc.investigations.length === 1 ? "" : "s"} for ${enc.patient.firstName} ${enc.patient.lastName}`,
-          {
-            investigations: enc.investigations,
-            patientName: `${enc.patient.firstName} ${enc.patient.lastName}`,
-            hospitalNumber: enc.patient.hospitalNumber,
-            count: enc.investigations.length,
-          }
-        );
+        const partialClearTargetRoles = rolesForInvestigationCategories(enc.investigations.map((i) => i.service.category));
+        if (partialClearTargetRoles.length > 0) {
+          await notifyRoles(
+            partialClearTargetRoles,
+            NotificationType.INVESTIGATION_ORDERED,
+            "New Investigation Order",
+            `${enc.investigations.length} test${enc.investigations.length === 1 ? "" : "s"} for ${enc.patient.firstName} ${enc.patient.lastName}`,
+            {
+              investigations: enc.investigations,
+              patientName: `${enc.patient.firstName} ${enc.patient.lastName}`,
+              hospitalNumber: enc.patient.hospitalNumber,
+              count: enc.investigations.length,
+            }
+          );
+        }
       }
     }
   }

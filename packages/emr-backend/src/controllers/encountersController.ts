@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles, rolesForVisitStatus } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { generateInvoiceForEncounter } from "../services/invoiceService";
 
@@ -213,16 +213,18 @@ router.post(
         include: { patient: { select: { firstName: true, lastName: true } } }
       });
 
-      wsManager.broadcast(
-        NotificationType.QUEUE_UPDATE,
-        {
-          action: "STATUS_UPDATE",
-          visitId: updatedVisit.id,
-          status: updatedVisit.status,
-          patientName: `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName}`
-        },
-        [UserRole.NURSE, UserRole.DOCTOR, UserRole.RECEPTIONIST, UserRole.PHARMACIST, UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST, UserRole.CASHIER]
-      );
+      // Only the cadre the visit actually landed with next needs alerting — e.g.
+      // WAITING_PHARMACY is the pharmacist's problem, not the lab's or cashier's.
+      const submitTargetRoles = rolesForVisitStatus(updatedVisit.status);
+      if (submitTargetRoles.length > 0) {
+        await notifyRoles(
+          submitTargetRoles,
+          NotificationType.QUEUE_UPDATE,
+          "Patient Queue Update",
+          `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName} is now ${updatedVisit.status.replace(/_/g, " ").toLowerCase()}`,
+          { action: "STATUS_UPDATE", visitId: updatedVisit.id, status: updatedVisit.status, patientName: `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName}` }
+        );
+      }
     }
 
     // Broadcast prescriptions and investigations is now handled by payment clearance

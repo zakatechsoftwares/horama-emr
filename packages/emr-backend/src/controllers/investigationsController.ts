@@ -2,7 +2,7 @@ import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { wsManager } from "../lib/wsManager";
-import { notifyRoles } from "../lib/notify";
+import { notifyRoles, rolesForInvestigationCategories } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { sendWhatsappMessage } from "../services/whatsappService";
 import { Prisma } from "@prisma/client";
@@ -12,6 +12,7 @@ import { recalculateInsuranceInvoice } from "../services/invoiceService";
 
 const router = Router();
 router.use(authenticate);
+
 
 // --- LAB PARAMETERS CRUD ---
 
@@ -199,23 +200,32 @@ router.post(
     );
 
     if (encounter.status !== "DRAFT") {
-      const patient = await prisma.patient.findUnique({
-        where: { id: patientId },
-        select: { firstName: true, lastName: true, hospitalNumber: true },
-      });
+      const [patient, orderedServices] = await Promise.all([
+        prisma.patient.findUnique({
+          where: { id: patientId },
+          select: { firstName: true, lastName: true, hospitalNumber: true },
+        }),
+        prisma.service.findMany({
+          where: { id: { in: created.map((c) => c.serviceId) } },
+          select: { category: true },
+        }),
+      ]);
 
-      await notifyRoles(
-        [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST],
-        NotificationType.INVESTIGATION_ORDERED,
-        "New Investigation Order",
-        `${created.length} test${created.length === 1 ? "" : "s"} ordered for ${patient?.firstName} ${patient?.lastName}`,
-        {
-          investigations: created,
-          patientName: `${patient?.firstName} ${patient?.lastName}`,
-          hospitalNumber: patient?.hospitalNumber,
-          count: created.length,
-        }
-      );
+      const targetRoles = rolesForInvestigationCategories(orderedServices.map((s) => s.category));
+      if (targetRoles.length > 0) {
+        await notifyRoles(
+          targetRoles,
+          NotificationType.INVESTIGATION_ORDERED,
+          "New Investigation Order",
+          `${created.length} test${created.length === 1 ? "" : "s"} ordered for ${patient?.firstName} ${patient?.lastName}`,
+          {
+            investigations: created,
+            patientName: `${patient?.firstName} ${patient?.lastName}`,
+            hospitalNumber: patient?.hospitalNumber,
+            count: created.length,
+          }
+        );
+      }
     }
 
     return res.status(201).json(created);
@@ -311,18 +321,21 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
     invoiceNoForBroadcast = invoice.invoiceNo;
   }
 
-  await notifyRoles(
-    [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.RADIOLOGIST],
-    NotificationType.INVESTIGATION_ORDERED,
-    "New Investigation Order",
-    `1 test ordered for ${patient.firstName} ${patient.lastName}`,
-    {
-      investigations: [investigation],
-      patientName: `${patient.firstName} ${patient.lastName}`,
-      hospitalNumber: patient.hospitalNumber,
-      count: 1,
-    }
-  );
+  const quickOrderTargetRoles = rolesForInvestigationCategories([service.category]);
+  if (quickOrderTargetRoles.length > 0) {
+    await notifyRoles(
+      quickOrderTargetRoles,
+      NotificationType.INVESTIGATION_ORDERED,
+      "New Investigation Order",
+      `1 test ordered for ${patient.firstName} ${patient.lastName}`,
+      {
+        investigations: [investigation],
+        patientName: `${patient.firstName} ${patient.lastName}`,
+        hospitalNumber: patient.hospitalNumber,
+        count: 1,
+      }
+    );
+  }
 
   await notifyRoles(
     patient.paymentType === "INSURANCE" ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT] : [UserRole.CASHIER, UserRole.ACCOUNTANT],
