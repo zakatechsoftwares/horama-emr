@@ -470,10 +470,6 @@ router.post("/receive", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (r
     .map((b) => `Batch ${b.batchNumber || 'N/A'}: ${b.quantity} units (Expires: ${b.expiryDate ? b.expiryDate.toISOString().split('T')[0] : 'N/A'})`)
     .join("; ");
 
-  const newSellingPrice = req.body.sellingPrice !== undefined && req.body.sellingPrice !== null && req.body.sellingPrice !== ""
-    ? parseFloat(req.body.sellingPrice)
-    : null;
-
   const transactionOps: any[] = [
     ...receiptCreates,
     prisma.storeStock.upsert({
@@ -493,15 +489,6 @@ router.post("/receive", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (r
       }
     }),
   ];
-
-  if (newSellingPrice && !isNaN(newSellingPrice) && newSellingPrice > 0) {
-    transactionOps.push(
-      prisma.drugItem.update({
-        where: { id: drugItemId },
-        data: { sellingPrice: newSellingPrice }
-      })
-    );
-  }
 
   await prisma.$transaction(transactionOps);
 
@@ -562,7 +549,7 @@ router.post("/transfer", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (
 
 // POST /api/pharmacy/dispense
 router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { prescriptionLineId, quantity, batchNumber, expiryDate, notes, sellingPrice } = req.body;
+  const { prescriptionLineId, quantity, batchNumber, expiryDate, notes } = req.body;
   if (!prescriptionLineId || !quantity) {
     return res.status(400).json({ error: "prescriptionLineId and quantity are required" });
   }
@@ -657,39 +644,6 @@ router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
     where: { id: prescriptionLineId },
     data: { dispensedQty: newDispensed, status: newStatus },
   });
-
-  // Update invoice line price if sellingPrice provided
-  if (sellingPrice && line.prescription?.encounter?.invoice) {
-    const invoice = line.prescription.encounter.invoice;
-    const existingLine = await prisma.invoiceLine.findFirst({
-      where: { invoiceId: invoice.id, drugItemId: line.drugItemId ?? undefined },
-    });
-    if (existingLine) {
-      const unitP = parseFloat(sellingPrice);
-      await prisma.invoiceLine.update({
-        where: { id: existingLine.id },
-        data: {
-          unitPrice: unitP,
-          totalPrice: unitP * packsNeeded,
-        },
-      });
-      // Recalc invoice totals
-      const allLines = await prisma.invoiceLine.findMany({ where: { invoiceId: invoice.id } });
-      const newTotal = allLines.reduce((sum, l) => sum + Number(l.totalPrice), 0);
-      await prisma.invoice.update({
-        where: { id: invoice.id },
-        data: { totalAmount: newTotal, netAmount: newTotal, balanceDue: newTotal },
-      });
-    }
-  }
-
-  // Update drug selling price if provided
-  if (sellingPrice && line.drugItemId) {
-    await prisma.drugItem.update({
-      where: { id: line.drugItemId },
-      data: { sellingPrice: parseFloat(sellingPrice) },
-    });
-  }
 
   // Check if all lines in prescription are fully dispensed
   const prescription = await prisma.prescription.findUnique({

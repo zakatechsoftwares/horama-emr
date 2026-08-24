@@ -80,7 +80,7 @@ export default function PharmacyStockPage() {
   // Form states
   const [drugForm, setDrugForm] = useState({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "", baseUnit: "tablet", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "", requiresLoadingDose: false });
   const [receiveForm, setReceiveForm] = useState({ 
-    quantity: "", batchNumber: "", expiryDate: "", unitCost: "", sellingPrice: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" 
+    quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "", supplierBankCode: "", supplierAccountNumber: ""
   });
   const [batchList, setBatchList] = useState<Array<{ batchNumber: string; expiryDate: string; quantity: string }>>([
     { batchNumber: "", expiryDate: "", quantity: "" }
@@ -337,7 +337,6 @@ export default function PharmacyStockPage() {
       await api.post("/pharmacy/receive", {
         drugItemId: receiveDrug.id,
         unitCost: receiveForm.unitCost || null,
-        sellingPrice: receiveForm.sellingPrice || null,
         supplier: receiveForm.supplier || null,
         supplierBankCode: receiveForm.supplierBankCode || null,
         supplierAccountNumber: receiveForm.supplierAccountNumber || null,
@@ -349,7 +348,7 @@ export default function PharmacyStockPage() {
       });
       qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
       setReceiveDrug(null);
-      setReceiveForm({ quantity: "", batchNumber: "", expiryDate: "", unitCost: "", sellingPrice: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" });
+      setReceiveForm({ quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "", supplierBankCode: "", supplierAccountNumber: "" });
       setBatchList([{ batchNumber: "", expiryDate: "", quantity: "" }]);
     } catch (err: any) { setActionError(err.response?.data?.error || "Failed to receive stock"); }
     finally { setActionLoading(false); }
@@ -635,9 +634,9 @@ export default function PharmacyStockPage() {
                     <span style={{ fontSize: "0.725rem", color: "var(--text-muted)" }}>Supplier purchase cost</span>
                   </div>
                   <div>
-                    <label className="form-label" title="Optional: Update retail price charged to patients">Retail Selling Price (₦ per {receiveDrug.baseUnit || "dispensing unit"})</label>
-                    <input type="number" className="form-control" value={receiveForm.sellingPrice} onChange={(e) => setReceiveForm((p) => ({ ...p, sellingPrice: e.target.value }))} placeholder={`Current: ₦${receiveDrug.sellingPrice || '0.00'}`} step="0.01" />
-                    <span style={{ fontSize: "0.725rem", color: "var(--text-muted)" }}>Leave blank to keep ₦{receiveDrug.sellingPrice || '0.00'}</span>
+                    <label className="form-label" title="Set from the Edit Drug modal, not here">Retail Selling Price (₦ per {receiveDrug.baseUnit || "dispensing unit"})</label>
+                    <input type="text" className="form-control" value={receiveDrug.sellingPrice ? `₦${Number(receiveDrug.sellingPrice).toLocaleString()}` : "Not set"} disabled />
+                    <span style={{ fontSize: "0.725rem", color: "var(--text-muted)" }}>Edit this from the drug's catalog entry, not while receiving stock</span>
                   </div>
                   <div>
                     <label className="form-label">Supplier Name</label>
