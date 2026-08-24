@@ -446,7 +446,9 @@ router.get("/invoices", authenticate, async (req: AuthRequest, res: Response) =>
   try {
     const invoices = await prisma.invoice.findMany({
       where: {
-        paymentType: { in: ["INSURANCE", "CORPORATE_DEFERRED"] },
+        // CORPORATE_DEFERRED has its own desk/page (GET /api/corporate/invoices) —
+        // this feed is insurer-specific (WhatsApp/email authorization, HMO claims).
+        paymentType: "INSURANCE",
         status: { in: ["DRAFT", "ISSUED", "PAID"] }
       },
       include: {
