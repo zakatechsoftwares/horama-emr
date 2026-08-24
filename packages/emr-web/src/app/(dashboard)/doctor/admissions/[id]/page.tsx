@@ -905,7 +905,7 @@ export default function DoctorWardRoundPage() {
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
                         <thead>
                           <tr>
-                            {["Drug Name", "Dose", "Frequency", "Duration", "Route", ""].map((h) => (
+                            {["Route", "Drug Name", "Dose", "Frequency", "Duration", ""].map((h) => (
                               <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>{h}</th>
                             ))}
                           </tr>
@@ -915,6 +915,11 @@ export default function DoctorWardRoundPage() {
                             const selectedDrug = pharmacyDrugs.find(d => d.id === line.drugItemId);
                             return (
                               <tr key={i}>
+                                <td style={{ padding: "6px 8px" }}>
+                                  <SearchableSelect className="form-control" value={line.route} onChange={(e) => updateRxLine(i, { route: e.target.value })}>
+                                    {["oral", "IV", "IM", "SC", "topical", "inhalation", "sublingual", "rectal"].map((r) => <option key={r} value={r}>{r}</option>)}
+                                  </SearchableSelect>
+                                </td>
                                 <td style={{ padding: "6px 8px" }}>
                                   <SearchableSelect
                                     className="form-control"
@@ -1007,11 +1012,6 @@ export default function DoctorWardRoundPage() {
                                     <option value="doses">doses</option>
                                   </SearchableSelect>
                                 </div>
-                              </td>
-                              <td style={{ padding: "6px 8px" }}>
-                                <SearchableSelect className="form-control" value={line.route} onChange={(e) => updateRxLine(i, { route: e.target.value })}>
-                                  {["oral", "IV", "IM", "SC", "topical", "inhalation", "sublingual", "rectal"].map((r) => <option key={r} value={r}>{r}</option>)}
-                                </SearchableSelect>
                               </td>
                               <td style={{ padding: "6px 8px" }}>
                                 {rxLines.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRxLines((p) => p.filter((_, j) => j !== i))}>✕</button>}
@@ -1435,6 +1435,17 @@ export default function DoctorWardRoundPage() {
                 <label className="form-label">Post-Operative Prescriptions</label>
                 {rxLines.map((line, index) => (
                   <div key={index} style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10, alignItems: "flex-end", background: "rgba(0,0,0,0.1)", padding: 12, borderRadius: 8 }}>
+                    <div style={{ flex: "0 1 100px" }}>
+                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Route</label>
+                      <SearchableSelect className="form-control" value={line.route} onChange={e => updateRxLine(index, { route: e.target.value })}>
+                        <option value="oral">Oral</option>
+                        <option value="IV">IV</option>
+                        <option value="IM">IM</option>
+                        <option value="SC">SC</option>
+                        <option value="topical">Topical</option>
+                        <option value="rectal">Rectal</option>
+                      </SearchableSelect>
+                    </div>
                     <div style={{ flex: "1 1 200px" }}>
                       <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Drug Name</label>
                       <input type="text" className="form-control" value={line.drugName} onChange={e => updateRxLine(index, { drugName: e.target.value })} placeholder="e.g. Paracetamol 500mg" />
@@ -1470,17 +1481,6 @@ export default function DoctorWardRoundPage() {
                           <option value="doses">doses</option>
                         </SearchableSelect>
                       </div>
-                    </div>
-                    <div style={{ flex: "0 1 100px" }}>
-                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Route</label>
-                      <SearchableSelect className="form-control" value={line.route} onChange={e => updateRxLine(index, { route: e.target.value })}>
-                        <option value="oral">Oral</option>
-                        <option value="IV">IV</option>
-                        <option value="IM">IM</option>
-                        <option value="SC">SC</option>
-                        <option value="topical">Topical</option>
-                        <option value="rectal">Rectal</option>
-                      </SearchableSelect>
                     </div>
                     <div style={{ flex: "0 1 80px" }}>
                       <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Total Qty</label>
