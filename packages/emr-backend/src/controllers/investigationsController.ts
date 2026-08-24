@@ -2,7 +2,7 @@ import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { wsManager } from "../lib/wsManager";
-import { notifyRoles, rolesForInvestigationCategories } from "../lib/notify";
+import { notifyRoles, notifyUser, rolesForInvestigationCategories } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { sendWhatsappMessage } from "../services/whatsappService";
 import { Prisma } from "@prisma/client";
@@ -677,13 +677,20 @@ router.patch(
 
     // Notify the doctor only if the result is fully completed (or was updated while disputed)
     if (inv.orderedById && isFullyCompleted) {
-      wsManager.sendToUser(inv.orderedById, NotificationType.RESULT_AVAILABLE, {
-        investigationId: inv.id,
-        testName: inv.service.name,
-        patientName: `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`,
-        result: inv.result,
-        message: currentInv.isDisputed ? "Lab responded with updated results." : "New result available."
-      });
+      const resultMessage = currentInv.isDisputed ? "Lab responded with updated results." : "New result available.";
+      await notifyUser(
+        inv.orderedById,
+        NotificationType.RESULT_AVAILABLE,
+        `${inv.service.name} Result Ready`,
+        `${resultMessage} ${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName} — ${inv.service.name}`,
+        {
+          investigationId: inv.id,
+          testName: inv.service.name,
+          patientName: `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`,
+          result: inv.result,
+          message: resultMessage,
+        }
+      );
     }
 
     // Notify the patient via WhatsApp if phone number exists and it's fully completed
