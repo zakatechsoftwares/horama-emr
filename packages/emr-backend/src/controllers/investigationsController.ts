@@ -286,14 +286,21 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
     const newNet = Math.max(0, newTotal - Number(existingInvoice.discount));
     const newBalance = Math.max(0, newNet - Number(existingInvoice.paidAmount));
     const isNowFullyPaid = newBalance <= 0;
-    // A second quick order can land on an invoice the patient already fully paid off —
-    // status/isClearedToQueue must be re-derived from the new balance (see the same fix
-    // in generateInvoiceForEncounter's append branch), or the new unpaid line would
-    // silently inherit the old "cleared" state.
     const newStatus = isNowFullyPaid ? "PAID" : (Number(existingInvoice.paidAmount) > 0 ? "PARTIAL" : existingInvoice.status);
     await prisma.invoice.update({
       where: { id: existingInvoice.id },
-      data: { totalAmount: newTotal, netAmount: newNet, balanceDue: newBalance, status: newStatus, isClearedToQueue: isNowFullyPaid },
+      data: {
+        totalAmount: newTotal,
+        netAmount: newNet,
+        balanceDue: newBalance,
+        status: newStatus,
+        // Monotonic: once this invoice has been cleared, a second quick order (or the
+        // encounter submit in generateInvoiceForEncounter) landing an unpaid line on
+        // top of it must not re-hide the first investigation from the lab/radiology
+        // queue it's already visible/in-progress in — the new balance still shows and
+        // still pages cashier/accountant via the INVOICE_GENERATED notification below.
+        isClearedToQueue: existingInvoice.isClearedToQueue || isNowFullyPaid,
+      },
     });
     if (existingInvoice.paymentType === "INSURANCE") {
       await recalculateInsuranceInvoice(existingInvoice.id);
