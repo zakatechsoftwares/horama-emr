@@ -141,7 +141,18 @@ export function TopBar({ title, subtitle }: TopBarProps) {
           onClick={() => {
             const opening = !showNotifs;
             setShowNotifs(opening);
-            if (opening) acknowledgedCountRef.current = queueUnreadCount;
+            if (opening) {
+              acknowledgedCountRef.current = queueUnreadCount;
+              // Mark everything read the moment the bell is opened — deliberately not
+              // refetched right away, so the list the user is currently looking at
+              // doesn't disappear out from under them; it syncs down (badge clears,
+              // list empties) when they close the dropdown instead.
+              if (unreadCount > 0) {
+                api.patch("/notifications/read-all").catch(() => {});
+              }
+            } else {
+              refetch();
+            }
           }}
           style={{
             width: 40, height: 40, borderRadius: "var(--radius-md)",
@@ -169,7 +180,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
 
         {/* Dropdown */}
         {showNotifs && (
-          <div className="glass max-md:!fixed max-md:!left-3 max-md:!right-3 max-md:!top-16 max-md:!w-auto" onMouseLeave={() => setShowNotifs(false)} style={{
+          <div className="glass max-md:!fixed max-md:!left-3 max-md:!right-3 max-md:!top-16 max-md:!w-auto" onMouseLeave={() => { setShowNotifs(false); refetch(); }} style={{
             position: "absolute", top: "calc(100% + 8px)", right: 0,
             width: 340, maxHeight: 420, overflowY: "auto",
             zIndex: 100, boxShadow: "var(--shadow-lg)",

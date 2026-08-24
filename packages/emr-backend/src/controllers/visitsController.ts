@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { notifyRoles } from "../lib/notify";
+import { notifyRoles, rolesForVisitStatus } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { generateInvoiceForEncounter } from "../services/invoiceService";
 
@@ -148,13 +148,20 @@ router.post(
           },
         });
 
-        await notifyRoles(
-          [UserRole.NURSE, UserRole.DOCTOR, UserRole.RECEPTIONIST],
-          NotificationType.QUEUE_UPDATE,
-          "Patient Queue Update",
-          `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName} is now ${updatedVisit.status.replace(/_/g, " ").toLowerCase()}`,
-          { action: "STATUS_UPDATE", visitId: updatedVisit.id, status: updatedVisit.status, patientName: `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName}` }
-        );
+        // The requesting doctor already has this patient — nobody else has a new
+        // task from a takeover, so only alert if the resulting status hands the
+        // patient to some other cadre (rare for a takeover, but keeps this correct
+        // if a caller ever passes an explicit non-WITH_DOCTOR status).
+        const takeoverTargetRoles = rolesForVisitStatus(updatedVisit.status);
+        if (takeoverTargetRoles.length > 0) {
+          await notifyRoles(
+            takeoverTargetRoles,
+            NotificationType.QUEUE_UPDATE,
+            "Patient Queue Update",
+            `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName} is now ${updatedVisit.status.replace(/_/g, " ").toLowerCase()}`,
+            { action: "STATUS_UPDATE", visitId: updatedVisit.id, status: updatedVisit.status, patientName: `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName}` }
+          );
+        }
 
         return res.status(200).json(updatedVisit);
       }
@@ -190,14 +197,19 @@ router.post(
       },
     });
 
-    // Broadcast queue update
-    await notifyRoles(
-      [UserRole.NURSE, UserRole.DOCTOR],
-      NotificationType.QUEUE_UPDATE,
-      "New Patient in Queue",
-      `${visit.patient.firstName} ${visit.patient.lastName} has joined the queue`,
-      { action: "NEW_VISIT", visit }
-    );
+    // Broadcast queue update — only to whichever cadre the new visit's status
+    // actually hands the patient to (e.g. WAITING_TRIAGE needs a nurse, a
+    // doctor-initiated visit at WITH_DOCTOR needs nobody else).
+    const newVisitTargetRoles = rolesForVisitStatus(visit.status);
+    if (newVisitTargetRoles.length > 0) {
+      await notifyRoles(
+        newVisitTargetRoles,
+        NotificationType.QUEUE_UPDATE,
+        "New Patient in Queue",
+        `${visit.patient.firstName} ${visit.patient.lastName} has joined the queue`,
+        { action: "NEW_VISIT", visit }
+      );
+    }
 
     return res.status(201).json(visit);
   }
@@ -260,7 +272,7 @@ router.post(
     await generateInvoiceForEncounter(encounter.id);
 
     await notifyRoles(
-      [UserRole.CASHIER, UserRole.RECEPTIONIST],
+      rolesForVisitStatus(visit.status),
       NotificationType.QUEUE_UPDATE,
       "New Invoice Awaiting Payment",
       `${referringClinic ? "A referred" : "A"} direct-lab visit needs payment.`,
@@ -287,13 +299,16 @@ router.patch("/:id", async (req: AuthRequest, res: Response) => {
     },
   });
 
-  await notifyRoles(
-    [UserRole.NURSE, UserRole.DOCTOR, UserRole.RECEPTIONIST],
-    NotificationType.QUEUE_UPDATE,
-    "Patient Queue Update",
-    `${visit.patient.firstName} ${visit.patient.lastName} status updated`,
-    { action: "STATUS_UPDATE", visitId: visit.id, status, patientName: `${visit.patient.firstName} ${visit.patient.lastName}` }
-  );
+  const patchTargetRoles = rolesForVisitStatus(visit.status);
+  if (patchTargetRoles.length > 0) {
+    await notifyRoles(
+      patchTargetRoles,
+      NotificationType.QUEUE_UPDATE,
+      "Patient Queue Update",
+      `${visit.patient.firstName} ${visit.patient.lastName} status updated`,
+      { action: "STATUS_UPDATE", visitId: visit.id, status, patientName: `${visit.patient.firstName} ${visit.patient.lastName}` }
+    );
+  }
 
   return res.json(visit);
 });
