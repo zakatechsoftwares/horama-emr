@@ -61,7 +61,7 @@ export default function PharmacyStockPage() {
   const isTech = user?.role === UserRole.PHARMACY_TECH;
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
-  const [showInactive, setShowInactive] = useState(false);
+  const [hideInactive, setHideInactive] = useState(false);
 
   // Modal states
   const [showAddDrug, setShowAddDrug] = useState(false);
@@ -206,7 +206,7 @@ export default function PharmacyStockPage() {
   const nearExpiryAlerts = alerts.filter(a => a.alertType === "NEAR_EXPIRY");
 
   const filtered = drugs.filter((d) => {
-    if (!showInactive && !d.isActive) return false;
+    if (hideInactive && !d.isActive) return false;
     if (categoryFilter !== "ALL" && d.category !== categoryFilter) return false;
     if (search) {
       const q = search.toLowerCase();
@@ -997,8 +997,8 @@ export default function PharmacyStockPage() {
               {DRUG_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </SearchableSelect>
             <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.82rem", cursor: "pointer", whiteSpace: "nowrap" }}>
-              <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
-              Show inactive
+              <input type="checkbox" checked={hideInactive} onChange={(e) => setHideInactive(e.target.checked)} />
+              Hide inactive
             </label>
             <Link href="/pharmacy/alerts" className="btn btn-secondary">⚠️ Alerts</Link>
             <button className="btn btn-primary" onClick={() => setShowAddDrug(true)}>+ Add Drug</button>
