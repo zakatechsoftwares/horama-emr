@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -59,9 +60,14 @@ export default function PharmacyStockPage() {
   const qc = useQueryClient();
   const { user } = useAuthStore();
   const isTech = user?.role === UserRole.PHARMACY_TECH;
+  const searchParams = useSearchParams();
+  const highlightDrugId = searchParams.get("drugId");
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [hideInactive, setHideInactive] = useState(false);
+  const [highlightedRowId, setHighlightedRowId] = useState<string | null>(null);
+  const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
+  const handledHighlightIdRef = useRef<string | null>(null);
 
   // Modal states
   const [showAddDrug, setShowAddDrug] = useState(false);
@@ -214,6 +220,32 @@ export default function PharmacyStockPage() {
     }
     return true;
   });
+
+  // Arriving from a Stock Alert link (?drugId=...): clear any filters that
+  // would hide the target drug, scroll it into view, and flash-highlight the
+  // row so it's obvious which one the alert was about.
+  useEffect(() => {
+    if (!highlightDrugId || drugs.length === 0) return;
+    if (handledHighlightIdRef.current === highlightDrugId) return;
+    const target = drugs.find((d) => d.id === highlightDrugId);
+    if (!target) return;
+    handledHighlightIdRef.current = highlightDrugId;
+
+    if (!target.isActive) setHideInactive(false);
+    if (categoryFilter !== "ALL" && target.category !== categoryFilter) setCategoryFilter("ALL");
+    if (search) setSearch("");
+
+    setHighlightedRowId(highlightDrugId);
+    const scrollTimer = setTimeout(() => {
+      rowRefs.current[highlightDrugId]?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 50);
+    const clearTimer = setTimeout(() => setHighlightedRowId(null), 3000);
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(clearTimer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlightDrugId, drugs]);
 
   const stockColor = (d: Drug) => {
     const total = (d.shopStock?.quantity || 0) + (d.storeStock?.quantity || 0);
@@ -1027,8 +1059,17 @@ export default function PharmacyStockPage() {
                   const storeQty = drug.storeStock?.quantity ?? 0;
                   const shopQty = drug.shopStock?.quantity ?? 0;
                   const total = storeQty + shopQty;
+                  const isHighlighted = drug.id === highlightedRowId;
                   return (
-                    <tr key={drug.id} style={{ opacity: drug.isActive ? 1 : 0.5 }}>
+                    <tr
+                      key={drug.id}
+                      ref={(el) => { rowRefs.current[drug.id] = el; }}
+                      style={{
+                        opacity: drug.isActive ? 1 : 0.5,
+                        transition: "background-color 0.5s ease",
+                        background: isHighlighted ? "rgba(13,148,136,0.18)" : undefined,
+                      }}
+                    >
                       <td>
                         <div style={{ fontWeight: 600 }}>
                           {drug.genericName}
