@@ -34,6 +34,26 @@ router.post(
   }
 );
 
+// GET /api/corporate/invoices — the receptionist's Corporate Deferred invoice desk feed,
+// split from GET /api/hmo/invoices (which is INSURANCE-only). Corporate patients have no
+// external insurer, so review/approval reuses the same generic POST /api/hmo/invoices/:id/approve
+// endpoint (it never touches HMO-specific fields) rather than duplicating that logic here.
+router.get("/invoices", async (_req: AuthRequest, res: Response) => {
+  const invoices = await prisma.invoice.findMany({
+    where: {
+      paymentType: "CORPORATE_DEFERRED",
+      status: { in: ["DRAFT", "ISSUED", "PAID"] }
+    },
+    include: {
+      patient: { include: { corporateOrganization: true } },
+      lines: { include: { service: true, drugItem: true } },
+      encounter: { select: { doctorId: true, type: true } }
+    },
+    orderBy: { createdAt: "desc" }
+  });
+  return res.json(invoices);
+});
+
 // PUT /api/corporate/:id
 router.put(
   "/:id",
