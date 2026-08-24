@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -11,6 +12,7 @@ interface StockAlert {
   message: string;
   isRead: boolean;
   createdAt: string;
+  drugItemId: string;
   drugItem: {
     genericName: string;
     strength: string | null;
@@ -22,6 +24,7 @@ const ALERT_TYPES = ["CRITICALLY_LOW", "NEAR_EXPIRY", "FAST_MOVING", "SLOW_MOVIN
 
 export default function PharmacyAlertsPage() {
   const qc = useQueryClient();
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("ALL");
 
@@ -103,7 +106,12 @@ export default function PharmacyAlertsPage() {
                   </td></tr>
                 )}
                 {filteredAlerts.map((alert) => (
-                  <tr key={alert.id}>
+                  <tr
+                    key={alert.id}
+                    onClick={() => router.push(`/pharmacy/stock?drugId=${alert.drugItemId}`)}
+                    style={{ cursor: "pointer" }}
+                    title="View this drug in Stock Management"
+                  >
                     <td style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>
                       {new Date(alert.createdAt).toLocaleString()}
                     </td>
