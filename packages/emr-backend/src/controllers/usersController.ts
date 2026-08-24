@@ -21,8 +21,8 @@ router.get("/", async (req: AuthRequest, res: Response) => {
   return res.json(users);
 });
 
-// POST /api/users — Admin only
-router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+// POST /api/users — Admin or Proprietor
+router.post("/", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
   try {
     const { firstName, lastName, email, password, role, phone, isHeadOfCadre } = req.body;
     if (!firstName || !lastName || !email || !password || !role) {
@@ -30,6 +30,11 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
     }
     if (!Object.values(UserRole).includes(role)) {
       return res.status(400).json({ error: "Invalid role" });
+    }
+    // Only an existing Proprietor can create another Proprietor account — an Admin
+    // granting themselves/anyone else that role would be a privilege escalation.
+    if (role === UserRole.PROPRIETOR && req.user!.role !== UserRole.PROPRIETOR) {
+      return res.status(403).json({ error: "Only a Proprietor can add a user with the Proprietor role" });
     }
 
     const normalizedEmail = email.toLowerCase().trim();
@@ -128,11 +133,19 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
   }
 });
 
-// PATCH /api/users/:id — Admin only
-router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+// PATCH /api/users/:id — Admin or Proprietor
+router.patch("/:id", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
   try {
     const { firstName, lastName, phone, isActive, isHeadOfCadre, role } = req.body;
-    
+
+    // Only an existing Proprietor can promote someone TO Proprietor — checked against
+    // the role actually being requested, not the target's current role, so an Admin
+    // editing an existing Proprietor's other fields (name/phone/active) without
+    // touching their role isn't blocked by this.
+    if (role === UserRole.PROPRIETOR && req.user!.role !== UserRole.PROPRIETOR) {
+      return res.status(403).json({ error: "Only a Proprietor can grant the Proprietor role" });
+    }
+
     const targetUser = await prisma.user.findUnique({ where: { id: req.params.id as string } });
     if (!targetUser) return res.status(404).json({ error: "User not found" });
 

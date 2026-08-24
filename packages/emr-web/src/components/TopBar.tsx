@@ -111,6 +111,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
     window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 769px)").matches;
 
   return (
+    <>
     <header className="top-bar">
       {/* Hamburger */}
       <button
@@ -294,10 +295,16 @@ export function TopBar({ title, subtitle }: TopBarProps) {
         )}
       </div>
 
-      {showChangePassword && (
-        <ChangePasswordModal onClose={() => setShowChangePassword(false)} />
-      )}
     </header>
+
+    {/* Rendered as a sibling of <header>, not a child — the header's backdrop-filter
+        creates a stacking context that would otherwise trap this modal's z-index
+        (e.g. behind the sidebar's z-index: 50) despite modal-content's own
+        z-index: 2147483647. */}
+    {showChangePassword && (
+      <ChangePasswordModal onClose={() => setShowChangePassword(false)} />
+    )}
+    </>
   );
 }
 
