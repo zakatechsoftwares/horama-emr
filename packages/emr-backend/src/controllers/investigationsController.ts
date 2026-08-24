@@ -345,7 +345,7 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
   }
 
   await notifyRoles(
-    patient.paymentType === "INSURANCE" ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT] : [UserRole.CASHIER, UserRole.ACCOUNTANT],
+    (patient.paymentType === "INSURANCE" || patient.paymentType === "CORPORATE_DEFERRED") ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT] : [UserRole.CASHIER, UserRole.ACCOUNTANT],
     NotificationType.INVOICE_GENERATED,
     "New Invoice Generated",
     `Invoice ${invoiceNoForBroadcast} generated for ${patient.firstName} ${patient.lastName}`,

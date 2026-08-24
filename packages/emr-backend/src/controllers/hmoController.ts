@@ -446,7 +446,7 @@ router.get("/invoices", authenticate, async (req: AuthRequest, res: Response) =>
   try {
     const invoices = await prisma.invoice.findMany({
       where: {
-        paymentType: "INSURANCE",
+        paymentType: { in: ["INSURANCE", "CORPORATE_DEFERRED"] },
         status: { in: ["DRAFT", "ISSUED", "PAID"] }
       },
       include: {

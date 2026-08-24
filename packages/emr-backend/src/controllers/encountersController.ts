@@ -194,7 +194,9 @@ router.post(
 
     if (targetVisitId) {
       const inv = await prisma.invoice.findUnique({ where: { encounterId: enc.id } });
-      const hasUnpaidInvoice = inv && Number(inv.balanceDue) > 0 && inv.paymentType !== "INSURANCE";
+      // INSURANCE and CORPORATE_DEFERRED are both cleared at the HMO desk rather than
+      // blocking the visit on immediate cashier payment.
+      const hasUnpaidInvoice = inv && Number(inv.balanceDue) > 0 && inv.paymentType !== "INSURANCE" && inv.paymentType !== "CORPORATE_DEFERRED";
       const hasPrescriptions = enc.prescriptions && enc.prescriptions.length > 0;
       const hasInvestigations = enc.investigations && enc.investigations.length > 0;
 
