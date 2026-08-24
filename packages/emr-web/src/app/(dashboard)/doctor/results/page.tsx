@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -42,25 +42,76 @@ export default function DoctorResultsPage() {
     refetchInterval: 30_000,
   });
 
-  const filteredInvestigations = investigations
-    .filter((inv) => {
-      // Ensure only results ordered by the logged in doctor are displayed
-      const isMyOrder = inv.orderedById === user?.id || inv.encounter?.doctorId === user?.id;
-      if (user?.id && !isMyOrder) return false;
+  // Track which results were already on screen the last time this doctor
+  // viewed this page, so results that arrived since then can be flagged as
+  // new. The baseline is captured once per visit (on mount) and kept fixed
+  // for the rest of the session — otherwise the 30s poll would fold newly
+  // arrived results into "seen" almost as soon as they showed the badge.
+  const [seenBaseline, setSeenBaseline] = useState<Set<string> | null>(null);
+  const [isFirstEverVisit, setIsFirstEverVisit] = useState(false);
 
-      if (!searchQuery) return true;
-      const q = searchQuery.toLowerCase();
-      const name = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`.toLowerCase();
-      const hospitalNumber = inv.encounter.patient.hospitalNumber.toLowerCase();
-      const serviceName = inv.service.name.toLowerCase();
-      return name.includes(q) || hospitalNumber.includes(q) || serviceName.includes(q);
-    })
-    .sort((a, b) => {
-      // Latest results on top, older results below
-      const timeA = new Date(a.resultedAt || a.createdAt || 0).getTime();
-      const timeB = new Date(b.resultedAt || b.createdAt || 0).getTime();
-      return timeB - timeA;
-    });
+  useEffect(() => {
+    if (!user?.id) return;
+    const key = `doctor-results-seen-${user.id}`;
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null) {
+        setIsFirstEverVisit(true);
+        setSeenBaseline(new Set());
+      } else {
+        setSeenBaseline(new Set(JSON.parse(raw)));
+      }
+    } catch {
+      setSeenBaseline(new Set());
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || investigations.length === 0) return;
+    const key = `doctor-results-seen-${user.id}`;
+    try {
+      const raw = localStorage.getItem(key);
+      const existing: string[] = raw ? JSON.parse(raw) : [];
+      const merged = Array.from(new Set([...existing, ...investigations.map((i) => i.id)]));
+      localStorage.setItem(key, JSON.stringify(merged));
+    } catch {
+      // Non-critical: worst case, "new" flags are recomputed next visit.
+    }
+  }, [investigations, user?.id]);
+
+  const isNewResult = (inv: Investigation) => !isFirstEverVisit && seenBaseline !== null && !seenBaseline.has(inv.id);
+
+  const resultTime = (inv: Investigation) => new Date(inv.resultedAt || inv.createdAt || 0).getTime();
+
+  const filteredInvestigations = investigations.filter((inv) => {
+    // Ensure only results ordered by the logged in doctor are displayed
+    const isMyOrder = inv.orderedById === user?.id || inv.encounter?.doctorId === user?.id;
+    if (user?.id && !isMyOrder) return false;
+
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    const name = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`.toLowerCase();
+    const hospitalNumber = inv.encounter.patient.hospitalNumber.toLowerCase();
+    const serviceName = inv.service.name.toLowerCase();
+    return name.includes(q) || hospitalNumber.includes(q) || serviceName.includes(q);
+  });
+
+  // Cluster results by patient, then order clusters by each patient's most
+  // recent result (and results within a cluster newest-first) so a doctor
+  // sees all of one patient's results together, most-recently-updated
+  // patient on top, rather than a flat feed interleaved by result time.
+  const patientGroups = new Map<string, Investigation[]>();
+  for (const inv of filteredInvestigations) {
+    const key = inv.encounter.patient.id;
+    const group = patientGroups.get(key);
+    if (group) group.push(inv);
+    else patientGroups.set(key, [inv]);
+  }
+
+  const orderedInvestigations = [...patientGroups.values()]
+    .map((group) => group.sort((a, b) => resultTime(b) - resultTime(a)))
+    .sort((a, b) => resultTime(b[0]) - resultTime(a[0]))
+    .flat();
 
   const handleDispute = async (id: string) => {
     if (!disputeReason.trim()) return;
@@ -113,13 +164,29 @@ export default function DoctorResultsPage() {
                 {isLoading && (
                   <tr><td colSpan={5} style={{ textAlign: "center", padding: "48px 0" }}>Loading results...</td></tr>
                 )}
-                {!isLoading && filteredInvestigations.length === 0 && (
+                {!isLoading && orderedInvestigations.length === 0 && (
                   <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No completed results found.</td></tr>
                 )}
-                {filteredInvestigations.map((inv) => (
-                  <tr key={inv.id}>
+                {orderedInvestigations.map((inv, idx) => {
+                  const isNewPatientCluster = idx === 0 || orderedInvestigations[idx - 1].encounter.patient.id !== inv.encounter.patient.id;
+                  const isNew = isNewResult(inv);
+                  return (
+                  <tr
+                    key={inv.id}
+                    style={{
+                      ...(isNewPatientCluster && idx > 0 ? { borderTop: "2px solid var(--border-color)" } : {}),
+                      ...(isNew ? { background: "rgba(13,148,136,0.06)" } : {}),
+                    }}
+                  >
                     <td>
-                      <div style={{ fontWeight: 600 }}>{inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName}</div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <div style={{ fontWeight: 600 }}>{inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName}</div>
+                        {isNew && (
+                          <span className="badge badge-teal" style={{ fontSize: "0.65rem", fontWeight: 700 }}>
+                            NEW
+                          </span>
+                        )}
+                      </div>
                       <div style={{ fontSize: "0.75rem", color: "var(--teal-400)", fontWeight: 600 }}>
                         {inv.encounter.patient.hospitalNumber}
                       </div>
@@ -207,7 +274,8 @@ export default function DoctorResultsPage() {
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
