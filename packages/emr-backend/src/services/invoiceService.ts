@@ -250,11 +250,6 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     const newNet = Math.max(0, newTotal - Number(existing.discount));
     const newBalance = Math.max(0, newNet - Number(existing.paidAmount));
     const isNowFullyPaid = newBalance <= 0;
-    // Newly appended charges can turn an already-fully-paid quick-order invoice into
-    // one with a real balance again — status and isClearedToQueue must be
-    // re-derived from the new balance, not left at whatever they were before
-    // (isClearedToQueue is exactly what gates pharmacy/investigation visibility
-    // elsewhere, so leaving it stale would let unpaid new charges through silently).
     const newStatus = isNowFullyPaid ? "PAID" : (Number(existing.paidAmount) > 0 ? "PARTIAL" : existing.status);
     await prisma.invoice.update({
       where: { id: existing.id },
@@ -265,7 +260,13 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
         status: newStatus,
         fullyGenerated: true,
         isClearedForInpatient: existing.isClearedForInpatient || !!isAdmitted,
-        isClearedToQueue: isNowFullyPaid,
+        // Monotonic: once a quick-order invoice has been cleared, appending charges
+        // at submit (consultation fee, more investigations, drugs) must not re-hide
+        // investigations/prescriptions already visible and possibly in progress in
+        // another department's queue (see the identical rule in investigationsController's
+        // quick-order append branch). The new balance still shows and still pages
+        // cashier/accountant via the INVOICE_GENERATED notification below.
+        isClearedToQueue: existing.isClearedToQueue || isNowFullyPaid,
       },
     });
     if (existing.paymentType === "INSURANCE") {
