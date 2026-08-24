@@ -430,8 +430,21 @@ export default function LabResultPage() {
                               {p.referenceRanges && p.referenceRanges.length > 0 ? (
                                 <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                                   {p.referenceRanges.map((r, ri) => (
-                                    <div key={ri} style={{ fontSize: "0.82rem" }}>
-                                      <strong>{r.label}:</strong> {formatExponents(r.rangeText)}
+                                    <div key={ri} style={{ fontSize: "0.82rem", display: "flex", alignItems: "center", gap: 6 }}>
+                                      <span><strong>{r.label}:</strong> {formatExponents(r.rangeText)}</span>
+                                      {canEdit && !alreadySaved && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setParameters(prev => prev.map((x, j) => j === idx
+                                            ? { ...x, referenceRanges: (x.referenceRanges || []).filter((_, rj) => rj !== ri) }
+                                            : x
+                                          ))}
+                                          title={`Remove "${r.label}" reference — not applicable to this result`}
+                                          style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "0.7rem", padding: 0, lineHeight: 1 }}
+                                        >
+                                          ✕
+                                        </button>
+                                      )}
                                     </div>
                                   ))}
                                 </div>
