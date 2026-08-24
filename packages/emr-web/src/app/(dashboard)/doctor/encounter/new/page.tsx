@@ -1565,7 +1565,7 @@ export default function NewEncounterPage() {
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
                     <thead>
                       <tr>
-                        {["Drug Name", "Dose", "Frequency", "Duration", "Route", ""].map((h) => (
+                        {["Route", "Drug Name", "Dose", "Frequency", "Duration", ""].map((h) => (
                           <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>{h}</th>
                         ))}
                       </tr>
@@ -1575,6 +1575,11 @@ export default function NewEncounterPage() {
                         const selectedDrug = pharmacyDrugs.find(d => d.id === line.drugItemId);
                         return (
                           <tr key={i}>
+                            <td style={{ padding: "6px 8px" }}>
+                              <SearchableSelect className="form-control" value={line.route} onChange={(e) => updateRxLine(i, { route: e.target.value })}>
+                                {["oral", "IV", "IM", "SC", "topical", "inhalation", "sublingual", "rectal"].map((r) => <option key={r} value={r}>{r}</option>)}
+                              </SearchableSelect>
+                            </td>
                             <td style={{ padding: "6px 8px" }}>
                               <SearchableSelect
                                 className="form-control"
@@ -1669,11 +1674,6 @@ export default function NewEncounterPage() {
                                 <option value="doses">doses</option>
                               </SearchableSelect>
                             </div>
-                          </td>
-                          <td style={{ padding: "6px 8px" }}>
-                            <SearchableSelect className="form-control" value={line.route} onChange={(e) => updateRxLine(i, { route: e.target.value })}>
-                              {["oral", "IV", "IM", "SC", "topical", "inhalation", "sublingual", "rectal"].map((r) => <option key={r} value={r}>{r}</option>)}
-                            </SearchableSelect>
                           </td>
                           <td style={{ padding: "6px 8px" }}>
                             {rxLines.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRxLines((p) => p.filter((_, j) => j !== i))}>✕</button>}
