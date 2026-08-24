@@ -57,7 +57,7 @@ router.get("/invoices", async (req: AuthRequest, res: Response) => {
   return res.json({ data: invoices, total, page: parseInt(page) });
 });
 
-// GET /api/billing/cashier-invoices  <-- Dedicated cashier endpoint, always excludes INSURANCE
+// GET /api/billing/cashier-invoices  <-- Dedicated cashier endpoint, always excludes INSURANCE/CORPORATE_DEFERRED
 // This is a live work queue (like the lab/pharmacy dashboards), not a paginated browse view —
 // the cashier page fetches it with no page/limit params and expects the complete queue back.
 // Paginating it silently hid invoices once unpaid volume passed one page, since nothing in the
@@ -66,8 +66,8 @@ router.get("/cashier-invoices", async (req: AuthRequest, res: Response) => {
   const { status, patientId, paymentType, startDate, endDate } = req.query as Record<string, string>;
 
   const where: any = {
-    // Always exclude INSURANCE – handled by HMO desk
-    paymentType: paymentType ? paymentType : { not: "INSURANCE" }
+    // Always exclude INSURANCE and CORPORATE_DEFERRED – both handled by HMO desk
+    paymentType: paymentType ? paymentType : { notIn: ["INSURANCE", "CORPORATE_DEFERRED"] }
   };
   if (status) where.status = status.includes(',') ? { in: status.split(',') } : status;
   if (patientId) where.patientId = patientId;

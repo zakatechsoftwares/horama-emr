@@ -230,8 +230,9 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   });
   const isAdmitted = encounter.type === "INPATIENT" || encounter.admissionId || !!activeAdmission;
 
-  // Broadcast to appropriate roles based on payment type
-  const targetRoles = encounter.patient.paymentType === "INSURANCE"
+  // Broadcast to appropriate roles based on payment type — INSURANCE and
+  // CORPORATE_DEFERRED are both cleared at the HMO desk (Receptionist), not the Cashier.
+  const targetRoles = (encounter.patient.paymentType === "INSURANCE" || encounter.patient.paymentType === "CORPORATE_DEFERRED")
     ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT]
     : [UserRole.CASHIER, UserRole.ACCOUNTANT];
 
