@@ -97,10 +97,8 @@ export default function EditPatientPage() {
     setLoading(true);
     try {
       const payload: any = { ...form };
-      
+
       // Strict omission of restricted fields
-      delete payload.firstName;
-      delete payload.lastName;
       delete payload.gender;
       delete payload.hospitalNumber;
       
@@ -142,12 +140,6 @@ export default function EditPatientPage() {
 
             <SectionTitle>Restricted Information</SectionTitle>
             <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, opacity: 0.7 }}>
-              <Field label="First Name (Locked)">
-                <input className="form-control" value={form.firstName} disabled style={{ background: "rgba(0,0,0,0.1)" }} />
-              </Field>
-              <Field label="Last Name (Locked)">
-                <input className="form-control" value={form.lastName} disabled style={{ background: "rgba(0,0,0,0.1)" }} />
-              </Field>
               <Field label="Gender (Locked)">
                 <SearchableSelect className="form-control" value={form.gender} disabled style={{ background: "rgba(0,0,0,0.1)" }}>
                   <option value="">Select gender</option>
@@ -163,6 +155,12 @@ export default function EditPatientPage() {
 
             <SectionTitle>Editable Details</SectionTitle>
             <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
+              <Field label="First Name *">
+                <input className="form-control" value={form.firstName} onChange={set("firstName")} placeholder="e.g. Amina" required />
+              </Field>
+              <Field label="Last Name *">
+                <input className="form-control" value={form.lastName} onChange={set("lastName")} placeholder="e.g. Bello" required />
+              </Field>
               <Field label="Date of Birth">
                 <input type="date" className="form-control" value={form.dob} onChange={set("dob")} />
               </Field>
