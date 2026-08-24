@@ -32,6 +32,24 @@ export async function notifyRoles(
   }
 }
 
+/**
+ * Same delivery as notifyRoles, but for exactly one user — used for the DOCTOR
+ * leg of notifyVisitStatusRoles below, where the notification is about a specific
+ * doctor's own patient rather than something any doctor could act on.
+ */
+export async function notifyUser(
+  userId: string,
+  type: NotificationType,
+  title: string,
+  message: string,
+  payload?: Record<string, unknown>
+) {
+  wsManager.sendToUser(userId, type, payload ?? {});
+  await prisma.notification.create({
+    data: { userId, type, title, message, payload } as any,
+  });
+}
+
 // Only the cadre that actually handles a given investigation category should be
 // alerted about it — a lab-only order has nothing for a radiologist to act on,
 // and vice versa. Shared by every investigation-order notification call site.
@@ -61,4 +79,37 @@ const VISIT_STATUS_ACTOR_ROLES: Partial<Record<string, UserRole[]>> = {
 
 export function rolesForVisitStatus(status: string): UserRole[] {
   return VISIT_STATUS_ACTOR_ROLES[status] ?? [];
+}
+
+/**
+ * Visit-status notifications, with the DOCTOR leg narrowed to the doctor the visit
+ * is actually assigned to. A nurse's triage always picks a specific doctor
+ * (nurse/vitals/[visitId]) before a visit reaches WAITING_DOCTOR, so broadcasting
+ * that arrival to every doctor in the hospital — as notifyRoles(rolesForVisitStatus(...))
+ * used to — pages doctors about patients that were never theirs. NURSE/PHARMACIST/
+ * CASHIER stay broadcast: those queues are genuinely shared, unassigned pools.
+ * Falls back to broadcasting DOCTOR if the visit has no doctorId yet.
+ */
+export async function notifyVisitStatusRoles(
+  visit: { status: string; doctorId?: string | null },
+  type: NotificationType,
+  title: string,
+  message: string,
+  payload?: Record<string, unknown>
+) {
+  const roles = rolesForVisitStatus(visit.status);
+  if (roles.length === 0) return;
+
+  const sharedRoles = roles.filter((r) => r !== UserRole.DOCTOR);
+  if (sharedRoles.length > 0) {
+    await notifyRoles(sharedRoles, type, title, message, payload);
+  }
+
+  if (roles.includes(UserRole.DOCTOR)) {
+    if (visit.doctorId) {
+      await notifyUser(visit.doctorId, type, title, message, payload);
+    } else {
+      await notifyRoles([UserRole.DOCTOR], type, title, message, payload);
+    }
+  }
 }

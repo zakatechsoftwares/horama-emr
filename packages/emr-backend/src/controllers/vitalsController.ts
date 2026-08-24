@@ -1,8 +1,7 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { notifyRoles } from "../lib/notify";
-import { NotificationType, UserRole } from "@emr/shared";
+import { UserRole } from "@emr/shared";
 
 const router = Router();
 router.use(authenticate);
@@ -64,20 +63,10 @@ router.post(
       data: { status: "WAITING_DOCTOR" },
     });
 
-    const visit = await prisma.visit.findUnique({
-      where: { id: visitId },
-      include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } },
-    });
-
-    // Only the doctor has a new task here — the nurse who just recorded these
-    // vitals doesn't need to be told to act on their own patient.
-    await notifyRoles(
-      [UserRole.DOCTOR],
-      NotificationType.QUEUE_UPDATE,
-      "Patient Ready for Consultation",
-      `${visit?.patient?.firstName ?? "A patient"} ${visit?.patient?.lastName ?? ""} has had vitals recorded and is ready.`.trim(),
-      { action: "VITALS_RECORDED", visitId, patient: visit?.patient }
-    );
+    // No notification here: the frontend (nurse/vitals/[visitId]) always follows
+    // this call with PATCH /visits/:id { status: WAITING_DOCTOR, doctorId }, which
+    // is what actually has the doctorId needed to notify the right doctor rather
+    // than broadcasting every vitals recording to every doctor in the hospital.
 
     return res.status(201).json(vitals);
   }
