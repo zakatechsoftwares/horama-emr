@@ -56,9 +56,9 @@ function formLabel(f: string) {
   return f.split("_").map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join(" ");
 }
 
-function drugDetails(drugItem?: { brandName?: string | null; form?: string | null; strength?: string | null }): string {
+function drugDetails(drugItem?: { form?: string | null; strength?: string | null }): string {
   if (!drugItem) return "";
-  return [drugItem.brandName, drugItem.form ? formLabel(drugItem.form) : null, drugItem.strength]
+  return [drugItem.form ? formLabel(drugItem.form) : null, drugItem.strength]
     .filter(Boolean)
     .join(" · ");
 }
@@ -304,6 +304,9 @@ export default function DispensePage() {
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 4 }}>
               {line.regimenStep ? `${line.regimenStep === "Maintenance" ? "Then" : `At ${line.regimenStep}`}` : line.drugName}
+              {line.drugItem?.brandName && (
+                <span style={{ fontWeight: 700, color: "var(--teal-400)" }}> · {line.drugItem.brandName}</span>
+              )}
               {drugDetails(line.drugItem) && (
                 <span style={{ fontWeight: 400, color: "var(--text-muted)", fontSize: "0.85rem" }}> ({drugDetails(line.drugItem)})</span>
               )}

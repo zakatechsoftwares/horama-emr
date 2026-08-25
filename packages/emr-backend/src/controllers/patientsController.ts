@@ -175,7 +175,7 @@ router.post(
       const {
         firstName, lastName, dob, gender, phone, address, city, state, email,
         nextOfKinFirstName, nextOfKinLastName, nextOfKinPhone, nextOfKinRelationship,
-        paymentType, hmoCompanyId, familyProfileId, corporateOrganizationId, insurancePolicyNo, creditLimit,
+        paymentType, hmoCompanyId, familyProfileId, corporateOrganizationId, corporateIdNumber, insurancePolicyNo, creditLimit,
       } = req.body;
 
       if (!firstName || !lastName || !phone) return res.status(400).json({ error: "Patient first name, last name, and phone number are required" });
@@ -207,6 +207,7 @@ router.post(
           hmoCompanyId: hmoCompanyId || null,
           familyProfileId: familyProfileId || null,
           corporateOrganizationId: corporateOrganizationId || null,
+          corporateIdNumber: corporateIdNumber || null,
           familyApprovalStatus: (paymentType === "FAMILY_ACCOUNT" || paymentType === "FAMILY_DEFERRED") ? "PENDING" : null,
           insurancePolicyNo,
           creditLimit: creditLimit ? parseFloat(creditLimit) : null,
@@ -242,7 +243,7 @@ router.patch(
     const {
       firstName, lastName, dob, gender, phone, address, city, state, email,
       nextOfKinFirstName, nextOfKinLastName, nextOfKinPhone, nextOfKinRelationship,
-      paymentType, hmoCompanyId, familyProfileId, corporateOrganizationId, insurancePolicyNo, creditLimit,
+      paymentType, hmoCompanyId, familyProfileId, corporateOrganizationId, corporateIdNumber, insurancePolicyNo, creditLimit,
     } = req.body;
 
     if (phone) {
@@ -262,6 +263,7 @@ router.patch(
         hmoCompanyId: hmoCompanyId || null,
         familyProfileId: familyProfileId || null,
         corporateOrganizationId: corporateOrganizationId || null,
+        corporateIdNumber: corporateIdNumber || null,
         familyApprovalStatus: (paymentType === "FAMILY_ACCOUNT" || paymentType === "FAMILY_DEFERRED") ? (req.body.familyApprovalStatus || "PENDING") : null,
         insurancePolicyNo,
         creditLimit: creditLimit !== undefined ? parseFloat(creditLimit) : undefined,

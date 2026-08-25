@@ -36,13 +36,18 @@ interface Invoice {
   status: string;
   totalAmount: number;
   paymentType: string;
-  patient: { 
+  patient: {
     id: string;
-    firstName: string; 
-    lastName: string; 
-    hospitalNumber: string; 
+    firstName: string;
+    lastName: string;
+    hospitalNumber: string;
     insurancePolicyNo?: string;
     hmoCompany?: { id: string; name: string };
+  };
+  encounter?: {
+    isObstetric?: boolean;
+    edd?: string;
+    differentialDiagnoses?: string[];
   };
   lines: InvoiceLine[];
 }
@@ -83,6 +88,25 @@ export default function HmoInvoicePage() {
     }));
   };
 
+  // Shared authorization-request details — policy number, when the request was raised,
+  // the working diagnosis, and (for ANC/obstetric encounters) the EDD — used by both the
+  // WhatsApp message and the email draft below.
+  const buildAuthDetailsText = () => {
+    const requestDate = new Date().toLocaleDateString("en-GB");
+    const diagnosisText = inv.encounter?.differentialDiagnoses && inv.encounter.differentialDiagnoses.length > 0
+      ? inv.encounter.differentialDiagnoses.join(", ")
+      : "Not specified";
+    const lines = [
+      `Policy Number: ${inv.patient.insurancePolicyNo || "N/A"}`,
+      `Date of Request: ${requestDate}`,
+      `Diagnosis: ${diagnosisText}`,
+    ];
+    if (inv.encounter?.isObstetric && inv.encounter?.edd) {
+      lines.push(`Estimated Date of Delivery (EDD): ${new Date(inv.encounter.edd).toLocaleDateString("en-GB")}`);
+    }
+    return lines.join("\n");
+  };
+
   const handleSendWhatsapp = async () => {
     setSendingWhatsapp(true);
     try {
@@ -95,13 +119,13 @@ export default function HmoInvoicePage() {
          setSendingWhatsapp(false);
          return;
       }
-      
+
       await api.post(`/hmo/request-authorization`, {
         patientId: inv.patient.id,
         hmoCompanyId: inv.patient.hmoCompany?.id,
         membershipNo: inv.patient.insurancePolicyNo || inv.patient.hospitalNumber,
         services,
-        message: ""
+        message: buildAuthDetailsText()
       });
       toast.success("WhatsApp Request Sent!");
     } catch (e: any) {
@@ -145,9 +169,9 @@ export default function HmoInvoicePage() {
   const handleOpenEmailModal = () => {
     const linesText = inv.lines.filter(l => l.approvalStatus === "PENDING").map(l => `- ${l.description}: ${fmt(l.totalPrice)}`).join("\n");
     const total = inv.lines.filter(l => l.approvalStatus === "PENDING").reduce((acc, l) => acc + Number(l.totalPrice), 0);
-    
-    const draft = `Hello ${inv.patient.hmoCompany?.name || "HMO"},\n\nPlease authorize the following services for our patient:\nName: ${inv.patient.firstName} ${inv.patient.lastName}\nHospital No: ${inv.patient.hospitalNumber}\n\nRequested Services:\n${linesText}\n\nTotal Estimated Cost: ${fmt(total)}\n\nPlease reply to this email to approve or reject the request.\n\nRegards,\nHorama Specialist Hospital`;
-    
+
+    const draft = `Hello ${inv.patient.hmoCompany?.name || "HMO"},\n\nPlease authorize the following services for our patient:\nName: ${inv.patient.firstName} ${inv.patient.lastName}\nHospital No: ${inv.patient.hospitalNumber}\n${buildAuthDetailsText()}\n\nRequested Services:\n${linesText}\n\nTotal Estimated Cost: ${fmt(total)}\n\nPlease reply to this email to approve or reject the request.\n\nRegards,\nHorama Specialist Hospital`;
+
     setEmailText(draft);
     setShowEmailModal(true);
   };

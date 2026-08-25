@@ -35,7 +35,7 @@ export default function RegisterPatientPage() {
   const [form, setForm] = useState({
     firstName: "", lastName: "", dob: "", gender: "", phone: "", address: "", city: "", state: "", email: "",
     nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
-    paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", insurancePolicyNo: "", creditLimit: "",
+    paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", corporateIdNumber: "", insurancePolicyNo: "", creditLimit: "",
   });
 
   const { data: hmoCompanies = [] } = useQuery<HmoCompany[]>({
@@ -74,6 +74,7 @@ export default function RegisterPatientPage() {
       }
       if (form.paymentType !== "CORPORATE_DEFERRED") {
         delete payload.corporateOrganizationId;
+        delete payload.corporateIdNumber;
       }
       if (form.paymentType !== "INSURANCE") {
         delete payload.hmoCompanyId;
@@ -227,6 +228,9 @@ export default function RegisterPatientPage() {
                       <option key={c.id} value={c.id}>{c.name} {c.creditLimit ? `(Limit: ₦${c.creditLimit})` : ""}</option>
                     ))}
                   </SearchableSelect>
+                </Field>
+                <Field label="Staff / ID Number">
+                  <input className="form-control" value={form.corporateIdNumber} onChange={set("corporateIdNumber")} placeholder="e.g. Employee ID" />
                 </Field>
               </div>
             )}

@@ -21,9 +21,9 @@ function formLabel(f: string) {
   return f.split("_").map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join(" ");
 }
 
-function drugDetails(drugItem?: { brandName?: string | null; form?: string | null; strength?: string | null }): string {
+function drugDetails(drugItem?: { form?: string | null; strength?: string | null }): string {
   if (!drugItem) return "";
-  return [drugItem.brandName, drugItem.form ? formLabel(drugItem.form) : null, drugItem.strength]
+  return [drugItem.form ? formLabel(drugItem.form) : null, drugItem.strength]
     .filter(Boolean)
     .join(" · ");
 }
@@ -264,6 +264,9 @@ export default function PharmacyPage() {
                           <span style={{ fontWeight: 600, color: notCleared ? "var(--amber-500)" : "inherit" }}>
                             {line.drugName} {notCleared && "(Awaiting Payment)"}
                           </span>
+                          {line.drugItem?.brandName && (
+                            <span style={{ fontWeight: 700, color: "var(--teal-400)" }}> · {line.drugItem.brandName}</span>
+                          )}
                           {drugDetails(line.drugItem) && (
                             <span style={{ color: "var(--text-muted)", fontWeight: 400 }}> ({drugDetails(line.drugItem)})</span>
                           )}
