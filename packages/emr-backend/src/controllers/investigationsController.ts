@@ -366,7 +366,10 @@ router.get("/dashboard", async (req: AuthRequest, res: Response) => {
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
 
-  const baseWhere = category ? { service: { category: category as any } } : {};
+  // RADIOLOGY and ULTRASOUND are separate ServiceCategory values but share one desk/dashboard.
+  const baseWhere = category === "RADIOLOGY"
+    ? { service: { category: { in: ["RADIOLOGY", "ULTRASOUND"] } } }
+    : category ? { service: { category: category as any } } : {};
 
   const allPending = await prisma.investigation.findMany({
     where: { status: "PENDING", ...baseWhere },
@@ -512,7 +515,12 @@ router.get("/", async (req: AuthRequest, res: Response) => {
           { encounter: { doctorId: orderedById } }
         ]
       } : {}),
-      ...(category ? { service: { category: category as any } } : {}),
+      // RADIOLOGY and ULTRASOUND are separate ServiceCategory values, but the radiology
+      // queue treats them as one desk — mirror that here so ultrasound orders (e.g. from
+      // the doctor's quick-order "Order Now" button) actually show up when it asks for
+      // category=RADIOLOGY, instead of being silently excluded by an exact-match filter.
+      ...(category === "RADIOLOGY" ? { service: { category: { in: ["RADIOLOGY", "ULTRASOUND"] } } }
+        : category ? { service: { category: category as any } } : {}),
       ...(isDisputed === "true" ? { isDisputed: true } : {}),
     },
     orderBy: (status?.includes("COMPLETED") || status?.includes("PARTIAL"))
