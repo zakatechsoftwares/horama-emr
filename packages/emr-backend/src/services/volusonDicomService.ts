@@ -125,7 +125,7 @@ export async function registerVolusonScan(scanItem: {
       const inv = await prisma.investigation.findFirst({
         where: {
           status: { in: ["PENDING", "PARTIAL"] },
-          service: { category: "RADIOLOGY" },
+          service: { category: { in: ["RADIOLOGY", "ULTRASOUND"] } },
           OR: [
             ...(hospitalNum ? [{ encounter: { patient: { hospitalNumber: hospitalNum } } }] : []),
             ...(accession ? [{ encounter: { invoice: { invoiceNo: accession } } }] : []),
