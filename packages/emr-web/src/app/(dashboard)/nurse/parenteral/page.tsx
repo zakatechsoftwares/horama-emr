@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface DeviceLine {
   id: string;
@@ -49,11 +50,26 @@ export default function ParenteralAdministrationPage() {
   const [administering, setAdministering] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [search, setSearch] = useState("");
+  const [routeFilter, setRouteFilter] = useState("ALL");
 
   const { data: lines = [], isLoading } = useQuery<ParenteralLine[]>({
     queryKey: ["parenteral-queue"],
     queryFn: () => api.get("/prescriptions/parenteral-queue").then((r) => r.data),
     refetchInterval: 20_000,
+  });
+
+  const filteredLines = lines.filter((line) => {
+    if (routeFilter !== "ALL" && line.route !== routeFilter) return false;
+    if (search) {
+      const q = search.trim().toLowerCase();
+      const patient = line.prescription.encounter.patient;
+      const patientName = `${patient.firstName} ${patient.lastName}`.toLowerCase();
+      const hospitalNumber = patient.hospitalNumber.toLowerCase();
+      const drugName = line.drugName.toLowerCase();
+      if (!patientName.includes(q) && !hospitalNumber.includes(q) && !drugName.includes(q)) return false;
+    }
+    return true;
   });
 
   const handleAdminister = async (line: ParenteralLine) => {
@@ -73,7 +89,7 @@ export default function ParenteralAdministrationPage() {
   };
 
   // Group by patient so a nurse working through the queue sees one patient's items together.
-  const groupedByPatient = lines.reduce((acc: Record<string, { patient: ParenteralLine["prescription"]["encounter"]["patient"]; lines: ParenteralLine[] }>, line) => {
+  const groupedByPatient = filteredLines.reduce((acc: Record<string, { patient: ParenteralLine["prescription"]["encounter"]["patient"]; lines: ParenteralLine[] }>, line) => {
     const patient = line.prescription.encounter.patient;
     if (!acc[patient.id]) acc[patient.id] = { patient, lines: [] };
     acc[patient.id].lines.push(line);
@@ -142,6 +158,22 @@ export default function ParenteralAdministrationPage() {
     <>
       <TopBar title="IV/IM Administration" subtitle="Outpatient parenteral medications ready to give" />
       <div className="page-content">
+        <div className="sticky-toolbar" style={{ display: "flex", gap: 12, marginBottom: 16, padding: "12px 4px", flexWrap: "wrap" }}>
+          <input
+            type="text"
+            className="form-control"
+            placeholder="Search patient or drug name..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ flex: 1, minWidth: 220, maxWidth: 400 }}
+          />
+          <SearchableSelect className="form-control" value={routeFilter} onChange={(e) => setRouteFilter(e.target.value)} style={{ width: 160 }}>
+            <option value="ALL">All Routes</option>
+            <option value="IV">IV</option>
+            <option value="IM">IM</option>
+          </SearchableSelect>
+        </div>
+
         {error && (
           <div style={{ padding: "12px 16px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>
             ⚠️ {error}
@@ -157,7 +189,7 @@ export default function ParenteralAdministrationPage() {
           <div style={{ color: "var(--text-muted)", padding: 40, textAlign: "center" }}>Loading queue...</div>
         ) : groups.length === 0 ? (
           <div className="glass animate-fade-up" style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
-            No IV/IM medications waiting to be administered.
+            {lines.length === 0 ? "No IV/IM medications waiting to be administered." : "No medications match your search/filter."}
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>

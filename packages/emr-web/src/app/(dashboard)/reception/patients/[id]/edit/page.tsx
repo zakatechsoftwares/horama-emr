@@ -33,7 +33,7 @@ export default function EditPatientPage() {
   const [form, setForm] = useState({
     firstName: "", lastName: "", dob: "", gender: "", phone: "", address: "", city: "", state: "", email: "",
     nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
-    paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", insurancePolicyNo: "", hospitalNumber: ""
+    paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", corporateIdNumber: "", insurancePolicyNo: "", hospitalNumber: ""
   });
 
   const { data: patient, isLoading: isPatientLoading } = useQuery({
@@ -76,6 +76,7 @@ export default function EditPatientPage() {
         hmoCompanyId: patient.hmoCompanyId || "",
         familyProfileId: patient.familyProfileId || "",
         corporateOrganizationId: patient.corporateOrganizationId || "",
+        corporateIdNumber: patient.corporateIdNumber || "",
         insurancePolicyNo: patient.insurancePolicyNo || "",
         hospitalNumber: patient.hospitalNumber || ""
       });
@@ -107,6 +108,7 @@ export default function EditPatientPage() {
       }
       if (form.paymentType !== "CORPORATE_DEFERRED") {
         payload.corporateOrganizationId = null;
+        payload.corporateIdNumber = null;
       }
       if (form.paymentType !== "INSURANCE") {
         payload.hmoCompanyId = null;
@@ -264,6 +266,9 @@ export default function EditPatientPage() {
                       <option key={c.id} value={c.id}>{c.name} {c.creditLimit ? `(Limit: ₦${c.creditLimit})` : ""}</option>
                     ))}
                   </SearchableSelect>
+                </Field>
+                <Field label="Staff / ID Number">
+                  <input className="form-control" value={form.corporateIdNumber} onChange={set("corporateIdNumber")} placeholder="e.g. Employee ID" />
                 </Field>
               </div>
             )}

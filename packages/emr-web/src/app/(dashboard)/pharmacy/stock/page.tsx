@@ -1070,14 +1070,15 @@ export default function PharmacyStockPage() {
                       }}
                     >
                       <td>
-                        <div style={{ fontWeight: 600 }}>
-                          {drug.genericName}
+                        <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>
+                          {drug.brandName || drug.genericName}
                           {drug.requiresLoadingDose && <span className="badge badge-amber" style={{ marginLeft: 6, fontSize: "0.65rem" }} title="Requires loading-dose schedule (0h, 12h, 24h then OD)">🕐 Loading dose</span>}
                         </div>
-                        {(drug.brandName || drug.manufacturer) && (
-                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                            {[drug.brandName, drug.manufacturer].filter(Boolean).join(" · ")}
-                          </div>
+                        {drug.brandName && (
+                          <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>{drug.genericName}</div>
+                        )}
+                        {drug.manufacturer && (
+                          <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{drug.manufacturer}</div>
                         )}
                         {drug.sku && <div style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>{drug.sku}</div>}
                       </td>
