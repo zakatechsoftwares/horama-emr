@@ -36,11 +36,21 @@ interface ParenteralLine {
   regimenGroupId?: string | null;
   regimenStep?: string | null;
   prescription: {
+    createdAt: string;
     doctor?: { firstName: string; lastName: string };
     encounter: {
       patient: { id: string; firstName: string; lastName: string; hospitalNumber: string };
     };
   };
+}
+
+// Local (not UTC) YYYY-MM-DD, so the date filter compares against the same
+// calendar day the nurse sees printed on the card, regardless of timezone.
+function toLocalDateStr(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
 
 const routeBadge: Record<string, string> = { IV: "badge-teal", IM: "badge-amber" };
@@ -52,6 +62,7 @@ export default function ParenteralAdministrationPage() {
   const [success, setSuccess] = useState("");
   const [search, setSearch] = useState("");
   const [routeFilter, setRouteFilter] = useState("ALL");
+  const [dateFilter, setDateFilter] = useState("");
 
   const { data: lines = [], isLoading } = useQuery<ParenteralLine[]>({
     queryKey: ["parenteral-queue"],
@@ -61,6 +72,7 @@ export default function ParenteralAdministrationPage() {
 
   const filteredLines = lines.filter((line) => {
     if (routeFilter !== "ALL" && line.route !== routeFilter) return false;
+    if (dateFilter && toLocalDateStr(new Date(line.prescription.createdAt)) !== dateFilter) return false;
     if (search) {
       const q = search.trim().toLowerCase();
       const patient = line.prescription.encounter.patient;
@@ -107,8 +119,8 @@ export default function ParenteralAdministrationPage() {
               {line.regimenStep ? (line.regimenStep === "Maintenance" ? "Then" : `At ${line.regimenStep}`) : line.drugName} <span className={`badge ${routeBadge[line.route] || "badge-slate"}`} style={{ marginLeft: 6 }}>{line.route}</span>
             </div>
             <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: 2 }}>
-              {line.dose} · {line.frequency} · {line.duration}
-              {line.prescription.doctor && <> · Prescribed by Dr. {line.prescription.doctor.firstName} {line.prescription.doctor.lastName}</>}
+              {line.dose} · {line.frequency} · {line.duration} · Prescribed {new Date(line.prescription.createdAt).toLocaleDateString("en-GB")}
+              {line.prescription.doctor && <> by Dr. {line.prescription.doctor.firstName} {line.prescription.doctor.lastName}</>}
             </div>
           </div>
           <button
@@ -172,6 +184,19 @@ export default function ParenteralAdministrationPage() {
             <option value="IV">IV</option>
             <option value="IM">IM</option>
           </SearchableSelect>
+          <input
+            type="date"
+            className="form-control"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            title="Filter by date prescribed"
+            style={{ width: 170 }}
+          />
+          {dateFilter && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDateFilter("")}>
+              Clear Date
+            </button>
+          )}
         </div>
 
         {error && (
