@@ -174,6 +174,7 @@ router.post(
     try {
       const {
         firstName, lastName, dob, gender, phone, address, city, state, email,
+        legacyHospitalNumber,
         nextOfKinFirstName, nextOfKinLastName, nextOfKinPhone, nextOfKinRelationship,
         paymentType, hmoCompanyId, familyProfileId, corporateOrganizationId, corporateIdNumber, insurancePolicyNo, creditLimit,
       } = req.body;
@@ -190,6 +191,7 @@ router.post(
       const patient = await prisma.patient.create({
         data: {
           hospitalNumber,
+          legacyHospitalNumber: legacyHospitalNumber || null,
           firstName,
           lastName,
           dob: dob ? new Date(dob) : null,
@@ -242,6 +244,7 @@ router.patch(
   async (req: AuthRequest, res: Response) => {
     const {
       firstName, lastName, dob, gender, phone, address, city, state, email,
+      legacyHospitalNumber,
       nextOfKinFirstName, nextOfKinLastName, nextOfKinPhone, nextOfKinRelationship,
       paymentType, hmoCompanyId, familyProfileId, corporateOrganizationId, corporateIdNumber, insurancePolicyNo, creditLimit,
     } = req.body;
@@ -258,6 +261,7 @@ router.patch(
       data: {
         firstName, lastName, dob: dob ? new Date(dob) : null, gender: gender || null, phone,
         address, city, state, email,
+        legacyHospitalNumber: legacyHospitalNumber !== undefined ? (legacyHospitalNumber || null) : undefined,
         nextOfKinFirstName, nextOfKinLastName, nextOfKinPhone, nextOfKinRelationship,
         paymentType,
         hmoCompanyId: hmoCompanyId || null,

@@ -32,6 +32,7 @@ export default function EditPatientPage() {
   const [error, setError] = useState("");
   const [form, setForm] = useState({
     firstName: "", lastName: "", dob: "", gender: "", phone: "", address: "", city: "", state: "", email: "",
+    legacyHospitalNumber: "",
     nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
     paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", corporateIdNumber: "", insurancePolicyNo: "", hospitalNumber: ""
   });
@@ -67,6 +68,7 @@ export default function EditPatientPage() {
         address: patient.address || "",
         city: patient.city || "",
         state: patient.state || "",
+        legacyHospitalNumber: patient.legacyHospitalNumber || "",
         email: patient.email || "",
         nextOfKinFirstName: patient.nextOfKinFirstName || "",
         nextOfKinLastName: patient.nextOfKinLastName || "",
@@ -180,6 +182,9 @@ export default function EditPatientPage() {
               </Field>
               <Field label="State">
                 <input className="form-control" value={form.state} onChange={set("state")} placeholder="State" />
+              </Field>
+              <Field label="Legacy Hospital Number (Optional)">
+                <input className="form-control" value={form.legacyHospitalNumber} onChange={set("legacyHospitalNumber")} placeholder="Old paper/folder number, if any" />
               </Field>
             </div>
 
