@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import { LegacyDocumentsSection } from "@/components/LegacyDocumentsSection";
 
 export default function PatientProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -224,6 +225,8 @@ export default function PatientProfilePage() {
             </div>
           </div>
         )}
+
+        <LegacyDocumentsSection patientId={id} />
       </div>
     </>
   );
