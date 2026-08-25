@@ -35,6 +35,7 @@ export default function RegisterPatientPage() {
   
   const [form, setForm] = useState({
     firstName: "", lastName: "", dob: "", gender: "", phone: "", address: "", city: "", state: "", email: "",
+    legacyHospitalNumber: "",
     nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
     paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", corporateIdNumber: "", insurancePolicyNo: "", creditLimit: "",
   });
@@ -149,6 +150,9 @@ export default function RegisterPatientPage() {
               </Field>
               <Field label="State">
                 <input className="form-control" value={form.state} onChange={set("state")} placeholder="State" />
+              </Field>
+              <Field label="Legacy Hospital Number (Optional)">
+                <input className="form-control" value={form.legacyHospitalNumber} onChange={set("legacyHospitalNumber")} placeholder="Old paper/folder number, if any" />
               </Field>
             </div>
 

@@ -130,6 +130,7 @@ export default function PatientProfilePage() {
                 ["Phone", patient.phone || "Not recorded"],
                 ["Email", patient.email || "Not recorded"],
                 ["Address", [patient.address, patient.city, patient.state].filter(Boolean).join(", ") || "Not recorded"],
+                ...(patient.legacyHospitalNumber ? [["Legacy Hospital Number", patient.legacyHospitalNumber]] : []),
               ].map(([k, v]) => (
                 <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
                   <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>{k}</span>

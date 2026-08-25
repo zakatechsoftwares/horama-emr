@@ -119,6 +119,7 @@ model RefreshToken {
 model Patient {
   id                    String             @id @default(uuid())
   hospitalNumber        String             @unique
+  legacyHospitalNumber  String?
   firstName             String
   lastName              String
   dob                   DateTime?
