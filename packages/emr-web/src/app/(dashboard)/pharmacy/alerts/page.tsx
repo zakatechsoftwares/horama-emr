@@ -47,6 +47,7 @@ export default function PharmacyAlertsPage() {
   }, [alerts, search, typeFilter]);
 
   const getAlertColor = (type: string) => {
+    if (type === "EXPIRED") return "var(--red-500)";
     if (type === "CRITICALLY_LOW") return "var(--red-400)";
     if (type === "NEAR_EXPIRY") return "var(--amber-400)";
     if (type === "FAST_MOVING") return "var(--blue-400)";

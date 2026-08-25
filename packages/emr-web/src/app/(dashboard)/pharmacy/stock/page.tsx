@@ -115,6 +115,87 @@ export default function PharmacyStockPage() {
   const [editStoreBatches, setEditStoreBatches] = useState<EditStoreBatch[]>([]);
   const [loadingStoreBatches, setLoadingStoreBatches] = useState(false);
 
+  interface StoreBatch {
+    id: string;
+    batchNumber: string | null;
+    expiryDate: string | null;
+    quantity: number;
+  }
+  interface Disposal {
+    id: string;
+    batchNumber: string | null;
+    expiryDate: string | null;
+    quantity: number;
+    reason: string;
+    disposedAt: string;
+    disposedBy?: { firstName: string; lastName: string };
+  }
+
+  // Deliberately its own state/flow — not the "Edit Store Record & Batches" modal above,
+  // which is temporary and will be removed later. This is the durable, audited path.
+  const [disposeDrug, setDisposeDrug] = useState<Drug | null>(null);
+  const [disposeBatches, setDisposeBatches] = useState<StoreBatch[]>([]);
+  const [disposeHistory, setDisposeHistory] = useState<Disposal[]>([]);
+  const [loadingDisposeData, setLoadingDisposeData] = useState(false);
+  const [selectedBatchId, setSelectedBatchId] = useState("");
+  const [disposeQty, setDisposeQty] = useState("");
+  const [disposeReason, setDisposeReason] = useState("");
+  const [disposing, setDisposing] = useState(false);
+
+  const batchExpiryInfo = (expiryDate: string | null) => {
+    if (!expiryDate) return null;
+    const days = Math.ceil((new Date(expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+    if (days < 0) return { label: `Expired ${Math.abs(days)}d ago`, color: "var(--red-500)" };
+    if (days <= 30) return { label: `Expires in ${days}d`, color: "var(--amber-400)" };
+    return { label: `Expires ${new Date(expiryDate).toLocaleDateString("en-GB")}`, color: "var(--text-muted)" };
+  };
+
+  const openDisposeModal = async (drug: Drug) => {
+    setDisposeDrug(drug);
+    setSelectedBatchId("");
+    setDisposeQty("");
+    setDisposeReason("");
+    setActionError("");
+    setLoadingDisposeData(true);
+    try {
+      const [receiptsRes, historyRes] = await Promise.all([
+        api.get(`/pharmacy/receipts?drugItemId=${drug.id}`),
+        api.get(`/pharmacy/disposals?drugItemId=${drug.id}`),
+      ]);
+      setDisposeBatches(receiptsRes.data || []);
+      setDisposeHistory(historyRes.data || []);
+    } catch {
+      setDisposeBatches([]);
+      setDisposeHistory([]);
+    } finally {
+      setLoadingDisposeData(false);
+    }
+  };
+
+  const selectedBatch = disposeBatches.find((b) => b.id === selectedBatchId) || null;
+
+  const handleDispose = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedBatch) return;
+    setDisposing(true);
+    setActionError("");
+    try {
+      await api.post("/pharmacy/disposals", {
+        stockReceiptId: selectedBatch.id,
+        quantity: parseInt(disposeQty, 10),
+        reason: disposeReason.trim(),
+      });
+      toast.success("Batch disposal recorded.");
+      qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
+      qc.invalidateQueries({ queryKey: ["pharmacy-alerts"] });
+      setDisposeDrug(null);
+    } catch (err: any) {
+      setActionError(err.response?.data?.error || "Failed to record disposal");
+    } finally {
+      setDisposing(false);
+    }
+  };
+
   const openEditStoreRecord = async (drug: Drug) => {
     setEditStoreDrug(drug);
     setActionError("");
@@ -868,6 +949,113 @@ export default function PharmacyStockPage() {
           </ModalOverlay>
         )}
 
+        {/* Dispose Expired/Damaged Batch Modal — independent of the Edit Store Record
+            modal below (that one is temporary and slated for removal); this records a
+            permanent, audited write-off instead of a silent quantity edit. */}
+        {disposeDrug && (
+          <ModalOverlay>
+            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 620, padding: 28 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <h2 style={{ margin: 0, fontSize: "1.125rem", fontWeight: 700 }}>🚮 Dispose Batch: {disposeDrug.genericName}</h2>
+                <button className="btn btn-secondary btn-sm" onClick={() => setDisposeDrug(null)}>✕ Close</button>
+              </div>
+              <p style={{ margin: "0 0 20px", color: "var(--text-muted)", fontSize: "0.875rem" }}>
+                Store Quantity: <strong>{disposeDrug.storeStock?.quantity ?? 0} {disposeDrug.baseUnit || "dispensing unit"}(s)</strong>
+              </p>
+
+              {actionError && <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>⚠️ {actionError}</div>}
+
+              {loadingDisposeData ? (
+                <div style={{ padding: "24px 0", textAlign: "center", color: "var(--text-muted)" }}>Loading batches...</div>
+              ) : disposeBatches.length === 0 ? (
+                <div style={{ padding: "24px 0", textAlign: "center", color: "var(--text-muted)" }}>No store batches found for this drug.</div>
+              ) : (
+                <form onSubmit={handleDispose}>
+                  <div style={{ marginBottom: 16 }}>
+                    <label className="form-label">Batch to Dispose *</label>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 200, overflowY: "auto" }}>
+                      {disposeBatches.map((b) => {
+                        const info = batchExpiryInfo(b.expiryDate);
+                        const isSelected = selectedBatchId === b.id;
+                        return (
+                          <div
+                            key={b.id}
+                            onClick={() => { setSelectedBatchId(b.id); setDisposeQty(String(b.quantity)); }}
+                            style={{
+                              padding: 12, borderRadius: "var(--radius-sm)", cursor: "pointer",
+                              border: `1px solid ${isSelected ? "var(--teal-400)" : "var(--border-color)"}`,
+                              background: isSelected ? "rgba(26,94,140,0.08)" : "transparent",
+                              display: "flex", justifyContent: "space-between", alignItems: "center",
+                            }}
+                          >
+                            <div>
+                              <div style={{ fontWeight: 600, fontSize: "0.85rem" }}>Batch {b.batchNumber || "—"}</div>
+                              {info && <div style={{ fontSize: "0.75rem", color: info.color, fontWeight: 600 }}>{info.label}</div>}
+                            </div>
+                            <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>{b.quantity} unit(s)</div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {selectedBatch && (
+                    <>
+                      <div style={{ marginBottom: 16 }}>
+                        <label className="form-label">Quantity to Dispose ({disposeDrug.baseUnit || "unit"}s) *</label>
+                        <input
+                          type="number" className="form-control" value={disposeQty}
+                          onChange={(e) => setDisposeQty(e.target.value)}
+                          min={1} max={selectedBatch.quantity} required
+                        />
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 4 }}>Max: {selectedBatch.quantity}</div>
+                      </div>
+                      <div style={{ marginBottom: 20 }}>
+                        <label className="form-label">Reason *</label>
+                        <textarea
+                          className="form-control" rows={2} value={disposeReason}
+                          onChange={(e) => setDisposeReason(e.target.value)}
+                          placeholder="e.g. Expired, damaged in transit, contaminated..."
+                          required
+                        />
+                      </div>
+                      <div style={{ display: "flex", gap: 10, marginBottom: 24 }}>
+                        <button type="submit" className="btn btn-primary" disabled={disposing || !disposeQty || !disposeReason.trim()}>
+                          {disposing ? "Recording..." : "🚮 Confirm Disposal"}
+                        </button>
+                        <button type="button" className="btn btn-secondary" onClick={() => setDisposeDrug(null)}>Cancel</button>
+                      </div>
+                    </>
+                  )}
+                </form>
+              )}
+
+              <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: 16 }}>
+                <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>
+                  Disposal History
+                </div>
+                {disposeHistory.length === 0 ? (
+                  <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>No prior disposals recorded for this drug.</div>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 160, overflowY: "auto" }}>
+                    {disposeHistory.map((d) => (
+                      <div key={d.id} style={{ fontSize: "0.78rem", padding: 10, background: "rgba(255,255,255,0.03)", borderRadius: 6, border: "1px solid rgba(255,255,255,0.06)" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600 }}>
+                          <span>Batch {d.batchNumber || "—"} · {d.quantity} unit(s)</span>
+                          <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>{new Date(d.disposedAt).toLocaleString("en-GB")}</span>
+                        </div>
+                        <div style={{ color: "var(--text-muted)", marginTop: 2 }}>
+                          {d.reason} {d.disposedBy && <>— by {d.disposedBy.firstName} {d.disposedBy.lastName}</>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </ModalOverlay>
+        )}
+
         {/* Direct Edit Store Record & Batches Modal */}
         {editStoreDrug && (
           <ModalOverlay>
@@ -1107,6 +1295,7 @@ export default function PharmacyStockPage() {
                               <button className="btn btn-secondary btn-sm" onClick={() => { setReceiveDrug(drug); setActionError(""); setBatchList([{ batchNumber: "", expiryDate: "", quantity: "" }]); }} title="Receive stock">📦</button>
                               <button className="btn btn-secondary btn-sm" onClick={() => openEditStoreRecord(drug)} title="Edit Store Record & Batches">📜</button>
                               <button className="btn btn-secondary btn-sm" onClick={() => { setTransferDrug(drug); setActionError(""); }} title="Transfer to shop" disabled={storeQty === 0}>→ Shop</button>
+                              <button className="btn btn-secondary btn-sm" style={{ color: "var(--amber-500)", borderColor: "rgba(245,158,11,0.3)" }} onClick={() => openDisposeModal(drug)} title="Dispose expired/damaged batch" disabled={storeQty === 0}>🚮</button>
                               <button className="btn btn-secondary btn-sm" style={{ color: "var(--red-400)", borderColor: "rgba(239,68,68,0.3)" }} onClick={() => { setDeleteDrug(drug); setActionError(""); }} title="Delete drug from formulary">🗑️</button>
                             </>
                           )}
