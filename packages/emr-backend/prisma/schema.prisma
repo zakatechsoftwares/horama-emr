@@ -99,6 +99,7 @@ model User {
   crossMatchesPerformed   BloodCrossMatch[]           @relation("crossMatchPerformedBy")
   transfusionsAdministered TransfusionRecord[]        @relation("transfusionAdministeredBy")
   transfusionsWitnessed   TransfusionRecord[]         @relation("transfusionWitnessedBy")
+  patientDocumentsUploaded PatientDocument[]          @relation("patientDocumentUploadedBy")
 
   @@map("users")
 }
@@ -167,8 +168,27 @@ model Patient {
   deathCertificates     DeathCertificate[]         @relation("patientDeathCertificates")
 
   transfusionRequests   TransfusionRequest[]
+  documents             PatientDocument[]
 
   @@map("patients")
+}
+
+// Scanned/uploaded documents attached to a patient's record that don't fit any
+// other structured model — the primary use case is digitizing a hard-copy
+// legacy paper chart when a patient first registers under this system.
+model PatientDocument {
+  id           String   @id @default(uuid())
+  patientId    String
+  patient      Patient  @relation(fields: [patientId], references: [id])
+  title        String
+  notes        String?
+  fileUrl      String
+  mimeType     String
+  uploadedById String
+  uploadedBy   User     @relation("patientDocumentUploadedBy", fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@map("patient_documents")
 }
 
 model Visit {

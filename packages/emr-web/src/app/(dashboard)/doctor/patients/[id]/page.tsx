@@ -7,6 +7,7 @@ import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 import ConsentHistoryPanel from "@/components/consent/ConsentHistoryPanel";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
+import { LegacyDocumentsSection } from "@/components/LegacyDocumentsSection";
 
 export default function DoctorPatientProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -357,6 +358,8 @@ export default function DoctorPatientProfilePage() {
             canCreate={true}
           />
         </div>
+
+        <LegacyDocumentsSection patientId={id} />
       </div>
       {showHistoryModal && (
         <PatientHistoryModal patientId={id} onClose={() => setShowHistoryModal(false)} />
