@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import toast from "react-hot-toast";
 
 import { DirectLabOrderModal } from "../patients/DirectLabOrderModal";
 
@@ -29,7 +30,7 @@ export default function RegisterPatientPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [submitType, setSubmitType] = useState<"OUTPATIENT" | "DIRECT_LAB">("OUTPATIENT");
+  const [submitType, setSubmitType] = useState<"OUTPATIENT" | "DIRECT_LAB" | "REGISTER_ONLY">("OUTPATIENT");
   const [createdPatient, setCreatedPatient] = useState<{id: string; firstName: string; lastName: string} | null>(null);
   
   const [form, setForm] = useState({
@@ -86,6 +87,12 @@ export default function RegisterPatientPage() {
         setCreatedPatient({ id: data.id, firstName: data.firstName, lastName: data.lastName });
         setLoading(false);
         return; // Don't redirect, open modal
+      }
+
+      if (submitType === "REGISTER_ONLY") {
+        toast.success(`${data.firstName} ${data.lastName} registered — not checked in.`);
+        router.push("/reception");
+        return; // No visit created, no investigation queue
       }
 
       await api.post("/visits", { patientId: data.id, type: "OUTPATIENT" });
@@ -241,6 +248,9 @@ export default function RegisterPatientPage() {
               </button>
               <button type="submit" onClick={() => setSubmitType("DIRECT_LAB")} className="btn btn-secondary btn-lg" disabled={loading} style={{ borderColor: "var(--teal-400)", color: "var(--teal-400)", background: "rgba(45,212,191,0.05)" }}>
                 {loading && submitType === "DIRECT_LAB" ? "Registering..." : "🧪 Register & Direct Investigations"}
+              </button>
+              <button type="submit" onClick={() => setSubmitType("REGISTER_ONLY")} className="btn btn-secondary btn-lg" disabled={loading} title="Creates the patient record only — no visit is started, no queue is joined">
+                {loading && submitType === "REGISTER_ONLY" ? "Registering..." : "📋 Register Only (No Check-In)"}
               </button>
               <button type="button" className="btn btn-secondary btn-lg" onClick={() => router.back()} style={{ marginLeft: "auto" }}>
                 Cancel
