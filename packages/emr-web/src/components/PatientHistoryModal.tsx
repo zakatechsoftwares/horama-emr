@@ -498,8 +498,21 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                               </div>
                             )}
 
+                            {/* Unstructured resultData — saved as a plain string when the
+                                result was entered as free text rather than named parameters. */}
+                            {inv.resultData && typeof inv.resultData === "string" && inv.resultData.trim() && (
+                              <div style={{ marginTop: 8 }}>
+                                <div style={{ fontSize: "0.75rem", color: "var(--teal-400)", textTransform: "uppercase", marginBottom: 4, fontWeight: 700 }}>
+                                  Detailed Findings:
+                                </div>
+                                <div style={{ whiteSpace: "pre-wrap", fontSize: "0.85rem", background: "rgba(0,0,0,0.2)", padding: 10, borderRadius: 6, fontFamily: "monospace" }}>
+                                  {inv.resultData}
+                                </div>
+                              </div>
+                            )}
+
                             {/* Structured resultData (Lab Parameters, Biometrics, Images) */}
-                            {inv.resultData && (
+                            {inv.resultData && typeof inv.resultData !== "string" && (
                               <div style={{ marginTop: 8 }}>
                                 {/* 1. Lab Parameters Table */}
                                 {inv.resultData.parameters && Array.isArray(inv.resultData.parameters) && inv.resultData.parameters.length > 0 && (

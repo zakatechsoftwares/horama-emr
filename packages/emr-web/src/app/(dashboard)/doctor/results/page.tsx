@@ -193,9 +193,11 @@ export default function DoctorResultsPage() {
                     </td>
                     <td style={{ fontWeight: 600 }}>{inv.service.name}</td>
                     <td>
-                      <div style={{ padding: "8px", background: "rgba(255,255,255,0.03)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", marginBottom: inv.resultData ? 8 : 0, fontWeight: 600 }}>
-                        {inv.result}
-                      </div>
+                      {inv.result && (
+                        <div style={{ padding: "8px", background: "rgba(255,255,255,0.03)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", marginBottom: inv.resultData ? 8 : 0, fontWeight: 600 }}>
+                          {inv.result}
+                        </div>
+                      )}
                       {inv.resultData && (
                         <div style={{ fontSize: "0.85rem", padding: "12px", background: "rgba(0,0,0,0.15)", borderRadius: "var(--radius-sm)", border: "1px solid rgba(255,255,255,0.05)" }}>
                           {typeof inv.resultData === "string" ? (
