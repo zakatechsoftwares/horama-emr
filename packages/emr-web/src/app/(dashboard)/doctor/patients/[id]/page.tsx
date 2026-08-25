@@ -1,14 +1,17 @@
 "use client";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 import ConsentHistoryPanel from "@/components/consent/ConsentHistoryPanel";
+import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 
 export default function DoctorPatientProfilePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
 
   const { data: patient, isLoading } = useQuery({
     queryKey: ["patient", id],
@@ -93,8 +96,11 @@ export default function DoctorPatientProfilePage() {
           </div>
           {/* Doctors actions */}
           <div style={{ display: "flex", gap: 10 }}>
-            <button 
-              className="btn btn-primary" 
+            <button className="btn btn-secondary" onClick={() => setShowHistoryModal(true)}>
+              📖 View Medical History
+            </button>
+            <button
+              className="btn btn-primary"
               onClick={() => {
                 if (activeVisit) {
                   router.push(`/doctor/encounter/new?patientId=${patient.id}&visitId=${activeVisit.id}`);
@@ -352,6 +358,9 @@ export default function DoctorPatientProfilePage() {
           />
         </div>
       </div>
+      {showHistoryModal && (
+        <PatientHistoryModal patientId={id} onClose={() => setShowHistoryModal(false)} />
+      )}
     </>
   );
 }
