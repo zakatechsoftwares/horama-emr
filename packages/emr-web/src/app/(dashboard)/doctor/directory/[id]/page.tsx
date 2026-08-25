@@ -1,12 +1,15 @@
 "use client";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 
 export default function DoctorDirectoryProfilePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
 
   const { data: patient, isLoading } = useQuery({
     queryKey: ["patient", id],
@@ -77,6 +80,9 @@ export default function DoctorDirectoryProfilePage() {
               </div>
             </div>
           </div>
+          <button className="btn btn-secondary" onClick={() => setShowHistoryModal(true)}>
+            📖 View Medical History
+          </button>
         </div>
 
         <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
@@ -261,6 +267,9 @@ export default function DoctorDirectoryProfilePage() {
           </div>
         )}
       </div>
+      {showHistoryModal && (
+        <PatientHistoryModal patientId={id} onClose={() => setShowHistoryModal(false)} />
+      )}
     </>
   );
 }
