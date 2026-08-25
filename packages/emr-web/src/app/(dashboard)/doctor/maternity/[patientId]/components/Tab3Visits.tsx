@@ -81,7 +81,7 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
       // 2. Process Orders if any exist
       if (formData.rxLines.length > 0 || formData.invOrders.length > 0 || formData.admissionWardId || formData.selectedProcedures.length > 0) {
         // Create an encounter to attach these orders to
-        const encRes = await api.post("/encounters/draft", { patientId });
+        const encRes = await api.post("/encounters", { patientId });
         const encounterId = encRes.data.id;
         
         if (formData.rxLines.length > 0) {
