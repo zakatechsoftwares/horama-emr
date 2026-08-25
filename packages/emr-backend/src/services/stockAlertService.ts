@@ -3,7 +3,7 @@ import { wsManager } from "../lib/wsManager";
 import { NotificationType, UserRole } from "@emr/shared";
 import cron from "node-cron";
 
-const NEAR_EXPIRY_DAYS = 30;
+export const NEAR_EXPIRY_DAYS = 30;
 const SLOW_MOVING_DAYS = 60;
 
 export async function runStockAlerts() {
@@ -62,43 +62,89 @@ export async function runStockAlerts() {
     }
   }
 
-  // Near-expiry drugs check via recent receipts
+  // Near-expiry / expired drugs check via store batches. Split into two buckets per drug
+  // (expiring soon vs. already past expiryDate) so a batch that actually expires gets its
+  // own EXPIRED alert instead of silently falling out of the NEAR_EXPIRY window — and so
+  // alerts auto-resolve once disposal (or the batch simply being used up) removes the
+  // last qualifying batch, rather than lingering forever as "unresolved".
   const expiryThreshold = new Date(now);
   expiryThreshold.setDate(expiryThreshold.getDate() + NEAR_EXPIRY_DAYS);
 
-  const nearExpiry = await prisma.stockReceipt.findMany({
-    where: {
-      expiryDate: { lte: expiryThreshold, gte: now },
-    },
-    distinct: ["drugItemId"],
+  const allBatches = await prisma.stockReceipt.findMany({
+    where: { expiryDate: { not: null }, quantity: { gt: 0 } },
   });
 
-  for (const receipt of nearExpiry) {
-    const drug = await prisma.drugItem.findUnique({ where: { id: receipt.drugItemId } });
+  const expiredByDrug = new Map<string, typeof allBatches>();
+  const nearExpiryByDrug = new Map<string, typeof allBatches>();
+  for (const batch of allBatches) {
+    if (!batch.expiryDate) continue;
+    if (batch.expiryDate < now) {
+      if (!expiredByDrug.has(batch.drugItemId)) expiredByDrug.set(batch.drugItemId, []);
+      expiredByDrug.get(batch.drugItemId)!.push(batch);
+    } else if (batch.expiryDate <= expiryThreshold) {
+      if (!nearExpiryByDrug.has(batch.drugItemId)) nearExpiryByDrug.set(batch.drugItemId, []);
+      nearExpiryByDrug.get(batch.drugItemId)!.push(batch);
+    }
+  }
+
+  // Also revisit any drug with a still-open NEAR_EXPIRY/EXPIRED alert, even if it has no
+  // qualifying batch anymore, purely so that stale alert gets resolved below.
+  const drugIdsToCheck = new Set([...expiredByDrug.keys(), ...nearExpiryByDrug.keys()]);
+  const openExpiryAlerts = await prisma.stockAlert.findMany({
+    where: { alertType: { in: ["NEAR_EXPIRY", "EXPIRED"] }, resolvedAt: null },
+  });
+  for (const alert of openExpiryAlerts) drugIdsToCheck.add(alert.drugItemId);
+
+  let expiredCount = 0;
+  let nearExpiryCount = 0;
+
+  for (const drugId of drugIdsToCheck) {
+    const drug = await prisma.drugItem.findUnique({ where: { id: drugId } });
     if (!drug) continue;
 
-    const message = `${drug.genericName} (batch ${receipt.batchNumber}) expires on ${receipt.expiryDate?.toLocaleDateString()}`;
+    const expiredBatches = expiredByDrug.get(drugId) || [];
+    const nearBatches = nearExpiryByDrug.get(drugId) || [];
 
-    const existing = await prisma.stockAlert.findFirst({
-      where: { drugItemId: drug.id, alertType: "NEAR_EXPIRY", resolvedAt: null },
-    });
+    const existingNear = openExpiryAlerts.find((a) => a.drugItemId === drugId && a.alertType === "NEAR_EXPIRY");
+    const existingExpired = openExpiryAlerts.find((a) => a.drugItemId === drugId && a.alertType === "EXPIRED");
 
-    if (existing) {
-      await prisma.stockAlert.update({
-        where: { id: existing.id },
-        data: {
-          message,
-          isRead: false,
-        },
-      });
+    if (expiredBatches.length > 0) {
+      expiredCount++;
+      const batch = expiredBatches[0];
+      const totalExpiredQty = expiredBatches.reduce((s, b) => s + b.quantity, 0);
+      const message = `${drug.genericName} (batch ${batch.batchNumber || "—"}) expired on ${batch.expiryDate?.toLocaleDateString()} — ${totalExpiredQty} unit(s) still in store`;
+
+      if (existingExpired) {
+        await prisma.stockAlert.update({ where: { id: existingExpired.id }, data: { message, isRead: false } });
+      } else {
+        await prisma.stockAlert.create({ data: { drugItemId: drugId, alertType: "EXPIRED", message } });
+        wsManager.broadcast(
+          NotificationType.STOCK_ALERT,
+          { type: "EXPIRED", drugName: drug.genericName },
+          [UserRole.PHARMACIST, UserRole.ADMIN]
+        );
+      }
+      // Superseded by the EXPIRED alert above.
+      if (existingNear) {
+        await prisma.stockAlert.update({ where: { id: existingNear.id }, data: { resolvedAt: now } });
+      }
     } else {
-      await prisma.stockAlert.create({
-        data: {
-          drugItemId: drug.id,
-          alertType: "NEAR_EXPIRY",
-          message,
-        },
-      });
+      if (nearBatches.length > 0) {
+        nearExpiryCount++;
+        const batch = nearBatches[0];
+        const message = `${drug.genericName} (batch ${batch.batchNumber || "—"}) expires on ${batch.expiryDate?.toLocaleDateString()}`;
+        if (existingNear) {
+          await prisma.stockAlert.update({ where: { id: existingNear.id }, data: { message, isRead: false } });
+        } else {
+          await prisma.stockAlert.create({ data: { drugItemId: drugId, alertType: "NEAR_EXPIRY", message } });
+        }
+      } else if (existingNear) {
+        await prisma.stockAlert.update({ where: { id: existingNear.id }, data: { resolvedAt: now } });
+      }
+
+      if (existingExpired) {
+        await prisma.stockAlert.update({ where: { id: existingExpired.id }, data: { resolvedAt: now } });
+      }
     }
   }
 
@@ -114,7 +160,7 @@ export async function runStockAlerts() {
   });
 
   console.log(
-    `✅ Stock alert check done. ${nearExpiry.length} near-expiry, ${recentDispenses.length} fast-moving drugs flagged.`
+    `✅ Stock alert check done. ${expiredCount} expired, ${nearExpiryCount} near-expiry, ${recentDispenses.length} fast-moving drugs flagged.`
   );
 }
 

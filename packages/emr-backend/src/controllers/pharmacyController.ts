@@ -2,6 +2,7 @@ import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole, NURSE_PRESCRIBABLE_DRUG_CATEGORIES, getPacksNeeded } from "@emr/shared";
+import { NEAR_EXPIRY_DAYS } from "../services/stockAlertService";
 
 const router = Router();
 router.use(authenticate);
@@ -247,6 +248,81 @@ router.get("/receipts", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, U
     take: 100,
   });
   return res.json(receipts);
+});
+
+// POST /api/pharmacy/disposals — record and apply a write-off of an expired/damaged
+// store batch. Deliberately independent of PUT /store-records (the batch editor below,
+// which is temporary and slated for removal) so this audit trail survives on its own.
+router.post("/disposals", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { stockReceiptId, quantity, reason } = req.body;
+  const qty = parseInt(quantity, 10);
+  if (!stockReceiptId || !qty || qty <= 0 || !reason?.trim()) {
+    return res.status(400).json({ error: "stockReceiptId, a positive quantity, and a reason are required" });
+  }
+
+  const receipt = await prisma.stockReceipt.findUnique({ where: { id: stockReceiptId } });
+  if (!receipt) return res.status(404).json({ error: "Batch not found" });
+  if (qty > receipt.quantity) {
+    return res.status(400).json({ error: `Cannot dispose ${qty} units — batch only has ${receipt.quantity} remaining` });
+  }
+
+  const drugItemId = receipt.drugItemId;
+
+  const [, , disposal] = await prisma.$transaction([
+    qty === receipt.quantity
+      ? prisma.stockReceipt.delete({ where: { id: stockReceiptId } })
+      : prisma.stockReceipt.update({ where: { id: stockReceiptId }, data: { quantity: { decrement: qty } } }),
+    prisma.storeStock.update({ where: { drugItemId }, data: { quantity: { decrement: qty } } }),
+    prisma.stockDisposal.create({
+      data: {
+        drugItemId,
+        stockReceiptId,
+        batchNumber: receipt.batchNumber,
+        expiryDate: receipt.expiryDate,
+        quantity: qty,
+        reason: reason.trim(),
+        disposedById: req.user!.id,
+      },
+      include: {
+        drugItem: { select: { genericName: true, strength: true, form: true } },
+        disposedBy: { select: { firstName: true, lastName: true } },
+      },
+    }),
+  ]);
+
+  // Resolve any now-stale expiry alert immediately rather than waiting for tomorrow's cron.
+  const remainingBatches = await prisma.stockReceipt.findMany({
+    where: { drugItemId, expiryDate: { not: null }, quantity: { gt: 0 } },
+  });
+  const now = new Date();
+  const nearExpiryThreshold = new Date(now);
+  nearExpiryThreshold.setDate(nearExpiryThreshold.getDate() + NEAR_EXPIRY_DAYS);
+  const stillExpired = remainingBatches.some((b) => b.expiryDate! < now);
+  const stillNearExpiry = remainingBatches.some((b) => b.expiryDate! >= now && b.expiryDate! <= nearExpiryThreshold);
+
+  if (!stillExpired) {
+    await prisma.stockAlert.updateMany({ where: { drugItemId, alertType: "EXPIRED", resolvedAt: null }, data: { resolvedAt: now } });
+  }
+  if (!stillNearExpiry) {
+    await prisma.stockAlert.updateMany({ where: { drugItemId, alertType: "NEAR_EXPIRY", resolvedAt: null }, data: { resolvedAt: now } });
+  }
+
+  return res.status(201).json(disposal);
+});
+
+// GET /api/pharmacy/disposals — disposal history (audit trail), optionally filtered by drug
+router.get("/disposals", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { drugItemId } = req.query as Record<string, string>;
+  const disposals = await prisma.stockDisposal.findMany({
+    where: { drugItemId: drugItemId || undefined },
+    include: {
+      drugItem: { select: { genericName: true, strength: true, form: true } },
+      disposedBy: { select: { firstName: true, lastName: true } },
+    },
+    orderBy: { disposedAt: "desc" },
+    take: 200,
+  });
+  return res.json(disposals);
 });
 
 // PUT /api/pharmacy/store-records — edit store records & batches for a drug directly

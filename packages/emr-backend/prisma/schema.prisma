@@ -50,6 +50,7 @@ model User {
   receiptsVerified        PurchaseRequisition[]      @relation("requisitionReceiptVerifier")
   refreshTokens           RefreshToken[]
   stockReceipts           StockReceipt[]
+  stockDisposals          StockDisposal[]
   stockTransfers          StockTransfer[]
   visitsAssigned          Visit[]                    @relation("visitDoctor")
   visitsTriage            Visit[]                    @relation("visitNurse")
@@ -528,6 +529,7 @@ model DrugItem {
   prescriptionLines PrescriptionLine[]
   shopStock         ShopStock?
   stockAlerts       StockAlert[]
+  stockDisposals    StockDisposal[]
   StockReceipt      StockReceipt[]
   StockTransfer     StockTransfer[]
   storeStock        StoreStock?
@@ -612,6 +614,25 @@ model StockAlert {
   drugItem   DrugItem       @relation(fields: [drugItemId], references: [id])
 
   @@map("stock_alerts")
+}
+
+// Audit record for expired/near-expiry stock removed from the store — deliberately
+// separate from the "Edit Store Record & Batches" batch editor (temporary, slated for
+// removal) so this history survives independently of that UI.
+model StockDisposal {
+  id             String    @id @default(uuid())
+  drugItemId     String
+  stockReceiptId String?
+  batchNumber    String?
+  expiryDate     DateTime?
+  quantity       Int
+  reason         String
+  disposedById   String
+  disposedAt     DateTime  @default(now())
+  drugItem       DrugItem  @relation(fields: [drugItemId], references: [id])
+  disposedBy     User      @relation(fields: [disposedById], references: [id])
+
+  @@map("stock_disposals")
 }
 
 model Invoice {
