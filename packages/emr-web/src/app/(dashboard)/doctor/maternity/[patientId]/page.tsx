@@ -131,7 +131,7 @@ export default function MaternityPatientBinder() {
 
   const submitOrdersForModule = async (moduleData: any, notes: string) => {
     if (moduleData?.rxLines?.length > 0 || moduleData?.invOrders?.length > 0 || moduleData?.admissionWardId || moduleData?.selectedProcedures?.length > 0) {
-      const encRes = await api.post("/encounters/draft", { patientId });
+      const encRes = await api.post("/encounters", { patientId });
       const encounterId = encRes.data.id;
       
       if (moduleData.rxLines?.length > 0) {
@@ -213,7 +213,7 @@ export default function MaternityPatientBinder() {
       toast.success("Primary Assessment Saved Successfully");
       queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
       queryClient.invalidateQueries({ queryKey: ["anc-active-bookings"] });
-    } catch (e) { toast.error("Error saving primary assessment"); }
+    } catch (e: any) { toast.error(e.response?.data?.error || "Error saving primary assessment"); }
     finally { setSaving(false); }
   };
 
