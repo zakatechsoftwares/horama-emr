@@ -170,7 +170,7 @@ router.all("/moniepoint-webhook", async (req, res) => {
             if (updatedInvoice.paymentType !== "INSURANCE") {
               await prisma.invoice.update({
                 where: { id: updatedInvoice.id },
-                data: { isClearedToQueue: true }
+                data: { isClearedToQueue: true, hasUnclearedAddition: false }
               });
             }
 
@@ -381,7 +381,7 @@ router.post(
       if (invoice.paymentType !== "INSURANCE") {
         await prisma.invoice.update({
           where: { id: invoiceId },
-          data: { isClearedToQueue: true }
+          data: { isClearedToQueue: true, hasUnclearedAddition: false }
         });
       }
 

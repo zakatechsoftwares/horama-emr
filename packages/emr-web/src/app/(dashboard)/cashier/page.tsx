@@ -22,6 +22,7 @@ interface Invoice {
   patient: { firstName: string; lastName: string; hospitalNumber: string };
   isClearedToQueue?: boolean;
   isClearedForInpatient?: boolean;
+  hasUnclearedAddition?: boolean;
 }
 
 export default function CashierPage() {
@@ -39,9 +40,9 @@ export default function CashierPage() {
 
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
-  const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED">("PENDING");
+  const [activeTab, setActiveTab] = useState<"PENDING" | "PARTIAL_CLEAR" | "CLEARED">("PENDING");
   const [showTotalOutstanding, setShowTotalOutstanding] = useState(false);
-  
+
   const filteredInvoices = invoices.filter(inv => {
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
@@ -50,8 +51,12 @@ export default function CashierPage() {
   });
 
   const pendingInvoices = filteredInvoices.filter(inv => !inv.isClearedToQueue && !inv.isClearedForInpatient);
-  const clearedInvoices = filteredInvoices.filter(inv => inv.isClearedToQueue || inv.isClearedForInpatient);
-  const displayedInvoices = activeTab === "PENDING" ? pendingInvoices : clearedInvoices;
+  // A charge appended after this invoice was cleared (a second "Order Now" test, a
+  // pharmacy device) that hasn't itself been paid for yet — the invoice still shows as
+  // cleared to its department queue, but genuinely needs another payment collected.
+  const partlyClearedInvoices = filteredInvoices.filter(inv => (inv.isClearedToQueue || inv.isClearedForInpatient) && inv.hasUnclearedAddition);
+  const clearedInvoices = filteredInvoices.filter(inv => (inv.isClearedToQueue || inv.isClearedForInpatient) && !inv.hasUnclearedAddition);
+  const displayedInvoices = activeTab === "PENDING" ? pendingInvoices : activeTab === "PARTIAL_CLEAR" ? partlyClearedInvoices : clearedInvoices;
 
   const rawOutstanding = displayedInvoices.reduce((s, i) => s + Number(i.balanceDue), 0);
 
@@ -113,7 +118,13 @@ export default function CashierPage() {
               >
                 Requires Payment <span className="badge badge-amber" style={{ marginLeft: 8 }}>{pendingInvoices.length}</span>
               </div>
-              <div 
+              <div
+                onClick={() => setActiveTab("PARTIAL_CLEAR")}
+                style={{ cursor: "pointer", paddingBottom: 8, borderBottom: activeTab === "PARTIAL_CLEAR" ? "2px solid var(--teal-400)" : "2px solid transparent", color: activeTab === "PARTIAL_CLEAR" ? "var(--text-primary)" : "var(--text-muted)", fontWeight: activeTab === "PARTIAL_CLEAR" ? 700 : 500 }}
+              >
+                Partly Cleared <span className="badge badge-red" style={{ marginLeft: 8 }}>{partlyClearedInvoices.length}</span>
+              </div>
+              <div
                 onClick={() => setActiveTab("CLEARED")}
                 style={{ cursor: "pointer", paddingBottom: 8, borderBottom: activeTab === "CLEARED" ? "2px solid var(--teal-400)" : "2px solid transparent", color: activeTab === "CLEARED" ? "var(--text-primary)" : "var(--text-muted)", fontWeight: activeTab === "CLEARED" ? 700 : 500 }}
               >
@@ -147,7 +158,7 @@ export default function CashierPage() {
               </thead>
               <tbody>
                 {displayedInvoices.length === 0 && (
-                  <tr><td colSpan={9} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>🎉 No {activeTab === "PENDING" ? "pending" : "cleared"} invoices</td></tr>
+                  <tr><td colSpan={9} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>🎉 No {activeTab === "PENDING" ? "pending" : activeTab === "PARTIAL_CLEAR" ? "partly cleared" : "cleared"} invoices</td></tr>
                 )}
                 {displayedInvoices.map((inv) => (
                   <tr key={inv.id}>
@@ -164,7 +175,11 @@ export default function CashierPage() {
                     <td>
                       <span className={`badge ${statusColor[inv.status] || "badge-slate"}`}>{inv.status}</span>
                       {(inv.isClearedToQueue || inv.isClearedForInpatient) && (
-                        <div style={{ marginTop: 4, fontSize: "0.7rem", color: "var(--green-400)", fontWeight: 700 }}>CLEARED</div>
+                        inv.hasUnclearedAddition ? (
+                          <div style={{ marginTop: 4, fontSize: "0.7rem", color: "var(--red-400)", fontWeight: 700 }}>PARTLY CLEARED</div>
+                        ) : (
+                          <div style={{ marginTop: 4, fontSize: "0.7rem", color: "var(--green-400)", fontWeight: 700 }}>CLEARED</div>
+                        )
                       )}
                     </td>
                     <td>

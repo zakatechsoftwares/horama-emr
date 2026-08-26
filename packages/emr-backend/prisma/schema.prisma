@@ -675,6 +675,13 @@ model Invoice {
   updatedAt              DateTime                @updatedAt
   isClearedForInpatient  Boolean                 @default(false)
   isClearedToQueue       Boolean                 @default(false)
+  // True whenever a charge has been appended to this invoice (a second "Order Now"
+  // test, a pharmacy device, etc.) since it was last cleared, and that charge hasn't
+  // itself been paid off yet. isClearedToQueue is deliberately monotonic (never reset)
+  // so an already-visible/in-progress investigation is never hidden from its queue by
+  // a later unpaid addition — this flag is the orthogonal signal the cashier's worklist
+  // needs to know fresh, uncollected balance exists despite isClearedToQueue staying true.
+  hasUnclearedAddition   Boolean                 @default(false)
   // false only for an invoice created early by a quick-ordered investigation (see
   // investigationsController.ts "Order Now") — generateInvoiceForEncounter() still
   // needs to run its full pass (consultation fee, remaining lines) once the encounter
