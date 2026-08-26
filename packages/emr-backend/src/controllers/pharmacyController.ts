@@ -881,6 +881,9 @@ router.post("/dispense/:lineId/devices", authorize(UserRole.PHARMACIST, UserRole
           netAmount: newTotal,
           balanceDue: newBalance,
           status: newBalance <= 0 ? "PAID" : paidAmount > 0 ? "PARTIAL" : invoice.status,
+          // Surfaces to the cashier that this already-cleared invoice has fresh,
+          // uncollected balance — see the field comment on Invoice.hasUnclearedAddition.
+          hasUnclearedAddition: invoice.isClearedToQueue && newBalance > 0,
         },
       });
     }

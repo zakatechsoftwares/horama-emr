@@ -268,6 +268,9 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
         // quick-order append branch). The new balance still shows and still pages
         // cashier/accountant via the INVOICE_GENERATED notification below.
         isClearedToQueue: existing.isClearedToQueue || isNowFullyPaid,
+        // Surfaces to the cashier that this already-cleared invoice has fresh,
+        // uncollected balance — see the field comment on Invoice.hasUnclearedAddition.
+        hasUnclearedAddition: existing.isClearedToQueue && !isNowFullyPaid,
       },
     });
     if (existing.paymentType === "INSURANCE") {
@@ -356,7 +359,7 @@ export async function broadcastClearedServicesForEncounter(encounterId: string, 
   if (enc.invoice && forceClearInvoice) {
     await prisma.invoice.update({
       where: { id: enc.invoice.id },
-      data: { isClearedToQueue: true }
+      data: { isClearedToQueue: true, hasUnclearedAddition: false }
     });
   }
 

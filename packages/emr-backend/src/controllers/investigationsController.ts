@@ -300,6 +300,9 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
         // queue it's already visible/in-progress in — the new balance still shows and
         // still pages cashier/accountant via the INVOICE_GENERATED notification below.
         isClearedToQueue: existingInvoice.isClearedToQueue || isNowFullyPaid,
+        // Surfaces to the cashier that this already-cleared invoice has fresh,
+        // uncollected balance — see the field comment on Invoice.hasUnclearedAddition.
+        hasUnclearedAddition: existingInvoice.isClearedToQueue && !isNowFullyPaid,
       },
     });
     if (existingInvoice.paymentType === "INSURANCE") {
