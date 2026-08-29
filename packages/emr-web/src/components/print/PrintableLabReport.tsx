@@ -94,6 +94,70 @@ export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabR
                   ));
                 }
 
+                // MCS (Microscopy, Culture & Sensitivity) — handled explicitly since the
+                // generic fallback below skips arrays and would silently drop the
+                // sensitivity table.
+                if (data.mcs) {
+                  const { specimenType, microscopy, culture, sensitivity } = data.mcs;
+                  const rows: React.ReactNode[] = [];
+                  rows.push(
+                    <tr key="specimen">
+                      <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 500 }}>Specimen Type</td>
+                      <td colSpan={2} style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{specimenType || "--"}</td>
+                    </tr>
+                  );
+                  const microscopyEntries = Object.entries(microscopy || {}).filter(([, v]) => v);
+                  if (microscopyEntries.length > 0) {
+                    rows.push(
+                      <tr key="microscopy-header">
+                        <td colSpan={3} style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.95rem", fontWeight: 700, background: "#f3f4f6" }}>Microscopy</td>
+                      </tr>
+                    );
+                    microscopyEntries.forEach(([k, v]) => rows.push(
+                      <tr key={`microscopy-${k}`}>
+                        <td style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>{k.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase())}</td>
+                        <td colSpan={2} style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{String(v)}</td>
+                      </tr>
+                    ));
+                  }
+                  rows.push(
+                    <tr key="culture-header">
+                      <td colSpan={3} style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.95rem", fontWeight: 700, background: "#f3f4f6" }}>Culture</td>
+                    </tr>
+                  );
+                  rows.push(
+                    <tr key="culture-result">
+                      <td style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>Result</td>
+                      <td colSpan={2} style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>
+                        {culture?.growth === "No" ? "No growth" : (culture?.organismIsolated || "--")}
+                        {culture?.colonyCount ? ` (${culture.colonyCount})` : ""}
+                      </td>
+                    </tr>
+                  );
+                  if (culture?.cultureNotes) {
+                    rows.push(
+                      <tr key="culture-notes">
+                        <td style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>Notes</td>
+                        <td colSpan={2} style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem" }}>{culture.cultureNotes}</td>
+                      </tr>
+                    );
+                  }
+                  if (Array.isArray(sensitivity) && sensitivity.length > 0) {
+                    rows.push(
+                      <tr key="sensitivity-header">
+                        <td colSpan={3} style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.95rem", fontWeight: 700, background: "#f3f4f6" }}>Antibiotic Sensitivity</td>
+                      </tr>
+                    );
+                    sensitivity.forEach((row: any, i: number) => rows.push(
+                      <tr key={`sensitivity-${i}`}>
+                        <td colSpan={2} style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>{row.antibioticName}</td>
+                        <td style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 700 }}>{row.result}</td>
+                      </tr>
+                    ));
+                  }
+                  return rows;
+                }
+
                 // Fallback for flat/old JSON results
                 return Object.entries(data).map(([key, value]) => {
                   // Ignore internal metadata fields

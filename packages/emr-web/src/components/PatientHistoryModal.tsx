@@ -723,6 +723,48 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                             {/* Structured resultData (Lab Parameters, Biometrics, Images) */}
                             {inv.resultData && typeof inv.resultData !== "string" && (
                               <div style={{ marginTop: 8 }}>
+                                {/* 0. MCS (Microscopy, Culture & Sensitivity) */}
+                                {inv.resultData.mcs && (
+                                  <div style={{ marginTop: 8 }}>
+                                    <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase", marginBottom: 4, fontWeight: 700 }}>
+                                      Microscopy, Culture & Sensitivity:
+                                    </div>
+                                    <div style={{ background: "rgba(0,0,0,0.25)", padding: 10, borderRadius: 6, border: "1px solid rgba(255,255,255,0.05)", fontSize: "0.85rem" }}>
+                                      <div style={{ marginBottom: 6 }}><strong>Specimen:</strong> {inv.resultData.mcs.specimenType || "—"}</div>
+                                      {inv.resultData.mcs.microscopy && Object.entries(inv.resultData.mcs.microscopy).filter(([, v]) => v).length > 0 && (
+                                        <div style={{ marginBottom: 6 }}>
+                                          <strong>Microscopy:</strong>{" "}
+                                          {Object.entries(inv.resultData.mcs.microscopy).filter(([, v]) => v).map(([k, v]) => `${k.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase())}: ${v}`).join(" · ")}
+                                        </div>
+                                      )}
+                                      <div style={{ marginBottom: 8 }}>
+                                        <strong>Culture:</strong> {inv.resultData.mcs.culture?.growth === "No" ? "No growth" : (inv.resultData.mcs.culture?.organismIsolated || "—")}
+                                        {inv.resultData.mcs.culture?.colonyCount && ` (${inv.resultData.mcs.culture.colonyCount})`}
+                                      </div>
+                                      {inv.resultData.mcs.sensitivity && inv.resultData.mcs.sensitivity.length > 0 && (
+                                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem" }}>
+                                          <thead>
+                                            <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
+                                              <th style={{ textAlign: "left", padding: "4px 6px", fontSize: "0.68rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Antibiotic</th>
+                                              <th style={{ textAlign: "right", padding: "4px 6px", fontSize: "0.68rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Result</th>
+                                            </tr>
+                                          </thead>
+                                          <tbody>
+                                            {inv.resultData.mcs.sensitivity.map((row: any, idx: number) => (
+                                              <tr key={idx} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                                                <td style={{ padding: "4px 6px" }}>{row.antibioticName}</td>
+                                                <td style={{ padding: "4px 6px", textAlign: "right", fontWeight: 700, color: row.result === "S" ? "var(--teal-400)" : row.result === "R" ? "#f87171" : "var(--amber-400)" }}>
+                                                  {row.result}
+                                                </td>
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+
                                 {/* 1. Lab Parameters Table */}
                                 {inv.resultData.parameters && Array.isArray(inv.resultData.parameters) && inv.resultData.parameters.length > 0 && (
                                   <div style={{ marginTop: 8 }}>

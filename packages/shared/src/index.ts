@@ -75,6 +75,22 @@ export enum InvestigationStatus {
   CANCELLED = "CANCELLED",
 }
 
+export enum McsSpecimenType {
+  URINE = "Urine",
+  BLOOD = "Blood",
+  SPUTUM = "Sputum",
+  WOUND_SWAB = "Wound Swab",
+  STOOL = "Stool",
+  CSF = "CSF",
+  OTHER = "Other",
+}
+
+export enum SensitivityResult {
+  SENSITIVE = "S",
+  INTERMEDIATE = "I",
+  RESISTANT = "R",
+}
+
 export enum AdmissionStatus {
   ACTIVE = "ACTIVE",
   DISCHARGED = "DISCHARGED",

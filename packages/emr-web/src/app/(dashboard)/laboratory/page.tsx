@@ -38,6 +38,9 @@ export default function LaboratoryDashboard() {
           <Link href="/laboratory/parameters" className="btn btn-secondary" style={{ padding: "12px 24px", fontSize: "1rem" }}>
             ⚙️ Manage Standard Parameters
           </Link>
+          <Link href="/laboratory/antibiotics" className="btn btn-secondary" style={{ padding: "12px 24px", fontSize: "1rem" }}>
+            💊 Antibiotic Sensitivity Panel
+          </Link>
         </div>
 
         {/* Stats Grid */}

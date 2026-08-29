@@ -7,12 +7,37 @@ import { TopBar } from "@/components/TopBar";
 import { useReactToPrint } from "react-to-print";
 import { PrintableLabReport } from "@/components/print/PrintableLabReport";
 import { useAuthStore } from "@/store/authStore";
-import { UserRole } from "@emr/shared";
+import { UserRole, McsSpecimenType, SensitivityResult } from "@emr/shared";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { formatExponents } from "@/lib/labFormat";
 
 interface NamedRange { label: string; rangeText: string }
+
+interface McsSensitivityRow { antibioticId: string; antibioticName: string; result: "S" | "I" | "R" }
+interface McsData {
+  specimenType: string;
+  microscopy: { appearance: string; wbcPusCells: string; rbc: string; epithelialCells: string; casts: string; organismsSeen: string; otherFindings: string };
+  culture: { growth: "" | "Yes" | "No"; organismIsolated: string; colonyCount: string; cultureNotes: string };
+  sensitivity: McsSensitivityRow[];
+}
+
+const EMPTY_MCS: McsData = {
+  specimenType: "",
+  microscopy: { appearance: "", wbcPusCells: "", rbc: "", epithelialCells: "", casts: "", organismsSeen: "", otherFindings: "" },
+  culture: { growth: "", organismIsolated: "", colonyCount: "", cultureNotes: "" },
+  sensitivity: [],
+};
+
+const MICROSCOPY_FIELDS: { key: keyof McsData["microscopy"]; label: string }[] = [
+  { key: "appearance", label: "Appearance" },
+  { key: "wbcPusCells", label: "WBC / Pus Cells" },
+  { key: "rbc", label: "RBC" },
+  { key: "epithelialCells", label: "Epithelial Cells" },
+  { key: "casts", label: "Casts" },
+  { key: "organismsSeen", label: "Organisms Seen" },
+  { key: "otherFindings", label: "Other Findings" },
+];
 
 // ... (keep the same LAB_TEMPLATES and getTemplateForService)
 const LAB_TEMPLATES: Record<string, { key: string; label: string; unit: string; refRange: string }[]> = {
@@ -81,6 +106,7 @@ export default function LabResultPage() {
   const [useStructured, setUseStructured] = useState(false);
   const [parameters, setParameters] = useState<{ name: string; value: string; unit: string; refRange: string; referenceRanges?: NamedRange[]; isCustom?: boolean }[]>([]);
   const [rawTextData, setRawTextData] = useState("");
+  const [mcsData, setMcsData] = useState<McsData>(EMPTY_MCS);
   const [selectedParamKey, setSelectedParamKey] = useState("");
   const [reviewRequested, setReviewRequested] = useState(false);
   
@@ -96,7 +122,15 @@ export default function LabResultPage() {
     queryFn: () => api.get(`/investigations/${invId}`).then((r) => r.data),
   });
 
+  const isMcs = inv?.service?.resultTemplate === "MCS";
+
   const template = useMemo(() => inv?.service?.name ? getTemplateForService(inv.service.name) : null, [inv?.service?.name]);
+
+  const { data: antibiotics = [] } = useQuery<{ id: string; name: string; class: string | null }[]>({
+    queryKey: ["antibiotics"],
+    queryFn: () => api.get("/investigations/antibiotics").then((r) => r.data),
+    enabled: isMcs,
+  });
 
   const { data: dbParams = [] } = useQuery<{ id: string; name: string; unit: string; refRange: string; referenceRanges?: NamedRange[] }[]>({
     queryKey: ["lab-parameters"],
@@ -130,6 +164,8 @@ export default function LabResultPage() {
         if (typeof inv.resultData === 'string') {
           setUseStructured(false);
           setRawTextData(inv.resultData);
+        } else if (inv.resultData.mcs) {
+          setMcsData({ ...EMPTY_MCS, ...inv.resultData.mcs });
         } else if (inv.resultData.parameters) {
           setUseStructured(true);
           setParameters(inv.resultData.parameters);
@@ -173,14 +209,47 @@ export default function LabResultPage() {
     setSelectedParamKey("");
   };
 
+  const addSensitivityRow = () => {
+    if (antibiotics.length === 0) return;
+    const used = new Set(mcsData.sensitivity.map((s) => s.antibioticId));
+    const next = antibiotics.find((a) => !used.has(a.id)) || antibiotics[0];
+    setMcsData((prev) => ({
+      ...prev,
+      sensitivity: [...prev.sensitivity, { antibioticId: next.id, antibioticName: next.name, result: SensitivityResult.SENSITIVE }],
+    }));
+  };
+
+  const updateSensitivityRow = (idx: number, field: "antibioticId" | "result", value: string) => {
+    setMcsData((prev) => ({
+      ...prev,
+      sensitivity: prev.sensitivity.map((row, i) => {
+        if (i !== idx) return row;
+        if (field === "antibioticId") {
+          const ab = antibiotics.find((a) => a.id === value);
+          return { ...row, antibioticId: value, antibioticName: ab?.name || row.antibioticName };
+        }
+        return { ...row, result: value as McsSensitivityRow["result"] };
+      }),
+    }));
+  };
+
+  const removeSensitivityRow = (idx: number) => {
+    setMcsData((prev) => ({ ...prev, sensitivity: prev.sensitivity.filter((_, i) => i !== idx) }));
+  };
+
   const isPartial = useMemo(() => {
+    if (isMcs) return !mcsData.specimenType || !mcsData.culture.growth;
     if (!useStructured) return !rawTextData.trim();
     return parameters.some(p => !p.value || p.value.trim() === "");
-  }, [useStructured, parameters, rawTextData]);
+  }, [isMcs, mcsData, useStructured, parameters, rawTextData]);
 
   const confirmSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!result.trim() && !useStructured && !rawTextData.trim()) {
+    if (isMcs && !mcsData.specimenType) {
+      setError("Specimen type must be provided");
+      return;
+    }
+    if (!isMcs && !result.trim() && !useStructured && !rawTextData.trim()) {
       setError("Result summary or details must be provided");
       return;
     }
@@ -190,7 +259,9 @@ export default function LabResultPage() {
   const submitFinalResult = async () => {
     let finalResultData: any = rawTextData;
 
-    if (useStructured) {
+    if (isMcs) {
+      finalResultData = { mcs: mcsData };
+    } else if (useStructured) {
       const dataDict: Record<string, string> = {};
       parameters.forEach((p) => {
         const key = p.name.toLowerCase().replace(/[^a-z0-9]/g, "_");
@@ -270,6 +341,9 @@ export default function LabResultPage() {
   const isCompleted = inv?.status === "COMPLETED";
   const isScientistReviewing = user?.role === "LAB_SCIENTIST" && inv?.reviewRequested;
   const canEdit = !isCompleted || inv?.isDisputed || user?.role === "ADMIN" || user?.role === "DOCTOR" || isScientistReviewing;
+  // Once an MCS result has been saved as PARTIAL, lock it for anyone but the reviewing
+  // scientist — same convention as the free-text/structured-parameter modes above.
+  const mcsLocked = !isScientistReviewing && inv?.status === "PARTIAL" && !!inv?.resultData?.mcs?.specimenType;
 
   return (
     <>
@@ -387,8 +461,8 @@ export default function LabResultPage() {
 
             <div style={{ marginBottom: 24 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                <label className="form-label" style={{ margin: 0 }}>Detailed Parameters / Findings</label>
-                {canEdit && (
+                <label className="form-label" style={{ margin: 0 }}>{isMcs ? "Microscopy, Culture & Sensitivity" : "Detailed Parameters / Findings"}</label>
+                {canEdit && !isMcs && (
                   <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.8rem", cursor: "pointer", color: "var(--teal-400)", fontWeight: 600 }}>
                     <input type="checkbox" checked={useStructured} onChange={(e) => setUseStructured(e.target.checked)} />
                     Use Structured Parameters
@@ -396,7 +470,140 @@ export default function LabResultPage() {
                 )}
               </div>
 
-              {useStructured ? (
+              {isMcs ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                  <div>
+                    <label className="form-label">Specimen Type</label>
+                    <SearchableSelect
+                      className="form-control"
+                      value={mcsData.specimenType}
+                      onChange={(e) => setMcsData((prev) => ({ ...prev, specimenType: e.target.value }))}
+                      disabled={!canEdit || mcsLocked}
+                    >
+                      <option value="">-- Select specimen type --</option>
+                      {Object.values(McsSpecimenType).map((t) => <option key={t} value={t}>{t}</option>)}
+                    </SearchableSelect>
+                  </div>
+
+                  <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", padding: 20 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 16 }}>Microscopy</div>
+                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                      {MICROSCOPY_FIELDS.map((f) => (
+                        <div key={f.key}>
+                          <label className="form-label">{f.label}</label>
+                          <input
+                            className="form-control"
+                            value={mcsData.microscopy[f.key]}
+                            onChange={(e) => setMcsData((prev) => ({ ...prev, microscopy: { ...prev.microscopy, [f.key]: e.target.value } }))}
+                            disabled={!canEdit || mcsLocked}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", padding: 20 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 16 }}>Culture</div>
+                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+                      <div>
+                        <label className="form-label">Growth</label>
+                        <SearchableSelect
+                          className="form-control"
+                          value={mcsData.culture.growth}
+                          onChange={(e) => setMcsData((prev) => ({ ...prev, culture: { ...prev.culture, growth: e.target.value as McsData["culture"]["growth"] } }))}
+                          disabled={!canEdit || mcsLocked}
+                        >
+                          <option value="">-- Select --</option>
+                          <option value="Yes">Yes</option>
+                          <option value="No">No</option>
+                        </SearchableSelect>
+                      </div>
+                      <div>
+                        <label className="form-label">Organism Isolated</label>
+                        <input
+                          className="form-control"
+                          value={mcsData.culture.organismIsolated}
+                          onChange={(e) => setMcsData((prev) => ({ ...prev, culture: { ...prev.culture, organismIsolated: e.target.value } }))}
+                          disabled={!canEdit || mcsLocked}
+                          placeholder="e.g. Escherichia coli"
+                        />
+                      </div>
+                      <div>
+                        <label className="form-label">Colony Count</label>
+                        <input
+                          className="form-control"
+                          value={mcsData.culture.colonyCount}
+                          onChange={(e) => setMcsData((prev) => ({ ...prev, culture: { ...prev.culture, colonyCount: e.target.value } }))}
+                          disabled={!canEdit || mcsLocked}
+                          placeholder="e.g. 10^5 CFU/mL"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="form-label">Culture Notes</label>
+                      <textarea
+                        className="form-control" rows={3}
+                        value={mcsData.culture.cultureNotes}
+                        onChange={(e) => setMcsData((prev) => ({ ...prev, culture: { ...prev.culture, cultureNotes: e.target.value } }))}
+                        disabled={!canEdit || mcsLocked}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", padding: 20 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+                      <div style={{ fontWeight: 700 }}>Antibiotic Sensitivity</div>
+                      {canEdit && !mcsLocked && (
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={addSensitivityRow} disabled={antibiotics.length === 0}>
+                          + Add Antibiotic
+                        </button>
+                      )}
+                    </div>
+                    {antibiotics.length === 0 ? (
+                      <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
+                        No antibiotics in the sensitivity panel yet — add some via Laboratory &gt; Antibiotic Sensitivity Panel.
+                      </div>
+                    ) : mcsData.sensitivity.length === 0 ? (
+                      <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>No sensitivity rows added.</div>
+                    ) : (
+                      <div className="overflow-x-auto"><table className="emr-table">
+                        <thead><tr><th>Antibiotic</th><th>Result</th>{canEdit && !mcsLocked && <th></th>}</tr></thead>
+                        <tbody>
+                          {mcsData.sensitivity.map((row, idx) => (
+                            <tr key={idx}>
+                              <td>
+                                <SearchableSelect
+                                  className="form-control"
+                                  value={row.antibioticId}
+                                  onChange={(e) => updateSensitivityRow(idx, "antibioticId", e.target.value)}
+                                  disabled={!canEdit || mcsLocked}
+                                >
+                                  {antibiotics.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                                </SearchableSelect>
+                              </td>
+                              <td>
+                                <SearchableSelect
+                                  className="form-control"
+                                  value={row.result}
+                                  onChange={(e) => updateSensitivityRow(idx, "result", e.target.value)}
+                                  disabled={!canEdit || mcsLocked}
+                                >
+                                  <option value={SensitivityResult.SENSITIVE}>Susceptible (S)</option>
+                                  <option value={SensitivityResult.INTERMEDIATE}>Intermediate (I)</option>
+                                  <option value={SensitivityResult.RESISTANT}>Resistant (R)</option>
+                                </SearchableSelect>
+                              </td>
+                              {canEdit && !mcsLocked && (
+                                <td><button type="button" className="btn btn-danger btn-sm" onClick={() => removeSensitivityRow(idx)}>✕</button></td>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table></div>
+                    )}
+                  </div>
+                </div>
+              ) : useStructured ? (
                 <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", padding: 20 }}>
                   {canEdit && (
                     <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
@@ -523,7 +730,13 @@ export default function LabResultPage() {
             
             <div style={{ background: "var(--bg-tertiary)", padding: 16, borderRadius: 8, margin: "20px 0", maxHeight: 200, overflowY: "auto" }}>
               <strong>Summary:</strong> {result || "N/A"}<br/><br/>
-              {useStructured ? parameters.map(p => <div key={p.name}>{p.name}: {p.value ? formatExponents(p.value) : "(empty)"} {p.unit}</div>) : rawTextData}
+              {isMcs ? (
+                <>
+                  Specimen: {mcsData.specimenType || "N/A"}<br/>
+                  Organism: {mcsData.culture.organismIsolated || (mcsData.culture.growth === "No" ? "No growth" : "N/A")}<br/>
+                  Sensitivity rows: {mcsData.sensitivity.length}
+                </>
+              ) : useStructured ? parameters.map(p => <div key={p.name}>{p.name}: {p.value ? formatExponents(p.value) : "(empty)"} {p.unit}</div>) : rawTextData}
             </div>
 
             <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>

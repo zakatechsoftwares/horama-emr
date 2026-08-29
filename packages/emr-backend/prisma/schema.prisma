@@ -268,6 +268,20 @@ model LabReferenceRange {
   @@map("lab_reference_ranges")
 }
 
+// Standalone, lab-scientist-curated antibiotic panel for MCS (Microscopy, Culture &
+// Sensitivity) sensitivity tables — deliberately independent of the pharmacy's DrugItem
+// catalog, since sensitivity testing includes indicator antibiotics the hospital may not
+// stock or dispense.
+model Antibiotic {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  class     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("antibiotics")
+}
+
 // Links a LABORATORY-category Service (a specific test, e.g. "Full Blood Count") to the
 // LabParameters a lab scientist has chosen as that test's result fields (e.g. WBC, RBC, Hb),
 // so result entry can present the right structured fields for that test instead of a
@@ -517,6 +531,12 @@ model Service {
   price          Decimal         @db.Decimal(12, 2)
   isActive       Boolean         @default(true)
   description    String?
+  // Explicit result-entry-mode flag (e.g. "MCS") — null means the existing auto-detect
+  // chain (per-test ServiceLabParameter mapping, then a keyword-matched hardcoded
+  // template, then free text) still applies. Added instead of keyword-matching the
+  // service name for MCS, since names like "URINE M/C/S" would otherwise collide with
+  // the existing "urine" substring check for the plain Urinalysis template.
+  resultTemplate String?
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   investigations Investigation[]

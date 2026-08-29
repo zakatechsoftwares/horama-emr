@@ -46,7 +46,7 @@ function normalizeCategoryInput(cat: string): string {
 
 // POST /api/services — admin creates
 router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  let { name, code, category, price, description } = req.body;
+  let { name, code, category, price, description, resultTemplate } = req.body;
   if (!name || !category || price === undefined) {
     return res.status(400).json({ error: "name, category, and price are required" });
   }
@@ -56,7 +56,7 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
   category = normalizeCategoryInput(category);
   try {
     const service = await prisma.service.create({
-      data: { name, code: code ? code : null, category: category as any, price: parseFloat(price), description },
+      data: { name, code: code ? code : null, category: category as any, price: parseFloat(price), description, resultTemplate: resultTemplate ? resultTemplate : null },
     });
     return res.status(201).json(service);
   } catch (error: any) {
@@ -70,7 +70,7 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
 
 // PATCH /api/services/:id
 router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  let { name, code, category, price, description, isActive } = req.body;
+  let { name, code, category, price, description, isActive, resultTemplate } = req.body;
   if (category && !VALID_CATEGORIES.includes(category)) {
     return res.status(400).json({ error: `Invalid category. Must be one of: ${VALID_CATEGORIES.join(", ")}` });
   }
@@ -84,6 +84,7 @@ router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Re
         name, code: code !== undefined ? (code ? code : null) : undefined, category,
         price: price !== undefined ? parseFloat(price) : undefined,
         description, isActive,
+        resultTemplate: resultTemplate !== undefined ? (resultTemplate ? resultTemplate : null) : undefined,
       },
     });
     return res.json(service);
