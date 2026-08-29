@@ -173,7 +173,7 @@ export default function PatientSearchPage() {
                               style={{ borderColor: "var(--teal-500)", color: "var(--teal-400)" }}
                               onClick={() => setLabOrderPatient(p)}
                             >
-                              🧪 Lab Order
+                              🧪 Investigation Order
                             </button>
                           </>
                         ) : (
