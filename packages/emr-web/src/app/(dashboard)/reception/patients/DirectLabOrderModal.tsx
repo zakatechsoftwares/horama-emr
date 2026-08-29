@@ -21,9 +21,10 @@ export function DirectLabOrderModal({
 
   useEffect(() => {
     api.get("/services").then((res) => {
-      // res.data is an array. Filter for LABORATORY, RADIOLOGY, OTHER tests
-      const labServices = (res.data || []).filter((s: any) => ["LABORATORY", "RADIOLOGY", "OTHER"].includes(s.category));
-      setServices(labServices);
+      // res.data is an array. Filter for investigation-type services a patient can be
+      // ordered for without a full consultation (LABORATORY, RADIOLOGY, ULTRASOUND, OTHER).
+      const investigationServices = (res.data || []).filter((s: any) => ["LABORATORY", "RADIOLOGY", "ULTRASOUND", "OTHER"].includes(s.category));
+      setServices(investigationServices);
     }).catch(console.error);
   }, []);
 
@@ -88,7 +89,7 @@ export function DirectLabOrderModal({
                 onChange={(e) => setCurrentSelection(e.target.value)}
                 style={{ flex: 1 }}
               >
-                <option value="">-- Choose a lab test --</option>
+                <option value="">-- Choose an investigation --</option>
                 {services.map(s => (
                   <option key={s.id} value={s.id} disabled={selectedServiceIds.includes(s.id)}>
                     {s.name} (₦{Number(s.price).toLocaleString()})
