@@ -9,6 +9,7 @@ import { Prisma } from "@prisma/client";
 import { uploadToDrive } from "../services/driveService";
 import { generateInvoiceNumber } from "../services/numberService";
 import { recalculateInsuranceInvoice } from "../services/invoiceService";
+import { investigationToFhirDiagnosticReport } from "../services/fhirMcsMapper";
 
 const router = Router();
 router.use(authenticate);
@@ -80,6 +81,55 @@ router.delete("/parameters/:id", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMI
     return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ error: "Failed to delete parameter" });
+  }
+});
+
+// --- ANTIBIOTIC CATALOG (MCS sensitivity panel) ---
+// Standalone, lab-scientist-curated list — independent of the pharmacy drug catalog,
+// since sensitivity testing includes indicator antibiotics the hospital may not stock.
+
+router.get("/antibiotics", async (req: AuthRequest, res: Response) => {
+  const antibiotics = await prisma.antibiotic.findMany({ orderBy: { name: "asc" } });
+  return res.json(antibiotics);
+});
+
+router.post("/antibiotics", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { name, class: antibioticClass } = req.body as { name: string; class?: string };
+  if (!name) return res.status(400).json({ error: "Name is required" });
+
+  try {
+    const antibiotic = await prisma.antibiotic.create({ data: { name, class: antibioticClass } });
+    return res.status(201).json(antibiotic);
+  } catch (err: any) {
+    if (err.code === "P2002") {
+      return res.status(400).json({ error: "Antibiotic with this name already exists" });
+    }
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.patch("/antibiotics/:id", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { name, class: antibioticClass } = req.body as { name?: string; class?: string };
+  try {
+    const antibiotic = await prisma.antibiotic.update({
+      where: { id: req.params.id as string },
+      data: { name, class: antibioticClass },
+    });
+    return res.json(antibiotic);
+  } catch (err: any) {
+    if (err.code === "P2002") {
+      return res.status(400).json({ error: "Antibiotic with this name already exists" });
+    }
+    return res.status(500).json({ error: "Failed to update antibiotic" });
+  }
+});
+
+router.delete("/antibiotics/:id", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    await prisma.antibiotic.delete({ where: { id: req.params.id as string } });
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ error: "Failed to delete antibiotic" });
   }
 });
 
@@ -615,7 +665,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
   const inv = await prisma.investigation.findUnique({
     where: { id: req.params.id as string },
     include: {
-      service: { select: { id: true, name: true } },
+      service: { select: { id: true, name: true, resultTemplate: true } },
       encounter: {
         include: {
           patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true } },
@@ -629,6 +679,36 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
   if (!inv) return res.status(404).json({ error: "Investigation not found" });
   return res.json(inv);
 });
+
+// GET /api/investigations/:id/fhir — read-only FHIR R4 DiagnosticReport export for a
+// completed/partial MCS result. Internal-standardization only — no external FHIR server
+// is contacted; this just shapes our own data as valid FHIR JSON.
+router.get(
+  "/:id/fhir",
+  authorize(UserRole.LAB_SCIENTIST, UserRole.LAB_TECHNICIAN, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const inv = await prisma.investigation.findUnique({
+      where: { id: req.params.id as string },
+      include: {
+        service: { select: { name: true, resultTemplate: true } },
+        encounter: { include: { patient: { select: { firstName: true, lastName: true } } } },
+      },
+    });
+    if (!inv) return res.status(404).json({ error: "Investigation not found" });
+    if (inv.service.resultTemplate !== "MCS") {
+      return res.status(400).json({ error: "This investigation is not an MCS report" });
+    }
+    if (inv.status !== "COMPLETED" && inv.status !== "PARTIAL") {
+      return res.status(400).json({ error: "This investigation has no result to export yet" });
+    }
+    if (!inv.resultData || typeof inv.resultData !== "object" || !(inv.resultData as any).mcs) {
+      return res.status(400).json({ error: "This investigation has no MCS result data" });
+    }
+
+    const report = investigationToFhirDiagnosticReport(inv as any);
+    return res.json(report);
+  }
+);
 
 // PATCH /api/investigations/:id/result — lab tech enters result
 router.patch(

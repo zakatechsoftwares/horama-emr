@@ -14,6 +14,7 @@ interface Service {
   price: number;
   description: string | null;
   isActive: boolean;
+  resultTemplate: string | null;
 }
 
 const CATEGORIES = ["CONSULTATION", "PROCEDURE", "SURGICAL_PROCEDURE", "LABOUR", "ULTRASOUND", "AMENITY_WARD", "ANC", "INVESTIGATION", "LABORATORY", "RADIOLOGY", "NURSING", "WARD", "BLOOD_BANK", "OTHER"];
@@ -22,7 +23,7 @@ export default function AdminServicesPage() {
   const qc = useQueryClient();
   const [showModal, setShowModal] = useState(false);
   const [editService, setEditService] = useState<Service | null>(null);
-  const [form, setForm] = useState({ name: "", code: "", category: "CONSULTATION", price: "", description: "" });
+  const [form, setForm] = useState({ name: "", code: "", category: "CONSULTATION", price: "", description: "", resultTemplate: "" });
   const [actionError, setActionError] = useState("");
   const [filterCat, setFilterCat] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -43,14 +44,14 @@ export default function AdminServicesPage() {
 
   const openAdd = () => {
     setEditService(null);
-    setForm({ name: "", code: "", category: "CONSULTATION", price: "", description: "" });
+    setForm({ name: "", code: "", category: "CONSULTATION", price: "", description: "", resultTemplate: "" });
     setActionError("");
     setShowModal(true);
   };
 
   const openEdit = (s: Service) => {
     setEditService(s);
-    setForm({ name: s.name, code: s.code || "", category: s.category, price: String(s.price), description: s.description || "" });
+    setForm({ name: s.name, code: s.code || "", category: s.category, price: String(s.price), description: s.description || "", resultTemplate: s.resultTemplate || "" });
     setActionError("");
     setShowModal(true);
   };
@@ -60,9 +61,9 @@ export default function AdminServicesPage() {
     setActionError("");
     try {
       if (editService) {
-        await api.patch(`/services/${editService.id}`, { ...form, price: parseFloat(form.price) });
+        await api.patch(`/services/${editService.id}`, { ...form, price: parseFloat(form.price), resultTemplate: form.resultTemplate || null });
       } else {
-        await api.post("/services", { ...form, price: parseFloat(form.price) });
+        await api.post("/services", { ...form, price: parseFloat(form.price), resultTemplate: form.resultTemplate || null });
       }
       qc.invalidateQueries({ queryKey: ["admin-services"] });
       setShowModal(false);
@@ -129,6 +130,13 @@ export default function AdminServicesPage() {
                   <div>
                     <label className="form-label">Price (₦) *</label>
                     <input type="number" className="form-control" value={form.price} onChange={setF("price")} required min="0" step="0.01" />
+                  </div>
+                  <div>
+                    <label className="form-label">Result Entry Mode</label>
+                    <SearchableSelect className="form-control" value={form.resultTemplate} onChange={setF("resultTemplate")}>
+                      <option value="">Standard (auto-detect / free text)</option>
+                      <option value="MCS">Microscopy, Culture & Sensitivity (MCS)</option>
+                    </SearchableSelect>
                   </div>
                 </div>
                 <div style={{ marginTop: 16 }}>

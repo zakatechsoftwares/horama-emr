@@ -227,6 +227,33 @@ export default function DoctorResultsPage() {
                                 ))}
                               </tbody>
                             </table></div>
+                          ) : inv.resultData.mcs ? (
+                            <div>
+                              <div><strong>Specimen:</strong> {inv.resultData.mcs.specimenType || "—"}</div>
+                              <div><strong>Culture:</strong> {inv.resultData.mcs.culture?.growth === "No" ? "No growth" : (inv.resultData.mcs.culture?.organismIsolated || "—")}
+                                {inv.resultData.mcs.culture?.colonyCount && ` (${inv.resultData.mcs.culture.colonyCount})`}
+                              </div>
+                              {inv.resultData.mcs.sensitivity && inv.resultData.mcs.sensitivity.length > 0 && (
+                                <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 8 }}>
+                                  <thead>
+                                    <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
+                                      <th style={{ textAlign: "left", padding: "4px 0", fontSize: "0.72rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Antibiotic</th>
+                                      <th style={{ textAlign: "right", padding: "4px 0", fontSize: "0.72rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Result</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {inv.resultData.mcs.sensitivity.map((row: any, idx: number) => (
+                                      <tr key={idx} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                                        <td style={{ padding: "6px 0" }}>{row.antibioticName}</td>
+                                        <td style={{ padding: "6px 0", textAlign: "right", fontWeight: 700, color: row.result === "S" ? "var(--teal-400)" : row.result === "R" ? "var(--red-400)" : "var(--amber-400)" }}>
+                                          {row.result}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              )}
+                            </div>
                           ) : (
                             <pre style={{ whiteSpace: "pre-wrap", margin: 0, fontFamily: "inherit" }}>{JSON.stringify(inv.resultData, null, 2)}</pre>
                           )}
