@@ -4,7 +4,11 @@ type McsResultData = {
   mcs: {
     specimenType: string;
     microscopy: Record<string, string | undefined>;
-    culture: Record<string, string | undefined>;
+    culture: {
+      growth?: string;
+      organisms?: { organism: string; colonyCount: string }[];
+      cultureNotes?: string;
+    };
     sensitivity: { antibioticId: string; antibioticName: string; result: "S" | "I" | "R" }[];
   };
 };
@@ -36,8 +40,6 @@ const MICROSCOPY_LABELS: Record<string, string> = {
 
 const CULTURE_LABELS: Record<string, string> = {
   growth: "Growth",
-  organismIsolated: "Organism Isolated",
-  colonyCount: "Colony Count",
   cultureNotes: "Culture Notes",
 };
 
@@ -82,7 +84,7 @@ export function investigationToFhirDiagnosticReport(inv: McsInvestigation): Diag
     });
   }
 
-  const cultureComponents = Object.entries(mcs.culture)
+  const cultureComponents = Object.entries({ growth: mcs.culture.growth, cultureNotes: mcs.culture.cultureNotes })
     .filter(([, value]) => value)
     .map(([key, value]) => ({
       code: textConcept(CULTURE_LABELS[key] || key),
@@ -97,6 +99,19 @@ export function investigationToFhirDiagnosticReport(inv: McsInvestigation): Diag
       component: cultureComponents,
     });
   }
+
+  // A culture can grow more than one organism — each gets its own Observation,
+  // matching the same one-finding-per-Observation pattern used for sensitivity rows.
+  (mcs.culture.organisms || []).forEach((org, idx) => {
+    if (!org.organism) return;
+    observations.push({
+      resourceType: "Observation",
+      id: `culture-organism-${idx}`,
+      status: "final",
+      code: textConcept(org.organism),
+      valueString: org.colonyCount || undefined,
+    });
+  });
 
   mcs.sensitivity.forEach((row, idx) => {
     observations.push({

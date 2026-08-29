@@ -230,8 +230,13 @@ export default function DoctorResultsPage() {
                           ) : inv.resultData.mcs ? (
                             <div>
                               <div><strong>Specimen:</strong> {inv.resultData.mcs.specimenType || "—"}</div>
-                              <div><strong>Culture:</strong> {inv.resultData.mcs.culture?.growth === "No" ? "No growth" : (inv.resultData.mcs.culture?.organismIsolated || "—")}
-                                {inv.resultData.mcs.culture?.colonyCount && ` (${inv.resultData.mcs.culture.colonyCount})`}
+                              <div>
+                                <strong>Culture:</strong>{" "}
+                                {inv.resultData.mcs.culture?.organisms && inv.resultData.mcs.culture.organisms.length > 0
+                                  ? inv.resultData.mcs.culture.organisms.map((o: any, i: number) => (
+                                      <span key={i}>{i > 0 ? ", " : ""}{o.organism}{o.colonyCount ? ` (${o.colonyCount})` : ""}</span>
+                                    ))
+                                  : (inv.resultData.mcs.culture?.growth === "No" ? "No growth" : "—")}
                               </div>
                               {inv.resultData.mcs.sensitivity && inv.resultData.mcs.sensitivity.length > 0 && (
                                 <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 8 }}>

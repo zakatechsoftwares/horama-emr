@@ -125,15 +125,25 @@ export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabR
                       <td colSpan={3} style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.95rem", fontWeight: 700, background: "#f3f4f6" }}>Culture</td>
                     </tr>
                   );
-                  rows.push(
-                    <tr key="culture-result">
-                      <td style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>Result</td>
-                      <td colSpan={2} style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>
-                        {culture?.growth === "No" ? "No growth" : (culture?.organismIsolated || "--")}
-                        {culture?.colonyCount ? ` (${culture.colonyCount})` : ""}
-                      </td>
-                    </tr>
-                  );
+                  if (culture?.organisms && culture.organisms.length > 0) {
+                    culture.organisms.forEach((org: any, i: number) => rows.push(
+                      <tr key={`culture-organism-${i}`}>
+                        <td style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>{i === 0 ? "Organism Isolated" : ""}</td>
+                        <td colSpan={2} style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>
+                          {org.organism}{org.colonyCount ? ` (${org.colonyCount})` : ""}
+                        </td>
+                      </tr>
+                    ));
+                  } else {
+                    rows.push(
+                      <tr key="culture-result">
+                        <td style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>Result</td>
+                        <td colSpan={2} style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>
+                          {culture?.growth === "No" ? "No growth" : "--"}
+                        </td>
+                      </tr>
+                    );
+                  }
                   if (culture?.cultureNotes) {
                     rows.push(
                       <tr key="culture-notes">
