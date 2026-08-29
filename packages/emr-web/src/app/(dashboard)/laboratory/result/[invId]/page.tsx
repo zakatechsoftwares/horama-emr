@@ -15,17 +15,18 @@ import { formatExponents } from "@/lib/labFormat";
 interface NamedRange { label: string; rangeText: string }
 
 interface McsSensitivityRow { antibioticId: string; antibioticName: string; result: "S" | "I" | "R" }
+interface McsCulturedOrganism { organism: string; colonyCount: string }
 interface McsData {
   specimenType: string;
   microscopy: { appearance: string; wbcPusCells: string; rbc: string; epithelialCells: string; casts: string; organismsSeen: string; otherFindings: string };
-  culture: { growth: "" | "Yes" | "No"; organismIsolated: string; colonyCount: string; cultureNotes: string };
+  culture: { growth: "" | "Yes" | "No"; organisms: McsCulturedOrganism[]; cultureNotes: string };
   sensitivity: McsSensitivityRow[];
 }
 
 const EMPTY_MCS: McsData = {
   specimenType: "",
   microscopy: { appearance: "", wbcPusCells: "", rbc: "", epithelialCells: "", casts: "", organismsSeen: "", otherFindings: "" },
-  culture: { growth: "", organismIsolated: "", colonyCount: "", cultureNotes: "" },
+  culture: { growth: "", organisms: [], cultureNotes: "" },
   sensitivity: [],
 };
 
@@ -235,6 +236,30 @@ export default function LabResultPage() {
 
   const removeSensitivityRow = (idx: number) => {
     setMcsData((prev) => ({ ...prev, sensitivity: prev.sensitivity.filter((_, i) => i !== idx) }));
+  };
+
+  const addOrganismRow = () => {
+    setMcsData((prev) => ({
+      ...prev,
+      culture: { ...prev.culture, organisms: [...prev.culture.organisms, { organism: "", colonyCount: "" }] },
+    }));
+  };
+
+  const updateOrganismRow = (idx: number, field: keyof McsCulturedOrganism, value: string) => {
+    setMcsData((prev) => ({
+      ...prev,
+      culture: {
+        ...prev.culture,
+        organisms: prev.culture.organisms.map((row, i) => (i === idx ? { ...row, [field]: value } : row)),
+      },
+    }));
+  };
+
+  const removeOrganismRow = (idx: number) => {
+    setMcsData((prev) => ({
+      ...prev,
+      culture: { ...prev.culture, organisms: prev.culture.organisms.filter((_, i) => i !== idx) },
+    }));
   };
 
   const isPartial = useMemo(() => {
@@ -504,41 +529,62 @@ export default function LabResultPage() {
 
                   <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", padding: 20 }}>
                     <div style={{ fontWeight: 700, marginBottom: 16 }}>Culture</div>
-                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
-                      <div>
-                        <label className="form-label">Growth</label>
-                        <SearchableSelect
-                          className="form-control"
-                          value={mcsData.culture.growth}
-                          onChange={(e) => setMcsData((prev) => ({ ...prev, culture: { ...prev.culture, growth: e.target.value as McsData["culture"]["growth"] } }))}
-                          disabled={!canEdit || mcsLocked}
-                        >
-                          <option value="">-- Select --</option>
-                          <option value="Yes">Yes</option>
-                          <option value="No">No</option>
-                        </SearchableSelect>
-                      </div>
-                      <div>
-                        <label className="form-label">Organism Isolated</label>
-                        <input
-                          className="form-control"
-                          value={mcsData.culture.organismIsolated}
-                          onChange={(e) => setMcsData((prev) => ({ ...prev, culture: { ...prev.culture, organismIsolated: e.target.value } }))}
-                          disabled={!canEdit || mcsLocked}
-                          placeholder="e.g. Escherichia coli"
-                        />
-                      </div>
-                      <div>
-                        <label className="form-label">Colony Count</label>
-                        <input
-                          className="form-control"
-                          value={mcsData.culture.colonyCount}
-                          onChange={(e) => setMcsData((prev) => ({ ...prev, culture: { ...prev.culture, colonyCount: e.target.value } }))}
-                          disabled={!canEdit || mcsLocked}
-                          placeholder="e.g. 10^5 CFU/mL"
-                        />
-                      </div>
+                    <div style={{ marginBottom: 16, maxWidth: 260 }}>
+                      <label className="form-label">Growth</label>
+                      <SearchableSelect
+                        className="form-control"
+                        value={mcsData.culture.growth}
+                        onChange={(e) => setMcsData((prev) => ({ ...prev, culture: { ...prev.culture, growth: e.target.value as McsData["culture"]["growth"] } }))}
+                        disabled={!canEdit || mcsLocked}
+                      >
+                        <option value="">-- Select --</option>
+                        <option value="Yes">Yes</option>
+                        <option value="No">No</option>
+                      </SearchableSelect>
                     </div>
+
+                    <div style={{ marginBottom: 16 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                        <label className="form-label" style={{ margin: 0 }}>Organisms Isolated</label>
+                        {canEdit && !mcsLocked && (
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={addOrganismRow}>
+                            + Add Organism
+                          </button>
+                        )}
+                      </div>
+                      {mcsData.culture.organisms.length === 0 ? (
+                        <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
+                          {mcsData.culture.growth === "No" ? "No growth." : "No organisms added."}
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                          {mcsData.culture.organisms.map((row, idx) => (
+                            <div key={idx} style={{ display: "flex", gap: 8 }}>
+                              <input
+                                className="form-control"
+                                style={{ flex: 2 }}
+                                value={row.organism}
+                                onChange={(e) => updateOrganismRow(idx, "organism", e.target.value)}
+                                disabled={!canEdit || mcsLocked}
+                                placeholder="e.g. Escherichia coli"
+                              />
+                              <input
+                                className="form-control"
+                                style={{ flex: 1 }}
+                                value={row.colonyCount}
+                                onChange={(e) => updateOrganismRow(idx, "colonyCount", e.target.value)}
+                                disabled={!canEdit || mcsLocked}
+                                placeholder="e.g. 10^5 CFU/mL"
+                              />
+                              {canEdit && !mcsLocked && (
+                                <button type="button" className="btn btn-danger btn-sm" onClick={() => removeOrganismRow(idx)}>✕</button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
                     <div>
                       <label className="form-label">Culture Notes</label>
                       <textarea
@@ -733,7 +779,7 @@ export default function LabResultPage() {
               {isMcs ? (
                 <>
                   Specimen: {mcsData.specimenType || "N/A"}<br/>
-                  Organism: {mcsData.culture.organismIsolated || (mcsData.culture.growth === "No" ? "No growth" : "N/A")}<br/>
+                  Organisms: {mcsData.culture.organisms.length > 0 ? mcsData.culture.organisms.map(o => o.organism || "(unnamed)").join(", ") : (mcsData.culture.growth === "No" ? "No growth" : "N/A")}<br/>
                   Sensitivity rows: {mcsData.sensitivity.length}
                 </>
               ) : useStructured ? parameters.map(p => <div key={p.name}>{p.name}: {p.value ? formatExponents(p.value) : "(empty)"} {p.unit}</div>) : rawTextData}

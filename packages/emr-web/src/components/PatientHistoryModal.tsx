@@ -738,8 +738,12 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                                         </div>
                                       )}
                                       <div style={{ marginBottom: 8 }}>
-                                        <strong>Culture:</strong> {inv.resultData.mcs.culture?.growth === "No" ? "No growth" : (inv.resultData.mcs.culture?.organismIsolated || "—")}
-                                        {inv.resultData.mcs.culture?.colonyCount && ` (${inv.resultData.mcs.culture.colonyCount})`}
+                                        <strong>Culture:</strong>{" "}
+                                        {inv.resultData.mcs.culture?.organisms && inv.resultData.mcs.culture.organisms.length > 0
+                                          ? inv.resultData.mcs.culture.organisms.map((o: any, i: number) => (
+                                              <span key={i}>{i > 0 ? ", " : ""}{o.organism}{o.colonyCount ? ` (${o.colonyCount})` : ""}</span>
+                                            ))
+                                          : (inv.resultData.mcs.culture?.growth === "No" ? "No growth" : "—")}
                                       </div>
                                       {inv.resultData.mcs.sensitivity && inv.resultData.mcs.sensitivity.length > 0 && (
                                         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem" }}>
