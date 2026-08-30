@@ -8,6 +8,18 @@ import { wsManager } from "../lib/wsManager";
 const router = Router();
 router.use(authenticate);
 
+// A native <input type="date"> can occasionally be coerced into an out-of-range value
+// while typing (e.g. an extra digit landing in the year segment), which new Date()
+// happily accepts and produces a nonsensical year (seen in production as year 81998) —
+// Prisma then throws an unhandled "Could not convert argument value" error on create.
+// Reject anything outside a plausible human lifespan instead of trusting the raw input.
+function isValidDob(dob: string): boolean {
+  const parsed = new Date(dob);
+  if (isNaN(parsed.getTime())) return false;
+  const year = parsed.getUTCFullYear();
+  return year >= 1900 && year <= new Date().getUTCFullYear();
+}
+
 // GET /api/patients — search & list
 router.get("/", async (req: AuthRequest, res: Response) => {
   const { q, clinicalOnly, gender, excludeActiveLabour, vitalsRecorded, page = "1", limit = "20" } = req.query as Record<string, string>;
@@ -180,6 +192,7 @@ router.post(
       } = req.body;
 
       if (!firstName || !lastName || !phone) return res.status(400).json({ error: "Patient first name, last name, and phone number are required" });
+      if (dob && !isValidDob(dob)) return res.status(400).json({ error: "Please enter a valid date of birth" });
 
       const existingPhone = await prisma.patient.findFirst({ where: { phone } });
       if (existingPhone) {
@@ -255,6 +268,7 @@ router.patch(
         return res.status(400).json({ error: `Phone number ${phone} is already registered to ${existingPhone.firstName} ${existingPhone.lastName} (${existingPhone.hospitalNumber}).` });
       }
     }
+    if (dob && !isValidDob(dob)) return res.status(400).json({ error: "Please enter a valid date of birth" });
 
     const patient = await prisma.patient.update({
       where: { id: (req.params.id as string) },

@@ -233,6 +233,22 @@ router.post(
       return res.status(200).json({ message: "Draft investigations cleared" });
     }
 
+    // Guard against a stale service list in the ordering UI (e.g. an admin deleted a
+    // test after the doctor's page loaded it) — without this, the create below throws
+    // an unhandled FK violation and the whole order silently fails.
+    const requestedServiceIds: string[] = Array.from(new Set<string>(orders.map((o: any) => o.serviceId)));
+    const existingServices = await prisma.service.findMany({
+      where: { id: { in: requestedServiceIds } },
+      select: { id: true, name: true },
+    });
+    const existingServiceIds = new Set(existingServices.map((s) => s.id));
+    const missingServiceIds = requestedServiceIds.filter((id) => !existingServiceIds.has(id));
+    if (missingServiceIds.length > 0) {
+      return res.status(400).json({
+        error: `${missingServiceIds.length} of the selected test${missingServiceIds.length === 1 ? "" : "s"} no longer exist${missingServiceIds.length === 1 ? "s" : ""} in the catalog — please remove ${missingServiceIds.length === 1 ? "it" : "them"} and try again.`,
+      });
+    }
+
     const created = await prisma.$transaction(
       orders.map((o: any) =>
         prisma.investigation.create({

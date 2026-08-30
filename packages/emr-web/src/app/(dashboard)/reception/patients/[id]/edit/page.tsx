@@ -166,7 +166,7 @@ export default function EditPatientPage() {
                 <input className="form-control" value={form.lastName} onChange={set("lastName")} placeholder="e.g. Bello" required />
               </Field>
               <Field label="Date of Birth">
-                <input type="date" className="form-control" value={form.dob} onChange={set("dob")} />
+                <input type="date" className="form-control" value={form.dob} onChange={set("dob")} min="1900-01-01" max={new Date().toISOString().split("T")[0]} />
               </Field>
               <Field label="Phone Number">
                 <input type="tel" className="form-control" value={form.phone} onChange={set("phone")} placeholder="08012345678" />
