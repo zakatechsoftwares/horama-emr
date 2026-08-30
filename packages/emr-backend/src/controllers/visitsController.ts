@@ -220,6 +220,22 @@ router.post(
       return res.status(400).json({ error: "patientId and at least one serviceId required" });
     }
 
+    // Guard against a stale service list in the ordering UI (e.g. an admin deleted a
+    // test after the page loaded it) — checked before creating the visit/encounter so a
+    // stale reference can't leave an orphaned visit with no investigations behind.
+    const requestedServiceIds = [...new Set(serviceIds as string[])];
+    const existingServices = await prisma.service.findMany({
+      where: { id: { in: requestedServiceIds } },
+      select: { id: true },
+    });
+    const existingServiceIds = new Set(existingServices.map((s) => s.id));
+    const missingServiceIds = requestedServiceIds.filter((id) => !existingServiceIds.has(id));
+    if (missingServiceIds.length > 0) {
+      return res.status(400).json({
+        error: `${missingServiceIds.length} of the selected test${missingServiceIds.length === 1 ? "" : "s"} no longer exist${missingServiceIds.length === 1 ? "s" : ""} in the catalog — please remove ${missingServiceIds.length === 1 ? "it" : "them"} and try again.`,
+      });
+    }
+
     // Create a visit that skips the doctor and goes straight to WAITING_PAYMENT
     const startOfDay = new Date(new Date().toDateString());
     const endOfDay = new Date(startOfDay);

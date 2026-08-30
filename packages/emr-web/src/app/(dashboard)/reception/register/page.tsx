@@ -126,7 +126,7 @@ export default function RegisterPatientPage() {
                 <input className="form-control" value={form.lastName} onChange={set("lastName")} placeholder="e.g. Bello" required />
               </Field>
               <Field label="Date of Birth *">
-                <input type="date" className="form-control" value={form.dob} onChange={set("dob")} required />
+                <input type="date" className="form-control" value={form.dob} onChange={set("dob")} min="1900-01-01" max={new Date().toISOString().split("T")[0]} required />
               </Field>
               <Field label="Gender *">
                 <SearchableSelect className="form-control" value={form.gender} onChange={set("gender")} required>
