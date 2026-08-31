@@ -1,0 +1,151 @@
+import React, { useState } from "react";
+import toast from "react-hot-toast";
+import { format } from "date-fns";
+import { TheaterCase, clearTheaterCase, updateTheaterCase } from "@/lib/api/theater";
+import { TheaterChecklistPanel } from "./TheaterChecklistPanel";
+import { RecordOperationNoteModal } from "./RecordOperationNoteModal";
+
+const STATUS_BADGE: Record<string, string> = {
+  SCHEDULED: "badge-slate",
+  READY: "badge-teal",
+  CHECKED_IN: "badge-amber",
+  IN_PROGRESS: "badge-amber",
+  RECOVERY: "badge-teal",
+  COMPLETED: "badge-green",
+  CANCELLED: "badge-red",
+};
+
+export function TheaterQueueTable({ cases, onUpdate }: { cases: TheaterCase[]; onUpdate: () => void }) {
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [noteModalCase, setNoteModalCase] = useState<TheaterCase | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const handleClear = async (id: string) => {
+    setBusyId(id);
+    try {
+      await clearTheaterCase(id);
+      toast.success("Case cleared for theater");
+      onUpdate();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to clear case");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleComplete = async (id: string) => {
+    setBusyId(id);
+    try {
+      await updateTheaterCase(id, { status: "COMPLETED" });
+      toast.success("Case marked complete");
+      onUpdate();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to complete case");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCancel = async (id: string) => {
+    const reason = window.prompt("Reason for cancelling this case:");
+    if (!reason) return;
+    setBusyId(id);
+    try {
+      await updateTheaterCase(id, { status: "CANCELLED", cancelReason: reason });
+      toast.success("Case cancelled");
+      onUpdate();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to cancel case");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <>
+      {noteModalCase && (
+        <RecordOperationNoteModal
+          theaterCase={noteModalCase}
+          onClose={() => setNoteModalCase(null)}
+          onSuccess={onUpdate}
+        />
+      )}
+
+      <div className="overflow-x-auto">
+        <table className="emr-table">
+          <thead>
+            <tr>
+              <th style={{ width: 40 }}></th>
+              <th>Patient</th>
+              <th>Procedure</th>
+              <th>Room</th>
+              <th>Scheduled</th>
+              <th>Team</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cases.length === 0 && (
+              <tr><td colSpan={8} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No theater cases found.</td></tr>
+            )}
+            {cases.map((c) => {
+              const isExpanded = expanded === c.id;
+              const busy = busyId === c.id;
+              return (
+                <React.Fragment key={c.id}>
+                  <tr style={{ cursor: "pointer" }} onClick={() => setExpanded(isExpanded ? null : c.id)}>
+                    <td style={{ textAlign: "center", fontSize: 12 }}>{isExpanded ? "▼" : "▶"}</td>
+                    <td style={{ fontWeight: 600 }}>
+                      {c.patient.firstName} {c.patient.lastName}
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 400 }}>{c.patient.hospitalNumber}</div>
+                    </td>
+                    <td>{c.procedureName}{c.priority === "EMERGENCY" && <span className="badge badge-red" style={{ marginLeft: 8 }}>Emergency</span>}</td>
+                    <td>{c.theaterRoom?.name || "—"}</td>
+                    <td style={{ color: "var(--teal-400)" }}>{format(new Date(c.scheduledStart), "PPP p")}</td>
+                    <td style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                      Dr. {c.surgeon.firstName} {c.surgeon.lastName}
+                      {c.anaesthetist && <><br />Anaes: {c.anaesthetist.firstName} {c.anaesthetist.lastName}</>}
+                    </td>
+                    <td><span className={`badge ${STATUS_BADGE[c.status] || "badge-slate"}`}>{c.status.replace(/_/g, " ")}</span></td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        {c.status === "SCHEDULED" && (
+                          <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => handleClear(c.id)}>Clear for Theater</button>
+                        )}
+                        {c.status === "RECOVERY" && (
+                          <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => handleComplete(c.id)}>Mark Complete</button>
+                        )}
+                        {(c.status === "IN_PROGRESS" || c.status === "RECOVERY") && !c.operationNoteId && (
+                          <button className="btn btn-secondary btn-sm" onClick={() => setNoteModalCase(c)}>Record Operative Note</button>
+                        )}
+                        {c.status !== "COMPLETED" && c.status !== "CANCELLED" && (
+                          <button className="btn btn-secondary btn-sm" style={{ color: "var(--red-400)" }} disabled={busy} onClick={() => handleCancel(c.id)}>Cancel</button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                  {isExpanded && (
+                    <tr>
+                      <td colSpan={8} style={{ padding: 0 }}>
+                        <div style={{ padding: "16px 24px 20px 48px", background: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)" }}>
+                          {c.status === "CANCELLED" ? (
+                            <div style={{ color: "var(--text-muted)" }}>Cancelled: {c.cancelReason || "No reason given"}</div>
+                          ) : c.status === "SCHEDULED" ? (
+                            <div style={{ color: "var(--text-muted)" }}>Awaiting payment/authorization clearance before the safety checklist can begin.</div>
+                          ) : (
+                            <TheaterChecklistPanel theaterCase={c} onUpdate={onUpdate} />
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}

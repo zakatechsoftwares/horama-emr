@@ -171,6 +171,7 @@ export enum NotificationType {
   GENERAL = "GENERAL",
   LABOUR_UPDATE = "LABOUR_UPDATE",
   SYSTEM_MESSAGE = "SYSTEM_MESSAGE",
+  THEATER_UPDATE = "THEATER_UPDATE",
 }
 
 export enum ServiceCategory {

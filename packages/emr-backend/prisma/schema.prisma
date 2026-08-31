@@ -101,6 +101,15 @@ model User {
   transfusionsWitnessed   TransfusionRecord[]         @relation("transfusionWitnessedBy")
   patientDocumentsUploaded PatientDocument[]          @relation("patientDocumentUploadedBy")
 
+  theaterCasesCreated     TheaterCase[]              @relation("theaterCaseCreatedBy")
+  theaterCasesAsSurgeon   TheaterCase[]              @relation("theaterCaseSurgeon")
+  theaterCasesAsAnaesthetist TheaterCase[]            @relation("theaterCaseAnaesthetist")
+  theaterCasesAsScrubNurse TheaterCase[]              @relation("theaterCaseScrubNurse")
+  theaterCasesAsCirculatingNurse TheaterCase[]        @relation("theaterCaseCirculatingNurse")
+  theaterSignInsConfirmed TheaterCase[]               @relation("theaterSignIn")
+  theaterTimeOutsConfirmed TheaterCase[]              @relation("theaterTimeOut")
+  theaterSignOutsConfirmed TheaterCase[]              @relation("theaterSignOut")
+
   @@map("users")
 }
 
@@ -170,6 +179,7 @@ model Patient {
 
   transfusionRequests   TransfusionRequest[]
   documents             PatientDocument[]
+  theaterCases          TheaterCase[]
 
   @@map("patients")
 }
@@ -382,6 +392,7 @@ model Encounter {
   operationNote                OperationNote?     @relation("EncounterOperationNote")
   procedureConsents            ProcedureConsent[]
   transfusionRequests          TransfusionRequest[]
+  theaterCases                 TheaterCase[]
 
   @@map("encounters")
 }
@@ -519,6 +530,7 @@ model Admission {
   labourRecords      LabourRecord[]
   procedureConsents  ProcedureConsent[]
   transfusionRequests TransfusionRequest[]
+  theaterCases       TheaterCase[]
 
   @@map("admissions")
 }
@@ -1295,6 +1307,7 @@ enum NotificationType {
   GENERAL
   PURCHASE_REQUISITION
   LABOUR_UPDATE
+  THEATER_UPDATE
 }
 
 model OperationNote {
@@ -1326,8 +1339,85 @@ model OperationNote {
   encounter            Encounter? @relation("EncounterOperationNote", fields: [encounterId], references: [id])
   createdBy            User       @relation("opNoteCreatedBy", fields: [createdById], references: [id])
   periOperativeNurse   User?      @relation("periOpNurse", fields: [periOperativeNurseId], references: [id])
-  
+  theaterCase          TheaterCase? @relation("TheaterCaseOperationNote")
+
   @@map("operation_notes")
+}
+
+model TheaterRoom {
+  id          String        @id @default(uuid())
+  name        String        @unique
+  description String?
+  isActive    Boolean       @default(true)
+  cases       TheaterCase[]
+
+  @@map("theater_rooms")
+}
+
+enum TheaterCaseStatus {
+  SCHEDULED
+  READY
+  CHECKED_IN
+  IN_PROGRESS
+  RECOVERY
+  COMPLETED
+  CANCELLED
+}
+
+model TheaterCase {
+  id                   String            @id @default(uuid())
+  patientId            String
+  encounterId          String
+  admissionId          String?
+  theaterRoomId        String?
+
+  procedureName        String
+  priority             String            @default("ELECTIVE") // ELECTIVE, EMERGENCY
+
+  scheduledStart        DateTime
+  scheduledEnd          DateTime?
+  status                 TheaterCaseStatus @default(SCHEDULED)
+  cancelReason           String?
+
+  surgeonId             String
+  anaesthetistId        String?
+  scrubNurseId          String?
+  circulatingNurseId    String?
+
+  // WHO Surgical Safety Checklist — embedded Json per phase, following the same
+  // "Json? shape documented in code, not schema-enforced" convention already used
+  // for Investigation.resultData and LabourObservation.alertsTriggered.
+  signInData             Json?
+  signInConfirmedById    String?
+  signInConfirmedAt      DateTime?
+  timeOutData            Json?
+  timeOutConfirmedById   String?
+  timeOutConfirmedAt     DateTime?
+  signOutData            Json?
+  signOutConfirmedById   String?
+  signOutConfirmedAt     DateTime?
+
+  operationNoteId       String?           @unique
+
+  createdById           String
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  patient               Patient           @relation(fields: [patientId], references: [id])
+  encounter             Encounter         @relation(fields: [encounterId], references: [id])
+  admission             Admission?        @relation(fields: [admissionId], references: [id])
+  theaterRoom           TheaterRoom?      @relation(fields: [theaterRoomId], references: [id])
+  surgeon               User              @relation("theaterCaseSurgeon", fields: [surgeonId], references: [id])
+  anaesthetist          User?             @relation("theaterCaseAnaesthetist", fields: [anaesthetistId], references: [id])
+  scrubNurse            User?             @relation("theaterCaseScrubNurse", fields: [scrubNurseId], references: [id])
+  circulatingNurse      User?             @relation("theaterCaseCirculatingNurse", fields: [circulatingNurseId], references: [id])
+  signInConfirmedBy     User?             @relation("theaterSignIn", fields: [signInConfirmedById], references: [id])
+  timeOutConfirmedBy    User?             @relation("theaterTimeOut", fields: [timeOutConfirmedById], references: [id])
+  signOutConfirmedBy    User?             @relation("theaterSignOut", fields: [signOutConfirmedById], references: [id])
+  createdBy             User              @relation("theaterCaseCreatedBy", fields: [createdById], references: [id])
+  operationNote         OperationNote?    @relation("TheaterCaseOperationNote", fields: [operationNoteId], references: [id])
+
+  @@map("theater_cases")
 }
 
 enum AppointmentStatus {
