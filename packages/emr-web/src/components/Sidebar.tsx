@@ -28,6 +28,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Labour Ward", href: "/nurse/labour", icon: "👶" },
     { label: "Ward Rounds", href: "/nurse/ward", icon: "🛏️" },
     { label: "Admissions", href: "/nurse/admissions", icon: "🏥" },
+    { label: "Theater", href: "/nurse/theater", icon: "🔪" },
     { label: "Blood Transfusion", href: "/nurse/blood-transfusion", icon: "🩸" },
     { label: "IV/IM Administration", href: "/nurse/parenteral", icon: "💉" },
     { label: "Requisitions", href: "/nurse/requisitions", icon: "🛒" },
@@ -42,6 +43,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Pending Results", href: "/doctor/results", icon: "🧪" },
     { label: "Radiology Queue", href: "/radiology/queue", icon: "🩻" },
     { label: "Inpatients", href: "/doctor/inpatients", icon: "🛏️" },
+    { label: "Theater", href: "/doctor/theater", icon: "🔪" },
     { label: "Blood Transfusion", href: "/doctor/blood-transfusion", icon: "🩸" },
   ],
   [UserRole.PHARMACIST]: [
@@ -118,6 +120,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Family Accounts", href: "/admin/family", icon: "👨‍👩‍👧‍👦" },
     { label: "Corporate Accounts", href: "/admin/corporate", icon: "🏢" },
     { label: "Wards & Beds", href: "/admin/wards", icon: "🛏️" },
+    { label: "Theater Rooms", href: "/admin/theater-rooms", icon: "🔪" },
     { label: "Requisitions", href: "/admin/requisitions", icon: "🛒" },
     { label: "Settings", href: "/admin/settings", icon: "⚙️" },
   ],
