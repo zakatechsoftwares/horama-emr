@@ -46,7 +46,7 @@ function normalizeCategoryInput(cat: string): string {
 
 // POST /api/services — admin creates
 router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  let { name, code, category, price, description, resultTemplate } = req.body;
+  let { name, code, category, price, description } = req.body;
   if (!name || !category || price === undefined) {
     return res.status(400).json({ error: "name, category, and price are required" });
   }
@@ -56,7 +56,7 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
   category = normalizeCategoryInput(category);
   try {
     const service = await prisma.service.create({
-      data: { name, code: code ? code : null, category: category as any, price: parseFloat(price), description, resultTemplate: resultTemplate ? resultTemplate : null },
+      data: { name, code: code ? code : null, category: category as any, price: parseFloat(price), description },
     });
     return res.status(201).json(service);
   } catch (error: any) {
@@ -70,7 +70,7 @@ router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Respon
 
 // PATCH /api/services/:id
 router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  let { name, code, category, price, description, isActive, resultTemplate } = req.body;
+  let { name, code, category, price, description, isActive } = req.body;
   if (category && !VALID_CATEGORIES.includes(category)) {
     return res.status(400).json({ error: `Invalid category. Must be one of: ${VALID_CATEGORIES.join(", ")}` });
   }
@@ -84,7 +84,6 @@ router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Re
         name, code: code !== undefined ? (code ? code : null) : undefined, category,
         price: price !== undefined ? parseFloat(price) : undefined,
         description, isActive,
-        resultTemplate: resultTemplate !== undefined ? (resultTemplate ? resultTemplate : null) : undefined,
       },
     });
     return res.json(service);
@@ -96,6 +95,36 @@ router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Re
     return res.status(400).json({ error: "Failed to update service" });
   }
 });
+
+// PATCH /api/services/:id/result-format — lab staff choose how this test's result is entered
+// (deliberately separate from the admin create/update endpoint above: this is a lab
+// methodology decision, not a billing/catalog one, so LAB_TECHNICIAN/LAB_SCIENTIST can set
+// it directly without needing admin to pre-configure it when the service is created).
+const VALID_RESULT_TEMPLATES = [null, "MCS"];
+router.patch(
+  "/:id/result-format",
+  authorize(UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { resultTemplate } = req.body;
+    const normalized = resultTemplate ? resultTemplate : null;
+    if (!VALID_RESULT_TEMPLATES.includes(normalized)) {
+      return res.status(400).json({ error: `Invalid result format. Must be one of: Standard, MCS` });
+    }
+    const existing = await prisma.service.findUnique({ where: { id: req.params.id as string } });
+    if (!existing) return res.status(404).json({ error: "Service not found" });
+    // Lab-type tests aren't consistently categorized LABORATORY in this catalog — many
+    // (e.g. "Blood Culture") predate that category and are still tagged the older,
+    // catch-all INVESTIGATION. Accept either rather than silently excluding real tests.
+    if (!["LABORATORY", "INVESTIGATION"].includes(existing.category)) {
+      return res.status(400).json({ error: "Result format can only be set for LABORATORY or INVESTIGATION category tests" });
+    }
+    const service = await prisma.service.update({
+      where: { id: req.params.id as string },
+      data: { resultTemplate: normalized },
+    });
+    return res.json(service);
+  }
+);
 
 // DELETE /api/services/:id
 router.delete("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
