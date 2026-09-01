@@ -500,7 +500,7 @@ router.get("/dashboard", async (req: AuthRequest, res: Response) => {
 
 // GET /api/investigations/archive
 router.get("/archive", async (req: AuthRequest, res: Response) => {
-  const { search, startDate, endDate, page = "1", limit = "50" } = req.query as Record<string, string>;
+  const { search, startDate, endDate, serviceId, page = "1", limit = "50" } = req.query as Record<string, string>;
 
   const pageNum = parseInt(page, 10);
   const limitNum = parseInt(limit, 10);
@@ -510,6 +510,10 @@ router.get("/archive", async (req: AuthRequest, res: Response) => {
     status: "COMPLETED",
     service: { category: "LABORATORY" }
   };
+
+  if (serviceId) {
+    whereClause.serviceId = serviceId;
+  }
 
   if (search) {
     whereClause.encounter = {

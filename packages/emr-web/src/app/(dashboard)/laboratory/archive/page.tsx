@@ -1,8 +1,9 @@
 "use client";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { SearchableSelect } from "@/components/SearchableSelect";
 import Link from "next/link";
 
 interface ArchiveResponse {
@@ -15,13 +16,29 @@ interface ArchiveResponse {
   };
 }
 
+interface Service {
+  id: string;
+  name: string;
+  category: string;
+}
+
 export default function LaboratoryArchivePage() {
   const [search, setSearch] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [serviceId, setServiceId] = useState("");
   const [page, setPage] = useState(1);
 
-  const [activeFilters, setActiveFilters] = useState({ search: "", startDate: "", endDate: "", page: 1 });
+  const [activeFilters, setActiveFilters] = useState({ search: "", startDate: "", endDate: "", serviceId: "", page: 1 });
+
+  const { data: services = [] } = useQuery<Service[]>({
+    queryKey: ["services"],
+    queryFn: () => api.get("/services?all=true").then((r) => r.data),
+  });
+  const labTestOptions = useMemo(
+    () => services.filter((s) => s.category === "LABORATORY").sort((a, b) => a.name.localeCompare(b.name)),
+    [services]
+  );
 
   const { data, isLoading } = useQuery<ArchiveResponse>({
     queryKey: ["lab-archive", activeFilters],
@@ -33,6 +50,7 @@ export default function LaboratoryArchivePage() {
       if (activeFilters.search) queryParams.append("search", activeFilters.search);
       if (activeFilters.startDate) queryParams.append("startDate", activeFilters.startDate);
       if (activeFilters.endDate) queryParams.append("endDate", activeFilters.endDate);
+      if (activeFilters.serviceId) queryParams.append("serviceId", activeFilters.serviceId);
 
       return api.get(`/investigations/archive?${queryParams.toString()}`).then(r => r.data);
     },
@@ -40,7 +58,7 @@ export default function LaboratoryArchivePage() {
 
   const handleApplyFilters = (e: React.FormEvent) => {
     e.preventDefault();
-    setActiveFilters({ search, startDate, endDate, page: 1 });
+    setActiveFilters({ search, startDate, endDate, serviceId, page: 1 });
     setPage(1);
   };
 
@@ -90,23 +108,30 @@ export default function LaboratoryArchivePage() {
             </div>
             <div style={{ width: 160 }}>
               <label className="form-label">End Date</label>
-              <input 
-                type="date" 
-                className="form-control" 
-                value={endDate} 
-                onChange={e => setEndDate(e.target.value)} 
+              <input
+                type="date"
+                className="form-control"
+                value={endDate}
+                onChange={e => setEndDate(e.target.value)}
               />
+            </div>
+            <div style={{ flex: "1 1 220px" }}>
+              <label className="form-label">Test Name</label>
+              <SearchableSelect className="form-control" value={serviceId} onChange={e => setServiceId(e.target.value)}>
+                <option value="">All Tests</option>
+                {labTestOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </SearchableSelect>
             </div>
             <button type="submit" className="btn btn-primary" style={{ padding: "10px 24px" }}>
               🔍 Apply Filters
             </button>
-            <button 
-              type="button" 
-              className="btn btn-secondary" 
+            <button
+              type="button"
+              className="btn btn-secondary"
               style={{ padding: "10px 24px" }}
               onClick={() => {
-                setSearch(""); setStartDate(""); setEndDate("");
-                setActiveFilters({ search: "", startDate: "", endDate: "", page: 1 });
+                setSearch(""); setStartDate(""); setEndDate(""); setServiceId("");
+                setActiveFilters({ search: "", startDate: "", endDate: "", serviceId: "", page: 1 });
                 setPage(1);
               }}
             >
