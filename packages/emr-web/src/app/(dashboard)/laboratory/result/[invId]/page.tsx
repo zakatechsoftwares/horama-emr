@@ -31,8 +31,7 @@ const EMPTY_MCS: McsData = {
 };
 
 const MICROSCOPY_FIELDS: { key: keyof McsData["microscopy"]; label: string }[] = [
-  { key: "appearance", label: "Appearance" },
-  { key: "wbcPusCells", label: "WBC / Pus Cells" },
+  { key: "wbcPusCells", label: "Pus Cells" },
   { key: "rbc", label: "RBC" },
   { key: "epithelialCells", label: "Epithelial Cells" },
   { key: "casts", label: "Casts" },
