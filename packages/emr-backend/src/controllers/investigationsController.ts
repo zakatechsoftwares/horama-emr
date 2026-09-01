@@ -574,9 +574,18 @@ router.get("/archive", async (req: AuthRequest, res: Response) => {
 
 // GET /api/investigations — queue
 router.get("/", async (req: AuthRequest, res: Response) => {
-  const { status, patientId, category, isDisputed, orderedById } = req.query as Record<string, string>;
+  const { status, patientId, category, isDisputed, orderedById, labDiscipline } = req.query as Record<string, string>;
 
   const statusFilter = status ? (status.includes(",") ? { in: status.split(",") } : status) : undefined;
+
+  // RADIOLOGY and ULTRASOUND are separate ServiceCategory values, but the radiology
+  // queue treats them as one desk — mirror that here so ultrasound orders (e.g. from
+  // the doctor's quick-order "Order Now" button) actually show up when it asks for
+  // category=RADIOLOGY, instead of being silently excluded by an exact-match filter.
+  const serviceFilter: any = {};
+  if (category === "RADIOLOGY") serviceFilter.category = { in: ["RADIOLOGY", "ULTRASOUND"] };
+  else if (category) serviceFilter.category = category;
+  if (labDiscipline) serviceFilter.labDiscipline = labDiscipline;
 
   const investigations = await prisma.investigation.findMany({
     where: {
@@ -588,12 +597,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
           { encounter: { doctorId: orderedById } }
         ]
       } : {}),
-      // RADIOLOGY and ULTRASOUND are separate ServiceCategory values, but the radiology
-      // queue treats them as one desk — mirror that here so ultrasound orders (e.g. from
-      // the doctor's quick-order "Order Now" button) actually show up when it asks for
-      // category=RADIOLOGY, instead of being silently excluded by an exact-match filter.
-      ...(category === "RADIOLOGY" ? { service: { category: { in: ["RADIOLOGY", "ULTRASOUND"] } } }
-        : category ? { service: { category: category as any } } : {}),
+      ...(Object.keys(serviceFilter).length > 0 ? { service: serviceFilter } : {}),
       ...(isDisputed === "true" ? { isDisputed: true } : {}),
     },
     orderBy: (status?.includes("COMPLETED") || status?.includes("PARTIAL"))

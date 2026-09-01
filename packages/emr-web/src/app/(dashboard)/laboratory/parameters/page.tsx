@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { formatExponents } from "@/lib/labFormat";
+import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
 
 interface NamedRange {
@@ -25,7 +26,16 @@ interface Service {
   name: string;
   category: string;
   resultTemplate: string | null;
+  labDiscipline: string | null;
 }
+
+const LAB_DISCIPLINE_LABELS: Record<string, string> = {
+  HAEMATOLOGY: "Haematology",
+  IMMUNOLOGY: "Immunology",
+  CHEMICAL_PATHOLOGY: "Chemical Pathology",
+  MICROBIOLOGY: "Microbiology",
+  HISTOPATHOLOGY: "Histopathology",
+};
 
 type ParamFormData = { name: string; unit: string; refRange: string; referenceRanges: NamedRange[] };
 
@@ -33,6 +43,8 @@ const EMPTY_FORM: ParamFormData = { name: "", unit: "", refRange: "", referenceR
 
 export default function LabParametersPage() {
   const qc = useQueryClient();
+  const { user } = useAuthStore();
+  const canSetLabDiscipline = user?.role === "ADMIN" || (user?.role === "LAB_SCIENTIST" && user?.isHeadOfCadre === true);
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState<ParamFormData>(EMPTY_FORM);
@@ -151,6 +163,16 @@ export default function LabParametersPage() {
   );
   const formatService = useMemo(() => resultFormatEligibleServices.find((s) => s.id === formatServiceId), [resultFormatEligibleServices, formatServiceId]);
 
+  const labDisciplineMut = useMutation({
+    mutationFn: ({ serviceId, labDiscipline }: { serviceId: string; labDiscipline: string }) =>
+      api.patch(`/services/${serviceId}/lab-discipline`, { labDiscipline: labDiscipline || null }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["services"] });
+      toast.success("Lab discipline updated");
+    },
+    onError: (err: any) => toast.error(err.response?.data?.error || "Failed to update lab discipline"),
+  });
+
   const moveTestParam = (index: number, direction: -1 | 1) => {
     const target = index + direction;
     if (target < 0 || target >= testParams.length) return;
@@ -241,6 +263,27 @@ export default function LabParametersPage() {
                   <option value="">Standard (auto-detect / free text)</option>
                   <option value="MCS">Microscopy, Culture &amp; Sensitivity (MCS)</option>
                 </SearchableSelect>
+              </div>
+            )}
+            {formatService && (
+              <div>
+                <label className="form-label">Lab Discipline</label>
+                <SearchableSelect
+                  className="form-control"
+                  value={formatService.labDiscipline || ""}
+                  onChange={(e) => labDisciplineMut.mutate({ serviceId: formatService.id, labDiscipline: e.target.value })}
+                  disabled={!canSetLabDiscipline || labDisciplineMut.isPending}
+                >
+                  <option value="">Unclassified</option>
+                  {Object.entries(LAB_DISCIPLINE_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </SearchableSelect>
+                {!canSetLabDiscipline && (
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 6 }}>
+                    Only the head of the laboratory scientist cadre can change a test's discipline.
+                  </div>
+                )}
               </div>
             )}
           </div>

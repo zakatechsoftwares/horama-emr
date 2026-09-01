@@ -191,6 +191,14 @@ export enum ServiceCategory {
   BLOOD_BANK = "BLOOD_BANK",
 }
 
+export enum LabDiscipline {
+  HAEMATOLOGY = "HAEMATOLOGY",
+  IMMUNOLOGY = "IMMUNOLOGY",
+  CHEMICAL_PATHOLOGY = "CHEMICAL_PATHOLOGY",
+  MICROBIOLOGY = "MICROBIOLOGY",
+  HISTOPATHOLOGY = "HISTOPATHOLOGY",
+}
+
 // DrugItem.category values a NURSE role is permitted to prescribe (IV fluids &
 // consumables/supplies only — must match the strings used in DrugItem.category).
 export const NURSE_PRESCRIBABLE_DRUG_CATEGORIES = ["IV Fluid", "Consumable / Supply"];
