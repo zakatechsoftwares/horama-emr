@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { api } from "@/lib/api";
@@ -7,6 +7,9 @@ import { TopBar } from "@/components/TopBar";
 import { format } from "date-fns";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
+import { useReactToPrint } from "react-to-print";
+import { PrintableLabReportBatch } from "@/components/print/PrintableLabReportBatch";
+import toast from "react-hot-toast";
 import Link from "next/link";
 
 interface Investigation {
@@ -19,34 +22,51 @@ interface Investigation {
   isDisputed: boolean;
   reviewRequested: boolean;
   reviewedByScientist: boolean;
-  service: { name: string };
-  encounter: { 
-    id: string; 
-    patient: { id: string; firstName: string; lastName: string; hospitalNumber: string }; 
-    doctor?: { firstName: string; lastName: string } 
+  service: { name: string; category: string; labDiscipline: string | null };
+  encounter: {
+    id: string;
+    patient: { id: string; firstName: string; lastName: string; hospitalNumber: string };
+    doctor?: { firstName: string; lastName: string }
   };
 }
+
+const DISCIPLINE_TABS: { key: string; label: string }[] = [
+  { key: "ALL", label: "All" },
+  { key: "HAEMATOLOGY", label: "Haematology" },
+  { key: "IMMUNOLOGY", label: "Immunology" },
+  { key: "CHEMICAL_PATHOLOGY", label: "Chemical Pathology" },
+  { key: "MICROBIOLOGY", label: "Microbiology" },
+  { key: "HISTOPATHOLOGY", label: "Histopathology" },
+  { key: "UNCLASSIFIED", label: "Unclassified" },
+];
 
 export default function LaboratoryPage() {
   const { user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<"pending" | "partial" | "completed" | "disputed">("pending");
+  const [activeDiscipline, setActiveDiscipline] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedPatients, setExpandedPatients] = useState<string[]>([]);
 
   const toggleExpand = (patientId: string) => {
-    setExpandedPatients(prev => 
+    setExpandedPatients(prev =>
       prev.includes(patientId) ? prev.filter(p => p !== patientId) : [...prev, patientId]
     );
   };
 
   const statusQuery = activeTab === "pending" ? "PENDING" : activeTab === "partial" ? "PARTIAL" : "COMPLETED";
   const disputedQuery = activeTab === "disputed" ? "&isDisputed=true" : "";
+  const disciplineQuery = activeDiscipline !== "ALL" && activeDiscipline !== "UNCLASSIFIED" ? `&labDiscipline=${activeDiscipline}` : "";
 
-  const { data: queue = [], refetch } = useQuery<Investigation[]>({
-    queryKey: ["lab-queue", activeTab],
-    queryFn: () => api.get(`/investigations?status=${statusQuery}&category=LABORATORY${disputedQuery}`).then((r) => r.data),
+  const { data: rawQueue = [], refetch } = useQuery<Investigation[]>({
+    queryKey: ["lab-queue", activeTab, activeDiscipline],
+    queryFn: () => api.get(`/investigations?status=${statusQuery}&category=LABORATORY${disputedQuery}${disciplineQuery}`).then((r) => r.data),
     refetchInterval: 20_000,
   });
+
+  // "Unclassified" has no server-side param (no service has labDiscipline=null filterable
+  // the same way) — filter client-side against the already-small LABORATORY result set,
+  // same approach already used for searchQuery below.
+  const queue = activeDiscipline === "UNCLASSIFIED" ? rawQueue.filter((inv) => !inv.service.labDiscipline) : rawQueue;
 
   const alertLabStaff = useCallback((title: string, body: string) => {
     // Audio chime is now handled globally by TopBar's repeating queue alert (rings
@@ -78,6 +98,45 @@ export default function LaboratoryPage() {
   });
 
   const urgencyColor = { STAT: "badge-red", URGENT: "badge-amber", ROUTINE: "badge-slate" };
+
+  // Per-patient category-grouped print: fetch full result detail (including resultData,
+  // which this queue's list query deliberately omits to stay lightweight) only when a
+  // print is actually requested, then print once the batch component has rendered it.
+  const printRef = useRef<HTMLDivElement>(null);
+  const [printData, setPrintData] = useState<{ patient: any; investigations: any[] } | null>(null);
+  const [printingPatientId, setPrintingPatientId] = useState<string | null>(null);
+  const handlePrint = useReactToPrint({
+    contentRef: printRef,
+    documentTitle: printData ? `LabReport-${printData.patient.hospitalNumber}` : "LabReport",
+  });
+
+  useEffect(() => {
+    // Deliberately not clearing printData after calling handlePrint(): react-to-print
+    // needs the hidden content to stay mounted while it captures/renders the print job,
+    // so it's left in place (harmless, display:none) until the next print request
+    // overwrites it with a different patient's data.
+    if (printData) handlePrint();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [printData]);
+
+  const handlePrintPatient = async (group: any) => {
+    const completed = group.investigations.filter((inv: Investigation) => inv.status === "COMPLETED");
+    if (completed.length === 0) {
+      toast.error("No completed results to print for this patient.");
+      return;
+    }
+    setPrintingPatientId(group.patient.id);
+    try {
+      const full = await Promise.all(
+        completed.map((inv: Investigation) => api.get(`/investigations/${inv.id}`).then((r) => r.data))
+      );
+      setPrintData({ patient: group.patient, investigations: full });
+    } catch {
+      toast.error("Failed to load results for printing.");
+    } finally {
+      setPrintingPatientId(null);
+    }
+  };
 
   const groupedQueue = queue.reduce((acc, inv) => {
     const pId = inv.encounter.patient.id;
@@ -113,6 +172,13 @@ export default function LaboratoryPage() {
   return (
     <>
       <TopBar title="Laboratory Queue" subtitle="Manage test requests and results" />
+
+      {printData && (
+        <div style={{ display: "none" }}>
+          <PrintableLabReportBatch ref={printRef} patient={printData.patient} investigations={printData.investigations} />
+        </div>
+      )}
+
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
 
@@ -147,6 +213,18 @@ export default function LaboratoryPage() {
           </button>
         </div>
 
+        <div style={{ display: "flex", gap: "8px", marginBottom: "16px", flexWrap: "wrap" }}>
+          {DISCIPLINE_TABS.map((d) => (
+            <button
+              key={d.key}
+              className={`btn btn-sm ${activeDiscipline === d.key ? "btn-primary" : "btn-secondary"}`}
+              onClick={() => setActiveDiscipline(d.key)}
+            >
+              {d.label}
+            </button>
+          ))}
+        </div>
+
         </div>
 
         <div className="table-scroll-container animate-fade-up">
@@ -178,18 +256,19 @@ export default function LaboratoryPage() {
                   <th>Arrival Time</th>
                   <th>Tests Count</th>
                   <th>Highest Urgency</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {groupedPatients.length === 0 && (
-                  <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No records found in this queue.</td></tr>
+                  <tr><td colSpan={8} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No records found in this queue.</td></tr>
                 )}
                 {groupedPatients.map((group) => {
                   const isExpanded = expandedPatients.includes(group.patient.id);
                   return (
                     <React.Fragment key={group.patient.id}>
-                      <tr 
-                        onClick={() => toggleExpand(group.patient.id)} 
+                      <tr
+                        onClick={() => toggleExpand(group.patient.id)}
                         style={{ cursor: "pointer", background: isExpanded ? "var(--bg-secondary)" : "transparent" }}
                       >
                         <td style={{ textAlign: "center", fontSize: "12px" }}>{isExpanded ? "▼" : "▶"}</td>
@@ -199,10 +278,21 @@ export default function LaboratoryPage() {
                         <td style={{ color: "var(--teal-400)" }}>{format(new Date(group.createdAt), "PPP p")}</td>
                         <td><span className="badge badge-slate">{group.investigations.length} Tests</span></td>
                         <td><span className={`badge ${urgencyColor[group.urgency as keyof typeof urgencyColor] || "badge-slate"}`}>{group.urgency}</span></td>
+                        <td onClick={(e) => e.stopPropagation()}>
+                          {activeTab === "completed" && (
+                            <button
+                              className="btn btn-secondary btn-sm"
+                              disabled={printingPatientId === group.patient.id}
+                              onClick={() => handlePrintPatient(group)}
+                            >
+                              {printingPatientId === group.patient.id ? "Loading..." : "🖨️ Print Results"}
+                            </button>
+                          )}
+                        </td>
                       </tr>
                       {isExpanded && (
                         <tr>
-                          <td colSpan={7} style={{ padding: 0 }}>
+                          <td colSpan={8} style={{ padding: 0 }}>
                             <div style={{ padding: "16px 24px 16px 48px", background: "var(--bg-tertiary)", borderBottom: "1px solid var(--border-color)" }}>
                               <div className="overflow-x-auto"><table className="emr-table" style={{ background: "var(--bg-primary)", borderRadius: "8px", overflow: "hidden" }}>
                                 <thead>

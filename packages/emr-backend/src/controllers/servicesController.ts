@@ -126,6 +126,36 @@ router.patch(
   }
 );
 
+// PATCH /api/services/:id/lab-discipline — classify which lab bench/department performs
+// this test. Unlike result-format above, this is restricted to the HEAD of the laboratory
+// scientist cadre (plus ADMIN as the usual override) — a department-policy decision, not
+// something every technician/scientist should be able to change per shift.
+const VALID_LAB_DISCIPLINES = [null, "HAEMATOLOGY", "IMMUNOLOGY", "CHEMICAL_PATHOLOGY", "MICROBIOLOGY", "HISTOPATHOLOGY"];
+router.patch(
+  "/:id/lab-discipline",
+  authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    if (req.user!.role === UserRole.LAB_SCIENTIST && !req.user!.isHeadOfCadre) {
+      return res.status(403).json({ error: "Only the head of the laboratory scientist cadre can set a test's lab discipline" });
+    }
+    const { labDiscipline } = req.body;
+    const normalized = labDiscipline ? labDiscipline : null;
+    if (!VALID_LAB_DISCIPLINES.includes(normalized)) {
+      return res.status(400).json({ error: "Invalid lab discipline" });
+    }
+    const existing = await prisma.service.findUnique({ where: { id: req.params.id as string } });
+    if (!existing) return res.status(404).json({ error: "Service not found" });
+    if (!["LABORATORY", "INVESTIGATION"].includes(existing.category)) {
+      return res.status(400).json({ error: "Lab discipline can only be set for LABORATORY or INVESTIGATION category tests" });
+    }
+    const service = await prisma.service.update({
+      where: { id: req.params.id as string },
+      data: { labDiscipline: normalized as any },
+    });
+    return res.json(service);
+  }
+);
+
 // DELETE /api/services/:id
 router.delete("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {

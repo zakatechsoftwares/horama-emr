@@ -549,6 +549,10 @@ model Service {
   // service name for MCS, since names like "URINE M/C/S" would otherwise collide with
   // the existing "urine" substring check for the plain Urinalysis template.
   resultTemplate String?
+  // Which lab bench/department performs this test — null means unclassified (existing
+  // services default here; classified over time by the head lab scientist rather than
+  // all at once). Only meaningful for LABORATORY/INVESTIGATION category services.
+  labDiscipline  LabDiscipline?
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   investigations Investigation[]
@@ -558,6 +562,14 @@ model Service {
   labParameters  ServiceLabParameter[]
 
   @@map("services")
+}
+
+enum LabDiscipline {
+  HAEMATOLOGY
+  IMMUNOLOGY
+  CHEMICAL_PATHOLOGY
+  MICROBIOLOGY
+  HISTOPATHOLOGY
 }
 
 model DrugItem {
