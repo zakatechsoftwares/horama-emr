@@ -24,6 +24,7 @@ interface Service {
   id: string;
   name: string;
   category: string;
+  resultTemplate: string | null;
 }
 
 type ParamFormData = { name: string; unit: string; refRange: string; referenceRanges: NamedRange[] };
@@ -130,6 +131,26 @@ export default function LabParametersPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["test-lab-parameters", selectedServiceId] }),
   });
 
+  const resultFormatMut = useMutation({
+    mutationFn: ({ serviceId, resultTemplate }: { serviceId: string; resultTemplate: string }) =>
+      api.patch(`/services/${serviceId}/result-format`, { resultTemplate: resultTemplate || null }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["services"] });
+      toast.success("Result format updated");
+    },
+    onError: (err: any) => toast.error(err.response?.data?.error || "Failed to update result format"),
+  });
+
+  const [formatServiceId, setFormatServiceId] = useState("");
+  // Lab-type tests aren't consistently categorized LABORATORY in this catalog — many
+  // predate that category and are still tagged the older, catch-all INVESTIGATION
+  // (e.g. "Blood Culture"), so this list is deliberately broader than labServices above.
+  const resultFormatEligibleServices = useMemo(
+    () => services.filter((s) => s.category === "LABORATORY" || s.category === "INVESTIGATION").sort((a, b) => a.name.localeCompare(b.name)),
+    [services]
+  );
+  const formatService = useMemo(() => resultFormatEligibleServices.find((s) => s.id === formatServiceId), [resultFormatEligibleServices, formatServiceId]);
+
   const moveTestParam = (index: number, direction: -1 | 1) => {
     const target = index + direction;
     if (target < 0 || target >= testParams.length) return;
@@ -186,6 +207,45 @@ export default function LabParametersPage() {
     <>
       <TopBar title="Standard Lab Parameters" subtitle="Manage which parameters make up each laboratory test" />
       <div className="page-content">
+        <div className="glass animate-fade-up" style={{ marginBottom: 20 }}>
+          <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)" }}>
+            <div className="section-title">Result Format</div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>
+              Choose how result entry works for a test — Standard (structured parameters or free text) or
+              Microscopy, Culture &amp; Sensitivity (MCS).
+            </div>
+          </div>
+          <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 16, maxWidth: 420 }}>
+            <div>
+              <label className="form-label">Test</label>
+              <SearchableSelect
+                className="form-control"
+                value={formatServiceId}
+                onChange={(e) => setFormatServiceId(e.target.value)}
+              >
+                <option value="">-- Select a test --</option>
+                {resultFormatEligibleServices.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </SearchableSelect>
+            </div>
+            {formatService && (
+              <div>
+                <label className="form-label">Format</label>
+                <SearchableSelect
+                  className="form-control"
+                  value={formatService.resultTemplate || ""}
+                  onChange={(e) => resultFormatMut.mutate({ serviceId: formatService.id, resultTemplate: e.target.value })}
+                  disabled={resultFormatMut.isPending}
+                >
+                  <option value="">Standard (auto-detect / free text)</option>
+                  <option value="MCS">Microscopy, Culture &amp; Sensitivity (MCS)</option>
+                </SearchableSelect>
+              </div>
+            )}
+          </div>
+        </div>
+
         <div className="glass animate-fade-up">
           <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)" }}>
             <div className="section-title">Test Parameters</div>
