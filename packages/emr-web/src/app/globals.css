@@ -153,6 +153,23 @@ body {
 
 select.form-control option { background: var(--navy-800); }
 
+/* Native date/time picker icon renders dark by default — invert to white so it's visible on our dark inputs */
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator,
+input[type="week"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  cursor: pointer;
+}
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"],
+input[type="month"],
+input[type="week"] {
+  color-scheme: dark;
+}
+
 /* ─── Modals ─────────────────────────────────────────────────────────────────── */
 .modal-overlay,
 .modal-backdrop {
