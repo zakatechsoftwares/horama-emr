@@ -773,13 +773,41 @@ export default function LabResultPage() {
             <p>You are about to save this result. {isPartial ? "It will be saved as PARTIAL." : "It will be marked as COMPLETED and sent to the doctor."}</p>
             {reviewRequested && <p style={{ color: "var(--amber-400)" }}>⚠️ You have requested a review from a Lab Scientist.</p>}
             
-            <div style={{ background: "var(--bg-tertiary)", padding: 16, borderRadius: 8, margin: "20px 0", maxHeight: 200, overflowY: "auto" }}>
+            <div style={{ background: "var(--bg-tertiary)", padding: 16, borderRadius: 8, margin: "20px 0", maxHeight: 340, overflowY: "auto" }}>
               <strong>Summary:</strong> {result || "N/A"}<br/><br/>
               {isMcs ? (
                 <>
-                  Specimen: {mcsData.specimenType || "N/A"}<br/>
-                  Organisms: {mcsData.culture.organisms.length > 0 ? mcsData.culture.organisms.map(o => o.organism || "(unnamed)").join(", ") : (mcsData.culture.growth === "No" ? "No growth" : "N/A")}<br/>
-                  Sensitivity rows: {mcsData.sensitivity.length}
+                  <div><strong>Specimen:</strong> {mcsData.specimenType || "N/A"}</div>
+
+                  {MICROSCOPY_FIELDS.some((f) => mcsData.microscopy[f.key]) && (
+                    <>
+                      <div style={{ marginTop: 10 }}><strong>Microscopy:</strong></div>
+                      {MICROSCOPY_FIELDS.filter((f) => mcsData.microscopy[f.key]).map((f) => (
+                        <div key={f.key} style={{ paddingLeft: 12 }}>{f.label}: {mcsData.microscopy[f.key]}</div>
+                      ))}
+                    </>
+                  )}
+
+                  <div style={{ marginTop: 10 }}><strong>Culture:</strong> {mcsData.culture.growth || "N/A"}</div>
+                  {mcsData.culture.organisms.length > 0 && (
+                    <div style={{ paddingLeft: 12 }}>
+                      {mcsData.culture.organisms.map((o, i) => (
+                        <div key={i}>{o.organism || "(unnamed)"}{o.colonyCount ? ` — ${o.colonyCount}` : ""}</div>
+                      ))}
+                    </div>
+                  )}
+                  {mcsData.culture.cultureNotes && (
+                    <div style={{ paddingLeft: 12 }}>Notes: {mcsData.culture.cultureNotes}</div>
+                  )}
+
+                  {mcsData.sensitivity.length > 0 && (
+                    <>
+                      <div style={{ marginTop: 10 }}><strong>Sensitivity:</strong></div>
+                      {mcsData.sensitivity.map((row, i) => (
+                        <div key={i} style={{ paddingLeft: 12 }}>{row.antibioticName || "(unnamed)"}: {row.result || "—"}</div>
+                      ))}
+                    </>
+                  )}
                 </>
               ) : useStructured ? parameters.map(p => <div key={p.name}>{p.name}: {p.value ? formatExponents(p.value) : "(empty)"} {p.unit}</div>) : rawTextData}
             </div>
