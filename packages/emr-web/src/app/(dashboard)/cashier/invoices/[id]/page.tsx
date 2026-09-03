@@ -76,7 +76,10 @@ export default function InvoicePage() {
   });
   const isProprietor = user?.role === UserRole.PROPRIETOR;
   const isAccountant = user?.role === UserRole.ACCOUNTANT;
-  const isReadOnlyRole = isProprietor || isAccountant;
+  const isAdmin = user?.role === UserRole.ADMIN;
+  // Only the Cashier receives payment — Admin can view/manage the invoice here but not
+  // process payment, same restriction as Proprietor/Accountant.
+  const isReadOnlyRole = isProprietor || isAccountant || isAdmin;
 
   const [payMethod, setPayMethod] = useState("CASH");
   const [payAmount, setPayAmount] = useState("");

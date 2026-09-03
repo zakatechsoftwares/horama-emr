@@ -273,7 +273,7 @@ router.use(authenticate);
 // POST /api/payments
 router.post(
   "/",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     let { invoiceId, amount, method, reference, notes } = req.body;
     if (!invoiceId || amount === undefined || amount === null || !method) {
@@ -695,7 +695,7 @@ router.get("/receipts/:receiptNo", async (req: AuthRequest, res: Response) => {
 });
 router.post(
   "/moniepoint-link",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { invoiceId, amount } = req.body;
     if (!invoiceId || !amount)
@@ -722,7 +722,7 @@ router.post(
 // POST /api/payments/moniepoint-pos
 router.post(
   "/moniepoint-pos",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { invoiceId, amount } = req.body;
     if (!invoiceId || !amount)
@@ -753,7 +753,7 @@ import { sendWhatsappMessage } from "../services/whatsappService";
 // POST /api/payments/send-whatsapp-link
 router.post(
   "/send-whatsapp-link",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { invoiceId, amount, phone } = req.body;
     if (!invoiceId || !amount || !phone)
@@ -794,7 +794,7 @@ router.post(
 // POST /api/payments/send-family-whatsapp-link
 router.post(
   "/send-family-whatsapp-link",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { familyProfileId, amount, phone } = req.body;
     if (!familyProfileId || !amount || !phone)
@@ -835,7 +835,7 @@ router.post(
 // POST /api/payments/moniepoint-transfer
 router.post(
   "/moniepoint-transfer",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { invoiceId, amount } = req.body;
     if (!invoiceId || !amount)
@@ -883,7 +883,7 @@ const simulateMoniepointWebhook = async (transactionRef: string) => {
 
 router.post(
   "/family-moniepoint-link",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { familyProfileId, amount } = req.body;
     if (!familyProfileId || !amount)
@@ -908,7 +908,7 @@ router.post(
 
 router.post(
   "/family-moniepoint-pos",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { familyProfileId, amount } = req.body;
     if (!familyProfileId || !amount)
@@ -935,7 +935,7 @@ router.post(
 
 router.post(
   "/family-moniepoint-transfer",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { familyProfileId, amount } = req.body;
     if (!familyProfileId || !amount)
@@ -966,7 +966,7 @@ router.post(
 
 router.post(
   "/patient-wallet-moniepoint-link",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { patientId, amount } = req.body;
     if (!patientId || !amount)
@@ -992,7 +992,7 @@ router.post(
 
 router.post(
   "/patient-wallet-moniepoint-pos",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { patientId, amount } = req.body;
     if (!patientId || !amount)
@@ -1020,7 +1020,7 @@ router.post(
 
 router.post(
   "/patient-wallet-moniepoint-transfer",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { patientId, amount } = req.body;
     if (!patientId || !amount)
@@ -1051,7 +1051,7 @@ router.post(
 // POST /api/payments/send-patient-wallet-whatsapp-link
 router.post(
   "/send-patient-wallet-whatsapp-link",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { patientId, amount, phone } = req.body;
     if (!patientId || !amount || !phone)
@@ -1093,7 +1093,7 @@ router.post(
 // POST /api/payments/confirm-moniepoint-transaction
 router.post(
   "/confirm-moniepoint-transaction",
-  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { transactionRef } = req.body;
     if (!transactionRef) return res.status(400).json({ error: "transactionRef is required" });
