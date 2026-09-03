@@ -42,6 +42,7 @@ export default function ProprietorRequisitionsPage() {
   const { user } = useAuthStore();
 
   // Filters
+  const [searchTerm, setSearchTerm] = useState("");
   const [filterDept, setFilterDept] = useState("ALL");
   const [filterStatus, setFilterStatus] = useState("ALL");
   const [filterPriority, setFilterPriority] = useState("ALL");
@@ -89,8 +90,16 @@ export default function ProprietorRequisitionsPage() {
     return { bg: "rgba(234,179,8,0.12)", color: "#ca8a04", label: "PENDING" };
   };
 
-  const pendingCount = requisitions.filter(r => r.status === "PENDING" || r.status === "REVIEWED").length;
-  const urgentCount = requisitions.filter(r => r.priority === "URGENT" && (r.status === "PENDING" || r.status === "REVIEWED")).length;
+  // Free-text search applies client-side on top of the server-filtered (department/status/priority) list
+  const displayedRequisitions = requisitions.filter(r => {
+    if (!searchTerm) return true;
+    const q = searchTerm.toLowerCase();
+    const requesterName = `${r.requestedBy.firstName} ${r.requestedBy.lastName}`.toLowerCase();
+    return r.itemDescription.toLowerCase().includes(q) || r.department.toLowerCase().includes(q) || requesterName.includes(q);
+  });
+
+  const pendingCount = displayedRequisitions.filter(r => r.status === "PENDING" || r.status === "REVIEWED").length;
+  const urgentCount = displayedRequisitions.filter(r => r.priority === "URGENT" && (r.status === "PENDING" || r.status === "REVIEWED")).length;
 
   return (
     <>
@@ -101,7 +110,7 @@ export default function ProprietorRequisitionsPage() {
           {/* Summary cards */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12, marginBottom: 12 }}>
           <div className="glass" style={{ padding: 12, textAlign: "center" }}>
-            <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--teal-400)" }}>{requisitions.length}</div>
+            <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--teal-400)" }}>{displayedRequisitions.length}</div>
             <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>Total Shown</div>
           </div>
           <div className="glass" style={{ padding: 12, textAlign: "center" }}>
@@ -116,6 +125,14 @@ export default function ProprietorRequisitionsPage() {
 
           {/* Filter bar */}
           <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center", background: "rgba(255,255,255,0.02)", padding: 16, borderRadius: 12, border: "1px solid rgba(255,255,255,0.05)" }}>
+            <input
+              type="text"
+              className="form-control"
+              style={{ padding: "6px 12px", fontSize: "0.85rem", width: 220 }}
+              placeholder="Search item, dept, or requester..."
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+            />
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <label style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Department:</label>
             <SearchableSelect className="form-control" style={{ padding: "6px 12px", fontSize: "0.85rem", width: "auto" }} value={filterDept} onChange={e => setFilterDept(e.target.value)}>
@@ -142,7 +159,7 @@ export default function ProprietorRequisitionsPage() {
         <div className="table-scroll-container animate-fade-up">
           {loading ? (
             <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Loading...</div>
-          ) : requisitions.length === 0 ? (
+          ) : displayedRequisitions.length === 0 ? (
             <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>
               No requisitions found for the selected filters.
             </div>
@@ -164,7 +181,7 @@ export default function ProprietorRequisitionsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {requisitions.map((req) => {
+                  {displayedRequisitions.map((req) => {
                     const statusStyle = getStatusStyle(req.status, req.deliveredAt);
                     const isUrgentPending = req.priority === "URGENT" && (req.status === "PENDING" || req.status === "REVIEWED");
                     return (
