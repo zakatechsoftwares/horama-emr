@@ -78,7 +78,7 @@ export default function AdminTheaterRoomsPage() {
                     ⚠️ {actionError}
                   </div>
                 )}
-                <div style={{ display: "flex", gap: 10 }}>
+                <div style={{ display: "flex", gap: 10, borderTop: "1px solid var(--border-color)", paddingTop: 18 }}>
                   <button type="submit" className="btn btn-primary">✅ {editRoom ? "Save Changes" : "Create Room"}</button>
                   <button type="button" className="btn btn-secondary" onClick={() => { setShowModal(false); setEditRoom(null); }}>Cancel</button>
                 </div>

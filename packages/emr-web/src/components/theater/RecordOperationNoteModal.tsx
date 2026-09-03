@@ -91,7 +91,7 @@ export function RecordOperationNoteModal({ theaterCase, onClose, onSuccess }: { 
               <input type="number" min="0" className="form-control" value={form.estimatedBloodLossMl} onChange={(e) => setForm((p) => ({ ...p, estimatedBloodLossMl: e.target.value }))} />
             </div>
           </div>
-          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", borderTop: "1px solid var(--border-color)", paddingTop: 18 }}>
             <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
             <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Saving..." : "Save Operative Note"}</button>
           </div>

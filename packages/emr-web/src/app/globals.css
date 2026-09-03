@@ -214,7 +214,38 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   background: var(--bg-card, var(--navy-800));
   z-index: 10;
   border-bottom: 1px solid var(--border-color);
+  /* Default layout for the near-universal title + close-button shape — an
+     inline style on the element (e.g. custom padding) still overrides this. */
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 24px;
+  gap: 12px;
 }
+
+/* Small icon-only button, e.g. a modal's "×" close button. */
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.btn-icon:hover { background: rgba(255,255,255,0.08); color: var(--text-primary); }
+
+/* Subtle hover feedback for a clickable row that isn't a <button>/<table> row
+   (e.g. a search result or list item picked from a modal). */
+.hover-bg { transition: background 0.15s ease; }
+.hover-bg:hover { background: rgba(255,255,255,0.045); }
 
 .modal-footer {
   position: sticky;
