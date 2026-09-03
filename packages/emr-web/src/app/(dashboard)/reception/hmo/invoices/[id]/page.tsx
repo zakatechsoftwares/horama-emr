@@ -46,6 +46,7 @@ interface Invoice {
   };
   encounter?: {
     isObstetric?: boolean;
+    lmp?: string;
     edd?: string;
     differentialDiagnoses?: string[];
   };
@@ -89,8 +90,8 @@ export default function HmoInvoicePage() {
   };
 
   // Shared authorization-request details — policy number, when the request was raised,
-  // the working diagnosis, and (for ANC/obstetric encounters) the EDD — used by both the
-  // WhatsApp message and the email draft below.
+  // the working diagnosis, and (for ANC/obstetric encounters) the LMP and EDD — used by both
+  // the WhatsApp message and the email draft below.
   const buildAuthDetailsText = () => {
     const requestDate = new Date().toLocaleDateString("en-GB");
     const diagnosisText = inv.encounter?.differentialDiagnoses && inv.encounter.differentialDiagnoses.length > 0
@@ -101,8 +102,13 @@ export default function HmoInvoicePage() {
       `Date of Request: ${requestDate}`,
       `Diagnosis: ${diagnosisText}`,
     ];
-    if (inv.encounter?.isObstetric && inv.encounter?.edd) {
-      lines.push(`Estimated Date of Delivery (EDD): ${new Date(inv.encounter.edd).toLocaleDateString("en-GB")}`);
+    if (inv.encounter?.isObstetric) {
+      if (inv.encounter?.lmp) {
+        lines.push(`Last Menstrual Period (LMP): ${new Date(inv.encounter.lmp).toLocaleDateString("en-GB")}`);
+      }
+      if (inv.encounter?.edd) {
+        lines.push(`Estimated Date of Delivery (EDD): ${new Date(inv.encounter.edd).toLocaleDateString("en-GB")}`);
+      }
     }
     return lines.join("\n");
   };
