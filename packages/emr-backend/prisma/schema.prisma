@@ -109,6 +109,7 @@ model User {
   theaterSignInsConfirmed TheaterCase[]               @relation("theaterSignIn")
   theaterTimeOutsConfirmed TheaterCase[]              @relation("theaterTimeOut")
   theaterSignOutsConfirmed TheaterCase[]              @relation("theaterSignOut")
+  patientWalletTransactionsProcessed PatientWalletTransaction[]
 
   @@map("users")
 }
@@ -151,6 +152,7 @@ model Patient {
   insurancePolicyNo     String?
   creditLimit           Decimal?           @db.Decimal(12, 2)
   outstandingBalance    Decimal            @default(0) @db.Decimal(12, 2)
+  walletBalance         Decimal            @default(0) @db.Decimal(12, 2)
   registeredById        String?
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
@@ -180,6 +182,8 @@ model Patient {
   transfusionRequests   TransfusionRequest[]
   documents             PatientDocument[]
   theaterCases          TheaterCase[]
+  walletTransactions    PatientWalletTransaction[]
+  moniepointTransactions MoniepointTransaction[]
 
   @@map("patients")
 }
@@ -995,6 +999,26 @@ model FamilyTransaction {
   @@map("family_transactions")
 }
 
+// A per-patient pre-paid balance for OUT_OF_POCKET patients — an individual
+// analogue of FamilyProfile.accountBalance/FamilyTransaction, but scoped to
+// one patient rather than a family group. Selectable as a Payment.method
+// (PATIENT_WALLET) alongside cash/POS/transfer, not a mandatory/automatic
+// deduction — patients can still pay normally if the wallet is empty/short.
+model PatientWalletTransaction {
+  id            String          @id @default(uuid())
+  patientId     String
+  amount        Decimal         @db.Decimal(12, 2)
+  type          TransactionType
+  reference     String?
+  notes         String?
+  processedById String?
+  createdAt     DateTime        @default(now())
+  patient       Patient         @relation(fields: [patientId], references: [id])
+  processedBy   User?           @relation(fields: [processedById], references: [id])
+
+  @@map("patient_wallet_transactions")
+}
+
 model CorporateOrganization {
   id                     String                  @id @default(uuid())
   name                   String                  @unique
@@ -1123,7 +1147,9 @@ model MoniepointTransaction {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
   familyProfileId String?
+  patientId       String?
   familyProfile   FamilyProfile? @relation(fields: [familyProfileId], references: [id])
+  patient         Patient?       @relation(fields: [patientId], references: [id])
   invoice         Invoice?       @relation(fields: [invoiceId], references: [id])
 
   @@map("moniepoint_transactions")
@@ -1236,6 +1262,7 @@ enum PaymentMethod {
   INSURANCE
   PAYMENT_LINK
   FAMILY_ACCOUNT
+  PATIENT_WALLET
 }
 
 enum ApprovalStatus {

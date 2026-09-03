@@ -43,7 +43,7 @@ interface Invoice {
   balanceDue: number;
   discount: number;
   createdAt: string;
-  patient: { id: string; firstName: string; lastName: string; hospitalNumber: string; paymentType: string; phone?: string; email?: string; familyApprovalStatus?: string; hmoCompany?: { id: string; name: string }; familyProfile?: { id: string; familyName: string; accountBalance: number } };
+  patient: { id: string; firstName: string; lastName: string; hospitalNumber: string; paymentType: string; walletBalance?: number; phone?: string; email?: string; familyApprovalStatus?: string; hmoCompany?: { id: string; name: string }; familyProfile?: { id: string; familyName: string; accountBalance: number } };
   encounter?: { 
     doctor?: { firstName: string; lastName: string };
     problemList?: any;
@@ -539,6 +539,11 @@ export default function InvoicePage() {
                           Family Account ({inv.patient.familyProfile.familyName} - Bal: ₦{Number(inv.patient.familyProfile.accountBalance || 0).toLocaleString()})
                         </option>
                       )}
+                      {inv.patient.paymentType === "OUT_OF_POCKET" && (
+                        <option value="PATIENT_WALLET">
+                          Patient Wallet (Bal: ₦{Number(inv.patient.walletBalance || 0).toLocaleString()})
+                        </option>
+                      )}
                     </SearchableSelect>
                   </div>
                   {payMethod !== "CASH" && payMethod !== "POS" && payMethod !== "BANK_TRANSFER" && (
@@ -547,8 +552,8 @@ export default function InvoicePage() {
                       <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." />
                     </div>
                   )}
-                  <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0))}>
-                    {processing ? "Processing..." : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : "💵 Record Payment"}
+                  <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
+                    {processing ? "Processing..." : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
                   </button>
                 </form>
 

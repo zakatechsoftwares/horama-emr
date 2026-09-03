@@ -115,6 +115,9 @@ export enum PaymentMethod {
   BANK_TRANSFER = "BANK_TRANSFER",
   POS = "POS",
   INSURANCE = "INSURANCE",
+  PAYMENT_LINK = "PAYMENT_LINK",
+  FAMILY_ACCOUNT = "FAMILY_ACCOUNT",
+  PATIENT_WALLET = "PATIENT_WALLET",
 }
 
 export enum ApprovalStatus {
