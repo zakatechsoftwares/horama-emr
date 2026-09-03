@@ -12,7 +12,6 @@ const ROLE_TO_DEPARTMENT: Partial<Record<UserRole, string>> = {
   [UserRole.NURSE]: "NURSING",
   [UserRole.PHARMACIST]: "PHARMACY",
   [UserRole.LAB_SCIENTIST]: "LABORATORY",
-  [UserRole.ACCOUNTANT]: "ADMIN",
 };
 
 // ── GET Requisitions ────────────────────────────────────────────────────────
@@ -23,8 +22,11 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 
   let whereClause: any = {};
 
-  if (user.role === UserRole.PROPRIETOR || user.role === UserRole.ADMIN) {
-    // Proprietor/Admin see everything, with optional filters
+  if (user.role === UserRole.PROPRIETOR || user.role === UserRole.ADMIN || user.role === UserRole.ACCOUNTANT) {
+    // Proprietor/Admin see everything, with optional filters. Accountant also needs
+    // cross-department visibility here — they verify receipts Admin uploads for any
+    // department (Nursing/Pharmacy/Laboratory included), not just "ADMIN" department
+    // requisitions.
     if (status) whereClause.status = status;
     if (department) whereClause.department = department;
     if (priority) whereClause.priority = priority;
@@ -274,7 +276,7 @@ router.patch(
 
 router.patch(
   "/:id/deliver",
-  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE),
+  authorize(UserRole.PHARMACIST, UserRole.LAB_SCIENTIST, UserRole.NURSE, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
 
@@ -283,6 +285,14 @@ router.patch(
     });
 
     if (!existing) return res.status(404).json({ error: "Requisition not found" });
+
+    // ADMIN may only confirm delivery for the ADMIN department's own requisitions —
+    // items requested by Nursing/Pharmacy/Laboratory are confirmed by the department
+    // that actually received the goods, same as everyone else.
+    if (req.user!.role === UserRole.ADMIN && existing.department !== "ADMIN") {
+      return res.status(403).json({ error: "Only the requesting department can confirm delivery" });
+    }
+
     if (existing.status !== "APPROVED") {
       return res.status(400).json({ error: "Only APPROVED requisitions can be marked as delivered" });
     }

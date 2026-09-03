@@ -368,8 +368,9 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                         <td style={{ textAlign: "center" }}>
                           <div style={{ display: "flex", justifyContent: "center", gap: 8 }}>
                             
-                            {/* Requester Delivery Action */}
-                            {req.status === "APPROVED" && user?.role !== "ADMIN" && user?.role !== "ACCOUNTANT" && user?.role !== "PROPRIETOR" && (
+                            {/* Requester Delivery Action — Admin may only confirm their own
+                                ADMIN-department requisitions; other departments confirm their own. */}
+                            {req.status === "APPROVED" && user?.role !== "ACCOUNTANT" && user?.role !== "PROPRIETOR" && (user?.role !== "ADMIN" || req.department === "ADMIN") && (
                               <button
                                 className="btn btn-primary btn-sm"
                                 style={{ fontSize: "0.75rem", background: "var(--green-500)" }}
@@ -444,7 +445,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
         {/* New Requisition Modal */}
         {showModal && (
           <div className="modal-overlay">
-            <div className="modal-content" style={{ maxWidth: 600 }}>
+            <div className="modal-content" style={{ maxWidth: 600, padding: 28 }}>
               <h3 style={{ marginTop: 0, marginBottom: 20 }}>New Purchase Requisition</h3>
               <form onSubmit={handleSubmit}>
                 <div style={{ maxHeight: "400px", overflowY: "auto", paddingRight: "8px" }}>
@@ -496,7 +497,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
         {/* Admin Review Modal */}
         {reviewingReq && (
           <div className="modal-overlay">
-            <div className="modal-content" style={{ maxWidth: 500 }}>
+            <div className="modal-content" style={{ maxWidth: 500, padding: 28 }}>
               <h3 style={{ marginTop: 0, marginBottom: 20 }}>Review & Forward Requisition</h3>
               <div style={{ marginBottom: 20, padding: 16, background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)" }}>
                 <div style={{ marginBottom: 8 }}><strong>Item:</strong> {reviewingReq.quantity}× {reviewingReq.itemDescription}</div>
@@ -553,7 +554,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
         {/* Upload Receipt Modal */}
         {uploadReq && (
           <div className="modal-overlay">
-            <div className="modal-content" style={{ maxWidth: 500 }}>
+            <div className="modal-content" style={{ maxWidth: 500, padding: 28 }}>
               <h3 style={{ marginTop: 0, marginBottom: 20 }}>Upload Receipt</h3>
               <p style={{ color: "var(--text-muted)", marginBottom: 20 }}>
                 Upload the receipt for the procured item ({uploadReq.quantity}x {uploadReq.itemDescription}).
@@ -585,7 +586,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
         {/* Verify Receipt Modal */}
         {verifyReq && (
           <div className="modal-overlay">
-            <div className="modal-content" style={{ maxWidth: 800 }}>
+            <div className="modal-content" style={{ maxWidth: 800, padding: 28 }}>
               <h3 style={{ marginTop: 0, marginBottom: 20 }}>Verify Receipt</h3>
               <p style={{ color: "var(--text-muted)", marginBottom: 20 }}>
                 Please verify the receipt uploaded by the Admin for <strong>{verifyReq.quantity}x {verifyReq.itemDescription}</strong>.

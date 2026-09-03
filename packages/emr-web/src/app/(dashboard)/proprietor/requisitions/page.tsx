@@ -246,7 +246,7 @@ export default function ProprietorRequisitionsPage() {
         {/* Review Modal */}
         {selectedReq && (
           <div className="modal-overlay">
-            <div className="modal-content" style={{ maxWidth: 520 }}>
+            <div className="modal-content" style={{ maxWidth: 520, padding: 28 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
                 <h3 style={{ margin: 0, flex: 1 }}>Review & Approve Requisition</h3>
                 {selectedReq.priority === "URGENT" && (
