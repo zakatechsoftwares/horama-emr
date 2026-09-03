@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { TheaterCase, clearTheaterCase, updateTheaterCase } from "@/lib/api/theater";
 import { TheaterChecklistPanel } from "./TheaterChecklistPanel";
 import { RecordOperationNoteModal } from "./RecordOperationNoteModal";
+import { useAuthStore } from "@/store/authStore";
 
 const STATUS_BADGE: Record<string, string> = {
   SCHEDULED: "badge-slate",
@@ -16,6 +17,7 @@ const STATUS_BADGE: Record<string, string> = {
 };
 
 export function TheaterQueueTable({ cases, onUpdate }: { cases: TheaterCase[]; onUpdate: () => void }) {
+  const { user } = useAuthStore();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [noteModalCase, setNoteModalCase] = useState<TheaterCase | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -114,9 +116,16 @@ export function TheaterQueueTable({ cases, onUpdate }: { cases: TheaterCase[]; o
                           <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => handleClear(c.id)}>Clear for Theater</button>
                         )}
                         {c.status === "RECOVERY" && (
-                          <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => handleComplete(c.id)}>Mark Complete</button>
+                          <button
+                            className="btn btn-primary btn-sm"
+                            disabled={busy || !c.operationNoteId}
+                            title={!c.operationNoteId ? "Record the operative note before marking this case complete" : undefined}
+                            onClick={() => handleComplete(c.id)}
+                          >
+                            Mark Complete
+                          </button>
                         )}
-                        {(c.status === "IN_PROGRESS" || c.status === "RECOVERY") && !c.operationNoteId && (
+                        {(c.status === "IN_PROGRESS" || c.status === "RECOVERY") && !c.operationNoteId && user?.role === "DOCTOR" && (
                           <button className="btn btn-secondary btn-sm" onClick={() => setNoteModalCase(c)}>Record Operative Note</button>
                         )}
                         {c.status !== "COMPLETED" && c.status !== "CANCELLED" && (

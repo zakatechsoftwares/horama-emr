@@ -137,7 +137,7 @@ router.get("/cases/:id", async (req: AuthRequest, res: Response) => {
 // POST /api/theater/cases — book a case
 router.post(
   "/cases",
-  authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN),
+  authorize(UserRole.DOCTOR),
   async (req: AuthRequest, res: Response) => {
     const {
       patientId, encounterId, admissionId, theaterRoomId,
@@ -223,6 +223,18 @@ router.patch("/cases/:id", async (req: AuthRequest, res: Response) => {
     status, cancelReason,
   } = req.body;
 
+  if (status === "CANCELLED" && req.user!.role !== UserRole.DOCTOR && req.user!.role !== UserRole.NURSE) {
+    return res.status(403).json({ error: "Only a doctor or nurse can cancel a theater case." });
+  }
+
+  if (status === "COMPLETED") {
+    const existing = await prisma.theaterCase.findUnique({ where: { id: req.params.id as string }, select: { operationNoteId: true } });
+    if (!existing) return res.status(404).json({ error: "Theater case not found" });
+    if (!existing.operationNoteId) {
+      return res.status(400).json({ error: "Record the operative note before marking this case complete." });
+    }
+  }
+
   const theaterCase = await prisma.theaterCase.update({
     where: { id: req.params.id as string },
     data: {
@@ -294,6 +306,20 @@ router.patch("/cases/:id/checklist", async (req: AuthRequest, res: Response) => 
   const confirmedById = req.user!.id;
   const confirmedAt = new Date();
 
+  // Informed consent is a hard gate at Sign In (before induction of anaesthesia) —
+  // not just the checklist's manual checkbox item, which nothing previously verified
+  // against the actual ProcedureConsent record.
+  if (phase === "signIn") {
+    const existing = await prisma.theaterCase.findUnique({ where: { id: req.params.id as string }, select: { encounterId: true } });
+    if (!existing) return res.status(404).json({ error: "Theater case not found" });
+    const consent = await prisma.procedureConsent.findFirst({
+      where: { encounterId: existing.encounterId, consentGiven: true },
+    });
+    if (!consent) {
+      return res.status(400).json({ error: "Informed consent has not been recorded for this procedure yet — capture consent before Sign In." });
+    }
+  }
+
   let updateData: Parameters<typeof prisma.theaterCase.update>[0]["data"];
   if (phase === "signIn") {
     updateData = { signInData: data ?? {}, signInConfirmedById: confirmedById, signInConfirmedAt: confirmedAt, status: "CHECKED_IN" };
@@ -325,7 +351,7 @@ router.patch("/cases/:id/checklist", async (req: AuthRequest, res: Response) => 
 // POST /api/theater/cases/:id/operation-note — record the intra-op note and link it to the case
 router.post(
   "/cases/:id/operation-note",
-  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  authorize(UserRole.DOCTOR),
   async (req: AuthRequest, res: Response) => {
     const theaterCase = await prisma.theaterCase.findUnique({ where: { id: req.params.id as string } });
     if (!theaterCase) return res.status(404).json({ error: "Theater case not found" });
