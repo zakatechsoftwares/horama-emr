@@ -41,8 +41,8 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
   const [filterStatus, setFilterStatus] = useState("ALL");
   const [filterDept, setFilterDept] = useState("ALL");
 
-  const [items, setItems] = useState<{ id: string, itemDescription: string, quantity: number }[]>([
-    { id: "1", itemDescription: "", quantity: 1 }
+  const [items, setItems] = useState<{ id: string, itemDescription: string, quantity: number, estimatedCost: string }[]>([
+    { id: "1", itemDescription: "", quantity: 1, estimatedCost: "" }
   ]);
   const [reason, setReason] = useState("");
   const [priority, setPriority] = useState<"NORMAL" | "URGENT">("NORMAL");
@@ -51,7 +51,6 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
   const [reviewingReq, setReviewingReq] = useState<Requisition | null>(null);
   const [adminDedicatedAccountId, setAdminDedicatedAccountId] = useState("");
   const [adminReviewNotes, setAdminReviewNotes] = useState("");
-  const [adminEstimatedCost, setAdminEstimatedCost] = useState("");
   const [reviewing, setReviewing] = useState(false);
 
   // Upload Modal State
@@ -93,21 +92,26 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
       toast.error("Please add at least one item.");
       return;
     }
+    if (validItems.some(i => !i.estimatedCost || Number(i.estimatedCost) <= 0)) {
+      toast.error("Please enter an estimated cost for every item.");
+      return;
+    }
 
     try {
       await Promise.all(
-        validItems.map(item => 
+        validItems.map(item =>
           api.post("/requisitions", {
             department: department.toUpperCase(),
             itemDescription: item.itemDescription,
             quantity: item.quantity,
+            estimatedCost: Number(item.estimatedCost),
             reason,
             priority,
           })
         )
       );
       setShowModal(false);
-      setItems([{ id: "1", itemDescription: "", quantity: 1 }]);
+      setItems([{ id: "1", itemDescription: "", quantity: 1, estimatedCost: "" }]);
       setReason("");
       setPriority("NORMAL");
       fetchRequisitions();
@@ -128,13 +132,11 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
       await api.patch(`/requisitions/${reviewingReq.id}/review`, {
         dedicatedAccountId: adminDedicatedAccountId,
         reviewNotes: adminReviewNotes,
-        estimatedCost: adminEstimatedCost ? parseFloat(adminEstimatedCost) : undefined
       });
       toast.success("Requisition reviewed and forwarded to Proprietor");
       setReviewingReq(null);
       setAdminDedicatedAccountId("");
       setAdminReviewNotes("");
-      setAdminEstimatedCost("");
       fetchRequisitions();
     } catch (err: any) {
       toast.error(err.response?.data?.error || "Failed to review requisition");
@@ -199,7 +201,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
     }
   };
 
-  const addItem = () => setItems([...items, { id: Math.random().toString(), itemDescription: "", quantity: 1 }]);
+  const addItem = () => setItems([...items, { id: Math.random().toString(), itemDescription: "", quantity: 1, estimatedCost: "" }]);
   const removeItem = (id: string) => { if (items.length > 1) setItems(items.filter(i => i.id !== id)); };
   const updateItem = (id: string, field: string, value: any) => setItems(items.map(i => i.id === id ? { ...i, [field]: value } : i));
 
@@ -460,10 +462,14 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                         <label className="form-label">Item Description *</label>
                         <input type="text" className="form-control" required value={item.itemDescription} onChange={e => updateItem(item.id, "itemDescription", e.target.value)} placeholder="e.g. 500ml Normal Saline" />
                       </div>
-                      <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr", gap: 12 }}>
+                      <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                         <div>
                           <label className="form-label">Quantity *</label>
                           <input type="number" className="form-control" required min={1} value={item.quantity} onChange={e => updateItem(item.id, "quantity", parseInt(e.target.value) || 1)} />
+                        </div>
+                        <div>
+                          <label className="form-label">Estimated Cost (₦) *</label>
+                          <input type="number" className="form-control" required min={0.01} step="0.01" value={item.estimatedCost} onChange={e => updateItem(item.id, "estimatedCost", e.target.value)} placeholder="Enter estimated cost" />
                         </div>
                       </div>
                     </div>
@@ -504,22 +510,9 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                 <div style={{ marginBottom: 8 }}><strong>Item:</strong> {reviewingReq.quantity}× {reviewingReq.itemDescription}</div>
                 <div style={{ marginBottom: 8 }}><strong>Department:</strong> {reviewingReq.department}</div>
                 <div style={{ marginBottom: 8 }}><strong>Requester:</strong> {reviewingReq.requestedBy.firstName} {reviewingReq.requestedBy.lastName}</div>
+                <div><strong>Est. Cost:</strong> {reviewingReq.estimatedCost ? `₦${Number(reviewingReq.estimatedCost).toLocaleString()}` : "Not specified"}</div>
               </div>
-              
-              <div style={{ marginBottom: 16 }}>
-                <label className="form-label">Estimated Cost (₦) *</label>
-                <input 
-                  type="number" 
-                  className="form-control" 
-                  required 
-                  min={0}
-                  step="0.01"
-                  value={adminEstimatedCost} 
-                  onChange={e => setAdminEstimatedCost(e.target.value)} 
-                  placeholder="Enter estimated cost" 
-                />
-              </div>
-              
+
               <div style={{ marginBottom: 16 }}>
                 <label className="form-label">Dedicated Bank Account *</label>
                 <SearchableSelect

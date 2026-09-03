@@ -77,6 +77,10 @@ router.post(
         .json({ error: "department, itemDescription, and quantity are required" });
     }
 
+    if (estimatedCost === undefined || estimatedCost === null || estimatedCost === "") {
+      return res.status(400).json({ error: "estimatedCost is required" });
+    }
+
     const isUrgent = priority === "URGENT";
 
     const requisition = await prisma.purchaseRequisition.create({
@@ -85,7 +89,7 @@ router.post(
         department,
         itemDescription,
         quantity: Number(quantity),
-        estimatedCost: estimatedCost ? Number(estimatedCost) : null,
+        estimatedCost: Number(estimatedCost),
         reason,
         priority: isUrgent ? "URGENT" : "NORMAL",
         status: "PENDING",
@@ -144,8 +148,8 @@ router.patch(
   authorize(UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
-    const { dedicatedAccountId, reviewNotes, estimatedCost } = req.body;
-    
+    const { dedicatedAccountId, reviewNotes } = req.body;
+
     if (!dedicatedAccountId) {
       return res.status(400).json({ error: "A Dedicated Account is required to review." });
     }
@@ -160,6 +164,8 @@ router.patch(
       return res.status(400).json({ error: "Only PENDING requisitions can be reviewed" });
     }
 
+    // estimatedCost is set by the requester at creation time, not by Admin here —
+    // Admin's role at review is picking the funding account, not re-pricing the request.
     const updated = await prisma.purchaseRequisition.update({
       where: { id: id as string },
       data: {
@@ -168,7 +174,6 @@ router.patch(
         reviewedById: req.user!.id,
         reviewedAt: new Date(),
         reviewNotes,
-        ...(estimatedCost ? { estimatedCost: Number(estimatedCost) } : {}),
       },
       include: {
         requestedBy: { select: { firstName: true, lastName: true, role: true } },
