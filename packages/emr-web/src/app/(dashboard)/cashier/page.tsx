@@ -8,6 +8,7 @@ import { NotificationType } from "@emr/shared";
 import Link from "next/link";
 import { format } from "date-fns";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
 
 interface Invoice {
@@ -165,6 +166,8 @@ function RechargeWalletModal({ patient, onClose }: { patient: Invoice["patient"]
 }
 
 export default function CashierPage() {
+  const { user } = useAuthStore();
+  const isCashier = user?.role === "CASHIER";
   const [paymentTypeFilter, setPaymentTypeFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
   const { data: invoices = [], refetch } = useQuery<Invoice[]>({
@@ -325,7 +328,7 @@ export default function CashierPage() {
                     <td>
                       <div style={{ display: "flex", gap: 6 }}>
                         <Link href={`/cashier/invoices/${inv.id}`} className="btn btn-primary btn-sm">Process</Link>
-                        {inv.paymentType === "OUT_OF_POCKET" && (
+                        {isCashier && inv.paymentType === "OUT_OF_POCKET" && (
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
