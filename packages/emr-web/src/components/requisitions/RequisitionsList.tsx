@@ -226,20 +226,23 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
     return { bg: "rgba(234,179,8,0.12)", color: "#ca8a04", label: "PENDING" };
   };
 
-  // Filter Logic
+  // Filter Logic — search/status/department filters apply on both tabs; the Active tab
+  // additionally excludes fully-resolved requisitions (rejected or receipt-verified).
   const filteredList = requisitions.filter(req => {
-    if (viewTab === "ACTIVE") {
-      return req.status !== "REJECTED" && req.status !== "RECEIPTS_VERIFIED";
+    if (viewTab === "ACTIVE" && (req.status === "REJECTED" || req.status === "RECEIPTS_VERIFIED")) {
+      return false;
     }
-    // Archive view
-    let matches = true;
     if (searchTerm) {
-      matches = req.itemDescription.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                req.department.toLowerCase().includes(searchTerm.toLowerCase());
+      const q = searchTerm.toLowerCase();
+      const requesterName = `${req.requestedBy.firstName} ${req.requestedBy.lastName}`.toLowerCase();
+      const matchesSearch = req.itemDescription.toLowerCase().includes(q) ||
+        req.department.toLowerCase().includes(q) ||
+        requesterName.includes(q);
+      if (!matchesSearch) return false;
     }
-    if (filterStatus !== "ALL" && req.status !== filterStatus) matches = false;
-    if (filterDept !== "ALL" && req.department !== filterDept) matches = false;
-    return matches;
+    if (filterStatus !== "ALL" && req.status !== filterStatus) return false;
+    if (filterDept !== "ALL" && req.department !== filterDept) return false;
+    return true;
   });
 
   return (
@@ -273,37 +276,35 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
               </button>
             </div>
             
-            {viewTab === "ARCHIVE" && (
-              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-                <input 
-                  type="text" 
-                  className="form-control form-control-sm" 
-                  placeholder="Search item or dept..." 
-                  value={searchTerm}
-                  onChange={e => setSearchTerm(e.target.value)}
-                  style={{ width: 200 }}
-                />
-                <SearchableSelect className="form-control form-control-sm" value={filterStatus} onChange={e => setFilterStatus(e.target.value)} style={{ width: 130 }}>
-                  <option value="ALL">All Status</option>
-                  <option value="PENDING">Pending</option>
-                  <option value="REVIEWED">Reviewed</option>
-                  <option value="APPROVED">Approved</option>
-                  <option value="DELIVERY_ACKNOWLEDGED">Delivered</option>
-                  <option value="RECEIPTS_VERIFIED">Receipt Verified</option>
-                  <option value="RECEIPTS_REJECTED">Receipt Rejected</option>
-                  <option value="REJECTED">Rejected</option>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <input
+                type="text"
+                className="form-control form-control-sm"
+                placeholder="Search item, dept, or requester..."
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+                style={{ width: 220 }}
+              />
+              <SearchableSelect className="form-control form-control-sm" value={filterStatus} onChange={e => setFilterStatus(e.target.value)} style={{ width: 130 }}>
+                <option value="ALL">All Status</option>
+                <option value="PENDING">Pending</option>
+                <option value="REVIEWED">Reviewed</option>
+                <option value="APPROVED">Approved</option>
+                <option value="DELIVERY_ACKNOWLEDGED">Delivered</option>
+                <option value="RECEIPTS_VERIFIED">Receipt Verified</option>
+                <option value="RECEIPTS_REJECTED">Receipt Rejected</option>
+                <option value="REJECTED">Rejected</option>
+              </SearchableSelect>
+              {(user?.role === "ADMIN" || user?.role === "PROPRIETOR" || user?.role === "ACCOUNTANT") && (
+                <SearchableSelect className="form-control form-control-sm" value={filterDept} onChange={e => setFilterDept(e.target.value)} style={{ width: 130 }}>
+                  <option value="ALL">All Depts</option>
+                  <option value="NURSING">Nursing</option>
+                  <option value="PHARMACY">Pharmacy</option>
+                  <option value="LABORATORY">Laboratory</option>
+                  <option value="ADMIN">Admin</option>
                 </SearchableSelect>
-                {(user?.role === "ADMIN" || user?.role === "PROPRIETOR" || user?.role === "ACCOUNTANT") && (
-                  <SearchableSelect className="form-control form-control-sm" value={filterDept} onChange={e => setFilterDept(e.target.value)} style={{ width: 130 }}>
-                    <option value="ALL">All Depts</option>
-                    <option value="NURSING">Nursing</option>
-                    <option value="PHARMACY">Pharmacy</option>
-                    <option value="LABORATORY">Laboratory</option>
-                    <option value="ADMIN">Admin</option>
-                  </SearchableSelect>
-                )}
-              </div>
-            )}
+              )}
+            </div>
             
             <button className="btn btn-secondary btn-sm" onClick={fetchRequisitions}>↻ Refresh</button>
           </div>
