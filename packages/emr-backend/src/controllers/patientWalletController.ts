@@ -40,7 +40,7 @@ router.get("/:patientId/transactions", async (req: AuthRequest, res: Response) =
 // POST /api/patient-wallet/:patientId/deposit
 router.post(
   "/:patientId/deposit",
-  authorize(UserRole.ADMIN, UserRole.PROPRIETOR, UserRole.CASHIER, UserRole.ACCOUNTANT),
+  authorize(UserRole.CASHIER, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { amount, reference, notes } = req.body;
     if (!amount || amount <= 0) return res.status(400).json({ error: "Invalid deposit amount" });
