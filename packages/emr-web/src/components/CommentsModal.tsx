@@ -50,7 +50,7 @@ export function CommentsModal({ isOpen, onClose, entityId, entityType }: Comment
 
   return (
     <div className="modal-backdrop">
-      <div className="modal-content animate-fade-up" style={{ maxWidth: 500 }}>
+      <div className="modal-content animate-fade-up" style={{ maxWidth: 500, padding: 28 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <h2 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 600 }}>Discussion / Comments</h2>
           <button className="btn btn-secondary" onClick={onClose} style={{ padding: "4px 8px" }}>✕</button>
