@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
@@ -8,6 +8,7 @@ import { NotificationType } from "@emr/shared";
 import Link from "next/link";
 import { format } from "date-fns";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import toast from "react-hot-toast";
 
 interface Invoice {
   id: string;
@@ -19,10 +20,148 @@ interface Invoice {
   balanceDue: number;
   paymentType: string;
   createdAt: string;
-  patient: { firstName: string; lastName: string; hospitalNumber: string };
+  patient: { id: string; firstName: string; lastName: string; hospitalNumber: string };
   isClearedToQueue?: boolean;
   isClearedForInpatient?: boolean;
   hasUnclearedAddition?: boolean;
+}
+
+const fmtNaira = (n: number) => `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
+
+// Recharges the wallet of the patient on an invoice, without leaving the queue —
+// mirrors the deposit flow on the full Patient Wallets page, scoped to one known patient.
+function RechargeWalletModal({ patient, onClose }: { patient: Invoice["patient"]; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [amount, setAmount] = useState("");
+  const [reference, setReference] = useState("");
+  const [notes, setNotes] = useState("");
+  const [depositMethod, setDepositMethod] = useState<"MANUAL" | "POS" | "BANK_TRANSFER" | "PAYMENT_LINK">("POS");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [dynamicAccount, setDynamicAccount] = useState<{ bankName: string; accountName: string; accountNumber: string } | null>(null);
+  const [moniepointLink, setMoniepointLink] = useState("");
+
+  const { data: balanceInfo, refetch: refetchBalance } = useQuery({
+    queryKey: ["patient-wallet-balance", patient.id],
+    queryFn: () => api.get(`/patient-wallet/search?q=${encodeURIComponent(patient.hospitalNumber)}`).then((r) => r.data.find((p: any) => p.id === patient.id)),
+  });
+
+  const handleDeposit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!amount) return;
+    setSaving(true);
+    setError("");
+    setDynamicAccount(null);
+    setMoniepointLink("");
+    try {
+      if (depositMethod === "MANUAL") {
+        await api.post(`/patient-wallet/${patient.id}/deposit`, {
+          amount: parseFloat(amount),
+          reference: reference || undefined,
+          notes: notes || undefined,
+        });
+        toast.success("Deposit recorded");
+        setAmount("");
+        setReference("");
+        setNotes("");
+        refetchBalance();
+        qc.invalidateQueries({ queryKey: ["patient-wallet-search"] });
+      } else if (depositMethod === "POS") {
+        await api.post("/payments/patient-wallet-moniepoint-pos", { patientId: patient.id, amount: parseFloat(amount) });
+        toast("Deposit request pushed to Moniepoint POS Terminal. Waiting for card insert...");
+      } else if (depositMethod === "BANK_TRANSFER") {
+        const res = await api.post("/payments/patient-wallet-moniepoint-transfer", { patientId: patient.id, amount: parseFloat(amount) });
+        setDynamicAccount({ bankName: res.data.bankName, accountName: res.data.accountName, accountNumber: res.data.accountNumber });
+      } else if (depositMethod === "PAYMENT_LINK") {
+        const res = await api.post("/payments/patient-wallet-moniepoint-link", { patientId: patient.id, amount: parseFloat(amount) });
+        setMoniepointLink(res.data.paymentUrl);
+        window.open(res.data.paymentUrl, "_blank");
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.error || "Failed to record deposit");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-content" style={{ maxWidth: 480, padding: 28 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 20 }}>
+          <div>
+            <h3 style={{ margin: 0 }}>Recharge Wallet</h3>
+            <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: 4 }}>
+              {patient.firstName} {patient.lastName} ({patient.hospitalNumber})
+            </div>
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Current Balance</div>
+            <div style={{ fontWeight: 800, fontSize: "1.2rem", color: "var(--green-400)" }}>{fmtNaira(balanceInfo?.walletBalance ?? 0)}</div>
+          </div>
+        </div>
+
+        {error && (
+          <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", color: "var(--red-400)", borderRadius: "var(--radius-md)", marginBottom: 16, fontSize: "0.85rem" }}>
+            ⚠️ {error}
+          </div>
+        )}
+
+        <form onSubmit={handleDeposit}>
+          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+            <div>
+              <label className="form-label">Deposit Amount (₦) *</label>
+              <input type="number" step="0.01" min="0.01" className="form-control" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 20000" required autoFocus />
+            </div>
+            <div>
+              <label className="form-label">Deposit Method</label>
+              <SearchableSelect className="form-control" value={depositMethod} onChange={(e) => setDepositMethod(e.target.value as typeof depositMethod)}>
+                <option value="POS">💳 Moniepoint POS</option>
+                <option value="BANK_TRANSFER">🏦 Moniepoint Bank Transfer</option>
+                <option value="PAYMENT_LINK">🔗 Moniepoint Payment Link</option>
+                <option value="MANUAL">📝 Manual (Cash Already Received)</option>
+              </SearchableSelect>
+            </div>
+            {depositMethod === "MANUAL" && (
+              <>
+                <div>
+                  <label className="form-label">Reference (Optional)</label>
+                  <input className="form-control" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Receipt/transaction ref..." />
+                </div>
+                <div style={{ gridColumn: "1 / -1" }}>
+                  <label className="form-label">Notes (Optional)</label>
+                  <input className="form-control" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Cash deposit at front desk" />
+                </div>
+              </>
+            )}
+          </div>
+
+          {dynamicAccount && (
+            <div style={{ padding: 16, background: "rgba(16, 185, 129, 0.1)", border: "1px solid var(--green-400)", borderRadius: "var(--radius-md)", marginBottom: 16 }}>
+              <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 8 }}>Dynamic Virtual Account Generated:</div>
+              <div style={{ fontWeight: 700, fontSize: "1.2rem", letterSpacing: 2 }}>{dynamicAccount.accountNumber}</div>
+              <div style={{ fontWeight: 600 }}>{dynamicAccount.bankName}</div>
+              <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>{dynamicAccount.accountName}</div>
+              <div style={{ marginTop: 8, fontSize: "0.8rem", color: "var(--green-400)", fontWeight: 600 }}>Awaiting automatic bank confirmation...</div>
+            </div>
+          )}
+
+          {moniepointLink && (
+            <div style={{ padding: 16, background: "rgba(16, 185, 129, 0.1)", border: "1px solid var(--green-400)", borderRadius: "var(--radius-md)", marginBottom: 16 }}>
+              <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 8 }}>Payment Link Generated:</div>
+              <a href={moniepointLink} target="_blank" rel="noreferrer" style={{ fontWeight: 700, color: "var(--teal-400)", wordBreak: "break-all" }}>{moniepointLink}</a>
+            </div>
+          )}
+
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>
+            <button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>
+            <button type="submit" className="btn btn-primary" disabled={saving || !amount}>
+              {saving ? "Processing..." : depositMethod === "POS" ? "💳 Push to POS Terminal" : depositMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : depositMethod === "PAYMENT_LINK" ? "🔗 Generate Payment Link" : "💰 Record Deposit"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
 }
 
 export default function CashierPage() {
@@ -42,6 +181,7 @@ export default function CashierPage() {
 
   const [activeTab, setActiveTab] = useState<"PENDING" | "PARTIAL_CLEAR" | "CLEARED">("PENDING");
   const [showTotalOutstanding, setShowTotalOutstanding] = useState(false);
+  const [rechargingPatient, setRechargingPatient] = useState<Invoice["patient"] | null>(null);
 
   const filteredInvoices = invoices.filter(inv => {
     if (!searchQuery) return true;
@@ -185,6 +325,16 @@ export default function CashierPage() {
                     <td>
                       <div style={{ display: "flex", gap: 6 }}>
                         <Link href={`/cashier/invoices/${inv.id}`} className="btn btn-primary btn-sm">Process</Link>
+                        {inv.paymentType === "OUT_OF_POCKET" && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            title="Recharge patient wallet"
+                            onClick={() => setRechargingPatient(inv.patient)}
+                          >
+                            💰 Recharge
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -193,6 +343,10 @@ export default function CashierPage() {
             </table>
         </div>
       </div>
+
+      {rechargingPatient && (
+        <RechargeWalletModal patient={rechargingPatient} onClose={() => setRechargingPatient(null)} />
+      )}
     </>
   );
 }

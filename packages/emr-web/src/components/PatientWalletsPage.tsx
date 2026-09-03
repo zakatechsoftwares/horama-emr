@@ -46,7 +46,7 @@ export function PatientWalletsPage() {
   const [dynamicAccount, setDynamicAccount] = useState<{ bankName: string; accountName: string; accountNumber: string } | null>(null);
   const [sendingWhatsapp, setSendingWhatsapp] = useState(false);
 
-  const canDeposit = user?.role === "CASHIER" || user?.role === "ADMIN" || user?.role === "PROPRIETOR" || user?.role === "ACCOUNTANT";
+  const canDeposit = user?.role === "CASHIER" || user?.role === "ADMIN";
 
   useWebSocket({
     [NotificationType.GENERAL]: (payload: any) => {
