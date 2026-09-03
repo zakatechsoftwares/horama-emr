@@ -6,7 +6,6 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import { getTheaterCases } from "@/lib/api/theater";
 import { TheaterQueueTable } from "@/components/theater/TheaterQueueTable";
-import { TheaterCaseModal } from "@/components/theater/TheaterCaseModal";
 
 const STATUS_TABS = [
   { key: "ACTIVE", label: "Active Cases" },
@@ -17,7 +16,6 @@ const STATUS_TABS = [
 
 export default function NurseTheaterPage() {
   const [tab, setTab] = useState("ACTIVE");
-  const [showBookModal, setShowBookModal] = useState(false);
 
   const { data: cases = [], refetch } = useQuery({
     queryKey: ["theater-cases", tab],
@@ -35,9 +33,6 @@ export default function NurseTheaterPage() {
 
   return (
     <>
-      {showBookModal && (
-        <TheaterCaseModal onClose={() => setShowBookModal(false)} onSuccess={() => refetch()} />
-      )}
       <TopBar title="Theater" subtitle="Surgical case queue and safety checklist" />
       <div className="page-content">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
@@ -48,7 +43,6 @@ export default function NurseTheaterPage() {
               </button>
             ))}
           </div>
-          <button className="btn btn-primary" onClick={() => setShowBookModal(true)}>+ Book Theater Case</button>
         </div>
 
         <div className="table-scroll-container animate-fade-up">
