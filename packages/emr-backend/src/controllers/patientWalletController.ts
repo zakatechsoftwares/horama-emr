@@ -1,0 +1,77 @@
+import { Router, Response } from "express";
+import prisma from "../lib/prisma";
+import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
+import { UserRole } from "@emr/shared";
+
+const router = Router();
+router.use(authenticate);
+
+// GET /api/patient-wallet/search?q=... — find OUT_OF_POCKET patients by name/hospital number
+router.get("/search", async (req: AuthRequest, res: Response) => {
+  const q = ((req.query.q as string) || "").trim();
+  if (q.length < 2) return res.json([]);
+
+  const patients = await prisma.patient.findMany({
+    where: {
+      paymentType: "OUT_OF_POCKET",
+      OR: [
+        { firstName: { contains: q, mode: "insensitive" } },
+        { lastName: { contains: q, mode: "insensitive" } },
+        { hospitalNumber: { contains: q, mode: "insensitive" } },
+      ],
+    },
+    select: { id: true, firstName: true, lastName: true, hospitalNumber: true, walletBalance: true, phone: true, email: true },
+    take: 20,
+    orderBy: { firstName: "asc" },
+  });
+  return res.json(patients);
+});
+
+// GET /api/patient-wallet/:patientId/transactions
+router.get("/:patientId/transactions", async (req: AuthRequest, res: Response) => {
+  const transactions = await prisma.patientWalletTransaction.findMany({
+    where: { patientId: req.params.patientId as string },
+    orderBy: { createdAt: "desc" },
+    include: { processedBy: { select: { firstName: true, lastName: true } } },
+  });
+  return res.json(transactions);
+});
+
+// POST /api/patient-wallet/:patientId/deposit
+router.post(
+  "/:patientId/deposit",
+  authorize(UserRole.ADMIN, UserRole.PROPRIETOR, UserRole.CASHIER, UserRole.ACCOUNTANT),
+  async (req: AuthRequest, res: Response) => {
+    const { amount, reference, notes } = req.body;
+    if (!amount || amount <= 0) return res.status(400).json({ error: "Invalid deposit amount" });
+
+    const patientId = req.params.patientId as string;
+    try {
+      const depositAmount = parseFloat(amount);
+      const result = await prisma.$transaction(async (tx) => {
+        const patient = await tx.patient.update({
+          where: { id: patientId },
+          data: { walletBalance: { increment: depositAmount } },
+        });
+        const txn = await tx.patientWalletTransaction.create({
+          data: {
+            patientId,
+            amount: depositAmount,
+            type: "DEPOSIT",
+            reference: reference || null,
+            notes: notes || null,
+            processedById: req.user!.id,
+          },
+          include: { processedBy: { select: { firstName: true, lastName: true } } },
+        });
+        return { txn, patient };
+      });
+      return res.status(201).json(result);
+    } catch (err) {
+      console.error("Patient wallet deposit error:", err);
+      return res.status(500).json({ error: "Deposit failed" });
+    }
+  }
+);
+
+export default router;

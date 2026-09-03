@@ -115,6 +115,43 @@ router.all("/moniepoint-webhook", async (req, res) => {
         return res.status(200).json({ success: true });
       }
 
+      if (transaction.patientId) {
+        // Handle Patient Wallet Deposit
+        let method = "PAYMENT_LINK";
+        if (transactionRef.includes("-POS-")) method = "POS";
+        if (transactionRef.includes("-DVA-")) method = "BANK_TRANSFER";
+
+        const actualAmount = amountPaid && Number(amountPaid) > 0 ? Number(amountPaid) : Number(transaction.amount);
+
+        await prisma.$transaction(async (tx) => {
+          await tx.patient.update({
+            where: { id: transaction.patientId! },
+            data: { walletBalance: { increment: actualAmount } },
+          });
+
+          await tx.patientWalletTransaction.create({
+            data: {
+              patientId: transaction.patientId!,
+              amount: actualAmount,
+              type: "DEPOSIT",
+              reference: transactionRef,
+              notes: `Moniepoint Deposit (${method})`,
+              processedById: null,
+            },
+          });
+        });
+
+        wsManager.broadcast(
+          NotificationType.GENERAL,
+          {
+            title: "Patient Wallet Deposit Received",
+            message: `A deposit of ₦${actualAmount} via ${method} has been verified.`,
+          },
+          [UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR],
+        );
+        return res.status(200).json({ success: true });
+      }
+
       if (transaction.invoiceId) {
         const invoice = await prisma.invoice.findUnique({
           where: { id: transaction.invoiceId },
@@ -333,6 +370,33 @@ router.post(
             [UserRole.ADMIN, UserRole.PROPRIETOR],
           );
         }
+      });
+    }
+
+    // Handle Patient Wallet deduction — individual analogue of Family Account
+    // above, but no approval gating (OUT_OF_POCKET patients don't need one).
+    if (method === "PATIENT_WALLET") {
+      const patient = await prisma.patient.findUniqueOrThrow({ where: { id: invoice.patientId } });
+      const deductAmount = parseFloat(amount);
+      if (Number(patient.walletBalance) < deductAmount) {
+        return res.status(400).json({ error: "Insufficient balance in patient wallet" });
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.patient.update({
+          where: { id: invoice.patientId },
+          data: { walletBalance: { decrement: deductAmount } },
+        });
+        await tx.patientWalletTransaction.create({
+          data: {
+            patientId: invoice.patientId,
+            amount: deductAmount,
+            type: "DEDUCTION",
+            reference: invoiceId,
+            notes: `Payment for invoice ${invoice.invoiceNo}`,
+            processedById: req.user!.id,
+          },
+        });
       });
     }
 
@@ -898,6 +962,134 @@ router.post(
   },
 );
 
+// --- PATIENT WALLET MONIEPOINT ENDPOINTS ---
+
+router.post(
+  "/patient-wallet-moniepoint-link",
+  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { patientId, amount } = req.body;
+    if (!patientId || !amount)
+      return res
+        .status(400)
+        .json({ error: "patientId and amount are required" });
+
+    const patient = await prisma.patient.findUniqueOrThrow({
+      where: { id: patientId },
+    });
+    const { paymentUrl, transactionRef } = await generatePaymentLink(
+      null,
+      parseFloat(amount),
+      `${patient.firstName} ${patient.lastName}`,
+      patient.email || "patient@example.com",
+      undefined,
+      patientId,
+    );
+
+    return res.status(201).json({ paymentUrl, transactionRef });
+  },
+);
+
+router.post(
+  "/patient-wallet-moniepoint-pos",
+  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { patientId, amount } = req.body;
+    if (!patientId || !amount)
+      return res
+        .status(400)
+        .json({ error: "patientId and amount are required" });
+
+    const transactionRef = `REF-${Date.now()}`;
+    const result = await pushPaymentToTerminal(
+      null,
+      parseFloat(amount),
+      transactionRef,
+      undefined,
+      patientId,
+    );
+
+    const isMock = !process.env.MONIEPOINT_CLIENT_SECRET || process.env.MONIEPOINT_CLIENT_SECRET.includes("mock_") || process.env.MONIEPOINT_CLIENT_SECRET.includes("simulated_");
+    if (isMock) {
+      setTimeout(() => simulateMoniepointWebhook(result.transactionRef), 5000);
+    }
+
+    return res.status(201).json(result);
+  },
+);
+
+router.post(
+  "/patient-wallet-moniepoint-transfer",
+  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { patientId, amount } = req.body;
+    if (!patientId || !amount)
+      return res
+        .status(400)
+        .json({ error: "patientId and amount are required" });
+
+    const patient = await prisma.patient.findUniqueOrThrow({
+      where: { id: patientId },
+    });
+    const result = await generateDynamicAccount(
+      null,
+      parseFloat(amount),
+      `${patient.firstName} ${patient.lastName}`,
+      undefined,
+      patientId,
+    );
+
+    const isMock = !process.env.MONIEPOINT_CLIENT_SECRET || process.env.MONIEPOINT_CLIENT_SECRET.includes("mock_") || process.env.MONIEPOINT_CLIENT_SECRET.includes("simulated_");
+    if (isMock) {
+      setTimeout(() => simulateMoniepointWebhook(result.transactionRef), 10000);
+    }
+
+    return res.status(201).json(result);
+  },
+);
+
+// POST /api/payments/send-patient-wallet-whatsapp-link
+router.post(
+  "/send-patient-wallet-whatsapp-link",
+  authorize(UserRole.CASHIER, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { patientId, amount, phone } = req.body;
+    if (!patientId || !amount || !phone)
+      return res
+        .status(400)
+        .json({ error: "patientId, amount, and phone are required" });
+
+    const patient = await prisma.patient.findUniqueOrThrow({
+      where: { id: patientId },
+    });
+
+    const result = await generatePaymentLink(
+      null,
+      parseFloat(amount),
+      `${patient.firstName} ${patient.lastName}`,
+      patient.email || `patient-${Date.now()}@example.com`,
+      undefined,
+      patientId,
+    );
+
+    const message = `Hello ${patient.firstName}, here is the payment link to deposit ₦${parseFloat(amount).toLocaleString()} into your Patient Wallet: \n\n${result.paymentUrl}\n\nThank you for choosing Horama Specialist Hospital.`;
+
+    let whatsappError: string | null = null;
+    try {
+      await sendWhatsappMessage(phone, message);
+    } catch (err: any) {
+      console.error("[WhatsApp] Failed to send patient wallet payment link:", err?.message || err);
+      whatsappError = err?.message || "WhatsApp send failed";
+    }
+
+    return res.status(200).json({
+      success: !whatsappError,
+      paymentUrl: result.paymentUrl,
+      whatsappError,
+    });
+  },
+);
+
 // POST /api/payments/confirm-moniepoint-transaction
 router.post(
   "/confirm-moniepoint-transaction",
@@ -946,6 +1138,41 @@ router.post(
             NotificationType.GENERAL,
             {
               title: "Family Deposit Received",
+              message: `A deposit of ₦${actualAmount} via ${method} (Manually Confirmed) has been recorded.`,
+            },
+            [UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR],
+          );
+        }
+
+        if (updatedTx.patientId) {
+          let method = "BANK_TRANSFER";
+          if (transactionRef.includes("-POS-")) method = "POS";
+          if (transactionRef.includes("-LNK-")) method = "PAYMENT_LINK";
+
+          const actualAmount = Number(updatedTx.amount);
+
+          await prisma.$transaction(async (tx) => {
+            await tx.patient.update({
+              where: { id: updatedTx.patientId! },
+              data: { walletBalance: { increment: actualAmount } },
+            });
+
+            await tx.patientWalletTransaction.create({
+              data: {
+                patientId: updatedTx.patientId!,
+                amount: actualAmount,
+                type: "DEPOSIT",
+                reference: transactionRef,
+                notes: `Moniepoint Deposit (${method}) - Manually Confirmed`,
+                processedById: req.user!.id,
+              },
+            });
+          });
+
+          wsManager.broadcast(
+            NotificationType.GENERAL,
+            {
+              title: "Patient Wallet Deposit Received",
               message: `A deposit of ₦${actualAmount} via ${method} (Manually Confirmed) has been recorded.`,
             },
             [UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR],

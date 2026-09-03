@@ -45,7 +45,7 @@ export const getAccessToken = async () => {
 };
 
 // 1. Payment Links
-export const generatePaymentLink = async (invoiceId: string | null, amount: number, customerName: string, customerEmail: string, familyProfileId?: string) => {
+export const generatePaymentLink = async (invoiceId: string | null, amount: number, customerName: string, customerEmail: string, familyProfileId?: string, patientId?: string) => {
 
   const { accessToken, baseUrl } = await getAccessToken();
   const contractCode = process.env.MONIEPOINT_CONTRACT_CODE;
@@ -71,7 +71,7 @@ export const generatePaymentLink = async (invoiceId: string | null, amount: numb
       customerName,
       customerEmail: customerEmail || `customer-${transactionRef.toLowerCase()}@example.com`,
       paymentReference: transactionRef,
-      paymentDescription: `EMR Invoice Payment - ${invoiceId || "Family Deposit"}`,
+      paymentDescription: `EMR Invoice Payment - ${invoiceId || (patientId ? "Patient Wallet Deposit" : "Family Deposit")}`,
       currencyCode: "NGN",
       contractCode,
       redirectUrl,
@@ -95,6 +95,7 @@ export const generatePaymentLink = async (invoiceId: string | null, amount: numb
     data: {
       invoiceId: invoiceId ?? undefined,
       familyProfileId,
+      patientId,
       amount,
       transactionRef,
       paymentUrl,
@@ -106,7 +107,7 @@ export const generatePaymentLink = async (invoiceId: string | null, amount: numb
 };
 
 // 2. POS Terminal Push
-export const pushPaymentToTerminal = async (invoiceId: string | null, amount: number, reference: string, familyProfileId?: string) => {
+export const pushPaymentToTerminal = async (invoiceId: string | null, amount: number, reference: string, familyProfileId?: string, patientId?: string) => {
 
   const { accessToken, baseUrl } = await getAccessToken();
   const terminalId = process.env.MONIEPOINT_TERMINAL_ID;
@@ -122,7 +123,7 @@ export const pushPaymentToTerminal = async (invoiceId: string | null, amount: nu
     terminalId,
     amount,
     paymentReference: transactionRef,
-    paymentDescription: `EMR POS Payment - ${invoiceId || "Family Deposit"}`
+    paymentDescription: `EMR POS Payment - ${invoiceId || (patientId ? "Patient Wallet Deposit" : "Family Deposit")}`
   };
 
   let response = await fetch(`${baseUrl}/api/v1/pos/push`, {
@@ -163,6 +164,7 @@ export const pushPaymentToTerminal = async (invoiceId: string | null, amount: nu
     data: {
       invoiceId: invoiceId ?? undefined,
       familyProfileId,
+      patientId,
       amount,
       transactionRef,
       status: "PENDING"
@@ -173,7 +175,7 @@ export const pushPaymentToTerminal = async (invoiceId: string | null, amount: nu
 };
 
 // 3. Dynamic Virtual Account (Transfers) - Option A: Secure, Automated Virtual Accounts
-export const generateDynamicAccount = async (invoiceId: string | null, amount: number, customerName: string, familyProfileId?: string) => {
+export const generateDynamicAccount = async (invoiceId: string | null, amount: number, customerName: string, familyProfileId?: string, patientId?: string) => {
 
   const { accessToken, baseUrl } = await getAccessToken();
   const contractCode = process.env.MONIEPOINT_CONTRACT_CODE;
@@ -226,6 +228,7 @@ export const generateDynamicAccount = async (invoiceId: string | null, amount: n
     data: {
       invoiceId: invoiceId ?? undefined,
       familyProfileId,
+      patientId,
       amount,
       transactionRef,
       status: "PENDING"
