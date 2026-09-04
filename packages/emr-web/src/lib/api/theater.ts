@@ -30,6 +30,61 @@ export interface TheaterCase {
   anaesthetist: { id: string; firstName: string; lastName: string } | null;
   scrubNurse: { id: string; firstName: string; lastName: string } | null;
   circulatingNurse: { id: string; firstName: string; lastName: string } | null;
+  anaesthesiaRecord: { id: string; status: "IN_PROGRESS" | "COMPLETED" } | null;
+}
+
+export interface AnaesthesiaObservation {
+  id: string;
+  observationTime: string;
+  systolicBp: number | null;
+  diastolicBp: number | null;
+  meanArterialPressure: number | null;
+  pulseBpm: number | null;
+  spo2: number | null;
+  etco2: number | null;
+  respiratoryRate: number | null;
+  temperatureC: string | null;
+  fio2Percent: number | null;
+  notes: string | null;
+  recordedBy: { id: string; firstName: string; lastName: string };
+}
+
+export interface AnaesthesiaEvent {
+  id: string;
+  eventTime: string;
+  type: "MEDICATION" | "FLUID" | "BLOOD_PRODUCT" | "COMPLICATION" | "NOTE";
+  description: string;
+  doseOrVolume: string | null;
+  recordedBy: { id: string; firstName: string; lastName: string };
+}
+
+export interface AnaesthesiaRecord {
+  id: string;
+  theaterCaseId: string;
+  asaGrade: string | null;
+  anaesthesiaTechnique: string | null;
+  airwayDevice: string | null;
+  airwayDetails: string | null;
+  monitorsUsed: string[];
+  positioning: string | null;
+  preOpAssessmentNotes: string | null;
+  anaesthesiaStartTime: string | null;
+  inductionTime: string | null;
+  procedureStartTime: string | null;
+  procedureEndTime: string | null;
+  reversalTime: string | null;
+  extubationTime: string | null;
+  anaesthesiaEndTime: string | null;
+  totalFluidsMl: number | null;
+  totalBloodLossMl: number | null;
+  urineOutputMl: number | null;
+  complications: string | null;
+  postOpInstructions: string | null;
+  status: "IN_PROGRESS" | "COMPLETED";
+  anaesthetist: { id: string; firstName: string; lastName: string } | null;
+  createdBy: { id: string; firstName: string; lastName: string };
+  observations: AnaesthesiaObservation[];
+  events: AnaesthesiaEvent[];
 }
 
 export interface BookableEncounter {
@@ -96,5 +151,37 @@ export const updateTheaterChecklist = async (id: string, phase: "signIn" | "time
 
 export const recordTheaterOperationNote = async (id: string, payload: Record<string, any>): Promise<{ operationNote: any; theaterCase: TheaterCase }> => {
   const { data } = await api.post(`/theater/cases/${id}/operation-note`, payload);
+  return data;
+};
+
+// ── Intraoperative anaesthetic monitoring record ────────────────────────────
+
+export const getAnaesthesiaRecord = async (theaterCaseId: string): Promise<AnaesthesiaRecord | null> => {
+  const { data } = await api.get(`/theater/cases/${theaterCaseId}/anaesthesia`);
+  return data;
+};
+
+export const startAnaesthesiaRecord = async (theaterCaseId: string, payload: Record<string, any>): Promise<AnaesthesiaRecord> => {
+  const { data } = await api.post(`/theater/cases/${theaterCaseId}/anaesthesia`, payload);
+  return data;
+};
+
+export const updateAnaesthesiaRecord = async (id: string, payload: Record<string, any>): Promise<AnaesthesiaRecord> => {
+  const { data } = await api.patch(`/theater/anaesthesia/${id}`, payload);
+  return data;
+};
+
+export const addAnaesthesiaObservation = async (id: string, payload: Record<string, any>): Promise<AnaesthesiaObservation> => {
+  const { data } = await api.post(`/theater/anaesthesia/${id}/observations`, payload);
+  return data;
+};
+
+export const addAnaesthesiaEvent = async (id: string, payload: Record<string, any>): Promise<AnaesthesiaEvent> => {
+  const { data } = await api.post(`/theater/anaesthesia/${id}/events`, payload);
+  return data;
+};
+
+export const completeAnaesthesiaRecord = async (id: string): Promise<AnaesthesiaRecord> => {
+  const { data } = await api.patch(`/theater/anaesthesia/${id}/complete`);
   return data;
 };
