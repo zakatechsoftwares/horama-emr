@@ -185,6 +185,7 @@ export default function MaternityPatientBinder() {
         await api.post("/maternity/previous-pregnancies", {
           bookingId: activeBookingMeta.id,
           orderNumber: p.orderNumber,
+          outcomeType: p.outcomeType,
           dateOfBirth: p.dateOfBirth,
           durationOfPregnancy: p.durationOfPregnancy,
           pregnancyLabourPuerperium: p.pregnancyLabourPuerperium,
@@ -192,6 +193,7 @@ export default function MaternityPatientBinder() {
           birthWeight: p.birthWeight,
           sex: p.sex,
           statusOfChild: p.statusOfChild,
+          managementDetails: p.managementDetails,
         });
       }
       setDeletedPregnancyIds([]);

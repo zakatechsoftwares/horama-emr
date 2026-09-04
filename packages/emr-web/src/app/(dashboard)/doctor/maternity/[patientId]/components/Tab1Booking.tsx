@@ -19,6 +19,21 @@ const FH_FIELDS = [
   { key: "fhHeartDisease", label: "Cardiac Disease", detailKey: "fhHeartRelation" },
 ];
 
+const PREGNANCY_OUTCOMES = [
+  { value: "LIVE_BIRTH", label: "Live Birth / Delivery" },
+  { value: "MISCARRIAGE", label: "Miscarriage" },
+  { value: "ECTOPIC_PREGNANCY", label: "Ectopic Pregnancy" },
+  { value: "MOLAR_PREGNANCY", label: "Gestational Trophoblastic Disease (Molar Pregnancy)" },
+  { value: "OTHER", label: "Other" },
+];
+const PREGNANCY_OUTCOME_LABELS: Record<string, string> = Object.fromEntries(PREGNANCY_OUTCOMES.map(o => [o.value, o.label]));
+const MANAGEMENT_PLACEHOLDERS: Record<string, string> = {
+  MISCARRIAGE: "e.g. Managed medically with misoprostol",
+  ECTOPIC_PREGNANCY: "e.g. Salpingectomy performed",
+  MOLAR_PREGNANCY: "e.g. Evacuation of molar tissue, hCG follow-up initiated",
+  OTHER: "Describe management / complications...",
+};
+
 const SYMPTOMS = [
   { key: "bleeding", label: "Bleeding" },
   { key: "vaginalDischarge", label: "Vaginal Discharge" },
@@ -62,6 +77,7 @@ export function Tab1Booking({
   const toggleSection = (sec: string) => setExpandedSection((prev: any) => ({ ...prev, [sec]: !prev[sec] }));
 
   const DEFAULT_PREG_FORM = {
+    outcomeType: "LIVE_BIRTH",
     dateOfBirth: "",
     durationOfPregnancy: "",
     pregnancyLabourPuerperium: "Uncomplicated",
@@ -71,7 +87,8 @@ export function Tab1Booking({
     birthWeight: "",
     sex: "Male",
     statusOfChild: "Alive",
-    statusOfChildDetails: ""
+    statusOfChildDetails: "",
+    managementDetails: ""
   };
 
   const [showPregModal, setShowPregModal] = useState(false);
@@ -82,11 +99,13 @@ export function Tab1Booking({
   const handleAddPregnancy = (e: React.FormEvent) => {
     e.preventDefault();
 
+    const isLiveBirth = pregForm.outcomeType === "LIVE_BIRTH";
+
     let modStr = pregForm.modeOfDelivery;
     if ((modStr === "CS" || modStr === "Instrumental") && pregForm.modeOfDeliveryDetails) {
       modStr += `: ${pregForm.modeOfDeliveryDetails}`;
     }
-    
+
     let childStatusStr = pregForm.statusOfChild;
     if (childStatusStr === "Dead" && pregForm.statusOfChildDetails) {
       childStatusStr += `: ${pregForm.statusOfChildDetails}`;
@@ -95,15 +114,19 @@ export function Tab1Booking({
     const newPreg = {
       id: "draft-" + Date.now(),
       orderNumber: previousPregnancies.length + 1,
+      outcomeType: pregForm.outcomeType,
       dateOfBirth: pregForm.dateOfBirth,
       durationOfPregnancy: pregForm.durationOfPregnancy,
-      pregnancyLabourPuerperium: pregForm.pregnancyLabourPuerperium === "Complicated" 
-        ? `Complicated: ${pregForm.pregnancyLabourPuerperiumDetails}` 
-        : "Uncomplicated",
-      modeOfDelivery: modStr,
-      birthWeight: pregForm.birthWeight,
-      sex: pregForm.sex,
-      statusOfChild: childStatusStr
+      pregnancyLabourPuerperium: isLiveBirth
+        ? (pregForm.pregnancyLabourPuerperium === "Complicated"
+          ? `Complicated: ${pregForm.pregnancyLabourPuerperiumDetails}`
+          : "Uncomplicated")
+        : null,
+      modeOfDelivery: isLiveBirth ? modStr : null,
+      birthWeight: isLiveBirth ? pregForm.birthWeight : null,
+      sex: isLiveBirth ? pregForm.sex : null,
+      statusOfChild: isLiveBirth ? childStatusStr : null,
+      managementDetails: isLiveBirth ? null : pregForm.managementDetails
     };
     setPreviousPregnancies([...previousPregnancies, newPreg]);
     setPregForm(DEFAULT_PREG_FORM);
@@ -340,6 +363,7 @@ export function Tab1Booking({
             <thead>
               <tr>
                 <th>No.</th>
+                <th>Outcome</th>
                 <th>Year</th>
                 <th>Duration (wks)</th>
                 <th>Preg, Labour & Puerperium</th>
@@ -347,23 +371,31 @@ export function Tab1Booking({
                 <th>Birth Weight (kg)</th>
                 <th>Sex</th>
                 <th>Status of Child</th>
+                <th>Details</th>
                 {!isReadOnly && <th style={{ width: 80, textAlign: "center" }}>Action</th>}
               </tr>
             </thead>
             <tbody>
               {previousPregnancies.length === 0 && (
-                <tr><td colSpan={isReadOnly ? 8 : 9} style={{ textAlign: "center", padding: "24px", color: "var(--text-muted)" }}>No previous pregnancies recorded.</td></tr>
+                <tr><td colSpan={isReadOnly ? 10 : 11} style={{ textAlign: "center", padding: "24px", color: "var(--text-muted)" }}>No previous pregnancies recorded.</td></tr>
               )}
-              {previousPregnancies.map((p: any, idx: number) => (
+              {previousPregnancies.map((p: any, idx: number) => {
+                const outcome = p.outcomeType || "LIVE_BIRTH";
+                const isLiveBirth = outcome === "LIVE_BIRTH";
+                return (
                 <tr key={p.id || idx}>
                   <td>{p.orderNumber || idx + 1}</td>
+                  <td>
+                    <span className={`badge ${isLiveBirth ? "badge-teal" : "badge-amber"}`}>{PREGNANCY_OUTCOME_LABELS[outcome] || outcome}</span>
+                  </td>
                   <td>{p.dateOfBirth ? new Date(p.dateOfBirth).getFullYear() : "—"}</td>
                   <td>{p.durationOfPregnancy}</td>
-                  <td>{p.pregnancyLabourPuerperium}</td>
-                  <td>{p.modeOfDelivery}</td>
-                  <td>{p.birthWeight}</td>
-                  <td>{p.sex}</td>
-                  <td>{p.statusOfChild}</td>
+                  <td>{p.pregnancyLabourPuerperium || "—"}</td>
+                  <td>{p.modeOfDelivery || "—"}</td>
+                  <td>{p.birthWeight || "—"}</td>
+                  <td>{p.sex || "—"}</td>
+                  <td>{p.statusOfChild || "—"}</td>
+                  <td>{p.managementDetails || "—"}</td>
                   {!isReadOnly && (
                     <td style={{ textAlign: "center" }}>
                       <button 
@@ -377,7 +409,8 @@ export function Tab1Booking({
                     </td>
                   )}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -388,56 +421,83 @@ export function Tab1Booking({
             <div className="glass modal-content animate-fade-up" style={{ width: "600px", padding: "24px" }}>
               <h3 className="section-title">Add Previous Pregnancy</h3>
               <form className="max-md:!grid-cols-1" onSubmit={handleAddPregnancy} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "16px" }}>
-                <div>
-                  <label className="form-label">Date/Year of Delivery</label>
-                  <input type="date" className="form-control" required value={pregForm.dateOfBirth} onChange={e => setPregForm({...pregForm, dateOfBirth: e.target.value})} />
-                </div>
-                <div>
-                  <label className="form-label">Duration of Pregnancy (Weeks)</label>
-                  <input type="number" className="form-control" value={pregForm.durationOfPregnancy} onChange={e => setPregForm({...pregForm, durationOfPregnancy: e.target.value})} />
-                </div>
-                <div>
-                  <label className="form-label">Pregnancy, Labour & Puerperium</label>
-                  <SearchableSelect className="form-control" value={pregForm.pregnancyLabourPuerperium} onChange={e => setPregForm({...pregForm, pregnancyLabourPuerperium: e.target.value})}>
-                    <option value="Uncomplicated">Uncomplicated</option>
-                    <option value="Complicated">Complicated</option>
-                  </SearchableSelect>
-                  {pregForm.pregnancyLabourPuerperium === "Complicated" && (
-                    <input type="text" className="form-control" placeholder="Specify complications..." style={{ marginTop: 8 }} value={pregForm.pregnancyLabourPuerperiumDetails} onChange={e => setPregForm({...pregForm, pregnancyLabourPuerperiumDetails: e.target.value})} />
-                  )}
-                </div>
-                <div>
-                  <label className="form-label">Mode of Delivery</label>
-                  <SearchableSelect className="form-control" value={pregForm.modeOfDelivery} onChange={e => setPregForm({...pregForm, modeOfDelivery: e.target.value})}>
-                    <option value="SVD">SVD</option>
-                    <option value="CS">Caesarean Section (CS)</option>
-                    <option value="Instrumental">Instrumental</option>
-                  </SearchableSelect>
-                  {(pregForm.modeOfDelivery === "CS" || pregForm.modeOfDelivery === "Instrumental") && (
-                    <input type="text" className="form-control" placeholder={`Specify ${pregForm.modeOfDelivery} details...`} style={{ marginTop: 8 }} value={pregForm.modeOfDeliveryDetails} onChange={e => setPregForm({...pregForm, modeOfDeliveryDetails: e.target.value})} />
-                  )}
-                </div>
-                <div>
-                  <label className="form-label">Birth Weight (kg)</label>
-                  <input type="number" step="0.1" className="form-control" value={pregForm.birthWeight} onChange={e => setPregForm({...pregForm, birthWeight: e.target.value})} />
-                </div>
-                <div>
-                  <label className="form-label">Sex</label>
-                  <SearchableSelect className="form-control" value={pregForm.sex} onChange={e => setPregForm({...pregForm, sex: e.target.value})}>
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
+                <div style={{ gridColumn: "span 2" }}>
+                  <label className="form-label">Pregnancy Outcome</label>
+                  <SearchableSelect className="form-control" value={pregForm.outcomeType} onChange={e => setPregForm({ ...pregForm, outcomeType: e.target.value })}>
+                    {PREGNANCY_OUTCOMES.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </SearchableSelect>
                 </div>
-                <div>
-                  <label className="form-label">Status of Child</label>
-                  <SearchableSelect className="form-control" value={pregForm.statusOfChild} onChange={e => setPregForm({...pregForm, statusOfChild: e.target.value})}>
-                    <option value="Alive">Alive</option>
-                    <option value="Dead">Dead</option>
-                  </SearchableSelect>
-                  {pregForm.statusOfChild === "Dead" && (
-                    <input type="text" className="form-control" placeholder="Specify details..." style={{ marginTop: 8 }} value={pregForm.statusOfChildDetails} onChange={e => setPregForm({...pregForm, statusOfChildDetails: e.target.value})} />
-                  )}
-                </div>
+
+                {pregForm.outcomeType === "LIVE_BIRTH" ? (
+                  <>
+                    <div>
+                      <label className="form-label">Date/Year of Delivery</label>
+                      <input type="date" className="form-control" required value={pregForm.dateOfBirth} onChange={e => setPregForm({...pregForm, dateOfBirth: e.target.value})} />
+                    </div>
+                    <div>
+                      <label className="form-label">Duration of Pregnancy (Weeks)</label>
+                      <input type="number" className="form-control" value={pregForm.durationOfPregnancy} onChange={e => setPregForm({...pregForm, durationOfPregnancy: e.target.value})} />
+                    </div>
+                    <div>
+                      <label className="form-label">Pregnancy, Labour & Puerperium</label>
+                      <SearchableSelect className="form-control" value={pregForm.pregnancyLabourPuerperium} onChange={e => setPregForm({...pregForm, pregnancyLabourPuerperium: e.target.value})}>
+                        <option value="Uncomplicated">Uncomplicated</option>
+                        <option value="Complicated">Complicated</option>
+                      </SearchableSelect>
+                      {pregForm.pregnancyLabourPuerperium === "Complicated" && (
+                        <input type="text" className="form-control" placeholder="Specify complications..." style={{ marginTop: 8 }} value={pregForm.pregnancyLabourPuerperiumDetails} onChange={e => setPregForm({...pregForm, pregnancyLabourPuerperiumDetails: e.target.value})} />
+                      )}
+                    </div>
+                    <div>
+                      <label className="form-label">Mode of Delivery</label>
+                      <SearchableSelect className="form-control" value={pregForm.modeOfDelivery} onChange={e => setPregForm({...pregForm, modeOfDelivery: e.target.value})}>
+                        <option value="SVD">SVD</option>
+                        <option value="CS">Caesarean Section (CS)</option>
+                        <option value="Instrumental">Instrumental</option>
+                      </SearchableSelect>
+                      {(pregForm.modeOfDelivery === "CS" || pregForm.modeOfDelivery === "Instrumental") && (
+                        <input type="text" className="form-control" placeholder={`Specify ${pregForm.modeOfDelivery} details...`} style={{ marginTop: 8 }} value={pregForm.modeOfDeliveryDetails} onChange={e => setPregForm({...pregForm, modeOfDeliveryDetails: e.target.value})} />
+                      )}
+                    </div>
+                    <div>
+                      <label className="form-label">Birth Weight (kg)</label>
+                      <input type="number" step="0.1" className="form-control" value={pregForm.birthWeight} onChange={e => setPregForm({...pregForm, birthWeight: e.target.value})} />
+                    </div>
+                    <div>
+                      <label className="form-label">Sex</label>
+                      <SearchableSelect className="form-control" value={pregForm.sex} onChange={e => setPregForm({...pregForm, sex: e.target.value})}>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                      </SearchableSelect>
+                    </div>
+                    <div>
+                      <label className="form-label">Status of Child</label>
+                      <SearchableSelect className="form-control" value={pregForm.statusOfChild} onChange={e => setPregForm({...pregForm, statusOfChild: e.target.value})}>
+                        <option value="Alive">Alive</option>
+                        <option value="Dead">Dead</option>
+                      </SearchableSelect>
+                      {pregForm.statusOfChild === "Dead" && (
+                        <input type="text" className="form-control" placeholder="Specify details..." style={{ marginTop: 8 }} value={pregForm.statusOfChildDetails} onChange={e => setPregForm({...pregForm, statusOfChildDetails: e.target.value})} />
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <label className="form-label">Approx. Date</label>
+                      <input type="date" className="form-control" value={pregForm.dateOfBirth} onChange={e => setPregForm({...pregForm, dateOfBirth: e.target.value})} />
+                    </div>
+                    <div>
+                      <label className="form-label">Gestational Age at Outcome (Weeks)</label>
+                      <input type="number" className="form-control" value={pregForm.durationOfPregnancy} onChange={e => setPregForm({...pregForm, durationOfPregnancy: e.target.value})} />
+                    </div>
+                    <div style={{ gridColumn: "span 2" }}>
+                      <label className="form-label">Management / Complications</label>
+                      <textarea className="form-control" rows={3} placeholder={MANAGEMENT_PLACEHOLDERS[pregForm.outcomeType] || "Describe management / complications..."} value={pregForm.managementDetails} onChange={e => setPregForm({...pregForm, managementDetails: e.target.value})} />
+                    </div>
+                  </>
+                )}
+
                 <div style={{ gridColumn: "span 2", display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "16px" }}>
                   <button type="button" className="btn btn-secondary" onClick={() => { setPregForm(DEFAULT_PREG_FORM); setShowPregModal(false); }}>Cancel</button>
                   <button type="submit" className="btn btn-primary">Add Pregnancy</button>

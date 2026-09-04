@@ -225,11 +225,12 @@ router.post("/medical-history", async (req, res) => {
 // 3. Previous Pregnancies
 router.post("/previous-pregnancies", async (req, res) => {
   try {
-    const { bookingId, orderNumber, dateOfBirth, durationOfPregnancy, pregnancyLabourPuerperium, modeOfDelivery, placeOfBirth, birthWeight, sex, statusOfChild } = req.body;
+    const { bookingId, orderNumber, outcomeType, dateOfBirth, durationOfPregnancy, pregnancyLabourPuerperium, modeOfDelivery, placeOfBirth, birthWeight, sex, statusOfChild, managementDetails } = req.body;
     const prev = await prisma.ancPreviousPregnancy.create({
       data: {
         bookingId,
         orderNumber: Number(orderNumber),
+        outcomeType: outcomeType || "LIVE_BIRTH",
         dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : null,
         durationOfPregnancy,
         pregnancyLabourPuerperium,
@@ -237,7 +238,8 @@ router.post("/previous-pregnancies", async (req, res) => {
         placeOfBirth,
         birthWeight,
         sex,
-        statusOfChild
+        statusOfChild,
+        managementDetails
       }
     });
     res.status(201).json(prev);

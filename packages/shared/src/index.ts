@@ -338,6 +338,7 @@ export interface AncPreviousPregnancyDto {
   id: string;
   bookingId: string;
   orderNumber: number;
+  outcomeType: string | null;
   dateOfBirth: string | null;
   durationOfPregnancy: string | null;
   pregnancyLabourPuerperium: string | null;
@@ -346,6 +347,7 @@ export interface AncPreviousPregnancyDto {
   birthWeight: string | null;
   sex: string | null;
   statusOfChild: string | null;
+  managementDetails: string | null;
 }
 
 export interface AncPrimaryAssessmentDto {
