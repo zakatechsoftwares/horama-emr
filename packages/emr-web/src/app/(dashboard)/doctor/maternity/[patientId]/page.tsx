@@ -154,10 +154,14 @@ export default function MaternityPatientBinder() {
   };
 
   // Phase Logic
-  const isBooked = !!(bookingDetails?.primaryAssessment?.id || (bookingDetails?.primaryAssessment && Object.keys(bookingDetails.primaryAssessment).length > 0));
+  // Tabs 1 & 2 stay editable for 24h after Primary Assessment is first saved — same
+  // edit-window convention as Encounter's SUBMITTED state — then lock permanently.
+  // Mirrors the server-side check in maternityController.ts's getAncEditLockError.
+  const assessmentDate = bookingDetails?.primaryAssessment?.assessmentDate;
+  const hoursSinceAssessment = assessmentDate ? (Date.now() - new Date(assessmentDate).getTime()) / 3_600_000 : null;
   const isDelivered = activeBookingMeta?.status === "DELIVERED";
 
-  const readOnlyTab12 = isBooked;
+  const readOnlyTab12 = hoursSinceAssessment !== null && hoursSinceAssessment > 24;
   const readOnlyTab3 = isDelivered;
   const readOnlyTab4 = isDelivered;
   const readOnlyTab5 = !isDelivered;

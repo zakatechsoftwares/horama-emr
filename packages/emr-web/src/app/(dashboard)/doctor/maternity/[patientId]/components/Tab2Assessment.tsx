@@ -61,7 +61,7 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
         
         {isReadOnly && (
           <div className="badge badge-teal" style={{ width: "100%", padding: "12px 16px", borderRadius: 8, fontSize: "0.9rem", display: "flex", alignItems: "center", gap: 8 }}>
-            🔒 Primary Assessment Locked — Initial ANC clinical assessment is completed and finalized for this patient.
+            🔒 Primary Assessment Locked — the 24-hour edit window after it was first saved has expired.
           </div>
         )}
         
