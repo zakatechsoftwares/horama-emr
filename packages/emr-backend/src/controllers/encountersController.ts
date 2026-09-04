@@ -8,6 +8,33 @@ import { generateInvoiceForEncounter } from "../services/invoiceService";
 const router = Router();
 router.use(authenticate);
 
+// Resolves which ANC fee (if any) applies to a booking/follow-up/postnatal visit,
+// and whether investigations/drugs on this visit are already covered by an
+// All-Inclusive package. Server-authoritative: the frontend never sends a service
+// id or a billing decision, only the booking id and visit type — pricing and
+// eligibility (including the 8-visit follow-up count) are always looked up fresh here.
+async function resolveAncBilling(bookingId: string, visitType: "booking" | "followup" | "postnatal") {
+  const booking = await prisma.ancBooking.findUnique({ where: { id: bookingId } });
+  if (!booking) return { ancServiceId: null as string | null, ancBundleCovered: false };
+  const isAllInclusive = booking.billingPlan === "ALL_INCLUSIVE";
+
+  if (visitType === "booking") {
+    const code = isAllInclusive ? "ANC-PKG" : "ANC-BOOK";
+    const svc = await prisma.service.findFirst({ where: { category: "ANC", code } });
+    return { ancServiceId: svc?.id ?? null, ancBundleCovered: isAllInclusive };
+  }
+  if (visitType === "followup") {
+    if (isAllInclusive) {
+      const count = await prisma.ancFollowupVisit.count({ where: { bookingId } });
+      if (count < 8) return { ancServiceId: null, ancBundleCovered: false };
+    }
+    const svc = await prisma.service.findFirst({ where: { category: "ANC", code: "ANC-FUP" } });
+    return { ancServiceId: svc?.id ?? null, ancBundleCovered: false };
+  }
+  const svc = await prisma.service.findFirst({ where: { category: "ANC", code: "ANC-PNC" } });
+  return { ancServiceId: svc?.id ?? null, ancBundleCovered: false };
+}
+
 // GET /api/encounters/recent/doctor — fetches encounters submitted by doctor in last 24h
 router.get("/recent/doctor", async (req: AuthRequest, res: Response) => {
   const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -58,10 +85,14 @@ router.post(
   "/",
   authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
-    const { patientId, visitId, type, consultationPlace, consultationType, historySource } = req.body;
+    const { patientId, visitId, type, consultationPlace, consultationType, historySource, bookingId, ancVisitType } = req.body;
     if (!patientId) return res.status(400).json({ error: "patientId required" });
 
     try {
+      const ancBilling = (bookingId && ancVisitType)
+        ? await resolveAncBilling(bookingId, ancVisitType)
+        : { ancServiceId: null as string | null, ancBundleCovered: false };
+
       let effectiveVisitId = visitId || null;
       if (!effectiveVisitId) {
         const activeVisit = await prisma.visit.findFirst({
@@ -93,6 +124,8 @@ router.post(
           consultationType,
           historySource,
           status: "DRAFT",
+          ancServiceId: ancBilling.ancServiceId,
+          ancBundleCovered: ancBilling.ancBundleCovered,
         },
       });
 

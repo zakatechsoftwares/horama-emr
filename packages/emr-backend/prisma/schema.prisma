@@ -385,6 +385,9 @@ model Encounter {
   consultant                   String?
   fluidBalance                 String?
   intervalEvents               String?
+  ancServiceId                 String?
+  ancBundleCovered             Boolean           @default(false)
+  ancService                   Service?          @relation("EncounterAncService", fields: [ancServiceId], references: [id])
   admission                    Admission?        @relation("AdmissionEncounters", fields: [admissionId], references: [id])
   createdBy                    User?             @relation("encounterCreatedBy", fields: [createdById], references: [id])
   doctor                       User?             @relation("doctorEncounters", fields: [doctorId], references: [id])
@@ -564,6 +567,7 @@ model Service {
   Ward           Ward[]
   transfusionRequests TransfusionRequest[]
   labParameters  ServiceLabParameter[]
+  ancEncounters  Encounter[]     @relation("EncounterAncService")
 
   @@map("services")
 }
@@ -1535,6 +1539,7 @@ model AncBooking {
   egaAtBooking       String?   // e.g. "28 weeks 3 days"
   status             String    @default("ACTIVE") // ACTIVE, DELIVERED, DISCHARGED
   bookingOfficerId   String?
+  billingPlan        AncBillingPlan @default(PAY_AS_YOU_GO)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -1549,6 +1554,11 @@ model AncBooking {
   labourRecords      LabourRecord[]
 
   @@map("anc_bookings")
+}
+
+enum AncBillingPlan {
+  PAY_AS_YOU_GO
+  ALL_INCLUSIVE
 }
 
 model AncMedicalHistory {
@@ -1649,6 +1659,7 @@ model AncPrimaryAssessment {
   riskAssessmentStatus     String?
   riskAssessmentComments   String?
   assessedById             String?
+  billingEncounterId       String?
 
   booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
@@ -1717,6 +1728,7 @@ model AncPelvicAssessment {
   babyImmunization         String?
   feeding                  String?
   conditionOfBaby          String?
+  postnatalBillingEncounterId String?
 
   booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
