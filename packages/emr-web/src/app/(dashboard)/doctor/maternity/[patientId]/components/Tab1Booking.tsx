@@ -173,6 +173,16 @@ export function Tab1Booking({
               </div>
             )}
           </div>
+          <div>
+            <label className="form-label">ANC Billing Plan</label>
+            <SearchableSelect className="form-control" value={booking.billingPlan || "PAY_AS_YOU_GO"} onChange={e => handleBookingChange("billingPlan", e.target.value)}>
+              <option value="PAY_AS_YOU_GO">Pay-as-you-go (booking + each visit/order billed separately)</option>
+              <option value="ALL_INCLUSIVE">All-Inclusive Package (covers booking + next 8 follow-up fees)</option>
+            </SearchableSelect>
+            <div style={{ marginTop: 4, fontSize: "0.75rem", color: "var(--text-muted)" }}>
+              Chosen once at booking and locked in for this pregnancy.
+            </div>
+          </div>
         </div>
 
         <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "16px", marginBottom: "24px" }}>

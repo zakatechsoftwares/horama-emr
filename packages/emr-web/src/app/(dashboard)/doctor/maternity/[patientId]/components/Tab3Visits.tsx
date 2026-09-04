@@ -1,11 +1,12 @@
 "use client";
 import { useState, useEffect } from "react";
-import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { ConsultationOrders } from "./ConsultationOrders";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { submitAncEncounter } from "../lib/ancBilling";
 
 export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, patientId: string, isReadOnly?: boolean }) {
   const queryClient = useQueryClient();
@@ -54,17 +55,12 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
   }, [latestVitals]);
 
   const visits = booking.followupVisits || [];
-
-  const addVisitMutation = useMutation({
-    mutationFn: (data: any) => api.post("/maternity/visits", data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["anc-booking", booking.id] });
-      toast.success("Visit recorded successfully");
-    }
-  });
+  const [rowSaving, setRowSaving] = useState(false);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (rowSaving) return;
+    setRowSaving(true);
     try {
       // Calculate gestationalAgeByScanDays if provided
       let gestationalAgeByScanDays = null;
@@ -74,34 +70,20 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
         gestationalAgeByScanDays = (weeks * 7) + days;
       }
 
-      // 1. Save Visit
+      // 1. Bill the visit — backend resolves whether a follow-up fee applies (or is
+      // waived under an All-Inclusive package's first 8 visits) and any attached
+      // investigations/drugs/admission.
+      await submitAncEncounter({
+        patientId,
+        bookingId: booking.id,
+        ancVisitType: "followup",
+        moduleData: formData,
+        notes: "Follow-up visit",
+      });
+
+      // 2. Save the visit row itself
       const { rxLines, invOrders, selectedProcedures, admissionWardId, gaScanWeeks, gaScanDays, ...visitData } = formData;
-      const res = await api.post("/maternity/visits", { bookingId: booking.id, gestationalAgeByScanDays, ...visitData });
-      
-      // 2. Process Orders if any exist
-      if (formData.rxLines.length > 0 || formData.invOrders.length > 0 || formData.admissionWardId || formData.selectedProcedures.length > 0) {
-        // Create an encounter to attach these orders to
-        const encRes = await api.post("/encounters", { patientId });
-        const encounterId = encRes.data.id;
-        
-        if (formData.rxLines.length > 0) {
-           // Loading-dose regimen lines already carry a combined dose/duration string
-           // (built by expandLoadingDoseRegimens) — only combine for manually-entered
-           // lines, which still hold the split doseQty/doseUnit/durationQty/durationUnit
-           // fields ConsultationOrders' rx table edits directly.
-           const mappedRxLines = formData.rxLines.map((l: any) => (
-             l.regimenGroupId ? l : { ...l, dose: `${l.doseQty || ""} ${l.doseUnit || ""}`.trim(), duration: `${l.durationQty || ""} ${l.durationUnit || ""}`.trim() }
-           ));
-           await api.post("/prescriptions", { encounterId, patientId, lines: mappedRxLines, notes: "Follow-up visit prescriptions" });
-        }
-        if (formData.invOrders.length > 0) {
-           await api.post("/investigations", { encounterId, patientId, orders: formData.invOrders });
-        }
-        if (formData.admissionWardId) {
-           await api.post("/admissions", { encounterId, patientId, wardId: formData.admissionWardId, notes: "ANC Admission Request" });
-        }
-        // Assuming procedures might be saved to the encounter or billed
-      }
+      await api.post("/maternity/visits", { bookingId: booking.id, gestationalAgeByScanDays, ...visitData });
 
       queryClient.invalidateQueries({ queryKey: ["anc-booking", booking.id] });
       toast.success("Visit and orders recorded successfully");
@@ -131,6 +113,8 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
     } catch (err) {
       console.error(err);
       toast.error("Failed to save visit completely");
+    } finally {
+      setRowSaving(false);
     }
   };
 
@@ -281,8 +265,8 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
           </div>
 
           <div style={{ gridColumn: "span 2", display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "16px" }}>
-            <button type="submit" className="btn btn-primary" disabled={addVisitMutation.isPending}>
-              {addVisitMutation.isPending ? "Saving..." : "Save Follow-up Visit"}
+            <button type="submit" className="btn btn-primary" disabled={rowSaving}>
+              {rowSaving ? "Saving..." : "Save Follow-up Visit"}
             </button>
           </div>
         </form>

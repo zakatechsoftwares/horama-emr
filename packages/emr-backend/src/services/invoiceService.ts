@@ -135,15 +135,20 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   }
 
   // ── Investigations ─────────────────────────────────────────────────────────
-  for (const inv of encounter.investigations) {
-    if (existingServiceIds.has(inv.service.id)) continue;
-    lines.push({
-      serviceId: inv.service.id,
-      description: inv.service.name,
-      quantity: 1,
-      unitPrice: Number(inv.service.price),
-      totalPrice: Number(inv.service.price),
-    });
+  // Skipped entirely when ancBundleCovered — this encounter's investigations were
+  // already pre-paid as part of an ANC All-Inclusive package fee (see the ANC Fee
+  // block below). The Investigation rows themselves still exist so lab still sees them.
+  if (!encounter.ancBundleCovered) {
+    for (const inv of encounter.investigations) {
+      if (existingServiceIds.has(inv.service.id)) continue;
+      lines.push({
+        serviceId: inv.service.id,
+        description: inv.service.name,
+        quantity: 1,
+        unitPrice: Number(inv.service.price),
+        totalPrice: Number(inv.service.price),
+      });
+    }
   }
 
   // ── Procedures ─────────────────────────────────────────────────────────────
@@ -162,6 +167,25 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
           });
         }
       }
+    }
+  }
+
+  // ── ANC Fee (Booking / Package / Follow-up / Postnatal) ────────────────────
+  // Deliberately isolated from the Consultation-fee block above: no relation to
+  // hasBeenChargedConsultationRecently's 72h dedupe — an ANC visit fee must always
+  // be charged for its own encounter regardless of any unrelated recent OPD
+  // consultation, and vice versa. encounter.ancServiceId is null (no line added)
+  // for a fee-waived All-Inclusive follow-up visit — see resolveAncBilling.
+  if (encounter.ancServiceId && !existingServiceIds.has(encounter.ancServiceId)) {
+    const ancService = await prisma.service.findUnique({ where: { id: encounter.ancServiceId } });
+    if (ancService) {
+      lines.push({
+        serviceId: ancService.id,
+        description: ancService.name,
+        quantity: 1,
+        unitPrice: Number(ancService.price),
+        totalPrice: Number(ancService.price),
+      });
     }
   }
 
@@ -200,26 +224,30 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   // pack) — a pharmacist can't sell or hand over a fractional pack. Billing has to
   // convert the atomic quantity up to the number of packs that covers it before
   // pricing, not price the atomic quantity directly.
-  for (const prescription of encounter.prescriptions) {
-    for (const line of prescription.lines) {
-      let unitPrice = 0;
-      let packsNeeded = line.quantity;
-      if (line.drugItemId) {
-        const drug = await prisma.drugItem.findUnique({ where: { id: line.drugItemId } });
-        if (drug) {
-          packsNeeded = getPacksNeeded(line.quantity, drug.conversionFactor);
-          if (drug.sellingPrice) {
-            unitPrice = Number(drug.sellingPrice);
+  // Skipped entirely when ancBundleCovered — see the Investigations block above
+  // for the same rationale. Prescription rows still exist so pharmacy still sees them.
+  if (!encounter.ancBundleCovered) {
+    for (const prescription of encounter.prescriptions) {
+      for (const line of prescription.lines) {
+        let unitPrice = 0;
+        let packsNeeded = line.quantity;
+        if (line.drugItemId) {
+          const drug = await prisma.drugItem.findUnique({ where: { id: line.drugItemId } });
+          if (drug) {
+            packsNeeded = getPacksNeeded(line.quantity, drug.conversionFactor);
+            if (drug.sellingPrice) {
+              unitPrice = Number(drug.sellingPrice);
+            }
           }
         }
+        lines.push({
+          drugItemId: line.drugItemId ?? undefined,
+          description: `${line.drugName} ${line.dose} (${line.frequency} for ${line.duration}) x${line.quantity}`,
+          quantity: packsNeeded,
+          unitPrice: unitPrice,
+          totalPrice: unitPrice * packsNeeded,
+        });
       }
-      lines.push({
-        drugItemId: line.drugItemId ?? undefined,
-        description: `${line.drugName} ${line.dose} (${line.frequency} for ${line.duration}) x${line.quantity}`,
-        quantity: packsNeeded,
-        unitPrice: unitPrice,
-        totalPrice: unitPrice * packsNeeded,
-      });
     }
   }
 

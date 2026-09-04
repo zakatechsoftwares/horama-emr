@@ -92,7 +92,7 @@ const sanitizePayload = (body: any) => {
 // 1. ANC Bookings
 router.post("/bookings", async (req, res) => {
   try {
-    const { patientId, lmp, husbandName, husbandOccupation, husbandAddress, husbandPhone, gravida, para, miscarriages, livingChildren } = req.body;
+    const { patientId, lmp, husbandName, husbandOccupation, husbandAddress, husbandPhone, gravida, para, miscarriages, livingChildren, billingPlan } = req.body;
     
     // Auto-generate ANC number
     const count = await prisma.ancBooking.count();
@@ -122,7 +122,8 @@ router.post("/bookings", async (req, res) => {
         edd,
         egaAtBooking,
         bookingOfficerId: (req as any).user?.id,
-        status: "ACTIVE"
+        status: "ACTIVE",
+        billingPlan: billingPlan === "ALL_INCLUSIVE" ? "ALL_INCLUSIVE" : "PAY_AS_YOU_GO"
       }
     });
     res.status(201).json(booking);
@@ -189,7 +190,7 @@ router.put("/bookings/:id", async (req, res) => {
     const lockError = await getAncEditLockError(req.params.id as string);
     if (lockError) return res.status(403).json({ error: lockError });
 
-    const { lmp, husbandName, husbandOccupation, husbandAddress, husbandPhone, gravida, para, miscarriages, livingChildren } = req.body;
+    const { lmp, husbandName, husbandOccupation, husbandAddress, husbandPhone, gravida, para, miscarriages, livingChildren, billingPlan } = req.body;
 
     const data: any = {
       husbandName,
@@ -201,6 +202,10 @@ router.put("/bookings/:id", async (req, res) => {
       miscarriages: Number(miscarriages) || 0,
       livingChildren: Number(livingChildren) || 0,
     };
+
+    if (billingPlan === "ALL_INCLUSIVE" || billingPlan === "PAY_AS_YOU_GO") {
+      data.billingPlan = billingPlan;
+    }
 
     // edd/egaAtBooking are always derived server-side from lmp (never trust client-sent
     // values) so correcting the LMP later actually updates them instead of leaving them

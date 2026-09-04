@@ -9,6 +9,7 @@ import { Tab2Assessment } from "./components/Tab2Assessment";
 import { Tab3Visits } from "./components/Tab3Visits";
 import { Tab4Pelvic } from "./components/Tab4Pelvic";
 import { Tab5Postnatal } from "./components/Tab5Postnatal";
+import { submitAncEncounter } from "./lib/ancBilling";
 import toast from "react-hot-toast";
 
 export default function MaternityPatientBinder() {
@@ -129,30 +130,6 @@ export default function MaternityPatientBinder() {
     toast.success("Draft saved locally!");
   };
 
-  const submitOrdersForModule = async (moduleData: any, notes: string) => {
-    if (moduleData?.rxLines?.length > 0 || moduleData?.invOrders?.length > 0 || moduleData?.admissionWardId || moduleData?.selectedProcedures?.length > 0) {
-      const encRes = await api.post("/encounters", { patientId });
-      const encounterId = encRes.data.id;
-      
-      if (moduleData.rxLines?.length > 0) {
-         // Loading-dose regimen lines already carry a combined dose/duration string
-         // (built by expandLoadingDoseRegimens) — only combine for manually-entered
-         // lines, which still hold the split doseQty/doseUnit/durationQty/durationUnit
-         // fields ConsultationOrders' rx table edits directly.
-         const mappedLines = moduleData.rxLines.map((l: any) => (
-           l.regimenGroupId ? l : { ...l, dose: `${l.doseQty || ""} ${l.doseUnit || ""}`.trim(), duration: `${l.durationQty || ""} ${l.durationUnit || ""}`.trim() }
-         ));
-         await api.post("/prescriptions", { encounterId, patientId, lines: mappedLines, notes: `${notes} prescriptions` });
-      }
-      if (moduleData.invOrders?.length > 0) {
-         await api.post("/investigations", { encounterId, patientId, orders: moduleData.invOrders });
-      }
-      if (moduleData.admissionWardId) {
-         await api.post("/admissions", { encounterId, patientId, wardId: moduleData.admissionWardId, notes: `${notes} Admission Request` });
-      }
-    }
-  };
-
   // Phase Logic
   // Tabs 1 & 2 stay editable for 24h after Primary Assessment is first saved — same
   // edit-window convention as Encounter's SUBMITTED state — then lock permanently.
@@ -213,8 +190,19 @@ export default function MaternityPatientBinder() {
     setSaving(true);
     try {
       if (Object.keys(primaryAssessment).length > 0) {
-        await api.post("/maternity/primary-assessment", { bookingId: activeBookingMeta.id, ...primaryAssessment });
-        await submitOrdersForModule(primaryAssessment, "Primary Assessment");
+        const billingEncounterId = await submitAncEncounter({
+          patientId: patient.id,
+          bookingId: activeBookingMeta.id,
+          ancVisitType: "booking",
+          moduleData: primaryAssessment,
+          notes: "Primary Assessment",
+          alreadyBilled: bookingDetails?.primaryAssessment?.billingEncounterId,
+        });
+        await api.post("/maternity/primary-assessment", {
+          bookingId: activeBookingMeta.id,
+          ...primaryAssessment,
+          ...(billingEncounterId ? { billingEncounterId } : {}),
+        });
       }
       toast.success("Primary Assessment Saved Successfully");
       queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
@@ -241,8 +229,19 @@ export default function MaternityPatientBinder() {
     setSaving(true);
     try {
       if (Object.keys(pelvicAssessment).length > 0) {
-        await api.post("/maternity/pelvic-assessment", { bookingId: activeBookingMeta.id, ...pelvicAssessment });
-        await submitOrdersForModule(pelvicAssessment, "Postnatal Assessment");
+        const billingEncounterId = await submitAncEncounter({
+          patientId: patient.id,
+          bookingId: activeBookingMeta.id,
+          ancVisitType: "postnatal",
+          moduleData: pelvicAssessment,
+          notes: "Postnatal Assessment",
+          alreadyBilled: bookingDetails?.pelvicAssessment?.postnatalBillingEncounterId,
+        });
+        await api.post("/maternity/pelvic-assessment", {
+          bookingId: activeBookingMeta.id,
+          ...pelvicAssessment,
+          ...(billingEncounterId ? { postnatalBillingEncounterId: billingEncounterId } : {}),
+        });
       }
       toast.success("Postnatal Assessment Saved Successfully");
       queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
