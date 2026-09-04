@@ -520,6 +520,30 @@ router.post(
   }
 );
 // ─────────────────────────────────────────────────────────────────────────────
+// SINGLE ADMISSION
+// ─────────────────────────────────────────────────────────────────────────────
+
+// GET /api/inpatient/admissions/:id — the discharge and discharge-summary pages
+// (and the admission dashboard) all need a single admission by id; there was no
+// route serving this at all, so it 404'd every time either page tried to load.
+router.get(
+  "/admissions/:id",
+  async (req: AuthRequest, res: Response) => {
+    const admission = await prisma.admission.findUnique({
+      where: { id: req.params.id as string },
+      include: {
+        patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, gender: true, paymentType: true, phone: true } },
+        ward: true,
+        bed: { include: { ward: true } },
+        admittedBy: { select: { firstName: true, lastName: true } },
+      },
+    });
+    if (!admission) return res.status(404).json({ error: "Admission not found" });
+    return res.json(admission);
+  }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
 // DISCHARGE SUMMARY
 // ─────────────────────────────────────────────────────────────────────────────
 

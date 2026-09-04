@@ -160,7 +160,7 @@ export default function DoctorWardRoundPage() {
   // Fetch admission
   const { data: admission } = useQuery({
     queryKey: ["admission", admissionId],
-    queryFn: () => api.get(`/admissions`).then(r => r.data.find((a: any) => a.id === admissionId)),
+    queryFn: () => api.get(`/inpatient/admissions/${admissionId}`).then(r => r.data),
   });
 
   // Fetch inpatient billing summary for cumulative bill

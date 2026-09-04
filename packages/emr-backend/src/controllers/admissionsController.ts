@@ -137,33 +137,6 @@ router.post(
   }
 );
 
-// PATCH /api/admissions/:id/discharge
-router.patch(
-  "/:id/discharge",
-  authorize(UserRole.DOCTOR, UserRole.ADMIN),
-  async (req: AuthRequest, res: Response) => {
-    const { dischargeSummary } = req.body;
-
-    const admission = await prisma.admission.findUniqueOrThrow({ where: { id: (req.params.id as string) } });
-
-    // Free the bed
-    if (admission.bedId) {
-      await prisma.bed.update({ where: { id: admission.bedId }, data: { status: "AVAILABLE" } });
-    }
-
-    const updated = await prisma.admission.update({
-      where: { id: (req.params.id as string) },
-      data: {
-        status: "DISCHARGED",
-        dischargeDate: new Date(),
-        dischargeSummary,
-        finalDiagnosis: dischargeSummary.principalDiagnosis || null
-      },
-    });
-
-    return res.json(updated);
-  }
-);
 // GET /api/admissions/:id/procedure-clearance
 router.get(
   "/:id/procedure-clearance",
