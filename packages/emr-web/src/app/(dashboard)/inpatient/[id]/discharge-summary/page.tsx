@@ -13,6 +13,15 @@ export default function DischargeSummaryDocumentPage() {
     queryFn: () => api.get(`/inpatient/admissions/${id}`).then((r) => r.data),
   });
 
+  const { data: settings } = useQuery({
+    queryKey: ["app-settings"],
+    queryFn: () => api.get("/settings").then((res) => res.data),
+  });
+
+  const hospitalName = settings?.HOSPITAL_NAME || "HORAMA SPECIALIST HOSPITAL";
+  const hospitalAddress = settings?.HOSPITAL_ADDRESS || "12 Hospital Road, Medical District, Ikeja, Lagos State";
+  const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 (0) 800 123 4567";
+
   if (isLoading || !admission) {
     return (
       <>
@@ -75,8 +84,8 @@ export default function DischargeSummaryDocumentPage() {
           
           {/* Header */}
           <div style={{ textAlign: "center", borderBottom: "2px solid #000", paddingBottom: 20, marginBottom: 24 }}>
-            <h1 style={{ margin: "0 0 8px", fontSize: "1.8rem", color: "#000" }}>GRAVITY HOSPITAL</h1>
-            <div style={{ fontSize: "0.9rem", color: "#333" }}>123 Health Avenue, Medical District • Contact: 0800-GRAVITY</div>
+            <h1 style={{ margin: "0 0 8px", fontSize: "1.8rem", color: "#000" }}>{hospitalName}</h1>
+            <div style={{ fontSize: "0.9rem", color: "#333" }}>{hospitalAddress} • Contact: {hospitalPhone}</div>
             <h2 style={{ margin: "20px 0 0", fontSize: "1.4rem", color: "#000", textTransform: "uppercase" }}>Medical Discharge Summary</h2>
           </div>
 
@@ -92,7 +101,7 @@ export default function DischargeSummaryDocumentPage() {
               <tr>
                 <td style={{ padding: "6px 0" }}><strong>Age/Gender:</strong></td>
                 <td style={{ padding: "6px 0" }}>
-                  {admission.patient?.dateOfBirth ? (new Date().getFullYear() - new Date(admission.patient.dateOfBirth).getFullYear()) + " yrs / " : ""}
+                  {admission.patient?.dob ? (new Date().getFullYear() - new Date(admission.patient.dob).getFullYear()) + " yrs / " : ""}
                   {admission.patient?.gender}
                 </td>
                 <td style={{ padding: "6px 0" }}><strong>Payment Type:</strong></td>
