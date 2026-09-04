@@ -89,27 +89,36 @@ router.post(
     if (!patientId) return res.status(400).json({ error: "patientId required" });
 
     try {
-      const ancBilling = (bookingId && ancVisitType)
+      const isAncBillingCall = !!(bookingId && ancVisitType);
+      const ancBilling = isAncBillingCall
         ? await resolveAncBilling(bookingId, ancVisitType)
         : { ancServiceId: null as string | null, ancBundleCovered: false };
 
       let effectiveVisitId = visitId || null;
-      if (!effectiveVisitId) {
-        const activeVisit = await prisma.visit.findFirst({
-          where: {
-            patientId,
-            visitDate: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
-            status: { in: ["WAITING_DOCTOR", "WITH_DOCTOR", "WAITING_TRIAGE"] }
-          }
-        });
-        if (activeVisit) effectiveVisitId = activeVisit.id;
-      }
+      // ANC billing calls (submitAncEncounter) are one-shot create+bill+submit actions
+      // for a specific ANC visit fee and must always get their own fresh encounter.
+      // Reusing whatever regular encounter already happens to be attached to today's
+      // active Visit would silently drop the just-resolved ancServiceId — the reused
+      // encounter is only ever returned as-is below, never updated with it, so the
+      // ANC fee would never make it onto an invoice.
+      if (!isAncBillingCall) {
+        if (!effectiveVisitId) {
+          const activeVisit = await prisma.visit.findFirst({
+            where: {
+              patientId,
+              visitDate: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
+              status: { in: ["WAITING_DOCTOR", "WITH_DOCTOR", "WAITING_TRIAGE"] }
+            }
+          });
+          if (activeVisit) effectiveVisitId = activeVisit.id;
+        }
 
-      // Check if an encounter already exists for this visit
-      if (effectiveVisitId) {
-        const existing = await prisma.encounter.findUnique({ where: { visitId: effectiveVisitId } });
-        if (existing) {
-          return res.status(200).json(existing);
+        // Check if an encounter already exists for this visit
+        if (effectiveVisitId) {
+          const existing = await prisma.encounter.findUnique({ where: { visitId: effectiveVisitId } });
+          if (existing) {
+            return res.status(200).json(existing);
+          }
         }
       }
 
