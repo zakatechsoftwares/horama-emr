@@ -135,6 +135,7 @@ router.post(
           status: "DRAFT",
           ancServiceId: ancBilling.ancServiceId,
           ancBundleCovered: ancBilling.ancBundleCovered,
+          isAncVisit: isAncBillingCall,
         },
       });
 

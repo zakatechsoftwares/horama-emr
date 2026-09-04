@@ -90,47 +90,54 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   }[] = [];
 
   // ── Consultation fee ───────────────────────────────────────────────────────
+  // Entirely skipped for ANC billing encounters (isAncVisit) — this fallback exists
+  // for ordinary walk-in encounters and has no concept of ANC billing plans/fees, so
+  // it would otherwise silently charge a random "new patient consultation" fee on
+  // every ANC visit (booking/follow-up/postnatal) in place of the intended ANC fee,
+  // since those encounters never set consultationType by design (see ANC Fee below).
   let consultService = null;
-  if (encounter.consultationType) {
-    // 1. Try by ID
-    consultService = await prisma.service.findFirst({
-      where: { id: encounter.consultationType, category: "CONSULTATION" }
-    });
-    // 2. Try by code
-    if (!consultService) {
+  if (!encounter.isAncVisit) {
+    if (encounter.consultationType) {
+      // 1. Try by ID
       consultService = await prisma.service.findFirst({
-        where: { code: encounter.consultationType, category: "CONSULTATION" }
+        where: { id: encounter.consultationType, category: "CONSULTATION" }
       });
+      // 2. Try by code
+      if (!consultService) {
+        consultService = await prisma.service.findFirst({
+          where: { code: encounter.consultationType, category: "CONSULTATION" }
+        });
+      }
+      // 3. Try by exact name or name contains (backwards compatibility)
+      if (!consultService) {
+        consultService = await prisma.service.findFirst({
+          where: { name: { contains: encounter.consultationType, mode: "insensitive" }, category: "CONSULTATION" }
+        });
+      }
     }
-    // 3. Try by exact name or name contains (backwards compatibility)
-    if (!consultService) {
-      consultService = await prisma.service.findFirst({
-        where: { name: { contains: encounter.consultationType, mode: "insensitive" }, category: "CONSULTATION" }
-      });
+
+    // Fallback to default check if not found
+    if (!consultService && encounter.type !== "DIRECT_LAB") {
+      const consultCode =
+        encounter.type === "EMERGENCY"
+          ? "CONS-EMR"
+          : encounter.consultationType?.toLowerCase().includes("follow")
+          ? "CONS-FUP"
+          : "CONS-NEW";
+      consultService = await prisma.service.findUnique({ where: { code: consultCode } });
     }
-  }
 
-  // Fallback to default check if not found
-  if (!consultService && encounter.type !== "DIRECT_LAB") {
-    const consultCode =
-      encounter.type === "EMERGENCY"
-        ? "CONS-EMR"
-        : encounter.consultationType?.toLowerCase().includes("follow")
-        ? "CONS-FUP"
-        : "CONS-NEW";
-    consultService = await prisma.service.findUnique({ where: { code: consultCode } });
-  }
-
-  if (consultService && !existingServiceIds.has(consultService.id)) {
-    const isRecentlyCharged = await hasBeenChargedConsultationRecently(encounter.patientId);
-    if (!isRecentlyCharged) {
-      lines.push({
-        serviceId: consultService.id,
-        description: consultService.name,
-        quantity: 1,
-        unitPrice: Number(consultService.price),
-        totalPrice: Number(consultService.price),
-      });
+    if (consultService && !existingServiceIds.has(consultService.id)) {
+      const isRecentlyCharged = await hasBeenChargedConsultationRecently(encounter.patientId);
+      if (!isRecentlyCharged) {
+        lines.push({
+          serviceId: consultService.id,
+          description: consultService.name,
+          quantity: 1,
+          unitPrice: Number(consultService.price),
+          totalPrice: Number(consultService.price),
+        });
+      }
     }
   }
 
