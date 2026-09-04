@@ -393,6 +393,14 @@ model Encounter {
   intervalEvents               String?
   ancServiceId                 String?
   ancBundleCovered             Boolean           @default(false)
+  // True for any encounter created through the ANC billing path (booking/follow-up/
+  // postnatal), even when resolveAncBilling ends up finding no fee due (e.g. an
+  // All-Inclusive follow-up before the 8-visit threshold, or a misconfigured ANC
+  // service). Lets invoice generation skip the generic consultation-fee fallback
+  // entirely for these — that fallback exists for ordinary walk-in encounters and
+  // has no concept of ANC billing, so without this flag it silently charged a random
+  // "new patient consultation" fee on every ANC visit instead of the intended one.
+  isAncVisit                   Boolean           @default(false)
   ancService                   Service?          @relation("EncounterAncService", fields: [ancServiceId], references: [id])
   admission                    Admission?        @relation("AdmissionEncounters", fields: [admissionId], references: [id])
   createdBy                    User?             @relation("encounterCreatedBy", fields: [createdById], references: [id])
