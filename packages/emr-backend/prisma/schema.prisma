@@ -111,6 +111,11 @@ model User {
   theaterSignOutsConfirmed TheaterCase[]              @relation("theaterSignOut")
   patientWalletTransactionsProcessed PatientWalletTransaction[]
 
+  anaesthesiaRecordsAsAnaesthetist AnaesthesiaRecord[]  @relation("anaesthesiaRecordAnaesthetist")
+  anaesthesiaRecordsCreated        AnaesthesiaRecord[]  @relation("anaesthesiaRecordCreatedBy")
+  anaesthesiaObservationsRecorded  AnaesthesiaObservation[] @relation("anaesthesiaObservationRecordedBy")
+  anaesthesiaEventsRecorded        AnaesthesiaEvent[]   @relation("anaesthesiaEventRecordedBy")
+
   @@map("users")
 }
 
@@ -184,6 +189,7 @@ model Patient {
   theaterCases          TheaterCase[]
   walletTransactions    PatientWalletTransaction[]
   moniepointTransactions MoniepointTransaction[]
+  anaesthesiaRecords    AnaesthesiaRecord[]
 
   @@map("patients")
 }
@@ -1459,8 +1465,109 @@ model TheaterCase {
   signOutConfirmedBy    User?             @relation("theaterSignOut", fields: [signOutConfirmedById], references: [id])
   createdBy             User              @relation("theaterCaseCreatedBy", fields: [createdById], references: [id])
   operationNote         OperationNote?    @relation("TheaterCaseOperationNote", fields: [operationNoteId], references: [id])
+  anaesthesiaRecord     AnaesthesiaRecord?
 
   @@map("theater_cases")
+}
+
+// Intraoperative anaesthetic monitoring record — the standard anaesthesia chart
+// kept alongside (not inside) the WHO checklist and the post-op OperationNote:
+// one-time technique/airway/timing fields here, plus two append-only child logs
+// (AnaesthesiaObservation for periodic vitals, AnaesthesiaEvent for drugs/fluids/
+// blood products/complications) so the record reads as a genuine audit trail —
+// entries are never edited or deleted once charted, only added to.
+model AnaesthesiaRecord {
+  id                   String    @id @default(uuid())
+  theaterCaseId        String    @unique
+  patientId            String
+  anaesthetistId       String?
+
+  asaGrade             String?   // I, II, III, IV, V (optionally suffixed E for emergency)
+  anaesthesiaTechnique String?   // GENERAL, SPINAL, EPIDURAL, REGIONAL_BLOCK, LOCAL, SEDATION, COMBINED
+  airwayDevice         String?   // ETT, LMA, Face Mask, Nasal Cannula, None, ...
+  airwayDetails        String?   // e.g. tube size, Cormack-Lehane grade
+  monitorsUsed         String[]  @default([]) // ECG, SpO2, NIBP, EtCO2, Temperature, ...
+  positioning          String?
+  preOpAssessmentNotes String?   @db.Text
+
+  anaesthesiaStartTime DateTime?
+  inductionTime        DateTime?
+  procedureStartTime   DateTime?
+  procedureEndTime     DateTime?
+  reversalTime         DateTime?
+  extubationTime       DateTime?
+  anaesthesiaEndTime   DateTime?
+
+  totalFluidsMl        Int?
+  totalBloodLossMl     Int?
+  urineOutputMl        Int?
+  complications        String?   @db.Text
+  postOpInstructions   String?   @db.Text
+
+  status               String    @default("IN_PROGRESS") // IN_PROGRESS, COMPLETED
+  createdById          String
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  theaterCase          TheaterCase @relation(fields: [theaterCaseId], references: [id])
+  patient              Patient     @relation(fields: [patientId], references: [id])
+  anaesthetist         User?       @relation("anaesthesiaRecordAnaesthetist", fields: [anaesthetistId], references: [id])
+  createdBy            User        @relation("anaesthesiaRecordCreatedBy", fields: [createdById], references: [id])
+
+  observations         AnaesthesiaObservation[]
+  events               AnaesthesiaEvent[]
+
+  @@map("anaesthesia_records")
+}
+
+model AnaesthesiaObservation {
+  id                   String    @id @default(uuid())
+  anaesthesiaRecordId  String
+  observationTime      DateTime  @default(now())
+  recordedById         String
+
+  systolicBp           Int?
+  diastolicBp          Int?
+  meanArterialPressure Int?
+  pulseBpm             Int?
+  spo2                 Float?
+  etco2                Float?
+  respiratoryRate      Int?
+  temperatureC         Decimal?  @db.Decimal(4, 1)
+  fio2Percent          Float?
+  notes                String?   @db.Text
+
+  createdAt            DateTime  @default(now())
+
+  anaesthesiaRecord    AnaesthesiaRecord @relation(fields: [anaesthesiaRecordId], references: [id], onDelete: Cascade)
+  recordedBy           User              @relation("anaesthesiaObservationRecordedBy", fields: [recordedById], references: [id])
+
+  @@map("anaesthesia_observations")
+}
+
+enum AnaesthesiaEventType {
+  MEDICATION
+  FLUID
+  BLOOD_PRODUCT
+  COMPLICATION
+  NOTE
+}
+
+model AnaesthesiaEvent {
+  id                   String               @id @default(uuid())
+  anaesthesiaRecordId  String
+  eventTime            DateTime             @default(now())
+  type                 AnaesthesiaEventType
+  description          String               // drug name / fluid type / complication description
+  doseOrVolume         String?              // e.g. "50mg IV", "500ml", "1 unit"
+  recordedById         String
+
+  createdAt            DateTime             @default(now())
+
+  anaesthesiaRecord    AnaesthesiaRecord @relation(fields: [anaesthesiaRecordId], references: [id], onDelete: Cascade)
+  recordedBy           User              @relation("anaesthesiaEventRecordedBy", fields: [recordedById], references: [id])
+
+  @@map("anaesthesia_events")
 }
 
 enum AppointmentStatus {

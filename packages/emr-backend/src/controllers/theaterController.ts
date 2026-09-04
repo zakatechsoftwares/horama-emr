@@ -14,6 +14,7 @@ const CASE_INCLUDE = {
   anaesthetist: { select: { id: true, firstName: true, lastName: true } },
   scrubNurse: { select: { id: true, firstName: true, lastName: true } },
   circulatingNurse: { select: { id: true, firstName: true, lastName: true } },
+  anaesthesiaRecord: { select: { id: true, status: true } },
 } as const;
 
 // GET /api/theater/bookable-encounters/:patientId — this patient's submitted encounters
@@ -386,6 +387,221 @@ router.post(
     });
 
     return res.status(201).json({ operationNote: note, theaterCase: updated });
+  }
+);
+
+// ── Intraoperative anaesthetic monitoring record ────────────────────────────
+// Kept alongside (not inside) the WHO checklist and OperationNote — one header
+// row per case plus two append-only child logs (observations = periodic vitals,
+// events = drugs/fluids/blood products/complications). Entries are never edited
+// or deleted once charted, matching the audit-trail convention used elsewhere
+// for time-critical clinical records (e.g. LabourObservation).
+
+const ANAESTHESIA_INCLUDE = {
+  anaesthetist: { select: { id: true, firstName: true, lastName: true } },
+  createdBy: { select: { id: true, firstName: true, lastName: true } },
+  observations: {
+    orderBy: { observationTime: "asc" as const },
+    include: { recordedBy: { select: { id: true, firstName: true, lastName: true } } },
+  },
+  events: {
+    orderBy: { eventTime: "asc" as const },
+    include: { recordedBy: { select: { id: true, firstName: true, lastName: true } } },
+  },
+};
+
+// GET /api/theater/cases/:id/anaesthesia — returns null if not yet started (a normal
+// state, not an error — recording only becomes possible once the case is checked in).
+router.get("/cases/:id/anaesthesia", async (req: AuthRequest, res: Response) => {
+  const record = await prisma.anaesthesiaRecord.findUnique({
+    where: { theaterCaseId: req.params.id as string },
+    include: ANAESTHESIA_INCLUDE,
+  });
+  return res.json(record);
+});
+
+// POST /api/theater/cases/:id/anaesthesia — start the record. Idempotent: if one
+// already exists for this case, returns it instead of erroring (mirrors the
+// visitId-dedup pattern in POST /api/encounters).
+router.post(
+  "/cases/:id/anaesthesia",
+  authorize(UserRole.DOCTOR, UserRole.NURSE),
+  async (req: AuthRequest, res: Response) => {
+    const theaterCase = await prisma.theaterCase.findUnique({ where: { id: req.params.id as string } });
+    if (!theaterCase) return res.status(404).json({ error: "Theater case not found" });
+
+    const existing = await prisma.anaesthesiaRecord.findUnique({
+      where: { theaterCaseId: theaterCase.id },
+      include: ANAESTHESIA_INCLUDE,
+    });
+    if (existing) return res.status(200).json(existing);
+
+    if (["SCHEDULED", "READY", "CANCELLED"].includes(theaterCase.status)) {
+      return res.status(400).json({ error: "The case must be checked in before starting the anaesthesia record." });
+    }
+
+    const {
+      asaGrade, anaesthesiaTechnique, airwayDevice, airwayDetails, monitorsUsed, positioning,
+      preOpAssessmentNotes, anaesthesiaStartTime, inductionTime,
+    } = req.body;
+
+    const record = await prisma.anaesthesiaRecord.create({
+      data: {
+        theaterCaseId: theaterCase.id,
+        patientId: theaterCase.patientId,
+        anaesthetistId: theaterCase.anaesthetistId,
+        asaGrade, anaesthesiaTechnique, airwayDevice, airwayDetails,
+        monitorsUsed: Array.isArray(monitorsUsed) ? monitorsUsed : [],
+        positioning, preOpAssessmentNotes,
+        anaesthesiaStartTime: anaesthesiaStartTime ? new Date(anaesthesiaStartTime) : new Date(),
+        inductionTime: inductionTime ? new Date(inductionTime) : null,
+        createdById: req.user!.id,
+      },
+      include: ANAESTHESIA_INCLUDE,
+    });
+
+    return res.status(201).json(record);
+  }
+);
+
+// PATCH /api/theater/anaesthesia/:id — update header fields (technique, airway, timings,
+// totals, complications). Never touches the observations/events audit trail.
+router.patch(
+  "/anaesthesia/:id",
+  authorize(UserRole.DOCTOR, UserRole.NURSE),
+  async (req: AuthRequest, res: Response) => {
+    const existing = await prisma.anaesthesiaRecord.findUnique({ where: { id: req.params.id as string } });
+    if (!existing) return res.status(404).json({ error: "Anaesthesia record not found" });
+    if (existing.status === "COMPLETED") {
+      return res.status(400).json({ error: "This anaesthesia record is already completed and locked." });
+    }
+
+    const {
+      asaGrade, anaesthesiaTechnique, airwayDevice, airwayDetails, monitorsUsed, positioning,
+      preOpAssessmentNotes, anaesthetistId,
+      anaesthesiaStartTime, inductionTime, procedureStartTime, procedureEndTime,
+      reversalTime, extubationTime, anaesthesiaEndTime,
+      totalFluidsMl, totalBloodLossMl, urineOutputMl, complications, postOpInstructions,
+    } = req.body;
+
+    const toDate = (v: any) => (v === undefined ? undefined : v ? new Date(v) : null);
+    const toInt = (v: any) => (v === undefined ? undefined : v === "" || v === null ? null : Number(v));
+
+    const record = await prisma.anaesthesiaRecord.update({
+      where: { id: existing.id },
+      data: {
+        asaGrade, anaesthesiaTechnique, airwayDevice, airwayDetails,
+        monitorsUsed: Array.isArray(monitorsUsed) ? monitorsUsed : undefined,
+        positioning, preOpAssessmentNotes, anaesthetistId,
+        anaesthesiaStartTime: toDate(anaesthesiaStartTime),
+        inductionTime: toDate(inductionTime),
+        procedureStartTime: toDate(procedureStartTime),
+        procedureEndTime: toDate(procedureEndTime),
+        reversalTime: toDate(reversalTime),
+        extubationTime: toDate(extubationTime),
+        anaesthesiaEndTime: toDate(anaesthesiaEndTime),
+        totalFluidsMl: toInt(totalFluidsMl),
+        totalBloodLossMl: toInt(totalBloodLossMl),
+        urineOutputMl: toInt(urineOutputMl),
+        complications, postOpInstructions,
+      },
+      include: ANAESTHESIA_INCLUDE,
+    });
+
+    return res.json(record);
+  }
+);
+
+// POST /api/theater/anaesthesia/:id/observations — append one vitals reading.
+router.post(
+  "/anaesthesia/:id/observations",
+  authorize(UserRole.DOCTOR, UserRole.NURSE),
+  async (req: AuthRequest, res: Response) => {
+    const existing = await prisma.anaesthesiaRecord.findUnique({ where: { id: req.params.id as string } });
+    if (!existing) return res.status(404).json({ error: "Anaesthesia record not found" });
+    if (existing.status === "COMPLETED") {
+      return res.status(400).json({ error: "This anaesthesia record is already completed and locked." });
+    }
+
+    const {
+      observationTime, systolicBp, diastolicBp, meanArterialPressure, pulseBpm,
+      spo2, etco2, respiratoryRate, temperatureC, fio2Percent, notes,
+    } = req.body;
+
+    const observation = await prisma.anaesthesiaObservation.create({
+      data: {
+        anaesthesiaRecordId: existing.id,
+        observationTime: observationTime ? new Date(observationTime) : new Date(),
+        recordedById: req.user!.id,
+        systolicBp: systolicBp !== undefined && systolicBp !== "" ? Number(systolicBp) : null,
+        diastolicBp: diastolicBp !== undefined && diastolicBp !== "" ? Number(diastolicBp) : null,
+        meanArterialPressure: meanArterialPressure !== undefined && meanArterialPressure !== "" ? Number(meanArterialPressure) : null,
+        pulseBpm: pulseBpm !== undefined && pulseBpm !== "" ? Number(pulseBpm) : null,
+        spo2: spo2 !== undefined && spo2 !== "" ? Number(spo2) : null,
+        etco2: etco2 !== undefined && etco2 !== "" ? Number(etco2) : null,
+        respiratoryRate: respiratoryRate !== undefined && respiratoryRate !== "" ? Number(respiratoryRate) : null,
+        temperatureC: temperatureC !== undefined && temperatureC !== "" ? Number(temperatureC) : null,
+        fio2Percent: fio2Percent !== undefined && fio2Percent !== "" ? Number(fio2Percent) : null,
+        notes,
+      },
+      include: { recordedBy: { select: { id: true, firstName: true, lastName: true } } },
+    });
+
+    return res.status(201).json(observation);
+  }
+);
+
+// POST /api/theater/anaesthesia/:id/events — append one drug/fluid/blood product/
+// complication/note entry to the timeline.
+router.post(
+  "/anaesthesia/:id/events",
+  authorize(UserRole.DOCTOR, UserRole.NURSE),
+  async (req: AuthRequest, res: Response) => {
+    const existing = await prisma.anaesthesiaRecord.findUnique({ where: { id: req.params.id as string } });
+    if (!existing) return res.status(404).json({ error: "Anaesthesia record not found" });
+    if (existing.status === "COMPLETED") {
+      return res.status(400).json({ error: "This anaesthesia record is already completed and locked." });
+    }
+
+    const { eventTime, type, description, doseOrVolume } = req.body;
+    if (!type || !["MEDICATION", "FLUID", "BLOOD_PRODUCT", "COMPLICATION", "NOTE"].includes(type)) {
+      return res.status(400).json({ error: "type must be one of MEDICATION, FLUID, BLOOD_PRODUCT, COMPLICATION, NOTE" });
+    }
+    if (!description) return res.status(400).json({ error: "description is required" });
+
+    const event = await prisma.anaesthesiaEvent.create({
+      data: {
+        anaesthesiaRecordId: existing.id,
+        eventTime: eventTime ? new Date(eventTime) : new Date(),
+        type, description, doseOrVolume,
+        recordedById: req.user!.id,
+      },
+      include: { recordedBy: { select: { id: true, firstName: true, lastName: true } } },
+    });
+
+    return res.status(201).json(event);
+  }
+);
+
+// PATCH /api/theater/anaesthesia/:id/complete — finalize and lock the record.
+router.patch(
+  "/anaesthesia/:id/complete",
+  authorize(UserRole.DOCTOR, UserRole.NURSE),
+  async (req: AuthRequest, res: Response) => {
+    const existing = await prisma.anaesthesiaRecord.findUnique({ where: { id: req.params.id as string } });
+    if (!existing) return res.status(404).json({ error: "Anaesthesia record not found" });
+    if (existing.status === "COMPLETED") return res.status(200).json(existing);
+
+    const record = await prisma.anaesthesiaRecord.update({
+      where: { id: existing.id },
+      data: {
+        status: "COMPLETED",
+        anaesthesiaEndTime: existing.anaesthesiaEndTime ?? new Date(),
+      },
+      include: ANAESTHESIA_INCLUDE,
+    });
+
+    return res.json(record);
   }
 );
 

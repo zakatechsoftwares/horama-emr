@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { format } from "date-fns";
 import { TheaterCase, clearTheaterCase, updateTheaterCase } from "@/lib/api/theater";
 import { TheaterChecklistPanel } from "./TheaterChecklistPanel";
+import { AnaesthesiaRecordPanel } from "./AnaesthesiaRecordPanel";
 import { RecordOperationNoteModal } from "./RecordOperationNoteModal";
 import { useAuthStore } from "@/store/authStore";
 
@@ -143,7 +144,12 @@ export function TheaterQueueTable({ cases, onUpdate }: { cases: TheaterCase[]; o
                           ) : c.status === "SCHEDULED" ? (
                             <div style={{ color: "var(--text-muted)" }}>Awaiting payment/authorization clearance before the safety checklist can begin.</div>
                           ) : (
-                            <TheaterChecklistPanel theaterCase={c} onUpdate={onUpdate} />
+                            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                              <TheaterChecklistPanel theaterCase={c} onUpdate={onUpdate} />
+                              {c.status !== "READY" && (
+                                <AnaesthesiaRecordPanel theaterCase={c} onUpdate={onUpdate} />
+                              )}
+                            </div>
                           )}
                         </div>
                       </td>
