@@ -150,7 +150,7 @@ export function Tab1Booking({
         
         {isReadOnly && (
           <div className="badge badge-teal" style={{ width: "100%", padding: "12px 16px", borderRadius: 8, fontSize: "0.9rem", display: "flex", alignItems: "center", gap: 8 }}>
-            🔒 ANC Booking Record Locked — Initial booking and history details are permanently finalized for this patient.
+            🔒 ANC Booking Record Locked — the 24-hour edit window after Primary Assessment has expired.
           </div>
         )}
 

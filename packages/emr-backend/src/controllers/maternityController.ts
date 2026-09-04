@@ -14,6 +14,24 @@ const parseDate = (d: any) => {
   return isNaN(parsed.getTime()) ? null : parsed;
 };
 
+// Booking/Primary Assessment (Tabs 1 & 2) stay editable for 24h after the Primary
+// Assessment is first saved — same edit-window convention as Encounter's SUBMITTED
+// state — after which they're permanently locked. Before the assessment exists at
+// all, editing is unrestricted (equivalent to Encounter's DRAFT state).
+const ANC_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+async function getAncEditLockError(bookingId: string): Promise<string | null> {
+  const assessment = await prisma.ancPrimaryAssessment.findUnique({
+    where: { bookingId },
+    select: { assessmentDate: true },
+  });
+  if (!assessment) return null;
+  if (Date.now() - assessment.assessmentDate.getTime() > ANC_EDIT_WINDOW_MS) {
+    return "This ANC booking is locked — the 24-hour edit window after Primary Assessment has expired.";
+  }
+  return null;
+}
+
 const buildCleanMedicalHistory = (input: any) => {
   return {
     hypertension: Boolean(input.hypertension),
@@ -168,6 +186,9 @@ router.get("/bookings/:id", async (req, res) => {
 
 router.put("/bookings/:id", async (req, res) => {
   try {
+    const lockError = await getAncEditLockError(req.params.id as string);
+    if (lockError) return res.status(403).json({ error: lockError });
+
     const { lmp, husbandName, husbandOccupation, husbandAddress, husbandPhone, gravida, para, miscarriages, livingChildren } = req.body;
 
     const data: any = {
@@ -208,6 +229,9 @@ router.post("/medical-history", async (req, res) => {
     const { bookingId } = req.body;
     if (!bookingId) return res.status(400).json({ error: "bookingId is required" });
 
+    const lockError = await getAncEditLockError(bookingId);
+    if (lockError) return res.status(403).json({ error: lockError });
+
     const cleanData = buildCleanMedicalHistory(req.body);
 
     const history = await prisma.ancMedicalHistory.upsert({
@@ -226,6 +250,10 @@ router.post("/medical-history", async (req, res) => {
 router.post("/previous-pregnancies", async (req, res) => {
   try {
     const { bookingId, orderNumber, outcomeType, dateOfBirth, durationOfPregnancy, pregnancyLabourPuerperium, modeOfDelivery, placeOfBirth, birthWeight, sex, statusOfChild, managementDetails } = req.body;
+
+    const lockError = await getAncEditLockError(bookingId);
+    if (lockError) return res.status(403).json({ error: lockError });
+
     const prev = await prisma.ancPreviousPregnancy.create({
       data: {
         bookingId,
@@ -250,6 +278,12 @@ router.post("/previous-pregnancies", async (req, res) => {
 
 router.delete("/previous-pregnancies/:id", async (req, res) => {
   try {
+    const existing = await prisma.ancPreviousPregnancy.findUnique({ where: { id: req.params.id as string }, select: { bookingId: true } });
+    if (!existing) return res.status(404).json({ error: "Previous pregnancy record not found" });
+
+    const lockError = await getAncEditLockError(existing.bookingId);
+    if (lockError) return res.status(403).json({ error: lockError });
+
     await prisma.ancPreviousPregnancy.delete({ where: { id: req.params.id } });
     res.json({ success: true });
   } catch (error: any) {
@@ -262,6 +296,11 @@ router.post("/primary-assessment", async (req, res) => {
   try {
     const { bookingId } = req.body;
     if (!bookingId) return res.status(400).json({ error: "bookingId is required" });
+
+    // Only guard edits to an already-saved assessment — the very first save is what
+    // starts the 24h edit window, so it must always be allowed through.
+    const lockError = await getAncEditLockError(bookingId);
+    if (lockError) return res.status(403).json({ error: lockError });
 
     const data = sanitizePayload(req.body);
     delete data.bookingId;
