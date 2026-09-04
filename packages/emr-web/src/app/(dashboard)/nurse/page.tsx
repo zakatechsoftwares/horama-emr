@@ -265,7 +265,7 @@ export default function NursePage() {
           </div>
             <table className="emr-table">
               <thead>
-                <tr><th>#</th><th>Patient</th><th>BP</th><th>Pulse</th><th>Temp</th><th>SpO₂</th><th>Assigned Doctor</th><th>Status</th><th>Actions</th></tr>
+                <tr><th>#</th><th>Patient</th><th>BP</th><th>Pulse</th><th>Temp</th><th>SpO₂</th><th>Recorded At</th><th>Assigned Doctor</th><th>Status</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 {vitalsRecorded.map((v) => (
@@ -290,8 +290,13 @@ export default function NursePage() {
                     <td>{v.vitalSigns?.pulseRate ?? "—"} bpm</td>
                     <td>{v.vitalSigns?.temperature ?? "—"} °C</td>
                     <td>{v.vitalSigns?.spo2 ?? "—"}%</td>
+                    <td style={{ fontSize: "0.8rem", whiteSpace: "nowrap" }}>
+                      {v.vitalSigns?.recordedAt
+                        ? new Date(v.vitalSigns.recordedAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })
+                        : "—"}
+                    </td>
                     <td>
-                      <SearchableSelect 
+                      <SearchableSelect
                         className="form-control" 
                         value={v.doctor?.id || v.doctorId || ""} 
                         onChange={(e) => updateDoctorMutation.mutate({ visitId: v.id, doctorId: e.target.value })}
