@@ -245,6 +245,9 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 // for a nurse to administer. Admitted patients are excluded — they use the existing
 // inpatient MAR at /nurse/admissions/[id] instead. No clearance check needed: reaching
 // DISPENSED/PARTIAL status already required the invoice to be cleared.
+// Excluded on the patient's CURRENT admission status (not just this line's own
+// encounter): a line prescribed while still outpatient must drop off this queue the
+// moment that patient is admitted elsewhere, and only return once discharged.
 // NOTE: must stay above GET /:id so Express doesn't match "parenteral-queue" as an :id.
 router.get("/parenteral-queue", authorize(UserRole.NURSE, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   const lines = await prisma.prescriptionLine.findMany({
@@ -256,6 +259,7 @@ router.get("/parenteral-queue", authorize(UserRole.NURSE, UserRole.ADMIN), async
         encounter: {
           type: { not: "INPATIENT" },
           admissionId: null,
+          patient: { admissions: { none: { status: "ACTIVE" } } },
         },
       },
     },
