@@ -29,14 +29,22 @@ router.post(
         return res.status(400).json({ error: "patientId is required" });
       }
 
-      // Create a Visit for medical report application
+      // Create a Visit for medical report application. queueNumber/status/type
+      // mirror how every other Visit-creation path in visitsController.ts works —
+      // WAITING_DOCTOR is what makes it actually show up in the doctor's queue.
+      const startOfDay = new Date(new Date().toDateString());
+      const endOfDay = new Date(startOfDay);
+      endOfDay.setDate(endOfDay.getDate() + 1);
+      const todayCount = await db.visit.count({ where: { visitDate: { gte: startOfDay, lt: endOfDay } } });
+
       const visit = await db.visit.create({
         data: {
           patientId,
-          visitType: "MEDICAL_REPORT",
-          assignedDoctorId: doctorId || null,
-          reasonForVisit: `Medical Report Application (${reportType || 'GENERAL'}) - ${notes || ''}`,
-          status: "SCHEDULED",
+          type: "MEDICAL_REPORT",
+          doctorId: doctorId || null,
+          notes: `Medical Report Application (${reportType || 'GENERAL'}) - ${notes || ''}`,
+          status: "WAITING_DOCTOR",
+          queueNumber: todayCount + 1,
         }
       });
 
@@ -73,14 +81,21 @@ router.post(
         return res.status(400).json({ error: "patientId is required" });
       }
 
-      // Create a Visit for death certificate application
+      // Create a Visit for death certificate application — see /apply-report above
+      // for why queueNumber/status/type must be computed this way.
+      const startOfDay = new Date(new Date().toDateString());
+      const endOfDay = new Date(startOfDay);
+      endOfDay.setDate(endOfDay.getDate() + 1);
+      const todayCount = await db.visit.count({ where: { visitDate: { gte: startOfDay, lt: endOfDay } } });
+
       const visit = await db.visit.create({
         data: {
           patientId,
-          visitType: "DEATH_CERTIFICATE",
-          assignedDoctorId: doctorId || null,
-          reasonForVisit: `Death Certificate Application - ${notes || ''}`,
-          status: "SCHEDULED",
+          type: "DEATH_CERTIFICATE",
+          doctorId: doctorId || null,
+          notes: `Death Certificate Application - ${notes || ''}`,
+          status: "WAITING_DOCTOR",
+          queueNumber: todayCount + 1,
         }
       });
 
