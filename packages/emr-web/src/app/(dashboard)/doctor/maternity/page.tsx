@@ -14,6 +14,7 @@ interface BookingWithPatient extends AncBookingDto {
     lastName: string;
     hospitalNumber: string;
     phone: string | null;
+    gender: string | null;
   };
   followupVisits: any[];
 }
@@ -49,6 +50,10 @@ export default function MaternityDashboardPage() {
 
   const filteredBookings = useMemo(() => {
     return bookings.filter((b) => {
+      // 0. Safety net — ANC booking creation is now gender-guarded server-side, but
+      // this keeps any pre-existing stray non-female booking from ever displaying.
+      if (b.patient.gender !== "FEMALE") return false;
+
       // 1. Status Filter
       if (statusFilter !== "ALL" && b.status !== statusFilter) return false;
 

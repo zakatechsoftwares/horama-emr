@@ -93,7 +93,14 @@ const sanitizePayload = (body: any) => {
 router.post("/bookings", async (req, res) => {
   try {
     const { patientId, lmp, husbandName, husbandOccupation, husbandAddress, husbandPhone, gravida, para, miscarriages, livingChildren, billingPlan } = req.body;
-    
+
+    if (!patientId) return res.status(400).json({ error: "patientId is required" });
+    const patient = await prisma.patient.findUnique({ where: { id: patientId }, select: { gender: true } });
+    if (!patient) return res.status(404).json({ error: "Patient not found" });
+    if (patient.gender !== "FEMALE") {
+      return res.status(400).json({ error: "ANC booking can only be created for a female patient" });
+    }
+
     // Auto-generate ANC number
     const count = await prisma.ancBooking.count();
     const ancNumber = `ANC/${new Date().getFullYear()}/${String(count + 1).padStart(4, "0")}`;
