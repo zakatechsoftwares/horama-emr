@@ -28,9 +28,27 @@ const EVENT_BADGE: Record<string, string> = {
 const fieldStyle: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4 };
 const toLocalInput = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 16) : "");
 
-function DetailsForm({ record, canEdit, onUpdate }: { record: AnaesthesiaRecord; canEdit: boolean; onUpdate: () => void }) {
-  const isLocked = record.status === "COMPLETED";
-  const [form, setForm] = useState({
+type DetailsFormValues = Record<string, string>;
+type VitalsFormValues = Record<string, string>;
+type EventFormValues = { type: AnaesthesiaEvent["type"]; description: string; doseOrVolume: string };
+
+const EMPTY_VITALS: VitalsFormValues = { systolicBp: "", diastolicBp: "", pulseBpm: "", spo2: "", etco2: "", respiratoryRate: "", temperatureC: "", notes: "" };
+const EMPTY_EVENT: EventFormValues = { type: "MEDICATION", description: "", doseOrVolume: "" };
+
+// Not-yet-saved input for one case's anaesthesia panel. Lifted up to (and owned by)
+// TheaterQueueTable — which stays mounted across the queue's status-tab switches —
+// because a case's expanded row (and everything inside it, including this panel and
+// its sub-forms) unmounts whenever that case briefly drops out of the filtered list
+// for the currently selected tab. Without lifting this state, switching tabs and
+// back would silently discard whatever the user had typed but not yet saved.
+export interface AnaesthesiaDraftState {
+  details?: DetailsFormValues;
+  vitals?: VitalsFormValues;
+  events?: EventFormValues;
+}
+
+function computeDetailsDefaults(record: AnaesthesiaRecord): DetailsFormValues {
+  return {
     asaGrade: record.asaGrade || "",
     anaesthesiaTechnique: record.anaesthesiaTechnique || "",
     airwayDevice: record.airwayDevice || "",
@@ -49,10 +67,20 @@ function DetailsForm({ record, canEdit, onUpdate }: { record: AnaesthesiaRecord;
     urineOutputMl: record.urineOutputMl?.toString() || "",
     complications: record.complications || "",
     postOpInstructions: record.postOpInstructions || "",
-  });
+  };
+}
+
+function DetailsForm({
+  record, canEdit, onUpdate, draft, onDraftChange,
+}: {
+  record: AnaesthesiaRecord; canEdit: boolean; onUpdate: () => void;
+  draft?: DetailsFormValues; onDraftChange: (form: DetailsFormValues) => void;
+}) {
+  const isLocked = record.status === "COMPLETED";
+  const form = draft && Object.keys(draft).length > 0 ? draft : computeDetailsDefaults(record);
   const [saving, setSaving] = useState(false);
 
-  const set = (key: keyof typeof form, val: string) => setForm((p) => ({ ...p, [key]: val }));
+  const set = (key: string, val: string) => onDraftChange({ ...form, [key]: val });
 
   const handleSave = async () => {
     setSaving(true);
@@ -65,6 +93,7 @@ function DetailsForm({ record, canEdit, onUpdate }: { record: AnaesthesiaRecord;
         urineOutputMl: form.urineOutputMl || null,
       });
       toast.success("Anaesthesia record details saved");
+      onDraftChange({});
       onUpdate();
     } catch (err: any) {
       toast.error(err.response?.data?.error || "Failed to save details");
@@ -164,10 +193,17 @@ function DetailsForm({ record, canEdit, onUpdate }: { record: AnaesthesiaRecord;
   );
 }
 
-function VitalsSection({ record, canEdit, onUpdate }: { record: AnaesthesiaRecord; canEdit: boolean; onUpdate: () => void }) {
+function VitalsSection({
+  record, canEdit, onUpdate, draft, onDraftChange,
+}: {
+  record: AnaesthesiaRecord; canEdit: boolean; onUpdate: () => void;
+  draft?: VitalsFormValues; onDraftChange: (form: VitalsFormValues) => void;
+}) {
   const isLocked = record.status === "COMPLETED";
-  const [form, setForm] = useState({ systolicBp: "", diastolicBp: "", pulseBpm: "", spo2: "", etco2: "", respiratoryRate: "", temperatureC: "", notes: "" });
+  const form = draft || EMPTY_VITALS;
   const [saving, setSaving] = useState(false);
+
+  const set = (key: keyof VitalsFormValues, val: string) => onDraftChange({ ...form, [key]: val });
 
   const handleAdd = async () => {
     if (!Object.entries(form).some(([k, v]) => k !== "notes" && v)) {
@@ -177,7 +213,7 @@ function VitalsSection({ record, canEdit, onUpdate }: { record: AnaesthesiaRecor
     setSaving(true);
     try {
       await addAnaesthesiaObservation(record.id, form);
-      setForm({ systolicBp: "", diastolicBp: "", pulseBpm: "", spo2: "", etco2: "", respiratoryRate: "", temperatureC: "", notes: "" });
+      onDraftChange(EMPTY_VITALS);
       onUpdate();
     } catch (err: any) {
       toast.error(err.response?.data?.error || "Failed to add reading");
@@ -198,13 +234,13 @@ function VitalsSection({ record, canEdit, onUpdate }: { record: AnaesthesiaRecor
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {canEdit && !isLocked && (
         <div className="max-md:!grid-cols-2" style={{ display: "grid", gridTemplateColumns: "repeat(8, 1fr)", gap: 8, alignItems: "end" }}>
-          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>Sys BP</label><input type="number" className="form-control" style={{ padding: "4px 6px" }} value={form.systolicBp} onChange={(e) => setForm((p) => ({ ...p, systolicBp: e.target.value }))} /></div>
-          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>Dia BP</label><input type="number" className="form-control" style={{ padding: "4px 6px" }} value={form.diastolicBp} onChange={(e) => setForm((p) => ({ ...p, diastolicBp: e.target.value }))} /></div>
-          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>Pulse</label><input type="number" className="form-control" style={{ padding: "4px 6px" }} value={form.pulseBpm} onChange={(e) => setForm((p) => ({ ...p, pulseBpm: e.target.value }))} /></div>
-          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>SpO₂</label><input type="number" className="form-control" style={{ padding: "4px 6px" }} value={form.spo2} onChange={(e) => setForm((p) => ({ ...p, spo2: e.target.value }))} /></div>
-          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>EtCO₂</label><input type="number" className="form-control" style={{ padding: "4px 6px" }} value={form.etco2} onChange={(e) => setForm((p) => ({ ...p, etco2: e.target.value }))} /></div>
-          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>RR</label><input type="number" className="form-control" style={{ padding: "4px 6px" }} value={form.respiratoryRate} onChange={(e) => setForm((p) => ({ ...p, respiratoryRate: e.target.value }))} /></div>
-          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>Temp °C</label><input type="number" step="0.1" className="form-control" style={{ padding: "4px 6px" }} value={form.temperatureC} onChange={(e) => setForm((p) => ({ ...p, temperatureC: e.target.value }))} /></div>
+          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>Sys BP</label><input type="number" className="form-control" style={{ padding: "4px 6px" }} value={form.systolicBp} onChange={(e) => set("systolicBp", e.target.value)} /></div>
+          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>Dia BP</label><input type="number" className="form-control" style={{ padding: "4px 6px" }} value={form.diastolicBp} onChange={(e) => set("diastolicBp", e.target.value)} /></div>
+          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>Pulse</label><input type="number" className="form-control" style={{ padding: "4px 6px" }} value={form.pulseBpm} onChange={(e) => set("pulseBpm", e.target.value)} /></div>
+          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>SpO₂</label><input type="number" className="form-control" style={{ padding: "4px 6px" }} value={form.spo2} onChange={(e) => set("spo2", e.target.value)} /></div>
+          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>EtCO₂</label><input type="number" className="form-control" style={{ padding: "4px 6px" }} value={form.etco2} onChange={(e) => set("etco2", e.target.value)} /></div>
+          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>RR</label><input type="number" className="form-control" style={{ padding: "4px 6px" }} value={form.respiratoryRate} onChange={(e) => set("respiratoryRate", e.target.value)} /></div>
+          <div style={fieldStyle}><label className="form-label" style={{ fontSize: "0.7rem" }}>Temp °C</label><input type="number" step="0.1" className="form-control" style={{ padding: "4px 6px" }} value={form.temperatureC} onChange={(e) => set("temperatureC", e.target.value)} /></div>
           <button className="btn btn-primary btn-sm" disabled={saving} onClick={handleAdd}>{saving ? "Adding..." : "+ Add Reading"}</button>
         </div>
       )}
@@ -255,9 +291,14 @@ function VitalsSection({ record, canEdit, onUpdate }: { record: AnaesthesiaRecor
   );
 }
 
-function EventsSection({ record, canEdit, onUpdate }: { record: AnaesthesiaRecord; canEdit: boolean; onUpdate: () => void }) {
+function EventsSection({
+  record, canEdit, onUpdate, draft, onDraftChange,
+}: {
+  record: AnaesthesiaRecord; canEdit: boolean; onUpdate: () => void;
+  draft?: EventFormValues; onDraftChange: (form: EventFormValues) => void;
+}) {
   const isLocked = record.status === "COMPLETED";
-  const [form, setForm] = useState<{ type: AnaesthesiaEvent["type"]; description: string; doseOrVolume: string }>({ type: "MEDICATION", description: "", doseOrVolume: "" });
+  const form = draft || EMPTY_EVENT;
   const [saving, setSaving] = useState(false);
 
   const handleAdd = async () => {
@@ -268,7 +309,7 @@ function EventsSection({ record, canEdit, onUpdate }: { record: AnaesthesiaRecor
     setSaving(true);
     try {
       await addAnaesthesiaEvent(record.id, form);
-      setForm({ type: form.type, description: "", doseOrVolume: "" });
+      onDraftChange({ ...EMPTY_EVENT, type: form.type });
       onUpdate();
     } catch (err: any) {
       toast.error(err.response?.data?.error || "Failed to add event");
@@ -283,17 +324,17 @@ function EventsSection({ record, canEdit, onUpdate }: { record: AnaesthesiaRecor
         <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "140px 1fr 160px auto", gap: 8, alignItems: "end" }}>
           <div style={fieldStyle}>
             <label className="form-label" style={{ fontSize: "0.7rem" }}>Type</label>
-            <select className="form-control" style={{ padding: "4px 6px" }} value={form.type} onChange={(e) => setForm((p) => ({ ...p, type: e.target.value as AnaesthesiaEvent["type"] }))}>
+            <select className="form-control" style={{ padding: "4px 6px" }} value={form.type} onChange={(e) => onDraftChange({ ...form, type: e.target.value as AnaesthesiaEvent["type"] })}>
               {EVENT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
             </select>
           </div>
           <div style={fieldStyle}>
             <label className="form-label" style={{ fontSize: "0.7rem" }}>Description</label>
-            <input className="form-control" style={{ padding: "4px 6px" }} value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} placeholder="e.g. Propofol, Normal Saline, Laryngospasm..." />
+            <input className="form-control" style={{ padding: "4px 6px" }} value={form.description} onChange={(e) => onDraftChange({ ...form, description: e.target.value })} placeholder="e.g. Propofol, Normal Saline, Laryngospasm..." />
           </div>
           <div style={fieldStyle}>
             <label className="form-label" style={{ fontSize: "0.7rem" }}>Dose / Volume</label>
-            <input className="form-control" style={{ padding: "4px 6px" }} value={form.doseOrVolume} onChange={(e) => setForm((p) => ({ ...p, doseOrVolume: e.target.value }))} placeholder="e.g. 100mg IV, 500ml" />
+            <input className="form-control" style={{ padding: "4px 6px" }} value={form.doseOrVolume} onChange={(e) => onDraftChange({ ...form, doseOrVolume: e.target.value })} placeholder="e.g. 100mg IV, 500ml" />
           </div>
           <button className="btn btn-primary btn-sm" disabled={saving} onClick={handleAdd}>{saving ? "Adding..." : "+ Add"}</button>
         </div>
@@ -316,7 +357,12 @@ function EventsSection({ record, canEdit, onUpdate }: { record: AnaesthesiaRecor
   );
 }
 
-export function AnaesthesiaRecordPanel({ theaterCase, onUpdate }: { theaterCase: TheaterCase; onUpdate: () => void }) {
+export function AnaesthesiaRecordPanel({
+  theaterCase, onUpdate, draft, onDraftChange,
+}: {
+  theaterCase: TheaterCase; onUpdate: () => void;
+  draft: AnaesthesiaDraftState; onDraftChange: (patch: Partial<AnaesthesiaDraftState>) => void;
+}) {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const canEdit = user?.role === "DOCTOR" || user?.role === "NURSE";
@@ -384,16 +430,25 @@ export function AnaesthesiaRecordPanel({ theaterCase, onUpdate }: { theaterCase:
         )
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          <DetailsForm record={record} canEdit={canEdit} onUpdate={refetch} />
+          <DetailsForm
+            record={record} canEdit={canEdit} onUpdate={refetch}
+            draft={draft.details} onDraftChange={(details) => onDraftChange({ details })}
+          />
 
           <div>
             <h4 style={{ fontSize: "0.9rem", marginBottom: 10 }}>Vitals Trend</h4>
-            <VitalsSection record={record} canEdit={canEdit} onUpdate={refetch} />
+            <VitalsSection
+              record={record} canEdit={canEdit} onUpdate={refetch}
+              draft={draft.vitals} onDraftChange={(vitals) => onDraftChange({ vitals })}
+            />
           </div>
 
           <div>
             <h4 style={{ fontSize: "0.9rem", marginBottom: 10 }}>Drugs, Fluids & Events</h4>
-            <EventsSection record={record} canEdit={canEdit} onUpdate={refetch} />
+            <EventsSection
+              record={record} canEdit={canEdit} onUpdate={refetch}
+              draft={draft.events} onDraftChange={(events) => onDraftChange({ events })}
+            />
           </div>
 
           {canEdit && record.status !== "COMPLETED" && (

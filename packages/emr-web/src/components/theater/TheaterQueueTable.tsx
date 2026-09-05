@@ -3,7 +3,7 @@ import toast from "react-hot-toast";
 import { format } from "date-fns";
 import { TheaterCase, clearTheaterCase, updateTheaterCase } from "@/lib/api/theater";
 import { TheaterChecklistPanel } from "./TheaterChecklistPanel";
-import { AnaesthesiaRecordPanel } from "./AnaesthesiaRecordPanel";
+import { AnaesthesiaRecordPanel, AnaesthesiaDraftState } from "./AnaesthesiaRecordPanel";
 import { RecordOperationNoteModal } from "./RecordOperationNoteModal";
 import { useAuthStore } from "@/store/authStore";
 
@@ -22,6 +22,11 @@ export function TheaterQueueTable({ cases, onUpdate }: { cases: TheaterCase[]; o
   const [expanded, setExpanded] = useState<string | null>(null);
   const [noteModalCase, setNoteModalCase] = useState<TheaterCase | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Owned here (not inside AnaesthesiaRecordPanel) because a case's expanded row
+  // unmounts whenever it briefly drops out of the current status-tab filter —
+  // this table itself stays mounted across tab switches, so keeping the draft
+  // here is what lets unsaved input survive a tab swap and back.
+  const [anaesthesiaDrafts, setAnaesthesiaDrafts] = useState<Record<string, AnaesthesiaDraftState>>({});
 
   const handleClear = async (id: string) => {
     setBusyId(id);
@@ -147,7 +152,12 @@ export function TheaterQueueTable({ cases, onUpdate }: { cases: TheaterCase[]; o
                             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                               <TheaterChecklistPanel theaterCase={c} onUpdate={onUpdate} />
                               {c.status !== "READY" && (
-                                <AnaesthesiaRecordPanel theaterCase={c} onUpdate={onUpdate} />
+                                <AnaesthesiaRecordPanel
+                                  theaterCase={c}
+                                  onUpdate={onUpdate}
+                                  draft={anaesthesiaDrafts[c.id] || {}}
+                                  onDraftChange={(patch) => setAnaesthesiaDrafts((prev) => ({ ...prev, [c.id]: { ...prev[c.id], ...patch } }))}
+                                />
                               )}
                             </div>
                           )}
