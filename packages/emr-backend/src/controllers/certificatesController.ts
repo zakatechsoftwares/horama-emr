@@ -210,7 +210,12 @@ router.post(
         data: {
           invoiceNo,
           patientId: patient.id,
-          status: "DRAFT",
+          // ISSUED, not DRAFT: this invoice is complete and ready for payment the
+          // moment it's created (there's no separate edit/finalize step for a
+          // medical report fee). The cashier queue only ever shows
+          // status=ISSUED,PARTIAL, so a DRAFT invoice here silently never
+          // appeared there - the patient would look like they'd vanished.
+          status: "ISSUED",
           paymentType: patient.paymentType,
           totalAmount: price,
           netAmount: price,
