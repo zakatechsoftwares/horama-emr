@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ReferenceLine } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ReferenceLine, ReferenceArea } from "recharts";
 import {
   TheaterCase, AnaesthesiaRecord, AnaesthesiaObservation, AnaesthesiaEvent,
   getAnaesthesiaRecord, startAnaesthesiaRecord, updateAnaesthesiaRecord,
@@ -284,6 +284,34 @@ function VitalsSection({
   const form = draft || EMPTY_VITALS;
   const [saving, setSaving] = useState(false);
 
+  // Click-and-drag zoom (the standard recharts "highlight and zoom" pattern): the
+  // user drags a selection over the chart, which narrows the x-axis domain to that
+  // range on mouse-up. refAreaLeft/Right track the in-progress drag selection;
+  // zoomDomain holds the committed range ("dataMin"/"dataMax" means unzoomed).
+  const [refAreaLeft, setRefAreaLeft] = useState<number | "">("");
+  const [refAreaRight, setRefAreaRight] = useState<number | "">("");
+  const [zoomDomain, setZoomDomain] = useState<[number | "dataMin", number | "dataMax"]>(["dataMin", "dataMax"]);
+  const isZoomed = zoomDomain[0] !== "dataMin" || zoomDomain[1] !== "dataMax";
+
+  const handleChartMouseDown = (e: any) => {
+    if (e?.activeLabel !== undefined) setRefAreaLeft(e.activeLabel);
+  };
+  const handleChartMouseMove = (e: any) => {
+    if (refAreaLeft !== "" && e?.activeLabel !== undefined) setRefAreaRight(e.activeLabel);
+  };
+  const handleChartMouseUp = () => {
+    if (refAreaLeft === "" || refAreaRight === "" || refAreaLeft === refAreaRight) {
+      setRefAreaLeft("");
+      setRefAreaRight("");
+      return;
+    }
+    const [lo, hi] = [refAreaLeft, refAreaRight].sort((a, b) => (a as number) - (b as number)) as [number, number];
+    setZoomDomain([lo, hi]);
+    setRefAreaLeft("");
+    setRefAreaRight("");
+  };
+  const handleResetZoom = () => setZoomDomain(["dataMin", "dataMax"]);
+
   const set = (key: keyof VitalsFormValues, val: string) => onDraftChange({ ...form, [key]: val });
 
   const handleAdd = async () => {
@@ -340,41 +368,60 @@ function VitalsSection({
       )}
 
       {chartData.length > 0 && (
-        <div style={{ height: 240 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData} margin={{ top: 24, right: 12, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-              <XAxis dataKey="x" type="number" domain={["dataMin", "dataMax"]} tickFormatter={clockLabel} stroke="rgba(255,255,255,0.5)" fontSize={11} />
-              <YAxis stroke="rgba(255,255,255,0.5)" fontSize={11} />
-              <Tooltip labelFormatter={clockLabel} contentStyle={{ background: "#111", border: "1px solid #333", borderRadius: 8 }} />
-              <Legend />
-              <Line type="monotone" dataKey="systolic" name="Systolic" stroke="var(--red-400)" strokeWidth={2} dot={{ r: 2 }} />
-              <Line type="monotone" dataKey="diastolic" name="Diastolic" stroke="var(--violet-400)" strokeWidth={2} dot={{ r: 2 }} />
-              <Line type="monotone" dataKey="pulse" name="Pulse" stroke="var(--teal-400)" strokeWidth={2} dot={{ r: 2 }} />
-              <Line type="monotone" dataKey="spo2" name="SpO₂" stroke="var(--amber-400)" strokeWidth={2} dot={{ r: 2 }} />
-              {eventMarkers.map((ev) => (
-                <ReferenceLine
-                  key={ev.id}
-                  x={ev.x}
-                  stroke="rgba(255,255,255,0.35)"
-                  strokeDasharray="2 3"
-                  ifOverflow="extendDomain"
-                  label={makeEventMarkerLabel(ev)}
-                />
-              ))}
-              {milestoneLines.map((m) => (
-                <ReferenceLine
-                  key={m.key as string}
-                  x={m.x}
-                  stroke={m.color}
-                  strokeDasharray="4 2"
-                  ifOverflow="extendDomain"
-                  label={{ value: m.label, position: "top", angle: -90, offset: 10, fill: m.color, fontSize: 9 }}
-                />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+        <>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>Drag across the chart to zoom into a time range.</span>
+            {isZoomed && (
+              <button type="button" className="btn btn-secondary btn-sm" style={{ padding: "2px 10px", fontSize: "0.75rem" }} onClick={handleResetZoom}>
+                ⤾ Reset Zoom
+              </button>
+            )}
+          </div>
+          <div style={{ height: 240, userSelect: "none" }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart
+                data={chartData}
+                margin={{ top: 24, right: 12, left: 0, bottom: 0 }}
+                onMouseDown={handleChartMouseDown}
+                onMouseMove={handleChartMouseMove}
+                onMouseUp={handleChartMouseUp}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
+                <XAxis dataKey="x" type="number" domain={zoomDomain} allowDataOverflow tickFormatter={clockLabel} stroke="rgba(255,255,255,0.5)" fontSize={11} />
+                <YAxis stroke="rgba(255,255,255,0.5)" fontSize={11} />
+                <Tooltip labelFormatter={clockLabel} contentStyle={{ background: "#111", border: "1px solid #333", borderRadius: 8 }} />
+                <Legend />
+                <Line type="monotone" dataKey="systolic" name="Systolic" stroke="var(--red-400)" strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} />
+                <Line type="monotone" dataKey="diastolic" name="Diastolic" stroke="var(--violet-400)" strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} />
+                <Line type="monotone" dataKey="pulse" name="Pulse" stroke="var(--teal-400)" strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} />
+                <Line type="monotone" dataKey="spo2" name="SpO₂" stroke="var(--amber-400)" strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} />
+                {eventMarkers.map((ev) => (
+                  <ReferenceLine
+                    key={ev.id}
+                    x={ev.x}
+                    stroke="rgba(255,255,255,0.35)"
+                    strokeDasharray="2 3"
+                    ifOverflow={isZoomed ? "hidden" : "extendDomain"}
+                    label={makeEventMarkerLabel(ev)}
+                  />
+                ))}
+                {milestoneLines.map((m) => (
+                  <ReferenceLine
+                    key={m.key as string}
+                    x={m.x}
+                    stroke={m.color}
+                    strokeDasharray="4 2"
+                    ifOverflow={isZoomed ? "hidden" : "extendDomain"}
+                    label={{ value: m.label, position: "top", angle: -90, offset: 10, fill: m.color, fontSize: 9 }}
+                  />
+                ))}
+                {refAreaLeft !== "" && refAreaRight !== "" && (
+                  <ReferenceArea x1={refAreaLeft} x2={refAreaRight} strokeOpacity={0.3} fill="rgba(255,255,255,0.15)" />
+                )}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </>
       )}
       {(milestoneLines.length > 0 || eventMarkers.length > 0) && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, fontSize: "0.7rem", color: "var(--text-muted)" }}>
