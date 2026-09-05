@@ -1,9 +1,12 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { TheaterCase, recordTheaterOperationNote } from "@/lib/api/theater";
+import { TheaterCase, recordTheaterOperationNote, getAnaesthesiaRecord } from "@/lib/api/theater";
 
 export function RecordOperationNoteModal({ theaterCase, onClose, onSuccess }: { theaterCase: TheaterCase; onClose: () => void; onSuccess: () => void }) {
   const [saving, setSaving] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [form, setForm] = useState({
     surgeon: `${theaterCase.surgeon.firstName} ${theaterCase.surgeon.lastName}`,
     anaesthetist: theaterCase.anaesthetist ? `${theaterCase.anaesthetist.firstName} ${theaterCase.anaesthetist.lastName}` : "",
@@ -17,6 +20,25 @@ export function RecordOperationNoteModal({ theaterCase, onClose, onSuccess }: { 
     specimenSample: "",
     estimatedBloodLossMl: "",
   });
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Pulls the technique(s) already recorded on the intraoperative anaesthesia
+  // record (Details form, multi-select) so the doctor doesn't have to retype
+  // what the anaesthetist already entered. Only pre-fills — never overwrites —
+  // in case the field somehow already has a value by the time this resolves.
+  const { data: anaesthesiaRecord } = useQuery({
+    queryKey: ["anaesthesia-record", theaterCase.id],
+    queryFn: () => getAnaesthesiaRecord(theaterCase.id),
+  });
+
+  useEffect(() => {
+    if (anaesthesiaRecord?.anaesthesiaTechnique?.length) {
+      setForm((p) => (p.anaesthesiaType ? p : { ...p, anaesthesiaType: anaesthesiaRecord.anaesthesiaTechnique.join(", ") }));
+    }
+  }, [anaesthesiaRecord]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,7 +59,7 @@ export function RecordOperationNoteModal({ theaterCase, onClose, onSuccess }: { 
     }
   };
 
-  return (
+  const modalContent = (
     <div className="modal-overlay">
       <div className="modal-content glass animate-fade-up" style={{ maxWidth: 680 }}>
         <div className="modal-header">
@@ -99,4 +121,15 @@ export function RecordOperationNoteModal({ theaterCase, onClose, onSuccess }: { 
       </div>
     </div>
   );
+
+  // Portalled to document.body rather than rendered in place: this modal is
+  // triggered from inside TheaterQueueTable, which sits inside a
+  // .table-scroll-container.animate-fade-up ancestor. That container's fade-up
+  // animation leaves a persistent (if visually no-op) `transform: translateY(0)`
+  // behind via animation-fill-mode, and any transformed ancestor becomes the
+  // containing block for `position: fixed` descendants — trapping and clipping
+  // the modal inside that scrollable table area instead of covering the full
+  // viewport, which is exactly the broken/cut-off rendering this was producing.
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }
