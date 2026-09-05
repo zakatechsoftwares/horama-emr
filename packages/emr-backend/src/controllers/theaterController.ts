@@ -121,7 +121,7 @@ router.get("/cases/:id", async (req: AuthRequest, res: Response) => {
     include: {
       ...CASE_INCLUDE,
       encounter: { select: { id: true, procedures: true } },
-      operationNote: true,
+      operationNote: { include: { images: { orderBy: { createdAt: "asc" } } } },
     },
   });
   if (!theaterCase) return res.status(404).json({ error: "Theater case not found" });
