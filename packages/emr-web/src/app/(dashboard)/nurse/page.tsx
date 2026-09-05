@@ -16,8 +16,7 @@ interface Visit {
   queueNumber: number;
   status: string;
   visitDate: string;
-  visitType?: string;
-  reasonForVisit?: string;
+  type?: string;
   vitalSigns: any;
   patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; phone: string };
   doctor?: { id: string; firstName?: string; lastName?: string; name?: string };
@@ -189,15 +188,15 @@ export default function NursePage() {
                       🗓 Scheduled By: {getApptScheduler(v.patient.id)}
                     </div>
                   )}
-                  {(v.visitType === "MEDICAL_REPORT" || v.visitType === "DEATH_CERTIFICATE") && (
+                  {(v.type === "MEDICAL_REPORT" || v.type === "DEATH_CERTIFICATE") && (
                     <div style={{ marginTop: 6 }}>
                       <span className="badge badge-teal" style={{ fontSize: "0.72rem", padding: "3px 8px" }}>
-                        📄 {v.visitType === "DEATH_CERTIFICATE" ? "Death Certificate" : "Medical Report"} (Vitals Optional)
+                        📄 {v.type === "DEATH_CERTIFICATE" ? "Death Certificate" : "Medical Report"} (Vitals Optional)
                       </span>
                     </div>
                   )}
                   {(() => {
-                    if (v.visitType === "MEDICAL_REPORT" || v.visitType === "DEATH_CERTIFICATE") return null;
+                    if (v.type === "MEDICAL_REPORT" || v.type === "DEATH_CERTIFICATE") return null;
                     const info = getVitalsOverdueInfo(v);
                     if (!info) return null;
                     return (
@@ -210,7 +209,7 @@ export default function NursePage() {
                   })()}
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
-                  {(v.visitType === "MEDICAL_REPORT" || v.visitType === "DEATH_CERTIFICATE") && (
+                  {(v.type === "MEDICAL_REPORT" || v.type === "DEATH_CERTIFICATE") && (
                     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                       <SearchableSelect 
                         className="form-control" 

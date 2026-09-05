@@ -20,7 +20,7 @@ interface Visit {
   visitDate: string;
   vitalSigns: any;
   patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; phone: string; gender: string | null };
-  visitType?: string;
+  type?: string;
   encounter?: { id: string; status: string; doctorId: string; type: string };
 }
 
@@ -159,14 +159,14 @@ export default function DoctorQueuePage() {
                         >
                           🔄 Continue Consultation
                         </Link>
-                      ) : v.visitType === "MEDICAL_REPORT" ? (
-                        <button 
+                      ) : v.type === "MEDICAL_REPORT" ? (
+                        <button
                           className="btn btn-primary"
                           onClick={() => setReportTarget(v)}
                         >
                           📝 Issue Medical Report
                         </button>
-                      ) : v.visitType === "DEATH_CERTIFICATE" ? (
+                      ) : v.type === "DEATH_CERTIFICATE" ? (
                         <button 
                           className="btn btn-primary"
                           style={{ backgroundColor: "var(--red-600)", borderColor: "var(--red-600)" }}
