@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ReferenceLine } from "recharts";
 import {
   TheaterCase, AnaesthesiaRecord, AnaesthesiaObservation, AnaesthesiaEvent,
   getAnaesthesiaRecord, startAnaesthesiaRecord, updateAnaesthesiaRecord,
@@ -27,6 +27,20 @@ const EVENT_BADGE: Record<string, string> = {
 
 const fieldStyle: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4 };
 const toLocalInput = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 16) : "");
+const clockLabel = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+// Vertical markers on the vitals trend chart for the key timing milestones already
+// captured on the record's Details form — lets the anaesthetist read vitals changes
+// against exactly when induction/incision/reversal/etc. happened, the way a real
+// paper anaesthesia chart is laid out.
+const MILESTONES: { key: keyof AnaesthesiaRecord; label: string; color: string }[] = [
+  { key: "inductionTime", label: "Induction", color: "var(--teal-400)" },
+  { key: "procedureStartTime", label: "Procedure Start", color: "var(--green-400)" },
+  { key: "procedureEndTime", label: "Procedure End", color: "var(--amber-400)" },
+  { key: "reversalTime", label: "Reversal", color: "var(--violet-400)" },
+  { key: "extubationTime", label: "Extubation", color: "var(--slate-400)" },
+  { key: "anaesthesiaEndTime", label: "Anaesthesia End", color: "var(--red-400)" },
+];
 
 type DetailsFormValues = Record<string, string>;
 type VitalsFormValues = Record<string, string>;
@@ -254,12 +268,25 @@ function VitalsSection({
   };
 
   const chartData = record.observations.map((o: AnaesthesiaObservation) => ({
-    time: new Date(o.observationTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    x: new Date(o.observationTime).getTime(),
     systolic: o.systolicBp,
     diastolic: o.diastolicBp,
     pulse: o.pulseBpm,
     spo2: o.spo2,
   }));
+
+  // Milestone markers use a numeric (epoch ms) x-axis rather than the formatted
+  // clock-string categories a simpler chart might use, specifically so a
+  // ReferenceLine can be placed at any arbitrary timestamp — induction/reversal/etc.
+  // essentially never land on the exact same minute as a vitals reading, so a
+  // category axis (which only draws a reference line where its x exactly matches
+  // an existing tick) would silently fail to render most of them.
+  const milestoneLines = MILESTONES
+    .map((m) => ({ ...m, time: record[m.key] as string | null }))
+    .filter((m) => !!m.time)
+    .map((m) => ({ ...m, x: new Date(m.time as string).getTime() }));
+
+  const eventMarkers = record.events.map((ev) => ({ ...ev, x: new Date(ev.eventTime).getTime() }));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -277,20 +304,49 @@ function VitalsSection({
       )}
 
       {chartData.length > 0 && (
-        <div style={{ height: 200 }}>
+        <div style={{ height: 240 }}>
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData}>
+            <LineChart data={chartData} margin={{ top: 24, right: 12, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-              <XAxis dataKey="time" stroke="rgba(255,255,255,0.5)" fontSize={11} />
+              <XAxis dataKey="x" type="number" domain={["dataMin", "dataMax"]} tickFormatter={clockLabel} stroke="rgba(255,255,255,0.5)" fontSize={11} />
               <YAxis stroke="rgba(255,255,255,0.5)" fontSize={11} />
-              <Tooltip contentStyle={{ background: "#111", border: "1px solid #333", borderRadius: 8 }} />
+              <Tooltip labelFormatter={clockLabel} contentStyle={{ background: "#111", border: "1px solid #333", borderRadius: 8 }} />
               <Legend />
               <Line type="monotone" dataKey="systolic" name="Systolic" stroke="var(--red-400)" strokeWidth={2} dot={{ r: 2 }} />
-              <Line type="monotone" dataKey="diastolic" name="Diastolic" stroke="var(--blue-400)" strokeWidth={2} dot={{ r: 2 }} />
+              <Line type="monotone" dataKey="diastolic" name="Diastolic" stroke="var(--violet-400)" strokeWidth={2} dot={{ r: 2 }} />
               <Line type="monotone" dataKey="pulse" name="Pulse" stroke="var(--teal-400)" strokeWidth={2} dot={{ r: 2 }} />
               <Line type="monotone" dataKey="spo2" name="SpO₂" stroke="var(--amber-400)" strokeWidth={2} dot={{ r: 2 }} />
+              {eventMarkers.map((ev) => (
+                <ReferenceLine key={ev.id} x={ev.x} stroke="rgba(255,255,255,0.35)" strokeDasharray="2 3" ifOverflow="extendDomain" />
+              ))}
+              {milestoneLines.map((m) => (
+                <ReferenceLine
+                  key={m.key as string}
+                  x={m.x}
+                  stroke={m.color}
+                  strokeDasharray="4 2"
+                  ifOverflow="extendDomain"
+                  label={{ value: m.label, position: "top", angle: -90, offset: 10, fill: m.color, fontSize: 9 }}
+                />
+              ))}
             </LineChart>
           </ResponsiveContainer>
+        </div>
+      )}
+      {(milestoneLines.length > 0 || eventMarkers.length > 0) && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, fontSize: "0.7rem", color: "var(--text-muted)" }}>
+          {milestoneLines.map((m) => (
+            <span key={m.key as string} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+              <span style={{ width: 10, height: 2, background: m.color, display: "inline-block" }} />
+              {m.label} ({clockLabel(m.x)})
+            </span>
+          ))}
+          {eventMarkers.length > 0 && (
+            <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
+              <span style={{ width: 10, height: 0, borderTop: "2px dashed rgba(255,255,255,0.35)", display: "inline-block" }} />
+              Drug / fluid / event markers ({eventMarkers.length})
+            </span>
+          )}
         </div>
       )}
 
