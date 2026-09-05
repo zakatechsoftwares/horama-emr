@@ -6,6 +6,15 @@ import { api } from "@/lib/api";
 const EXEMPT_ROLES = ["LAB_SCIENTIST", "LAB_TECHNICIAN", "PHARMACIST", "PHARMACY_TECHNICIAN", "RECEPTIONIST"];
 const LAST_ACTIVITY_KEY = "emr_last_activity_timestamp";
 
+// Lets other parts of the app (e.g. useTheaterActivityKeepAlive) register activity
+// that isn't a literal mouse/keyboard event — this only touches the same timestamp
+// and heartbeat call the DOM listeners below use, so it plugs into the exact same
+// inactivity check with no separate code path to keep in sync.
+export function markActivity() {
+  localStorage.setItem(LAST_ACTIVITY_KEY, Date.now().toString());
+  api.post("/auth/heartbeat").catch(() => {});
+}
+
 export function useInactivityTimeout(timeoutMinutes: number = 7) {
   const { user, logout } = useAuthStore();
   const checkIntervalId = useRef<NodeJS.Timeout | null>(null);
