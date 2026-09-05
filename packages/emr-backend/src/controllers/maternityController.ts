@@ -65,7 +65,7 @@ const buildCleanMedicalHistory = (input: any) => {
 // assessment fields but is only meant to drive separate /prescriptions, /investigations
 // and /admissions calls after the assessment save — it has no column on either
 // AncPrimaryAssessment or AncPelvicAssessment and must never reach the Prisma upsert.
-const TRANSIENT_KEYS = ["rxLines", "invOrders", "selectedProcedures", "admissionWardId"];
+const TRANSIENT_KEYS = ["rxLines", "invOrders", "selectedProcedures", "admissionWardId", "scheduleFollowUp", "followUpDate", "followUpTime", "followUpReason"];
 
 const sanitizePayload = (body: any) => {
   const {

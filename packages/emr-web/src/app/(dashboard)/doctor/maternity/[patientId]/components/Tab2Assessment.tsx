@@ -353,6 +353,36 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
           />
         </div>
 
+        {/* Schedule Follow-up Appointment */}
+        <div className="glass" style={{ padding: 20, background: "rgba(20, 184, 166, 0.05)", border: "1px solid rgba(20, 184, 166, 0.2)" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontWeight: 600, color: "var(--teal-400)" }}>
+            <input
+              type="checkbox"
+              checked={!!primaryAssessment.scheduleFollowUp}
+              onChange={(e) => handlePAChange("scheduleFollowUp", e.target.checked)}
+              style={{ width: 18, height: 18, accentColor: "var(--teal-500)" }}
+            />
+            Schedule Follow-up Appointment (Calendar)
+          </label>
+
+          {primaryAssessment.scheduleFollowUp && (
+            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 16 }}>
+              <div>
+                <label className="form-label">Date</label>
+                <input type="date" className="form-control" value={primaryAssessment.followUpDate || ""} onChange={(e) => handlePAChange("followUpDate", e.target.value)} />
+              </div>
+              <div>
+                <label className="form-label">Time</label>
+                <input type="time" className="form-control" value={primaryAssessment.followUpTime || ""} onChange={(e) => handlePAChange("followUpTime", e.target.value)} />
+              </div>
+              <div style={{ gridColumn: "1 / -1" }}>
+                <label className="form-label">Reason</label>
+                <input type="text" className="form-control" placeholder="e.g. Next ANC follow-up visit" value={primaryAssessment.followUpReason || ""} onChange={(e) => handlePAChange("followUpReason", e.target.value)} />
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Action Button */}
         {!isReadOnly && (
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 24 }}>
