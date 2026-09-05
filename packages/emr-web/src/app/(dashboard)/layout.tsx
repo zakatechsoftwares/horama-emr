@@ -6,6 +6,7 @@ import { useUIStore } from "@/store/uiStore";
 import { Sidebar } from "@/components/Sidebar";
 import { UserRole } from "@emr/shared";
 import { useInactivityTimeout } from "@/hooks/useInactivityTimeout";
+import { useTheaterActivityKeepAlive } from "@/hooks/useTheaterActivityKeepAlive";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, fetchMe } = useAuthStore();
@@ -15,6 +16,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   // Enforce 7-minute inactivity timeout across all dashboard routes
   useInactivityTimeout(7);
+  // ...except while the current user is running a theater case that's actually
+  // in progress — see the hook for why this doesn't just exempt DOCTOR/NURSE outright.
+  useTheaterActivityKeepAlive();
 
   useEffect(() => {
     if (!user) {
