@@ -189,6 +189,12 @@ export default function NewEncounterPage() {
   const [admissionWardId, setAdmissionWardId] = useState("");
   const [wards, setWards] = useState<{ id: string; name: string; service?: { name: string; category: string; price: any } | null }[]>([]);
 
+  // Follow-up appointment (optional, scheduled alongside submit)
+  const [scheduleFollowUp, setScheduleFollowUp] = useState(false);
+  const [followUpDate, setFollowUpDate] = useState("");
+  const [followUpTime, setFollowUpTime] = useState("");
+  const [followUpReason, setFollowUpReason] = useState("");
+
   useEffect(() => {
     // Maps a previously-saved legacy text value (e.g. an old draft that stored
     // "New Patient" as a plain label rather than a service id) onto the matching
@@ -686,6 +692,16 @@ export default function NewEncounterPage() {
       return;
     }
 
+    // Not a native <form>, so the inputs' `required` attribute has no effect —
+    // enforce it here instead, same as the checks above.
+    if (scheduleFollowUp && (!followUpDate || !followUpTime || !followUpReason)) {
+      const msg = "Please fill in the follow-up date, time, and reason, or uncheck Schedule Follow-up Appointment.";
+      setError(msg);
+      toast.error(msg);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
     if (!encounterId) return;
     setSubmitting(true);
     setError("");
@@ -723,6 +739,18 @@ export default function NewEncounterPage() {
       });
 
       await api.post(`/encounters/${encounterId}/submit`);
+
+      if (scheduleFollowUp && followUpDate && followUpTime) {
+        const dateTime = new Date(`${followUpDate}T${followUpTime}`);
+        await api.post("/appointments", {
+          patientId,
+          doctorId: null, // Unassigned — reception/scheduling allocates on the day
+          date: dateTime.toISOString(),
+          reason: followUpReason || "Follow-up",
+          notes: `Follow-up from consultation.\n\n[SCHEDULER_ID:${user?.id}]\n[SCHEDULER_NAME:Dr. ${user?.firstName} ${user?.lastName}]`
+        });
+      }
+
       if (patientId && visitId) {
         localStorage.removeItem(`emr_draft_encounter_${patientId}_${visitId}`);
       }
@@ -1775,6 +1803,37 @@ export default function NewEncounterPage() {
                   <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 10, marginBottom: 0 }}>
                     Selecting a ward generates an admission request and billing invoice. The ward nurse will assign a bed once payment is confirmed.
                   </p>
+                </div>
+              </Section>
+
+              <Section title="Schedule Follow-up Appointment" icon="📅">
+                <div className="glass" style={{ padding: 20, background: "rgba(20, 184, 166, 0.05)", border: "1px solid rgba(20, 184, 166, 0.2)" }}>
+                  <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontWeight: 600, color: "var(--teal-400)" }}>
+                    <input
+                      type="checkbox"
+                      checked={scheduleFollowUp}
+                      onChange={(e) => setScheduleFollowUp(e.target.checked)}
+                      style={{ width: 18, height: 18, accentColor: "var(--teal-500)" }}
+                    />
+                    Schedule Follow-up Appointment (Calendar)
+                  </label>
+
+                  {scheduleFollowUp && (
+                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 16 }}>
+                      <div>
+                        <label className="form-label">Date</label>
+                        <input type="date" className="form-control" value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} required={scheduleFollowUp} />
+                      </div>
+                      <div>
+                        <label className="form-label">Time</label>
+                        <input type="time" className="form-control" value={followUpTime} onChange={(e) => setFollowUpTime(e.target.value)} required={scheduleFollowUp} />
+                      </div>
+                      <div style={{ gridColumn: "1 / -1" }}>
+                        <label className="form-label">Reason</label>
+                        <input type="text" className="form-control" placeholder="e.g. Review after 2 weeks" value={followUpReason} onChange={(e) => setFollowUpReason(e.target.value)} required={scheduleFollowUp} />
+                      </div>
+                    </div>
+                  )}
                 </div>
               </Section>
             </>

@@ -10,6 +10,7 @@ import { Tab3Visits } from "./components/Tab3Visits";
 import { Tab4Pelvic } from "./components/Tab4Pelvic";
 import { Tab5Postnatal } from "./components/Tab5Postnatal";
 import { submitAncEncounter } from "./lib/ancBilling";
+import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
 
 export default function MaternityPatientBinder() {
@@ -187,6 +188,10 @@ export default function MaternityPatientBinder() {
 
   const handleSaveTab2 = async () => {
     if (!activeBookingMeta?.id) return;
+    if (primaryAssessment.scheduleFollowUp && (!primaryAssessment.followUpDate || !primaryAssessment.followUpTime || !primaryAssessment.followUpReason)) {
+      toast.error("Please fill in the follow-up date, time, and reason, or uncheck Schedule Follow-up Appointment.");
+      return;
+    }
     setSaving(true);
     try {
       if (Object.keys(primaryAssessment).length > 0) {
@@ -203,6 +208,18 @@ export default function MaternityPatientBinder() {
           ...primaryAssessment,
           ...(billingEncounterId ? { billingEncounterId } : {}),
         });
+
+        if (primaryAssessment.scheduleFollowUp && primaryAssessment.followUpDate && primaryAssessment.followUpTime) {
+          const schedulerUser = useAuthStore.getState().user;
+          const dateTime = new Date(`${primaryAssessment.followUpDate}T${primaryAssessment.followUpTime}`);
+          await api.post("/appointments", {
+            patientId: patient.id,
+            doctorId: null, // Unassigned — reception/scheduling allocates on the day
+            date: dateTime.toISOString(),
+            reason: primaryAssessment.followUpReason || "ANC Follow-up",
+            notes: `Follow-up from ANC Primary Assessment.\n\n[SCHEDULER_ID:${schedulerUser?.id}]\n[SCHEDULER_NAME:Dr. ${schedulerUser?.firstName} ${schedulerUser?.lastName}]`
+          });
+        }
       }
       toast.success("Primary Assessment Saved Successfully");
       queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
