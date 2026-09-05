@@ -41,7 +41,12 @@ import patientWalletRoutes from "./controllers/patientWalletController";
 import archivesRoutes from "./controllers/archivesController";
 import handoversRoutes from "./controllers/handoversController";
 import incidentsRoutes from "./controllers/incidentsController";
+import fractureRoutes from "./controllers/fractureController";
+import physioRoutes from "./controllers/physioController";
+import orthoAssessmentRoutes from "./controllers/orthoAssessmentController";
+import implantRoutes from "./controllers/implantController";
 import { startStockAlertCron } from "./services/stockAlertService";
+import { startImplantStockAlertCron } from "./services/implantStockAlertService";
 import { startDraftCleanupCron } from "./services/draftCleanupService";
 import { startAppointmentRemindersCron } from "./services/appointmentReminderService";
 import { startGmailListener } from "./services/gmailListener";
@@ -49,8 +54,6 @@ import { startGmailListener } from "./services/gmailListener";
 dotenv.config();
 
 const PORT = Number(process.env.PORT || 4001);
-import maternityRoutes from "./controllers/maternityController";
-import labourRoutes from "./controllers/labourController";
 import settingsRoutes from "./controllers/settingsController";
 
 const app = express();
@@ -125,8 +128,6 @@ app.use("/api/family", familyRoutes);
 app.use("/api/corporate", corporateRoutes);
 app.use("/api/audit-logs", auditLogsRoutes);
 app.use("/api/requisitions", requisitionsRoutes);
-app.use("/api/maternity", maternityRoutes);
-app.use("/api/labour", labourRoutes);
 app.use("/api/operation-notes", operationNotesRoutes);
 app.use("/api/theater", theaterRoutes);
 app.use("/api/finance", financeRoutes);
@@ -144,12 +145,17 @@ app.use("/api/certificates", certificatesRoutes);
 app.use("/api/roster", rosterRoutes);
 app.use("/api/voluson", volusonRoutes);
 app.use("/api/blood-transfusion", bloodTransfusionRoutes);
+app.use("/api/fractures", fractureRoutes);
+app.use("/api/physio", physioRoutes);
+app.use("/api/ortho-assessments", orthoAssessmentRoutes);
+app.use("/api/implants", implantRoutes);
 
 // ── Error Handler ────────────────────────────────────────────────────────────
 app.use(errorHandler);
 
 // ── Cron Jobs ────────────────────────────────────────────────────────────────
 startStockAlertCron();
+startImplantStockAlertCron();
 startDraftCleanupCron();
 startAppointmentRemindersCron();
 startGmailListener();

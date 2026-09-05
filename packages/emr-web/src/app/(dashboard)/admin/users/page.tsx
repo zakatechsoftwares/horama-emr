@@ -20,7 +20,7 @@ interface User {
   isHeadOfCadre?: boolean;
 }
 
-const ROLES = ["ADMIN", "DOCTOR", "NURSE", "PHARMACIST", "PHARMACY_TECH", "LAB_SCIENTIST", "LAB_TECHNICIAN", "RECEPTIONIST", "CASHIER", "ACCOUNTANT", "PROPRIETOR"];
+const ROLES = ["ADMIN", "DOCTOR", "NURSE", "PHARMACIST", "PHARMACY_TECH", "LAB_SCIENTIST", "LAB_TECHNICIAN", "RECEPTIONIST", "CASHIER", "ACCOUNTANT", "PROPRIETOR", "PHYSIOTHERAPIST"];
 
 export default function AdminUsersPage() {
   const qc = useQueryClient();
