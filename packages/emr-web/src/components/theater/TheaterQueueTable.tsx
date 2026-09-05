@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { TheaterCase, clearTheaterCase, updateTheaterCase } from "@/lib/api/theater";
 import { TheaterChecklistPanel } from "./TheaterChecklistPanel";
 import { AnaesthesiaRecordPanel } from "./AnaesthesiaRecordPanel";
+import { ImplantUsagePanel } from "./ImplantUsagePanel";
 import { RecordOperationNoteModal } from "./RecordOperationNoteModal";
 import { useAuthStore } from "@/store/authStore";
 
@@ -148,6 +149,9 @@ export function TheaterQueueTable({ cases, onUpdate }: { cases: TheaterCase[]; o
                               <TheaterChecklistPanel theaterCase={c} onUpdate={onUpdate} />
                               {c.status !== "READY" && (
                                 <AnaesthesiaRecordPanel theaterCase={c} onUpdate={onUpdate} />
+                              )}
+                              {c.status !== "READY" && (
+                                <ImplantUsagePanel theaterCase={c} onUpdate={onUpdate} />
                               )}
                             </div>
                           )}

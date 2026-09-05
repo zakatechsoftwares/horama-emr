@@ -265,186 +265,13 @@ const ExamSection = ({ title, data, renderFn = renderJSONExam }: { title: string
   );
 };
 
-const ANC_PMH_FIELDS = [
-  { key: "hypertension", label: "Hypertension", detailKey: "hypertensionDetails" },
-  { key: "chestDisease", label: "Chest Disease", detailKey: "chestDiseaseDetails" },
-  { key: "kidneyDisease", label: "Kidney Disease", detailKey: "kidneyDiseaseDetails" },
-  { key: "bloodTransfusion", label: "Blood Transfusion", detailKey: "bloodTransfusionDetails" },
-  { key: "diabetesMellitus", label: "Diabetes Mellitus", detailKey: "diabetesMellitusDetails" },
-];
-
-const ANC_FH_FIELDS = [
-  { key: "fhMultiplePregnancy", label: "Multiple Pregnancy", detailKey: "fhMultipleRelation" },
-  { key: "fhDiabetes", label: "Diabetes", detailKey: "fhDiabetesRelation" },
-  { key: "fhHypertension", label: "Hypertension", detailKey: "fhHypertensionRelation" },
-  { key: "fhHeartDisease", label: "Cardiac Disease", detailKey: "fhHeartRelation" },
-  { key: "fhSickleCell", label: "Sickle Cell", detailKey: "fhSickleCellRelation" },
-];
-
-const buildAncChecklist = (data: any, fields: { key: string; label: string; detailKey: string }[]) =>
-  fields.map((f) => ({ label: f.label, present: !!data[f.key], details: data[f.key] ? data[f.detailKey] : undefined }));
-
-const omitKeys = (obj: any, keys: string[]) =>
-  Object.fromEntries(Object.entries(obj || {}).filter(([k]) => !keys.includes(k)));
-
-const AncRecordDetail = ({ booking }: { booking: any }) => {
-  const pa = booking.primaryAssessment;
-  const pel = booking.pelvicAssessment;
-  const visits = booking.followupVisits || [];
-  const prevPreg = booking.previousPregnancies || [];
-
-  const paPicked = pa ? omitKeys(pa, ["id", "bookingId", "assessmentDate", "assessedById", "riskAssessmentStatus", "riskAssessmentComments", "vaginalExamination"]) : null;
-  const pelPicked = pel ? omitKeys(pel, ["id", "bookingId", "assessmentDate"]) : null;
-
-  return (
-    <div>
-      <div style={{ padding: "14px 18px", background: "rgba(26,94,140,0.07)", borderRadius: "var(--radius-md)", border: "1px solid rgba(26,94,140,0.2)", marginBottom: 24, display: "flex", flexWrap: "wrap", gap: 20 }}>
-        <div>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase" }}>ANC Number</div>
-          <div style={{ fontWeight: 600 }}>{booking.ancNumber}</div>
-        </div>
-        <div>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Booking Date</div>
-          <div style={{ fontWeight: 600 }}>{new Date(booking.bookingDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</div>
-        </div>
-        <div>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Gravida / Para</div>
-          <div style={{ fontWeight: 600 }}>G{booking.gravida} P{booking.para}{booking.miscarriages ? ` (${booking.miscarriages} miscarriage${booking.miscarriages === 1 ? "" : "s"})` : ""}</div>
-        </div>
-        <div>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase" }}>LMP / EDD</div>
-          <div style={{ fontWeight: 600 }}>{booking.lmp ? new Date(booking.lmp).toLocaleDateString("en-GB") : "—"} / {booking.edd ? new Date(booking.edd).toLocaleDateString("en-GB") : "—"}</div>
-        </div>
-        <div>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Status</div>
-          <div>{statusBadge(booking.status)}</div>
-        </div>
-      </div>
-
-      {booking.medicalHistory && (
-        <SectionCard title="Medical & Family History">
-          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-            <DataSection title="Past Medical History" data={buildAncChecklist(booking.medicalHistory, ANC_PMH_FIELDS)} />
-            <DataSection title="Family History" data={buildAncChecklist(booking.medicalHistory, ANC_FH_FIELDS)} />
-          </div>
-          {booking.medicalHistory.otherPastHistory && (
-            <div style={{ marginTop: 12, fontSize: "0.85rem" }}><strong>Other:</strong> {booking.medicalHistory.otherPastHistory}</div>
-          )}
-        </SectionCard>
-      )}
-
-      {prevPreg.length > 0 && (
-        <SectionCard title={`Previous Pregnancies (${prevPreg.length})`}>
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
-              <thead>
-                <tr>
-                  {["#", "Duration", "Mode of Delivery", "Place of Birth", "Birth Weight", "Sex", "Outcome"].map((h) => (
-                    <th key={h} style={{ padding: "6px 10px", textAlign: "left", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", borderBottom: "1px solid var(--border-color)" }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {prevPreg.map((p: any) => (
-                  <tr key={p.id} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                    <td style={{ padding: "8px 10px" }}>{p.orderNumber}</td>
-                    <td style={{ padding: "8px 10px" }}>{p.durationOfPregnancy || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{p.modeOfDelivery || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{p.placeOfBirth || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{p.birthWeight || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{p.sex || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{p.statusOfChild || "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </SectionCard>
-      )}
-
-      {pa && (
-        <SectionCard title="Primary Assessment (Booking Visit)">
-          {pa.riskAssessmentStatus && (
-            <div style={{ marginBottom: 12 }}>
-              <span style={{ padding: "3px 10px", borderRadius: 4, fontWeight: 700, fontSize: "0.78rem", textTransform: "uppercase", background: pa.riskAssessmentStatus === "High risk" ? "rgba(239,68,68,0.15)" : "rgba(16,185,129,0.15)", color: pa.riskAssessmentStatus === "High risk" ? "#f87171" : "var(--teal-400)" }}>
-                {pa.riskAssessmentStatus}
-              </span>
-              {pa.riskAssessmentComments && <div style={{ marginTop: 6, fontSize: "0.85rem", color: "var(--text-muted)" }}>{pa.riskAssessmentComments}</div>}
-            </div>
-          )}
-          {renderJSONExam(paPicked)}
-          {pa.vaginalExamination && (
-            <div style={{ marginTop: 12, whiteSpace: "pre-wrap", fontSize: "0.85rem", background: "rgba(0,0,0,0.15)", padding: 10, borderRadius: 6 }}>
-              <strong style={{ display: "block", marginBottom: 4, color: "var(--text-secondary)" }}>Vaginal Examination</strong>
-              {pa.vaginalExamination}
-            </div>
-          )}
-        </SectionCard>
-      )}
-
-      {visits.length > 0 && (
-        <SectionCard title={`Follow-up Visits (${visits.length})`}>
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
-              <thead>
-                <tr>
-                  {["#", "Date", "GA", "Fundal Ht", "Lie/Presentation", "FHS", "BP", "Weight", "Oedema", "Remarks"].map((h) => (
-                    <th key={h} style={{ padding: "6px 10px", textAlign: "left", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", borderBottom: "1px solid var(--border-color)" }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {visits.map((v: any) => (
-                  <tr key={v.id} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                    <td style={{ padding: "8px 10px" }}>{v.visitNumber}</td>
-                    <td style={{ padding: "8px 10px" }}>{new Date(v.visitDate).toLocaleDateString("en-GB")}</td>
-                    <td style={{ padding: "8px 10px" }}>{v.gestationalAgeDays ? `${Math.floor(v.gestationalAgeDays / 7)}w${v.gestationalAgeDays % 7}d` : "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{v.fundalHeightCm ?? "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{[v.lie, v.presentationPosition].filter(Boolean).join(" / ") || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{v.fetalHeartSounds || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{v.bpMmhg || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{v.weightKg ?? "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{v.oedema || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{v.remarks || "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </SectionCard>
-      )}
-
-      {pel && (
-        <SectionCard title="Pelvic Assessment / Postnatal">
-          {renderJSONExam(pelPicked)}
-        </SectionCard>
-      )}
-    </div>
-  );
-};
-
 export function PatientHistoryModal({ patientId, onClose }: { patientId: string; onClose: () => void }) {
   const { data: encounters = [], isLoading } = useQuery({
     queryKey: ["patient-history", patientId],
     queryFn: () => api.get(`/encounters/patient/${patientId}`).then(r => r.data),
   });
 
-  // ANC bookings live in a separate module from ordinary Encounters, but a doctor
-  // reviewing "Past Medical Records" needs to see antenatal care history too —
-  // this list only carries booking metadata; full detail is fetched on selection.
-  const { data: ancBookings = [] } = useQuery({
-    queryKey: ["patient-anc-bookings", patientId],
-    queryFn: () => api.get(`/maternity/bookings/patient/${patientId}`).then(r => r.data),
-  });
-
   const [selectedEncounter, setSelectedEncounter] = useState<any>(null);
-  const [selectedAncId, setSelectedAncId] = useState<string | null>(null);
-
-  const { data: ancDetail, isLoading: loadingAncDetail } = useQuery({
-    queryKey: ["patient-anc-detail", selectedAncId],
-    queryFn: () => api.get(`/maternity/bookings/${selectedAncId}`).then(r => r.data),
-    enabled: !!selectedAncId,
-  });
 
   return (
     <div className="modal-backdrop">
@@ -468,7 +295,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
             {encounters.map((enc: any) => (
               <div
                 key={enc.id}
-                onClick={() => { setSelectedEncounter(enc); setSelectedAncId(null); }}
+                onClick={() => setSelectedEncounter(enc)}
                 style={{
                   padding: "10px 14px",
                   marginBottom: 6,
@@ -487,47 +314,11 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                 {statusBadge(enc.status)}
               </div>
             ))}
-
-            {ancBookings.length > 0 && (
-              <>
-                <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)", margin: "16px 4px 8px" }}>
-                  🤰 Antenatal Care (ANC)
-                </div>
-                {ancBookings.map((b: any) => (
-                  <div
-                    key={b.id}
-                    onClick={() => { setSelectedAncId(b.id); setSelectedEncounter(null); }}
-                    style={{
-                      padding: "10px 14px",
-                      marginBottom: 6,
-                      borderRadius: "var(--radius-md)",
-                      cursor: "pointer",
-                      background: selectedAncId === b.id ? "rgba(26,94,140,0.15)" : "rgba(255,255,255,0.02)",
-                      border: `1px solid ${selectedAncId === b.id ? "var(--teal-500)" : "var(--border-color)"}`,
-                      transition: "all 0.15s"
-                    }}
-                  >
-                    <div style={{ fontWeight: 600, color: "var(--teal-400)", fontSize: "0.85rem", marginBottom: 4 }}>
-                      {new Date(b.bookingDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
-                    </div>
-                    <div style={{ fontSize: "0.8rem", marginBottom: 4 }}>{b.ancNumber}</div>
-                    <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: 4 }}>Gravida {b.gravida} · Para {b.para}</div>
-                    {statusBadge(b.status)}
-                  </div>
-                ))}
-              </>
-            )}
           </div>
 
           {/* Main Content - Encounter Details */}
           <div style={{ flex: 1, overflowY: "auto", padding: 24 }}>
-            {selectedAncId ? (
-              loadingAncDetail || !ancDetail ? (
-                <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" }}>Loading ANC record...</div>
-              ) : (
-                <AncRecordDetail booking={ancDetail} />
-              )
-            ) : !selectedEncounter ? (
+            {!selectedEncounter ? (
               <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", flexDirection: "column", gap: 10 }}>
                 <div style={{ fontSize: "2rem" }}>📋</div>
                 <div>Select a record on the left to view details</div>

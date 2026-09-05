@@ -71,6 +71,7 @@ router.post("/", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: Aut
       [UserRole.RADIOLOGIST]: "RAD",
       [UserRole.PHARMACY_TECH]: "PHT",
       [UserRole.LAB_SCIENTIST]: "LBS",
+      [UserRole.PHYSIOTHERAPIST]: "PHY",
     };
     const prefix = rolePrefix[role as UserRole] || "STF";
     const existingUsers = await prisma.user.findMany({
