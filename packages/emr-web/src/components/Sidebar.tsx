@@ -25,7 +25,6 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   ],
   [UserRole.NURSE]: [
     { label: "Dashboard / Queue", href: "/nurse", icon: "🏠" },
-    { label: "Labour Ward", href: "/nurse/labour", icon: "👶" },
     { label: "Ward Rounds", href: "/nurse/ward", icon: "🛏️" },
     { label: "Admissions", href: "/nurse/admissions", icon: "🏥" },
     { label: "Theater", href: "/nurse/theater", icon: "🔪" },
@@ -36,8 +35,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   [UserRole.DOCTOR]: [
     { label: "Dashboard", href: "/doctor", icon: "🏠" },
     { label: "My Queue", href: "/doctor/queue", icon: "👤" },
-    { label: "Maternity Clinic", href: "/doctor/maternity", icon: "🤰" },
-    { label: "Labour Ward", href: "/doctor/labour", icon: "👶" },
+    { label: "Fracture Charting", href: "/doctor/fractures", icon: "🦴" },
     { label: "Certificates & Reports", href: "/doctor/certificates", icon: "📜" },
     { label: "Patient Directory", href: "/doctor/directory", icon: "📖" },
     { label: "Pending Results", href: "/doctor/results", icon: "🧪" },

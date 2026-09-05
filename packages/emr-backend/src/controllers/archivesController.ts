@@ -6,31 +6,6 @@ import prisma from "../lib/prisma";
 const router = Router();
 
 // ---------------------------------------------------------------------------
-// GET /api/archives/deliveries
-// ---------------------------------------------------------------------------
-router.get("/deliveries", authenticate, authorize(UserRole.RECEPTIONIST, UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.DOCTOR, UserRole.NURSE), async (req: AuthRequest, res: Response) => {
-  try {
-    const deliveries = await prisma.labourDeliveryOutcome.findMany({
-      include: {
-        labourRecord: {
-          include: {
-            patient: true,
-          }
-        },
-        deliveredBy: {
-          select: { id: true, firstName: true, lastName: true }
-        }
-      },
-      orderBy: { deliveryDatetime: 'desc' }
-    });
-    return res.json(deliveries);
-  } catch (error) {
-    console.error("Error fetching deliveries archive:", error);
-    return res.status(500).json({ error: "Failed to fetch deliveries archive" });
-  }
-});
-
-// ---------------------------------------------------------------------------
 // GET /api/archives/surgeries
 // ---------------------------------------------------------------------------
 router.get("/surgeries", authenticate, authorize(UserRole.RECEPTIONIST, UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.DOCTOR, UserRole.NURSE), async (req: AuthRequest, res: Response) => {

@@ -49,8 +49,6 @@ import { startGmailListener } from "./services/gmailListener";
 dotenv.config();
 
 const PORT = Number(process.env.PORT || 4001);
-import maternityRoutes from "./controllers/maternityController";
-import labourRoutes from "./controllers/labourController";
 import settingsRoutes from "./controllers/settingsController";
 
 const app = express();
@@ -125,8 +123,6 @@ app.use("/api/family", familyRoutes);
 app.use("/api/corporate", corporateRoutes);
 app.use("/api/audit-logs", auditLogsRoutes);
 app.use("/api/requisitions", requisitionsRoutes);
-app.use("/api/maternity", maternityRoutes);
-app.use("/api/labour", labourRoutes);
 app.use("/api/operation-notes", operationNotesRoutes);
 app.use("/api/theater", theaterRoutes);
 app.use("/api/finance", financeRoutes);
