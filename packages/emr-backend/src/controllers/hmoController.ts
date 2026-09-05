@@ -571,11 +571,35 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
       data: {
         totalAmount: newTotal,
         netAmount: newTotal,
-        balanceDue: newTotal,
+        // Once every remaining line is approved, the patient owes nothing further on
+        // this invoice — the employer/insurer settles it outside this system. Leaving
+        // balanceDue at the full newTotal even when allApproved made a fully-cleared
+        // invoice still look unpaid everywhere balanceDue is checked.
+        balanceDue: allApproved ? 0 : newTotal,
         status: allApproved ? "PAID" : invoice.status,
         isClearedToQueue: allApproved,
       }
     });
+
+    // Keep any MedicalReport riding on this invoice in sync — this is the only other
+    // place (besides an actual cashier payment in paymentsController.ts) an invoice
+    // can become fully cleared, and that cashier-only sync left a corporate/insurance
+    // medical report stuck showing "Pending Payment" forever once approved here.
+    if (allApproved) {
+      try {
+        await (prisma as any).medicalReport.updateMany({
+          where: {
+            OR: [
+              { billId: invoiceId },
+              { patientId: invoice.patientId, paymentStatus: "PENDING_PAYMENT" }
+            ]
+          },
+          data: { paymentStatus: "PAID", status: "ISSUED" }
+        });
+      } catch (err) {
+        console.error("Error clearing medical report payment (HMO/corporate approve):", err);
+      }
+    }
 
     console.log(`[HMO APPROVE] Invoice updated: status=${allApproved ? "PAID" : invoice.status}, isClearedToQueue=${allApproved}`);
 
