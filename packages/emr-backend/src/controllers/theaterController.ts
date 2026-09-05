@@ -228,6 +228,19 @@ router.patch("/cases/:id", async (req: AuthRequest, res: Response) => {
     return res.status(403).json({ error: "Only a doctor or nurse can cancel a theater case." });
   }
 
+  // Once the safety checklist's Sign In is done the patient is already in theater
+  // being prepped for anaesthesia — cancelling from that point on would leave a
+  // real, already-underway case with no record of what actually happened. Only
+  // SCHEDULED (booked) and READY (payment/authorization cleared) cases can still
+  // be cancelled; anything CHECKED_IN or later must instead run to completion.
+  if (status === "CANCELLED") {
+    const existing = await prisma.theaterCase.findUnique({ where: { id: req.params.id as string }, select: { status: true } });
+    if (!existing) return res.status(404).json({ error: "Theater case not found" });
+    if (!["SCHEDULED", "READY"].includes(existing.status)) {
+      return res.status(400).json({ error: "This case has already started (checked in) and can no longer be cancelled." });
+    }
+  }
+
   if (status === "COMPLETED") {
     const existing = await prisma.theaterCase.findUnique({ where: { id: req.params.id as string }, select: { operationNoteId: true } });
     if (!existing) return res.status(404).json({ error: "Theater case not found" });

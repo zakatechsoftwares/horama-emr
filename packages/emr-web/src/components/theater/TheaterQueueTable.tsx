@@ -129,7 +129,7 @@ export function TheaterQueueTable({ cases, onUpdate }: { cases: TheaterCase[]; o
                         {(c.status === "IN_PROGRESS" || c.status === "RECOVERY") && !c.operationNoteId && user?.role === "DOCTOR" && (
                           <button className="btn btn-secondary btn-sm" onClick={() => setNoteModalCase(c)}>Record Operative Note</button>
                         )}
-                        {c.status !== "COMPLETED" && c.status !== "CANCELLED" && (
+                        {(c.status === "SCHEDULED" || c.status === "READY") && (
                           <button className="btn btn-secondary btn-sm" style={{ color: "var(--red-400)" }} disabled={busy} onClick={() => handleCancel(c.id)}>Cancel</button>
                         )}
                       </div>
