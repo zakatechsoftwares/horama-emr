@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { ApplyMedicalReportModal } from "@/components/ApplyMedicalReportModal";
 
 export default function AdmissionsArchivePage() {
   const { data, isLoading } = useQuery({
@@ -16,9 +17,6 @@ export default function AdmissionsArchivePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterWard, setFilterWard] = useState("");
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
-  const [reportType, setReportType] = useState("GENERAL");
-  const [notes, setNotes] = useState("");
-  const [submitting, setSubmitting] = useState(false);
 
   const WARDS = Array.from(new Set(admissions.map((a: any) => a.ward?.name).filter(Boolean))) as string[];
 
@@ -30,26 +28,6 @@ export default function AdmissionsArchivePage() {
     const matchWard = !filterWard || record.ward?.name === filterWard;
     return matchSearch && matchWard;
   });
-
-  const handleApplyReport = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedPatient) return;
-    setSubmitting(true);
-    try {
-      await api.post("/certificates/apply-report", {
-        patientId: selectedPatient.patientId || selectedPatient.patient?.id,
-        reportType,
-        notes,
-      });
-      alert("Medical Report application submitted successfully!");
-      setSelectedPatient(null);
-      setNotes("");
-    } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to submit application");
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   return (
     <div className="page-container">
@@ -130,42 +108,15 @@ export default function AdmissionsArchivePage() {
       </div>
 
       {selectedPatient && (
-        <div className="modal-backdrop">
-          <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 450, padding: 28 }}>
-            <h3 style={{ margin: "0 0 16px", fontSize: "1.15rem" }}>Apply for Medical Report</h3>
-            <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 20 }}>
-              Patient: <strong>{selectedPatient.patient?.firstName} {selectedPatient.patient?.lastName}</strong> ({selectedPatient.patient?.hospitalNumber})
-            </p>
-            <form onSubmit={handleApplyReport}>
-              <div style={{ marginBottom: 16 }}>
-                <label className="form-label">Report Type</label>
-                <SearchableSelect className="form-control" value={reportType} onChange={e => setReportType(e.target.value)}>
-                  <option value="GENERAL">General Medical Report</option>
-                  <option value="FITNESS">Medical Fitness Certificate</option>
-                  <option value="SICK_LEAVE">Sick Leave Report</option>
-                  <option value="INSURANCE">Insurance Medical Report</option>
-                  <option value="MEDICO_LEGAL">Medico-Legal Report</option>
-                </SearchableSelect>
-              </div>
-              <div style={{ marginBottom: 20 }}>
-                <label className="form-label">Notes / Purpose of Request</label>
-                <textarea
-                  className="form-control"
-                  rows={3}
-                  value={notes}
-                  onChange={e => setNotes(e.target.value)}
-                  placeholder="e.g. Requested by employer for sick leave validation..."
-                />
-              </div>
-              <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setSelectedPatient(null)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting ? "Submitting..." : "Submit Application"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <ApplyMedicalReportModal
+          patient={{
+            id: selectedPatient.patientId || selectedPatient.patient?.id,
+            firstName: selectedPatient.patient?.firstName,
+            lastName: selectedPatient.patient?.lastName,
+            hospitalNumber: selectedPatient.patient?.hospitalNumber,
+          }}
+          onClose={() => setSelectedPatient(null)}
+        />
       )}
     </div>
   );
