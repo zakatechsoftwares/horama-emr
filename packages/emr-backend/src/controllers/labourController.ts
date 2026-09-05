@@ -16,6 +16,13 @@ router.post("/records", authenticate, async (req: Request, res: Response) => {
     const data = req.body;
     const user = (req as any).user;
 
+    if (!data.patientId) return res.status(400).json({ error: "patientId is required" });
+    const patient = await prisma.patient.findUnique({ where: { id: data.patientId }, select: { gender: true } });
+    if (!patient) return res.status(404).json({ error: "Patient not found" });
+    if (patient.gender !== "FEMALE") {
+      return res.status(400).json({ error: "Labour ward admission can only be created for a female patient" });
+    }
+
     const newRecord = await prisma.labourRecord.create({
       data: {
         ...data,

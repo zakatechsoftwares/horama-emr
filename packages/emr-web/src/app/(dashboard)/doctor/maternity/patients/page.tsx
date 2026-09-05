@@ -54,9 +54,12 @@ export default function BookNewAncPatientPage() {
   }
   const rawPatients = Array.from(assignedPatients.values());
 
-  // Filter out patients already booked for ANC, then apply the search box
+  // Filter out male patients (ANC booking is female-only — the backend also
+  // enforces this, this just keeps them from being offered as selectable at all),
+  // patients already booked for ANC, then apply the search box
   const q = search.trim().toLowerCase();
   const availablePatients = rawPatients.filter((p) => {
+    if (p.gender !== "FEMALE") return false;
     if (bookedPatientIds.has(p.id)) return false;
     if (!q) return true;
     return (
