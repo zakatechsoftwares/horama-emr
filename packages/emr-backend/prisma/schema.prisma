@@ -1553,19 +1553,15 @@ model AnaesthesiaObservation {
   @@map("anaesthesia_observations")
 }
 
-enum AnaesthesiaEventType {
-  MEDICATION
-  FLUID
-  BLOOD_PRODUCT
-  COMPLICATION
-  NOTE
-}
-
 model AnaesthesiaEvent {
   id                   String               @id @default(uuid())
   anaesthesiaRecordId  String
   eventTime            DateTime             @default(now())
-  type                 AnaesthesiaEventType
+  // Plain string, not a Postgres enum: the frontend offers MEDICATION, FLUID,
+  // BLOOD_PRODUCT, COMPLICATION, NOTE as suggested defaults but also lets the user
+  // type an arbitrary custom category (e.g. "Repositioning", "Tourniquet Applied") —
+  // an enum would require a migration every time a new category comes up.
+  type                 String
   description          String               // drug name / fluid type / complication description
   doseOrVolume         String?              // e.g. "50mg IV", "500ml", "1 unit"
   recordedById         String
