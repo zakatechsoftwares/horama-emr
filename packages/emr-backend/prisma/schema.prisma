@@ -1491,7 +1491,7 @@ model AnaesthesiaRecord {
   anaesthetistId       String?
 
   asaGrade             String?   // I, II, III, IV, V (optionally suffixed E for emergency)
-  anaesthesiaTechnique String?   // GENERAL, SPINAL, EPIDURAL, REGIONAL_BLOCK, LOCAL, SEDATION, COMBINED
+  anaesthesiaTechnique String[]  @default([]) // GENERAL, SPINAL, EPIDURAL, REGIONAL_BLOCK, LOCAL, SEDATION — more than one selectable directly, so no separate COMBINED value is needed
   airwayDevice         String?   // ETT, LMA, Face Mask, Nasal Cannula, None, ...
   airwayDetails        String?   // e.g. tube size, Cormack-Lehane grade
   monitorsUsed         String[]  @default([]) // ECG, SpO2, NIBP, EtCO2, Temperature, ...

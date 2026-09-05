@@ -473,7 +473,8 @@ router.post(
         theaterCaseId: theaterCase.id,
         patientId: theaterCase.patientId,
         anaesthetistId: theaterCase.anaesthetistId,
-        asaGrade, anaesthesiaTechnique, airwayDevice, airwayDetails,
+        asaGrade, airwayDevice, airwayDetails,
+        anaesthesiaTechnique: Array.isArray(anaesthesiaTechnique) ? anaesthesiaTechnique : [],
         monitorsUsed: Array.isArray(monitorsUsed) ? monitorsUsed : [],
         positioning, preOpAssessmentNotes,
         anaesthesiaStartTime: anaesthesiaStartTime ? new Date(anaesthesiaStartTime) : new Date(),
@@ -513,7 +514,8 @@ router.patch(
     const record = await prisma.anaesthesiaRecord.update({
       where: { id: existing.id },
       data: {
-        asaGrade, anaesthesiaTechnique, airwayDevice, airwayDetails,
+        asaGrade, airwayDevice, airwayDetails,
+        anaesthesiaTechnique: Array.isArray(anaesthesiaTechnique) ? anaesthesiaTechnique : undefined,
         monitorsUsed: Array.isArray(monitorsUsed) ? monitorsUsed : undefined,
         positioning, preOpAssessmentNotes, anaesthetistId,
         anaesthesiaStartTime: toDate(anaesthesiaStartTime),

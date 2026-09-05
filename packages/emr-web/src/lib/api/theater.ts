@@ -65,7 +65,7 @@ export interface AnaesthesiaRecord {
   id: string;
   theaterCaseId: string;
   asaGrade: string | null;
-  anaesthesiaTechnique: string | null;
+  anaesthesiaTechnique: string[];
   airwayDevice: string | null;
   airwayDetails: string | null;
   monitorsUsed: string[];

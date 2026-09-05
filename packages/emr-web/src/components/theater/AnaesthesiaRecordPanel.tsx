@@ -128,10 +128,17 @@ function clearDraft(theaterCaseId: string) {
   }
 }
 
+// A record can genuinely involve more than one technique (e.g. General + a nerve
+// block for post-op pain) — stored as a real Postgres text array server-side, kept
+// here as a comma-joined string in the draft to match how Monitors Used is already
+// handled, and rendered as checkboxes below rather than a free-text list since this
+// is a small, fixed set of options.
+const TECHNIQUE_OPTIONS = ["GENERAL", "SPINAL", "EPIDURAL", "REGIONAL_BLOCK", "LOCAL", "SEDATION"];
+
 function computeDetailsDefaults(record: AnaesthesiaRecord): DetailsFormValues {
   return {
     asaGrade: record.asaGrade || "",
-    anaesthesiaTechnique: record.anaesthesiaTechnique || "",
+    anaesthesiaTechnique: record.anaesthesiaTechnique.join(", "),
     airwayDevice: record.airwayDevice || "",
     airwayDetails: record.airwayDetails || "",
     monitorsUsed: record.monitorsUsed.join(", "),
@@ -168,6 +175,7 @@ function DetailsForm({
     try {
       await updateAnaesthesiaRecord(record.id, {
         ...form,
+        anaesthesiaTechnique: form.anaesthesiaTechnique.split(",").map((t) => t.trim()).filter(Boolean),
         monitorsUsed: form.monitorsUsed.split(",").map((m) => m.trim()).filter(Boolean),
         totalFluidsMl: form.totalFluidsMl || null,
         totalBloodLossMl: form.totalBloodLossMl || null,
@@ -193,14 +201,28 @@ function DetailsForm({
             {["I", "II", "III", "IV", "V", "IE", "IIE", "IIIE", "IVE", "VE"].map((g) => <option key={g} value={g}>{g}</option>)}
           </select>
         </div>
-        <div style={fieldStyle}>
-          <label className="form-label">Technique</label>
-          <select className="form-control" disabled={!canEdit || isLocked} value={form.anaesthesiaTechnique} onChange={(e) => set("anaesthesiaTechnique", e.target.value)}>
-            <option value="">Select...</option>
-            {["GENERAL", "SPINAL", "EPIDURAL", "REGIONAL_BLOCK", "LOCAL", "SEDATION", "COMBINED"].map((t) => (
-              <option key={t} value={t}>{t.replace(/_/g, " ")}</option>
-            ))}
-          </select>
+        <div style={{ ...fieldStyle, gridColumn: "span 2" }}>
+          <label className="form-label">Technique (select all that apply)</label>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", padding: "8px 0" }}>
+            {TECHNIQUE_OPTIONS.map((t) => {
+              const selected = form.anaesthesiaTechnique.split(",").map((x) => x.trim()).filter(Boolean).includes(t);
+              return (
+                <label key={t} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "0.82rem", cursor: !canEdit || isLocked ? "default" : "pointer" }}>
+                  <input
+                    type="checkbox"
+                    disabled={!canEdit || isLocked}
+                    checked={selected}
+                    onChange={(e) => {
+                      const current = form.anaesthesiaTechnique.split(",").map((x) => x.trim()).filter(Boolean);
+                      const next = e.target.checked ? [...current, t] : current.filter((x) => x !== t);
+                      set("anaesthesiaTechnique", next.join(", "));
+                    }}
+                  />
+                  {t.replace(/_/g, " ")}
+                </label>
+              );
+            })}
+          </div>
         </div>
         <div style={fieldStyle}>
           <label className="form-label">Airway Device</label>
