@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { DirectLabOrderModal } from "./DirectLabOrderModal";
+import { ApplyMedicalReportModal } from "@/components/ApplyMedicalReportModal";
 import toast from "react-hot-toast";
 
 interface Patient { id: string; hospitalNumber: string; firstName: string; lastName: string;
@@ -22,6 +23,7 @@ export default function PatientSearchPage() {
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [labOrderPatient, setLabOrderPatient] = useState<{ id: string; firstName: string; lastName: string } | null>(null);
+  const [reportPatient, setReportPatient] = useState<{ id: string; firstName: string; lastName: string; hospitalNumber?: string } | null>(null);
 
   const { data, isFetching } = useQuery({
     queryKey: ["patients", search],
@@ -153,6 +155,13 @@ export default function PatientSearchPage() {
                         <Link href={`/reception/patients/${p.id}`} className="btn btn-secondary btn-sm">
                           View
                         </Link>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          style={{ borderColor: "var(--teal-500)", color: "var(--teal-400)" }}
+                          onClick={() => setReportPatient(p)}
+                        >
+                          📄 Apply Medical Report
+                        </button>
                         {(!p.visits || p.visits.length === 0) ? (
                           <>
                             <button
@@ -196,13 +205,20 @@ export default function PatientSearchPage() {
       </div>
       
       {labOrderPatient && (
-        <DirectLabOrderModal 
-          patient={labOrderPatient} 
-          onClose={() => setLabOrderPatient(null)} 
+        <DirectLabOrderModal
+          patient={labOrderPatient}
+          onClose={() => setLabOrderPatient(null)}
           onSuccess={() => {
             setLabOrderPatient(null);
             window.location.href = "/reception"; // Redirect to main reception dashboard to see queue
           }}
+        />
+      )}
+
+      {reportPatient && (
+        <ApplyMedicalReportModal
+          patient={reportPatient}
+          onClose={() => setReportPatient(null)}
         />
       )}
     </>

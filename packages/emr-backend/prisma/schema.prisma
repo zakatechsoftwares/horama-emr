@@ -59,6 +59,7 @@ model User {
   wardClearancesRequested WardClearanceRequest[]     @relation("wardClearanceRequester")
   operationNotesCreated   OperationNote[]            @relation("opNoteCreatedBy")
   periOperativeNotes      OperationNote[]            @relation("periOpNurse")
+  operationNoteImagesUploaded OperationNoteImage[]   @relation("operationNoteImageUploadedBy")
   appointments            Appointment[]              @relation("doctorAppointments")
   supplierPurchaseOrders  SupplierPurchaseOrder[]    @relation("poCreatedBy")
 
@@ -1417,8 +1418,24 @@ model OperationNote {
   createdBy            User       @relation("opNoteCreatedBy", fields: [createdById], references: [id])
   periOperativeNurse   User?      @relation("periOpNurse", fields: [periOperativeNurseId], references: [id])
   theaterCase          TheaterCase? @relation("TheaterCaseOperationNote")
+  images               OperationNoteImage[]
 
   @@map("operation_notes")
+}
+
+model OperationNoteImage {
+  id              String        @id @default(uuid())
+  operationNoteId String
+  fileUrl         String
+  mimeType        String
+  caption         String?
+  uploadedById    String
+  createdAt       DateTime      @default(now())
+
+  operationNote   OperationNote @relation(fields: [operationNoteId], references: [id], onDelete: Cascade)
+  uploadedBy      User          @relation("operationNoteImageUploadedBy", fields: [uploadedById], references: [id])
+
+  @@map("operation_note_images")
 }
 
 model TheaterRoom {
