@@ -574,8 +574,11 @@ router.post(
     }
 
     const { eventTime, type, description, doseOrVolume } = req.body;
-    if (!type || !["MEDICATION", "FLUID", "BLOOD_PRODUCT", "COMPLICATION", "NOTE"].includes(type)) {
-      return res.status(400).json({ error: "type must be one of MEDICATION, FLUID, BLOOD_PRODUCT, COMPLICATION, NOTE" });
+    // type is a plain string, not a fixed enum — the frontend suggests MEDICATION,
+    // FLUID, BLOOD_PRODUCT, COMPLICATION, NOTE but also allows an arbitrary custom
+    // category, so only non-emptiness (and a sane length) is enforced here.
+    if (!type || typeof type !== "string" || !type.trim()) {
+      return res.status(400).json({ error: "type is required" });
     }
     if (!description) return res.status(400).json({ error: "description is required" });
 
@@ -583,7 +586,7 @@ router.post(
       data: {
         anaesthesiaRecordId: existing.id,
         eventTime: eventTime ? new Date(eventTime) : new Date(),
-        type, description, doseOrVolume,
+        type: type.trim().slice(0, 50), description, doseOrVolume,
         recordedById: req.user!.id,
       },
       include: { recordedBy: { select: { id: true, firstName: true, lastName: true } } },

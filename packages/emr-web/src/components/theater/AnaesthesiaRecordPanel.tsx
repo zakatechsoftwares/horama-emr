@@ -9,13 +9,19 @@ import {
 } from "@/lib/api/theater";
 import { useAuthStore } from "@/store/authStore";
 
-const EVENT_TYPES: { value: AnaesthesiaEvent["type"]; label: string }[] = [
+// Suggested defaults offered in the Type dropdown — not an exhaustive list. type is
+// a plain string on the model, so anything not in this map (i.e. a custom category
+// the user typed in) is still valid; eventTypeLabel/eventTypeBadge below fall back
+// gracefully for those.
+const EVENT_TYPES: { value: string; label: string }[] = [
   { value: "MEDICATION", label: "Medication" },
   { value: "FLUID", label: "Fluid" },
   { value: "BLOOD_PRODUCT", label: "Blood Product" },
   { value: "COMPLICATION", label: "Complication" },
   { value: "NOTE", label: "Note" },
 ];
+const CUSTOM_EVENT_TYPE = "__CUSTOM__";
+const clockLabel = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 const EVENT_BADGE: Record<string, string> = {
   MEDICATION: "badge-teal",
@@ -25,9 +31,34 @@ const EVENT_BADGE: Record<string, string> = {
   NOTE: "badge-slate",
 };
 
+function eventTypeLabel(type: string): string {
+  return EVENT_TYPES.find((t) => t.value === type)?.label || type;
+}
+
+function eventTypeBadge(type: string): string {
+  return EVENT_BADGE[type] || "badge-violet";
+}
+
+// Renders a small hoverable dot at the top of an event's ReferenceLine, using a
+// native SVG <title> for the tooltip — recharts' own Tooltip only reacts to actual
+// chart series (the vitals lines), not to ReferenceLine elements, so this is what
+// makes every event marker show its details on hover, not just the always-visible
+// dashed line.
+function makeEventMarkerLabel(ev: AnaesthesiaEvent & { x: number }) {
+  const tooltip = `${clockLabel(ev.x)} — ${eventTypeLabel(ev.type)}: ${ev.description}${ev.doseOrVolume ? ` (${ev.doseOrVolume})` : ""} — ${ev.recordedBy.firstName} ${ev.recordedBy.lastName}`;
+  return (props: any) => {
+    const { viewBox } = props || {};
+    if (!viewBox) return <g />;
+    return (
+      <circle cx={viewBox.x} cy={(viewBox.y ?? 0) + 6} r={4} fill="rgba(255,255,255,0.65)" stroke="#111" strokeWidth={1} style={{ cursor: "pointer" }}>
+        <title>{tooltip}</title>
+      </circle>
+    );
+  };
+}
+
 const fieldStyle: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4 };
 const toLocalInput = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 16) : "");
-const clockLabel = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 // Vertical markers on the vitals trend chart for the key timing milestones already
 // captured on the record's Details form — lets the anaesthetist read vitals changes
@@ -44,10 +75,15 @@ const MILESTONES: { key: keyof AnaesthesiaRecord; label: string; color: string }
 
 type DetailsFormValues = Record<string, string>;
 type VitalsFormValues = Record<string, string>;
-type EventFormValues = { type: AnaesthesiaEvent["type"]; description: string; doseOrVolume: string };
+// selectedType holds the dropdown's own selection — either a suggested value or the
+// CUSTOM_EVENT_TYPE sentinel — while customType holds whatever the user typed when
+// the sentinel is selected. Kept separate from the resolved `type` actually sent to
+// the server so the custom text input doesn't disappear if the user briefly picks a
+// suggested value and comes back to "Custom...".
+type EventFormValues = { selectedType: string; customType: string; description: string; doseOrVolume: string };
 
 const EMPTY_VITALS: VitalsFormValues = { systolicBp: "", diastolicBp: "", pulseBpm: "", spo2: "", etco2: "", respiratoryRate: "", temperatureC: "", notes: "" };
-const EMPTY_EVENT: EventFormValues = { type: "MEDICATION", description: "", doseOrVolume: "" };
+const EMPTY_EVENT: EventFormValues = { selectedType: "MEDICATION", customType: "", description: "", doseOrVolume: "" };
 
 // Not-yet-saved input for one case's anaesthesia panel. Persisted to localStorage
 // (keyed by theater case id) rather than plain component state, because this panel
@@ -317,7 +353,14 @@ function VitalsSection({
               <Line type="monotone" dataKey="pulse" name="Pulse" stroke="var(--teal-400)" strokeWidth={2} dot={{ r: 2 }} />
               <Line type="monotone" dataKey="spo2" name="SpO₂" stroke="var(--amber-400)" strokeWidth={2} dot={{ r: 2 }} />
               {eventMarkers.map((ev) => (
-                <ReferenceLine key={ev.id} x={ev.x} stroke="rgba(255,255,255,0.35)" strokeDasharray="2 3" ifOverflow="extendDomain" />
+                <ReferenceLine
+                  key={ev.id}
+                  x={ev.x}
+                  stroke="rgba(255,255,255,0.35)"
+                  strokeDasharray="2 3"
+                  ifOverflow="extendDomain"
+                  label={makeEventMarkerLabel(ev)}
+                />
               ))}
               {milestoneLines.map((m) => (
                 <ReferenceLine
@@ -388,15 +431,22 @@ function EventsSection({
   const form = draft || EMPTY_EVENT;
   const [saving, setSaving] = useState(false);
 
+  const isCustomType = form.selectedType === CUSTOM_EVENT_TYPE;
+  const resolvedType = isCustomType ? form.customType.trim() : form.selectedType;
+
   const handleAdd = async () => {
     if (!form.description.trim()) {
       toast.error("Description is required");
       return;
     }
+    if (isCustomType && !resolvedType) {
+      toast.error("Enter a name for the custom event type");
+      return;
+    }
     setSaving(true);
     try {
-      await addAnaesthesiaEvent(record.id, form);
-      onDraftChange({ ...EMPTY_EVENT, type: form.type });
+      await addAnaesthesiaEvent(record.id, { type: resolvedType, description: form.description, doseOrVolume: form.doseOrVolume });
+      onDraftChange({ ...EMPTY_EVENT, selectedType: form.selectedType, customType: isCustomType ? form.customType : "" });
       onUpdate();
     } catch (err: any) {
       toast.error(err.response?.data?.error || "Failed to add event");
@@ -411,9 +461,17 @@ function EventsSection({
         <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "140px 1fr 160px auto", gap: 8, alignItems: "end" }}>
           <div style={fieldStyle}>
             <label className="form-label" style={{ fontSize: "0.7rem" }}>Type</label>
-            <select className="form-control" style={{ padding: "4px 6px" }} value={form.type} onChange={(e) => onDraftChange({ ...form, type: e.target.value as AnaesthesiaEvent["type"] })}>
+            <select className="form-control" style={{ padding: "4px 6px" }} value={form.selectedType} onChange={(e) => onDraftChange({ ...form, selectedType: e.target.value })}>
               {EVENT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              <option value={CUSTOM_EVENT_TYPE}>Custom...</option>
             </select>
+            {isCustomType && (
+              <input
+                className="form-control" style={{ padding: "4px 6px", marginTop: 6 }}
+                value={form.customType} onChange={(e) => onDraftChange({ ...form, customType: e.target.value })}
+                placeholder="Custom type name..."
+              />
+            )}
           </div>
           <div style={fieldStyle}>
             <label className="form-label" style={{ fontSize: "0.7rem" }}>Description</label>
@@ -434,7 +492,7 @@ function EventsSection({
         {record.events.map((ev) => (
           <div key={ev.id} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.85rem", borderBottom: "1px solid var(--border-color)", padding: "6px 0" }}>
             <span style={{ color: "var(--text-muted)", width: 60 }}>{new Date(ev.eventTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-            <span className={`badge ${EVENT_BADGE[ev.type]}`} style={{ fontSize: "0.7rem" }}>{EVENT_TYPES.find((t) => t.value === ev.type)?.label}</span>
+            <span className={`badge ${eventTypeBadge(ev.type)}`} style={{ fontSize: "0.7rem" }}>{eventTypeLabel(ev.type)}</span>
             <span style={{ flex: 1 }}>{ev.description}{ev.doseOrVolume ? ` — ${ev.doseOrVolume}` : ""}</span>
             <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{ev.recordedBy.firstName} {ev.recordedBy.lastName}</span>
           </div>

@@ -49,10 +49,13 @@ export interface AnaesthesiaObservation {
   recordedBy: { id: string; firstName: string; lastName: string };
 }
 
+// A plain string, not a fixed union — MEDICATION/FLUID/BLOOD_PRODUCT/COMPLICATION/NOTE
+// are the suggested defaults offered in the UI, but the user can also record an
+// arbitrary custom category.
 export interface AnaesthesiaEvent {
   id: string;
   eventTime: string;
-  type: "MEDICATION" | "FLUID" | "BLOOD_PRODUCT" | "COMPLICATION" | "NOTE";
+  type: string;
   description: string;
   doseOrVolume: string | null;
   recordedBy: { id: string; firstName: string; lastName: string };
