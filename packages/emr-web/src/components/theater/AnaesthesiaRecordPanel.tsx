@@ -35,16 +35,47 @@ type EventFormValues = { type: AnaesthesiaEvent["type"]; description: string; do
 const EMPTY_VITALS: VitalsFormValues = { systolicBp: "", diastolicBp: "", pulseBpm: "", spo2: "", etco2: "", respiratoryRate: "", temperatureC: "", notes: "" };
 const EMPTY_EVENT: EventFormValues = { type: "MEDICATION", description: "", doseOrVolume: "" };
 
-// Not-yet-saved input for one case's anaesthesia panel. Lifted up to (and owned by)
-// TheaterQueueTable — which stays mounted across the queue's status-tab switches —
-// because a case's expanded row (and everything inside it, including this panel and
-// its sub-forms) unmounts whenever that case briefly drops out of the filtered list
-// for the currently selected tab. Without lifting this state, switching tabs and
-// back would silently discard whatever the user had typed but not yet saved.
+// Not-yet-saved input for one case's anaesthesia panel. Persisted to localStorage
+// (keyed by theater case id) rather than plain component state, because this panel
+// can unmount for reasons far more disruptive than a re-render: collapsing the case
+// row, switching the queue's status-tab filter (a case briefly drops out of the
+// filtered list), or the doctor navigating away from /doctor/theater entirely to
+// look something up elsewhere and coming back. localStorage survives all of those,
+// plus a full page reload, and is the same pattern already used for the ANC Patient
+// Binder's draft recovery. Cleared once each section is actually saved to the
+// server, and removed entirely once the record is completed (no further edits are
+// ever possible after that).
 export interface AnaesthesiaDraftState {
   details?: DetailsFormValues;
   vitals?: VitalsFormValues;
   events?: EventFormValues;
+}
+
+const DRAFT_KEY_PREFIX = "emr_draft_anaesthesia_";
+
+function loadDraft(theaterCaseId: string): AnaesthesiaDraftState {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY_PREFIX + theaterCaseId);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveDraft(theaterCaseId: string, draft: AnaesthesiaDraftState) {
+  try {
+    localStorage.setItem(DRAFT_KEY_PREFIX + theaterCaseId, JSON.stringify(draft));
+  } catch {
+    // Best-effort convenience persistence — a full/blocked storage must not break saving.
+  }
+}
+
+function clearDraft(theaterCaseId: string) {
+  try {
+    localStorage.removeItem(DRAFT_KEY_PREFIX + theaterCaseId);
+  } catch {
+    // ignore
+  }
 }
 
 function computeDetailsDefaults(record: AnaesthesiaRecord): DetailsFormValues {
@@ -357,17 +388,21 @@ function EventsSection({
   );
 }
 
-export function AnaesthesiaRecordPanel({
-  theaterCase, onUpdate, draft, onDraftChange,
-}: {
-  theaterCase: TheaterCase; onUpdate: () => void;
-  draft: AnaesthesiaDraftState; onDraftChange: (patch: Partial<AnaesthesiaDraftState>) => void;
-}) {
+export function AnaesthesiaRecordPanel({ theaterCase, onUpdate }: { theaterCase: TheaterCase; onUpdate: () => void }) {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const canEdit = user?.role === "DOCTOR" || user?.role === "NURSE";
   const [starting, setStarting] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [draft, setDraftState] = useState<AnaesthesiaDraftState>(() => loadDraft(theaterCase.id));
+
+  const onDraftChange = (patch: Partial<AnaesthesiaDraftState>) => {
+    setDraftState((prev) => {
+      const next = { ...prev, ...patch };
+      saveDraft(theaterCase.id, next);
+      return next;
+    });
+  };
 
   const { data: record, isLoading } = useQuery({
     queryKey: ["anaesthesia-record", theaterCase.id],
@@ -399,6 +434,7 @@ export function AnaesthesiaRecordPanel({
     try {
       await completeAnaesthesiaRecord(record.id);
       toast.success("Anaesthesia record completed");
+      clearDraft(theaterCase.id);
       refetch();
     } catch (err: any) {
       toast.error(err.response?.data?.error || "Failed to complete record");
