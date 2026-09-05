@@ -120,6 +120,13 @@ model User {
   anaesthesiaObservationsRecorded  AnaesthesiaObservation[] @relation("anaesthesiaObservationRecordedBy")
   anaesthesiaEventsRecorded        AnaesthesiaEvent[]   @relation("anaesthesiaEventRecordedBy")
 
+  fractureRecordsRecorded    FractureRecord[]     @relation("fractureRecordRecordedBy")
+  physioSessionsAsTherapist  PhysioSession[]      @relation("physioSessionTherapist")
+  physioSessionsCreated      PhysioSession[]      @relation("physioSessionCreatedBy")
+  orthoAssessmentsRecorded   OrthoAssessment[]     @relation("orthoAssessmentRecordedBy")
+  implantReceiptsReceived    ImplantReceipt[]      @relation("implantReceiptReceivedBy")
+  implantUsageRecordsLogged  ImplantUsageRecord[]  @relation("implantUsageRecordedBy")
+
   @@map("users")
 }
 
@@ -206,6 +213,10 @@ model Patient {
   walletTransactions    PatientWalletTransaction[]
   moniepointTransactions MoniepointTransaction[]
   anaesthesiaRecords    AnaesthesiaRecord[]
+
+  fractureRecords       FractureRecord[]
+  physioSessions        PhysioSession[]
+  implantUsageRecords   ImplantUsageRecord[]
 
   @@map("patients")
 }
@@ -437,6 +448,10 @@ model Encounter {
   transfusionRequests          TransfusionRequest[]
   theaterCases                 TheaterCase[]
 
+  fractureRecords              FractureRecord[]
+  physioSessions               PhysioSession[]
+  orthoAssessment              OrthoAssessment?
+
   @@map("encounters")
 }
 
@@ -521,6 +536,7 @@ model Investigation {
   orderedBy   User?               @relation("investigationDoctor", fields: [orderedById], references: [id])
   service     Service             @relation(fields: [serviceId], references: [id])
   tech        User?               @relation("investigationTech", fields: [techId], references: [id])
+  fractureRecords FractureRecord[]
 
   @@map("investigations")
 }
@@ -577,6 +593,9 @@ model Admission {
   procedureConsents  ProcedureConsent[]
   transfusionRequests TransfusionRequest[]
   theaterCases       TheaterCase[]
+
+  fractureRecords    FractureRecord[]
+  physioSessions     PhysioSession[]
 
   @@map("admissions")
 }
@@ -1265,6 +1284,7 @@ enum UserRole {
   LAB_TECHNICIAN
   LAB_SCIENTIST
   RADIOLOGIST
+  PHYSIOTHERAPIST
 }
 
 enum Gender {
@@ -1576,6 +1596,7 @@ model TheaterCase {
   // billed it, so cancelling the case can reverse exactly that charge.
   autoOrderedServiceId  String?
   billingInvoiceLineId  String?
+  implantUsageRecords   ImplantUsageRecord[]
 
   @@index([labourRecordId])
   @@map("theater_cases")
@@ -1675,6 +1696,180 @@ model AnaesthesiaEvent {
   recordedBy           User              @relation("anaesthesiaEventRecordedBy", fields: [recordedById], references: [id])
 
   @@map("anaesthesia_events")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Orthopaedic modules — fracture charting, physiotherapy, exam form, implants
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum FractureManagementType {
+  CONSERVATIVE
+  SURGICAL
+}
+
+model FractureRecord {
+  id                String                 @id @default(uuid())
+  patientId         String
+  encounterId       String?
+  admissionId       String?
+  investigationId   String?
+
+  anatomicalSite    String
+  fractureType      String
+  isOpen            Boolean                @default(false)
+  isDisplaced       Boolean                @default(false)
+  mechanismOfInjury String?
+  injuryDateTime    DateTime
+
+  managementType    FractureManagementType
+  treatmentPlan     String?
+  // Plain string, not an enum — e.g. UNITED / DELAYED_UNION / NON_UNION / IN_PROGRESS —
+  // so new healing-status wording doesn't need a migration, same rationale as
+  // AnaesthesiaEvent.type.
+  healingStatus     String?
+  healingNotes      String?
+
+  recordedById      String
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  patient           Patient                @relation(fields: [patientId], references: [id])
+  encounter         Encounter?             @relation(fields: [encounterId], references: [id])
+  admission         Admission?             @relation(fields: [admissionId], references: [id])
+  investigation     Investigation?         @relation(fields: [investigationId], references: [id])
+  recordedBy        User                   @relation("fractureRecordRecordedBy", fields: [recordedById], references: [id])
+
+  @@map("fracture_records")
+}
+
+model PhysioSession {
+  id                  String    @id @default(uuid())
+  patientId           String
+  admissionId         String?
+  encounterId         String?
+
+  sessionDate         DateTime  @default(now())
+  therapistId         String
+  exercisesPrescribed String
+  painScore           Int?
+  mobilityScore       Int?
+  progressNotes       String?
+  nextFollowUpDate    DateTime?
+
+  createdById         String
+  createdAt           DateTime  @default(now())
+
+  patient             Patient    @relation(fields: [patientId], references: [id])
+  admission           Admission? @relation(fields: [admissionId], references: [id])
+  encounter           Encounter? @relation(fields: [encounterId], references: [id])
+  therapist           User       @relation("physioSessionTherapist", fields: [therapistId], references: [id])
+  createdBy           User       @relation("physioSessionCreatedBy", fields: [createdById], references: [id])
+
+  @@map("physio_sessions")
+}
+
+model OrthoAssessment {
+  id                     String    @id @default(uuid())
+  encounterId            String    @unique
+  recordedById           String
+
+  // Array of { joint, movement, degrees, side? } — Json rather than a fixed set of
+  // columns so new joints/movements don't need a migration, same convention as
+  // TheaterCase.signInData.
+  rangeOfMotionData      Json?
+  gaitDescription        String?
+  jointStabilityFindings String?
+  specialTestsPerformed  String?
+  findingsNotes          String?
+
+  recordedAt             DateTime  @default(now())
+
+  encounter              Encounter @relation(fields: [encounterId], references: [id])
+  recordedBy             User      @relation("orthoAssessmentRecordedBy", fields: [recordedById], references: [id])
+
+  @@map("ortho_assessments")
+}
+
+model ImplantItem {
+  id           String   @id @default(uuid())
+  sku          String?  @unique
+  name         String
+  category     String?
+  manufacturer String?
+  unit         String
+  minimumStock Int      @default(5)
+  sellingPrice Decimal? @db.Decimal(12, 2)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  stock        ImplantStock?
+  receipts     ImplantReceipt[]
+  usageRecords ImplantUsageRecord[]
+  alerts       ImplantStockAlert[]
+
+  @@map("implant_items")
+}
+
+model ImplantStock {
+  id            String      @id @default(uuid())
+  implantItemId String      @unique
+  quantity      Int         @default(0)
+  updatedAt     DateTime    @updatedAt
+  implantItem   ImplantItem @relation(fields: [implantItemId], references: [id])
+
+  @@map("implant_stock")
+}
+
+model ImplantReceipt {
+  id            String      @id @default(uuid())
+  implantItemId String
+  quantity      Int
+  batchNumber   String?
+  expiryDate    DateTime?
+  unitCost      Decimal?    @db.Decimal(12, 2)
+  supplier      String?
+  receivedById  String?
+  notes         String?
+  receivedAt    DateTime    @default(now())
+  implantItem   ImplantItem @relation(fields: [implantItemId], references: [id])
+  receivedBy    User?       @relation("implantReceiptReceivedBy", fields: [receivedById], references: [id])
+
+  @@map("implant_receipts")
+}
+
+model ImplantUsageRecord {
+  id            String      @id @default(uuid())
+  implantItemId String
+  theaterCaseId String
+  patientId     String
+  quantity      Int         @default(1)
+  lotNumber     String?
+  serialNumber  String?
+  size          String?
+  notes         String?
+  recordedById  String
+  createdAt     DateTime    @default(now())
+
+  implantItem   ImplantItem @relation(fields: [implantItemId], references: [id])
+  theaterCase   TheaterCase @relation(fields: [theaterCaseId], references: [id])
+  patient       Patient     @relation(fields: [patientId], references: [id])
+  recordedBy    User        @relation("implantUsageRecordedBy", fields: [recordedById], references: [id])
+
+  @@map("implant_usage_records")
+}
+
+model ImplantStockAlert {
+  id            String      @id @default(uuid())
+  implantItemId String
+  alertType     String      // CRITICALLY_LOW
+  message       String
+  isRead        Boolean     @default(false)
+  resolvedAt    DateTime?
+  createdAt     DateTime    @default(now())
+  implantItem   ImplantItem @relation(fields: [implantItemId], references: [id])
+
+  @@map("implant_stock_alerts")
 }
 
 enum AppointmentStatus {

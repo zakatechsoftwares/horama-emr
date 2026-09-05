@@ -41,7 +41,12 @@ import patientWalletRoutes from "./controllers/patientWalletController";
 import archivesRoutes from "./controllers/archivesController";
 import handoversRoutes from "./controllers/handoversController";
 import incidentsRoutes from "./controllers/incidentsController";
+import fractureRoutes from "./controllers/fractureController";
+import physioRoutes from "./controllers/physioController";
+import orthoAssessmentRoutes from "./controllers/orthoAssessmentController";
+import implantRoutes from "./controllers/implantController";
 import { startStockAlertCron } from "./services/stockAlertService";
+import { startImplantStockAlertCron } from "./services/implantStockAlertService";
 import { startDraftCleanupCron } from "./services/draftCleanupService";
 import { startAppointmentRemindersCron } from "./services/appointmentReminderService";
 import { startGmailListener } from "./services/gmailListener";
@@ -159,12 +164,17 @@ app.use("/api/blood-transfusion", bloodTransfusionRoutes);
 // Public, unauthenticated — anyone holding a printed document scans its QR to
 // confirm it matches a genuine hospital record. Deliberately not behind `authenticate`.
 app.use("/api/verify", verifyRoutes);
+app.use("/api/fractures", fractureRoutes);
+app.use("/api/physio", physioRoutes);
+app.use("/api/ortho-assessments", orthoAssessmentRoutes);
+app.use("/api/implants", implantRoutes);
 
 // ── Error Handler ────────────────────────────────────────────────────────────
 app.use(errorHandler);
 
 // ── Cron Jobs ────────────────────────────────────────────────────────────────
 startStockAlertCron();
+startImplantStockAlertCron();
 startDraftCleanupCron();
 startAppointmentRemindersCron();
 startGmailListener();
