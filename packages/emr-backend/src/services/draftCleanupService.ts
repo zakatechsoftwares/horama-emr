@@ -7,11 +7,24 @@ export async function runDraftCleanup() {
   const cutOff = new Date(Date.now() - 24 * 60 * 60 * 1000);
   
   try {
-    // 1. Find all draft encounters older than 24 hours
+    // 1. Find all draft encounters older than 24 hours that are still genuinely
+    // disposable. A DRAFT encounter can already have real, paid line items on it —
+    // "Order Now" (quick-order) commits an Investigation immediately (marked
+    // committedEarly) and opens a real Invoice for it while the consultation note
+    // itself is still being written. If the doctor never submits that note, this
+    // cleanup used to delete the investigation and the encounter anyway, and
+    // Invoice.encounterId's ON DELETE SET NULL silently orphaned the (already paid)
+    // invoice — the patient's payment survived, but the actual lab order vanished,
+    // with nothing left pointing back at it. Excluding any encounter that already
+    // has an invoice or a committedEarly investigation protects every child record
+    // below (investigations, prescriptions, admission), not just the ones checked
+    // explicitly, since the encounter itself is never selected for deletion.
     const oldDraftEncounters = await prisma.encounter.findMany({
       where: {
         status: "DRAFT",
-        createdAt: { lt: cutOff }
+        createdAt: { lt: cutOff },
+        invoice: null,
+        investigations: { none: { committedEarly: true } },
       },
       select: { id: true }
     });
