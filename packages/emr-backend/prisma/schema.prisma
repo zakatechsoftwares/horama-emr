@@ -1244,6 +1244,11 @@ enum EncounterType {
   INPATIENT
   EMERGENCY
   DIRECT_LAB
+  // Administrative visit types (no clinical encounter) — a receptionist applies on
+  // a patient's behalf, the request lands in the doctor's queue to actually write
+  // the certificate/report. Shared with Visit.type, hence living on this enum.
+  MEDICAL_REPORT
+  DEATH_CERTIFICATE
 }
 
 enum EncounterStatus {
