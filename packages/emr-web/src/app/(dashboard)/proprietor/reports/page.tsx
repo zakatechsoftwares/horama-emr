@@ -6,7 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, PieChart, Pie, Cell, Legend } from "recharts";
 import Link from "next/link";
 
-const COLORS = ["#1a5e8c", "#f59e0b", "#22c55e", "#8b5cf6", "#ef4444", "#06b6d4"];
+const COLORS = ["#2e4a9e", "#f59e0b", "#22c55e", "#8b5cf6", "#ef4444", "#06b6d4"];
 
 function fmt(n: number) {
   return `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
@@ -140,7 +140,7 @@ export default function ProprietorReportsPage() {
                         contentStyle={{ backgroundColor: "var(--navy-800)", border: "1px solid var(--border-color)", borderRadius: 8, color: "white" }}
                         formatter={(v: number) => [fmt(v), "Revenue"]}
                       />
-                      <Line type="monotone" dataKey="amount" stroke="#1a5e8c" strokeWidth={3} dot={{ r: 4, fill: "#1a5e8c" }} activeDot={{ r: 6 }} />
+                      <Line type="monotone" dataKey="amount" stroke="#2e4a9e" strokeWidth={3} dot={{ r: 4, fill: "#2e4a9e" }} activeDot={{ r: 6 }} />
                     </LineChart>
                   </ResponsiveContainer>
                 ) : (

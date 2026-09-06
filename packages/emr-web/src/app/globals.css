@@ -11,10 +11,11 @@
   --navy-700: #162a52;
   --navy-600: #1e3a6e;
   --navy-500: #264a8a;
-  --teal-600: #12496a;
-  --teal-500: #1a5e8c;
-  --teal-400: #2a7db7;
-  --teal-300: #78bde7;
+  /* Al-Barka Clinic brand blues, sampled from the clinic signage/logo */
+  --teal-600: #1b2a6b;
+  --teal-500: #2e4a9e;
+  --teal-400: #4169c4;
+  --teal-300: #a9cde6;
   --amber-500: #f59e0b;
   --amber-400: #fbbf24;
   --red-500: #ef4444;
@@ -49,7 +50,7 @@
   --shadow-sm: 0 1px 3px rgba(0,0,0,0.4);
   --shadow-md: 0 4px 24px rgba(0,0,0,0.3);
   --shadow-lg: 0 8px 40px rgba(0,0,0,0.5);
-  --glow-teal: 0 0 20px rgba(26,94,140,0.25);
+  --glow-teal: 0 0 20px rgba(46,74,158,0.25);
 }
 
 /* ─── Reset & Base ──────────────────────────────────────────────────────────── */
@@ -137,7 +138,7 @@ body {
 }
 .form-control:focus {
   border-color: var(--teal-500);
-  box-shadow: 0 0 0 3px rgba(26,94,140,0.2);
+  box-shadow: 0 0 0 3px rgba(46,74,158,0.2);
 }
 .form-control::placeholder { color: var(--text-muted); }
 
@@ -265,7 +266,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
-.badge-teal   { background: rgba(26,94,140,0.15);   color: var(--teal-400);   }
+.badge-teal   { background: rgba(46,74,158,0.15);   color: var(--teal-400);   }
 .badge-amber  { background: rgba(245,158,11,0.15);  color: var(--amber-400);  }
 .badge-red    { background: rgba(239,68,68,0.15);   color: var(--red-400);    }
 .badge-green  { background: rgba(34,197,94,0.15);   color: var(--green-400);  }
@@ -502,8 +503,8 @@ div[style*="overflowX"] .emr-table thead th,
   transition: all 0.2s;
 }
 .queue-item:hover {
-  background: rgba(26,94,140,0.08);
-  border-color: rgba(26,94,140,0.3);
+  background: rgba(46,74,158,0.08);
+  border-color: rgba(46,74,158,0.3);
   transform: translateX(4px);
 }
 .queue-number {
@@ -561,7 +562,7 @@ div[style*="overflowX"] .emr-table thead th,
 }
 .checkbox-pill:hover { border-color: var(--teal-500); color: var(--text-primary); }
 .checkbox-pill.checked {
-  background: rgba(26,94,140,0.15);
+  background: rgba(46,74,158,0.15);
   border-color: var(--teal-500);
   color: var(--teal-400);
 }

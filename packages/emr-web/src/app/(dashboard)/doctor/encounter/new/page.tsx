@@ -27,7 +27,7 @@ function Section({ title, icon, children }: { title: string; icon: string; child
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        style={{ width: "100%", padding: "14px 20px", background: "rgba(26,94,140,0.08)", border: "none", borderBottom: open ? "1px solid var(--border-color)" : "none", display: "flex", alignItems: "center", gap: 10, cursor: "pointer", color: "var(--text-primary)", textAlign: "left" }}
+        style={{ width: "100%", padding: "14px 20px", background: "rgba(46,74,158,0.08)", border: "none", borderBottom: open ? "1px solid var(--border-color)" : "none", display: "flex", alignItems: "center", gap: 10, cursor: "pointer", color: "var(--text-primary)", textAlign: "left" }}
       >
         <span>{icon}</span>
         <span style={{ fontWeight: 700, fontSize: "0.9rem", flex: 1 }}>{title}</span>
@@ -967,7 +967,7 @@ export default function NewEncounterPage() {
           {visibleTabs.map((tab) => {
             const i = tabs.indexOf(tab);
             return (
-              <button key={tab} type="button" onClick={() => setActiveTab(i)} style={{ flexShrink: 0, padding: "8px 16px", borderRadius: "var(--radius-md)", border: `1px solid ${activeTab === i ? "var(--teal-500)" : "var(--border-color)"}`, background: activeTab === i ? "rgba(26,94,140,0.15)" : "transparent", color: activeTab === i ? "var(--teal-400)" : "var(--text-muted)", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", transition: "all 0.15s" }}>
+              <button key={tab} type="button" onClick={() => setActiveTab(i)} style={{ flexShrink: 0, padding: "8px 16px", borderRadius: "var(--radius-md)", border: `1px solid ${activeTab === i ? "var(--teal-500)" : "var(--border-color)"}`, background: activeTab === i ? "rgba(46,74,158,0.15)" : "transparent", color: activeTab === i ? "var(--teal-400)" : "var(--text-muted)", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", transition: "all 0.15s" }}>
                 {tab}
               </button>
             )
@@ -1787,7 +1787,7 @@ export default function NewEncounterPage() {
               </Section>
 
               <Section title="Inpatient Admission" icon="🏥">
-                <div style={{ padding: "16px", background: "rgba(26,94,140,0.05)", borderRadius: "var(--radius-md)", border: "1px dashed var(--teal-500)" }}>
+                <div style={{ padding: "16px", background: "rgba(46,74,158,0.05)", borderRadius: "var(--radius-md)", border: "1px dashed var(--teal-500)" }}>
                   <label className="form-label" style={{ color: "var(--teal-400)" }}>Admit Patient to Ward</label>
                   <SearchableSelect className="form-control" value={admissionWardId} onChange={(e) => setAdmissionWardId(e.target.value)}>
                     <option value="">-- Do not admit --</option>

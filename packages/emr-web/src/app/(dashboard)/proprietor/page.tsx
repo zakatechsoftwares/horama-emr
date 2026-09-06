@@ -7,7 +7,7 @@ import { NotificationType } from "@emr/shared";
 import { BarChart, Bar, AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import Link from "next/link";
 
-const CHART_COLORS = ["#1a5e8c", "#f59e0b", "#ef4444", "#22c55e", "#8b5cf6"];
+const CHART_COLORS = ["#2e4a9e", "#f59e0b", "#ef4444", "#22c55e", "#8b5cf6"];
 
 export default function ProprietorPage() {
   const { data: revenue } = useQuery({
@@ -151,7 +151,7 @@ export default function ProprietorPage() {
                 </div>
               ))}
               {(approvals?.partPayments || []).slice(0, 2).map((p: any) => (
-                <div key={p.id} style={{ padding: "12px", borderRadius: "var(--radius-md)", border: "1px solid rgba(26,94,140,0.2)", background: "rgba(26,94,140,0.06)" }}>
+                <div key={p.id} style={{ padding: "12px", borderRadius: "var(--radius-md)", border: "1px solid rgba(46,74,158,0.2)", background: "rgba(46,74,158,0.06)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                     <div>
                       <div style={{ fontWeight: 600, fontSize: "0.85rem" }}>Part-Payment Request</div>

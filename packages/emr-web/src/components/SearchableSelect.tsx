@@ -243,7 +243,7 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
                     fontSize: "0.875rem",
                     cursor: opt.disabled ? "not-allowed" : "pointer",
                     opacity: opt.disabled ? 0.4 : 1,
-                    background: i === highlight ? "rgba(26,94,140,0.25)" : (opt.value === selected?.value ? "rgba(255,255,255,0.06)" : "transparent"),
+                    background: i === highlight ? "rgba(46,74,158,0.25)" : (opt.value === selected?.value ? "rgba(255,255,255,0.06)" : "transparent"),
                     color: "var(--text-primary)",
                   }}
                 >

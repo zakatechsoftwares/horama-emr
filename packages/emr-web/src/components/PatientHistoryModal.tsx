@@ -11,7 +11,7 @@ const statusBadge = (status: string) => {
     REJECTED: "rgba(239,68,68,0.2)",
     CANCELLED: "rgba(239,68,68,0.2)",
     LOCKED: "rgba(99,102,241,0.2)",
-    SUBMITTED: "rgba(26,94,140,0.2)",
+    SUBMITTED: "rgba(46,74,158,0.2)",
   };
   const textColors: any = {
     PENDING: "var(--amber-400)",
@@ -301,7 +301,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                   marginBottom: 6,
                   borderRadius: "var(--radius-md)",
                   cursor: "pointer",
-                  background: selectedEncounter?.id === enc.id ? "rgba(26,94,140,0.15)" : "rgba(255,255,255,0.02)",
+                  background: selectedEncounter?.id === enc.id ? "rgba(46,74,158,0.15)" : "rgba(255,255,255,0.02)",
                   border: `1px solid ${selectedEncounter?.id === enc.id ? "var(--teal-500)" : "var(--border-color)"}`,
                   transition: "all 0.15s"
                 }}
@@ -326,7 +326,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
             ) : (
               <div>
                 {/* Summary Header */}
-                <div style={{ padding: "14px 18px", background: "rgba(26,94,140,0.07)", borderRadius: "var(--radius-md)", border: "1px solid rgba(26,94,140,0.2)", marginBottom: 24, display: "flex", flexWrap: "wrap", gap: 20 }}>
+                <div style={{ padding: "14px 18px", background: "rgba(46,74,158,0.07)", borderRadius: "var(--radius-md)", border: "1px solid rgba(46,74,158,0.2)", marginBottom: 24, display: "flex", flexWrap: "wrap", gap: 20 }}>
                   <div>
                     <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Date</div>
                     <div style={{ fontWeight: 600 }}>{new Date(selectedEncounter.createdAt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
@@ -492,7 +492,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                                 <div style={{ fontSize: "0.75rem", color: "var(--teal-400)", textTransform: "uppercase", marginBottom: 4, fontWeight: 700 }}>
                                   Findings / Report Narrative:
                                 </div>
-                                <div style={{ whiteSpace: "pre-wrap", fontSize: "0.875rem", background: "rgba(26,94,140,0.08)", padding: "10px 14px", borderRadius: 6, borderLeft: "3px solid var(--teal-500)", marginBottom: inv.resultData ? 8 : 0, lineHeight: 1.6 }}>
+                                <div style={{ whiteSpace: "pre-wrap", fontSize: "0.875rem", background: "rgba(46,74,158,0.08)", padding: "10px 14px", borderRadius: 6, borderLeft: "3px solid var(--teal-500)", marginBottom: inv.resultData ? 8 : 0, lineHeight: 1.6 }}>
                                   {inv.result}
                                 </div>
                               </div>

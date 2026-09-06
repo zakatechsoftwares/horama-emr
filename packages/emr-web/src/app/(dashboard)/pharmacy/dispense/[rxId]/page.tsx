@@ -329,7 +329,7 @@ export default function DispensePage() {
             {line.dispenses.length > 0 && (
               <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
                 {line.dispenses.map((d) => (
-                  <span key={d.id} style={{ fontSize: "0.72rem", padding: "2px 8px", borderRadius: 20, background: "rgba(26,94,140,0.12)", color: "var(--teal-400)" }}>
+                  <span key={d.id} style={{ fontSize: "0.72rem", padding: "2px 8px", borderRadius: 20, background: "rgba(46,74,158,0.12)", color: "var(--teal-400)" }}>
                     {d.quantity} dispensed {new Date(d.dispensedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
                     {d.batchNumber && ` · Batch: ${d.batchNumber}`}
                   </span>

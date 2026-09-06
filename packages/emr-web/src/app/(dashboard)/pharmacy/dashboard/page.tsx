@@ -5,7 +5,7 @@ import { TopBar } from "@/components/TopBar";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts";
 import Link from "next/link";
 
-const TEAL_SHADES = ["#1a5e8c", "#2a7db7", "#2dd4bf", "#5eead4", "#99f6e4", "#ccfbf1"];
+const TEAL_SHADES = ["#2e4a9e", "#4169c4", "#2dd4bf", "#5eead4", "#99f6e4", "#ccfbf1"];
 
 export default function PharmacyDashboardPage() {
   const { data, isLoading } = useQuery({

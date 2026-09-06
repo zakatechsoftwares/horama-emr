@@ -43,7 +43,7 @@ interface PaymentRecord {
 
 const METHOD_COLORS: Record<string, { bg: string; text: string }> = {
   CASH: { bg: "rgba(34,197,94,0.12)", text: "var(--green-400)" },
-  BANK_TRANSFER: { bg: "rgba(26,94,140,0.15)", text: "var(--teal-400)" },
+  BANK_TRANSFER: { bg: "rgba(46,74,158,0.15)", text: "var(--teal-400)" },
   POS: { bg: "rgba(139,92,246,0.12)", text: "var(--violet-400)" },
   PAYMENT_LINK: { bg: "rgba(245,158,11,0.12)", text: "var(--amber-400)" },
   CHEQUE: { bg: "rgba(255,255,255,0.08)", text: "var(--text-secondary)" },

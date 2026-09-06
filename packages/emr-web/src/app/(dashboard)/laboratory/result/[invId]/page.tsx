@@ -439,8 +439,8 @@ export default function LabResultPage() {
               style={{
                 padding: "16px 20px",
                 borderRadius: "var(--radius-md)",
-                background: "rgba(26,94,140,0.07)",
-                border: "1px solid rgba(26,94,140,0.2)",
+                background: "rgba(46,74,158,0.07)",
+                border: "1px solid rgba(46,74,158,0.2)",
                 marginBottom: 24,
               }}
             >

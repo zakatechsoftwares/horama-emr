@@ -136,7 +136,7 @@ export default function DoctorQueuePage() {
                 {myQueue.map((v) => (
                   <div key={v.id} className="queue-item" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: 16, background: "var(--bg-card)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-                      <div className="queue-number" style={{ width: 40, height: 40, borderRadius: "50%", background: "rgba(26,94,140,0.1)", color: "var(--teal-400)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: "1.1rem" }}>
+                      <div className="queue-number" style={{ width: 40, height: 40, borderRadius: "50%", background: "rgba(46,74,158,0.1)", color: "var(--teal-400)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: "1.1rem" }}>
                         {v.queueNumber}
                       </div>
                       <div>

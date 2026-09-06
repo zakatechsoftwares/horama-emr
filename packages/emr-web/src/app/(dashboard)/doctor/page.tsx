@@ -196,7 +196,7 @@ export default function DoctorPage() {
                     ? `/doctor/encounter/new?visitId=${inv.encounter.visitId}&patientId=${inv.encounter.patient.id}`
                     : `/doctor/patients/${inv.encounter.patient.id}`;
                   return (
-                    <Link key={inv.id} href={href} style={{ padding: "10px 12px", borderRadius: "var(--radius-md)", border: "1px solid rgba(26,94,140,0.15)", background: "rgba(26,94,140,0.05)", display: "block", color: "inherit", textDecoration: "none" }}>
+                    <Link key={inv.id} href={href} style={{ padding: "10px 12px", borderRadius: "var(--radius-md)", border: "1px solid rgba(46,74,158,0.15)", background: "rgba(46,74,158,0.05)", display: "block", color: "inherit", textDecoration: "none" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
                         <div style={{ fontWeight: 600, fontSize: "0.8rem" }}>{inv.service.name}</div>
                         {isDraft && <span className="badge badge-amber" style={{ fontSize: "0.65rem", flexShrink: 0 }}>Resume consult</span>}

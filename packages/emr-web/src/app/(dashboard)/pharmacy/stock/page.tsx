@@ -984,7 +984,7 @@ export default function PharmacyStockPage() {
                             style={{
                               padding: 12, borderRadius: "var(--radius-sm)", cursor: "pointer",
                               border: `1px solid ${isSelected ? "var(--teal-400)" : "var(--border-color)"}`,
-                              background: isSelected ? "rgba(26,94,140,0.08)" : "transparent",
+                              background: isSelected ? "rgba(46,74,158,0.08)" : "transparent",
                               display: "flex", justifyContent: "space-between", alignItems: "center",
                             }}
                           >

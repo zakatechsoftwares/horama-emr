@@ -11,9 +11,9 @@ import { DirectLabOrderModal } from "../patients/DirectLabOrderModal";
 
 const SectionTitle = ({ children }: { children: React.ReactNode }) => (
   <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--teal-400)", textTransform: "uppercase", letterSpacing: "0.1em", margin: "28px 0 16px", display: "flex", alignItems: "center", gap: 8 }}>
-    <div style={{ flex: 1, height: 1, background: "rgba(26,94,140,0.2)" }} />
+    <div style={{ flex: 1, height: 1, background: "rgba(46,74,158,0.2)" }} />
     {children}
-    <div style={{ flex: 1, height: 1, background: "rgba(26,94,140,0.2)" }} />
+    <div style={{ flex: 1, height: 1, background: "rgba(46,74,158,0.2)" }} />
   </div>
 );
 
@@ -189,7 +189,7 @@ export default function RegisterPatientPage() {
                   style={{
                     padding: 16, borderRadius: "var(--radius-md)", cursor: "pointer",
                     border: `2px solid ${form.paymentType === opt.type ? "var(--teal-400)" : "var(--border-color)"}`,
-                    background: form.paymentType === opt.type ? "rgba(26,94,140,0.08)" : "transparent",
+                    background: form.paymentType === opt.type ? "rgba(46,74,158,0.08)" : "transparent",
                     transition: "all 0.2s ease",
                   }}
                 >

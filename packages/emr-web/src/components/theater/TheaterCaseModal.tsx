@@ -30,7 +30,7 @@ function Avatar({ label, size = 38 }: { label: string; size?: number }) {
     <div
       style={{
         width: size, height: size, borderRadius: "50%", flexShrink: 0,
-        background: "rgba(42,125,183,0.16)", color: "var(--teal-300)",
+        background: "rgba(65,105,196,0.16)", color: "var(--teal-300)",
         display: "flex", alignItems: "center", justifyContent: "center",
         fontWeight: 700, fontSize: size * 0.4,
       }}
@@ -274,7 +274,7 @@ export function TheaterCaseModal({ onClose, onSuccess }: { onClose: () => void; 
                   style={{
                     flex: 1, padding: "10px 14px", borderRadius: "var(--radius-md)", cursor: "pointer", fontWeight: 600, fontSize: "0.85rem",
                     border: `1.5px solid ${form.priority === "ELECTIVE" ? "var(--teal-500)" : "var(--border-color)"}`,
-                    background: form.priority === "ELECTIVE" ? "rgba(26,94,140,0.15)" : "transparent",
+                    background: form.priority === "ELECTIVE" ? "rgba(46,74,158,0.15)" : "transparent",
                     color: form.priority === "ELECTIVE" ? "var(--teal-300)" : "var(--text-muted)",
                   }}
                 >

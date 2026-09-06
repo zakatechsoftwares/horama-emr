@@ -558,7 +558,7 @@ export default function InvoicePage() {
                 </form>
 
                 {transferData && (
-                  <div style={{ marginTop: 16, padding: 16, background: "rgba(26,94,140,0.1)", border: "1px dashed var(--teal-400)", borderRadius: "var(--radius-md)" }}>
+                  <div style={{ marginTop: 16, padding: 16, background: "rgba(46,74,158,0.1)", border: "1px dashed var(--teal-400)", borderRadius: "var(--radius-md)" }}>
                     <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: 8 }}>Please transfer exactly <strong>{fmt(parseFloat(payAmount))}</strong> to:</div>
                     <div style={{ fontWeight: 700, fontSize: "1.2rem", letterSpacing: 2 }}>{transferData.accountNumber}</div>
                     <div style={{ fontSize: "0.9rem", marginTop: 4 }}>{transferData.bankName}</div>
@@ -673,7 +673,7 @@ export default function InvoicePage() {
 
                 {/* Status indicators */}
                 {(inv.discountRequest || inv.partPaymentRequest || inv.exemptionRequest || inv.wardClearanceRequest || inv.isClearedForInpatient || inv.isClearedToQueue) && (
-                  <div style={{ marginTop: 12, padding: "10px 12px", borderRadius: "var(--radius-sm)", background: "rgba(26,94,140,0.07)", border: "1px solid rgba(26,94,140,0.15)", fontSize: "0.8rem" }}>
+                  <div style={{ marginTop: 12, padding: "10px 12px", borderRadius: "var(--radius-sm)", background: "rgba(46,74,158,0.07)", border: "1px solid rgba(46,74,158,0.15)", fontSize: "0.8rem" }}>
                     {inv.isClearedForInpatient && (
                       <div style={{ marginBottom: 6 }}>🔓 Status: <strong style={{ color: "var(--green-400)" }}>Cleared to Proceed (Inpatient)</strong></div>
                     )}

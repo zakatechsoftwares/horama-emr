@@ -219,7 +219,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
                     padding: "12px 16px",
                     borderBottom: "1px solid rgba(255,255,255,0.04)",
                     cursor: "pointer",
-                    background: n.isRead ? "transparent" : "rgba(26,94,140,0.05)",
+                    background: n.isRead ? "transparent" : "rgba(46,74,158,0.05)",
                     transition: "background 0.15s",
                   }}
                 >
@@ -251,7 +251,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
             background: "linear-gradient(135deg, var(--teal-500), var(--teal-600))",
             display: "flex", alignItems: "center", justifyContent: "center",
             fontWeight: 700, fontSize: "0.875rem",
-            border: "2px solid rgba(26,94,140,0.3)",
+            border: "2px solid rgba(46,74,158,0.3)",
             flexShrink: 0, cursor: "pointer", userSelect: "none"
           }}
         >

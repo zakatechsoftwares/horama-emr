@@ -212,11 +212,11 @@ export function Sidebar() {
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <img 
             src="/logo.jpg" 
-            alt="Horama Specialist Hospital Logo" 
-            style={{ width: 48, height: 48, borderRadius: 8, objectFit: "cover" }} 
+            alt="Al-Barka Clinic Logo"
+            style={{ width: 48, height: 48, borderRadius: 8, objectFit: "cover" }}
           />
           <div>
-            <div style={{ fontWeight: 800, fontSize: "1rem", letterSpacing: "-0.02em", lineHeight: 1.2 }}>Horama Specialist Hospital</div>
+            <div style={{ fontWeight: 800, fontSize: "1rem", letterSpacing: "-0.02em", lineHeight: 1.2 }}>Al-Barka Clinic</div>
             <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: 2 }}>Medical Records System</div>
           </div>
         </div>
@@ -226,7 +226,7 @@ export function Sidebar() {
       <div style={{
         padding: "16px 20px",
         borderBottom: "1px solid var(--border-color)",
-        background: "rgba(26,94,140,0.05)",
+        background: "rgba(46,74,158,0.05)",
       }}>
         <div style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--text-primary)" }}>
           {(user.firstName + ' ' + user.lastName)}
@@ -260,8 +260,8 @@ export function Sidebar() {
                 fontSize: "0.875rem",
                 fontWeight: isActive ? 600 : 400,
                 color: isActive ? "var(--teal-400)" : "var(--text-secondary)",
-                background: isActive ? "rgba(26,94,140,0.12)" : "transparent",
-                border: `1px solid ${isActive ? "rgba(26,94,140,0.2)" : "transparent"}`,
+                background: isActive ? "rgba(46,74,158,0.12)" : "transparent",
+                border: `1px solid ${isActive ? "rgba(46,74,158,0.2)" : "transparent"}`,
                 textDecoration: "none",
                 transition: "all 0.15s",
               }}

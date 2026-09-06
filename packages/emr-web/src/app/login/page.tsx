@@ -71,12 +71,12 @@ export default function LoginPage() {
         <div style={{
           position: "absolute", top: "15%", left: "10%",
           width: 400, height: 400, borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(26,94,140,0.12) 0%, transparent 70%)",
+          background: "radial-gradient(circle, rgba(46,74,158,0.12) 0%, transparent 70%)",
         }} />
         <div style={{
           position: "absolute", bottom: "15%", right: "10%",
           width: 300, height: 300, borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(26,94,140,0.08) 0%, transparent 70%)",
+          background: "radial-gradient(circle, rgba(46,74,158,0.08) 0%, transparent 70%)",
         }} />
       </div>
 
@@ -85,15 +85,15 @@ export default function LoginPage() {
         <div style={{ textAlign: "center", marginBottom: 40 }}>
           <img 
             src="/logo.jpg" 
-            alt="Horama Specialist Hospital Logo" 
-            style={{ 
-              width: 80, height: 80, borderRadius: 16, 
+            alt="Al-Barka Clinic Logo"
+            style={{
+              width: 80, height: 80, borderRadius: 16,
               objectFit: "cover", margin: "0 auto 20px",
               boxShadow: "var(--glow-teal)"
-            }} 
+            }}
           />
           <h1 style={{ fontSize: "1.875rem", fontWeight: 800, margin: "0 0 8px", letterSpacing: "-0.03em" }}>
-            Horama Specialist Hospital
+            Al-Barka Clinic
           </h1>
           <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", margin: 0 }}>
             Electronic Medical Records Portal

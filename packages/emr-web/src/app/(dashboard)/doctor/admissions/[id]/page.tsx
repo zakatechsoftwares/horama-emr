@@ -30,7 +30,7 @@ function Section({ title, icon, children }: { title: string; icon: string; child
       <button
         type="button"
         onClick={(e) => { e.preventDefault(); setOpen(!open); }}
-        style={{ width: "100%", padding: "14px 20px", background: "rgba(26,94,140,0.08)", border: "none", borderBottom: open ? "1px solid var(--border-color)" : "none", display: "flex", alignItems: "center", gap: 10, cursor: "pointer", color: "var(--text-primary)", textAlign: "left" }}
+        style={{ width: "100%", padding: "14px 20px", background: "rgba(46,74,158,0.08)", border: "none", borderBottom: open ? "1px solid var(--border-color)" : "none", display: "flex", alignItems: "center", gap: 10, cursor: "pointer", color: "var(--text-primary)", textAlign: "left" }}
       >
         <span>{icon}</span>
         <span style={{ fontWeight: 700, fontSize: "0.9rem", flex: 1 }}>{title}</span>
@@ -690,7 +690,7 @@ export default function DoctorWardRoundPage() {
             {/* Note Sub-tabs */}
             <div style={{ display: "flex", gap: 8, marginBottom: 20, overflowX: "auto", padding: "4px 4px 12px 4px", maxWidth: "100%" }}>
               {noteTabs.map((tab, i) => (
-                <button key={tab} type="button" onClick={() => setNoteTab(i)} style={{ flexShrink: 0, padding: "8px 16px", borderRadius: "var(--radius-md)", border: `1px solid ${noteTab === i ? "var(--teal-500)" : "var(--border-color)"}`, background: noteTab === i ? "rgba(26,94,140,0.15)" : "transparent", color: noteTab === i ? "var(--teal-400)" : "var(--text-muted)", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", transition: "all 0.15s" }}>
+                <button key={tab} type="button" onClick={() => setNoteTab(i)} style={{ flexShrink: 0, padding: "8px 16px", borderRadius: "var(--radius-md)", border: `1px solid ${noteTab === i ? "var(--teal-500)" : "var(--border-color)"}`, background: noteTab === i ? "rgba(46,74,158,0.15)" : "transparent", color: noteTab === i ? "var(--teal-400)" : "var(--text-muted)", fontSize: "0.8rem", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", transition: "all 0.15s" }}>
                   {tab}
                 </button>
               ))}
@@ -1413,7 +1413,7 @@ export default function DoctorWardRoundPage() {
               <textarea className="form-control" style={{ minHeight: 120 }} value={opProcedureDetails} onChange={e => setOpProcedureDetails(e.target.value)} placeholder="Step-by-step description of the procedure..."></textarea>
             </div>
 
-            <div style={{ marginTop: 30, padding: 20, background: "rgba(26,94,140,0.05)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+            <div style={{ marginTop: 30, padding: 20, background: "rgba(46,74,158,0.05)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
               <h3 style={{ marginTop: 0, marginBottom: 16 }}>Post-Operative Plan & Orders</h3>
               
               <div style={{ marginBottom: 24 }}>
