@@ -183,6 +183,7 @@ router.post(
         patientId,
         doctorId: doctorId || (isDoctor ? req.user!.id : null),
         nurseId: isNurse ? req.user!.id : null,
+        checkedInById: req.user!.id,
         type: type || "OUTPATIENT",
         status: status || (isDoctor ? "WITH_DOCTOR" : "WAITING_TRIAGE"),
         queueNumber: todayCount + 1,
