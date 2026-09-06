@@ -237,4 +237,141 @@ router.get("/analytics", async (req: AuthRequest, res: Response) => {
   }
 });
 
+// GET /api/reports/staff-performance
+// Restricted beyond the file's default authorize() — Accountant can see the rest of
+// /reports but not individual staff activity, so this stacks a stricter gate on top.
+router.get(
+  "/staff-performance",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { from, to, role } = req.query as Record<string, string>;
+    const range = dateRange(from, to);
+
+    try {
+      const [doctorCounts, nurseCounts, labCounts, pharmacistCounts, cashierCounts] = await Promise.all([
+        prisma.encounter.groupBy({
+          by: ["doctorId"],
+          _count: true,
+          where: { doctorId: { not: null }, status: { in: ["SUBMITTED", "LOCKED"] }, submittedAt: range },
+        }),
+        prisma.inpatientVitals.groupBy({
+          by: ["recordedById"],
+          _count: true,
+          where: { recordedAt: range },
+        }),
+        prisma.investigation.groupBy({
+          by: ["techId"],
+          _count: true,
+          where: { techId: { not: null }, status: "COMPLETED", resultedAt: range },
+        }),
+        prisma.dispense.groupBy({
+          by: ["dispensedById"],
+          _count: true,
+          where: { dispensedById: { not: null }, dispensedAt: range },
+        }),
+        prisma.payment.groupBy({
+          by: ["processedById"],
+          _count: true,
+          _sum: { amount: true },
+          where: { processedById: { not: null }, paidAt: range },
+        }),
+      ]);
+
+      // Each bucket's _count shape differs slightly by which fields were selected —
+      // normalize to a single { userId, actionCount, amountCollected? } shape per bucket.
+      const buckets: { userId: string; actionCount: number; amountCollected?: number }[] = [
+        ...doctorCounts.map(c => ({ userId: c.doctorId as string, actionCount: c._count })),
+        ...nurseCounts.map(c => ({ userId: c.recordedById as string, actionCount: c._count })),
+        ...labCounts.map(c => ({ userId: c.techId as string, actionCount: c._count })),
+        ...pharmacistCounts.map(c => ({ userId: c.dispensedById as string, actionCount: c._count })),
+        ...cashierCounts.map(c => ({ userId: c.processedById as string, actionCount: c._count, amountCollected: Number(c._sum.amount || 0) })),
+      ];
+
+      const userIds = Array.from(new Set(buckets.map(b => b.userId)));
+      const users = await prisma.user.findMany({
+        where: { id: { in: userIds } },
+        select: { id: true, firstName: true, lastName: true, role: true },
+      });
+      const userById = new Map(users.map(u => [u.id, u]));
+
+      let staff = buckets
+        .map(b => {
+          const u = userById.get(b.userId);
+          if (!u) return null;
+          return {
+            userId: u.id,
+            firstName: u.firstName,
+            lastName: u.lastName,
+            role: u.role,
+            actionCount: b.actionCount,
+            amountCollected: b.amountCollected,
+          };
+        })
+        .filter((s): s is NonNullable<typeof s> => s !== null);
+
+      if (role) {
+        staff = staff.filter(s => s.role === role);
+      }
+      staff.sort((a, b) => b.actionCount - a.actionCount);
+
+      return res.json({ staff, period: { from: range.gte, to: range.lte } });
+    } catch (error: any) {
+      console.error("[Staff Performance API] Error:", error.message);
+      return res.status(500).json({ error: "Failed to generate staff performance report" });
+    }
+  }
+);
+
+// GET /api/reports/service-analytics
+router.get(
+  "/service-analytics",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { from, to, category } = req.query as Record<string, string>;
+    const range = dateRange(from, to);
+
+    try {
+      const lines = await prisma.invoiceLine.groupBy({
+        by: ["serviceId"],
+        _sum: { quantity: true, totalPrice: true },
+        _count: true,
+        where: { serviceId: { not: null }, invoice: { issuedAt: range } },
+        orderBy: { _sum: { totalPrice: "desc" } },
+      });
+
+      const serviceIds = lines.map(l => l.serviceId as string);
+      const servicesWhere: any = { id: { in: serviceIds } };
+      if (category) servicesWhere.category = category;
+
+      const serviceRows = await prisma.service.findMany({
+        where: servicesWhere,
+        select: { id: true, name: true, category: true, price: true, isActive: true },
+      });
+      const serviceById = new Map(serviceRows.map(s => [s.id, s]));
+
+      const services = lines
+        .map(l => {
+          const s = serviceById.get(l.serviceId as string);
+          if (!s) return null; // filtered out by category, or service since deleted
+          return {
+            serviceId: s.id,
+            name: s.name,
+            category: s.category,
+            price: Number(s.price),
+            isActive: s.isActive,
+            ordersCount: l._count,
+            totalQuantity: l._sum.quantity || 0,
+            totalRevenue: Number(l._sum.totalPrice || 0),
+          };
+        })
+        .filter((s): s is NonNullable<typeof s> => s !== null);
+
+      return res.json({ services, period: { from: range.gte, to: range.lte } });
+    } catch (error: any) {
+      console.error("[Service Analytics API] Error:", error.message);
+      return res.status(500).json({ error: "Failed to generate service analytics" });
+    }
+  }
+);
+
 export default router;
