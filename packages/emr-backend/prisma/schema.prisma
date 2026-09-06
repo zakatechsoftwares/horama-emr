@@ -54,6 +54,8 @@ model User {
   stockTransfers          StockTransfer[]
   visitsAssigned          Visit[]                    @relation("visitDoctor")
   visitsTriage            Visit[]                    @relation("visitNurse")
+  visitsCheckedIn         Visit[]                    @relation("visitCheckedInBy")
+  invoicesCleared         Invoice[]                  @relation("invoiceClearedBy")
   vitalsRecorded          VitalSigns[]
   wardClearancesApproved  WardClearanceRequest[]     @relation("wardClearanceApprover")
   wardClearancesRequested WardClearanceRequest[]     @relation("wardClearanceRequester")
@@ -214,23 +216,28 @@ model PatientDocument {
 }
 
 model Visit {
-  id           String        @id @default(uuid())
-  patientId    String
-  doctorId     String?
-  nurseId      String?
-  status       VisitStatus   @default(WAITING_TRIAGE)
-  type         EncounterType @default(OUTPATIENT)
-  queueNumber  Int
-  visitDate    DateTime      @default(now())
-  checkedOutAt DateTime?
-  notes        String?
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  encounter    Encounter?
-  doctor       User?         @relation("visitDoctor", fields: [doctorId], references: [id])
-  nurse        User?         @relation("visitNurse", fields: [nurseId], references: [id])
-  patient      Patient       @relation(fields: [patientId], references: [id])
-  vitalSigns   VitalSigns?
+  id             String        @id @default(uuid())
+  patientId      String
+  doctorId       String?
+  nurseId        String?
+  status         VisitStatus   @default(WAITING_TRIAGE)
+  type           EncounterType @default(OUTPATIENT)
+  queueNumber    Int
+  visitDate      DateTime      @default(now())
+  checkedOutAt   DateTime?
+  notes          String?
+  // Whoever created this Visit record (almost always the front-desk Records Clerk) —
+  // set unconditionally regardless of caller role, purely an audit/KPI field distinct
+  // from doctorId/nurseId (which only self-assign when a doctor/nurse creates the visit).
+  checkedInById  String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  encounter      Encounter?
+  doctor         User?         @relation("visitDoctor", fields: [doctorId], references: [id])
+  nurse          User?         @relation("visitNurse", fields: [nurseId], references: [id])
+  checkedInBy    User?         @relation("visitCheckedInBy", fields: [checkedInById], references: [id])
+  patient        Patient       @relation(fields: [patientId], references: [id])
+  vitalSigns     VitalSigns?
 
   @@map("visits")
 }
@@ -754,6 +761,12 @@ model Invoice {
   // needs to run its full pass (consultation fee, remaining lines) once the encounter
   // is actually submitted. Existing invoices predate this and were always complete.
   fullyGenerated         Boolean                 @default(true)
+  // Who performed the HMO/Corporate clearance (POST /hmo/invoices/:id/approve, shared
+  // by both desks) and when — separate from updatedAt, which unrelated changes also
+  // touch, so this can be filtered on precisely for staff-performance KPIs.
+  clearedById            String?
+  clearedAt              DateTime?
+  clearedBy              User?                   @relation("invoiceClearedBy", fields: [clearedById], references: [id])
   discountRequest        DiscountRequest?
   exemptionRequest       ExemptionRequest?
   insuranceClaim         InsuranceClaim?
