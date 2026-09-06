@@ -205,6 +205,7 @@ export default function MaternityDashboardPage() {
                   <th>GPAL</th>
                   <th>EGA / EDD</th>
                   <th>Last Visit</th>
+                  <th>Next Visit</th>
                   <th>Status</th>
                   <th>Actions</th>
                 </tr>
@@ -212,14 +213,14 @@ export default function MaternityDashboardPage() {
               <tbody>
                 {isLoading && (
                   <tr>
-                    <td colSpan={7} style={{ textAlign: "center", padding: "48px 0" }}>
+                    <td colSpan={8} style={{ textAlign: "center", padding: "48px 0" }}>
                       Loading ANC bookings...
                     </td>
                   </tr>
                 )}
                 {!isLoading && filteredBookings.length === 0 && (
                   <tr>
-                    <td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
+                    <td colSpan={8} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
                       {hasActiveFilters
                         ? "🔍 No ANC patients match your search or filter criteria."
                         : "No active ANC bookings found."}
@@ -258,6 +259,20 @@ export default function MaternityDashboardPage() {
                           new Date(lastVisit.visitDate).toLocaleDateString()
                         ) : (
                           <span style={{ color: "var(--text-muted)" }}>No follow-ups</span>
+                        )}
+                      </td>
+                      <td>
+                        {lastVisit?.nextAppointmentDate ? (
+                          (() => {
+                            const isOverdue = new Date(lastVisit.nextAppointmentDate) < new Date(new Date().toDateString());
+                            return (
+                              <span style={{ color: isOverdue ? "var(--red-400)" : undefined, fontWeight: isOverdue ? 600 : undefined }}>
+                                {isOverdue ? "⚠️ " : ""}{new Date(lastVisit.nextAppointmentDate).toLocaleDateString()}
+                              </span>
+                            );
+                          })()
+                        ) : (
+                          <span style={{ color: "var(--text-muted)" }}>—</span>
                         )}
                       </td>
                       <td>
