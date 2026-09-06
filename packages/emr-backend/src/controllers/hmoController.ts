@@ -466,7 +466,7 @@ router.get("/invoices", authenticate, async (req: AuthRequest, res: Response) =>
 });
 
 // POST /api/hmo/invoices/:id/approve
-router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res: Response) => {
+router.post("/invoices/:id/approve", authenticate, authorize(UserRole.RECEPTIONIST), async (req: AuthRequest, res: Response) => {
   try {
     const invoiceId = req.params.id as string;
     const { approvedLineIds, approvedLines, rejectedLineIds } = req.body;
@@ -578,6 +578,8 @@ router.post("/invoices/:id/approve", authenticate, async (req: AuthRequest, res:
         balanceDue: allApproved ? 0 : newTotal,
         status: allApproved ? "PAID" : invoice.status,
         isClearedToQueue: allApproved,
+        clearedById: req.user!.id,
+        clearedAt: new Date(),
       }
     });
 

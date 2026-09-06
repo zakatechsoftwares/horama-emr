@@ -240,81 +240,316 @@ router.get("/analytics", async (req: AuthRequest, res: Response) => {
 // GET /api/reports/staff-performance
 // Restricted beyond the file's default authorize() — Accountant can see the rest of
 // /reports but not individual staff activity, so this stacks a stricter gate on top.
+//
+// Cadre-specific KPIs, not a generic action count: each cadre gets the metrics that
+// actually describe its own work (see the approved plan). Several source fields
+// (Prescription.doctorId, Visit.doctorId/nurseId) get set unconditionally to whoever
+// called the creating endpoint regardless of their real role (e.g. a NURSE can create
+// a Prescription with doctorId = her own id for a catalog-only IV consumable) — so
+// every bucket below is filtered against each user's *actual* role via one shared
+// User.findMany join, never trusted from the field name alone.
 router.get(
   "/staff-performance",
   authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
-    const { from, to, role } = req.query as Record<string, string>;
+    const { from, to } = req.query as Record<string, string>;
     const range = dateRange(from, to);
 
     try {
-      const [doctorCounts, nurseCounts, labCounts, pharmacistCounts, cashierCounts] = await Promise.all([
+      const [
+        encounterCounts,
+        investigationsOrderedCounts,
+        ultrasoundCounts,
+        surgeriesDoneCounts,
+        prescriptionLines,
+        inpatientVitalsCounts,
+        vitalSignsCounts,
+        medAdminCounts,
+        theaterCasesForNurses,
+        labTestsCompletedCounts,
+        labTestsDisputedCounts,
+        dispenses,
+        payments,
+        patientsRegisteredCounts,
+        patientsCheckedInCounts,
+        clearedInvoices,
+      ] = await Promise.all([
         prisma.encounter.groupBy({
           by: ["doctorId"],
           _count: true,
           where: { doctorId: { not: null }, status: { in: ["SUBMITTED", "LOCKED"] }, submittedAt: range },
+        }),
+        prisma.investigation.groupBy({
+          by: ["orderedById"],
+          _count: true,
+          where: { orderedById: { not: null }, createdAt: range },
+        }),
+        prisma.investigation.groupBy({
+          by: ["techId"],
+          _count: true,
+          where: { techId: { not: null }, status: "COMPLETED", resultedAt: range, service: { category: "ULTRASOUND" } },
+        }),
+        prisma.theaterCase.groupBy({
+          by: ["surgeonId"],
+          _count: true,
+          where: { status: "COMPLETED", createdAt: range },
+        }),
+        prisma.prescriptionLine.findMany({
+          where: { prescription: { createdAt: range } },
+          select: {
+            drugItemId: true,
+            drugName: true,
+            drugItem: { select: { genericName: true } },
+            prescription: { select: { doctorId: true } },
+          },
         }),
         prisma.inpatientVitals.groupBy({
           by: ["recordedById"],
           _count: true,
           where: { recordedAt: range },
         }),
+        prisma.vitalSigns.groupBy({
+          by: ["recordedById"],
+          _count: true,
+          where: { recordedAt: range },
+        }),
+        prisma.medicationAdministration.groupBy({
+          by: ["administeredById"],
+          _count: true,
+          where: { status: "GIVEN", administeredAt: range },
+        }),
+        prisma.theaterCase.findMany({
+          where: { status: "COMPLETED", createdAt: range },
+          select: { scrubNurseId: true, circulatingNurseId: true },
+        }),
         prisma.investigation.groupBy({
           by: ["techId"],
           _count: true,
-          where: { techId: { not: null }, status: "COMPLETED", resultedAt: range },
+          where: { techId: { not: null }, status: "COMPLETED", resultedAt: range, service: { category: { in: ["LABORATORY", "INVESTIGATION"] } } },
         }),
-        prisma.dispense.groupBy({
-          by: ["dispensedById"],
+        prisma.investigation.groupBy({
+          by: ["techId"],
           _count: true,
+          where: { techId: { not: null }, isDisputed: true, resultedAt: range, service: { category: { in: ["LABORATORY", "INVESTIGATION"] } } },
+        }),
+        prisma.dispense.findMany({
           where: { dispensedById: { not: null }, dispensedAt: range },
+          select: {
+            dispensedById: true,
+            quantity: true,
+            prescriptionLine: { select: { drugItemId: true, drugName: true, drugItem: { select: { genericName: true } } } },
+          },
         }),
-        prisma.payment.groupBy({
-          by: ["processedById"],
-          _count: true,
-          _sum: { amount: true },
+        prisma.payment.findMany({
           where: { processedById: { not: null }, paidAt: range },
+          select: { processedById: true, invoiceId: true },
+        }),
+        prisma.patient.groupBy({
+          by: ["registeredById"],
+          _count: true,
+          where: { registeredById: { not: null }, createdAt: range },
+        }),
+        prisma.visit.groupBy({
+          by: ["checkedInById"],
+          _count: true,
+          where: { checkedInById: { not: null }, visitDate: range },
+        }),
+        prisma.invoice.findMany({
+          where: { clearedById: { not: null }, clearedAt: range, paymentType: { in: ["INSURANCE", "CORPORATE_DEFERRED"] } },
+          select: {
+            clearedById: true,
+            paymentType: true,
+            patient: { select: { hmoCompany: { select: { name: true } }, corporateOrganization: { select: { name: true } } } },
+          },
         }),
       ]);
 
-      // Each bucket's _count shape differs slightly by which fields were selected —
-      // normalize to a single { userId, actionCount, amountCollected? } shape per bucket.
-      const buckets: { userId: string; actionCount: number; amountCollected?: number }[] = [
-        ...doctorCounts.map(c => ({ userId: c.doctorId as string, actionCount: c._count })),
-        ...nurseCounts.map(c => ({ userId: c.recordedById as string, actionCount: c._count })),
-        ...labCounts.map(c => ({ userId: c.techId as string, actionCount: c._count })),
-        ...pharmacistCounts.map(c => ({ userId: c.dispensedById as string, actionCount: c._count })),
-        ...cashierCounts.map(c => ({ userId: c.processedById as string, actionCount: c._count, amountCollected: Number(c._sum.amount || 0) })),
-      ];
+      // drug key used across both doctors' and pharmacists' breakdowns — group by
+      // catalog id when the line is tied to one, otherwise fall back to a normalized
+      // free-text drug name (doctors can prescribe free-text-only lines).
+      const drugKey = (l: { drugItemId: string | null; drugName: string }) => l.drugItemId || l.drugName.trim().toLowerCase();
+      const drugLabel = (l: { drugName: string; drugItem: { genericName: string } | null }) => l.drugItem?.genericName || l.drugName;
 
-      const userIds = Array.from(new Set(buckets.map(b => b.userId)));
+      // ---- Doctors ----
+      const encounterMap = new Map(encounterCounts.map(c => [c.doctorId as string, c._count]));
+      const investigationsOrderedMap = new Map(investigationsOrderedCounts.map(c => [c.orderedById as string, c._count]));
+      const ultrasoundMap = new Map(ultrasoundCounts.map(c => [c.techId as string, c._count]));
+      const surgeriesDoneMap = new Map(surgeriesDoneCounts.map(c => [c.surgeonId as string, c._count]));
+
+      const doctorPrescriptions = new Map<string, { total: number; drugs: Map<string, { label: string; count: number }> }>();
+      for (const line of prescriptionLines) {
+        const doctorId = line.prescription.doctorId;
+        if (!doctorId) continue;
+        if (!doctorPrescriptions.has(doctorId)) doctorPrescriptions.set(doctorId, { total: 0, drugs: new Map() });
+        const entry = doctorPrescriptions.get(doctorId)!;
+        entry.total += 1;
+        const key = drugKey(line);
+        const label = drugLabel(line);
+        const drugEntry = entry.drugs.get(key) || { label, count: 0 };
+        drugEntry.count += 1;
+        entry.drugs.set(key, drugEntry);
+      }
+
+      const doctorIds = new Set<string>([
+        ...encounterMap.keys(),
+        ...investigationsOrderedMap.keys(),
+        ...ultrasoundMap.keys(),
+        ...surgeriesDoneMap.keys(),
+        ...doctorPrescriptions.keys(),
+      ]);
+
+      // ---- Nurses ----
+      const vitalsMap = new Map<string, number>();
+      for (const c of inpatientVitalsCounts) vitalsMap.set(c.recordedById as string, (vitalsMap.get(c.recordedById as string) || 0) + c._count);
+      for (const c of vitalSignsCounts) vitalsMap.set(c.recordedById as string, (vitalsMap.get(c.recordedById as string) || 0) + c._count);
+      const medAdminMap = new Map(medAdminCounts.map(c => [c.administeredById as string, c._count]));
+      const surgeriesInvolvedMap = new Map<string, number>();
+      for (const tc of theaterCasesForNurses) {
+        if (tc.scrubNurseId) surgeriesInvolvedMap.set(tc.scrubNurseId, (surgeriesInvolvedMap.get(tc.scrubNurseId) || 0) + 1);
+        if (tc.circulatingNurseId) surgeriesInvolvedMap.set(tc.circulatingNurseId, (surgeriesInvolvedMap.get(tc.circulatingNurseId) || 0) + 1);
+      }
+      const nurseIds = new Set<string>([...vitalsMap.keys(), ...medAdminMap.keys(), ...surgeriesInvolvedMap.keys()]);
+
+      // ---- Lab Scientists / Technicians ----
+      const testsCompletedMap = new Map(labTestsCompletedCounts.map(c => [c.techId as string, c._count]));
+      const testsDisputedMap = new Map(labTestsDisputedCounts.map(c => [c.techId as string, c._count]));
+      const labIds = new Set<string>([...testsCompletedMap.keys(), ...testsDisputedMap.keys()]);
+
+      // ---- Pharmacists ----
+      const pharmacistDispenses = new Map<string, { total: number; drugs: Map<string, { label: string; count: number }> }>();
+      for (const d of dispenses) {
+        const userId = d.dispensedById;
+        if (!userId) continue;
+        if (!pharmacistDispenses.has(userId)) pharmacistDispenses.set(userId, { total: 0, drugs: new Map() });
+        const entry = pharmacistDispenses.get(userId)!;
+        entry.total += 1;
+        const key = drugKey(d.prescriptionLine);
+        const label = drugLabel(d.prescriptionLine);
+        const drugEntry = entry.drugs.get(key) || { label, count: 0 };
+        drugEntry.count += d.quantity;
+        entry.drugs.set(key, drugEntry);
+      }
+      const pharmacistIds = new Set(pharmacistDispenses.keys());
+
+      // ---- Cashiers ---- (distinct invoiceId per cashier — one invoice can get several partial payments)
+      const cashierInvoiceSets = new Map<string, Set<string>>();
+      for (const p of payments) {
+        const userId = p.processedById;
+        if (!userId) continue;
+        if (!cashierInvoiceSets.has(userId)) cashierInvoiceSets.set(userId, new Set());
+        cashierInvoiceSets.get(userId)!.add(p.invoiceId);
+      }
+      const cashierIds = new Set(cashierInvoiceSets.keys());
+
+      // ---- Records Clerks ----
+      const patientsRegisteredMap = new Map(patientsRegisteredCounts.map(c => [c.registeredById as string, c._count]));
+      const patientsCheckedInMap = new Map(patientsCheckedInCounts.map(c => [c.checkedInById as string, c._count]));
+      const clerkClearances = new Map<string, { hmo: number; corporate: number; breakdown: Map<string, number> }>();
+      for (const inv of clearedInvoices) {
+        const userId = inv.clearedById as string;
+        if (!clerkClearances.has(userId)) clerkClearances.set(userId, { hmo: 0, corporate: 0, breakdown: new Map() });
+        const entry = clerkClearances.get(userId)!;
+        if (inv.paymentType === "INSURANCE") entry.hmo += 1;
+        else entry.corporate += 1;
+        const orgName = inv.patient.hmoCompany?.name || inv.patient.corporateOrganization?.name || "Unknown";
+        entry.breakdown.set(orgName, (entry.breakdown.get(orgName) || 0) + 1);
+      }
+      const clerkIds = new Set<string>([...patientsRegisteredMap.keys(), ...patientsCheckedInMap.keys(), ...clerkClearances.keys()]);
+
+      // ---- Resolve real roles for every id referenced across every cadre ----
+      const allIds = Array.from(new Set([...doctorIds, ...nurseIds, ...labIds, ...pharmacistIds, ...cashierIds, ...clerkIds]));
       const users = await prisma.user.findMany({
-        where: { id: { in: userIds } },
+        where: { id: { in: allIds } },
         select: { id: true, firstName: true, lastName: true, role: true },
       });
       const userById = new Map(users.map(u => [u.id, u]));
+      const name = (id: string) => {
+        const u = userById.get(id);
+        return u ? `${u.firstName} ${u.lastName}` : "Unknown";
+      };
+      const drugBreakdownArray = (m: Map<string, { label: string; count: number }>) =>
+        Array.from(m.values()).sort((a, b) => b.count - a.count).map(d => ({ drug: d.label, count: d.count }));
 
-      let staff = buckets
-        .map(b => {
-          const u = userById.get(b.userId);
-          if (!u) return null;
+      const doctors = Array.from(doctorIds)
+        .filter(id => userById.get(id)?.role === "DOCTOR")
+        .map(id => ({
+          userId: id,
+          name: name(id),
+          encountersSubmitted: encounterMap.get(id) || 0,
+          investigationsOrdered: investigationsOrderedMap.get(id) || 0,
+          ultrasoundScansDone: ultrasoundMap.get(id) || 0,
+          surgeriesDone: surgeriesDoneMap.get(id) || 0,
+          prescriptionsTotal: doctorPrescriptions.get(id)?.total || 0,
+          drugBreakdown: drugBreakdownArray(doctorPrescriptions.get(id)?.drugs || new Map()),
+        }))
+        .sort((a, b) => b.encountersSubmitted - a.encountersSubmitted);
+
+      const nurses = Array.from(nurseIds)
+        .filter(id => userById.get(id)?.role === "NURSE")
+        .map(id => ({
+          userId: id,
+          name: name(id),
+          vitalsRecorded: vitalsMap.get(id) || 0,
+          drugsAdministered: medAdminMap.get(id) || 0,
+          surgeriesInvolvedIn: surgeriesInvolvedMap.get(id) || 0,
+        }))
+        .sort((a, b) => b.vitalsRecorded - a.vitalsRecorded);
+
+      const labStaff = Array.from(labIds)
+        .filter(id => userById.get(id)?.role === "LAB_SCIENTIST" || userById.get(id)?.role === "LAB_TECHNICIAN")
+        .map(id => ({
+          userId: id,
+          name: name(id),
+          role: userById.get(id)!.role,
+          testsCompleted: testsCompletedMap.get(id) || 0,
+          testsDisputed: testsDisputedMap.get(id) || 0,
+        }))
+        .sort((a, b) => b.testsCompleted - a.testsCompleted);
+
+      const pharmacists = Array.from(pharmacistIds)
+        .filter(id => userById.get(id)?.role === "PHARMACIST")
+        .map(id => ({
+          userId: id,
+          name: name(id),
+          dispensesTotal: pharmacistDispenses.get(id)?.total || 0,
+          drugBreakdown: drugBreakdownArray(pharmacistDispenses.get(id)?.drugs || new Map()),
+        }))
+        .sort((a, b) => b.dispensesTotal - a.dispensesTotal);
+
+      const cashiers = Array.from(cashierIds)
+        .filter(id => userById.get(id)?.role === "CASHIER")
+        .map(id => ({
+          userId: id,
+          name: name(id),
+          invoicesProcessed: cashierInvoiceSets.get(id)?.size || 0,
+        }))
+        .sort((a, b) => b.invoicesProcessed - a.invoicesProcessed);
+
+      const recordsClerks = Array.from(clerkIds)
+        .filter(id => userById.get(id)?.role === "RECEPTIONIST")
+        .map(id => {
+          const clearances = clerkClearances.get(id);
           return {
-            userId: u.id,
-            firstName: u.firstName,
-            lastName: u.lastName,
-            role: u.role,
-            actionCount: b.actionCount,
-            amountCollected: b.amountCollected,
+            userId: id,
+            name: name(id),
+            patientsRegistered: patientsRegisteredMap.get(id) || 0,
+            patientsCheckedIn: patientsCheckedInMap.get(id) || 0,
+            hmoClearances: clearances?.hmo || 0,
+            corporateClearances: clearances?.corporate || 0,
+            clearanceBreakdown: Array.from(clearances?.breakdown || new Map()).map(([org, count]) => ({ org, count })).sort((a, b) => b.count - a.count),
           };
         })
-        .filter((s): s is NonNullable<typeof s> => s !== null);
+        .sort((a, b) => b.patientsRegistered - a.patientsRegistered);
 
-      if (role) {
-        staff = staff.filter(s => s.role === role);
-      }
-      staff.sort((a, b) => b.actionCount - a.actionCount);
-
-      return res.json({ staff, period: { from: range.gte, to: range.lte } });
+      return res.json({
+        doctors,
+        nurses,
+        labStaff,
+        pharmacists,
+        cashiers,
+        recordsClerks,
+        period: { from: range.gte, to: range.lte },
+      });
     } catch (error: any) {
       console.error("[Staff Performance API] Error:", error.message);
       return res.status(500).json({ error: "Failed to generate staff performance report" });
