@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
 const PMH_FIELDS = [
@@ -60,6 +62,23 @@ export function Tab1Booking({
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+
+  // Billing plan option labels come from the actual ANC-category Service catalog
+  // (whatever an admin has configured under Admin -> Services, category ANC) rather
+  // than a hardcoded description, so the doctor sees the real plan name and price —
+  // resolveAncBilling on the backend looks these same codes up (encountersController.ts).
+  const { data: ancServices = [] } = useQuery({
+    queryKey: ["anc-billing-services"],
+    queryFn: () => api.get("/services").then((r) => (r.data || []).filter((s: any) => s.category === "ANC")),
+  });
+  const ancBookService = ancServices.find((s: any) => s.code === "ANC-BOOK");
+  const ancPkgService = ancServices.find((s: any) => s.code === "ANC-PKG");
+  const payAsYouGoLabel = ancBookService
+    ? `${ancBookService.name} (₦${Number(ancBookService.price).toLocaleString()} booking + each visit/order billed separately)`
+    : "Pay-as-you-go (booking + each visit/order billed separately)";
+  const allInclusiveLabel = ancPkgService
+    ? `${ancPkgService.name} (₦${Number(ancPkgService.price).toLocaleString()} — covers booking + next 8 follow-up fees)`
+    : "All-Inclusive Package (covers booking + next 8 follow-up fees)";
 
   const calcEDD = (lmpDate: string) => {
     if (!lmpDate) return "";
@@ -176,8 +195,8 @@ export function Tab1Booking({
           <div>
             <label className="form-label">ANC Billing Plan</label>
             <SearchableSelect className="form-control" value={booking.billingPlan || "PAY_AS_YOU_GO"} onChange={e => handleBookingChange("billingPlan", e.target.value)}>
-              <option value="PAY_AS_YOU_GO">Pay-as-you-go (booking + each visit/order billed separately)</option>
-              <option value="ALL_INCLUSIVE">All-Inclusive Package (covers booking + next 8 follow-up fees)</option>
+              <option value="PAY_AS_YOU_GO">{payAsYouGoLabel}</option>
+              <option value="ALL_INCLUSIVE">{allInclusiveLabel}</option>
             </SearchableSelect>
             <div style={{ marginTop: 4, fontSize: "0.75rem", color: "var(--text-muted)" }}>
               Chosen once at booking and locked in for this pregnancy.
