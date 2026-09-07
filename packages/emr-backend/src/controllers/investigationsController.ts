@@ -341,6 +341,11 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
   const totalPrice = Number(service.price);
   const existingInvoice = await prisma.invoice.findUnique({ where: { encounterId } });
 
+  // See invoiceService.ts's generateInvoiceForEncounter for why FAMILY_DEFERRED (but
+  // not CORPORATE_DEFERRED) auto-clears and runs a real outstandingBalance.
+  const isFamilyDeferred = patient.paymentType === "FAMILY_DEFERRED";
+  const isDeferredType = isFamilyDeferred || patient.paymentType === "CORPORATE_DEFERRED";
+
   let invoiceId: string;
   let invoiceNoForBroadcast: string;
 
@@ -365,14 +370,21 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
         // top of it must not re-hide the first investigation from the lab/radiology
         // queue it's already visible/in-progress in — the new balance still shows and
         // still pages cashier/accountant via the INVOICE_GENERATED notification below.
-        isClearedToQueue: existingInvoice.isClearedToQueue || isNowFullyPaid,
+        isClearedToQueue: existingInvoice.isClearedToQueue || isNowFullyPaid || isFamilyDeferred,
         // Surfaces to the cashier that this already-cleared invoice has fresh,
         // uncollected balance — see the field comment on Invoice.hasUnclearedAddition.
-        hasUnclearedAddition: existingInvoice.isClearedToQueue && !isNowFullyPaid,
+        // Never true for family-deferred: there's no cashier collection step to flag.
+        hasUnclearedAddition: existingInvoice.isClearedToQueue && !isNowFullyPaid && !isFamilyDeferred,
       },
     });
     if (existingInvoice.paymentType === "INSURANCE") {
       await recalculateInsuranceInvoice(existingInvoice.id);
+    }
+    if (isDeferredType) {
+      await prisma.patient.update({
+        where: { id: patientId },
+        data: { outstandingBalance: { increment: totalPrice } },
+      });
     }
     invoiceId = existingInvoice.id;
     invoiceNoForBroadcast = existingInvoice.invoiceNo;
@@ -389,10 +401,17 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
         balanceDue: totalPrice,
         status: "ISSUED",
         issuedAt: new Date(),
+        isClearedToQueue: isFamilyDeferred,
         fullyGenerated: false,
         lines: { create: [{ serviceId: service.id, description: service.name, quantity: 1, unitPrice: service.price, totalPrice }] },
       },
     });
+    if (isDeferredType) {
+      await prisma.patient.update({
+        where: { id: patientId },
+        data: { outstandingBalance: { increment: totalPrice } },
+      });
+    }
     invoiceId = invoice.id;
     invoiceNoForBroadcast = invoice.invoiceNo;
   }
