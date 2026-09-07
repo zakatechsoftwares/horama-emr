@@ -65,8 +65,8 @@ router.get("/units", async (req: AuthRequest, res: Response) => {
 // POST /api/blood-transfusion/units — receive a new unit into inventory
 router.post("/units", authorize(...BLOOD_BANK_STAFF), async (req: AuthRequest, res: Response) => {
   const { unitNumber, bloodGroup, component, volumeMl, source, collectionDate, expiryDate, notes } = req.body;
-  if (!unitNumber || !bloodGroup || !component || !expiryDate) {
-    return res.status(400).json({ error: "unitNumber, bloodGroup, component and expiryDate are required" });
+  if (!unitNumber || !bloodGroup || !component || !volumeMl || !source || !collectionDate || !expiryDate) {
+    return res.status(400).json({ error: "All fields except notes are required" });
   }
 
   try {
