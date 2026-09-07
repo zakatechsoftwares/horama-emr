@@ -11,6 +11,8 @@ const PMH_FIELDS = [
   { key: "kidneyDisease", label: "Kidney Disease", detailKey: "kidneyDiseaseDetails" },
   { key: "bloodTransfusion", label: "Blood Transfusion", detailKey: "bloodTransfusionDetails" },
   { key: "diabetesMellitus", label: "Diabetes Mellitus", detailKey: "diabetesMellitusDetails" },
+  { key: "asthma", label: "Asthma", detailKey: "asthmaDetails" },
+  { key: "epilepsy", label: "Epilepsy", detailKey: "epilepsyDetails" },
 ];
 
 const FH_FIELDS = [
@@ -19,6 +21,7 @@ const FH_FIELDS = [
   { key: "fhSickleCell", label: "Sickle Cell", detailKey: "fhSickleCellRelation" },
   { key: "fhDiabetes", label: "Diabetes", detailKey: "fhDiabetesRelation" },
   { key: "fhHeartDisease", label: "Cardiac Disease", detailKey: "fhHeartRelation" },
+  { key: "fhHypertension", label: "Hypertension", detailKey: "fhHypertensionRelation" },
 ];
 
 const PREGNANCY_OUTCOMES = [
@@ -377,10 +380,14 @@ export function Tab1Booking({
               </div>
               )
             })}
+            <div style={{ gridColumn: "span 2", marginTop: 8 }}>
+              <label className="form-label">Other Family History</label>
+              <input type="text" className="form-control" value={medicalHistory.fhOther || ""} onChange={e => handleMhChange("fhOther", e.target.value)} />
+            </div>
           </div>
         )}
       </div>
-      
+
       {/* 3. Previous Pregnancies */}
       <div className="glass" style={{ padding: "20px 24px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>

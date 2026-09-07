@@ -271,6 +271,8 @@ const ANC_PMH_FIELDS = [
   { key: "kidneyDisease", label: "Kidney Disease", detailKey: "kidneyDiseaseDetails" },
   { key: "bloodTransfusion", label: "Blood Transfusion", detailKey: "bloodTransfusionDetails" },
   { key: "diabetesMellitus", label: "Diabetes Mellitus", detailKey: "diabetesMellitusDetails" },
+  { key: "asthma", label: "Asthma", detailKey: "asthmaDetails" },
+  { key: "epilepsy", label: "Epilepsy", detailKey: "epilepsyDetails" },
 ];
 
 const ANC_FH_FIELDS = [
@@ -328,7 +330,10 @@ const AncRecordDetail = ({ booking }: { booking: any }) => {
             <DataSection title="Family History" data={buildAncChecklist(booking.medicalHistory, ANC_FH_FIELDS)} />
           </div>
           {booking.medicalHistory.otherPastHistory && (
-            <div style={{ marginTop: 12, fontSize: "0.85rem" }}><strong>Other:</strong> {booking.medicalHistory.otherPastHistory}</div>
+            <div style={{ marginTop: 12, fontSize: "0.85rem" }}><strong>Other Past History:</strong> {booking.medicalHistory.otherPastHistory}</div>
+          )}
+          {booking.medicalHistory.fhOther && (
+            <div style={{ marginTop: 6, fontSize: "0.85rem" }}><strong>Other Family History:</strong> {booking.medicalHistory.fhOther}</div>
           )}
         </SectionCard>
       )}

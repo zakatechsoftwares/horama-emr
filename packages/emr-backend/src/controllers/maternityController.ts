@@ -44,6 +44,10 @@ const buildCleanMedicalHistory = (input: any) => {
     bloodTransfusionDetails: input.bloodTransfusionDetails || null,
     diabetesMellitus: Boolean(input.diabetesMellitus),
     diabetesMellitusDetails: input.diabetesMellitusDetails || null,
+    asthma: Boolean(input.asthma),
+    asthmaDetails: input.asthmaDetails || null,
+    epilepsy: Boolean(input.epilepsy),
+    epilepsyDetails: input.epilepsyDetails || null,
     otherPastHistory: input.otherPastHistory || null,
 
     fhMultiplePregnancy: Boolean(input.fhMultiplePregnancy),
@@ -56,7 +60,13 @@ const buildCleanMedicalHistory = (input: any) => {
     fhHeartRelation: input.fhHeartRelation || input.fhCardiacDiseaseDetails || input.fhHeartDiseaseDetails || null,
     fhSickleCell: Boolean(input.fhSickleCell),
     fhSickleCellRelation: input.fhSickleCellRelation || input.fhSickleCellDetails || null,
-    fhOther: input.fhOther || (input.fhTuberculosis ? `Tuberculosis: ${input.fhTuberculosisDetails || ""}` : null),
+    // fhOther is a free-text catch-all field on the form, but the Tuberculosis
+    // checkbox also derives its detail into this same column — join both rather
+    // than letting one silently overwrite the other when a doctor fills in both.
+    fhOther: [
+      input.fhTuberculosis ? `Tuberculosis${input.fhTuberculosisDetails ? `: ${input.fhTuberculosisDetails}` : ""}` : null,
+      input.fhOther || null,
+    ].filter(Boolean).join("; ") || null,
     fhOtherRelation: input.fhOtherRelation || input.fhTuberculosisDetails || null,
   };
 };
