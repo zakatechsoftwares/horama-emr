@@ -3,7 +3,8 @@ import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import { X, TrendingUp } from "lucide-react";
+import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
 type Cadre = "doctors" | "nurses" | "labStaff" | "pharmacists" | "cashiers" | "recordsClerks";
 
@@ -20,6 +21,56 @@ const LAB_ROLE_LABELS: Record<string, string> = {
   LAB_SCIENTIST: "Lab Scientist",
   LAB_TECHNICIAN: "Lab Technician",
 };
+
+// Every KPI that applies to a cadre, in display order — drives both the
+// per-KPI staff-comparison bar charts and the per-staff trend line charts.
+const CADRE_METRICS: Record<Cadre, { key: string; label: string }[]> = {
+  doctors: [
+    { key: "encountersSubmitted", label: "Encounters Submitted" },
+    { key: "investigationsOrdered", label: "Investigations Ordered" },
+    { key: "ultrasoundScansDone", label: "Ultrasounds Done" },
+    { key: "surgeriesDone", label: "Surgeries Done" },
+    { key: "prescriptionsTotal", label: "Prescriptions" },
+  ],
+  nurses: [
+    { key: "vitalsRecorded", label: "Vitals Recorded" },
+    { key: "drugsAdministered", label: "Drugs Administered" },
+    { key: "surgeriesInvolvedIn", label: "Surgeries Involved In" },
+  ],
+  labStaff: [
+    { key: "testsCompleted", label: "Tests Completed" },
+    { key: "testsDisputed", label: "Tests Disputed" },
+  ],
+  pharmacists: [
+    { key: "dispensesTotal", label: "Total Dispenses" },
+  ],
+  cashiers: [
+    { key: "invoicesProcessed", label: "Invoices Processed" },
+  ],
+  recordsClerks: [
+    { key: "patientsRegistered", label: "Patients Registered" },
+    { key: "patientsCheckedIn", label: "Patients Checked In" },
+    { key: "hmoClearances", label: "HMO Clearances" },
+    { key: "corporateClearances", label: "Corporate Clearances" },
+  ],
+};
+
+// Header cell count per cadre table (Name + KPI columns + the Trend column) — kept
+// in sync with the <thead> blocks below, used for the empty-state row's colSpan.
+const COLUMN_COUNT: Record<Cadre, number> = {
+  doctors: 7,
+  nurses: 5,
+  labStaff: 5,
+  pharmacists: 3,
+  cashiers: 3,
+  recordsClerks: 6,
+};
+
+function formatPeriod(period: string, granularity: string): string {
+  const d = new Date(period);
+  if (granularity === "month") return d.toLocaleDateString("en-NG", { month: "short", year: "2-digit" });
+  return d.toLocaleDateString("en-NG", { month: "short", day: "numeric" });
+}
 
 interface DrugBreakdown { drug: string; count: number }
 interface OrgBreakdown { org: string; count: number }
@@ -60,6 +111,14 @@ interface StaffPerformanceResponse {
   recordsClerks: RecordsClerkRow[];
 }
 
+function TrendButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button className="btn btn-secondary btn-sm" onClick={onClick} title="View KPI trend over time" style={{ padding: "4px 8px" }}>
+      <TrendingUp size={14} />
+    </button>
+  );
+}
+
 function ExpandChevron({ expanded }: { expanded: boolean }) {
   return (
     <span style={{ display: "inline-block", transition: "transform 0.15s", transform: expanded ? "rotate(90deg)" : "rotate(0deg)", marginRight: 6, color: "var(--text-muted)" }}>
@@ -92,6 +151,70 @@ function BreakdownTable({ rows, labelHeader }: { rows: { label: string; count: n
   );
 }
 
+interface TrendTarget { userId: string; role: string; name: string; cadre: Cadre }
+interface TrendResponse { granularity: "day" | "week" | "month"; metricKeys: string[]; series: Record<string, number | string>[] }
+
+function TrendModal({ target, dateRange, onClose }: { target: TrendTarget; dateRange: { from: string; to: string }; onClose: () => void }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ["staff-performance-trend", target.userId, target.role, dateRange],
+    queryFn: () =>
+      api
+        .get(`/reports/staff-performance/trend?userId=${target.userId}&role=${target.role}&from=${dateRange.from}&to=${dateRange.to}`)
+        .then((r) => r.data as TrendResponse),
+  });
+
+  const metrics = CADRE_METRICS[target.cadre];
+  const granularityLabel = data ? { day: "Daily", week: "Weekly", month: "Monthly" }[data.granularity] : "";
+
+  return (
+    <div className="modal-backdrop">
+      <div className="glass modal-content animate-fade-up" style={{ maxWidth: 760, width: "100%" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+          <div>
+            <div className="section-title">📈 {target.name} — KPI Trend</div>
+            <div className="section-subtitle">{granularityLabel ? `${granularityLabel} breakdown for the selected period` : "Loading…"}</div>
+          </div>
+          <button className="btn btn-secondary btn-sm" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+
+        {isLoading || !data ? (
+          <div style={{ textAlign: "center", padding: "60px 0", color: "var(--text-muted)" }}>Loading trend…</div>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 20, maxHeight: "70vh", overflowY: "auto", paddingRight: 4 }}>
+            {metrics.map((m) => (
+              <div key={m.key} style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", borderRadius: 10, padding: 16 }}>
+                <div style={{ fontSize: "0.82rem", fontWeight: 700, marginBottom: 8 }}>{m.label}</div>
+                <ResponsiveContainer width="100%" height={160}>
+                  <LineChart data={data.series} margin={{ left: -20, right: 8, top: 6, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                    <XAxis
+                      dataKey="period"
+                      tickFormatter={(p) => formatPeriod(p, data.granularity)}
+                      stroke="var(--text-muted)"
+                      fontSize={10}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <YAxis stroke="var(--text-muted)" fontSize={10} tickLine={false} axisLine={false} allowDecimals={false} width={28} />
+                    <Tooltip
+                      contentStyle={{ backgroundColor: "var(--navy-800)", border: "1px solid var(--border-color)", borderRadius: 8, color: "white" }}
+                      labelFormatter={(p) => formatPeriod(p as string, data.granularity)}
+                      formatter={(v: number) => [v, m.label]}
+                    />
+                    <Line type="monotone" dataKey={m.key} stroke="#1a5e8c" strokeWidth={2} dot={{ r: 3, fill: "#1a5e8c" }} activeDot={{ r: 5 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function StaffPerformancePage() {
   const today = new Date().toISOString().split("T")[0];
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
@@ -100,6 +223,7 @@ export default function StaffPerformancePage() {
   const [dateRange, setDateRange] = useState({ from: monthStart, to: today });
   const [activeTab, setActiveTab] = useState<Cadre>("doctors");
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
+  const [trendTarget, setTrendTarget] = useState<TrendTarget | null>(null);
 
   const toggleExpanded = (id: string) => {
     setExpandedRows((prev) => {
@@ -134,35 +258,17 @@ export default function StaffPerformancePage() {
 
   const activeRows: any[] = data ? (data as any)[activeTab] || [] : [];
 
-  const primaryMetric: Record<Cadre, string> = {
-    doctors: "encountersSubmitted",
-    nurses: "vitalsRecorded",
-    labStaff: "testsCompleted",
-    pharmacists: "dispensesTotal",
-    cashiers: "invoicesProcessed",
-    recordsClerks: "patientsRegistered",
-  };
+  const activeMetrics = CADRE_METRICS[activeTab];
+  const metricLabels: Record<string, string> = Object.fromEntries(
+    Object.values(CADRE_METRICS).flat().map((m) => [m.key, m.label])
+  );
 
   const stats = useMemo(() => {
-    const metric = primaryMetric[activeTab];
+    const metric = activeMetrics[0].key;
     const totalMetric = activeRows.reduce((s, r) => s + (r[metric] || 0), 0);
     const topPerformer = [...activeRows].sort((a, b) => (b[metric] || 0) - (a[metric] || 0))[0];
     return { totalStaff: activeRows.length, totalMetric, topPerformer, metric };
-  }, [activeRows, activeTab]);
-
-  const metricLabels: Record<string, string> = {
-    encountersSubmitted: "Encounters Submitted",
-    vitalsRecorded: "Vitals Recorded",
-    testsCompleted: "Tests Completed",
-    dispensesTotal: "Dispenses",
-    invoicesProcessed: "Invoices Processed",
-    patientsRegistered: "Patients Registered",
-  };
-
-  const chartData = [...activeRows]
-    .sort((a, b) => (b[stats.metric] || 0) - (a[stats.metric] || 0))
-    .slice(0, 10)
-    .map((r) => ({ name: r.name, value: r[stats.metric] || 0 }));
+  }, [activeRows, activeMetrics]);
 
   return (
     <>
@@ -259,24 +365,36 @@ export default function StaffPerformancePage() {
               ))}
             </div>
 
-            {/* Top 10 Chart */}
+            {/* Per-KPI staff comparison — one bar chart per KPI, every staff member in the cadre */}
             <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 24 }}>
-              <h3 style={{ margin: "0 0 20px", fontSize: "1rem", fontWeight: 700 }}>📊 Top 10 {CADRE_LABELS[activeTab]} by {metricLabels[stats.metric]}</h3>
-              {chartData.length > 0 ? (
-                <ResponsiveContainer width="100%" height={Math.max(240, chartData.length * 36)}>
-                  <BarChart data={chartData} layout="vertical" margin={{ left: 40 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" horizontal={false} />
-                    <XAxis type="number" stroke="var(--text-muted)" fontSize={11} tickLine={false} axisLine={false} />
-                    <YAxis dataKey="name" type="category" stroke="var(--text-muted)" fontSize={11} tickLine={false} axisLine={false} width={140} />
-                    <Tooltip
-                      contentStyle={{ backgroundColor: "var(--navy-800)", border: "1px solid var(--border-color)", borderRadius: 8, color: "white" }}
-                      formatter={(v: number) => [v, metricLabels[stats.metric]]}
-                    />
-                    <Bar dataKey="value" fill="#1a5e8c" radius={[0, 4, 4, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+              <h3 style={{ margin: "0 0 20px", fontSize: "1rem", fontWeight: 700 }}>📊 {CADRE_LABELS[activeTab]} Compared by KPI</h3>
+              {activeRows.length > 0 ? (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: 20 }}>
+                  {activeMetrics.map((m) => {
+                    const metricChartData = [...activeRows]
+                      .sort((a, b) => (b[m.key] || 0) - (a[m.key] || 0))
+                      .map((r) => ({ name: r.name, value: r[m.key] || 0 }));
+                    return (
+                      <div key={m.key}>
+                        <div style={{ fontSize: "0.82rem", fontWeight: 700, marginBottom: 8 }}>{m.label}</div>
+                        <ResponsiveContainer width="100%" height={Math.max(160, metricChartData.length * 32)}>
+                          <BarChart data={metricChartData} layout="vertical" margin={{ left: 40 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" horizontal={false} />
+                            <XAxis type="number" stroke="var(--text-muted)" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                            <YAxis dataKey="name" type="category" stroke="var(--text-muted)" fontSize={11} tickLine={false} axisLine={false} width={130} />
+                            <Tooltip
+                              contentStyle={{ backgroundColor: "var(--navy-800)", border: "1px solid var(--border-color)", borderRadius: 8, color: "white" }}
+                              formatter={(v: number) => [v, m.label]}
+                            />
+                            <Bar dataKey="value" fill="#1a5e8c" radius={[0, 4, 4, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    );
+                  })}
+                </div>
               ) : (
-                <div style={{ height: 240, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" }}>
+                <div style={{ height: 160, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" }}>
                   No activity recorded for this period
                 </div>
               )}
@@ -298,6 +416,7 @@ export default function StaffPerformancePage() {
                         <th style={{ textAlign: "right" }}>Ultrasounds Done</th>
                         <th style={{ textAlign: "right" }}>Surgeries Done</th>
                         <th style={{ textAlign: "right" }}>Prescriptions</th>
+                        <th style={{ textAlign: "right" }}>Trend</th>
                       </tr>
                     )}
                     {activeTab === "nurses" && (
@@ -306,6 +425,7 @@ export default function StaffPerformancePage() {
                         <th style={{ textAlign: "right" }}>Vitals Recorded</th>
                         <th style={{ textAlign: "right" }}>Drugs Administered</th>
                         <th style={{ textAlign: "right" }}>Surgeries Involved In</th>
+                        <th style={{ textAlign: "right" }}>Trend</th>
                       </tr>
                     )}
                     {activeTab === "labStaff" && (
@@ -314,18 +434,21 @@ export default function StaffPerformancePage() {
                         <th>Role</th>
                         <th style={{ textAlign: "right" }}>Tests Completed</th>
                         <th style={{ textAlign: "right" }}>Tests Disputed</th>
+                        <th style={{ textAlign: "right" }}>Trend</th>
                       </tr>
                     )}
                     {activeTab === "pharmacists" && (
                       <tr>
                         <th>Name</th>
                         <th style={{ textAlign: "right" }}>Total Dispenses</th>
+                        <th style={{ textAlign: "right" }}>Trend</th>
                       </tr>
                     )}
                     {activeTab === "cashiers" && (
                       <tr>
                         <th>Name</th>
                         <th style={{ textAlign: "right" }}>Invoices Processed</th>
+                        <th style={{ textAlign: "right" }}>Trend</th>
                       </tr>
                     )}
                     {activeTab === "recordsClerks" && (
@@ -335,12 +458,13 @@ export default function StaffPerformancePage() {
                         <th style={{ textAlign: "right" }}>Patients Checked In</th>
                         <th style={{ textAlign: "right" }}>HMO Clearances</th>
                         <th style={{ textAlign: "right" }}>Corporate Clearances</th>
+                        <th style={{ textAlign: "right" }}>Trend</th>
                       </tr>
                     )}
                   </thead>
                   <tbody>
                     {activeRows.length === 0 && (
-                      <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No activity found for this period.</td></tr>
+                      <tr><td colSpan={COLUMN_COUNT[activeTab]} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No activity found for this period.</td></tr>
                     )}
 
                     {activeTab === "doctors" && (doctors as DoctorRow[]).map((d) => (
@@ -361,10 +485,13 @@ export default function StaffPerformancePage() {
                               {d.prescriptionsTotal}
                             </button>
                           </td>
+                          <td style={{ textAlign: "right" }}>
+                            <TrendButton onClick={() => setTrendTarget({ userId: d.userId, role: "DOCTOR", name: d.name, cadre: "doctors" })} />
+                          </td>
                         </tr>
                         {expandedRows.has(d.userId) && (
                           <tr>
-                            <td colSpan={6} style={{ background: "rgba(255,255,255,0.02)" }}>
+                            <td colSpan={7} style={{ background: "rgba(255,255,255,0.02)" }}>
                               <BreakdownTable labelHeader="Drug" rows={d.drugBreakdown.map((b) => ({ label: b.drug, count: b.count }))} />
                             </td>
                           </tr>
@@ -378,6 +505,9 @@ export default function StaffPerformancePage() {
                         <td style={{ textAlign: "right" }}>{n.vitalsRecorded}</td>
                         <td style={{ textAlign: "right" }}>{n.drugsAdministered}</td>
                         <td style={{ textAlign: "right" }}>{n.surgeriesInvolvedIn}</td>
+                        <td style={{ textAlign: "right" }}>
+                          <TrendButton onClick={() => setTrendTarget({ userId: n.userId, role: "NURSE", name: n.name, cadre: "nurses" })} />
+                        </td>
                       </tr>
                     ))}
 
@@ -387,6 +517,9 @@ export default function StaffPerformancePage() {
                         <td><span className="badge badge-teal">{LAB_ROLE_LABELS[l.role] || l.role}</span></td>
                         <td style={{ textAlign: "right" }}>{l.testsCompleted}</td>
                         <td style={{ textAlign: "right", color: l.testsDisputed > 0 ? "var(--red-400)" : undefined }}>{l.testsDisputed}</td>
+                        <td style={{ textAlign: "right" }}>
+                          <TrendButton onClick={() => setTrendTarget({ userId: l.userId, role: l.role, name: l.name, cadre: "labStaff" })} />
+                        </td>
                       </tr>
                     ))}
 
@@ -404,10 +537,13 @@ export default function StaffPerformancePage() {
                               {p.dispensesTotal}
                             </button>
                           </td>
+                          <td style={{ textAlign: "right" }}>
+                            <TrendButton onClick={() => setTrendTarget({ userId: p.userId, role: "PHARMACIST", name: p.name, cadre: "pharmacists" })} />
+                          </td>
                         </tr>
                         {expandedRows.has(p.userId) && (
                           <tr>
-                            <td colSpan={2} style={{ background: "rgba(255,255,255,0.02)" }}>
+                            <td colSpan={3} style={{ background: "rgba(255,255,255,0.02)" }}>
                               <BreakdownTable labelHeader="Drug" rows={p.drugBreakdown.map((b) => ({ label: b.drug, count: b.count }))} />
                             </td>
                           </tr>
@@ -419,6 +555,9 @@ export default function StaffPerformancePage() {
                       <tr key={c.userId}>
                         <td style={{ fontWeight: 600 }}>{c.name}</td>
                         <td style={{ textAlign: "right", fontWeight: 700 }}>{c.invoicesProcessed}</td>
+                        <td style={{ textAlign: "right" }}>
+                          <TrendButton onClick={() => setTrendTarget({ userId: c.userId, role: "CASHIER", name: c.name, cadre: "cashiers" })} />
+                        </td>
                       </tr>
                     ))}
 
@@ -439,10 +578,13 @@ export default function StaffPerformancePage() {
                               {r.corporateClearances}
                             </button>
                           </td>
+                          <td style={{ textAlign: "right" }}>
+                            <TrendButton onClick={() => setTrendTarget({ userId: r.userId, role: "RECEPTIONIST", name: r.name, cadre: "recordsClerks" })} />
+                          </td>
                         </tr>
                         {expandedRows.has(r.userId) && (
                           <tr>
-                            <td colSpan={5} style={{ background: "rgba(255,255,255,0.02)" }}>
+                            <td colSpan={6} style={{ background: "rgba(255,255,255,0.02)" }}>
                               <BreakdownTable labelHeader="HMO / Corporate Org" rows={r.clearanceBreakdown.map((b) => ({ label: b.org, count: b.count }))} />
                             </td>
                           </tr>
@@ -456,6 +598,10 @@ export default function StaffPerformancePage() {
           </>
         )}
       </div>
+
+      {trendTarget && (
+        <TrendModal target={trendTarget} dateRange={dateRange} onClose={() => setTrendTarget(null)} />
+      )}
     </>
   );
 }
