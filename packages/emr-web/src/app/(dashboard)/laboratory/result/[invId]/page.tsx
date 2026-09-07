@@ -7,10 +7,11 @@ import { TopBar } from "@/components/TopBar";
 import { useReactToPrint } from "react-to-print";
 import { PrintableLabReport } from "@/components/print/PrintableLabReport";
 import { useAuthStore } from "@/store/authStore";
-import { UserRole, McsSpecimenType, SensitivityResult } from "@emr/shared";
+import { UserRole, McsSpecimenType, SensitivityResult, BloodGroup } from "@emr/shared";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { formatExponents } from "@/lib/labFormat";
+import { bloodGroupLabel } from "@/lib/bloodLabels";
 
 interface NamedRange { label: string; rangeText: string }
 
@@ -29,6 +30,24 @@ const EMPTY_MCS: McsData = {
   culture: { growth: "", organisms: [], cultureNotes: "" },
   sensitivity: [],
 };
+
+interface BgData {
+  forwardGrouping: { antiA: "" | "Positive" | "Negative"; antiB: "" | "Positive" | "Negative"; antiD: "" | "Positive" | "Negative" };
+  reverseGrouping: { aCells: "" | "Positive" | "Negative"; bCells: "" | "Positive" | "Negative" };
+  interpretedGroup: string; // BloodGroup enum value, e.g. "A_POSITIVE"
+  method: string;
+  remarks: string;
+}
+
+const EMPTY_BG: BgData = {
+  forwardGrouping: { antiA: "", antiB: "", antiD: "" },
+  reverseGrouping: { aCells: "", bCells: "" },
+  interpretedGroup: "",
+  method: "",
+  remarks: "",
+};
+
+const BG_METHODS = ["Slide/Tile Method", "Tube Method", "Gel Card Method", "Column Agglutination"];
 
 const MICROSCOPY_FIELDS: { key: keyof McsData["microscopy"]; label: string }[] = [
   { key: "wbcPusCells", label: "Pus Cells" },
@@ -107,6 +126,7 @@ export default function LabResultPage() {
   const [parameters, setParameters] = useState<{ name: string; value: string; unit: string; refRange: string; referenceRanges?: NamedRange[]; isCustom?: boolean }[]>([]);
   const [rawTextData, setRawTextData] = useState("");
   const [mcsData, setMcsData] = useState<McsData>(EMPTY_MCS);
+  const [bgData, setBgData] = useState<BgData>(EMPTY_BG);
   const [selectedParamKey, setSelectedParamKey] = useState("");
   const [reviewRequested, setReviewRequested] = useState(false);
   
@@ -123,6 +143,7 @@ export default function LabResultPage() {
   });
 
   const isMcs = inv?.service?.resultTemplate === "MCS";
+  const isBg = inv?.service?.resultTemplate === "BLOOD_GROUPING";
 
   const template = useMemo(() => inv?.service?.name ? getTemplateForService(inv.service.name) : null, [inv?.service?.name]);
 
@@ -166,6 +187,8 @@ export default function LabResultPage() {
           setRawTextData(inv.resultData);
         } else if (inv.resultData.mcs) {
           setMcsData({ ...EMPTY_MCS, ...inv.resultData.mcs });
+        } else if (inv.resultData.bloodGrouping) {
+          setBgData({ ...EMPTY_BG, ...inv.resultData.bloodGrouping });
         } else if (inv.resultData.parameters) {
           setUseStructured(true);
           setParameters(inv.resultData.parameters);
@@ -263,9 +286,10 @@ export default function LabResultPage() {
 
   const isPartial = useMemo(() => {
     if (isMcs) return !mcsData.specimenType || !mcsData.culture.growth;
+    if (isBg) return !bgData.interpretedGroup;
     if (!useStructured) return !rawTextData.trim();
     return parameters.some(p => !p.value || p.value.trim() === "");
-  }, [isMcs, mcsData, useStructured, parameters, rawTextData]);
+  }, [isMcs, mcsData, isBg, bgData, useStructured, parameters, rawTextData]);
 
   const confirmSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -273,7 +297,11 @@ export default function LabResultPage() {
       setError("Specimen type must be provided");
       return;
     }
-    if (!isMcs && !result.trim() && !useStructured && !rawTextData.trim()) {
+    if (isBg && !bgData.interpretedGroup) {
+      setError("Interpreted blood group must be provided");
+      return;
+    }
+    if (!isMcs && !isBg && !result.trim() && !useStructured && !rawTextData.trim()) {
       setError("Result summary or details must be provided");
       return;
     }
@@ -285,6 +313,8 @@ export default function LabResultPage() {
 
     if (isMcs) {
       finalResultData = { mcs: mcsData };
+    } else if (isBg) {
+      finalResultData = { bloodGrouping: bgData };
     } else if (useStructured) {
       const dataDict: Record<string, string> = {};
       parameters.forEach((p) => {
@@ -368,6 +398,8 @@ export default function LabResultPage() {
   // Once an MCS result has been saved as PARTIAL, lock it for anyone but the reviewing
   // scientist — same convention as the free-text/structured-parameter modes above.
   const mcsLocked = !isScientistReviewing && inv?.status === "PARTIAL" && !!inv?.resultData?.mcs?.specimenType;
+  // Same locking convention for a saved-partial Blood Grouping result.
+  const bgLocked = !isScientistReviewing && inv?.status === "PARTIAL" && !!inv?.resultData?.bloodGrouping?.interpretedGroup;
 
   return (
     <>
@@ -485,8 +517,8 @@ export default function LabResultPage() {
 
             <div style={{ marginBottom: 24 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                <label className="form-label" style={{ margin: 0 }}>{isMcs ? "Microscopy, Culture & Sensitivity" : "Detailed Parameters / Findings"}</label>
-                {canEdit && !isMcs && (
+                <label className="form-label" style={{ margin: 0 }}>{isMcs ? "Microscopy, Culture & Sensitivity" : isBg ? "Blood Grouping" : "Detailed Parameters / Findings"}</label>
+                {canEdit && !isMcs && !isBg && (
                   <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.8rem", cursor: "pointer", color: "var(--teal-400)", fontWeight: 600 }}>
                     <input type="checkbox" checked={useStructured} onChange={(e) => setUseStructured(e.target.checked)} />
                     Use Structured Parameters
@@ -646,6 +678,90 @@ export default function LabResultPage() {
                         </tbody>
                       </table></div>
                     )}
+                  </div>
+                </div>
+              ) : isBg ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                  <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", padding: 20 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 16 }}>Forward (Cell) Grouping</div>
+                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16 }}>
+                      {([["antiA", "Anti-A"], ["antiB", "Anti-B"], ["antiD", "Anti-D (Rh)"]] as const).map(([key, label]) => (
+                        <div key={key}>
+                          <label className="form-label">{label}</label>
+                          <SearchableSelect
+                            className="form-control"
+                            value={bgData.forwardGrouping[key]}
+                            onChange={(e) => setBgData((prev) => ({ ...prev, forwardGrouping: { ...prev.forwardGrouping, [key]: e.target.value } }))}
+                            disabled={!canEdit || bgLocked}
+                          >
+                            <option value="">-- Select --</option>
+                            <option value="Positive">Positive</option>
+                            <option value="Negative">Negative</option>
+                          </SearchableSelect>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", padding: 20 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 16 }}>Reverse (Serum) Grouping</div>
+                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                      {([["aCells", "A-Cells"], ["bCells", "B-Cells"]] as const).map(([key, label]) => (
+                        <div key={key}>
+                          <label className="form-label">{label}</label>
+                          <SearchableSelect
+                            className="form-control"
+                            value={bgData.reverseGrouping[key]}
+                            onChange={(e) => setBgData((prev) => ({ ...prev, reverseGrouping: { ...prev.reverseGrouping, [key]: e.target.value } }))}
+                            disabled={!canEdit || bgLocked}
+                          >
+                            <option value="">-- Select --</option>
+                            <option value="Positive">Positive</option>
+                            <option value="Negative">Negative</option>
+                          </SearchableSelect>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", padding: 20 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 16 }}>Interpretation</div>
+                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+                      <div>
+                        <label className="form-label">Interpreted Blood Group</label>
+                        <SearchableSelect
+                          className="form-control"
+                          value={bgData.interpretedGroup}
+                          onChange={(e) => setBgData((prev) => ({ ...prev, interpretedGroup: e.target.value }))}
+                          disabled={!canEdit || bgLocked}
+                        >
+                          <option value="">-- Select --</option>
+                          {Object.values(BloodGroup).map((g) => <option key={g} value={g}>{bloodGroupLabel(g)}</option>)}
+                        </SearchableSelect>
+                      </div>
+                      <div>
+                        <label className="form-label">Method</label>
+                        <SearchableSelect
+                          className="form-control"
+                          value={bgData.method}
+                          onChange={(e) => setBgData((prev) => ({ ...prev, method: e.target.value }))}
+                          disabled={!canEdit || bgLocked}
+                        >
+                          <option value="">-- Select --</option>
+                          {BG_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+                        </SearchableSelect>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="form-label">Remarks</label>
+                      <textarea
+                        className="form-control" rows={3}
+                        value={bgData.remarks}
+                        onChange={(e) => setBgData((prev) => ({ ...prev, remarks: e.target.value }))}
+                        disabled={!canEdit || bgLocked}
+                        placeholder="e.g. Forward/reverse grouping discrepancy noted, repeat sample requested..."
+                      />
+                    </div>
                   </div>
                 </div>
               ) : useStructured ? (
@@ -808,6 +924,14 @@ export default function LabResultPage() {
                       ))}
                     </>
                   )}
+                </>
+              ) : isBg ? (
+                <>
+                  <div><strong>Forward Grouping:</strong> Anti-A {bgData.forwardGrouping.antiA || "—"}, Anti-B {bgData.forwardGrouping.antiB || "—"}, Anti-D {bgData.forwardGrouping.antiD || "—"}</div>
+                  <div style={{ marginTop: 6 }}><strong>Reverse Grouping:</strong> A-Cells {bgData.reverseGrouping.aCells || "—"}, B-Cells {bgData.reverseGrouping.bCells || "—"}</div>
+                  <div style={{ marginTop: 6 }}><strong>Interpreted Blood Group:</strong> {bgData.interpretedGroup ? bloodGroupLabel(bgData.interpretedGroup) : "N/A"}</div>
+                  {bgData.method && <div style={{ marginTop: 6 }}><strong>Method:</strong> {bgData.method}</div>}
+                  {bgData.remarks && <div style={{ marginTop: 6 }}><strong>Remarks:</strong> {bgData.remarks}</div>}
                 </>
               ) : useStructured ? parameters.map(p => <div key={p.name}>{p.name}: {p.value ? formatExponents(p.value) : "(empty)"} {p.unit}</div>) : rawTextData}
             </div>
