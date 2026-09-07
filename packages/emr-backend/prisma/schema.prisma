@@ -1720,6 +1720,10 @@ model AncMedicalHistory {
   bloodTransfusionDetails  String?
   diabetesMellitus         Boolean    @default(false)
   diabetesMellitusDetails  String?
+  asthma                   Boolean    @default(false)
+  asthmaDetails            String?
+  epilepsy                 Boolean    @default(false)
+  epilepsyDetails          String?
   otherPastHistory         String?
   
   fhMultiplePregnancy      Boolean    @default(false)
