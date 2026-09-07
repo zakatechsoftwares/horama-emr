@@ -95,6 +95,7 @@ export default function NewEncounterPage() {
   const [complaints, setComplaints] = useState([{ complaint: "", duration: "" }]);
   const [hpc, setHpc] = useState("");
   const [ros, setRos] = useState<Record<string, string[]>>({});
+  const [rosOther, setRosOther] = useState<Record<string, string>>({});
   const [functionalImpact, setFunctionalImpact] = useState({ reducedOralIntake: false, ableToAmbulate: true, ableForADL: true, missingWorkSchool: false, bedBound: false });
 
   const [recentEvents, setRecentEvents] = useState([
@@ -250,7 +251,11 @@ export default function NewEncounterPage() {
 
             if (data.presentingComplaints) setComplaints(data.presentingComplaints);
             if (data.historyOfPresentingComplaint) setHpc(data.historyOfPresentingComplaint);
-            if (data.reviewOfSystems) setRos(data.reviewOfSystems);
+            if (data.reviewOfSystems) {
+              const { _otherBySystem, ...systemsData } = data.reviewOfSystems;
+              setRos(systemsData);
+              if (_otherBySystem) setRosOther(_otherBySystem);
+            }
 
             setFunctionalImpact({
               reducedOralIntake: data.reducedOralIntake ?? false,
@@ -418,7 +423,7 @@ export default function NewEncounterPage() {
       consultationType, consultationPlace, historySource, isObstetric,
       presentingComplaints: complaints,
       historyOfPresentingComplaint: hpc,
-      reviewOfSystems: ros,
+      reviewOfSystems: { ...ros, _otherBySystem: rosOther },
       ...functionalImpact,
       pastMedicalHistory: { conditions: pastConditions, other: otherMedicalConditions },
       pastSurgicalHistory: pastProcedures,
@@ -1091,6 +1096,16 @@ export default function NewEncounterPage() {
                     {items.map((item) => (
                       <CheckPill key={item} label={item} checked={(ros[system] || []).includes(item)} onChange={() => toggleRos(system, item)} />
                     ))}
+                  </div>
+                  <div style={{ marginTop: 14 }}>
+                    <label className="form-label">Others</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="Any other symptom not listed above..."
+                      value={rosOther[system] || ""}
+                      onChange={(e) => setRosOther((prev) => ({ ...prev, [system]: e.target.value }))}
+                    />
                   </div>
                 </Section>
               ))}
