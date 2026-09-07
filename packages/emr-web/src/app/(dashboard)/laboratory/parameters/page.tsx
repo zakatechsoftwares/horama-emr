@@ -233,8 +233,8 @@ export default function LabParametersPage() {
           <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)" }}>
             <div className="section-title">Result Format</div>
             <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>
-              Choose how result entry works for a test — Standard (structured parameters or free text) or
-              Microscopy, Culture &amp; Sensitivity (MCS).
+              Choose how result entry works for a test — Standard (structured parameters or free text),
+              Microscopy, Culture &amp; Sensitivity (MCS), or Blood Grouping.
             </div>
           </div>
           <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 16, maxWidth: 420 }}>
@@ -262,6 +262,7 @@ export default function LabParametersPage() {
                 >
                   <option value="">Standard (auto-detect / free text)</option>
                   <option value="MCS">Microscopy, Culture &amp; Sensitivity (MCS)</option>
+                  <option value="BLOOD_GROUPING">Blood Grouping</option>
                 </SearchableSelect>
               </div>
             )}
