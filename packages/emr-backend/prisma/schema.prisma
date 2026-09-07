@@ -1754,9 +1754,10 @@ model AncPreviousPregnancy {
   pregnancyLabourPuerperium String?
   modeOfDelivery           String?
   placeOfBirth             String?
-  birthWeight              String?
-  sex                      String?
-  statusOfChild            String?    // Alive, Stillbirth Early, Neonatal death, etc.
+  birthWeight              String?    // singleton birth weight, or baby #1's if babies is set (kept for old single-baby rows/readers)
+  sex                      String?    // singleton sex, or baby #1's if babies is set
+  statusOfChild            String?    // Alive, Stillbirth Early, Neonatal death, etc. — singleton, or baby #1's if babies is set
+  babies                   Json?      // set only for a multiple pregnancy (twins+): [{ birthWeight, sex, statusOfChild }, ...], one entry per baby
   managementDetails        String?    // free-text management/complications, non-live-birth outcomes only
 
   booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)

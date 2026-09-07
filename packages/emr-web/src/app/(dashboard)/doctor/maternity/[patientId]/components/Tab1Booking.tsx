@@ -98,6 +98,8 @@ export function Tab1Booking({
 
   const toggleSection = (sec: string) => setExpandedSection((prev: any) => ({ ...prev, [sec]: !prev[sec] }));
 
+  const DEFAULT_BABY = { birthWeight: "", sex: "Male", statusOfChild: "Alive", statusOfChildDetails: "" };
+
   const DEFAULT_PREG_FORM = {
     outcomeType: "LIVE_BIRTH",
     dateOfBirth: "",
@@ -106,10 +108,8 @@ export function Tab1Booking({
     pregnancyLabourPuerperiumDetails: "",
     modeOfDelivery: "SVD",
     modeOfDeliveryDetails: "",
-    birthWeight: "",
-    sex: "Male",
-    statusOfChild: "Alive",
-    statusOfChildDetails: "",
+    numberOfBabies: 1,
+    babies: [{ ...DEFAULT_BABY }],
     managementDetails: ""
   };
 
@@ -117,6 +117,24 @@ export function Tab1Booking({
   const [pregForm, setPregForm] = useState({
     ...DEFAULT_PREG_FORM
   });
+
+  const handleNumberOfBabiesChange = (n: number) => {
+    const count = Math.max(1, Math.min(6, Number.isFinite(n) ? n : 1));
+    setPregForm((prev) => {
+      const babies = [...prev.babies];
+      while (babies.length < count) babies.push({ ...DEFAULT_BABY });
+      babies.length = count;
+      return { ...prev, numberOfBabies: count, babies };
+    });
+  };
+
+  const handleBabyFieldChange = (idx: number, field: keyof typeof DEFAULT_BABY, value: string) => {
+    setPregForm((prev) => {
+      const babies = [...prev.babies];
+      babies[idx] = { ...babies[idx], [field]: value };
+      return { ...prev, babies };
+    });
+  };
 
   const handleAddPregnancy = (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,10 +146,11 @@ export function Tab1Booking({
       modStr += `: ${pregForm.modeOfDeliveryDetails}`;
     }
 
-    let childStatusStr = pregForm.statusOfChild;
-    if (childStatusStr === "Dead" && pregForm.statusOfChildDetails) {
-      childStatusStr += `: ${pregForm.statusOfChildDetails}`;
-    }
+    const cleanedBabies = pregForm.babies.map((b) => {
+      let statusStr = b.statusOfChild;
+      if (statusStr === "Dead" && b.statusOfChildDetails) statusStr += `: ${b.statusOfChildDetails}`;
+      return { birthWeight: b.birthWeight, sex: b.sex, statusOfChild: statusStr };
+    });
 
     const newPreg = {
       id: "draft-" + Date.now(),
@@ -145,9 +164,12 @@ export function Tab1Booking({
           : "Uncomplicated")
         : null,
       modeOfDelivery: isLiveBirth ? modStr : null,
-      birthWeight: isLiveBirth ? pregForm.birthWeight : null,
-      sex: isLiveBirth ? pregForm.sex : null,
-      statusOfChild: isLiveBirth ? childStatusStr : null,
+      // birthWeight/sex/statusOfChild always carry baby #1 (so a plain single-baby
+      // reader still works); babies only gets set for an actual multiple pregnancy.
+      birthWeight: isLiveBirth ? cleanedBabies[0]?.birthWeight : null,
+      sex: isLiveBirth ? cleanedBabies[0]?.sex : null,
+      statusOfChild: isLiveBirth ? cleanedBabies[0]?.statusOfChild : null,
+      babies: isLiveBirth && cleanedBabies.length > 1 ? cleanedBabies : null,
       managementDetails: isLiveBirth ? null : pregForm.managementDetails
     };
     setPreviousPregnancies([...previousPregnancies, newPreg]);
@@ -423,14 +445,19 @@ export function Tab1Booking({
                   <td>{p.orderNumber || idx + 1}</td>
                   <td>
                     <span className={`badge ${isLiveBirth ? "badge-teal" : "badge-amber"}`}>{PREGNANCY_OUTCOME_LABELS[outcome] || outcome}</span>
+                    {Array.isArray(p.babies) && p.babies.length > 1 && (
+                      <span className="badge badge-amber" style={{ marginLeft: 6 }}>
+                        {p.babies.length === 2 ? "Twins" : p.babies.length === 3 ? "Triplets" : p.babies.length === 4 ? "Quadruplets" : `${p.babies.length} babies`}
+                      </span>
+                    )}
                   </td>
                   <td>{p.dateOfBirth ? new Date(p.dateOfBirth).getFullYear() : "—"}</td>
                   <td>{p.durationOfPregnancy}</td>
                   <td>{p.pregnancyLabourPuerperium || "—"}</td>
                   <td>{p.modeOfDelivery || "—"}</td>
-                  <td>{p.birthWeight || "—"}</td>
-                  <td>{p.sex || "—"}</td>
-                  <td>{p.statusOfChild || "—"}</td>
+                  <td>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.birthWeight || "—").join(", ") : (p.birthWeight || "—")}</td>
+                  <td>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.sex || "—").join(", ") : (p.sex || "—")}</td>
+                  <td>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.statusOfChild || "—").join(", ") : (p.statusOfChild || "—")}</td>
                   <td>{p.managementDetails || "—"}</td>
                   {!isReadOnly && (
                     <td style={{ textAlign: "center" }}>
@@ -496,25 +523,47 @@ export function Tab1Booking({
                       )}
                     </div>
                     <div>
-                      <label className="form-label">Birth Weight (kg)</label>
-                      <input type="number" step="0.1" className="form-control" value={pregForm.birthWeight} onChange={e => setPregForm({...pregForm, birthWeight: e.target.value})} />
+                      <label className="form-label">Number of Babies</label>
+                      <input
+                        type="number"
+                        className="form-control"
+                        min={1}
+                        max={6}
+                        value={pregForm.numberOfBabies}
+                        onChange={e => handleNumberOfBabiesChange(parseInt(e.target.value, 10))}
+                      />
                     </div>
-                    <div>
-                      <label className="form-label">Sex</label>
-                      <SearchableSelect className="form-control" value={pregForm.sex} onChange={e => setPregForm({...pregForm, sex: e.target.value})}>
-                        <option value="Male">Male</option>
-                        <option value="Female">Female</option>
-                      </SearchableSelect>
-                    </div>
-                    <div>
-                      <label className="form-label">Status of Child</label>
-                      <SearchableSelect className="form-control" value={pregForm.statusOfChild} onChange={e => setPregForm({...pregForm, statusOfChild: e.target.value})}>
-                        <option value="Alive">Alive</option>
-                        <option value="Dead">Dead</option>
-                      </SearchableSelect>
-                      {pregForm.statusOfChild === "Dead" && (
-                        <input type="text" className="form-control" placeholder="Specify details..." style={{ marginTop: 8 }} value={pregForm.statusOfChildDetails} onChange={e => setPregForm({...pregForm, statusOfChildDetails: e.target.value})} />
-                      )}
+                    <div style={{ gridColumn: "span 2", display: "flex", flexDirection: "column", gap: 12 }}>
+                      {pregForm.babies.map((baby, i) => (
+                        <div key={i} style={{ border: "1px solid var(--border-color)", borderRadius: 8, padding: 12 }}>
+                          {pregForm.babies.length > 1 && (
+                            <div style={{ fontSize: "0.78rem", fontWeight: 700, marginBottom: 8, color: "var(--teal-400)" }}>Baby {i + 1}</div>
+                          )}
+                          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+                            <div>
+                              <label className="form-label">Birth Weight (kg)</label>
+                              <input type="number" step="0.1" className="form-control" value={baby.birthWeight} onChange={e => handleBabyFieldChange(i, "birthWeight", e.target.value)} />
+                            </div>
+                            <div>
+                              <label className="form-label">Sex</label>
+                              <SearchableSelect className="form-control" value={baby.sex} onChange={e => handleBabyFieldChange(i, "sex", e.target.value)}>
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                              </SearchableSelect>
+                            </div>
+                            <div>
+                              <label className="form-label">Status of Child</label>
+                              <SearchableSelect className="form-control" value={baby.statusOfChild} onChange={e => handleBabyFieldChange(i, "statusOfChild", e.target.value)}>
+                                <option value="Alive">Alive</option>
+                                <option value="Dead">Dead</option>
+                              </SearchableSelect>
+                              {baby.statusOfChild === "Dead" && (
+                                <input type="text" className="form-control" placeholder="Specify details..." style={{ marginTop: 8 }} value={baby.statusOfChildDetails} onChange={e => handleBabyFieldChange(i, "statusOfChildDetails", e.target.value)} />
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </>
                 ) : (
