@@ -557,6 +557,140 @@ router.get(
   }
 );
 
+// GET /api/reports/staff-performance/trend
+// Per-staff, per-KPI trend over time — powers the individual line-graph view on
+// the Staff Performance page. Same source queries as the cadre route above,
+// scoped to one user and bucketed into day/week/month periods in JS (Prisma
+// groupBy can't bucket by calendar period, only by exact timestamp).
+router.get(
+  "/staff-performance/trend",
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { userId, role, from, to } = req.query as Record<string, string>;
+    if (!userId || !role) return res.status(400).json({ error: "userId and role are required" });
+    const range = dateRange(from, to);
+
+    const days = Math.ceil((range.lte.getTime() - range.gte.getTime()) / 86400000);
+    const granularity: "day" | "week" | "month" = days <= 45 ? "day" : days <= 180 ? "week" : "month";
+
+    const bucketKey = (d: Date): string => {
+      if (granularity === "month") return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+      if (granularity === "day") return d.toISOString().split("T")[0];
+      const day = d.getDay();
+      const monday = new Date(d);
+      monday.setDate(d.getDate() + (day === 0 ? -6 : 1) - day);
+      monday.setHours(0, 0, 0, 0);
+      return monday.toISOString().split("T")[0];
+    };
+
+    const buckets: string[] = [];
+    {
+      let cursor = new Date(range.gte);
+      if (granularity === "week") {
+        const day = cursor.getDay();
+        cursor.setDate(cursor.getDate() + (day === 0 ? -6 : 1) - day);
+      } else if (granularity === "month") {
+        cursor = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+      }
+      while (cursor <= range.lte) {
+        buckets.push(bucketKey(cursor));
+        if (granularity === "day") cursor.setDate(cursor.getDate() + 1);
+        else if (granularity === "week") cursor.setDate(cursor.getDate() + 7);
+        else cursor.setMonth(cursor.getMonth() + 1);
+      }
+    }
+
+    try {
+      const points = new Map<string, Record<string, number>>();
+      for (const b of buckets) points.set(b, {});
+      const bump = (date: Date | null | undefined, key: string, amount = 1) => {
+        if (!date) return;
+        const point = points.get(bucketKey(date));
+        if (point) point[key] = (point[key] || 0) + amount;
+      };
+
+      let metricKeys: string[] = [];
+
+      if (role === "DOCTOR") {
+        metricKeys = ["encountersSubmitted", "investigationsOrdered", "ultrasoundScansDone", "surgeriesDone", "prescriptionsTotal"];
+        const [encounters, investigationsOrdered, ultrasounds, surgeries, prescriptionLines] = await Promise.all([
+          prisma.encounter.findMany({ where: { doctorId: userId, status: { in: ["SUBMITTED", "LOCKED"] }, submittedAt: range }, select: { submittedAt: true } }),
+          prisma.investigation.findMany({ where: { orderedById: userId, createdAt: range }, select: { createdAt: true } }),
+          prisma.investigation.findMany({ where: { techId: userId, status: "COMPLETED", resultedAt: range, service: { category: "ULTRASOUND" } }, select: { resultedAt: true } }),
+          prisma.theaterCase.findMany({ where: { surgeonId: userId, status: "COMPLETED", createdAt: range }, select: { createdAt: true } }),
+          prisma.prescriptionLine.findMany({ where: { prescription: { doctorId: userId, createdAt: range } }, select: { prescription: { select: { createdAt: true } } } }),
+        ]);
+        encounters.forEach(e => bump(e.submittedAt, "encountersSubmitted"));
+        investigationsOrdered.forEach(i => bump(i.createdAt, "investigationsOrdered"));
+        ultrasounds.forEach(i => bump(i.resultedAt, "ultrasoundScansDone"));
+        surgeries.forEach(s => bump(s.createdAt, "surgeriesDone"));
+        prescriptionLines.forEach(l => bump(l.prescription.createdAt, "prescriptionsTotal"));
+      } else if (role === "NURSE") {
+        metricKeys = ["vitalsRecorded", "drugsAdministered", "surgeriesInvolvedIn"];
+        const [inpatientVitals, vitalSigns, medAdmin, theaterCases] = await Promise.all([
+          prisma.inpatientVitals.findMany({ where: { recordedById: userId, recordedAt: range }, select: { recordedAt: true } }),
+          prisma.vitalSigns.findMany({ where: { recordedById: userId, recordedAt: range }, select: { recordedAt: true } }),
+          prisma.medicationAdministration.findMany({ where: { administeredById: userId, status: "GIVEN", administeredAt: range }, select: { administeredAt: true } }),
+          prisma.theaterCase.findMany({ where: { status: "COMPLETED", createdAt: range, OR: [{ scrubNurseId: userId }, { circulatingNurseId: userId }] }, select: { createdAt: true } }),
+        ]);
+        inpatientVitals.forEach(v => bump(v.recordedAt, "vitalsRecorded"));
+        vitalSigns.forEach(v => bump(v.recordedAt, "vitalsRecorded"));
+        medAdmin.forEach(m => bump(m.administeredAt, "drugsAdministered"));
+        theaterCases.forEach(t => bump(t.createdAt, "surgeriesInvolvedIn"));
+      } else if (role === "LAB_SCIENTIST" || role === "LAB_TECHNICIAN") {
+        metricKeys = ["testsCompleted", "testsDisputed"];
+        const [completed, disputed] = await Promise.all([
+          prisma.investigation.findMany({ where: { techId: userId, status: "COMPLETED", resultedAt: range, service: { category: { in: ["LABORATORY", "INVESTIGATION"] } } }, select: { resultedAt: true } }),
+          prisma.investigation.findMany({ where: { techId: userId, isDisputed: true, resultedAt: range, service: { category: { in: ["LABORATORY", "INVESTIGATION"] } } }, select: { resultedAt: true } }),
+        ]);
+        completed.forEach(i => bump(i.resultedAt, "testsCompleted"));
+        disputed.forEach(i => bump(i.resultedAt, "testsDisputed"));
+      } else if (role === "PHARMACIST") {
+        metricKeys = ["dispensesTotal"];
+        const dispenses = await prisma.dispense.findMany({ where: { dispensedById: userId, dispensedAt: range }, select: { dispensedAt: true } });
+        dispenses.forEach(d => bump(d.dispensedAt, "dispensesTotal"));
+      } else if (role === "CASHIER") {
+        metricKeys = ["invoicesProcessed"];
+        const payments = await prisma.payment.findMany({ where: { processedById: userId, paidAt: range }, select: { paidAt: true, invoiceId: true } });
+        const invoicesPerBucket = new Map<string, Set<string>>();
+        for (const p of payments) {
+          const bk = bucketKey(p.paidAt);
+          if (!invoicesPerBucket.has(bk)) invoicesPerBucket.set(bk, new Set());
+          invoicesPerBucket.get(bk)!.add(p.invoiceId);
+        }
+        for (const [bk, ids] of invoicesPerBucket) {
+          const point = points.get(bk);
+          if (point) point.invoicesProcessed = ids.size;
+        }
+      } else if (role === "RECEPTIONIST") {
+        metricKeys = ["patientsRegistered", "patientsCheckedIn", "hmoClearances", "corporateClearances"];
+        const [registered, checkedIn, cleared] = await Promise.all([
+          prisma.patient.findMany({ where: { registeredById: userId, createdAt: range }, select: { createdAt: true } }),
+          prisma.visit.findMany({ where: { checkedInById: userId, visitDate: range }, select: { visitDate: true } }),
+          prisma.invoice.findMany({ where: { clearedById: userId, clearedAt: range, paymentType: { in: ["INSURANCE", "CORPORATE_DEFERRED"] } }, select: { clearedAt: true, paymentType: true } }),
+        ]);
+        registered.forEach(p => bump(p.createdAt, "patientsRegistered"));
+        checkedIn.forEach(v => bump(v.visitDate, "patientsCheckedIn"));
+        cleared.forEach(inv => bump(inv.clearedAt, inv.paymentType === "INSURANCE" ? "hmoClearances" : "corporateClearances"));
+      } else {
+        return res.status(400).json({ error: "Unknown role" });
+      }
+
+      const series = buckets.map(b => {
+        const point = points.get(b) || {};
+        const out: Record<string, number | string> = { period: b };
+        for (const k of metricKeys) out[k] = point[k] || 0;
+        return out;
+      });
+
+      return res.json({ granularity, metricKeys, series });
+    } catch (error: any) {
+      console.error("[Staff Performance Trend API] Error:", error.message);
+      return res.status(500).json({ error: "Failed to generate staff performance trend" });
+    }
+  }
+);
+
 // GET /api/reports/service-analytics
 router.get(
   "/service-analytics",
