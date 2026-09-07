@@ -165,51 +165,79 @@ function TrendModal({ target, dateRange, onClose }: { target: TrendTarget; dateR
 
   const metrics = CADRE_METRICS[target.cadre];
   const granularityLabel = data ? { day: "Daily", week: "Weekly", month: "Monthly" }[data.granularity] : "";
+  const metricTotal = (key: string) => (data ? data.series.reduce((s, p) => s + (Number(p[key]) || 0), 0) : 0);
 
   return (
     <div className="modal-backdrop">
-      <div className="glass modal-content animate-fade-up" style={{ maxWidth: 760, width: "100%" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+      <div className="modal-content glass animate-fade-up" style={{ maxWidth: 820, padding: 0, overflow: "hidden" }}>
+        <div className="modal-header">
           <div>
-            <div className="section-title">📈 {target.name} — KPI Trend</div>
-            <div className="section-subtitle">{granularityLabel ? `${granularityLabel} breakdown for the selected period` : "Loading…"}</div>
+            <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
+              <span
+                style={{
+                  width: 32, height: 32, borderRadius: 8, background: "rgba(26,94,140,0.15)",
+                  display: "inline-flex", alignItems: "center", justifyContent: "center", color: "#1a5e8c", flexShrink: 0,
+                }}
+              >
+                <TrendingUp size={16} />
+              </span>
+              {target.name}
+            </h3>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 2, paddingLeft: 40 }}>
+              {CADRE_LABELS[target.cadre]} · {granularityLabel ? `${granularityLabel} KPI trend for the selected period` : "Loading…"}
+            </div>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}>
+          <button className="btn-icon" onClick={onClose}>
             <X size={16} />
           </button>
         </div>
 
-        {isLoading || !data ? (
-          <div style={{ textAlign: "center", padding: "60px 0", color: "var(--text-muted)" }}>Loading trend…</div>
-        ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 20, maxHeight: "70vh", overflowY: "auto", paddingRight: 4 }}>
-            {metrics.map((m) => (
-              <div key={m.key} style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", borderRadius: 10, padding: 16 }}>
-                <div style={{ fontSize: "0.82rem", fontWeight: 700, marginBottom: 8 }}>{m.label}</div>
-                <ResponsiveContainer width="100%" height={160}>
-                  <LineChart data={data.series} margin={{ left: -20, right: 8, top: 6, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
-                    <XAxis
-                      dataKey="period"
-                      tickFormatter={(p) => formatPeriod(p, data.granularity)}
-                      stroke="var(--text-muted)"
-                      fontSize={10}
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <YAxis stroke="var(--text-muted)" fontSize={10} tickLine={false} axisLine={false} allowDecimals={false} width={28} />
-                    <Tooltip
-                      contentStyle={{ backgroundColor: "var(--navy-800)", border: "1px solid var(--border-color)", borderRadius: 8, color: "white" }}
-                      labelFormatter={(p) => formatPeriod(p as string, data.granularity)}
-                      formatter={(v: number) => [v, m.label]}
-                    />
-                    <Line type="monotone" dataKey={m.key} stroke="#1a5e8c" strokeWidth={2} dot={{ r: 3, fill: "#1a5e8c" }} activeDot={{ r: 5 }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            ))}
-          </div>
-        )}
+        <div style={{ padding: "20px 24px 24px", maxHeight: "72vh", overflowY: "auto" }}>
+          {isLoading || !data ? (
+            <div style={{ textAlign: "center", padding: "60px 0", color: "var(--text-muted)" }}>Loading trend…</div>
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16 }}>
+              {metrics.map((m) => (
+                <div
+                  key={m.key}
+                  style={{
+                    background: "rgba(255,255,255,0.025)",
+                    border: "1px solid var(--border-color)",
+                    borderRadius: 10,
+                    padding: "14px 16px 8px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
+                    <div style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--text-primary)" }}>{m.label}</div>
+                    <div style={{ fontSize: "0.95rem", fontWeight: 800, color: "#1a5e8c", fontVariantNumeric: "tabular-nums" }}>
+                      {metricTotal(m.key).toLocaleString()}
+                    </div>
+                  </div>
+                  <ResponsiveContainer width="100%" height={150}>
+                    <LineChart data={data.series} margin={{ left: -20, right: 8, top: 6, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+                      <XAxis
+                        dataKey="period"
+                        tickFormatter={(p) => formatPeriod(p, data.granularity)}
+                        stroke="var(--text-muted)"
+                        fontSize={10}
+                        tickLine={false}
+                        axisLine={false}
+                      />
+                      <YAxis stroke="var(--text-muted)" fontSize={10} tickLine={false} axisLine={false} allowDecimals={false} width={28} />
+                      <Tooltip
+                        contentStyle={{ backgroundColor: "var(--navy-800)", border: "1px solid var(--border-color)", borderRadius: 8, color: "white" }}
+                        labelFormatter={(p) => formatPeriod(p as string, data.granularity)}
+                        formatter={(v: number) => [v, m.label]}
+                      />
+                      <Line type="monotone" dataKey={m.key} stroke="#1a5e8c" strokeWidth={2} dot={{ r: 3, fill: "#1a5e8c", strokeWidth: 0 }} activeDot={{ r: 5 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
