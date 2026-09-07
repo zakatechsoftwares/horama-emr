@@ -380,33 +380,50 @@ export default function ProprietorUsersPage() {
         {/* Reset Password Modal */}
         {resetModal && (
           <div className="modal-backdrop">
-            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 420 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <div className="modal-content glass animate-fade-up" style={{ maxWidth: 420, padding: 0, overflow: "hidden" }}>
+              <div className="modal-header">
                 <div>
-                  <div className="section-title">Reset Staff Password</div>
-                  <div className="section-subtitle">Resetting credentials for {resetModal.name}</div>
+                  <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
+                    <span
+                      style={{
+                        width: 32, height: 32, borderRadius: 8, background: "rgba(245,158,11,0.15)",
+                        display: "inline-flex", alignItems: "center", justifyContent: "center", color: "var(--amber-400)", flexShrink: 0,
+                      }}
+                    >
+                      <KeyRound size={16} />
+                    </span>
+                    Reset Staff Password
+                  </h3>
+                  <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 2, paddingLeft: 40 }}>
+                    Resetting credentials for {resetModal.name}
+                  </div>
                 </div>
-                <button className="btn btn-secondary btn-sm" onClick={() => setResetModal(null)}>
+                <button className="btn-icon" onClick={() => setResetModal(null)}>
                   <X size={16} />
                 </button>
               </div>
 
-              <form onSubmit={handleResetPassword}>
+              <form onSubmit={handleResetPassword} style={{ padding: "20px 24px 24px" }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                   <div>
                     <label className="form-label">New Temporary Password *</label>
-                    <input 
-                      type="password" 
-                      className="form-control" 
-                      placeholder="Enter new password (min 4 chars)..." 
-                      value={newPasswordVal} 
-                      onChange={(e) => setNewPasswordVal(e.target.value)} 
-                      required 
+                    <input
+                      type="password"
+                      className="form-control"
+                      placeholder="Enter new password (min 4 chars)..."
+                      value={newPasswordVal}
+                      onChange={(e) => setNewPasswordVal(e.target.value)}
+                      required
                       minLength={4}
+                      autoFocus
                     />
                   </div>
-                  <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    💡 Once saved, active sessions for this user will be logged out, requiring them to sign in with this new password.
+                  <div style={{
+                    display: "flex", gap: 8, fontSize: "0.78rem", color: "var(--text-muted)",
+                    background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.2)", borderRadius: 8, padding: "10px 12px",
+                  }}>
+                    <span>💡</span>
+                    <span>Once saved, active sessions for this user will be logged out, requiring them to sign in with this new password.</span>
                   </div>
                 </div>
 
