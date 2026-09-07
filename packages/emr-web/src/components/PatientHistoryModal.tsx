@@ -362,9 +362,9 @@ const AncRecordDetail = ({ booking }: { booking: any }) => {
                     <td style={{ padding: "8px 10px" }}>{p.durationOfPregnancy || "—"}</td>
                     <td style={{ padding: "8px 10px" }}>{p.modeOfDelivery || "—"}</td>
                     <td style={{ padding: "8px 10px" }}>{p.placeOfBirth || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{p.birthWeight || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{p.sex || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{p.statusOfChild || "—"}</td>
+                    <td style={{ padding: "8px 10px" }}>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.birthWeight || "—").join(", ") : (p.birthWeight || "—")}</td>
+                    <td style={{ padding: "8px 10px" }}>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.sex || "—").join(", ") : (p.sex || "—")}</td>
+                    <td style={{ padding: "8px 10px" }}>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.statusOfChild || "—").join(", ") : (p.statusOfChild || "—")}</td>
                   </tr>
                 ))}
               </tbody>

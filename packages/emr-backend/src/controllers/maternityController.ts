@@ -271,7 +271,7 @@ router.post("/medical-history", async (req, res) => {
 // 3. Previous Pregnancies
 router.post("/previous-pregnancies", async (req, res) => {
   try {
-    const { bookingId, orderNumber, outcomeType, dateOfBirth, durationOfPregnancy, pregnancyLabourPuerperium, modeOfDelivery, placeOfBirth, birthWeight, sex, statusOfChild, managementDetails } = req.body;
+    const { bookingId, orderNumber, outcomeType, dateOfBirth, durationOfPregnancy, pregnancyLabourPuerperium, modeOfDelivery, placeOfBirth, birthWeight, sex, statusOfChild, babies, managementDetails } = req.body;
 
     const lockError = await getAncEditLockError(bookingId);
     if (lockError) return res.status(403).json({ error: lockError });
@@ -289,6 +289,8 @@ router.post("/previous-pregnancies", async (req, res) => {
         birthWeight,
         sex,
         statusOfChild,
+        // Set only for a multiple pregnancy (twins+) — one entry per baby, birthWeight/sex/statusOfChild above stay as baby #1's for anything that only reads the singular fields.
+        babies: Array.isArray(babies) && babies.length > 1 ? babies : undefined,
         managementDetails
       }
     });

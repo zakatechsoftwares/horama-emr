@@ -175,6 +175,7 @@ export default function MaternityPatientBinder() {
           birthWeight: p.birthWeight,
           sex: p.sex,
           statusOfChild: p.statusOfChild,
+          babies: p.babies,
           managementDetails: p.managementDetails,
         });
       }
