@@ -223,17 +223,23 @@ const renderROS = (rosData: any) => {
   if (typeof rosData === "string") {
     try { obj = JSON.parse(rosData); } catch { return <div>{rosData}</div>; }
   }
-  const systems = Object.keys(obj);
+  const { _otherBySystem, ...systemsObj } = obj || {};
+  const systems = Object.keys(systemsObj);
   if (systems.length === 0) return null;
-  
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       {systems.map(sys => {
-        const symptoms = obj[sys];
-        if (!symptoms || symptoms.length === 0) return null;
+        const symptoms = systemsObj[sys];
+        const other = _otherBySystem?.[sys];
+        if ((!symptoms || symptoms.length === 0) && !other) return null;
+        const parts = [
+          Array.isArray(symptoms) ? symptoms.join(", ") : symptoms ? String(symptoms) : "",
+          other ? `Other: ${other}` : "",
+        ].filter(Boolean);
         return (
           <div key={sys}>
-            <strong style={{ color: "var(--text-secondary)" }}>{sys}:</strong> {Array.isArray(symptoms) ? symptoms.join(", ") : String(symptoms)}
+            <strong style={{ color: "var(--text-secondary)" }}>{sys}:</strong> {parts.join(", ")}
           </div>
         );
       })}
