@@ -2,6 +2,7 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { formatExponents } from '@/lib/labFormat';
+import { bloodGroupLabel } from '@/lib/bloodLabels';
 
 // Hospital masthead + document title block, shared between the single-result print
 // (PrintableLabReport) and the per-patient category-grouped batch print
@@ -172,6 +173,58 @@ export function LabResultTable({ labResult }: { labResult: any }) {
                       <td style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 700 }}>{row.result}</td>
                     </tr>
                   ));
+                }
+                return rows;
+              }
+
+              // Blood Grouping — handled explicitly for the same reason MCS is: the
+              // generic fallback below doesn't understand its nested shape.
+              if (data.bloodGrouping) {
+                const { forwardGrouping, reverseGrouping, interpretedGroup, method, remarks } = data.bloodGrouping;
+                const rows: React.ReactNode[] = [];
+                rows.push(
+                  <tr key="fg-header">
+                    <td colSpan={3} style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.95rem", fontWeight: 700, background: "#f3f4f6" }}>Forward (Cell) Grouping</td>
+                  </tr>
+                );
+                ([["antiA", "Anti-A"], ["antiB", "Anti-B"], ["antiD", "Anti-D (Rh)"]] as const).forEach(([k, label]) => rows.push(
+                  <tr key={`fg-${k}`}>
+                    <td style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>{label}</td>
+                    <td colSpan={2} style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{forwardGrouping?.[k] || "--"}</td>
+                  </tr>
+                ));
+                rows.push(
+                  <tr key="rg-header">
+                    <td colSpan={3} style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.95rem", fontWeight: 700, background: "#f3f4f6" }}>Reverse (Serum) Grouping</td>
+                  </tr>
+                );
+                ([["aCells", "A-Cells"], ["bCells", "B-Cells"]] as const).forEach(([k, label]) => rows.push(
+                  <tr key={`rg-${k}`}>
+                    <td style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>{label}</td>
+                    <td colSpan={2} style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{reverseGrouping?.[k] || "--"}</td>
+                  </tr>
+                ));
+                rows.push(
+                  <tr key="bg-interpretation">
+                    <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 500 }}>Interpreted Blood Group</td>
+                    <td colSpan={2} style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "1rem", fontWeight: 800 }}>{bloodGroupLabel(interpretedGroup)}</td>
+                  </tr>
+                );
+                if (method) {
+                  rows.push(
+                    <tr key="bg-method">
+                      <td style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem" }}>Method</td>
+                      <td colSpan={2} style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem" }}>{method}</td>
+                    </tr>
+                  );
+                }
+                if (remarks) {
+                  rows.push(
+                    <tr key="bg-remarks">
+                      <td style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem" }}>Remarks</td>
+                      <td colSpan={2} style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem" }}>{remarks}</td>
+                    </tr>
+                  );
                 }
                 return rows;
               }
