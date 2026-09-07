@@ -104,7 +104,7 @@ export default function PatientSearchPage() {
                   <th>Gender</th>
                   <th>Phone</th>
                   <th>Payment</th>
-                  <th>Balance</th>
+                  <th>Amount Owed</th>
                   <th>Registered</th>
                   <th>Actions</th>
                 </tr>

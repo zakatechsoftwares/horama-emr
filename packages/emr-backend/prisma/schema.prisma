@@ -159,6 +159,9 @@ model Patient {
   corporateIdNumber      String?
   insurancePolicyNo     String?
   creditLimit           Decimal?           @db.Decimal(12, 2)
+  // Amount owed TO THE HOSPITAL by this patient (FAMILY_DEFERRED/CORPORATE_DEFERRED
+  // only) — grows with each charge, shrinks with each payment. Not a wallet/credit
+  // balance (see FamilyProfile.accountBalance for that, on FAMILY_ACCOUNT patients).
   outstandingBalance    Decimal            @default(0) @db.Decimal(12, 2)
   walletBalance         Decimal            @default(0) @db.Decimal(12, 2)
   registeredById        String?

@@ -83,7 +83,7 @@ export default function PatientProfilePage() {
                   {patient.familyApprovalStatus === "PENDING" ? "OUT OF POCKET (PENDING FAMILY APPROVAL)" : patient.paymentType.replace(/_/g, " ")}
                 </span>
                 {Number(patient.outstandingBalance) > 0 && (
-                  <span className="badge badge-red">Balance: {fmt(patient.outstandingBalance)}</span>
+                  <span className="badge badge-red">Amount Owed: {fmt(patient.outstandingBalance)}</span>
                 )}
               </div>
             </div>
