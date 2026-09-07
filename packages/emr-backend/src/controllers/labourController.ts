@@ -321,7 +321,12 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.ADMIN
           if (service) {
             const price = service.price;
             const invoiceNo = await generateInvoiceNumber();
-    
+
+            // See invoiceService.ts's generateInvoiceForEncounter for why FAMILY_DEFERRED
+            // (but not CORPORATE_DEFERRED) auto-clears and runs a real outstandingBalance.
+            const isFamilyDeferred = patient.paymentType === "FAMILY_DEFERRED";
+            const isDeferredType = isFamilyDeferred || patient.paymentType === "CORPORATE_DEFERRED";
+
             const newInvoice = await prisma.invoice.create({
               data: {
                 invoiceNo,
@@ -331,6 +336,8 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.ADMIN
                 totalAmount: price,
                 netAmount: price,
                 balanceDue: price,
+                isClearedToQueue: isFamilyDeferred,
+                isClearedForInpatient: isFamilyDeferred,
                 lines: {
                   create: [
                     {
@@ -345,7 +352,14 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.ADMIN
                 }
               }
             });
-    
+
+            if (isDeferredType) {
+              await prisma.patient.update({
+                where: { id: patient.id },
+                data: { outstandingBalance: { increment: Number(price) } },
+              });
+            }
+
             // Broadcast to cashier
             wsManager.broadcast(NotificationType.INVOICE_GENERATED, {
               message: `New Delivery Bill Generated for ${patient.firstName} ${patient.lastName}`,
