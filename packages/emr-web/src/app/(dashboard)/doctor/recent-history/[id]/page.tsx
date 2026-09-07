@@ -92,7 +92,7 @@ export default function DoctorRecentPatientHistoryPage() {
                   {(patient.paymentType || "OUT_OF_POCKET").replace(/_/g, " ")}
                 </span>
                 {Number(patient.outstandingBalance) > 0 && (
-                  <span className="badge badge-red">Balance: {fmt(patient.outstandingBalance)}</span>
+                  <span className="badge badge-red">Amount Owed: {fmt(patient.outstandingBalance)}</span>
                 )}
               </div>
             </div>
