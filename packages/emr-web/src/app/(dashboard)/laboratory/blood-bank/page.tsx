@@ -110,12 +110,12 @@ export default function BloodBankPage() {
             <table className="emr-table">
               <thead>
                 <tr>
-                  <th>Unit No.</th><th>Group</th><th>Component</th><th>Volume</th><th>Expiry</th><th>Status</th><th>Received By</th>
+                  <th>Unit No.</th><th>Group</th><th>Component</th><th>Volume</th><th>Source</th><th>Collection Date</th><th>Expiry</th><th>Status</th><th>Received By</th><th>Notes</th>
                 </tr>
               </thead>
               <tbody>
                 {units.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No blood units in inventory.</td></tr>
+                  <tr><td colSpan={10} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No blood units in inventory.</td></tr>
                 )}
                 {units.map((u) => {
                   const daysLeft = daysUntil(u.expiryDate);
@@ -125,11 +125,14 @@ export default function BloodBankPage() {
                       <td>{bloodGroupLabel(u.bloodGroup)}</td>
                       <td>{bloodComponentLabel(u.component)}</td>
                       <td>{u.volumeMl ? `${u.volumeMl} mL` : "—"}</td>
+                      <td>{u.source || "—"}</td>
+                      <td>{u.collectionDate ? new Date(u.collectionDate).toLocaleDateString() : "—"}</td>
                       <td style={{ color: u.status === "AVAILABLE" && daysLeft <= 7 ? "var(--red-400)" : undefined }}>
                         {new Date(u.expiryDate).toLocaleDateString()}{u.status === "AVAILABLE" && daysLeft <= 7 && ` (${daysLeft}d)`}
                       </td>
                       <td><span className={`badge ${BLOOD_UNIT_STATUS_BADGE[u.status] || "badge-slate"}`}>{u.status}</span></td>
                       <td style={{ color: "var(--text-muted)" }}>{u.receivedBy ? `${u.receivedBy.firstName} ${u.receivedBy.lastName}` : "—"}</td>
+                      <td style={{ maxWidth: 180, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "var(--text-muted)" }} title={u.notes || undefined}>{u.notes || "—"}</td>
                     </tr>
                   );
                 })}
@@ -171,7 +174,9 @@ function ReceiveUnitModal({ onClose, onSaved }: { onClose: () => void; onSaved: 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.unitNumber || !form.expiryDate) return toast.error("Unit number and expiry date are required");
+    if (!form.unitNumber || !form.bloodGroup || !form.component || !form.volumeMl || !form.source || !form.collectionDate || !form.expiryDate) {
+      return toast.error("All fields except Notes are required");
+    }
     setSaving(true);
     try {
       await receiveBloodUnit({
@@ -199,27 +204,27 @@ function ReceiveUnitModal({ onClose, onSaved }: { onClose: () => void; onSaved: 
             </div>
             <div>
               <label className="form-label">Blood Group *</label>
-              <SearchableSelect className="form-control" value={form.bloodGroup} onChange={set("bloodGroup")}>
+              <SearchableSelect className="form-control" value={form.bloodGroup} onChange={set("bloodGroup")} required>
                 {BLOOD_GROUPS.map((g) => <option key={g} value={g}>{bloodGroupLabel(g)}</option>)}
               </SearchableSelect>
             </div>
             <div>
               <label className="form-label">Component *</label>
-              <SearchableSelect className="form-control" value={form.component} onChange={set("component")}>
+              <SearchableSelect className="form-control" value={form.component} onChange={set("component")} required>
                 {BLOOD_COMPONENTS.map((c) => <option key={c} value={c}>{bloodComponentLabel(c)}</option>)}
               </SearchableSelect>
             </div>
             <div>
-              <label className="form-label">Volume (mL)</label>
-              <input type="number" className="form-control" value={form.volumeMl} onChange={set("volumeMl")} placeholder="e.g. 450" />
+              <label className="form-label">Volume (mL) *</label>
+              <input type="number" className="form-control" value={form.volumeMl} onChange={set("volumeMl")} required placeholder="e.g. 450" />
             </div>
             <div>
-              <label className="form-label">Source / Supplier</label>
-              <input className="form-control" value={form.source} onChange={set("source")} placeholder="e.g. NBTS Lagos" />
+              <label className="form-label">Source / Supplier *</label>
+              <input className="form-control" value={form.source} onChange={set("source")} required placeholder="e.g. NBTS Lagos" />
             </div>
             <div>
-              <label className="form-label">Collection Date</label>
-              <input type="date" className="form-control" value={form.collectionDate} onChange={set("collectionDate")} />
+              <label className="form-label">Collection Date *</label>
+              <input type="date" className="form-control" value={form.collectionDate} onChange={set("collectionDate")} required />
             </div>
             <div>
               <label className="form-label">Expiry Date *</label>
