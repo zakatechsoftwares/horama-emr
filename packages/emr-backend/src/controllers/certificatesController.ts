@@ -206,6 +206,11 @@ router.post(
       const price = feeAmount ? parseFloat(feeAmount) : 5000;
       const invoiceNo = await generateInvoiceNumber();
 
+      // See invoiceService.ts's generateInvoiceForEncounter for why FAMILY_DEFERRED
+      // (but not CORPORATE_DEFERRED) auto-clears and runs a real outstandingBalance.
+      const isFamilyDeferred = patient.paymentType === "FAMILY_DEFERRED";
+      const isDeferredType = isFamilyDeferred || patient.paymentType === "CORPORATE_DEFERRED";
+
       const newInvoice = await prisma.invoice.create({
         data: {
           invoiceNo,
@@ -220,6 +225,8 @@ router.post(
           totalAmount: price,
           netAmount: price,
           balanceDue: price,
+          isClearedToQueue: isFamilyDeferred,
+          isClearedForInpatient: isFamilyDeferred,
           lines: {
             create: [
               {
@@ -233,6 +240,13 @@ router.post(
           }
         }
       });
+
+      if (isDeferredType) {
+        await prisma.patient.update({
+          where: { id: patient.id },
+          data: { outstandingBalance: { increment: price } },
+        });
+      }
 
       wsManager.broadcast(NotificationType.INVOICE_GENERATED, {
         message: `Medical Report Fee generated for ${patient.firstName} ${patient.lastName}`,
@@ -253,8 +267,11 @@ router.post(
           sickLeaveDays: sickLeaveDays ? parseInt(sickLeaveDays) : null,
           startDate: startDate ? new Date(startDate) : null,
           endDate: endDate ? new Date(endDate) : null,
-          status: "PENDING_PAYMENT",
-          paymentStatus: "PENDING_PAYMENT",
+          // FAMILY_DEFERRED skips the cashier-payment gate the same way the invoice
+          // above does — the report must be printable immediately, not held pending
+          // a payment that won't come until the family settles their running balance.
+          status: isFamilyDeferred ? "ISSUED" : "PENDING_PAYMENT",
+          paymentStatus: isFamilyDeferred ? "PAID" : "PENDING_PAYMENT",
           billId: newInvoice.id,
         },
         include: {
