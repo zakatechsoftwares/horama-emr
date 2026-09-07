@@ -265,6 +265,13 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   });
   const isAdmitted = encounter.type === "INPATIENT" || encounter.admissionId || !!activeAdmission;
 
+  // FAMILY_DEFERRED: the family settles a running balance later, so clinical
+  // service must never be blocked on payment — auto-clear the invoice and grow
+  // Patient.outstandingBalance instead. CORPORATE_DEFERRED keeps its existing
+  // HMO-desk-cleared review flow and is intentionally excluded from auto-clear.
+  const isFamilyDeferred = encounter.patient.paymentType === "FAMILY_DEFERRED";
+  const isDeferredType = isFamilyDeferred || encounter.patient.paymentType === "CORPORATE_DEFERRED";
+
   // Broadcast to appropriate roles based on payment type — INSURANCE and
   // CORPORATE_DEFERRED are both cleared at the HMO desk (Receptionist), not the Cashier.
   const targetRoles = (encounter.patient.paymentType === "INSURANCE" || encounter.patient.paymentType === "CORPORATE_DEFERRED")
@@ -295,21 +302,28 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
         balanceDue: newBalance,
         status: newStatus,
         fullyGenerated: true,
-        isClearedForInpatient: existing.isClearedForInpatient || !!isAdmitted,
+        isClearedForInpatient: existing.isClearedForInpatient || !!isAdmitted || isFamilyDeferred,
         // Monotonic: once a quick-order invoice has been cleared, appending charges
         // at submit (consultation fee, more investigations, drugs) must not re-hide
         // investigations/prescriptions already visible and possibly in progress in
         // another department's queue (see the identical rule in investigationsController's
         // quick-order append branch). The new balance still shows and still pages
         // cashier/accountant via the INVOICE_GENERATED notification below.
-        isClearedToQueue: existing.isClearedToQueue || isNowFullyPaid,
+        isClearedToQueue: existing.isClearedToQueue || isNowFullyPaid || isFamilyDeferred,
         // Surfaces to the cashier that this already-cleared invoice has fresh,
         // uncollected balance — see the field comment on Invoice.hasUnclearedAddition.
-        hasUnclearedAddition: existing.isClearedToQueue && !isNowFullyPaid,
+        // Never true for family-deferred: there's no cashier collection step to flag.
+        hasUnclearedAddition: existing.isClearedToQueue && !isNowFullyPaid && !isFamilyDeferred,
       },
     });
     if (existing.paymentType === "INSURANCE") {
       await recalculateInsuranceInvoice(existing.id);
+    }
+    if (isDeferredType && addedTotal > 0) {
+      await prisma.patient.update({
+        where: { id: encounter.patientId },
+        data: { outstandingBalance: { increment: addedTotal } },
+      });
     }
     invoiceId = existing.id;
     invoiceNoForBroadcast = existing.invoiceNo;
@@ -327,13 +341,20 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
         balanceDue: addedTotal,
         status: "ISSUED",
         issuedAt: new Date(),
-        isClearedForInpatient: !!isAdmitted,
+        isClearedForInpatient: !!isAdmitted || isFamilyDeferred,
+        isClearedToQueue: isFamilyDeferred,
         fullyGenerated: true,
         lines: {
           create: lines,
         },
       },
     });
+    if (isDeferredType && addedTotal > 0) {
+      await prisma.patient.update({
+        where: { id: encounter.patientId },
+        data: { outstandingBalance: { increment: addedTotal } },
+      });
+    }
     invoiceId = invoice.id;
     invoiceNoForBroadcast = invoice.invoiceNo;
     totalAmount = addedTotal;
@@ -352,8 +373,9 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     }
   );
 
-  // If totalAmount is 0 (free encounter), instantly update admission
-  if (totalAmount === 0) {
+  // If totalAmount is 0 (free encounter) or this is a family-deferred patient
+  // (auto-cleared regardless of amount), instantly update admission.
+  if (totalAmount === 0 || isFamilyDeferred) {
     const admission = await prisma.admission.findFirst({
       where: { encounterId, status: "PENDING_PAYMENT" },
       include: { patient: true }
