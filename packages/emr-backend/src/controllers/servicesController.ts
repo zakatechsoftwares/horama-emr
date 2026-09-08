@@ -100,7 +100,7 @@ router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Re
 // (deliberately separate from the admin create/update endpoint above: this is a lab
 // methodology decision, not a billing/catalog one, so LAB_TECHNICIAN/LAB_SCIENTIST can set
 // it directly without needing admin to pre-configure it when the service is created).
-const VALID_RESULT_TEMPLATES = [null, "MCS"];
+const VALID_RESULT_TEMPLATES = [null, "MCS", "BLOOD_GROUPING"];
 router.patch(
   "/:id/result-format",
   authorize(UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.ADMIN),
@@ -108,7 +108,7 @@ router.patch(
     const { resultTemplate } = req.body;
     const normalized = resultTemplate ? resultTemplate : null;
     if (!VALID_RESULT_TEMPLATES.includes(normalized)) {
-      return res.status(400).json({ error: `Invalid result format. Must be one of: Standard, MCS` });
+      return res.status(400).json({ error: `Invalid result format. Must be one of: Standard, MCS, Blood Grouping` });
     }
     const existing = await prisma.service.findUnique({ where: { id: req.params.id as string } });
     if (!existing) return res.status(404).json({ error: "Service not found" });
