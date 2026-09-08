@@ -90,6 +90,9 @@ export default function FamilyDetailPage() {
   const owed = balance < 0 ? Math.abs(balance) : 0;
   const remaining = balance > 0 ? balance : 0;
 
+  // Every family member's spending lands here as a DEDUCTION — FAMILY_DEFERRED members
+  // included (see chargeDeferredAccount on the backend), not just prepaid FAMILY_ACCOUNT
+  // ones, so this total and the ledger below already cover the whole family.
   const totalDeposited = transactions.filter((t) => t.type === "DEPOSIT").reduce((s, t) => s + Number(t.amount), 0);
   const totalSpent = transactions.filter((t) => t.type === "DEDUCTION").reduce((s, t) => s + Number(t.amount), 0);
 

@@ -19,7 +19,7 @@ router.get("/revenue", async (req: AuthRequest, res: Response) => {
   const { from, to } = req.query as Record<string, string>;
   const range = dateRange(from, to);
 
-  const [totalPaid, byMethod, byDay, outstanding, topDebtorsRaw, negativeFamilies, expenses, payroll] = await Promise.all([
+  const [totalPaid, byMethod, byDay, outstanding, topDebtorsRaw, negativeFamilies, negativeCorporateOrgs, expenses, payroll] = await Promise.all([
     // Total collected
     prisma.payment.aggregate({ _sum: { amount: true }, where: { paidAt: range } }),
 
@@ -38,17 +38,22 @@ router.get("/revenue", async (req: AuthRequest, res: Response) => {
       orderBy: { paidAt: "asc" },
     }),
 
-    // Outstanding balances
+    // Outstanding balances — excludes FAMILY_DEFERRED/CORPORATE_DEFERRED invoices:
+    // those patients have no personal balance, their charges pool onto
+    // FamilyProfile/CorporateOrganization.accountBalance instead (see
+    // chargeDeferredAccount), which is counted separately below via
+    // negativeFamilies/negativeCorporateOrgs. Counting both here too would double
+    // the same debt.
     prisma.invoice.aggregate({
       _sum: { balanceDue: true },
-      where: { status: { in: ["ISSUED", "PARTIAL"] } },
+      where: { status: { in: ["ISSUED", "PARTIAL"] }, paymentType: { notIn: ["FAMILY_DEFERRED", "CORPORATE_DEFERRED"] } },
     }),
 
-    // Top debtors using actual invoice balances
+    // Top debtors using actual invoice balances — same deferred-type exclusion as above.
     prisma.invoice.groupBy({
       by: ["patientId"],
       _sum: { balanceDue: true },
-      where: { status: { in: ["ISSUED", "PARTIAL"] } },
+      where: { status: { in: ["ISSUED", "PARTIAL"] }, paymentType: { notIn: ["FAMILY_DEFERRED", "CORPORATE_DEFERRED"] } },
       orderBy: { _sum: { balanceDue: "desc" } },
       take: 10,
     }),
@@ -58,7 +63,13 @@ router.get("/revenue", async (req: AuthRequest, res: Response) => {
       _sum: { accountBalance: true },
       where: { accountBalance: { lt: 0 } }
     }),
-    
+
+    // Negative corporate organization balances
+    prisma.corporateOrganization.aggregate({
+      _sum: { accountBalance: true },
+      where: { accountBalance: { lt: 0 } }
+    }),
+
     // Expenses (PAID)
     prisma.expense.aggregate({ _sum: { amount: true }, where: { date: range, status: "PAID" } }),
     
@@ -85,7 +96,8 @@ router.get("/revenue", async (req: AuthRequest, res: Response) => {
   });
 
   const totalFamilyDebt = Math.abs(Number(negativeFamilies._sum.accountBalance || 0));
-  const totalOutstanding = Number(outstanding._sum.balanceDue || 0) + totalFamilyDebt;
+  const totalCorporateDebt = Math.abs(Number(negativeCorporateOrgs._sum.accountBalance || 0));
+  const totalOutstanding = Number(outstanding._sum.balanceDue || 0) + totalFamilyDebt + totalCorporateDebt;
 
   const totalExpenses = Number(expenses._sum.amount || 0);
   const totalPayroll = Number(payroll._sum.netPay || 0);
@@ -99,6 +111,8 @@ router.get("/revenue", async (req: AuthRequest, res: Response) => {
     byMethod,
     byDay,
     totalOutstanding,
+    totalFamilyDebt,
+    totalCorporateDebt,
     topDebtors: topPatients,
     period: { from: range.gte, to: range.lte },
   });
@@ -238,8 +252,9 @@ router.get("/analytics", async (req: AuthRequest, res: Response) => {
 });
 
 // GET /api/reports/staff-performance
-// Restricted beyond the file's default authorize() — Accountant can see the rest of
-// /reports but not individual staff activity, so this stacks a stricter gate on top.
+// Restricted beyond the file's default authorize() to Proprietor/Admin/Accountant —
+// individual staff activity is finance-relevant but still not open to every role
+// that can see the rest of /reports.
 //
 // Cadre-specific KPIs, not a generic action count: each cadre gets the metrics that
 // actually describe its own work (see the approved plan). Several source fields
@@ -250,7 +265,7 @@ router.get("/analytics", async (req: AuthRequest, res: Response) => {
 // User.findMany join, never trusted from the field name alone.
 router.get(
   "/staff-performance",
-  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.ACCOUNTANT),
   async (req: AuthRequest, res: Response) => {
     const { from, to } = req.query as Record<string, string>;
     const range = dateRange(from, to);
@@ -564,7 +579,7 @@ router.get(
 // groupBy can't bucket by calendar period, only by exact timestamp).
 router.get(
   "/staff-performance/trend",
-  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.ACCOUNTANT),
   async (req: AuthRequest, res: Response) => {
     const { userId, role, from, to } = req.query as Record<string, string>;
     if (!userId || !role) return res.status(400).json({ error: "userId and role are required" });
@@ -694,7 +709,7 @@ router.get(
 // GET /api/reports/service-analytics
 router.get(
   "/service-analytics",
-  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.ACCOUNTANT),
   async (req: AuthRequest, res: Response) => {
     const { from, to, category } = req.query as Record<string, string>;
     const range = dateRange(from, to);

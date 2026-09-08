@@ -91,7 +91,16 @@ export default function PatientProfilePage() {
                 {patient.paymentType === "CORPORATE_DEFERRED" && patient.corporateOrganization && (
                   <span className="badge badge-slate">{patient.corporateOrganization.name}</span>
                 )}
-                {Number(patient.outstandingBalance) > 0 && (
+                {/* FAMILY_DEFERRED/CORPORATE_DEFERRED patients have no personal balance —
+                    their spending pools onto the family/org above, so its own balance is
+                    shown here instead of a stale, never-updated per-patient figure. */}
+                {patient.paymentType === "FAMILY_DEFERRED" && patient.familyProfile && Number(patient.familyProfile.accountBalance) < 0 && (
+                  <span className="badge badge-red">Family Owes: {fmt(Math.abs(patient.familyProfile.accountBalance))}</span>
+                )}
+                {patient.paymentType === "CORPORATE_DEFERRED" && patient.corporateOrganization && Number(patient.corporateOrganization.accountBalance) < 0 && (
+                  <span className="badge badge-red">Org Owes: {fmt(Math.abs(patient.corporateOrganization.accountBalance))}</span>
+                )}
+                {patient.paymentType !== "FAMILY_DEFERRED" && patient.paymentType !== "CORPORATE_DEFERRED" && Number(patient.outstandingBalance) > 0 && (
                   <span className="badge badge-red">Amount Owed: {fmt(patient.outstandingBalance)}</span>
                 )}
               </div>
