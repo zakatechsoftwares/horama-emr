@@ -6,6 +6,7 @@ import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { evaluateAlerts } from "../utils/labourAlertEngine";
 import { generateInvoiceNumber } from "../services/numberService";
+import { chargeDeferredAccount } from "../services/invoiceService";
 
 const prisma = new PrismaClient();
 const router = Router();
@@ -323,7 +324,8 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.ADMIN
             const invoiceNo = await generateInvoiceNumber();
 
             // See invoiceService.ts's generateInvoiceForEncounter for why FAMILY_DEFERRED
-            // (but not CORPORATE_DEFERRED) auto-clears and runs a real outstandingBalance.
+            // (but not CORPORATE_DEFERRED) auto-clears, and chargeDeferredAccount for how
+            // both pool spending onto the family/org's shared balance, not the patient's.
             const isFamilyDeferred = patient.paymentType === "FAMILY_DEFERRED";
             const isDeferredType = isFamilyDeferred || patient.paymentType === "CORPORATE_DEFERRED";
 
@@ -354,9 +356,10 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.ADMIN
             });
 
             if (isDeferredType) {
-              await prisma.patient.update({
-                where: { id: patient.id },
-                data: { outstandingBalance: { increment: Number(price) } },
+              await chargeDeferredAccount(patient, Number(price), {
+                invoiceId: newInvoice.id,
+                processedById: user.id,
+                notes: `Invoice ${newInvoice.invoiceNo}`,
               });
             }
 

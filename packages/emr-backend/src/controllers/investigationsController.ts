@@ -8,7 +8,7 @@ import { sendWhatsappMessage } from "../services/whatsappService";
 import { Prisma } from "@prisma/client";
 import { uploadToDrive } from "../services/driveService";
 import { generateInvoiceNumber } from "../services/numberService";
-import { recalculateInsuranceInvoice } from "../services/invoiceService";
+import { recalculateInsuranceInvoice, chargeDeferredAccount } from "../services/invoiceService";
 import { investigationToFhirDiagnosticReport } from "../services/fhirMcsMapper";
 
 const router = Router();
@@ -315,7 +315,7 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
   const [encounter, service, patient] = await Promise.all([
     prisma.encounter.findUnique({ where: { id: encounterId }, select: { status: true } }),
     prisma.service.findUnique({ where: { id: serviceId } }),
-    prisma.patient.findUnique({ where: { id: patientId }, select: { firstName: true, lastName: true, hospitalNumber: true, paymentType: true } }),
+    prisma.patient.findUnique({ where: { id: patientId }, select: { id: true, firstName: true, lastName: true, hospitalNumber: true, paymentType: true, familyProfileId: true, corporateOrganizationId: true } }),
   ]);
   if (!encounter) return res.status(404).json({ error: "Encounter not found" });
   if (encounter.status !== "DRAFT") {
@@ -342,7 +342,8 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
   const existingInvoice = await prisma.invoice.findUnique({ where: { encounterId } });
 
   // See invoiceService.ts's generateInvoiceForEncounter for why FAMILY_DEFERRED (but
-  // not CORPORATE_DEFERRED) auto-clears and runs a real outstandingBalance.
+  // not CORPORATE_DEFERRED) auto-clears, and chargeDeferredAccount for how both pool
+  // their spending onto the family/org's shared balance instead of the patient's own.
   const isFamilyDeferred = patient.paymentType === "FAMILY_DEFERRED";
   const isDeferredType = isFamilyDeferred || patient.paymentType === "CORPORATE_DEFERRED";
 
@@ -381,9 +382,10 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
       await recalculateInsuranceInvoice(existingInvoice.id);
     }
     if (isDeferredType) {
-      await prisma.patient.update({
-        where: { id: patientId },
-        data: { outstandingBalance: { increment: totalPrice } },
+      await chargeDeferredAccount(patient, totalPrice, {
+        invoiceId: existingInvoice.id,
+        processedById: req.user!.id,
+        notes: `Invoice ${existingInvoice.invoiceNo}`,
       });
     }
     invoiceId = existingInvoice.id;
@@ -407,9 +409,10 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
       },
     });
     if (isDeferredType) {
-      await prisma.patient.update({
-        where: { id: patientId },
-        data: { outstandingBalance: { increment: totalPrice } },
+      await chargeDeferredAccount(patient, totalPrice, {
+        invoiceId: invoice.id,
+        processedById: req.user!.id,
+        notes: `Invoice ${invoice.invoiceNo}`,
       });
     }
     invoiceId = invoice.id;

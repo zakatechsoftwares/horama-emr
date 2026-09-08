@@ -19,7 +19,7 @@ router.get("/revenue", async (req: AuthRequest, res: Response) => {
   const { from, to } = req.query as Record<string, string>;
   const range = dateRange(from, to);
 
-  const [totalPaid, byMethod, byDay, outstanding, topDebtorsRaw, negativeFamilies, expenses, payroll] = await Promise.all([
+  const [totalPaid, byMethod, byDay, outstanding, topDebtorsRaw, negativeFamilies, negativeCorporateOrgs, expenses, payroll] = await Promise.all([
     // Total collected
     prisma.payment.aggregate({ _sum: { amount: true }, where: { paidAt: range } }),
 
@@ -38,17 +38,22 @@ router.get("/revenue", async (req: AuthRequest, res: Response) => {
       orderBy: { paidAt: "asc" },
     }),
 
-    // Outstanding balances
+    // Outstanding balances — excludes FAMILY_DEFERRED/CORPORATE_DEFERRED invoices:
+    // those patients have no personal balance, their charges pool onto
+    // FamilyProfile/CorporateOrganization.accountBalance instead (see
+    // chargeDeferredAccount), which is counted separately below via
+    // negativeFamilies/negativeCorporateOrgs. Counting both here too would double
+    // the same debt.
     prisma.invoice.aggregate({
       _sum: { balanceDue: true },
-      where: { status: { in: ["ISSUED", "PARTIAL"] } },
+      where: { status: { in: ["ISSUED", "PARTIAL"] }, paymentType: { notIn: ["FAMILY_DEFERRED", "CORPORATE_DEFERRED"] } },
     }),
 
-    // Top debtors using actual invoice balances
+    // Top debtors using actual invoice balances — same deferred-type exclusion as above.
     prisma.invoice.groupBy({
       by: ["patientId"],
       _sum: { balanceDue: true },
-      where: { status: { in: ["ISSUED", "PARTIAL"] } },
+      where: { status: { in: ["ISSUED", "PARTIAL"] }, paymentType: { notIn: ["FAMILY_DEFERRED", "CORPORATE_DEFERRED"] } },
       orderBy: { _sum: { balanceDue: "desc" } },
       take: 10,
     }),
@@ -58,7 +63,13 @@ router.get("/revenue", async (req: AuthRequest, res: Response) => {
       _sum: { accountBalance: true },
       where: { accountBalance: { lt: 0 } }
     }),
-    
+
+    // Negative corporate organization balances
+    prisma.corporateOrganization.aggregate({
+      _sum: { accountBalance: true },
+      where: { accountBalance: { lt: 0 } }
+    }),
+
     // Expenses (PAID)
     prisma.expense.aggregate({ _sum: { amount: true }, where: { date: range, status: "PAID" } }),
     
@@ -85,7 +96,8 @@ router.get("/revenue", async (req: AuthRequest, res: Response) => {
   });
 
   const totalFamilyDebt = Math.abs(Number(negativeFamilies._sum.accountBalance || 0));
-  const totalOutstanding = Number(outstanding._sum.balanceDue || 0) + totalFamilyDebt;
+  const totalCorporateDebt = Math.abs(Number(negativeCorporateOrgs._sum.accountBalance || 0));
+  const totalOutstanding = Number(outstanding._sum.balanceDue || 0) + totalFamilyDebt + totalCorporateDebt;
 
   const totalExpenses = Number(expenses._sum.amount || 0);
   const totalPayroll = Number(payroll._sum.netPay || 0);
@@ -99,6 +111,8 @@ router.get("/revenue", async (req: AuthRequest, res: Response) => {
     byMethod,
     byDay,
     totalOutstanding,
+    totalFamilyDebt,
+    totalCorporateDebt,
     topDebtors: topPatients,
     period: { from: range.gte, to: range.lte },
   });

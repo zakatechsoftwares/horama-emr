@@ -14,17 +14,6 @@ interface FamilyProfile {
   creditLimit: number | null;
   accountBalance: number;
   createdAt: string;
-  patients?: { paymentType: string; outstandingBalance: number }[];
-}
-
-// Sum of what this family's FAMILY_DEFERRED members individually owe
-// (Patient.outstandingBalance) — separate from accountBalance, which only
-// tracks the prepaid FAMILY_ACCOUNT wallet. A family can have members on
-// either or both payment types.
-function deferredBalance(f: FamilyProfile) {
-  return (f.patients || [])
-    .filter((p) => p.paymentType === "FAMILY_DEFERRED")
-    .reduce((s, p) => s + Number(p.outstandingBalance), 0);
 }
 
 export default function FamilyProfilesPage() {
@@ -179,14 +168,13 @@ export default function FamilyProfilesPage() {
                   <th>Credit Limit</th>
                   <th>Amount Owed</th>
                   <th>Amount Remaining</th>
-                  <th>Members Owe (Deferred)</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {families.filter(f => !searchQuery || f.familyName.toLowerCase().includes(searchQuery.toLowerCase()) || f.contactPhone?.includes(searchQuery) || f.contactEmail?.toLowerCase().includes(searchQuery.toLowerCase())).length === 0 && (
                   <tr>
-                    <td colSpan={8} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
+                    <td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
                       {families.length === 0 ? "No family profiles registered yet. Add one to get started." : "No accounts match your search."}
                     </td>
                   </tr>
@@ -197,7 +185,6 @@ export default function FamilyProfilesPage() {
                     const balance = Number(f.accountBalance);
                     const owed = balance < 0 ? Math.abs(balance) : 0;
                     const remaining = balance > 0 ? balance : 0;
-                    const membersOwe = deferredBalance(f);
                     return (
                   <tr key={f.id} className="hover-bg" style={{ cursor: "pointer" }} onClick={() => router.push(`/admin/family/${f.id}`)}>
                     <td style={{ fontWeight: 600 }}>{f.familyName}</td>
@@ -213,9 +200,6 @@ export default function FamilyProfilesPage() {
                     </td>
                     <td style={{ fontWeight: 700, fontSize: "1.05rem", color: remaining > 0 ? "var(--green-400)" : "var(--text-muted)" }}>
                       {remaining > 0 ? `₦${remaining.toLocaleString()}` : "₦0"}
-                    </td>
-                    <td style={{ fontWeight: 700, fontSize: "1.05rem", color: membersOwe > 0 ? "var(--red-400)" : "var(--text-muted)" }}>
-                      {membersOwe > 0 ? `⚠️ ₦${membersOwe.toLocaleString()}` : "₦0"}
                     </td>
                     <td onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: "flex", gap: 8 }}>

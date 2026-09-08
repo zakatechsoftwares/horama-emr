@@ -15,8 +15,24 @@ interface Patient { id: string; hospitalNumber: string; firstName: string; lastN
   paymentType: string;
   familyApprovalStatus?: string | null;
   outstandingBalance: number;
+  familyProfile?: { accountBalance: number } | null;
+  corporateOrganization?: { accountBalance: number } | null;
   createdAt: string;
   visits?: { id: string }[];
+}
+
+// FAMILY_DEFERRED/CORPORATE_DEFERRED patients have no personal balance — their
+// spending pools onto the family/org's shared accountBalance instead (see
+// chargeDeferredAccount on the backend). Falls back to outstandingBalance for
+// every other payment type.
+function amountOwed(p: Patient): number {
+  if (p.paymentType === "FAMILY_DEFERRED" && p.familyProfile) {
+    return Number(p.familyProfile.accountBalance) < 0 ? Math.abs(Number(p.familyProfile.accountBalance)) : 0;
+  }
+  if (p.paymentType === "CORPORATE_DEFERRED" && p.corporateOrganization) {
+    return Number(p.corporateOrganization.accountBalance) < 0 ? Math.abs(Number(p.corporateOrganization.accountBalance)) : 0;
+  }
+  return Number(p.outstandingBalance) > 0 ? Number(p.outstandingBalance) : 0;
 }
 
 export default function PatientSearchPage() {
@@ -117,14 +133,16 @@ export default function PatientSearchPage() {
                     </td>
                   </tr>
                 )}
-                {patients.map((p) => (
+                {patients.map((p) => {
+                  const owed = amountOwed(p);
+                  return (
                   <tr key={p.id}>
                     <td style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "var(--teal-400)", fontWeight: 700 }}>
                       {p.hospitalNumber}
                     </td>
                     <td>
                       {p.firstName} {p.lastName}
-                      {Number(p.outstandingBalance) > 0 && (
+                      {owed > 0 && (
                         <span style={{ marginLeft: 8, padding: "2px 6px", fontSize: "0.65rem", background: "rgba(225, 29, 72, 0.15)", color: "var(--red-400)", borderRadius: 4, fontWeight: 700 }}>
                           DEBTOR
                         </span>
@@ -139,9 +157,9 @@ export default function PatientSearchPage() {
                       </span>
                     </td>
                     <td>
-                      {Number(p.outstandingBalance) > 0 ? (
+                      {owed > 0 ? (
                         <span style={{ color: "var(--red-400)", fontWeight: 600 }}>
-                          ₦{Number(p.outstandingBalance).toLocaleString()}
+                          ₦{owed.toLocaleString()}
                         </span>
                       ) : (
                         <span style={{ color: "var(--green-400)" }}>—</span>
@@ -198,7 +216,8 @@ export default function PatientSearchPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
         </div>
