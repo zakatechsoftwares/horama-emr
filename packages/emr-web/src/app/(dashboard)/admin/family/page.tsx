@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -17,6 +18,7 @@ interface FamilyProfile {
 
 export default function FamilyProfilesPage() {
   const qc = useQueryClient();
+  const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [editFamily, setEditFamily] = useState<FamilyProfile | null>(null);
   const [form, setForm] = useState({ familyName: "", contactPhone: "", contactEmail: "", creditLimit: "", accountType: "DEPOSIT" });
@@ -164,22 +166,27 @@ export default function FamilyProfilesPage() {
                   <th>Contact Phone</th>
                   <th>Contact Email</th>
                   <th>Credit Limit</th>
-                  <th>Account Balance</th>
+                  <th>Amount Owed</th>
+                  <th>Amount Remaining</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {families.filter(f => !searchQuery || f.familyName.toLowerCase().includes(searchQuery.toLowerCase()) || f.contactPhone?.includes(searchQuery) || f.contactEmail?.toLowerCase().includes(searchQuery.toLowerCase())).length === 0 && (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
+                    <td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
                       {families.length === 0 ? "No family profiles registered yet. Add one to get started." : "No accounts match your search."}
                     </td>
                   </tr>
                 )}
                 {families
                   .filter(f => !searchQuery || f.familyName.toLowerCase().includes(searchQuery.toLowerCase()) || f.contactPhone?.includes(searchQuery) || f.contactEmail?.toLowerCase().includes(searchQuery.toLowerCase()))
-                  .map((f) => (
-                  <tr key={f.id}>
+                  .map((f) => {
+                    const balance = Number(f.accountBalance);
+                    const owed = balance < 0 ? Math.abs(balance) : 0;
+                    const remaining = balance > 0 ? balance : 0;
+                    return (
+                  <tr key={f.id} className="hover-bg" style={{ cursor: "pointer" }} onClick={() => router.push(`/admin/family/${f.id}`)}>
                     <td style={{ fontWeight: 600 }}>{f.familyName}</td>
                     <td style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>
                       {f.contactPhone || <span style={{ color: "var(--text-muted)" }}>—</span>}
@@ -188,11 +195,17 @@ export default function FamilyProfilesPage() {
                     <td style={{ fontWeight: 600, color: f.creditLimit ? "var(--teal-400)" : "var(--text-muted)" }}>
                       {f.creditLimit ? `₦${f.creditLimit.toLocaleString()}` : "No Limit"}
                     </td>
-                    <td style={{ fontWeight: 700, color: "var(--green-400)", fontSize: "1.05rem" }}>
-                      ₦{Number(f.accountBalance).toLocaleString()}
+                    <td style={{ fontWeight: 700, fontSize: "1.05rem", color: owed > 0 ? "var(--red-400)" : "var(--text-muted)" }}>
+                      {owed > 0 ? `⚠️ ₦${owed.toLocaleString()}` : "₦0"}
                     </td>
-                    <td>
+                    <td style={{ fontWeight: 700, fontSize: "1.05rem", color: remaining > 0 ? "var(--green-400)" : "var(--text-muted)" }}>
+                      {remaining > 0 ? `₦${remaining.toLocaleString()}` : "₦0"}
+                    </td>
+                    <td onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: "flex", gap: 8 }}>
+                        <button className="btn btn-secondary btn-sm" onClick={() => router.push(`/admin/family/${f.id}`)}>
+                          View Details
+                        </button>
                         <button className="btn btn-secondary btn-sm" onClick={() => openEdit(f)}>
                           Edit
                         </button>
@@ -202,7 +215,8 @@ export default function FamilyProfilesPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                    );
+                  })}
               </tbody>
             </table>
           </div>
