@@ -134,6 +134,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
     include: {
       hmoCompany: true,
       familyProfile: true,
+      corporateOrganization: true,
       visits: {
         orderBy: { visitDate: "desc" },
         take: 10,
