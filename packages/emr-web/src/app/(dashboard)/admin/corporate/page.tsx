@@ -13,6 +13,7 @@ interface CorporateOrganization {
   creditLimit: number | null;
   createdAt: string;
   isActive: boolean;
+  accountBalance: number;
 }
 
 export default function CorporateOrganizationsPage() {
@@ -143,12 +144,18 @@ export default function CorporateOrganizationsPage() {
                 <th>Organization Name</th>
                 <th>Contact</th>
                 <th>Credit Limit</th>
+                <th>Amount Owed</th>
+                <th>Amount Remaining</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {orgs.map((o) => (
+              {orgs.map((o) => {
+                const balance = Number(o.accountBalance);
+                const owed = balance < 0 ? Math.abs(balance) : 0;
+                const remaining = balance > 0 ? balance : 0;
+                return (
                 <tr key={o.id}>
                   <td style={{ fontWeight: 600 }}>{o.name}</td>
                   <td>
@@ -156,6 +163,12 @@ export default function CorporateOrganizationsPage() {
                     {o.contactEmail && <div>✉️ {o.contactEmail}</div>}
                   </td>
                   <td>{o.creditLimit ? `₦${o.creditLimit.toLocaleString()}` : "No Limit"}</td>
+                  <td style={{ fontWeight: 700, color: owed > 0 ? "var(--red-400)" : "var(--text-muted)" }}>
+                    {owed > 0 ? `⚠️ ₦${owed.toLocaleString()}` : "₦0"}
+                  </td>
+                  <td style={{ fontWeight: 700, color: remaining > 0 ? "var(--green-400)" : "var(--text-muted)" }}>
+                    {remaining > 0 ? `₦${remaining.toLocaleString()}` : "₦0"}
+                  </td>
                   <td>
                     {o.isActive ? (
                       <span className="badge badge-success">Active</span>
@@ -167,10 +180,11 @@ export default function CorporateOrganizationsPage() {
                     <button className="btn btn-sm btn-secondary" onClick={() => openEdit(o)}>Edit</button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               {orgs.length === 0 && !showForm && (
                 <tr>
-                  <td colSpan={5} style={{ textAlign: "center", padding: 30, color: "var(--text-muted)" }}>
+                  <td colSpan={7} style={{ textAlign: "center", padding: 30, color: "var(--text-muted)" }}>
                     No corporate organizations found.
                   </td>
                 </tr>

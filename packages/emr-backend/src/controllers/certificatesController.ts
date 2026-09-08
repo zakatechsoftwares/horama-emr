@@ -17,6 +17,7 @@ const generateCertNumber = async (prefix: string) => {
 import { generateInvoiceNumber } from "../services/numberService";
 import { wsManager } from "../lib/wsManager";
 import { NotificationType } from "@emr/shared";
+import { chargeDeferredAccount } from "../services/invoiceService";
 
 // POST /api/certificates/apply-report
 router.post(
@@ -207,7 +208,8 @@ router.post(
       const invoiceNo = await generateInvoiceNumber();
 
       // See invoiceService.ts's generateInvoiceForEncounter for why FAMILY_DEFERRED
-      // (but not CORPORATE_DEFERRED) auto-clears and runs a real outstandingBalance.
+      // (but not CORPORATE_DEFERRED) auto-clears, and chargeDeferredAccount for how
+      // both pool spending onto the family/org's shared balance, not the patient's.
       const isFamilyDeferred = patient.paymentType === "FAMILY_DEFERRED";
       const isDeferredType = isFamilyDeferred || patient.paymentType === "CORPORATE_DEFERRED";
 
@@ -242,9 +244,10 @@ router.post(
       });
 
       if (isDeferredType) {
-        await prisma.patient.update({
-          where: { id: patient.id },
-          data: { outstandingBalance: { increment: price } },
+        await chargeDeferredAccount(patient, price, {
+          invoiceId: newInvoice.id,
+          processedById: req.user!.id,
+          notes: `Invoice ${newInvoice.invoiceNo}`,
         });
       }
 

@@ -19,6 +19,7 @@ import {
   recalculateInsuranceInvoice,
   broadcastClearedServicesForEncounter,
   creditInvoicePayment,
+  creditDeferredAccount,
 } from "../services/invoiceService";
 
 const router = Router();
@@ -428,11 +429,14 @@ router.post(
       newPaidAmount = Number(updatedInvoice.paidAmount);
     }
 
-    // Update patient outstanding balance for family/deferred accounts
+    // A real payment against a FAMILY_DEFERRED/CORPORATE_DEFERRED patient's invoice pays
+    // down their family's/org's pooled debt (see chargeDeferredAccount) — distinct from
+    // the FAMILY_ACCOUNT method block above, which spends a family's prepaid balance.
     if (invoice.patient.paymentType === "FAMILY_DEFERRED" || invoice.patient.paymentType === "CORPORATE_DEFERRED") {
-      await prisma.patient.update({
-        where: { id: invoice.patientId },
-        data: { outstandingBalance: { decrement: parseFloat(amount) } },
+      await creditDeferredAccount(invoice.patient, parseFloat(amount), {
+        invoiceId: invoice.id,
+        processedById: req.user!.id,
+        notes: `Payment for invoice ${invoice.invoiceNo}`,
       });
     }
 

@@ -25,6 +25,77 @@ export async function creditInvoicePayment(invoiceId: string, amount: number) {
   });
 }
 
+type DeferredPatient = {
+  id: string;
+  paymentType: string;
+  familyProfileId: string | null;
+  corporateOrganizationId: string | null;
+};
+
+/**
+ * A FAMILY_DEFERRED or CORPORATE_DEFERRED patient has no personal running balance —
+ * every charge pools onto their family's/organization's shared accountBalance instead
+ * (mirrors the pre-paid FAMILY_ACCOUNT wallet, just allowed to go negative). Call this
+ * wherever a deferred-type patient is billed; it's a no-op for every other payment type
+ * and a no-op if the patient is somehow missing the family/org link it needs (that link
+ * is a data-integrity gap for an admin to fix — clinical service still proceeds
+ * regardless, since isClearedToQueue/isClearedForInpatient are set independently).
+ */
+export async function chargeDeferredAccount(
+  patient: DeferredPatient,
+  amount: number,
+  opts: { invoiceId: string; processedById: string | null; notes: string }
+): Promise<void> {
+  if (amount <= 0) return;
+  if (patient.paymentType === "FAMILY_DEFERRED" && patient.familyProfileId) {
+    const familyProfileId = patient.familyProfileId;
+    await prisma.$transaction([
+      prisma.familyProfile.update({ where: { id: familyProfileId }, data: { accountBalance: { decrement: amount } } }),
+      prisma.familyTransaction.create({
+        data: { familyProfileId, amount, type: "DEDUCTION", reference: opts.invoiceId, notes: opts.notes, processedById: opts.processedById },
+      }),
+    ]);
+  } else if (patient.paymentType === "CORPORATE_DEFERRED" && patient.corporateOrganizationId) {
+    const corporateOrganizationId = patient.corporateOrganizationId;
+    await prisma.$transaction([
+      prisma.corporateOrganization.update({ where: { id: corporateOrganizationId }, data: { accountBalance: { decrement: amount } } }),
+      prisma.corporateTransaction.create({
+        data: { corporateOrganizationId, amount, type: "DEDUCTION", reference: opts.invoiceId, notes: opts.notes, processedById: opts.processedById },
+      }),
+    ]);
+  }
+}
+
+/**
+ * The repayment counterpart of chargeDeferredAccount — call when a cashier/accountant
+ * records a real payment against a FAMILY_DEFERRED/CORPORATE_DEFERRED patient's
+ * invoice, so the family/org's pooled debt shrinks back down by what was actually paid.
+ */
+export async function creditDeferredAccount(
+  patient: DeferredPatient,
+  amount: number,
+  opts: { invoiceId: string; processedById: string | null; notes: string }
+): Promise<void> {
+  if (amount <= 0) return;
+  if (patient.paymentType === "FAMILY_DEFERRED" && patient.familyProfileId) {
+    const familyProfileId = patient.familyProfileId;
+    await prisma.$transaction([
+      prisma.familyProfile.update({ where: { id: familyProfileId }, data: { accountBalance: { increment: amount } } }),
+      prisma.familyTransaction.create({
+        data: { familyProfileId, amount, type: "DEPOSIT", reference: opts.invoiceId, notes: opts.notes, processedById: opts.processedById },
+      }),
+    ]);
+  } else if (patient.paymentType === "CORPORATE_DEFERRED" && patient.corporateOrganizationId) {
+    const corporateOrganizationId = patient.corporateOrganizationId;
+    await prisma.$transaction([
+      prisma.corporateOrganization.update({ where: { id: corporateOrganizationId }, data: { accountBalance: { increment: amount } } }),
+      prisma.corporateTransaction.create({
+        data: { corporateOrganizationId, amount, type: "DEPOSIT", reference: opts.invoiceId, notes: opts.notes, processedById: opts.processedById },
+      }),
+    ]);
+  }
+}
+
 /**
  * Checks whether a patient was charged a consultation fee in the last 72 hours.
  */
@@ -266,9 +337,10 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   const isAdmitted = encounter.type === "INPATIENT" || encounter.admissionId || !!activeAdmission;
 
   // FAMILY_DEFERRED: the family settles a running balance later, so clinical
-  // service must never be blocked on payment — auto-clear the invoice and grow
-  // Patient.outstandingBalance instead. CORPORATE_DEFERRED keeps its existing
-  // HMO-desk-cleared review flow and is intentionally excluded from auto-clear.
+  // service must never be blocked on payment — auto-clear the invoice and charge
+  // the family's pooled account (see chargeDeferredAccount) instead of the patient.
+  // CORPORATE_DEFERRED keeps its existing HMO-desk-cleared review flow and is
+  // intentionally excluded from auto-clear (it still pools onto the org's balance).
   const isFamilyDeferred = encounter.patient.paymentType === "FAMILY_DEFERRED";
   const isDeferredType = isFamilyDeferred || encounter.patient.paymentType === "CORPORATE_DEFERRED";
 
@@ -319,10 +391,11 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     if (existing.paymentType === "INSURANCE") {
       await recalculateInsuranceInvoice(existing.id);
     }
-    if (isDeferredType && addedTotal > 0) {
-      await prisma.patient.update({
-        where: { id: encounter.patientId },
-        data: { outstandingBalance: { increment: addedTotal } },
+    if (isDeferredType) {
+      await chargeDeferredAccount(encounter.patient, addedTotal, {
+        invoiceId: existing.id,
+        processedById: encounter.doctorId,
+        notes: `Invoice ${existing.invoiceNo}`,
       });
     }
     invoiceId = existing.id;
@@ -349,10 +422,11 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
         },
       },
     });
-    if (isDeferredType && addedTotal > 0) {
-      await prisma.patient.update({
-        where: { id: encounter.patientId },
-        data: { outstandingBalance: { increment: addedTotal } },
+    if (isDeferredType) {
+      await chargeDeferredAccount(encounter.patient, addedTotal, {
+        invoiceId: invoice.id,
+        processedById: encounter.doctorId,
+        notes: `Invoice ${invoice.invoiceNo}`,
       });
     }
     invoiceId = invoice.id;
