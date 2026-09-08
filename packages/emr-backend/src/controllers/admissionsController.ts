@@ -86,6 +86,27 @@ router.post(
 
     if (!ward) return res.status(404).json({ error: "Ward not found" });
 
+    // Guard against a patient ending up with two live admissions at once. The
+    // cleanup above only de-dupes an admission tied to THIS SAME draft encounter
+    // (e.g. the doctor changing their ward pick mid-consultation) — it does nothing
+    // if a second, unrelated encounter tries to admit a patient who's already
+    // mid-admission from a different one (e.g. a stray visit-less encounter created
+    // by starting a fresh consultation after the original visit was already
+    // consumed). Non-terminal = not yet DISCHARGED.
+    const otherActiveAdmission = await prisma.admission.findFirst({
+      where: {
+        patientId,
+        encounterId: { not: encounterId },
+        status: { not: "DISCHARGED" },
+      },
+      include: { ward: true },
+    });
+    if (otherActiveAdmission) {
+      return res.status(409).json({
+        error: `This patient already has an admission in progress (${otherActiveAdmission.status.replace(/_/g, " ").toLowerCase()}${otherActiveAdmission.ward ? `, ${otherActiveAdmission.ward.name}` : ""}). Resolve or discharge that one before starting another.`,
+      });
+    }
+
     // Create admission
     const admission = await prisma.admission.create({
       data: {
