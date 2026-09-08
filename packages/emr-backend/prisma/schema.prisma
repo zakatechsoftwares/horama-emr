@@ -35,6 +35,7 @@ model User {
   exemptionApprovals      ExemptionRequest[]         @relation("exemptionApprover")
   exemptionRequests       ExemptionRequest[]         @relation("exemptionRequester")
   familyTransactions      FamilyTransaction[]
+  corporateTransactions   CorporateTransaction[]
   inpatientVitalsRecorded InpatientVitals[]
   investigationsOrdered   Investigation[]            @relation("investigationDoctor")
   investigationResults    Investigation[]            @relation("investigationTech")
@@ -166,9 +167,12 @@ model Patient {
   corporateIdNumber      String?
   insurancePolicyNo     String?
   creditLimit           Decimal?           @db.Decimal(12, 2)
-  // Amount owed TO THE HOSPITAL by this patient (FAMILY_DEFERRED/CORPORATE_DEFERRED
-  // only) — grows with each charge, shrinks with each payment. Not a wallet/credit
-  // balance (see FamilyProfile.accountBalance for that, on FAMILY_ACCOUNT patients).
+  // NOT USED for FAMILY_DEFERRED or CORPORATE_DEFERRED — those patients have no
+  // individual balance ("no personal wallet"); their spending pools onto their
+  // FamilyProfile.accountBalance / CorporateOrganization.accountBalance instead,
+  // shared across every patient linked to that family/organization. This field is
+  // kept only for schema stability and any future payment type that needs a real
+  // per-patient running balance; it is never written to by current billing logic.
   outstandingBalance    Decimal            @default(0) @db.Decimal(12, 2)
   walletBalance         Decimal            @default(0) @db.Decimal(12, 2)
   registeredById        String?
@@ -1082,6 +1086,11 @@ model CorporateOrganization {
   isActive               Boolean                 @default(true)
     createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
+  // Pooled balance for this organization's CORPORATE_DEFERRED patients — mirrors
+  // FamilyProfile.accountBalance. Negative = organization owes the hospital.
+  // Patients on this payment type don't carry their own outstandingBalance; every
+  // charge/payment across every patient linked to this org moves this one number.
+  accountBalance         Decimal                 @default(0) @db.Decimal(12, 2)
   patients               Patient[]
   transactions           CorporateTransaction[]
 
@@ -1094,8 +1103,11 @@ model CorporateTransaction {
   amount                 Decimal                 @db.Decimal(12, 2)
   type                   TransactionType
   reference              String?
+  notes                  String?
+  processedById          String?
   createdAt              DateTime                @default(now())
   corporateOrganization  CorporateOrganization   @relation(fields: [corporateOrganizationId], references: [id])
+  processedBy            User?                   @relation(fields: [processedById], references: [id])
 
   @@map("corporate_transactions")
 }
