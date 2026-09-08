@@ -74,6 +74,15 @@ export default function DoctorDirectoryProfilePage() {
                 <span className={`badge ${patient.paymentType === "INSURANCE" ? "badge-teal" : (patient.paymentType === "FAMILY_DEFERRED" || patient.paymentType === "CORPORATE_DEFERRED") ? "badge-amber" : "badge-slate"}`}>
                   {patient.paymentType.replace(/_/g, " ")}
                 </span>
+                {patient.paymentType === "INSURANCE" && patient.hmoCompany && (
+                  <span className="badge badge-slate">{patient.hmoCompany.name}</span>
+                )}
+                {(patient.paymentType === "FAMILY_DEFERRED" || patient.paymentType === "FAMILY_ACCOUNT") && patient.familyProfile && (
+                  <span className="badge badge-slate">{patient.familyProfile.familyName}</span>
+                )}
+                {patient.paymentType === "CORPORATE_DEFERRED" && patient.corporateOrganization && (
+                  <span className="badge badge-slate">{patient.corporateOrganization.name}</span>
+                )}
                 {Number(patient.outstandingBalance) > 0 && (
                   <span className="badge badge-red">Amount Owed: {fmt(patient.outstandingBalance)}</span>
                 )}
