@@ -252,8 +252,9 @@ router.get("/analytics", async (req: AuthRequest, res: Response) => {
 });
 
 // GET /api/reports/staff-performance
-// Restricted beyond the file's default authorize() — Accountant can see the rest of
-// /reports but not individual staff activity, so this stacks a stricter gate on top.
+// Restricted beyond the file's default authorize() to Proprietor/Admin/Accountant —
+// individual staff activity is finance-relevant but still not open to every role
+// that can see the rest of /reports.
 //
 // Cadre-specific KPIs, not a generic action count: each cadre gets the metrics that
 // actually describe its own work (see the approved plan). Several source fields
@@ -264,7 +265,7 @@ router.get("/analytics", async (req: AuthRequest, res: Response) => {
 // User.findMany join, never trusted from the field name alone.
 router.get(
   "/staff-performance",
-  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.ACCOUNTANT),
   async (req: AuthRequest, res: Response) => {
     const { from, to } = req.query as Record<string, string>;
     const range = dateRange(from, to);
@@ -578,7 +579,7 @@ router.get(
 // groupBy can't bucket by calendar period, only by exact timestamp).
 router.get(
   "/staff-performance/trend",
-  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.ACCOUNTANT),
   async (req: AuthRequest, res: Response) => {
     const { userId, role, from, to } = req.query as Record<string, string>;
     if (!userId || !role) return res.status(400).json({ error: "userId and role are required" });
@@ -708,7 +709,7 @@ router.get(
 // GET /api/reports/service-analytics
 router.get(
   "/service-analytics",
-  authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
+  authorize(UserRole.PROPRIETOR, UserRole.ADMIN, UserRole.ACCOUNTANT),
   async (req: AuthRequest, res: Response) => {
     const { from, to, category } = req.query as Record<string, string>;
     const range = dateRange(from, to);

@@ -93,6 +93,8 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Payments", href: "/accountant/payments", icon: "💰" },
     { label: "HMO Claims", href: "/reception/hmo/claims", icon: "🏥" },
     { label: "Reports", href: "/accountant/reports", icon: "📊" },
+    { label: "Staff Performance", href: "/proprietor/staff-performance", icon: "📈" },
+    { label: "Service Analytics", href: "/proprietor/service-analytics", icon: "🧾" },
     { label: "Outstanding", href: "/accountant/outstanding", icon: "⚠️" },
   ],
   [UserRole.PROPRIETOR]: [
