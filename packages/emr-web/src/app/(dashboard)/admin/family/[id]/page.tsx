@@ -13,7 +13,7 @@ interface FamilyProfile {
   creditLimit: number | null;
   accountBalance: number;
   createdAt: string;
-  patients?: { id: string; firstName: string; lastName: string; hospitalNumber: string }[];
+  patients?: { id: string; firstName: string; lastName: string; hospitalNumber: string; paymentType: string; outstandingBalance: number }[];
 }
 
 interface FamilyTransaction {
@@ -93,6 +93,12 @@ export default function FamilyDetailPage() {
   const totalDeposited = transactions.filter((t) => t.type === "DEPOSIT").reduce((s, t) => s + Number(t.amount), 0);
   const totalSpent = transactions.filter((t) => t.type === "DEDUCTION").reduce((s, t) => s + Number(t.amount), 0);
 
+  // FAMILY_DEFERRED members don't pay via the prepaid wallet above (no DEPOSIT/DEDUCTION
+  // transactions) — each one runs their own Patient.outstandingBalance instead. Rolled up
+  // here so a family's deferred members' spending isn't invisible on this page.
+  const deferredMembers = (family?.patients || []).filter((p) => p.paymentType === "FAMILY_DEFERRED");
+  const deferredBalance = deferredMembers.reduce((s, p) => s + Number(p.outstandingBalance), 0);
+
   // A DEDUCTION's reference is an invoiceId (see familyController/paymentsController) —
   // a DEPOSIT's reference is a payment gateway transactionRef, which isn't invoice-shaped.
   const isExpandable = (t: FamilyTransaction) => t.type === "DEDUCTION" && !!t.reference;
@@ -151,8 +157,53 @@ export default function FamilyDetailPage() {
                   <div style={{ fontSize: "0.7rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>Total Spent</div>
                   <div style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--red-400)" }}>{fmt(totalSpent)}</div>
                 </div>
+                <div className="glass stat-card">
+                  <div style={{ fontSize: "0.7rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>Members Owe (Deferred)</div>
+                  <div style={{ fontSize: "1.2rem", fontWeight: 700, color: deferredBalance > 0 ? "var(--red-400)" : "var(--text-muted)" }}>{fmt(deferredBalance)}</div>
+                </div>
               </div>
             </div>
+
+            {/* Family Members */}
+            {family.patients && family.patients.length > 0 && (
+              <div className="glass animate-fade-up" style={{ overflow: "hidden", marginBottom: 24 }}>
+                <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
+                  <div className="section-title">Family Members</div>
+                  <div className="section-subtitle">Each member's payment type and, for deferred members, their individual running balance owed.</div>
+                </div>
+                <div style={{ overflowX: "auto" }}>
+                  <table className="emr-table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Hospital No.</th>
+                        <th>Payment Type</th>
+                        <th style={{ textAlign: "right" }}>Amount Owed</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {family.patients.map((p) => {
+                        const owedByMember = p.paymentType === "FAMILY_DEFERRED" ? Number(p.outstandingBalance) : null;
+                        return (
+                          <tr key={p.id}>
+                            <td style={{ fontWeight: 600 }}>{p.firstName} {p.lastName}</td>
+                            <td style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{p.hospitalNumber}</td>
+                            <td>
+                              <span className={`badge ${p.paymentType === "FAMILY_DEFERRED" ? "badge-amber" : "badge-teal"}`}>
+                                {p.paymentType.replace(/_/g, " ")}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: "right", fontWeight: 700, color: owedByMember && owedByMember > 0 ? "var(--red-400)" : "var(--text-muted)" }}>
+                              {owedByMember === null ? "—" : fmt(owedByMember)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             {/* Transaction Ledger */}
             <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
