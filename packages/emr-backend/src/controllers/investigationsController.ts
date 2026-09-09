@@ -5,7 +5,7 @@ import { wsManager } from "../lib/wsManager";
 import { notifyRoles, notifyUser, rolesForInvestigationCategories } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { sendWhatsappMessage } from "../services/whatsappService";
-import { Prisma } from "@prisma/client";
+import { Prisma, BloodGroup } from "@prisma/client";
 import { uploadToDrive } from "../services/driveService";
 import { generateInvoiceNumber } from "../services/numberService";
 import { recalculateInsuranceInvoice, chargeDeferredAccount } from "../services/invoiceService";
@@ -815,6 +815,23 @@ router.patch(
         service: { select: { name: true } },
       },
     });
+
+    // Sync a finalized Blood Grouping result's interpreted group back onto the patient
+    // record. Investigation.resultData is test-scoped and transient (a rerun clears it),
+    // but Patient.bloodGroup is a safety-critical attribute read directly by other flows
+    // (ANC Rh-negative red-flagging, blood bank cross-match) — without this, a completed
+    // blood group test would silently never reach any of them.
+    const interpretedGroup = resultData?.bloodGrouping?.interpretedGroup;
+    if (newStatus === "COMPLETED" && interpretedGroup && Object.values(BloodGroup).includes(interpretedGroup)) {
+      try {
+        await prisma.patient.update({
+          where: { id: currentInv.patientId },
+          data: { bloodGroup: interpretedGroup },
+        });
+      } catch (e) {
+        console.error(`[Investigation ${inv.id}] Failed to sync interpreted blood group to patient record:`, e);
+      }
+    }
 
     const isPendingReview = inv.reviewRequested && !inv.reviewedByScientist;
     const isFullyCompleted = newStatus === "COMPLETED" && !isPendingReview;
