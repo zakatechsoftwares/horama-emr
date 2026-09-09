@@ -49,6 +49,7 @@ const buildCleanMedicalHistory = (input: any) => {
     epilepsy: Boolean(input.epilepsy),
     epilepsyDetails: input.epilepsyDetails || null,
     otherPastHistory: input.otherPastHistory || null,
+    redFlag: input.redFlag || null,
 
     fhMultiplePregnancy: Boolean(input.fhMultiplePregnancy),
     fhMultipleRelation: input.fhMultipleRelation || input.fhMultiplePregnancyDetails || null,

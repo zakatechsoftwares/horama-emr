@@ -306,6 +306,11 @@ const AncRecordDetail = ({ booking }: { booking: any }) => {
 
   return (
     <div>
+      {booking.medicalHistory?.redFlag && (
+        <div style={{ padding: "10px 16px", background: "rgba(239,68,68,0.1)", borderRadius: "var(--radius-md)", border: "1px solid rgba(239,68,68,0.3)", marginBottom: 16, fontSize: "0.85rem", fontWeight: 600, color: "var(--red-400)" }}>
+          🚩 {booking.medicalHistory.redFlag}
+        </div>
+      )}
       <div style={{ padding: "14px 18px", background: "rgba(26,94,140,0.07)", borderRadius: "var(--radius-md)", border: "1px solid rgba(26,94,140,0.2)", marginBottom: 24, display: "flex", flexWrap: "wrap", gap: 20 }}>
         <div>
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase" }}>ANC Number</div>

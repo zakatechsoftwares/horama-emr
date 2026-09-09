@@ -302,6 +302,11 @@ export default function MaternityPatientBinder() {
   if (patient?.bloodGroup && patient.bloodGroup.endsWith("_NEGATIVE")) {
     flags.push({ label: `Rh Negative (${patient.bloodGroup.replace(/_/g, " ")})`, color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
   }
+  // Free-text red flag from Tab1's Past Medical History — shown verbatim, unlike
+  // the checkbox-derived flags above which use a fixed label.
+  if (medicalHistory?.redFlag) {
+    flags.push({ label: `🚩 ${medicalHistory.redFlag}`, color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
+  }
 
   const tabs = ["1. Booking & History", "2. Primary Assessment", "3. Follow-up Visits", "4. Clinical Pelvimetry", "5. Postnatal"];
 
