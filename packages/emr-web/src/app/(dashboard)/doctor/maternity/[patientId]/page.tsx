@@ -203,6 +203,7 @@ export default function MaternityPatientBinder() {
 
       toast.success("Booking History Saved Successfully");
       queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
+      setActiveTab(2);
     } catch (e: any) { toast.error(e.response?.data?.error || "Error saving booking history"); }
     finally { setSaving(false); }
   };
@@ -245,6 +246,7 @@ export default function MaternityPatientBinder() {
       toast.success("Primary Assessment Saved Successfully");
       queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
       queryClient.invalidateQueries({ queryKey: ["anc-active-bookings"] });
+      setActiveTab(3);
     } catch (e: any) { toast.error(e.response?.data?.error || "Error saving primary assessment"); }
     finally { setSaving(false); }
   };
@@ -258,6 +260,7 @@ export default function MaternityPatientBinder() {
       }
       toast.success("Pelvic Assessment Saved Successfully");
       queryClient.invalidateQueries({ queryKey: ["anc-booking", activeBookingMeta.id] });
+      setActiveTab(5);
     } catch (e) { toast.error("Error saving pelvic assessment"); }
     finally { setSaving(false); }
   };
