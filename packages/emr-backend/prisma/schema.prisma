@@ -1854,6 +1854,7 @@ model AncFollowupVisit {
   urineProtein             String?
   urineSugar               String?
   pcv                      String?
+  vaginalExamination       String?
   remarks                  String?
   nextAppointmentDate      DateTime?
   seenById                 String?
