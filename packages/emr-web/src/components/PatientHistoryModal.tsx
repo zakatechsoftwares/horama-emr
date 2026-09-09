@@ -292,6 +292,29 @@ const ANC_FH_FIELDS = [
 const buildAncChecklist = (data: any, fields: { key: string; label: string; detailKey: string }[]) =>
   fields.map((f) => ({ label: f.label, present: !!data[f.key], details: data[f.key] ? data[f.detailKey] : undefined }));
 
+// Mirrors the flags computed on the ANC patient binder header
+// (doctor/maternity/[patientId]/page.tsx) so the same red flags a doctor sees while
+// working the booking also show up here when reviewing past records.
+const buildAncRedFlags = (booking: any): string[] => {
+  const flags: string[] = [];
+  const pa = booking.primaryAssessment;
+  const mh = booking.medicalHistory;
+  const prevPreg = booking.previousPregnancies || [];
+
+  if (pa?.bp && parseInt(pa.bp.split("/")[0]) >= 160) flags.push("High BP");
+  if (mh?.fhSickleCell) flags.push("Sickle Cell Risk");
+  if (pa?.riskAssessmentStatus === "High risk") flags.push("High Risk Assessment");
+  if (mh?.hypertension) flags.push("Hypertension (PMH)");
+  if (prevPreg.some((p: any) => typeof p.modeOfDelivery === "string" && p.modeOfDelivery.toUpperCase().startsWith("CS"))) {
+    flags.push("Previous CS");
+  }
+  if (booking.patient?.bloodGroup && booking.patient.bloodGroup.endsWith("_NEGATIVE")) {
+    flags.push(`Rh Negative (${booking.patient.bloodGroup.replace(/_/g, " ")})`);
+  }
+  if (mh?.redFlag) flags.push(`🚩 ${mh.redFlag}`);
+  return flags;
+};
+
 const omitKeys = (obj: any, keys: string[]) =>
   Object.fromEntries(Object.entries(obj || {}).filter(([k]) => !keys.includes(k)));
 
@@ -304,11 +327,15 @@ const AncRecordDetail = ({ booking }: { booking: any }) => {
   const paPicked = pa ? omitKeys(pa, ["id", "bookingId", "assessmentDate", "assessedById", "riskAssessmentStatus", "riskAssessmentComments", "vaginalExamination"]) : null;
   const pelPicked = pel ? omitKeys(pel, ["id", "bookingId", "assessmentDate"]) : null;
 
+  const redFlags = buildAncRedFlags(booking);
+
   return (
     <div>
-      {booking.medicalHistory?.redFlag && (
-        <div style={{ padding: "10px 16px", background: "rgba(239,68,68,0.1)", borderRadius: "var(--radius-md)", border: "1px solid rgba(239,68,68,0.3)", marginBottom: 16, fontSize: "0.85rem", fontWeight: 600, color: "var(--red-400)" }}>
-          🚩 {booking.medicalHistory.redFlag}
+      {redFlags.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
+          {redFlags.map((label, i) => (
+            <span key={i} style={{ background: "rgba(239,68,68,0.1)", color: "var(--red-400)", padding: "4px 8px", borderRadius: 4, fontSize: "0.85rem", fontWeight: 600 }}>{label}</span>
+          ))}
         </div>
       )}
       <div style={{ padding: "14px 18px", background: "rgba(26,94,140,0.07)", borderRadius: "var(--radius-md)", border: "1px solid rgba(26,94,140,0.2)", marginBottom: 24, display: "flex", flexWrap: "wrap", gap: 20 }}>
