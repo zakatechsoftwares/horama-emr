@@ -7,6 +7,7 @@ import Link from "next/link";
 import { AncBookingDto } from "@emr/shared";
 import { useAuthStore } from "@/store/authStore";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { bloodGroupLabel } from "@/lib/bloodLabels";
 
 interface BookingWithPatient extends AncBookingDto {
   patient: {
@@ -15,6 +16,7 @@ interface BookingWithPatient extends AncBookingDto {
     hospitalNumber: string;
     phone: string | null;
     gender: string | null;
+    bloodGroup?: string | null;
   };
   followupVisits: any[];
 }
@@ -234,8 +236,18 @@ export default function MaternityDashboardPage() {
                     <tr key={b.id}>
                       <td style={{ fontWeight: 600, color: "var(--teal-400)" }}>{b.ancNumber}</td>
                       <td>
-                        <div style={{ fontWeight: 600 }}>
-                          {b.patient.firstName} {b.patient.lastName}
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <div style={{ fontWeight: 600 }}>
+                            {b.patient.firstName} {b.patient.lastName}
+                          </div>
+                          {b.patient.bloodGroup?.endsWith("_NEGATIVE") && (
+                            <span
+                              title={`Rh Negative (${bloodGroupLabel(b.patient.bloodGroup)})`}
+                              style={{ padding: "2px 6px", background: "rgba(239,68,68,0.1)", color: "var(--red-400)", borderRadius: 6, fontSize: "0.7rem", fontWeight: 600 }}
+                            >
+                              Rh- {bloodGroupLabel(b.patient.bloodGroup)}
+                            </span>
+                          )}
                         </div>
                         <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
                           {b.patient.hospitalNumber} {b.patient.phone ? `• ${b.patient.phone}` : ""}
