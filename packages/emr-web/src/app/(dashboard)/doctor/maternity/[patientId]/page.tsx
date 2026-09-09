@@ -293,6 +293,15 @@ export default function MaternityPatientBinder() {
   if (medicalHistory?.fhSickleCell) flags.push({ label: "Sickle Cell Risk", color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
   if (pAss?.noOfFetuses > 1) flags.push({ label: "Multiple Gestation", color: "var(--amber-400)", bg: "rgba(245,158,11,0.1)" });
   if (pAss?.riskAssessmentStatus === "High risk") flags.push({ label: "High Risk Assessment", color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
+  if (medicalHistory?.hypertension) flags.push({ label: "Hypertension (PMH)", color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
+  // "One or more" previous CS — modeOfDelivery is stored as "CS" or "CS: <details>"
+  // (see Tab1Booking's pregForm), so a plain equality check would miss the latter.
+  if (previousPregnancies.some((p: any) => typeof p.modeOfDelivery === "string" && p.modeOfDelivery.toUpperCase().startsWith("CS"))) {
+    flags.push({ label: "Previous CS", color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
+  }
+  if (patient?.bloodGroup && patient.bloodGroup.endsWith("_NEGATIVE")) {
+    flags.push({ label: `Rh Negative (${patient.bloodGroup.replace(/_/g, " ")})`, color: "var(--red-400)", bg: "rgba(239,68,68,0.1)" });
+  }
 
   const tabs = ["1. Booking & History", "2. Primary Assessment", "3. Follow-up Visits", "4. Clinical Pelvimetry", "5. Postnatal"];
 
