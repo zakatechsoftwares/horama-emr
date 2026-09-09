@@ -158,9 +158,11 @@ export default function MaternityPatientBinder() {
         await api.post("/maternity/medical-history", { bookingId: activeBookingMeta.id, ...medicalHistory });
       }
 
-      // Previous pregnancies are edited purely as local state in the modal (add/remove) —
-      // sync that to the backend here: create any not-yet-persisted (draft-*) entries,
-      // and delete any real entries the doctor removed since the booking was loaded.
+      // Previous pregnancies are edited purely as local state in the modal
+      // (add/edit/remove) — sync that to the backend here: create any not-yet-persisted
+      // (draft-*) entries, push the current state of every already-persisted entry
+      // (covers edits — cheap to always resend rather than tracking a separate dirty
+      // set), and delete any real entries the doctor removed since the booking was loaded.
       for (const id of deletedPregnancyIds) {
         await api.delete(`/maternity/previous-pregnancies/${id}`);
       }
@@ -168,6 +170,22 @@ export default function MaternityPatientBinder() {
       for (const p of draftPregnancies) {
         await api.post("/maternity/previous-pregnancies", {
           bookingId: activeBookingMeta.id,
+          orderNumber: p.orderNumber,
+          outcomeType: p.outcomeType,
+          dateOfBirth: p.dateOfBirth,
+          durationOfPregnancy: p.durationOfPregnancy,
+          pregnancyLabourPuerperium: p.pregnancyLabourPuerperium,
+          modeOfDelivery: p.modeOfDelivery,
+          birthWeight: p.birthWeight,
+          sex: p.sex,
+          statusOfChild: p.statusOfChild,
+          babies: p.babies,
+          managementDetails: p.managementDetails,
+        });
+      }
+      const existingPregnancies = previousPregnancies.filter((p: any) => !(typeof p.id === "string" && p.id.startsWith("draft-")));
+      for (const p of existingPregnancies) {
+        await api.put(`/maternity/previous-pregnancies/${p.id}`, {
           orderNumber: p.orderNumber,
           outcomeType: p.outcomeType,
           dateOfBirth: p.dateOfBirth,

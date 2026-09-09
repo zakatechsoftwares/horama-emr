@@ -122,6 +122,10 @@ export function Tab1Booking({
   const [pregForm, setPregForm] = useState({
     ...DEFAULT_PREG_FORM
   });
+  // Index into previousPregnancies being edited, or null when the modal is adding a
+  // brand-new entry. handleSavePregnancy branches on this rather than having two
+  // separate save handlers.
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
 
   const handleNumberOfBabiesChange = (n: number) => {
     const count = Math.max(1, Math.min(6, Number.isFinite(n) ? n : 1));
@@ -141,7 +145,7 @@ export function Tab1Booking({
     });
   };
 
-  const handleAddPregnancy = (e: React.FormEvent) => {
+  const handleSavePregnancy = (e: React.FormEvent) => {
     e.preventDefault();
 
     const isLiveBirth = pregForm.outcomeType === "LIVE_BIRTH";
@@ -157,9 +161,14 @@ export function Tab1Booking({
       return { birthWeight: b.birthWeight, sex: b.sex, statusOfChild: statusStr };
     });
 
-    const newPreg = {
-      id: "draft-" + Date.now(),
-      orderNumber: previousPregnancies.length + 1,
+    const existing = editingIndex !== null ? previousPregnancies[editingIndex] : null;
+
+    const pregData = {
+      // Editing keeps the original id/orderNumber (so an already-persisted entry
+      // updates in place instead of looking like a new one); adding mints a fresh
+      // draft-* id, resolved to a real one on save (see handleSaveTab1 in page.tsx).
+      id: existing?.id ?? ("draft-" + Date.now()),
+      orderNumber: existing?.orderNumber ?? (previousPregnancies.length + 1),
       outcomeType: pregForm.outcomeType,
       dateOfBirth: pregForm.dateOfBirth,
       durationOfPregnancy: pregForm.durationOfPregnancy,
@@ -177,9 +186,71 @@ export function Tab1Booking({
       babies: isLiveBirth && cleanedBabies.length > 1 ? cleanedBabies : null,
       managementDetails: isLiveBirth ? null : pregForm.managementDetails
     };
-    setPreviousPregnancies([...previousPregnancies, newPreg]);
+
+    if (editingIndex !== null) {
+      const updated = [...previousPregnancies];
+      updated[editingIndex] = pregData;
+      setPreviousPregnancies(updated);
+    } else {
+      setPreviousPregnancies([...previousPregnancies, pregData]);
+    }
     setPregForm(DEFAULT_PREG_FORM);
+    setEditingIndex(null);
     setShowPregModal(false);
+  };
+
+  // Reverses the "CS: <details>" / "Complicated: <details>" / "Dead: <details>"
+  // string-combining handleSavePregnancy does on save, so the edit modal re-opens
+  // with the same split fields the doctor originally filled in.
+  const handleEditPregnancy = (idx: number) => {
+    const p = previousPregnancies[idx];
+    const isLiveBirth = (p.outcomeType || "LIVE_BIRTH") === "LIVE_BIRTH";
+
+    let modeOfDelivery = "SVD";
+    let modeOfDeliveryDetails = "";
+    if (typeof p.modeOfDelivery === "string") {
+      const [mode, ...rest] = p.modeOfDelivery.split(": ");
+      modeOfDelivery = mode;
+      modeOfDeliveryDetails = rest.join(": ");
+    }
+
+    let pregnancyLabourPuerperium = "Uncomplicated";
+    let pregnancyLabourPuerperiumDetails = "";
+    if (typeof p.pregnancyLabourPuerperium === "string" && p.pregnancyLabourPuerperium.startsWith("Complicated")) {
+      pregnancyLabourPuerperium = "Complicated";
+      pregnancyLabourPuerperiumDetails = p.pregnancyLabourPuerperium.replace(/^Complicated:\s*/, "");
+    }
+
+    const sourceBabies = Array.isArray(p.babies) && p.babies.length > 1
+      ? p.babies
+      : [{ birthWeight: p.birthWeight, sex: p.sex, statusOfChild: p.statusOfChild }];
+
+    const babies = sourceBabies.map((b: any) => {
+      let statusOfChild = "Alive";
+      let statusOfChildDetails = "";
+      if (typeof b.statusOfChild === "string" && b.statusOfChild.startsWith("Dead")) {
+        statusOfChild = "Dead";
+        statusOfChildDetails = b.statusOfChild.replace(/^Dead:\s*/, "");
+      } else if (b.statusOfChild) {
+        statusOfChild = b.statusOfChild;
+      }
+      return { birthWeight: b.birthWeight || "", sex: b.sex || "Male", statusOfChild, statusOfChildDetails };
+    });
+
+    setPregForm({
+      outcomeType: p.outcomeType || "LIVE_BIRTH",
+      dateOfBirth: p.dateOfBirth ? new Date(p.dateOfBirth).toISOString().split("T")[0] : "",
+      durationOfPregnancy: p.durationOfPregnancy || "",
+      pregnancyLabourPuerperium,
+      pregnancyLabourPuerperiumDetails,
+      modeOfDelivery: isLiveBirth ? modeOfDelivery : "SVD",
+      modeOfDeliveryDetails,
+      numberOfBabies: babies.length,
+      babies,
+      managementDetails: p.managementDetails || ""
+    });
+    setEditingIndex(idx);
+    setShowPregModal(true);
   };
 
   const handleRemovePregnancy = (idx: number) => {
@@ -439,7 +510,7 @@ export function Tab1Booking({
               </span>
             )}
           </div>
-          {!isReadOnly && <button className="btn btn-primary btn-sm" onClick={() => { setPregForm(DEFAULT_PREG_FORM); setShowPregModal(true); }}>+ Add Pregnancy</button>}
+          {!isReadOnly && <button className="btn btn-primary btn-sm" onClick={() => { setPregForm(DEFAULT_PREG_FORM); setEditingIndex(null); setShowPregModal(true); }}>+ Add Pregnancy</button>}
         </div>
         <div style={{ overflowX: "auto" }}>
           <table className="emr-table">
@@ -494,14 +565,24 @@ export function Tab1Booking({
                   <td>{p.managementDetails || "—"}</td>
                   {!isReadOnly && (
                     <td style={{ textAlign: "center" }}>
-                      <button 
-                        className="btn btn-secondary btn-sm" 
-                        style={{ padding: "4px 8px", color: "var(--red-400)", border: "1px solid var(--red-400)", background: "transparent" }}
-                        onClick={() => handleRemovePregnancy(idx)}
-                        title="Remove pregnancy"
-                      >
-                        ✕
-                      </button>
+                      <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          style={{ padding: "4px 8px" }}
+                          onClick={() => handleEditPregnancy(idx)}
+                          title="Edit pregnancy"
+                        >
+                          ✎
+                        </button>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          style={{ padding: "4px 8px", color: "var(--red-400)", border: "1px solid var(--red-400)", background: "transparent" }}
+                          onClick={() => handleRemovePregnancy(idx)}
+                          title="Remove pregnancy"
+                        >
+                          ✕
+                        </button>
+                      </div>
                     </td>
                   )}
                 </tr>
@@ -515,8 +596,8 @@ export function Tab1Booking({
         {showPregModal && mounted && typeof document !== 'undefined' && createPortal(
           <div className="modal-backdrop">
             <div className="glass modal-content animate-fade-up" style={{ width: "600px", padding: "24px" }}>
-              <h3 className="section-title">Add Previous Pregnancy</h3>
-              <form className="max-md:!grid-cols-1" onSubmit={handleAddPregnancy} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "16px" }}>
+              <h3 className="section-title">{editingIndex !== null ? "Edit Previous Pregnancy" : "Add Previous Pregnancy"}</h3>
+              <form className="max-md:!grid-cols-1" onSubmit={handleSavePregnancy} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginTop: "16px" }}>
                 <div style={{ gridColumn: "span 2" }}>
                   <label className="form-label">Pregnancy Outcome</label>
                   <SearchableSelect className="form-control" value={pregForm.outcomeType} onChange={e => setPregForm({ ...pregForm, outcomeType: e.target.value })}>
@@ -617,8 +698,8 @@ export function Tab1Booking({
                 )}
 
                 <div style={{ gridColumn: "span 2", display: "flex", justifyContent: "flex-end", gap: "12px", marginTop: "16px" }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => { setPregForm(DEFAULT_PREG_FORM); setShowPregModal(false); }}>Cancel</button>
-                  <button type="submit" className="btn btn-primary">Add Pregnancy</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => { setPregForm(DEFAULT_PREG_FORM); setEditingIndex(null); setShowPregModal(false); }}>Cancel</button>
+                  <button type="submit" className="btn btn-primary">{editingIndex !== null ? "Save Changes" : "Add Pregnancy"}</button>
                 </div>
               </form>
             </div>

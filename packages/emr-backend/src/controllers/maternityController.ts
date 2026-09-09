@@ -2,6 +2,7 @@ import { Router } from "express";
 import { authenticate, authorize } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 import prisma from "../lib/prisma";
+import { Prisma } from "@prisma/client";
 import { calculateEDD, calculateEGA, calculateGestationalAgeDays } from "../utils/ancCalculators";
 
 const router = Router();
@@ -298,6 +299,43 @@ router.post("/previous-pregnancies", async (req, res) => {
     res.status(201).json(prev);
   } catch (error: any) {
     res.status(500).json({ error: "Failed to add previous pregnancy" });
+  }
+});
+
+router.put("/previous-pregnancies/:id", async (req, res) => {
+  try {
+    const existing = await prisma.ancPreviousPregnancy.findUnique({ where: { id: req.params.id as string }, select: { bookingId: true } });
+    if (!existing) return res.status(404).json({ error: "Previous pregnancy record not found" });
+
+    const lockError = await getAncEditLockError(existing.bookingId);
+    if (lockError) return res.status(403).json({ error: lockError });
+
+    const { orderNumber, outcomeType, dateOfBirth, durationOfPregnancy, pregnancyLabourPuerperium, modeOfDelivery, placeOfBirth, birthWeight, sex, statusOfChild, babies, managementDetails } = req.body;
+
+    const updated = await prisma.ancPreviousPregnancy.update({
+      where: { id: req.params.id as string },
+      data: {
+        orderNumber: Number(orderNumber),
+        outcomeType: outcomeType || "LIVE_BIRTH",
+        dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : null,
+        durationOfPregnancy,
+        pregnancyLabourPuerperium,
+        modeOfDelivery,
+        placeOfBirth,
+        birthWeight,
+        sex,
+        statusOfChild,
+        // Same convention as create: only set for an actual multiple pregnancy, and
+        // explicitly cleared (Prisma.JsonNull, not plain null, since this is a JSON
+        // column) when an edit turns a multiple back into a singleton — Prisma leaves
+        // the field untouched on `undefined`.
+        babies: Array.isArray(babies) && babies.length > 1 ? babies : Prisma.JsonNull,
+        managementDetails
+      }
+    });
+    res.json(updated);
+  } catch (error: any) {
+    res.status(500).json({ error: "Failed to update previous pregnancy" });
   }
 });
 
