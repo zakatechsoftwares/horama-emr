@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/authStore";
+import { bloodGroupLabel } from "@/lib/bloodLabels";
 
 interface Investigation {
   id: string;
@@ -199,9 +200,24 @@ export default function DoctorResultsPage() {
                         </div>
                       )}
                       {inv.resultData && (
+                        // Each branch below matches one resultData shape the lab result-entry
+                        // page (laboratory/result/[invId]/page.tsx's submitFinalResult) can
+                        // produce — there's no generic fallback besides raw JSON, so a new
+                        // result format (a new entry in servicesController's
+                        // VALID_RESULT_TEMPLATES) needs its own block added here too, or its
+                        // results will show as unreadable JSON on this page. Also keep
+                        // components/PatientHistoryModal.tsx's matching block in sync.
                         <div style={{ fontSize: "0.85rem", padding: "12px", background: "rgba(0,0,0,0.15)", borderRadius: "var(--radius-sm)", border: "1px solid rgba(255,255,255,0.05)" }}>
                           {typeof inv.resultData === "string" ? (
                             <pre style={{ whiteSpace: "pre-wrap", margin: 0, fontFamily: "inherit" }}>{inv.resultData}</pre>
+                          ) : inv.resultData.bloodGrouping ? (
+                            <div>
+                              <div><strong>Forward Grouping:</strong> Anti-A {inv.resultData.bloodGrouping.forwardGrouping?.antiA || "—"}, Anti-B {inv.resultData.bloodGrouping.forwardGrouping?.antiB || "—"}, Anti-D {inv.resultData.bloodGrouping.forwardGrouping?.antiD || "—"}</div>
+                              <div style={{ marginTop: 6 }}><strong>Reverse Grouping:</strong> A-Cells {inv.resultData.bloodGrouping.reverseGrouping?.aCells || "—"}, B-Cells {inv.resultData.bloodGrouping.reverseGrouping?.bCells || "—"}</div>
+                              <div style={{ marginTop: 6 }}><strong>Interpreted Blood Group:</strong> {inv.resultData.bloodGrouping.interpretedGroup ? bloodGroupLabel(inv.resultData.bloodGrouping.interpretedGroup) : "N/A"}</div>
+                              {inv.resultData.bloodGrouping.method && <div style={{ marginTop: 6 }}><strong>Method:</strong> {inv.resultData.bloodGrouping.method}</div>}
+                              {inv.resultData.bloodGrouping.remarks && <div style={{ marginTop: 6 }}><strong>Remarks:</strong> {inv.resultData.bloodGrouping.remarks}</div>}
+                            </div>
                           ) : inv.resultData.parameters ? (
                             <div className="overflow-x-auto"><table style={{ width: "100%", borderCollapse: "collapse" }}>
                               <thead>
