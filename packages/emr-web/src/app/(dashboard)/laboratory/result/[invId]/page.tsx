@@ -310,11 +310,12 @@ export default function LabResultPage() {
 
   const submitFinalResult = async () => {
     // Each resultData shape branched here needs a matching rendering block in
-    // components/PatientHistoryModal.tsx's "Structured resultData" section under
-    // Investigations & Diagnostic Results — that view has no generic fallback for
-    // an unrecognized shape, so a new format added only here (or only to
-    // VALID_RESULT_TEMPLATES in servicesController.ts) will show nothing in Past
-    // Medical Records until PatientHistoryModal.tsx is updated too.
+    // BOTH components/PatientHistoryModal.tsx's "Structured resultData" section
+    // (Investigations & Diagnostic Results) AND doctor/results/page.tsx — neither
+    // view has a readable generic fallback for an unrecognized shape, so a new
+    // format added only here (or only to VALID_RESULT_TEMPLATES in
+    // servicesController.ts) will show nothing (or raw JSON) there until both are
+    // updated too.
     let finalResultData: any = rawTextData;
 
     if (isMcs) {

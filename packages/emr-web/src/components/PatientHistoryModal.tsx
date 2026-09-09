@@ -524,7 +524,8 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                                 produce — there's no generic fallback here, so a new result
                                 format (a new entry in servicesController's
                                 VALID_RESULT_TEMPLATES) needs its own block added below or its
-                                results will silently show nothing in Past Medical Records. */}
+                                results will silently show nothing in Past Medical Records.
+                                Also keep doctor/results/page.tsx's matching block in sync. */}
                             {inv.resultData && typeof inv.resultData !== "string" && (
                               <div style={{ marginTop: 8 }}>
                                 {/* Blood Grouping — same fields as the result-entry confirmation
