@@ -15,7 +15,7 @@ interface Admission {
     phone: string | null;
   };
   bed?: {
-    bedNumber: string;
+    bedNo: string;
     ward: { name: string };
   };
   admittedBy: { firstName: string; lastName: string };
@@ -89,7 +89,7 @@ export default function DoctorInpatientsPage() {
                       {adm.bed ? (
                         <>
                           <div style={{ fontWeight: 600 }}>{adm.bed.ward.name}</div>
-                          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Bed: {adm.bed.bedNumber}</div>
+                          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Bed: {adm.bed.bedNo}</div>
                         </>
                       ) : (
                         <span style={{ color: "var(--amber-400)", fontWeight: 600 }}>Unassigned</span>
