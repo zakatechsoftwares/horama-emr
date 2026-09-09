@@ -292,6 +292,18 @@ const ANC_FH_FIELDS = [
 const buildAncChecklist = (data: any, fields: { key: string; label: string; detailKey: string }[]) =>
   fields.map((f) => ({ label: f.label, present: !!data[f.key], details: data[f.key] ? data[f.detailKey] : undefined }));
 
+// Same labels/logic as Tab1Booking's Previous Pregnancies table (doctor/maternity/
+// [patientId]/components/Tab1Booking.tsx) — kept in sync intentionally so this
+// read-only view renders identically to the live booking form.
+const PREGNANCY_OUTCOME_LABELS: Record<string, string> = {
+  LIVE_BIRTH: "Live Birth / Delivery",
+  MISCARRIAGE: "Miscarriage",
+  ECTOPIC_PREGNANCY: "Ectopic Pregnancy",
+  MOLAR_PREGNANCY: "Gestational Trophoblastic Disease (Molar Pregnancy)",
+  OTHER: "Other",
+};
+const isCsDelivery = (p: any) => typeof p.modeOfDelivery === "string" && p.modeOfDelivery.toUpperCase().startsWith("CS");
+
 // Mirrors the flags computed on the ANC patient binder header
 // (doctor/maternity/[patientId]/page.tsx) so the same red flags a doctor sees while
 // working the booking also show up here when reviewing past records.
@@ -305,7 +317,7 @@ const buildAncRedFlags = (booking: any): string[] => {
   if (mh?.fhSickleCell) flags.push("Sickle Cell Risk");
   if (pa?.riskAssessmentStatus === "High risk") flags.push("High Risk Assessment");
   if (mh?.hypertension) flags.push("Hypertension (PMH)");
-  if (prevPreg.some((p: any) => typeof p.modeOfDelivery === "string" && p.modeOfDelivery.toUpperCase().startsWith("CS"))) {
+  if (prevPreg.some(isCsDelivery)) {
     flags.push("Previous CS");
   }
   if (booking.patient?.bloodGroup && booking.patient.bloodGroup.endsWith("_NEGATIVE")) {
@@ -376,34 +388,71 @@ const AncRecordDetail = ({ booking }: { booking: any }) => {
         </SectionCard>
       )}
 
-      {prevPreg.length > 0 && (
-        <SectionCard title={`Previous Pregnancies (${prevPreg.length})`}>
+      {prevPreg.length > 0 && (() => {
+        const csCount = prevPreg.filter(isCsDelivery).length;
+        return (
+        <SectionCard title="Previous Pregnancies">
+          {csCount > 0 && (
+            <span style={{ background: "rgba(239,68,68,0.1)", color: "var(--red-400)", padding: "4px 8px", borderRadius: 4, fontSize: "0.8rem", fontWeight: 700, marginBottom: 12, display: "inline-block" }}>
+              {csCount} Previous CS
+            </span>
+          )}
           <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+            <table className="emr-table">
               <thead>
                 <tr>
-                  {["#", "Duration", "Mode of Delivery", "Place of Birth", "Birth Weight", "Sex", "Outcome"].map((h) => (
-                    <th key={h} style={{ padding: "6px 10px", textAlign: "left", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", borderBottom: "1px solid var(--border-color)" }}>{h}</th>
-                  ))}
+                  <th>No.</th>
+                  <th>Outcome</th>
+                  <th>Year</th>
+                  <th>Duration (wks)</th>
+                  <th>Preg, Labour & Puerperium</th>
+                  <th>Mode of Delivery</th>
+                  <th>Birth Weight (kg)</th>
+                  <th>Sex</th>
+                  <th>Status of Child</th>
+                  <th>Details</th>
                 </tr>
               </thead>
               <tbody>
-                {prevPreg.map((p: any) => (
-                  <tr key={p.id} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                    <td style={{ padding: "8px 10px" }}>{p.orderNumber}</td>
-                    <td style={{ padding: "8px 10px" }}>{p.durationOfPregnancy || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{p.modeOfDelivery || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{p.placeOfBirth || "—"}</td>
-                    <td style={{ padding: "8px 10px" }}>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.birthWeight || "—").join(", ") : (p.birthWeight || "—")}</td>
-                    <td style={{ padding: "8px 10px" }}>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.sex || "—").join(", ") : (p.sex || "—")}</td>
-                    <td style={{ padding: "8px 10px" }}>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.statusOfChild || "—").join(", ") : (p.statusOfChild || "—")}</td>
+                {(() => { let csSeen = 0; return prevPreg.map((p: any, idx: number) => {
+                  const outcome = p.outcomeType || "LIVE_BIRTH";
+                  const isLiveBirth = outcome === "LIVE_BIRTH";
+                  const isCs = isCsDelivery(p);
+                  if (isCs) csSeen++;
+                  return (
+                  <tr key={p.id || idx}>
+                    <td>{p.orderNumber || idx + 1}</td>
+                    <td>
+                      <span className={`badge ${isLiveBirth ? "badge-teal" : "badge-amber"}`}>{PREGNANCY_OUTCOME_LABELS[outcome] || outcome}</span>
+                      {Array.isArray(p.babies) && p.babies.length > 1 && (
+                        <span className="badge badge-amber" style={{ marginLeft: 6 }}>
+                          {p.babies.length === 2 ? "Twins" : p.babies.length === 3 ? "Triplets" : p.babies.length === 4 ? "Quadruplets" : `${p.babies.length} babies`}
+                        </span>
+                      )}
+                    </td>
+                    <td>{p.dateOfBirth ? new Date(p.dateOfBirth).getFullYear() : "—"}</td>
+                    <td>{p.durationOfPregnancy}</td>
+                    <td>{p.pregnancyLabourPuerperium || "—"}</td>
+                    <td>
+                      {isCs ? (
+                        <span style={{ color: "var(--red-400)", fontWeight: 600 }}>{p.modeOfDelivery} ({csSeen === 1 ? "1st" : csSeen === 2 ? "2nd" : csSeen === 3 ? "3rd" : `${csSeen}th`} CS)</span>
+                      ) : (
+                        p.modeOfDelivery || "—"
+                      )}
+                    </td>
+                    <td>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.birthWeight || "—").join(", ") : (p.birthWeight || "—")}</td>
+                    <td>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.sex || "—").join(", ") : (p.sex || "—")}</td>
+                    <td>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.statusOfChild || "—").join(", ") : (p.statusOfChild || "—")}</td>
+                    <td>{p.managementDetails || "—"}</td>
                   </tr>
-                ))}
+                  );
+                }); })()}
               </tbody>
             </table>
           </div>
         </SectionCard>
-      )}
+        );
+      })()}
 
       {pa && (
         <SectionCard title="Primary Assessment (Booking Visit)">
