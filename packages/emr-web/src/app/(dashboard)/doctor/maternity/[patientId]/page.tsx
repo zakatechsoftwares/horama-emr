@@ -46,7 +46,7 @@ export default function MaternityPatientBinder() {
   const activeBookingMeta = bookings.find((b: any) => b.status === "ACTIVE") || bookings[0];
 
   // 3. If active booking, fetch full booking details
-  const { data: bookingDetails } = useQuery({
+  const { data: bookingDetails, isError: bookingDetailsError, refetch: refetchBookingDetails } = useQuery({
     queryKey: ["anc-booking", activeBookingMeta?.id],
     queryFn: () => api.get(`/maternity/bookings/${activeBookingMeta.id}`).then((r) => r.data),
     enabled: !!activeBookingMeta?.id
@@ -377,7 +377,12 @@ export default function MaternityPatientBinder() {
         </div>
 
         {/* TAB CONTENT */}
-        {!bookingDetails ? (
+        {bookingDetailsError ? (
+          <div style={{ padding: 40, textAlign: "center" }}>
+            <div style={{ color: "var(--red-400)", fontWeight: 600, marginBottom: 12 }}>Failed to load booking details.</div>
+            <button className="btn btn-secondary btn-sm" onClick={() => refetchBookingDetails()}>↻ Retry</button>
+          </div>
+        ) : !bookingDetails ? (
           <div style={{ padding: 40, textAlign: "center" }}>Loading booking details...</div>
         ) : (
           <div className="animate-fade-up">
