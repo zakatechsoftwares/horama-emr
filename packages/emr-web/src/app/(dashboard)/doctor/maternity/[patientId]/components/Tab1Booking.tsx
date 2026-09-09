@@ -66,6 +66,11 @@ export function Tab1Booking({
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
+  // modeOfDelivery is stored as "CS" or "CS: <details>" (see pregForm below), so a
+  // prefix check catches both rather than an exact-equality check.
+  const isCsDelivery = (p: any) => typeof p.modeOfDelivery === "string" && p.modeOfDelivery.toUpperCase().startsWith("CS");
+  const csCount = previousPregnancies.filter(isCsDelivery).length;
+
   // Billing plan option labels come from the actual ANC-category Service catalog
   // (whatever an admin has configured under Admin -> Services, category ANC) rather
   // than a hardcoded description, so the doctor sees the real plan name and price —
@@ -426,7 +431,14 @@ export function Tab1Booking({
       {/* 3. Previous Pregnancies */}
       <div className="glass" style={{ padding: "20px 24px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-          <h3 className="section-title" style={{ margin: 0 }}>Previous Pregnancies</h3>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <h3 className="section-title" style={{ margin: 0 }}>Previous Pregnancies</h3>
+            {csCount > 0 && (
+              <span style={{ background: "rgba(239,68,68,0.1)", color: "var(--red-400)", padding: "4px 8px", borderRadius: 4, fontSize: "0.8rem", fontWeight: 700 }}>
+                {csCount} Previous CS
+              </span>
+            )}
+          </div>
           {!isReadOnly && <button className="btn btn-primary btn-sm" onClick={() => { setPregForm(DEFAULT_PREG_FORM); setShowPregModal(true); }}>+ Add Pregnancy</button>}
         </div>
         <div style={{ overflowX: "auto" }}>
@@ -450,9 +462,11 @@ export function Tab1Booking({
               {previousPregnancies.length === 0 && (
                 <tr><td colSpan={isReadOnly ? 10 : 11} style={{ textAlign: "center", padding: "24px", color: "var(--text-muted)" }}>No previous pregnancies recorded.</td></tr>
               )}
-              {previousPregnancies.map((p: any, idx: number) => {
+              {(() => { let csSeen = 0; return previousPregnancies.map((p: any, idx: number) => {
                 const outcome = p.outcomeType || "LIVE_BIRTH";
                 const isLiveBirth = outcome === "LIVE_BIRTH";
+                const isCs = isCsDelivery(p);
+                if (isCs) csSeen++;
                 return (
                 <tr key={p.id || idx}>
                   <td>{p.orderNumber || idx + 1}</td>
@@ -467,7 +481,13 @@ export function Tab1Booking({
                   <td>{p.dateOfBirth ? new Date(p.dateOfBirth).getFullYear() : "—"}</td>
                   <td>{p.durationOfPregnancy}</td>
                   <td>{p.pregnancyLabourPuerperium || "—"}</td>
-                  <td>{p.modeOfDelivery || "—"}</td>
+                  <td>
+                    {isCs ? (
+                      <span style={{ color: "var(--red-400)", fontWeight: 600 }}>{p.modeOfDelivery} ({csSeen === 1 ? "1st" : csSeen === 2 ? "2nd" : csSeen === 3 ? "3rd" : `${csSeen}th`} CS)</span>
+                    ) : (
+                      p.modeOfDelivery || "—"
+                    )}
+                  </td>
                   <td>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.birthWeight || "—").join(", ") : (p.birthWeight || "—")}</td>
                   <td>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.sex || "—").join(", ") : (p.sex || "—")}</td>
                   <td>{Array.isArray(p.babies) && p.babies.length > 1 ? p.babies.map((b: any) => b.statusOfChild || "—").join(", ") : (p.statusOfChild || "—")}</td>
@@ -486,7 +506,7 @@ export function Tab1Booking({
                   )}
                 </tr>
                 );
-              })}
+              }); })()}
             </tbody>
           </table>
         </div>
