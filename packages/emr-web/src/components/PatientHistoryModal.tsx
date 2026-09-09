@@ -518,7 +518,13 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                               </div>
                             )}
 
-                            {/* Structured resultData (Lab Parameters, Biometrics, Images) */}
+                            {/* Structured resultData (Lab Parameters, Biometrics, Images).
+                                Each block below matches one shape the lab result-entry page
+                                (laboratory/result/[invId]/page.tsx's submitFinalResult) can
+                                produce — there's no generic fallback here, so a new result
+                                format (a new entry in servicesController's
+                                VALID_RESULT_TEMPLATES) needs its own block added below or its
+                                results will silently show nothing in Past Medical Records. */}
                             {inv.resultData && typeof inv.resultData !== "string" && (
                               <div style={{ marginTop: 8 }}>
                                 {/* Blood Grouping — same fields as the result-entry confirmation

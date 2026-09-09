@@ -100,6 +100,12 @@ router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Re
 // (deliberately separate from the admin create/update endpoint above: this is a lab
 // methodology decision, not a billing/catalog one, so LAB_TECHNICIAN/LAB_SCIENTIST can set
 // it directly without needing admin to pre-configure it when the service is created).
+// Adding a new format here means a new resultData shape for the lab result-entry
+// page (laboratory/result/[invId]/page.tsx) to construct — Past Medical Records
+// (components/PatientHistoryModal.tsx, the "Structured resultData" block under
+// Investigations & Diagnostic Results) has a dedicated rendering branch per format
+// and does NOT fall back to a generic renderer for these, so it must also gain a
+// matching block or the new format's results will silently show nothing there.
 const VALID_RESULT_TEMPLATES = [null, "MCS", "BLOOD_GROUPING"];
 router.patch(
   "/:id/result-format",
