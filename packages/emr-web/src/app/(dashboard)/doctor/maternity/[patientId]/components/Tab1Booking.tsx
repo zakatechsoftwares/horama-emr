@@ -359,6 +359,19 @@ export function Tab1Booking({
               <label className="form-label">Other Past History</label>
               <input type="text" className="form-control" value={medicalHistory.otherPastHistory || ""} onChange={e => handleMhChange("otherPastHistory", e.target.value)} />
             </div>
+            <div style={{ gridColumn: "span 2", marginTop: 8, padding: 12, background: "rgba(239,68,68,0.06)", border: "1px solid rgba(239,68,68,0.25)", borderRadius: 8 }}>
+              <label className="form-label" style={{ color: "var(--red-400)" }}>🚩 Red Flag</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Anything significant that should stand out on this ANC record, e.g. Previous eclampsia..."
+                value={medicalHistory.redFlag || ""}
+                onChange={e => handleMhChange("redFlag", e.target.value)}
+              />
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 6 }}>
+                Shown as a red flag badge at the top of this patient's ANC record.
+              </div>
+            </div>
           </div>
         )}
       </div>

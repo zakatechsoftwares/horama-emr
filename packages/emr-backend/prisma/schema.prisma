@@ -1740,6 +1740,9 @@ model AncMedicalHistory {
   epilepsy                 Boolean    @default(false)
   epilepsyDetails          String?
   otherPastHistory         String?
+  // Free-text — anything the doctor wants surfaced as a red-flag badge on the ANC
+  // binder header, not tied to one of the checkboxes above (e.g. "Previous eclampsia").
+  redFlag                  String?
   
   fhMultiplePregnancy      Boolean    @default(false)
   fhMultipleRelation       String?
