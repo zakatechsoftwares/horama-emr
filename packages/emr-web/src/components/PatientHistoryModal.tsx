@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { bloodGroupLabel } from "@/lib/bloodLabels";
 
 const statusBadge = (status: string) => {
   const colors: any = {
@@ -520,6 +521,24 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                             {/* Structured resultData (Lab Parameters, Biometrics, Images) */}
                             {inv.resultData && typeof inv.resultData !== "string" && (
                               <div style={{ marginTop: 8 }}>
+                                {/* Blood Grouping — same fields as the result-entry confirmation
+                                    view (laboratory/result/[invId]/page.tsx), previously not
+                                    rendered here at all. */}
+                                {inv.resultData.bloodGrouping && (
+                                  <div style={{ marginTop: 8 }}>
+                                    <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase", marginBottom: 4, fontWeight: 700 }}>
+                                      Blood Grouping:
+                                    </div>
+                                    <div style={{ background: "rgba(0,0,0,0.25)", padding: 10, borderRadius: 6, border: "1px solid rgba(255,255,255,0.05)", fontSize: "0.85rem" }}>
+                                      <div><strong>Forward Grouping:</strong> Anti-A {inv.resultData.bloodGrouping.forwardGrouping?.antiA || "—"}, Anti-B {inv.resultData.bloodGrouping.forwardGrouping?.antiB || "—"}, Anti-D {inv.resultData.bloodGrouping.forwardGrouping?.antiD || "—"}</div>
+                                      <div style={{ marginTop: 6 }}><strong>Reverse Grouping:</strong> A-Cells {inv.resultData.bloodGrouping.reverseGrouping?.aCells || "—"}, B-Cells {inv.resultData.bloodGrouping.reverseGrouping?.bCells || "—"}</div>
+                                      <div style={{ marginTop: 6 }}><strong>Interpreted Blood Group:</strong> {inv.resultData.bloodGrouping.interpretedGroup ? bloodGroupLabel(inv.resultData.bloodGrouping.interpretedGroup) : "N/A"}</div>
+                                      {inv.resultData.bloodGrouping.method && <div style={{ marginTop: 6 }}><strong>Method:</strong> {inv.resultData.bloodGrouping.method}</div>}
+                                      {inv.resultData.bloodGrouping.remarks && <div style={{ marginTop: 6 }}><strong>Remarks:</strong> {inv.resultData.bloodGrouping.remarks}</div>}
+                                    </div>
+                                  </div>
+                                )}
+
                                 {/* 0. MCS (Microscopy, Culture & Sensitivity) */}
                                 {inv.resultData.mcs && (
                                   <div style={{ marginTop: 8 }}>
