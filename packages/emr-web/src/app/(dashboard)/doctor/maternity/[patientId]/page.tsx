@@ -11,6 +11,7 @@ import { Tab4Pelvic } from "./components/Tab4Pelvic";
 import { Tab5Postnatal } from "./components/Tab5Postnatal";
 import { submitAncEncounter } from "./lib/ancBilling";
 import { useAuthStore } from "@/store/authStore";
+import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 import toast from "react-hot-toast";
 
 export default function MaternityPatientBinder() {
@@ -20,6 +21,7 @@ export default function MaternityPatientBinder() {
   const [activeTab, setActiveTab] = useState(1);
   const [showRestoreBanner, setShowRestoreBanner] = useState(false);
   const [cachedDraft, setCachedDraft] = useState<any>(null);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
 
   // Global State for all tabs
   const [bookingData, setBookingData] = useState<any>({});
@@ -331,6 +333,9 @@ export default function MaternityPatientBinder() {
             )}
           </div>
           <div style={{ textAlign: "right" }}>
+            <button className="btn btn-secondary btn-sm" style={{ marginBottom: 10 }} onClick={() => setShowHistoryModal(true)}>
+              📖 View Medical History
+            </button>
             <div style={{ fontSize: "1.8rem", fontWeight: 700, color: "var(--teal-400)" }}>{activeBookingMeta.egaAtBooking || "—"}</div>
             <div style={{ color: "var(--text-muted)" }}>EDD: {activeBookingMeta.edd ? new Date(activeBookingMeta.edd).toLocaleDateString() : "—"}</div>
           </div>
@@ -434,6 +439,10 @@ export default function MaternityPatientBinder() {
           </div>
         </div>
       </div>
+
+      {showHistoryModal && (
+        <PatientHistoryModal patientId={patient.id} onClose={() => setShowHistoryModal(false)} />
+      )}
     </>
   );
 }
