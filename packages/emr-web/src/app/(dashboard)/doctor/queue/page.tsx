@@ -21,7 +21,23 @@ interface Visit {
   vitalSigns: any;
   patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; phone: string; gender: string | null };
   type?: string;
+  notes?: string | null;
   encounter?: { id: string; status: string; doctorId: string; type: string };
+}
+
+// Recovers the date/time/cause of death the applicant (e.g. reception, from the
+// mortality register) already captured — see certificatesController.ts's
+// apply-death-cert, which always appends this tag as the last thing in `notes`.
+function parseDeathInfo(notes: string | null | undefined): { dateOfDeath?: string; timeOfDeath?: string; immediateCause?: string } | null {
+  if (!notes) return null;
+  const marker = "[DEATH_INFO]";
+  const idx = notes.indexOf(marker);
+  if (idx === -1) return null;
+  try {
+    return JSON.parse(notes.slice(idx + marker.length).trim());
+  } catch {
+    return null;
+  }
 }
 
 export default function DoctorQueuePage() {
@@ -238,9 +254,12 @@ export default function DoctorQueuePage() {
       )}
 
       {deathCertTarget && (
-        <DeathCertificateModal 
-          initialPatient={deathCertTarget.patient} 
-          onClose={() => setDeathCertTarget(null)} 
+        <DeathCertificateModal
+          initialPatient={deathCertTarget.patient}
+          initialDateOfDeath={parseDeathInfo(deathCertTarget.notes)?.dateOfDeath || undefined}
+          initialTimeOfDeath={parseDeathInfo(deathCertTarget.notes)?.timeOfDeath || undefined}
+          initialImmediateCause={parseDeathInfo(deathCertTarget.notes)?.immediateCause || undefined}
+          onClose={() => setDeathCertTarget(null)}
           onSuccess={async () => {
             try {
               await api.patch(`/visits/${deathCertTarget.id}`, { status: "COMPLETED" });
