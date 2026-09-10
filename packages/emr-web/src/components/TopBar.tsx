@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { NotificationType } from "@emr/shared";
+import { NotificationType, UserRole } from "@emr/shared";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { useUIStore } from "@/store/uiStore";
 import { playAlertTone, unlockAudioAlert } from "@/lib/audioAlert";
@@ -17,6 +17,108 @@ interface Notification {
   type: NotificationType;
   isRead: boolean;
   createdAt: string;
+  payload?: Record<string, any> | null;
+}
+
+// Per-role list/detail page for each entity a notification's payload can carry.
+// Only roles with an actual page to land on are listed — anything else falls
+// through to no link rather than guessing a URL that doesn't exist.
+const INVOICE_PATH_BY_ROLE: Partial<Record<UserRole, string>> = {
+  [UserRole.CASHIER]: "/cashier/invoices",
+  [UserRole.ACCOUNTANT]: "/accountant/invoices",
+  [UserRole.PROPRIETOR]: "/proprietor/invoices",
+  [UserRole.RECEPTIONIST]: "/reception/hmo/invoices",
+};
+const REQUISITIONS_PATH_BY_ROLE: Partial<Record<UserRole, string>> = {
+  [UserRole.ADMIN]: "/admin/requisitions",
+  [UserRole.PROPRIETOR]: "/proprietor/requisitions",
+  [UserRole.ACCOUNTANT]: "/accountant/requisitions",
+  [UserRole.PHARMACIST]: "/pharmacy/requisitions",
+  [UserRole.PHARMACY_TECH]: "/pharmacy/requisitions",
+  [UserRole.NURSE]: "/nurse/requisitions",
+  [UserRole.LAB_SCIENTIST]: "/laboratory/requisitions",
+  [UserRole.LAB_TECHNICIAN]: "/laboratory/requisitions",
+};
+const FAMILY_PATH_BY_ROLE: Partial<Record<UserRole, string>> = {
+  [UserRole.PROPRIETOR]: "/proprietor/family",
+  [UserRole.ACCOUNTANT]: "/accountant/family",
+  [UserRole.CASHIER]: "/cashier/family",
+};
+const WALLETS_PATH_BY_ROLE: Partial<Record<UserRole, string>> = {
+  [UserRole.CASHIER]: "/cashier/patient-wallets",
+  [UserRole.ACCOUNTANT]: "/accountant/patient-wallets",
+  [UserRole.PROPRIETOR]: "/proprietor/patient-wallets",
+  [UserRole.ADMIN]: "/admin/patient-wallets",
+};
+
+// Resolves a notification to where its subject actually lives, for the role of
+// whoever is currently viewing it (the same notification can go to several
+// roles that each view the underlying record at a different URL — an invoice
+// looks different to a CASHIER than to a RECEPTIONIST, say). Each backend call
+// site's payload shape is what's switched on here; a new notification type or
+// payload shape needs a matching case added below or it will just not be
+// clickable (falls through to null), same convention as the other "new format
+// needs a matching block" comments elsewhere in this codebase.
+function getNotificationLink(n: Notification, role?: UserRole): string | null {
+  const p = n.payload || {};
+  if (typeof p.link === "string") return p.link; // explicit override set at the call site
+
+  switch (n.type) {
+    case NotificationType.APPROVAL_REQUEST:
+      return p.invoiceId && role === UserRole.PROPRIETOR ? `/proprietor/invoices/${p.invoiceId}` : null;
+
+    case NotificationType.INVOICE_GENERATED:
+    case NotificationType.PAYMENT_RECEIVED: {
+      if (!p.invoiceId || !role) return null;
+      const base = INVOICE_PATH_BY_ROLE[role];
+      return base ? `${base}/${p.invoiceId}` : null;
+    }
+
+    case NotificationType.PRESCRIPTION_READY:
+      return p.prescriptionId ? `/pharmacy/dispense/${p.prescriptionId}` : null;
+
+    case NotificationType.RESULT_AVAILABLE:
+      return p.investigationId ? `/laboratory/result/${p.investigationId}` : null;
+
+    case NotificationType.SYSTEM_MESSAGE:
+      // Dispute / dispute-reply — doctor and lab staff both use the same result page.
+      if (p.investigationId) return `/laboratory/result/${p.investigationId}`;
+      // Blood transfusion request / cross-match / reaction — list-only pages, no per-request route.
+      if (p.requestId) return role === UserRole.DOCTOR ? "/doctor/blood-transfusion" : "/laboratory/blood-bank";
+      return null;
+
+    case NotificationType.STOCK_ALERT:
+      return role === UserRole.PHARMACIST || role === UserRole.PHARMACY_TECH ? "/pharmacy/alerts" : null;
+
+    case NotificationType.QUEUE_UPDATE:
+      if (p.status === "WAITING_TRIAGE" && p.visitId) return `/nurse/vitals/${p.visitId}`;
+      if (p.status === "WAITING_DOCTOR" && p.visitId && p.patientId) return `/doctor/encounter/new?visitId=${p.visitId}&patientId=${p.patientId}`;
+      if (p.status === "WAITING_PHARMACY") return "/pharmacy";
+      if (p.status === "WAITING_PAYMENT") return "/cashier";
+      return null;
+
+    case NotificationType.GENERAL:
+      if (p.admissionId) return "/nurse/admissions";
+      if (p.invoiceId && role) {
+        const base = INVOICE_PATH_BY_ROLE[role];
+        return base ? `${base}/${p.invoiceId}` : null;
+      }
+      if (p.requisitionId && role) return REQUISITIONS_PATH_BY_ROLE[role] ?? null;
+      if (p.payrollId) {
+        if (role === UserRole.PROPRIETOR) return "/proprietor/payroll";
+        if (role === UserRole.ACCOUNTANT) return "/accountant/payroll";
+        return null;
+      }
+      if (p.familyProfileId && role) {
+        if (role === UserRole.ADMIN) return `/admin/family/${p.familyProfileId}`;
+        return FAMILY_PATH_BY_ROLE[role] ?? null;
+      }
+      if (p.walletPatientId && role) return WALLETS_PATH_BY_ROLE[role] ?? null;
+      return null;
+
+    default:
+      return null;
+  }
 }
 
 interface TopBarProps {
@@ -206,20 +308,22 @@ export function TopBar({ title, subtitle }: TopBarProps) {
                 No new notifications
               </div>
             ) : (
-              notifs.slice(0, 10).map((n) => (
+              notifs.slice(0, 10).map((n) => {
+                const link = getNotificationLink(n, user?.role);
+                return (
                 <div
                   key={n.id}
                   onClick={() => {
                     markRead(n.id);
-                    if ((n as any).payload?.link) {
-                      router.push((n as any).payload.link);
+                    if (link) {
+                      router.push(link);
                       setShowNotifs(false);
                     }
                   }}
                   style={{
                     padding: "12px 16px",
                     borderBottom: "1px solid rgba(255,255,255,0.04)",
-                    cursor: "pointer",
+                    cursor: link ? "pointer" : "default",
                     background: n.isRead ? "transparent" : "rgba(26,94,140,0.05)",
                     transition: "background 0.15s",
                   }}
@@ -237,7 +341,8 @@ export function TopBar({ title, subtitle }: TopBarProps) {
                     )}
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         )}

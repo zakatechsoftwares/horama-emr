@@ -146,7 +146,7 @@ router.all("/moniepoint-webhook", async (req, res) => {
           NotificationType.GENERAL,
           "Patient Wallet Deposit Received",
           `A deposit of ₦${actualAmount} via ${method} has been verified.`,
-          { patientId: transaction.patientId }
+          { walletPatientId: transaction.patientId }
         );
         return res.status(200).json({ success: true });
       }
@@ -1167,7 +1167,7 @@ router.post(
             NotificationType.GENERAL,
             "Patient Wallet Deposit Received",
             `A deposit of ₦${actualAmount} via ${method} (Manually Confirmed) has been recorded.`,
-            { patientId: updatedTx.patientId }
+            { walletPatientId: updatedTx.patientId }
           );
         }
 
