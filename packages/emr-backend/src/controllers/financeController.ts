@@ -3,7 +3,7 @@ import prisma from "../lib/prisma";
 import bcrypt from "bcryptjs";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole, NotificationType } from "@emr/shared";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 import { calculatePAYE2025 } from "../utils/taxCalculator";
 const router = Router();
 
@@ -413,14 +413,12 @@ router.put("/payroll/:id", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), 
       }
     });
 
-    wsManager.broadcast(
+    await notifyRoles(
+      [UserRole.PROPRIETOR, UserRole.ACCOUNTANT],
       NotificationType.GENERAL,
-      {
-        title: "Payroll Updated",
-        message: "A staff payroll entry has been updated.",
-        payrollId: updated.id,
-      },
-      [UserRole.PROPRIETOR, UserRole.ACCOUNTANT]
+      "Payroll Updated",
+      "A staff payroll entry has been updated.",
+      { payrollId: updated.id }
     );
 
     res.json(updated);

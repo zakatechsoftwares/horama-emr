@@ -2,7 +2,7 @@ import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole, NotificationType } from "@emr/shared";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles, notifyUser } from "../lib/notify";
 
 const router = Router();
 router.use(authenticate);
@@ -100,14 +100,12 @@ router.post(
     });
 
     // Notify Admin — with higher urgency label if URGENT
-    wsManager.broadcast(
+    await notifyRoles(
+      [UserRole.ADMIN],
       NotificationType.GENERAL,
-      {
-        title: isUrgent ? "🚨 URGENT Purchase Requisition" : "New Purchase Requisition",
-        message: `${requisition.requestedBy.firstName} ${requisition.requestedBy.lastName} (${department}) requested ${quantity}x ${itemDescription}${isUrgent ? " — URGENT" : ""}`,
-        requisitionId: requisition.id,
-      },
-      [UserRole.ADMIN]
+      isUrgent ? "🚨 URGENT Purchase Requisition" : "New Purchase Requisition",
+      `${requisition.requestedBy.firstName} ${requisition.requestedBy.lastName} (${department}) requested ${quantity}x ${itemDescription}${isUrgent ? " — URGENT" : ""}`,
+      { requisitionId: requisition.id }
     );
 
     return res.status(201).json(requisition);
@@ -180,14 +178,12 @@ router.patch(
       },
     });
 
-    wsManager.broadcast(
+    await notifyRoles(
+      [UserRole.PROPRIETOR],
       NotificationType.GENERAL,
-      {
-        title: "Requisition Reviewed",
-        message: `A purchase requisition for ${updated.department} has been reviewed by Admin and awaits your approval.`,
-        requisitionId: id,
-      },
-      [UserRole.PROPRIETOR]
+      "Requisition Reviewed",
+      `A purchase requisition for ${updated.department} has been reviewed by Admin and awaits your approval.`,
+      { requisitionId: id }
     );
 
     return res.json(updated);
@@ -252,25 +248,24 @@ router.patch(
         data: { expenseId: expense.id }
       });
       
-      wsManager.broadcast(
+      await notifyRoles(
+        [UserRole.ACCOUNTANT],
         NotificationType.GENERAL,
-        {
-          title: "New Paid Expense",
-          message: `A new paid expense was auto-generated from an approved requisition (${existing.department}).`,
-        },
-        [UserRole.ACCOUNTANT]
+        "New Paid Expense",
+        `A new paid expense was auto-generated from an approved requisition (${existing.department}).`,
+        { requisitionId: existing.id }
       );
     }
 
-    // Notify the requester's department role
-    wsManager.broadcast(
+    // Notify the specific requester — previously broadcast to their entire role,
+    // so a message that reads "Your requisition ... was approved" landed in every
+    // colleague sharing that role's bell, not just the person who made it.
+    await notifyUser(
+      existing.requestedBy.id,
       NotificationType.GENERAL,
-      {
-        title: `Requisition ${status}`,
-        message: `Your requisition for ${updated.quantity}x ${updated.itemDescription} was ${status.toLowerCase()}.${reviewNotes ? ` Note: ${reviewNotes}` : ""}`,
-        requisitionId: updated.id,
-      },
-      [existing.requestedBy.role as any]
+      `Requisition ${status}`,
+      `Your requisition for ${updated.quantity}x ${updated.itemDescription} was ${status.toLowerCase()}.${reviewNotes ? ` Note: ${reviewNotes}` : ""}`,
+      { requisitionId: updated.id }
     );
 
     return res.json(updated);
@@ -314,14 +309,12 @@ router.patch(
     });
 
     // Notify Proprietor/Admin
-    wsManager.broadcast(
+    await notifyRoles(
+      [UserRole.PROPRIETOR],
       NotificationType.GENERAL,
-      {
-        title: "Requisition Delivered",
-        message: `${existing.quantity}x ${existing.itemDescription} (${existing.department}) has been received.`,
-        requisitionId: existing.id,
-      },
-      [UserRole.PROPRIETOR]
+      "Requisition Delivered",
+      `${existing.quantity}x ${existing.itemDescription} (${existing.department}) has been received.`,
+      { requisitionId: existing.id }
     );
 
     return res.json(updated);
@@ -362,14 +355,12 @@ router.post(
       });
 
       if (existing.status === "RECEIPTS_REJECTED") {
-        wsManager.broadcast(
+        await notifyRoles(
+          [UserRole.ACCOUNTANT],
           NotificationType.GENERAL,
-          {
-            title: "Receipt Re-uploaded",
-            message: `The admin has re-uploaded a receipt for ${updated.itemDescription}. Please verify.`,
-            requisitionId: updated.id,
-          },
-          [UserRole.ACCOUNTANT]
+          "Receipt Re-uploaded",
+          `The admin has re-uploaded a receipt for ${updated.itemDescription}. Please verify.`,
+          { requisitionId: updated.id }
         );
       }
 
@@ -420,14 +411,12 @@ router.patch(
           });
         }
 
-        wsManager.broadcast(
+        await notifyRoles(
+          [UserRole.ADMIN],
           NotificationType.GENERAL,
-          {
-            title: "Receipt Verification Failed",
-            message: `The receipt for ${existing.itemDescription} was rejected by the Accountant. ${note ? "Note: " + note : ""}`,
-            requisitionId: id as string,
-          },
-          [UserRole.ADMIN]
+          "Receipt Verification Failed",
+          `The receipt for ${existing.itemDescription} was rejected by the Accountant. ${note ? "Note: " + note : ""}`,
+          { requisitionId: id as string }
         );
       }
 

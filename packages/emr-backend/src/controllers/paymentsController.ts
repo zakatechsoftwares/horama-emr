@@ -7,7 +7,7 @@ import {
   AuthRequest,
 } from "../middleware/authMiddleware";
 import { generateReceiptNumber } from "../services/numberService";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import {
   generatePaymentLink,
@@ -105,13 +105,12 @@ router.all("/moniepoint-webhook", async (req, res) => {
           });
         });
 
-        wsManager.broadcast(
-          NotificationType.GENERAL,
-          {
-            title: "Family Deposit Received",
-            message: `A deposit of ₦${actualAmount} via ${method} has been verified.`,
-          },
+        await notifyRoles(
           [UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR],
+          NotificationType.GENERAL,
+          "Family Deposit Received",
+          `A deposit of ₦${actualAmount} via ${method} has been verified.`,
+          { familyProfileId: transaction.familyProfileId }
         );
         return res.status(200).json({ success: true });
       }
@@ -142,13 +141,12 @@ router.all("/moniepoint-webhook", async (req, res) => {
           });
         });
 
-        wsManager.broadcast(
-          NotificationType.GENERAL,
-          {
-            title: "Patient Wallet Deposit Received",
-            message: `A deposit of ₦${actualAmount} via ${method} has been verified.`,
-          },
+        await notifyRoles(
           [UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR],
+          NotificationType.GENERAL,
+          "Patient Wallet Deposit Received",
+          `A deposit of ₦${actualAmount} via ${method} has been verified.`,
+          { patientId: transaction.patientId }
         );
         return res.status(200).json({ success: true });
       }
@@ -189,14 +187,12 @@ router.all("/moniepoint-webhook", async (req, res) => {
           });
 
           // Notify Cashier and Proprietor
-          wsManager.broadcast(
+          await notifyRoles(
+            [UserRole.CASHIER, UserRole.PROPRIETOR, UserRole.ACCOUNTANT],
             NotificationType.GENERAL,
-            {
-              title: "Payment Received",
-              message: `Invoice ${updatedInvoice?.invoiceNo} received ₦${transaction.amount} via ${method}.`,
-              invoiceId: updatedInvoice?.id,
-            },
-            [UserRole.CASHIER, UserRole.PROPRIETOR, UserRole.ACCOUNTANT]
+            "Payment Received",
+            `Invoice ${updatedInvoice?.invoiceNo} received ₦${transaction.amount} via ${method}.`,
+            { invoiceId: updatedInvoice?.id }
           );
 
           const isFullyPaid = updatedInvoice && Number(updatedInvoice.balanceDue) <= 0;
@@ -227,14 +223,12 @@ router.all("/moniepoint-webhook", async (req, res) => {
                     data: { status: "PENDING_BED_ASSIGNMENT" },
                   });
                   // Notify nurses
-                  wsManager.broadcast(
-                    NotificationType.GENERAL,
-                    {
-                      title: "New Admission Ready",
-                      message: `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has made an admission deposit and needs a bed assignment.`,
-                      admissionId: admission.id,
-                    },
+                  await notifyRoles(
                     [UserRole.NURSE],
+                    NotificationType.GENERAL,
+                    "New Admission Ready",
+                    `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has made an admission deposit and needs a bed assignment.`,
+                    { admissionId: admission.id }
                   );
                 }
               }
@@ -325,6 +319,7 @@ router.post(
       }
 
 
+      let lowBalanceMessage: string | null = null;
       await prisma.$transaction(async (tx) => {
         // Deduct balance
         const updatedFamily = await tx.familyProfile.update({
@@ -349,29 +344,23 @@ router.post(
           Number(updatedFamily.accountBalance) < 200000 &&
           Number(family.accountBalance) >= 200000
         ) {
-          const admins = await tx.user.findMany({ where: { role: "ADMIN" } });
-          for (const admin of admins) {
-            await tx.notification.create({
-              data: {
-                userId: admin.id,
-                type: "GENERAL",
-                title: "Low Family Account Balance",
-                message: `The family account for ${family.familyName} has dropped to ₦${Number(updatedFamily.accountBalance).toLocaleString()}.`,
-                isRead: false,
-              },
-            });
-          }
-          // Also broadcast via websocket
-          wsManager.broadcast(
-            NotificationType.GENERAL,
-            {
-              title: "Low Family Account Balance",
-              message: `The family account for ${family.familyName} has dropped to ₦${Number(updatedFamily.accountBalance).toLocaleString()}.`,
-            },
-            [UserRole.ADMIN, UserRole.PROPRIETOR],
-          );
+          lowBalanceMessage = `The family account for ${family.familyName} has dropped to ₦${Number(updatedFamily.accountBalance).toLocaleString()}.`;
         }
       });
+
+      if (lowBalanceMessage) {
+        // Previously persisted a Notification row for ADMIN only (a manual
+        // per-user loop inside the transaction) but broadcast the live WS ping to
+        // both ADMIN and PROPRIETOR — so a proprietor who was offline at that
+        // instant never saw this in their bell at all, despite being targeted.
+        await notifyRoles(
+          [UserRole.ADMIN, UserRole.PROPRIETOR],
+          NotificationType.GENERAL,
+          "Low Family Account Balance",
+          lowBalanceMessage,
+          { familyProfileId }
+        );
+      }
     }
 
     // Handle Patient Wallet deduction — individual analogue of Family Account
@@ -479,14 +468,12 @@ router.post(
               data: { status: "PENDING_BED_ASSIGNMENT" },
             });
             // Notify nurses
-            wsManager.broadcast(
-              NotificationType.GENERAL,
-              {
-                title: "New Admission Ready",
-                message: `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has made an admission deposit and needs a bed assignment.`,
-                admissionId: admission.id,
-              },
+            await notifyRoles(
               [UserRole.NURSE],
+              NotificationType.GENERAL,
+              "New Admission Ready",
+              `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has made an admission deposit and needs a bed assignment.`,
+              { admissionId: admission.id }
             );
           }
         }
@@ -512,16 +499,19 @@ router.post(
       }
     }
 
-    wsManager.broadcast(
+    const paidPatientName = `${invoice.patient.firstName} ${invoice.patient.lastName}`;
+    await notifyRoles(
+      [UserRole.DOCTOR, UserRole.PHARMACIST, UserRole.ACCOUNTANT],
       NotificationType.PAYMENT_RECEIVED,
+      "Payment Received",
+      `${paidPatientName}'s payment of ₦${amount} was received for invoice ${invoice.invoiceNo}.`,
       {
         paymentId: payment.id,
         receiptNo,
-        patientName: `${invoice.patient.firstName} ${invoice.patient.lastName}`,
+        patientName: paidPatientName,
         amount: parseFloat(amount),
         invoiceId,
-      },
-      [UserRole.DOCTOR, UserRole.PHARMACIST, UserRole.ACCOUNTANT],
+      }
     );
 
     return res.status(201).json({ payment, receiptNo });
@@ -1138,13 +1128,12 @@ router.post(
             });
           });
 
-          wsManager.broadcast(
-            NotificationType.GENERAL,
-            {
-              title: "Family Deposit Received",
-              message: `A deposit of ₦${actualAmount} via ${method} (Manually Confirmed) has been recorded.`,
-            },
+          await notifyRoles(
             [UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR],
+            NotificationType.GENERAL,
+            "Family Deposit Received",
+            `A deposit of ₦${actualAmount} via ${method} (Manually Confirmed) has been recorded.`,
+            { familyProfileId: updatedTx.familyProfileId }
           );
         }
 
@@ -1173,13 +1162,12 @@ router.post(
             });
           });
 
-          wsManager.broadcast(
-            NotificationType.GENERAL,
-            {
-              title: "Patient Wallet Deposit Received",
-              message: `A deposit of ₦${actualAmount} via ${method} (Manually Confirmed) has been recorded.`,
-            },
+          await notifyRoles(
             [UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR],
+            NotificationType.GENERAL,
+            "Patient Wallet Deposit Received",
+            `A deposit of ₦${actualAmount} via ${method} (Manually Confirmed) has been recorded.`,
+            { patientId: updatedTx.patientId }
           );
         }
 

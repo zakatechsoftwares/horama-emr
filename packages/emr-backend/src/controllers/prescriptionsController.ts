@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole, NURSE_PRESCRIBABLE_DRUG_CATEGORIES } from "@emr/shared";
 
 const router = Router();
@@ -104,16 +104,24 @@ router.post(
     });
 
     if (encounter.status !== "DRAFT") {
-      // Broadcast to pharmacy
-      wsManager.broadcast(
+      const patientName = `${prescription.encounter.patient.firstName} ${prescription.encounter.patient.lastName}`;
+      // Persisted (not just broadcast) so a pharmacist who was offline/on another
+      // page still sees it waiting in their bell — previously WS-only, so it was
+      // silently lost for anyone not actively connected at the moment it fired.
+      // PHARMACY_TECH included alongside PHARMACIST — WAITING_PHARMACY queue
+      // notifications already reach both (see notify.ts's VISIT_STATUS_ACTOR_ROLES);
+      // this was the one prescription-specific alert that didn't.
+      await notifyRoles(
+        [UserRole.PHARMACIST, UserRole.PHARMACY_TECH],
         NotificationType.PRESCRIPTION_READY,
+        "Prescription Ready",
+        `${patientName} (${prescription.encounter.patient.hospitalNumber}) has ${lines.length} item(s) awaiting dispensing.`,
         {
           prescriptionId: prescription.id,
-          patientName: `${prescription.encounter.patient.firstName} ${prescription.encounter.patient.lastName}`,
+          patientName,
           hospitalNumber: prescription.encounter.patient.hospitalNumber,
           drugCount: lines.length,
-        },
-        [UserRole.PHARMACIST]
+        }
       );
 
       // Update visit status
