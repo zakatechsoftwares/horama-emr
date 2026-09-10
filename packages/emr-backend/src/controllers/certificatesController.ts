@@ -68,7 +68,7 @@ router.post(
   authorize(UserRole.RECEPTIONIST, UserRole.ADMIN, UserRole.DOCTOR),
   async (req: AuthRequest, res: Response) => {
     try {
-      const { patientId, doctorId, notes } = req.body;
+      const { patientId, doctorId, notes, dateOfDeath, timeOfDeath, immediateCause } = req.body;
       if (!patientId) {
         return res.status(400).json({ error: "patientId is required" });
       }
@@ -80,12 +80,23 @@ router.post(
       endOfDay.setDate(endOfDay.getDate() + 1);
       const todayCount = await db.visit.count({ where: { visitDate: { gte: startOfDay, lt: endOfDay } } });
 
+      // Whoever applies (e.g. reception, from the mortality register) may already know
+      // the date/time/cause of death — carry it in `notes` as a trailing JSON tag so the
+      // doctor's "Issue Death Certificate" modal can prefill it instead of forcing a
+      // re-type of information that was already captured. Visit has no structured JSON
+      // field, and this tag is always the last thing appended, so it can be recovered
+      // losslessly by taking everything after the marker. See doctor/queue/page.tsx's
+      // parseDeathInfo, which mirrors this format.
+      const deathInfo = (dateOfDeath || timeOfDeath || immediateCause)
+        ? `\n[DEATH_INFO]${JSON.stringify({ dateOfDeath: dateOfDeath || null, timeOfDeath: timeOfDeath || null, immediateCause: immediateCause || null })}`
+        : "";
+
       const visit = await db.visit.create({
         data: {
           patientId,
           type: "DEATH_CERTIFICATE",
           doctorId: doctorId || null,
-          notes: `Death Certificate Application - ${notes || ''}`,
+          notes: `Death Certificate Application - ${notes || ''}${deathInfo}`,
           status: "WAITING_DOCTOR",
           queueNumber: todayCount + 1,
         }
