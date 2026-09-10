@@ -615,13 +615,25 @@ router.post(
             const newTotal = Number(invoice.totalAmount) + difference;
             const newNet = Math.max(0, newTotal - Number(invoice.discount));
             const newBalance = Math.max(0, newNet - Number(invoice.paidAmount));
+            // The extra ward-cost days just charged on top of an already-cleared invoice
+            // must surface to the cashier as needing fresh attention — same
+            // hasUnclearedAddition convention as invoiceService.ts's
+            // generateInvoiceForEncounter and investigationsController.ts's quick-order
+            // append path. Without this, the cashier's "Requires Payment" tab
+            // (!isClearedToQueue && !isClearedForInpatient) never sees the new balance —
+            // the invoice was already cleared at admission and stays cleared here, so it
+            // silently lands in "Cleared (Deferred Balance)" instead. Never for
+            // FAMILY_DEFERRED, which auto-clears regardless (see chargeDeferredAccount).
+            const wasCleared = invoice.isClearedToQueue || invoice.isClearedForInpatient;
+            const isFamilyDeferred = invoice.paymentType === "FAMILY_DEFERRED";
             await tx.invoice.update({
               where: { id: invoice.id },
               data: {
                 totalAmount: newTotal,
                 netAmount: newNet,
                 balanceDue: newBalance,
-                status: newBalance <= 0 ? "PAID" : Number(invoice.paidAmount) > 0 ? "PARTIAL" : "ISSUED"
+                status: newBalance <= 0 ? "PAID" : Number(invoice.paidAmount) > 0 ? "PARTIAL" : "ISSUED",
+                hasUnclearedAddition: wasCleared && newBalance > 0 && !isFamilyDeferred,
               }
             });
           } else {
