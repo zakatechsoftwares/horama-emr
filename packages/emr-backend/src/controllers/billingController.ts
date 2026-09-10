@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, authorizeFinanceApprover, AuthRequest } from "../middleware/authMiddleware";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter } from "../services/invoiceService";
 
@@ -153,10 +153,12 @@ router.post(
     });
 
     // Notify proprietor
-    wsManager.broadcast(
+    await notifyRoles(
+      [UserRole.PROPRIETOR],
       NotificationType.APPROVAL_REQUEST,
-      { type: "DISCOUNT", requestId: request.id, invoiceId, amount, reason },
-      [UserRole.PROPRIETOR]
+      "Discount Approval Requested",
+      `A discount of ₦${amount} was requested for invoice ${invoiceId}. Reason: ${reason}`,
+      { type: "DISCOUNT", requestId: request.id, invoiceId, amount, reason }
     );
 
     return res.status(201).json(request);
@@ -190,10 +192,12 @@ router.post(
       },
     });
 
-    wsManager.broadcast(
+    await notifyRoles(
+      [UserRole.PROPRIETOR],
       NotificationType.APPROVAL_REQUEST,
-      { type: "PART_PAYMENT", requestId: request.id, invoiceId, amountNow, reason },
-      [UserRole.PROPRIETOR]
+      "Part-Payment Approval Requested",
+      `A part-payment of ₦${amountNow} was requested for invoice ${invoiceId}. Reason: ${reason}`,
+      { type: "PART_PAYMENT", requestId: request.id, invoiceId, amountNow, reason }
     );
 
     return res.status(201).json(request);
@@ -319,10 +323,12 @@ router.post(
       },
     });
 
-    wsManager.broadcast(
+    await notifyRoles(
+      [UserRole.PROPRIETOR],
       NotificationType.APPROVAL_REQUEST,
-      { type: "EXEMPTION", requestId: request.id, invoiceId, reason },
-      [UserRole.PROPRIETOR]
+      "Exemption Approval Requested",
+      `An exemption was requested for invoice ${invoiceId}. Reason: ${reason}`,
+      { type: "EXEMPTION", requestId: request.id, invoiceId, reason }
     );
 
     return res.status(201).json(request);
@@ -529,10 +535,12 @@ router.post(
       },
     });
 
-    wsManager.broadcast(
+    await notifyRoles(
+      [UserRole.PROPRIETOR],
       NotificationType.APPROVAL_REQUEST,
-      { type: "WARD_CLEARANCE", requestId: request.id, invoiceId, reason },
-      [UserRole.PROPRIETOR]
+      "Ward Clearance Approval Requested",
+      `A ward clearance was requested for invoice ${invoiceId}. Reason: ${reason}`,
+      { type: "WARD_CLEARANCE", requestId: request.id, invoiceId, reason }
     );
 
     return res.status(201).json(request);
@@ -557,11 +565,13 @@ router.patch(
       data: { isClearedForInpatient: true },
     });
 
-    // Broadcast to pharmacy/lab that an invoice is cleared
-    wsManager.broadcast(
+    // Notify pharmacy/lab that an invoice is cleared
+    await notifyRoles(
+      [UserRole.PHARMACIST, UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.CASHIER],
       NotificationType.GENERAL,
-      { title: "Ward Clearance Approved", message: `Invoice ${request.invoice.invoiceNo} has been cleared for inpatient services.`, invoiceId: request.invoiceId },
-      [UserRole.PHARMACIST, UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.CASHIER]
+      "Ward Clearance Approved",
+      `Invoice ${request.invoice.invoiceNo} has been cleared for inpatient services.`,
+      { invoiceId: request.invoiceId }
     );
 
     if (request.invoice.encounterId) {
@@ -580,14 +590,12 @@ router.patch(
           data: { status: "PENDING_BED_ASSIGNMENT" }
         });
         // Notify nurses
-        wsManager.broadcast(
+        await notifyRoles(
+          [UserRole.NURSE],
           NotificationType.GENERAL,
-          {
-            title: "New Admission Ready",
-            message: `Patient ${admission.patient.firstName} ${admission.patient.lastName} has been cleared and needs a bed assignment.`,
-            admissionId: admission.id,
-          },
-          [UserRole.NURSE]
+          "New Admission Ready",
+          `Patient ${admission.patient.firstName} ${admission.patient.lastName} has been cleared and needs a bed assignment.`,
+          { admissionId: admission.id }
         );
       }
     }

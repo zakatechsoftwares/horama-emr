@@ -5,7 +5,7 @@ import { UserRole, NotificationType } from "@emr/shared";
 import { sendHmoAuthorizationRequest, simulateHmoReply } from "../services/whatsappService";
 import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter } from "../services/invoiceService";
 import { generateInvoiceNumber } from "../services/numberService";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles, notifyUser } from "../lib/notify";
 import nodemailer from "nodemailer";
 
 import fs from "fs";
@@ -127,19 +127,19 @@ router.post("/webhook", async (req, res) => {
           for (const item of uniquePatientsAndInvoices) {
             if (!item.invoiceId) continue;
             for (const cashier of cashiers) {
-              const notif = await prisma.notification.create({
-                data: {
-                  userId: cashier.id,
-                  type: NotificationType.GENERAL,
-                  title: "HMO Reply Received",
-                  message: `HMO (${matchingHmo.name}) has replied for Patient: ${item.patientName}. Click to review.`,
-                  payload: { link: `/cashier/invoices/${item.invoiceId}` }
-                }
-              });
-              wsManager.broadcast(NotificationType.GENERAL, {
-                message: notif.message,
-                userId: cashier.id
-              });
+              // Previously created the Notification row directly, then separately
+              // called wsManager.broadcast with no targetRoles — which sent this
+              // cashier-specific message to every connected socket regardless of
+              // role, and (since no frontend handler listens for a bare GENERAL
+              // push) accomplished nothing on top of the DB row. notifyUser both
+              // persists and pushes correctly targeted to this one cashier.
+              await notifyUser(
+                cashier.id,
+                NotificationType.GENERAL,
+                "HMO Reply Received",
+                `HMO (${matchingHmo.name}) has replied for Patient: ${item.patientName}. Click to review.`,
+                { link: `/cashier/invoices/${item.invoiceId}` }
+              );
             }
           }
 
@@ -172,19 +172,13 @@ router.post("/webhook", async (req, res) => {
           for (const item of uniquePatientsAndInvoices) {
             if (!item.invoiceId) continue;
             for (const cashier of cashiers) {
-              const notif = await prisma.notification.create({
-                data: {
-                  userId: cashier.id,
-                  type: NotificationType.GENERAL,
-                  title: "HMO Reply Received",
-                  message: `HMO (${item.hmoName}) has replied for Patient: ${item.patientName}. Click to review.`,
-                  payload: { link: `/cashier/invoices/${item.invoiceId}` }
-                }
-              });
-              wsManager.broadcast(NotificationType.GENERAL, {
-                message: notif.message,
-                userId: cashier.id
-              });
+              await notifyUser(
+                cashier.id,
+                NotificationType.GENERAL,
+                "HMO Reply Received",
+                `HMO (${item.hmoName}) has replied for Patient: ${item.patientName}. Click to review.`,
+                { link: `/cashier/invoices/${item.invoiceId}` }
+              );
             }
           }
         }
@@ -544,16 +538,19 @@ router.post("/invoices/:id/approve", authenticate, authorize(UserRole.RECEPTIONI
         data: { invoiceId: newInvoice.id, approvalStatus: "PENDING" }
       });
 
-      // Broadcast the new out of pocket invoice to the cashier
-      wsManager.broadcast(
+      // Notify the cashier of the new out-of-pocket invoice
+      const opPatientName = `${patientData?.firstName ?? ""} ${patientData?.lastName ?? ""}`.trim();
+      await notifyRoles(
+        [UserRole.CASHIER, UserRole.ACCOUNTANT],
         NotificationType.INVOICE_GENERATED,
+        "Out-of-Pocket Invoice Generated",
+        `Invoice ${newInvoice.invoiceNo} (₦${outOfPocketTotal}) generated for ${opPatientName} — HMO-rejected items.`,
         {
           invoiceId: newInvoice.id,
           invoiceNo: newInvoice.invoiceNo,
-          patientName: `${patientData?.firstName ?? ""} ${patientData?.lastName ?? ""}`,
+          patientName: opPatientName,
           amount: outOfPocketTotal,
-        },
-        [UserRole.CASHIER, UserRole.ACCOUNTANT]
+        }
       );
     }
 

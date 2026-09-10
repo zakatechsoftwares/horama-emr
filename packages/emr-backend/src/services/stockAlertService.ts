@@ -1,5 +1,5 @@
 import prisma from "../lib/prisma";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import cron from "node-cron";
 
@@ -35,30 +35,27 @@ export async function runStockAlerts() {
         where: { drugItemId: drug.id, alertType: "CRITICALLY_LOW", resolvedAt: null },
       });
 
+      const message = `${drug.genericName} (${drug.strength || ""}) is critically low. Total stock: ${totalQty} units (min: ${drug.minimumStock})`;
       if (existing) {
         await prisma.stockAlert.update({
           where: { id: existing.id },
-          data: {
-            message: `${drug.genericName} (${drug.strength || ""}) is critically low. Total stock: ${totalQty} units (min: ${drug.minimumStock})`,
-            isRead: false,
-          },
+          data: { message, isRead: false },
         });
       } else {
         await prisma.stockAlert.create({
-          data: {
-            drugItemId: drug.id,
-            alertType: "CRITICALLY_LOW",
-            message: `${drug.genericName} (${drug.strength || ""}) is critically low. Total stock: ${totalQty} units (min: ${drug.minimumStock})`,
-          },
+          data: { drugItemId: drug.id, alertType: "CRITICALLY_LOW", message },
         });
+        // Only ping on first detection — this cron runs daily, and re-broadcasting
+        // (and re-persisting) the same unresolved alert on every run would spam
+        // pharmacy with an identical notification every morning it stays unresolved.
+        await notifyRoles(
+          [UserRole.PHARMACIST, UserRole.DOCTOR, UserRole.ADMIN],
+          NotificationType.STOCK_ALERT,
+          "Critically Low Stock",
+          message,
+          { type: "CRITICALLY_LOW", drugItemId: drug.id, drugName: drug.genericName, quantity: totalQty }
+        );
       }
-
-
-      wsManager.broadcast(
-        NotificationType.STOCK_ALERT,
-        { type: "CRITICALLY_LOW", drugName: drug.genericName, quantity: totalQty },
-        [UserRole.PHARMACIST, UserRole.DOCTOR, UserRole.ADMIN]
-      );
     }
   }
 
@@ -118,10 +115,12 @@ export async function runStockAlerts() {
         await prisma.stockAlert.update({ where: { id: existingExpired.id }, data: { message, isRead: false } });
       } else {
         await prisma.stockAlert.create({ data: { drugItemId: drugId, alertType: "EXPIRED", message } });
-        wsManager.broadcast(
+        await notifyRoles(
+          [UserRole.PHARMACIST, UserRole.ADMIN],
           NotificationType.STOCK_ALERT,
-          { type: "EXPIRED", drugName: drug.genericName },
-          [UserRole.PHARMACIST, UserRole.ADMIN]
+          "Drug Expired",
+          message,
+          { type: "EXPIRED", drugItemId: drugId, drugName: drug.genericName }
         );
       }
       // Superseded by the EXPIRED alert above.

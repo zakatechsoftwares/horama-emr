@@ -178,6 +178,13 @@ router.put("/records/:labourId", authenticate, async (req: Request, res: Respons
       where: { id: req.params.labourId as string },
       data: req.body,
     });
+    // Deliberately WS-only, not persisted via notifyRoles — this (and the other
+    // LABOUR_UPDATE/QUEUE_UPDATE `action:`-only broadcasts in this file) are live
+    // board-refresh pings for staff actively viewing the labour ward/queue, not
+    // "you have mail" items. Persisting every observation/record update as a bell
+    // notification would spam labour ward staff with dozens of entries per active
+    // case. The INVOICE_GENERATED broadcast above IS persisted (via notifyRoles)
+    // since a delivery bill is a genuine actionable item for billing staff.
     wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "UPDATE_LABOUR_RECORD", recordId: updated.id });
     res.json(updated);
   } catch (err: any) {
@@ -363,11 +370,20 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.ADMIN
               });
             }
 
-            // Broadcast to cashier
-            wsManager.broadcast(NotificationType.INVOICE_GENERATED, {
-              message: `New Delivery Bill Generated for ${patient.firstName} ${patient.lastName}`,
-              invoiceId: newInvoice.id
-            });
+            // Previously broadcast with no targetRoles (despite the "to cashier"
+            // comment, so it went to every connected role) and WS-only (lost
+            // entirely for a cashier not connected at that instant). Targeting
+            // matches invoiceService.ts's generateInvoiceForEncounter convention.
+            const targetRoles = (patient.paymentType === "INSURANCE" || patient.paymentType === "CORPORATE_DEFERRED")
+              ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT]
+              : [UserRole.CASHIER, UserRole.ACCOUNTANT];
+            await notifyRoles(
+              targetRoles,
+              NotificationType.INVOICE_GENERATED,
+              "Delivery Bill Generated",
+              `New Delivery Bill generated for ${patient.firstName} ${patient.lastName}`,
+              { invoiceId: newInvoice.id }
+            );
           }
         }
       } catch (billingErr) {

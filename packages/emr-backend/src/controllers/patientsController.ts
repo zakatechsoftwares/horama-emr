@@ -3,7 +3,7 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, authorizeFinanceApprover, AuthRequest } from "../middleware/authMiddleware";
 import { generateHospitalNumber } from "../services/numberService";
 import { UserRole, NotificationType } from "@emr/shared";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 
 const router = Router();
 router.use(authenticate);
@@ -234,13 +234,12 @@ router.post(
       });
 
       if (patient.familyApprovalStatus === "PENDING" && patient.familyProfile) {
-        wsManager.broadcast(
+        await notifyRoles(
+          [UserRole.PROPRIETOR, UserRole.ADMIN],
           NotificationType.GENERAL,
-          {
-            title: "Family Account Approval Required",
-            message: `Patient ${patient.firstName} ${patient.lastName} was registered under ${patient.familyProfile.familyName} family account and awaits your approval.`
-          },
-          [UserRole.PROPRIETOR, UserRole.ADMIN]
+          "Family Account Approval Required",
+          `Patient ${patient.firstName} ${patient.lastName} was registered under ${patient.familyProfile.familyName} family account and awaits your approval.`,
+          { patientId: patient.id }
         );
       }
 
@@ -325,13 +324,12 @@ router.post(
       });
 
       // Notify receptionist role of the decision
-      wsManager.broadcast(
+      await notifyRoles(
+        [UserRole.RECEPTIONIST, UserRole.ADMIN],
         NotificationType.GENERAL,
-        {
-          title: `Family Account Registration ${status === "APPROVED" ? "Approved \u2705" : "Rejected \u274c"}`,
-          message: `${existing.firstName} ${existing.lastName}'s registration under ${existing.familyProfile?.familyName} family account has been ${status.toLowerCase()}.`,
-        },
-        [UserRole.RECEPTIONIST, UserRole.ADMIN]
+        `Family Account Registration ${status === "APPROVED" ? "Approved \u2705" : "Rejected \u274c"}`,
+        `${existing.firstName} ${existing.lastName}'s registration under ${existing.familyProfile?.familyName} family account has been ${status.toLowerCase()}.`,
+        { patientId: patient.id }
       );
 
       return res.json(patient);
