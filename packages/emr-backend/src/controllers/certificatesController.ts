@@ -15,7 +15,7 @@ const generateCertNumber = async (prefix: string) => {
 };
 
 import { generateInvoiceNumber } from "../services/numberService";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 import { NotificationType } from "@emr/shared";
 import { chargeDeferredAccount } from "../services/invoiceService";
 
@@ -251,10 +251,22 @@ router.post(
         });
       }
 
-      wsManager.broadcast(NotificationType.INVOICE_GENERATED, {
-        message: `Medical Report Fee generated for ${patient.firstName} ${patient.lastName}`,
-        invoiceId: newInvoice.id
-      });
+      // Previously broadcast with no targetRoles at all — despite the comment's
+      // intent, that meant it went to every connected socket regardless of role
+      // (pharmacy, lab, nurses...), not just billing staff, and (being WS-only)
+      // was lost entirely for anyone not connected at that instant. Targeting
+      // matches invoiceService.ts's generateInvoiceForEncounter convention:
+      // INSURANCE/CORPORATE_DEFERRED clear at the HMO desk, everyone else at Cashier.
+      const targetRoles = (patient.paymentType === "INSURANCE" || patient.paymentType === "CORPORATE_DEFERRED")
+        ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT]
+        : [UserRole.CASHIER, UserRole.ACCOUNTANT];
+      await notifyRoles(
+        targetRoles,
+        NotificationType.INVOICE_GENERATED,
+        "Medical Report Fee Invoice",
+        `Medical Report Fee generated for ${patient.firstName} ${patient.lastName}`,
+        { invoiceId: newInvoice.id }
+      );
 
       const certificateNo = await generateCertNumber("MR");
 

@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles, notifyUser } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 
 const router = Router();
@@ -225,12 +225,12 @@ router.post("/requests", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req:
   });
 
   const groupLabel = request.bloodGroup ? request.bloodGroup.replace("_", " ") : "unknown group — needs typing";
-  wsManager.broadcast(
+  await notifyRoles(
+    [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST],
     NotificationType.SYSTEM_MESSAGE,
-    {
-      message: `Blood transfusion request (${request.urgency}) for ${request.patient.firstName} ${request.patient.lastName} — ${request.unitsRequested} unit(s) of ${groupLabel} ${request.component.replace(/_/g, " ")}.`,
-    },
-    [UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST]
+    "Blood Transfusion Request",
+    `Blood transfusion request (${request.urgency}) for ${request.patient.firstName} ${request.patient.lastName} — ${request.unitsRequested} unit(s) of ${groupLabel} ${request.component.replace(/_/g, " ")}.`,
+    { requestId: request.id }
   );
 
   return res.status(201).json(request);
@@ -351,16 +351,22 @@ router.patch("/cross-matches/:id", authorize(...BLOOD_BANK_STAFF), async (req: A
 
   const request = await prisma.transfusionRequest.findUnique({ where: { id: crossMatch.requestId } });
   if (result === "COMPATIBLE") {
-    wsManager.broadcast(
+    await notifyRoles(
+      [UserRole.DOCTOR],
       NotificationType.SYSTEM_MESSAGE,
-      { message: `Transfusion request for ${updated.bloodUnit.unitNumber} is cross-matched compatible and awaiting clinician authorization.` },
-      [UserRole.DOCTOR]
+      "Cross-Match Compatible",
+      `Transfusion request for ${updated.bloodUnit.unitNumber} is cross-matched compatible and awaiting clinician authorization.`,
+      { requestId: crossMatch.requestId }
     );
   }
   if (request?.requestedById) {
-    wsManager.sendToUser(request.requestedById, NotificationType.SYSTEM_MESSAGE, {
-      message: `Cross-match ${result === "COMPATIBLE" ? "compatible — awaiting your authorization" : "incompatible"} for unit ${updated.bloodUnit.unitNumber}.`,
-    });
+    await notifyUser(
+      request.requestedById,
+      NotificationType.SYSTEM_MESSAGE,
+      "Cross-Match Result",
+      `Cross-match ${result === "COMPATIBLE" ? "compatible — awaiting your authorization" : "incompatible"} for unit ${updated.bloodUnit.unitNumber}.`,
+      { requestId: crossMatch.requestId }
+    );
   }
 
   return res.json(updated);
@@ -484,9 +490,13 @@ router.patch("/records/:id/reaction", authorize(UserRole.NURSE, UserRole.DOCTOR,
   });
 
   if (updated.request.requestedById) {
-    wsManager.sendToUser(updated.request.requestedById, NotificationType.SYSTEM_MESSAGE, {
-      message: `Transfusion reaction (${severity}) reported for patient. ${reactionDetails || ""}`.trim(),
-    });
+    await notifyUser(
+      updated.request.requestedById,
+      NotificationType.SYSTEM_MESSAGE,
+      "Transfusion Reaction Reported",
+      `Transfusion reaction (${severity}) reported for patient. ${reactionDetails || ""}`.trim(),
+      { requestId: updated.requestId }
+    );
   }
 
   return res.json(updated);

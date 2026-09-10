@@ -1,7 +1,6 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { wsManager } from "../lib/wsManager";
 import { notifyRoles, notifyUser, rolesForInvestigationCategories } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { sendWhatsappMessage } from "../services/whatsappService";
@@ -949,9 +948,13 @@ router.post(
     });
 
     // Notify lab scientists and technicians
-    wsManager.broadcast(NotificationType.SYSTEM_MESSAGE, {
-      message: `Doctor disputed result for ${inv.service.name} (Patient: ${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}). Reason: ${reason}`
-    }, [UserRole.LAB_SCIENTIST, UserRole.LAB_TECHNICIAN]);
+    await notifyRoles(
+      [UserRole.LAB_SCIENTIST, UserRole.LAB_TECHNICIAN],
+      NotificationType.SYSTEM_MESSAGE,
+      "Result Disputed",
+      `Doctor disputed result for ${inv.service.name} (Patient: ${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}). Reason: ${reason}`,
+      { investigationId: inv.id }
+    );
 
     return res.json(inv);
   }
@@ -992,9 +995,15 @@ router.post(
     });
 
     if (currentInv.orderedById) {
-      wsManager.sendToUser(currentInv.orderedById, NotificationType.SYSTEM_MESSAGE, {
-        message: `Lab replied to dispute for ${inv.service.name}: ${reply}`
-      });
+      // Previously WS-only — an offline doctor would never learn the lab had
+      // replied to their dispute at all.
+      await notifyUser(
+        currentInv.orderedById,
+        NotificationType.SYSTEM_MESSAGE,
+        "Dispute Reply",
+        `Lab replied to dispute for ${inv.service.name}: ${reply}`,
+        { investigationId: inv.id }
+      );
     }
 
     return res.json(inv);

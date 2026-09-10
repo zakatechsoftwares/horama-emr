@@ -42,12 +42,13 @@ export function TopBar({ title, subtitle }: TopBarProps) {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
 
-  const { data: notifs = [], refetch } = useQuery<Notification[]>({
+  const { data, refetch } = useQuery<{ notifications: Notification[]; unreadCount: number }>({
     queryKey: ["notifications"],
     queryFn: () => api.get("/notifications?unreadOnly=true").then((r) => r.data),
     enabled: !!user,
     refetchInterval: 60_000,
   });
+  const notifs = data?.notifications ?? [];
 
   // Live WebSocket notifications
   useWebSocket({
@@ -61,7 +62,10 @@ export function TopBar({ title, subtitle }: TopBarProps) {
     [NotificationType.LABOUR_UPDATE]: () => refetch(),
   });
 
-  const unreadCount = notifs.filter((n) => !n.isRead).length;
+  // The true total, not derived from `notifs` — that list is capped at 50 rows
+  // (unreadOnly=true), so a user with more unread than that would otherwise see
+  // the badge silently plateau instead of reflecting the real count.
+  const unreadCount = data?.unreadCount ?? 0;
   const queueUnreadCount = notifs.filter((n) => !n.isRead && QUEUE_ALERT_TYPES.includes(n.type)).length;
 
   // Repeating alert tone: rings every ~8s while there are unacknowledged queue
@@ -143,14 +147,11 @@ export function TopBar({ title, subtitle }: TopBarProps) {
             const opening = !showNotifs;
             setShowNotifs(opening);
             if (opening) {
+              // Silences the repeating alert tone for whatever's unread right now
+              // without marking anything read — opening the bell to glance at it
+              // shouldn't clear every other pending item out of the list. Reading
+              // (or "Mark all read" below) is the only thing that marks read.
               acknowledgedCountRef.current = queueUnreadCount;
-              // Mark everything read the moment the bell is opened — deliberately not
-              // refetched right away, so the list the user is currently looking at
-              // doesn't disappear out from under them; it syncs down (badge clears,
-              // list empties) when they close the dropdown instead.
-              if (unreadCount > 0) {
-                api.patch("/notifications/read-all").catch(() => {});
-              }
             } else {
               refetch();
             }

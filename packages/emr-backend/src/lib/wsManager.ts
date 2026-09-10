@@ -1,4 +1,5 @@
 import { WebSocketServer, WebSocket } from "ws";
+import jwt from "jsonwebtoken";
 import { UserRole, NotificationType } from "@emr/shared";
 
 interface AuthenticatedSocket extends WebSocket {
@@ -6,6 +7,8 @@ interface AuthenticatedSocket extends WebSocket {
   role?: UserRole;
   isAlive?: boolean;
 }
+
+const JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
 
 class WsManager {
   private wss: WebSocketServer | null = null;
@@ -25,12 +28,26 @@ class WsManager {
         try {
           const msg = JSON.parse(data.toString());
 
-          // Client authenticates itself after connection
+          // Client authenticates itself with the same access token used for REST
+          // calls — userId/role are derived from the verified JWT, never trusted
+          // from the message body. Previously this accepted a bare {userId, role}
+          // from the client, so anyone who could reach the server could claim any
+          // identity/role and receive that user's or role's live notifications
+          // (patient names, lab results, dispute reasons, etc.).
           if (msg.type === "AUTH") {
-            ws.userId = msg.userId;
-            ws.role = msg.role as UserRole;
-            this.clients.add(ws);
-            ws.send(JSON.stringify({ type: "AUTH_OK" }));
+            if (typeof msg.token !== "string" || !msg.token) {
+              ws.send(JSON.stringify({ type: "AUTH_ERROR", error: "Missing token" }));
+              return;
+            }
+            try {
+              const payload = jwt.verify(msg.token, JWT_SECRET) as { sub: string; role: UserRole };
+              ws.userId = payload.sub;
+              ws.role = payload.role;
+              this.clients.add(ws);
+              ws.send(JSON.stringify({ type: "AUTH_OK" }));
+            } catch {
+              ws.send(JSON.stringify({ type: "AUTH_ERROR", error: "Invalid or expired token" }));
+            }
           }
         } catch {
           // ignore malformed messages
@@ -46,7 +63,9 @@ class WsManager {
       });
     });
 
-    // Heartbeat — remove dead connections every 30s
+    // Heartbeat — remove dead connections every 30s. Only authenticated sockets
+    // are tracked in `this.clients`, so a socket that never sends a valid AUTH
+    // is never added here; it's left to `ws`'s own handling rather than this loop.
     const interval = setInterval(() => {
       this.clients.forEach((ws) => {
         if (!ws.isAlive) {
@@ -79,7 +98,14 @@ class WsManager {
     this.clients.forEach((ws) => {
       if (ws.readyState !== WebSocket.OPEN) return;
       if (targetRoles && ws.role && !targetRoles.includes(ws.role)) return;
-      ws.send(event);
+      // A single client's socket throwing mid-send (e.g. it closed between the
+      // readyState check above and this call) must not abort delivery to every
+      // other client still being iterated in this same forEach.
+      try {
+        ws.send(event);
+      } catch (err) {
+        console.error("[wsManager] broadcast: failed to send to a client:", err);
+      }
     });
   }
 
@@ -88,7 +114,11 @@ class WsManager {
     const event = JSON.stringify({ type, payload, timestamp: new Date().toISOString() });
     this.clients.forEach((ws) => {
       if (ws.readyState === WebSocket.OPEN && ws.userId === userId) {
-        ws.send(event);
+        try {
+          ws.send(event);
+        } catch (err) {
+          console.error(`[wsManager] sendToUser: failed to send to user ${userId}:`, err);
+        }
       }
     });
   }
