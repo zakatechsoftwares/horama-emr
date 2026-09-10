@@ -49,21 +49,12 @@ router.post(
         }
       });
 
-      const certificateNo = await generateCertNumber("MR");
-      const report = await db.medicalReport.create({
-        data: {
-          certificateNo,
-          patientId,
-          doctorId: doctorId || req.user!.id,
-          reportType: reportType || "GENERAL",
-          clinicalSummary: notes || "Application submitted by Receptionist.",
-          status: "DRAFT",
-          paymentStatus: "PENDING_PAYMENT",
-          visitId: visit.id,
-        }
-      });
-
-      return res.status(201).json({ message: "Medical report application created", visit, report });
+      // Deliberately no MedicalReport row here — only the queue Visit. The doctor's
+      // "Issue Medical Report" action (POST /medical-reports, below) is what actually
+      // creates the MedicalReport + its invoice; creating one here too used to leave
+      // a permanently orphaned DRAFT/PENDING_PAYMENT row behind (no invoice, never
+      // completed) for every single application, cluttering the certificates registry.
+      return res.status(201).json({ message: "Medical report application created", visit });
     } catch (error: any) {
       console.error("Error applying for medical report:", error);
       return res.status(500).json({ error: error.message || "Failed to apply for medical report" });
@@ -141,40 +132,6 @@ router.post(
     } catch (error: any) {
       console.error("Error applying for birth certificate:", error);
       return res.status(500).json({ error: error.message || "Failed to apply for birth certificate" });
-    }
-  }
-);
-
-// POST /api/certificates/apply-death-cert
-router.post(
-  "/apply-death-cert",
-  authorize(UserRole.RECEPTIONIST, UserRole.ADMIN, UserRole.DOCTOR, UserRole.NURSE),
-  async (req: AuthRequest, res: Response) => {
-    try {
-      const { patientId, dateOfDeath, timeOfDeath, immediateCause, certifyingDoctorId } = req.body;
-      if (!patientId || !immediateCause) {
-        return res.status(400).json({ error: "patientId and immediateCause are required" });
-      }
-
-      const certificateNo = await generateCertNumber("DC");
-      const cert = await db.deathCertificate.create({
-        data: {
-          certificateNo,
-          patientId,
-          dateOfDeath: dateOfDeath ? new Date(dateOfDeath) : new Date(),
-          timeOfDeath: timeOfDeath || null,
-          immediateCause,
-          certifyingDoctorId: certifyingDoctorId || req.user!.id,
-          issuedById: req.user!.id,
-          status: "DRAFT",
-          paymentStatus: "PAID",
-        }
-      });
-
-      return res.status(201).json({ message: "Death certificate application submitted", cert });
-    } catch (error: any) {
-      console.error("Error applying for death certificate:", error);
-      return res.status(500).json({ error: error.message || "Failed to apply for death certificate" });
     }
   }
 );
