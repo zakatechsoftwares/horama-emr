@@ -2,7 +2,7 @@ import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole, NotificationType, getPacksNeeded } from "@emr/shared";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 import { hasBeenChargedConsultationRecently } from "../services/invoiceService";
 
 const router = Router();
@@ -638,10 +638,17 @@ router.post(
       await recalculateInsuranceInvoice(txResult.invoiceId);
     }
 
-    // 4. Broadcast update
-    wsManager.broadcast(NotificationType.GENERAL, {
-      message: `Patient discharged and bed freed in admission ${txResult.updated.id}`
-    });
+    // 4. Notify ward staff a bed has freed up — previously broadcast with no
+    // targetRoles and no persisted row; no frontend handler even listens for a
+    // bare GENERAL push, so this reached no one. Targeted at NURSE (ward/bed
+    // management) so it's both persisted and actually delivered.
+    await notifyRoles(
+      [UserRole.NURSE],
+      NotificationType.GENERAL,
+      "Bed Available",
+      `A patient was discharged and bed ${admission.bed?.bedNo || ""} is now available.`,
+      { admissionId: txResult.updated.id }
+    );
 
     return res.status(200).json(txResult.updated);
   }

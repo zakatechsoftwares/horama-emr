@@ -1,7 +1,7 @@
 import cron from "node-cron";
 import { google } from "googleapis";
 import { prisma } from "../lib/prisma";
-import { wsManager } from "../lib/wsManager";
+import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 
 export const startGmailListener = () => {
@@ -121,27 +121,16 @@ export const startGmailListener = () => {
               },
             });
 
-            // Find all receptionists to create notifications
-            const receptionists = await prisma.user.findMany({ where: { role: "RECEPTIONIST" } });
-            
-            if (receptionists.length > 0) {
-              await prisma.notification.createMany({
-                data: receptionists.map(r => ({
-                  userId: r.id,
-                  type: "GENERAL",
-                  title: "HMO Reply Received",
-                  message: `An HMO has replied to Authorization Request for Invoice #${invoiceNo}.`,
-                  payload: { link: `/reception/hmo/invoices/${invoice.id}` },
-                }))
-              });
-            }
-
-            // Trigger Real-time WebSocket event
-            wsManager.broadcast(NotificationType.GENERAL, {
-              title: "HMO Reply Received",
-              message: `An HMO has replied to Authorization Request for Invoice #${invoiceNo}.`,
-              link: `/reception/hmo/invoices/${invoice.id}`
-            }, [UserRole.RECEPTIONIST]);
+            // Persist + push in one call rather than a manual createMany followed
+            // by a separately-targeted broadcast (previously two nearly-identical
+            // blocks that could drift out of sync).
+            await notifyRoles(
+              [UserRole.RECEPTIONIST],
+              NotificationType.GENERAL,
+              "HMO Reply Received",
+              `An HMO has replied to Authorization Request for Invoice #${invoiceNo}.`,
+              { link: `/reception/hmo/invoices/${invoice.id}` }
+            );
 
             console.log(`[Gmail Listener] Processed reply for Invoice ${invoiceNo}`);
           } else {
