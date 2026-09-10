@@ -157,7 +157,7 @@ router.post(
           NotificationType.QUEUE_UPDATE,
           "Patient Queue Update",
           `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName} is now ${updatedVisit.status.replace(/_/g, " ").toLowerCase()}`,
-          { action: "STATUS_UPDATE", visitId: updatedVisit.id, status: updatedVisit.status, patientName: `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName}` }
+          { action: "STATUS_UPDATE", visitId: updatedVisit.id, patientId: updatedVisit.patient.id, status: updatedVisit.status, patientName: `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName}` }
         );
 
         return res.status(200).json(updatedVisit);
@@ -203,7 +203,7 @@ router.post(
       NotificationType.QUEUE_UPDATE,
       "New Patient in Queue",
       `${visit.patient.firstName} ${visit.patient.lastName} has joined the queue`,
-      { action: "NEW_VISIT", visit }
+      { action: "NEW_VISIT", visitId: visit.id, patientId: visit.patient.id, visit }
     );
 
     return res.status(201).json(visit);
@@ -315,7 +315,7 @@ router.patch("/:id", async (req: AuthRequest, res: Response) => {
     NotificationType.QUEUE_UPDATE,
     "Patient Queue Update",
     `${visit.patient.firstName} ${visit.patient.lastName} status updated`,
-    { action: "STATUS_UPDATE", visitId: visit.id, status, patientName: `${visit.patient.firstName} ${visit.patient.lastName}` }
+    { action: "STATUS_UPDATE", visitId: visit.id, patientId: visit.patient.id, status, patientName: `${visit.patient.firstName} ${visit.patient.lastName}` }
   );
 
   return res.json(visit);
