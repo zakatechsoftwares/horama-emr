@@ -7,18 +7,28 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface DeathCertificateModalProps {
   initialPatient?: any;
+  // Pre-fills from the applicant's request (e.g. reception, from the mortality
+  // register) so the doctor isn't forced to re-type what was already captured —
+  // see certificatesController.ts's apply-death-cert and doctor/queue/page.tsx's
+  // parseDeathInfo, which extract these from the queue Visit's notes.
+  initialDateOfDeath?: string;
+  initialTimeOfDeath?: string;
+  initialImmediateCause?: string;
   onClose: () => void;
   onSuccess: (newCert: any) => void;
 }
 
-export function DeathCertificateModal({ initialPatient, onClose, onSuccess }: DeathCertificateModalProps) {
+export function DeathCertificateModal({ initialPatient, initialDateOfDeath, initialTimeOfDeath, initialImmediateCause, onClose, onSuccess }: DeathCertificateModalProps) {
   const [patientSearch, setPatientSearch] = useState("");
   const [selectedPatient, setSelectedPatient] = useState<any>(initialPatient || null);
 
   const [formData, setFormData] = useState({
-    dateOfDeath: new Date().toISOString().split("T")[0],
-    timeOfDeath: "",
-    immediateCause: "",
+    // initialDateOfDeath can arrive as a full ISO datetime (MortalityRecord.dateOfDeath
+    // round-tripping through apply-death-cert) — <input type="date"> needs just the
+    // YYYY-MM-DD portion, or it silently renders blank.
+    dateOfDeath: initialDateOfDeath ? initialDateOfDeath.split("T")[0] : new Date().toISOString().split("T")[0],
+    timeOfDeath: initialTimeOfDeath || "",
+    immediateCause: initialImmediateCause || "",
     antecedentCauses: "",
     underlyingCauses: "",
     mannerOfDeath: "NATURAL",
@@ -69,6 +79,12 @@ export function DeathCertificateModal({ initialPatient, onClose, onSuccess }: De
           <h3 className="section-title" style={{ margin: 0 }}>🕊️ Issue Medical Certificate of Death</h3>
           <button className="btn btn-secondary btn-sm" onClick={onClose}>✕</button>
         </div>
+
+        {(initialDateOfDeath || initialTimeOfDeath || initialImmediateCause) && (
+          <div style={{ padding: "10px 14px", background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.3)", borderRadius: 6, marginBottom: 16, fontSize: "0.82rem", color: "var(--amber-400)" }}>
+            ⚠️ Date, time and cause of death below were pre-filled from the applicant's request — please verify against your own clinical assessment before issuing.
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           {/* Deceased Patient Selection */}
