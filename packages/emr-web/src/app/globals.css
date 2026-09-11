@@ -637,6 +637,16 @@ div[style*="overflowX"] .emr-table thead th,
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+  /* Used by any on-screen-only control (a preview modal's header/close/print
+     buttons, etc.) that shouldn't appear in the printed output. Was applied in
+     components/pages (e.g. PrintableCertificate.tsx) with no matching rule
+     defined anywhere global — the class did nothing, so those controls printed
+     along with the actual document. consent/print/[id]/page.tsx and
+     inpatient/[id]/discharge-summary/page.tsx already define this same rule
+     locally (harmless duplication now that it exists here too). */
+  .no-print {
+    display: none !important;
+  }
 }
 
 /* React Big Calendar Dark Theme Overrides */
