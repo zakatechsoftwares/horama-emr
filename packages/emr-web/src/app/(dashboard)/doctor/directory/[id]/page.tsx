@@ -154,6 +154,20 @@ export default function DoctorDirectoryProfilePage() {
                 ))}
               </div>
             )}
+            {patient.paymentType === "CORPORATE_DEFERRED" && (
+              <div className="glass animate-fade-up" style={{ padding: 24 }}>
+                <div className="section-title" style={{ marginBottom: 16 }}>Corporate Details</div>
+                {[
+                  ["Organization", patient.corporateOrganization?.name],
+                  ["ID Number", patient.corporateIdNumber],
+                ].map(([k, v]) => (
+                  <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontSize: "0.85rem" }}>
+                    <span style={{ color: "var(--text-muted)" }}>{k}</span>
+                    <span style={{ fontWeight: 500 }}>{v || "—"}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
