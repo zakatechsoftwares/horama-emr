@@ -8,6 +8,7 @@ import ConsentHistoryPanel from "@/components/consent/ConsentHistoryPanel";
 import { PhysioHistoryPanel } from "@/components/physio/PhysioHistoryPanel";
 import { OrthoAssessmentForm } from "@/components/ortho/OrthoAssessmentForm";
 import { useState } from "react";
+import { resolveConsultationTypeLabel } from "@/components/PatientHistoryModal";
 
 export default function DoctorRecentPatientHistoryPage() {
   const { id } = useParams<{ id: string }>();
@@ -22,6 +23,14 @@ export default function DoctorRecentPatientHistoryPage() {
   const { data: visits = [] } = useQuery({
     queryKey: ["patient-visits", id],
     queryFn: () => api.get(`/visits?patientId=${id}`).then((r) => r.data),
+  });
+
+  // Encounter.consultationType stores a Service.id, not a readable name — see
+  // resolveConsultationTypeLabel's own comment in PatientHistoryModal.tsx.
+  const { data: services = [] } = useQuery({
+    queryKey: ["services-catalog-all"],
+    queryFn: () => api.get("/services?all=true").then((r) => r.data),
+    staleTime: 5 * 60 * 1000,
   });
 
   const activeVisit = visits.find((v: any) => 
@@ -201,7 +210,7 @@ export default function DoctorRecentPatientHistoryPage() {
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12, borderBottom: "1px solid rgba(255,255,255,0.05)", paddingBottom: 8 }}>
                     <div>
                       <span style={{ fontWeight: 600, color: "var(--teal-400)" }}>{new Date(enc.createdAt).toLocaleDateString("en-GB")}</span>
-                      <span style={{ marginLeft: 12, fontSize: "0.85rem", color: "var(--text-muted)" }}>{enc.type} • {enc.consultationType || "General"}</span>
+                      <span style={{ marginLeft: 12, fontSize: "0.85rem", color: "var(--text-muted)" }}>{enc.type} • {resolveConsultationTypeLabel(enc.consultationType, services) || "General"}</span>
                     </div>
                     <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
                       Dr. {enc.doctor ? enc.doctor.firstName + " " + enc.doctor.lastName : "Unknown"}
