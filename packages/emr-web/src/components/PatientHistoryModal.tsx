@@ -272,10 +272,35 @@ const ExamSection = ({ title, data, renderFn = renderJSONExam }: { title: string
   );
 };
 
+// Encounter.consultationType stores whatever the "Consultation Type" dropdown
+// (doctor/encounter/new/page.tsx) was set to — which is a Service.id, not its
+// name (older records may instead hold a Service.code or free-text name).
+// invoiceService.ts resolves it the same three ways when picking the
+// consultation fee to bill; without doing the same here, this would just
+// display a raw service UUID instead of a readable visit type.
+export function resolveConsultationTypeLabel(consultationType: string | null | undefined, services: any[]): string {
+  if (!consultationType) return "";
+  const byId = services.find((s) => s.id === consultationType);
+  if (byId) return byId.name;
+  const byCode = services.find((s) => s.code === consultationType);
+  if (byCode) return byCode.name;
+  return consultationType;
+}
+
 export function PatientHistoryModal({ patientId, onClose }: { patientId: string; onClose: () => void }) {
   const { data: encounters = [], isLoading } = useQuery({
     queryKey: ["patient-history", patientId],
     queryFn: () => api.get(`/encounters/patient/${patientId}`).then(r => r.data),
+  });
+
+  // Catalog lookup for resolveConsultationTypeLabel — rarely changes within a
+  // session, so a long staleTime avoids refetching it every time this modal opens.
+  const { data: services = [] } = useQuery({
+    queryKey: ["services-catalog-all"],
+    // all=true — a past encounter may reference a service that's since been
+    // deactivated; excluding those would just show the raw id again for it.
+    queryFn: () => api.get("/services?all=true").then(r => r.data),
+    staleTime: 5 * 60 * 1000,
   });
 
   const [selectedEncounter, setSelectedEncounter] = useState<any>(null);
@@ -316,7 +341,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                 <div style={{ fontWeight: 600, color: "var(--teal-400)", fontSize: "0.85rem", marginBottom: 4 }}>
                   {new Date(enc.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
                 </div>
-                <div style={{ fontSize: "0.8rem", marginBottom: 4 }}>{enc.consultationType || enc.type}</div>
+                <div style={{ fontSize: "0.8rem", marginBottom: 4 }}>{resolveConsultationTypeLabel(enc.consultationType, services) || enc.type}</div>
                 <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: 4 }}>Dr. {(enc.doctor ? enc.doctor.firstName + ' ' + enc.doctor.lastName : '')}</div>
                 {statusBadge(enc.status)}
               </div>
@@ -344,7 +369,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                   </div>
                   <div>
                     <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Visit Type</div>
-                    <div style={{ fontWeight: 600 }}>{selectedEncounter.consultationType}</div>
+                    <div style={{ fontWeight: 600 }}>{resolveConsultationTypeLabel(selectedEncounter.consultationType, services) || selectedEncounter.type}</div>
                   </div>
                   <div>
                     <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Status</div>
