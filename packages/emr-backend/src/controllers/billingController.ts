@@ -43,7 +43,7 @@ router.get("/invoices", async (req: AuthRequest, res: Response) => {
       take: parseInt(limit),
       orderBy: { createdAt: "asc" },
       include: {
-        patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, paymentType: true, hmoCompany: true } },
+        patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, paymentType: true, hmoCompany: true, corporateOrganization: true } },
         lines: true,
         payments: true,
         discountRequest: true,
@@ -103,7 +103,7 @@ router.get("/invoices/:id", async (req: AuthRequest, res: Response) => {
   const invoice = await prisma.invoice.findUnique({
     where: { id: (req.params.id as string) },
     include: {
-      patient: { include: { hmoCompany: true, familyProfile: true } },
+      patient: { include: { hmoCompany: true, familyProfile: true, corporateOrganization: true } },
       encounter: { include: { doctor: { select: { firstName: true, lastName: true } } } },
       lines: {
         include: {
