@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -22,6 +23,7 @@ interface FamilyProfile {
 
 export function FamilyAccountsPage() {
   const qc = useQueryClient();
+  const router = useRouter();
   const { user } = useAuthStore();
   const [depositFamily, setDepositFamily] = useState<FamilyProfile | null>(null);
   const [amount, setAmount] = useState("");
@@ -228,20 +230,25 @@ export function FamilyAccountsPage() {
                   <th>Family Name</th>
                   <th>Contact Info</th>
                   <th>Credit Limit</th>
-                  <th>Account Balance</th>
+                  <th>Amount Owed</th>
+                  <th>Amount Remaining</th>
                   <th>Members</th>
-                  {(user?.role === "CASHIER" || user?.role === "PROPRIETOR") && <th>Actions</th>}
+                  {(user?.role === "CASHIER" || user?.role === "PROPRIETOR" || user?.role === "ACCOUNTANT") && <th>Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {families.length === 0 && (
                   <tr>
-                    <td colSpan={(user?.role === "CASHIER" || user?.role === "PROPRIETOR") ? 6 : 5} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
+                    <td colSpan={(user?.role === "CASHIER" || user?.role === "PROPRIETOR" || user?.role === "ACCOUNTANT") ? 7 : 6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
                       No family profiles registered yet.
                     </td>
                   </tr>
                 )}
-                {families.map((f) => (
+                {families.map((f) => {
+                  const balance = Number(f.accountBalance);
+                  const owed = balance < 0 ? Math.abs(balance) : 0;
+                  const remaining = balance > 0 ? balance : 0;
+                  return (
                   <tr key={f.id}>
                     <td style={{ fontWeight: 600 }}>{f.familyName}</td>
                     <td style={{ fontFamily: "monospace", color: "var(--text-secondary)" }}>
@@ -251,8 +258,11 @@ export function FamilyAccountsPage() {
                     <td style={{ color: f.creditLimit ? "var(--teal-400)" : "var(--text-muted)" }}>
                       {f.creditLimit ? `₦${f.creditLimit.toLocaleString()}` : "No Limit"}
                     </td>
-                    <td style={{ fontWeight: 700, color: "var(--green-400)", fontSize: "1.1rem" }}>
-                      ₦{Number(f.accountBalance).toLocaleString()}
+                    <td style={{ fontWeight: 700, fontSize: "1.05rem", color: owed > 0 ? "var(--red-400)" : "var(--text-muted)" }}>
+                      {owed > 0 ? `⚠️ ₦${owed.toLocaleString()}` : "₦0"}
+                    </td>
+                    <td style={{ fontWeight: 700, fontSize: "1.05rem", color: remaining > 0 ? "var(--green-400)" : "var(--text-muted)" }}>
+                      {remaining > 0 ? `₦${remaining.toLocaleString()}` : "₦0"}
                     </td>
                     <td>
                       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -267,12 +277,17 @@ export function FamilyAccountsPage() {
                         ))}
                       </div>
                     </td>
-                    {(user?.role === "CASHIER" || user?.role === "PROPRIETOR") && (
+                    {(user?.role === "CASHIER" || user?.role === "PROPRIETOR" || user?.role === "ACCOUNTANT") && (
                       <td>
                         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                           {user?.role === "CASHIER" && (
                             <button className="btn btn-primary btn-sm" onClick={() => openDeposit(f)}>
                               Deposit Funds
+                            </button>
+                          )}
+                          {user?.role === "ACCOUNTANT" && (
+                            <button className="btn btn-secondary btn-sm" onClick={() => router.push(`/accountant/family/${f.id}`)}>
+                              View Details
                             </button>
                           )}
                           {user?.role === "PROPRIETOR" && (
@@ -284,7 +299,8 @@ export function FamilyAccountsPage() {
                       </td>
                     )}
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
         </div>
