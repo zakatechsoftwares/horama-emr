@@ -1,6 +1,8 @@
 "use client";
 
+import { useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useReactToPrint } from "react-to-print";
 import { api } from "@/lib/api";
 
 interface PrintableCertificateProps {
@@ -21,11 +23,20 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
   const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 (0) 800 123 4567";
   const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
 
-  if (!data) return null;
+  // Same printing mechanism as components/print/PrintableReceipt.tsx: react-to-print
+  // prints only this ref's content directly, rather than calling window.print() on
+  // the whole page and relying on a CSS class to hide everything else (the on-screen
+  // control header below used exactly that — className="no-print" — and it printed
+  // anyway for a while because nothing defined what that class should do). Ref'ing
+  // just the document body makes the control header structurally unprintable rather
+  // than dependent on a stylesheet rule staying correct.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const handlePrint = useReactToPrint({
+    contentRef: bodyRef,
+    documentTitle: `Certificate-${data?.certificateNo || "Print"}`,
+  });
 
-  const handlePrint = () => {
-    window.print();
-  };
+  if (!data) return null;
 
   return (
     <div className="modal-backdrop" style={{ background: "rgba(0,0,0,0.85)" }}>
@@ -42,7 +53,10 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
           boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)",
         }}
       >
-        {/* Printable Control Header (Hidden when printing) */}
+        {/* On-screen-only control header — outside bodyRef, so react-to-print never
+            sees it regardless of any CSS. className="no-print" kept as a harmless
+            defensive backup in case anything else ever calls window.print() on this
+            page. */}
         <div
           className="no-print"
           style={{
@@ -63,14 +77,14 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
             <button className="btn btn-secondary btn-sm" onClick={onClose}>
               Close
             </button>
-            <button className="btn btn-primary btn-sm" onClick={handlePrint}>
+            <button className="btn btn-primary btn-sm" onClick={() => handlePrint()}>
               🖨️ Print Certificate
             </button>
           </div>
         </div>
 
-        {/* PRINT DOCUMENT BODY */}
-        <div id="printable-certificate-body" style={{ padding: "40px 48px", fontFamily: "Georgia, serif" }}>
+        {/* PRINT DOCUMENT BODY — only this ref is sent to react-to-print */}
+        <div ref={bodyRef} id="printable-certificate-body" style={{ padding: "40px 48px", fontFamily: "Georgia, serif" }}>
           
           {/* Document Header */}
           <div style={{ borderBottom: "3px double #0f172a", paddingBottom: 20, marginBottom: 28, textAlign: "center" }}>
