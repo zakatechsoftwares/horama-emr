@@ -1,6 +1,6 @@
 import prisma from "../lib/prisma";
 import { generateInvoiceNumber } from "./numberService";
-import { notifyRoles, rolesForInvestigationCategories } from "../lib/notify";
+import { notifyRoles, rolesForInvestigationCategories, notifyVisitStatusRoles } from "../lib/notify";
 import { NotificationType, UserRole, getPacksNeeded } from "@emr/shared";
 
 /**
@@ -23,6 +23,40 @@ export async function creditInvoicePayment(invoiceId: string, amount: number) {
     where: { id: invoiceId },
     data: { balanceDue: newBalance, status: newStatus, paidAt: newBalance <= 0 ? new Date() : null },
   });
+}
+
+/**
+ * A new-patient registration-fee invoice (POST /visits' registrationServiceId branch)
+ * links back to the Visit it gates via Invoice.visitId and creates that Visit straight
+ * into WAITING_PAYMENT. Call this from every place an invoice can become "cleared" —
+ * a cashier payment (paymentsController), an HMO/Corporate desk approval
+ * (hmoController), or the FAMILY_DEFERRED auto-clear at creation — so the visit
+ * advances to WAITING_TRIAGE (the nurses' queue) regardless of which payment type
+ * the patient ended up on. A no-op for any invoice with no linked visit, or whose
+ * visit has already moved past WAITING_PAYMENT.
+ */
+export async function advanceVisitPastRegistrationFee(invoiceId: string): Promise<void> {
+  const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { visitId: true } });
+  if (!invoice?.visitId) return;
+
+  const visit = await prisma.visit.findUnique({ where: { id: invoice.visitId } });
+  if (!visit || visit.status !== "WAITING_PAYMENT") return;
+
+  const updatedVisit = await prisma.visit.update({
+    where: { id: visit.id },
+    data: { status: "WAITING_TRIAGE" },
+    include: {
+      patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true } },
+    },
+  });
+
+  await notifyVisitStatusRoles(
+    updatedVisit as any,
+    NotificationType.QUEUE_UPDATE,
+    "New Patient in Queue",
+    `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName} has completed registration payment and joined the queue.`,
+    { action: "NEW_VISIT", visitId: updatedVisit.id, patientId: updatedVisit.patient.id, visit: updatedVisit }
+  );
 }
 
 type DeferredPatient = {

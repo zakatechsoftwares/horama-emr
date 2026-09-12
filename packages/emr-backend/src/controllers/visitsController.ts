@@ -3,7 +3,8 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { notifyRoles, notifyVisitStatusRoles, rolesForVisitStatus } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
-import { generateInvoiceForEncounter } from "../services/invoiceService";
+import { generateInvoiceForEncounter, chargeDeferredAccount, advanceVisitPastRegistrationFee } from "../services/invoiceService";
+import { generateInvoiceNumber } from "../services/numberService";
 
 const router = Router();
 router.use(authenticate);
@@ -109,7 +110,7 @@ router.post(
   "/",
   authorize(UserRole.RECEPTIONIST, UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
-    const { patientId, doctorId, type, notes, status } = req.body;
+    const { patientId, doctorId, type, notes, status, registrationServiceId } = req.body;
     if (!patientId) return res.status(400).json({ error: "patientId required" });
 
     // Prevent duplicate check-ins if the patient has an active (unattended) visit TODAY
@@ -178,6 +179,28 @@ router.post(
     const isDoctor = req.user!.role === UserRole.DOCTOR;
     const isNurse = req.user!.role === UserRole.NURSE;
 
+    // A brand-new patient (no legacy hospital number) must pay a one-time
+    // registration fee before joining the nurses' queue — see reception/register's
+    // Registration Fee selector, shown only when the patient has no legacy number.
+    // Validate the service + fetch the patient's payment-type details up front, before
+    // creating anything, so a bad request can't leave a half-created visit behind.
+    let registrationService: { id: string; name: string; price: any } | null = null;
+    let feePatient: { id: string; paymentType: string; familyProfileId: string | null; corporateOrganizationId: string | null } | null = null;
+    if (registrationServiceId) {
+      registrationService = await prisma.service.findUnique({
+        where: { id: registrationServiceId },
+        select: { id: true, name: true, price: true, category: true, isActive: true },
+      }) as any;
+      if (!registrationService || (registrationService as any).category !== "REGISTRATION" || !(registrationService as any).isActive) {
+        return res.status(400).json({ error: "Selected service is not a valid, active Registration service" });
+      }
+      feePatient = await prisma.patient.findUnique({
+        where: { id: patientId },
+        select: { id: true, paymentType: true, familyProfileId: true, corporateOrganizationId: true },
+      });
+      if (!feePatient) return res.status(404).json({ error: "Patient not found" });
+    }
+
     const visit = await prisma.visit.create({
       data: {
         patientId,
@@ -185,7 +208,10 @@ router.post(
         nurseId: isNurse ? req.user!.id : null,
         checkedInById: req.user!.id,
         type: type || "OUTPATIENT",
-        status: status || (isDoctor ? "WITH_DOCTOR" : "WAITING_TRIAGE"),
+        // Skips straight to WAITING_PAYMENT (bypassing WAITING_TRIAGE/WITH_DOCTOR)
+        // whenever a registration fee is due — POST /payments advances it to
+        // WAITING_TRIAGE once that invoice (below) is fully paid.
+        status: registrationService ? "WAITING_PAYMENT" : (status || (isDoctor ? "WITH_DOCTOR" : "WAITING_TRIAGE")),
         queueNumber: todayCount + 1,
         notes,
       },
@@ -195,14 +221,73 @@ router.post(
       },
     });
 
+    if (registrationService && feePatient) {
+      const price = Number(registrationService.price);
+      const isFamilyDeferred = feePatient.paymentType === "FAMILY_DEFERRED";
+      const isDeferredType = isFamilyDeferred || feePatient.paymentType === "CORPORATE_DEFERRED";
+      const invoiceNo = await generateInvoiceNumber();
+      const feeInvoice = await prisma.invoice.create({
+        data: {
+          invoiceNo,
+          patientId,
+          visitId: visit.id,
+          status: "ISSUED",
+          issuedAt: new Date(),
+          paymentType: feePatient.paymentType as any,
+          totalAmount: price,
+          netAmount: price,
+          balanceDue: price,
+          // Same auto-clear convention as every other deferred-billing path in this
+          // app (see chargeDeferredAccount / the medical-report-fee invoice): a
+          // FAMILY_DEFERRED patient's registration fee pools onto their family's
+          // balance instead of needing cashier collection.
+          isClearedToQueue: isFamilyDeferred,
+          isClearedForInpatient: isFamilyDeferred,
+          lines: {
+            create: [
+              {
+                serviceId: registrationService.id,
+                description: `Registration Fee — ${registrationService.name}`,
+                quantity: 1,
+                unitPrice: price,
+                totalPrice: price,
+                approvalStatus: feePatient.paymentType === "INSURANCE" ? "PENDING" : "APPROVED",
+              },
+            ],
+          },
+        },
+      });
+
+      if (isDeferredType) {
+        await chargeDeferredAccount(feePatient, price, {
+          invoiceId: feeInvoice.id,
+          processedById: req.user!.id,
+          notes: `Invoice ${feeInvoice.invoiceNo}`,
+        });
+      }
+
+      // FAMILY_DEFERRED auto-cleared above — there's no separate payment event to
+      // wait for, so advance the visit straight to WAITING_TRIAGE now (this also
+      // sends its own "joined the queue" notification) instead of falling through to
+      // the generic notify below, which would otherwise tell the cashier a fee is
+      // still awaiting payment on a visit that's already past that stage.
+      if (isFamilyDeferred) {
+        await advanceVisitPastRegistrationFee(feeInvoice.id);
+        return res.status(201).json({ ...visit, status: "WAITING_TRIAGE" });
+      }
+    }
+
     // Notify queue update — only to whichever cadre the new visit's status
     // actually hands the patient to (e.g. WAITING_TRIAGE needs a nurse, a
-    // doctor-initiated visit at WITH_DOCTOR needs nobody else).
+    // doctor-initiated visit at WITH_DOCTOR needs nobody else, WAITING_PAYMENT
+    // needs the cashier).
     await notifyVisitStatusRoles(
       visit,
       NotificationType.QUEUE_UPDATE,
-      "New Patient in Queue",
-      `${visit.patient.firstName} ${visit.patient.lastName} has joined the queue`,
+      registrationService ? "Registration Fee Awaiting Payment" : "New Patient in Queue",
+      registrationService
+        ? `${visit.patient.firstName} ${visit.patient.lastName} needs to pay the registration fee before joining the queue.`
+        : `${visit.patient.firstName} ${visit.patient.lastName} has joined the queue`,
       { action: "NEW_VISIT", visitId: visit.id, patientId: visit.patient.id, visit }
     );
 
