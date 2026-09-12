@@ -251,6 +251,7 @@ model Visit {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   encounter      Encounter?
+  invoice        Invoice?
   doctor         User?         @relation("visitDoctor", fields: [doctorId], references: [id])
   nurse          User?         @relation("visitNurse", fields: [nurseId], references: [id])
   checkedInBy    User?         @relation("visitCheckedInBy", fields: [checkedInById], references: [id])
@@ -787,6 +788,12 @@ model Invoice {
   // needs to run its full pass (consultation fee, remaining lines) once the encounter
   // is actually submitted. Existing invoices predate this and were always complete.
   fullyGenerated         Boolean                 @default(true)
+  // Set only for a new-patient registration fee invoice created directly against a
+  // Visit with no Encounter (see POST /visits' registrationServiceId branch) — lets
+  // POST /payments find and advance that Visit out of WAITING_PAYMENT once this
+  // invoice is fully paid, the same way invoice.encounterId drives other post-payment
+  // transitions above.
+  visitId                String?                 @unique
   // Who performed the HMO/Corporate clearance (POST /hmo/invoices/:id/approve, shared
   // by both desks) and when — separate from updatedAt, which unrelated changes also
   // touch, so this can be filtered on precisely for staff-performance KPIs.
@@ -799,6 +806,7 @@ model Invoice {
   lines                  InvoiceLine[]
   emailLogs              HmoEmailLog[]
   encounter              Encounter?              @relation(fields: [encounterId], references: [id])
+  visit                  Visit?                  @relation(fields: [visitId], references: [id])
   patient                Patient                 @relation(fields: [patientId], references: [id])
   moniepointTransactions MoniepointTransaction[]
   partPaymentRequest     PartPaymentRequest?
