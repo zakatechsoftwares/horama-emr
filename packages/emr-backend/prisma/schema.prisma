@@ -1384,6 +1384,7 @@ enum ServiceCategory {
   RADIOLOGY
   LABORATORY
   BLOOD_BANK
+  REGISTRATION
 }
 
 enum NotificationType {

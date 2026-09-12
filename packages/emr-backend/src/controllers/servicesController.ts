@@ -33,6 +33,7 @@ const VALID_CATEGORIES = [
   "WARD",
   "BLOOD_BANK",
   "BLOOD BANK",
+  "REGISTRATION",
   "OTHER"
 ];
 
