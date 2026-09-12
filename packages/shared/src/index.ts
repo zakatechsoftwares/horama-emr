@@ -192,6 +192,7 @@ export enum ServiceCategory {
   WARD = "WARD",
   OTHER = "OTHER",
   BLOOD_BANK = "BLOOD_BANK",
+  REGISTRATION = "REGISTRATION",
 }
 
 export enum LabDiscipline {

@@ -33,7 +33,7 @@ export default function LabourDashboard() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-      {user?.role === "DOCTOR" && (
+      {(user?.role === "DOCTOR" || user?.role === "NURSE") && (
         <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
           <button
             onClick={() => setIsAdmitModalOpen(true)}

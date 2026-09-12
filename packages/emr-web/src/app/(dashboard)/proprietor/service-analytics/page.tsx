@@ -6,7 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
-const CATEGORIES = ["CONSULTATION", "PROCEDURE", "SURGICAL_PROCEDURE", "LABOUR", "ULTRASOUND", "AMENITY_WARD", "ANC", "INVESTIGATION", "LABORATORY", "RADIOLOGY", "NURSING", "WARD", "BLOOD_BANK", "OTHER"];
+const CATEGORIES = ["CONSULTATION", "PROCEDURE", "SURGICAL_PROCEDURE", "LABOUR", "ULTRASOUND", "AMENITY_WARD", "ANC", "INVESTIGATION", "LABORATORY", "RADIOLOGY", "NURSING", "WARD", "BLOOD_BANK", "REGISTRATION", "OTHER"];
 
 function fmt(n: number) {
   return `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
