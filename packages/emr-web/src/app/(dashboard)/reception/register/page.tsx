@@ -38,12 +38,23 @@ export default function RegisterPatientPage() {
     legacyHospitalNumber: "",
     nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
     paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", corporateIdNumber: "", insurancePolicyNo: "", creditLimit: "",
+    registrationServiceId: "",
   });
 
   const { data: hmoCompanies = [] } = useQuery<HmoCompany[]>({
     queryKey: ["hmo-companies"],
     queryFn: () => api.get("/hmo/companies").then((r) => r.data),
   });
+
+  // A brand-new patient (no legacy hospital number) must pay a one-time registration
+  // fee, from this Registration-category catalog, before check-in moves them into the
+  // nurses' queue — see visitsController's registrationServiceId branch.
+  const { data: allServices = [] } = useQuery<{ id: string; name: string; category: string; price: number; isActive: boolean }[]>({
+    queryKey: ["services"],
+    queryFn: () => api.get("/services").then((r) => r.data),
+  });
+  const registrationServices = allServices.filter((s) => s.category === "REGISTRATION" && s.isActive);
+  const needsRegistrationFee = submitType === "OUTPATIENT" && !form.legacyHospitalNumber.trim();
 
   const { data: familyProfiles = [] } = useQuery<{id: string, familyName: string, creditLimit: number | null}[]>({
     queryKey: ["family-profiles"],
@@ -67,9 +78,15 @@ export default function RegisterPatientPage() {
       return;
     }
 
+    if (needsRegistrationFee && !form.registrationServiceId) {
+      setError("This patient has no legacy hospital number — please select a Registration Fee service before checking them in.");
+      return;
+    }
+
     setLoading(true);
     try {
       const payload: any = { ...form };
+      delete payload.registrationServiceId;
       if (form.paymentType !== "FAMILY_DEFERRED" && form.paymentType !== "FAMILY_ACCOUNT") {
         delete payload.familyProfileId;
         delete payload.creditLimit;
@@ -83,7 +100,7 @@ export default function RegisterPatientPage() {
         delete payload.insurancePolicyNo;
       }
       const { data } = await api.post("/patients", payload);
-      
+
       if (submitType === "DIRECT_LAB") {
         setCreatedPatient({ id: data.id, firstName: data.firstName, lastName: data.lastName });
         setLoading(false);
@@ -96,7 +113,14 @@ export default function RegisterPatientPage() {
         return; // No visit created, no investigation queue
       }
 
-      await api.post("/visits", { patientId: data.id, type: "OUTPATIENT" });
+      await api.post("/visits", {
+        patientId: data.id,
+        type: "OUTPATIENT",
+        registrationServiceId: needsRegistrationFee ? form.registrationServiceId : undefined,
+      });
+      if (needsRegistrationFee) {
+        toast.success(`${data.firstName} ${data.lastName} registered — awaiting registration fee payment at the cashier.`);
+      }
       router.push("/reception");
     } catch (err: any) {
       setError(err.response?.data?.error || "Failed to register patient");
@@ -155,6 +179,28 @@ export default function RegisterPatientPage() {
                 <input className="form-control" value={form.legacyHospitalNumber} onChange={set("legacyHospitalNumber")} placeholder="Old paper/folder number, if any" />
               </Field>
             </div>
+
+            {needsRegistrationFee && (
+              <div style={{ marginTop: 20, padding: 16, background: "rgba(245,158,11,0.06)", border: "1px solid rgba(245,158,11,0.25)", borderRadius: "var(--radius-md)" }}>
+                <div style={{ fontWeight: 700, color: "var(--amber-400)", marginBottom: 4 }}>⚠️ Registration Fee Required</div>
+                <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: 12 }}>
+                  This patient has no legacy hospital number — select a registration fee below. They'll be checked in but held at the cashier until it's paid, before joining the nurses' queue.
+                </div>
+                <Field label="Registration Service *">
+                  <SearchableSelect className="form-control" value={form.registrationServiceId} onChange={set("registrationServiceId")} required={needsRegistrationFee}>
+                    <option value="">Select a registration fee...</option>
+                    {registrationServices.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name} — ₦{Number(s.price).toLocaleString()}</option>
+                    ))}
+                  </SearchableSelect>
+                  {registrationServices.length === 0 && (
+                    <div style={{ fontSize: "0.78rem", color: "var(--red-400)", marginTop: 6 }}>
+                      No active Registration services found — add one under Admin &gt; Service Prices first.
+                    </div>
+                  )}
+                </Field>
+              </div>
+            )}
 
             <SectionTitle>Next of Kin</SectionTitle>
             <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
