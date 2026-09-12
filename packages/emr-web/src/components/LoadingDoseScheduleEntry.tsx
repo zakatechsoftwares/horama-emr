@@ -1,14 +1,37 @@
 "use client";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { FREQUENCY_OPTIONS, type LoadingDoseRegimen } from "@/lib/prescriptionUtils";
+import { FREQUENCY_OPTIONS, calculatePrescriptionQuantity, type LoadingDoseRegimen } from "@/lib/prescriptionUtils";
 
 const DOSE_UNITS = ["mg", "g", "ml", "IU", "tablet", "capsule", "sachets", "ampoules", "vials", "puffs", "drops", "bags"];
 const ROUTES = ["oral", "IV", "IM", "SC", "topical", "inhalation", "sublingual", "rectal", "vaginal"];
+
+// A real ₦44M billing incident traced back to a mistyped maintenance dose
+// ("80480 mg" instead of ~80mg) on this exact field: calculatePrescriptionQuantity
+// faithfully computed a quantity of 8048 vials and nothing ever showed that number
+// to the prescriber before it was billed. QUANTITY_WARNING_THRESHOLD is well above
+// any real course (e.g. QDS for 30 days is 120) — crossing it almost always means a
+// typo, not a legitimate order, so the preview below flags it in red rather than
+// silently accepting it.
+export const QUANTITY_WARNING_THRESHOLD = 200;
+
+export function QuantityPreview({ qty, label }: { qty: number; label?: string }) {
+  const suspicious = qty >= QUANTITY_WARNING_THRESHOLD;
+  const prefix = label ? `${label}: ` : "";
+  return (
+    <div style={{ fontSize: "0.75rem", fontWeight: suspicious ? 700 : 500, color: suspicious ? "var(--red-400)" : "var(--text-muted)", marginTop: 4 }}>
+      {suspicious ? `⚠️ ${prefix}${qty.toLocaleString()} — unusually high, please verify` : `${prefix}${qty.toLocaleString()}`}
+    </div>
+  );
+}
 
 interface Props {
   regimen: LoadingDoseRegimen;
   onChange: (updated: LoadingDoseRegimen) => void;
   onRemove: () => void;
+  // Resolved from regimen.drugItemId by the caller — used only to preview the
+  // billed quantity live as the dose is typed; calculatePrescriptionQuantity
+  // itself still runs unchanged at submission time.
+  drug?: { strength?: string | null; form?: string | null } | null;
 }
 
 /**
@@ -21,7 +44,7 @@ interface Props {
  * note, and ANC's ConsultationOrders — the only place this input shape needs to
  * exist.
  */
-export function LoadingDoseScheduleEntry({ regimen, onChange, onRemove }: Props) {
+export function LoadingDoseScheduleEntry({ regimen, onChange, onRemove, drug }: Props) {
   const updateStep = (index: number, fields: Partial<LoadingDoseRegimen["steps"][0]>) => {
     onChange({ ...regimen, steps: regimen.steps.map((s, i) => (i === index ? { ...s, ...fields } : s)) });
   };
@@ -50,8 +73,13 @@ export function LoadingDoseScheduleEntry({ regimen, onChange, onRemove }: Props)
         Loading phase — administration times (hours from first dose)
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {regimen.steps.map((step, i) => (
-          <div key={i} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        {regimen.steps.map((step, i) => {
+          const stepQty = step.doseQty
+            ? calculatePrescriptionQuantity(`${step.doseQty} ${step.doseUnit}`.trim(), `Loading dose — ${step.hour}h`, "1 dose", drug?.strength || undefined, drug?.form || undefined)
+            : 0;
+          return (
+          <div key={i}>
+          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
             <input
               type="number"
               className="form-control"
@@ -79,7 +107,10 @@ export function LoadingDoseScheduleEntry({ regimen, onChange, onRemove }: Props)
             </SearchableSelect>
             <button type="button" className="btn btn-danger btn-sm" onClick={() => removeStep(i)}>✕</button>
           </div>
-        ))}
+          {step.doseQty && <QuantityPreview qty={stepQty} label="Billed qty" />}
+          </div>
+          );
+        })}
       </div>
       <button type="button" className="btn btn-secondary btn-sm" onClick={addStep} style={{ marginTop: 8 }}>+ Add time-point</button>
 
@@ -119,6 +150,18 @@ export function LoadingDoseScheduleEntry({ regimen, onChange, onRemove }: Props)
           {ROUTES.map((r) => <option key={r} value={r}>{r}</option>)}
         </SearchableSelect>
       </div>
+      {regimen.maintenance.doseQty && regimen.maintenance.frequency && (
+        <QuantityPreview
+          qty={calculatePrescriptionQuantity(
+            `${regimen.maintenance.doseQty} ${regimen.maintenance.doseUnit}`.trim(),
+            regimen.maintenance.frequency,
+            `${regimen.maintenance.durationQty} ${regimen.maintenance.durationUnit}`.trim(),
+            drug?.strength || undefined,
+            drug?.form || undefined
+          )}
+          label="Billed qty"
+        />
+      )}
       <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 8 }}>
         Leave a row's dose blank to skip it. Each time-point is dispensed/administered as its own line.
       </div>

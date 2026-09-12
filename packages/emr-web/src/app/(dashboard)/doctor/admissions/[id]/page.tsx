@@ -12,7 +12,7 @@ import { MedicalReportModal } from "@/app/(dashboard)/doctor/certificates/compon
 import { BirthCertificateModal } from "@/app/(dashboard)/doctor/certificates/components/BirthCertificateModal";
 import { DeathCertificateModal } from "@/app/(dashboard)/doctor/certificates/components/DeathCertificateModal";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { LoadingDoseScheduleEntry } from "@/components/LoadingDoseScheduleEntry";
+import { LoadingDoseScheduleEntry, QuantityPreview } from "@/components/LoadingDoseScheduleEntry";
 
 // ── Checkbox Pill helper ─────────────────────────────────────────────────────
 function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -905,7 +905,7 @@ export default function DoctorWardRoundPage() {
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
                         <thead>
                           <tr>
-                            {["Route", "Drug Name", "Dose", "Frequency", "Duration", ""].map((h) => (
+                            {["Route", "Drug Name", "Dose", "Frequency", "Duration", "Qty", ""].map((h) => (
                               <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>{h}</th>
                             ))}
                           </tr>
@@ -1014,6 +1014,9 @@ export default function DoctorWardRoundPage() {
                                 </div>
                               </td>
                               <td style={{ padding: "6px 8px" }}>
+                                {line.doseQty && line.frequency && <QuantityPreview qty={line.quantity} />}
+                              </td>
+                              <td style={{ padding: "6px 8px" }}>
                                 {rxLines.length > 1 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRxLines((p) => p.filter((_, j) => j !== i))}>✕</button>}
                               </td>
                             </tr>
@@ -1027,6 +1030,7 @@ export default function DoctorWardRoundPage() {
                       <LoadingDoseScheduleEntry
                         key={regimen.regimenGroupId}
                         regimen={regimen}
+                        drug={pharmacyDrugs.find((d) => d.id === regimen.drugItemId)}
                         onChange={(updated) => setLoadingDoseRegimens((p) => p.map((r, j) => (j === i ? updated : r)))}
                         onRemove={() => setLoadingDoseRegimens((p) => p.filter((_, j) => j !== i))}
                       />
