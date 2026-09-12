@@ -5,7 +5,7 @@ import { useState, useEffect } from "react";
 import { api } from "@/lib/api";
 import { calculatePrescriptionQuantity, FREQUENCY_OPTIONS, expandLoadingDoseRegimens, LoadingDoseRegimen } from "@/lib/prescriptionUtils";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { LoadingDoseScheduleEntry } from "@/components/LoadingDoseScheduleEntry";
+import { LoadingDoseScheduleEntry, QuantityPreview } from "@/components/LoadingDoseScheduleEntry";
 
 export function ConsultationOrders({
   rxLines, setRxLines,
@@ -114,7 +114,7 @@ export function ConsultationOrders({
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
             <thead>
               <tr>
-                {["Route", "Drug Name", "Dose", "Frequency", "Duration", ""].map((h) => (
+                {["Route", "Drug Name", "Dose", "Frequency", "Duration", "Qty", ""].map((h) => (
                   <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>{h}</th>
                 ))}
               </tr>
@@ -225,6 +225,9 @@ export function ConsultationOrders({
                     </div>
                   </td>
                   <td style={{ padding: "6px 8px" }}>
+                    {line.doseQty && line.frequency && <QuantityPreview qty={line.quantity} />}
+                  </td>
+                  <td style={{ padding: "6px 8px" }}>
                     {rxLines.length > 0 && <button type="button" className="btn btn-danger btn-sm" onClick={() => setRxLines((p: any) => p.filter((_: any, j: number) => j !== i))}>✕</button>}
                   </td>
                 </tr>
@@ -238,6 +241,7 @@ export function ConsultationOrders({
           <LoadingDoseScheduleEntry
             key={regimen.regimenGroupId}
             regimen={regimen}
+            drug={pharmacyDrugs.find((d) => d.id === regimen.drugItemId)}
             onChange={(updated) => setLoadingDoseRegimens((p) => p.map((r, j) => (j === i ? updated : r)))}
             onRemove={() => {
               setLoadingDoseRegimens((p) => p.filter((_, j) => j !== i));

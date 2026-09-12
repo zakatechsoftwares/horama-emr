@@ -1,11 +1,13 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { ArrowLeft, Check, X } from "lucide-react";
 import toast from "react-hot-toast";
+import { useReactToPrint } from "react-to-print";
+import { PrintableInvoice } from "@/components/print/PrintableInvoice";
 
 interface InvoiceLine {
   id: string;
@@ -48,6 +50,26 @@ export default function CorporateInvoicePage() {
   const [reviewState, setReviewState] = useState<Record<string, "APPROVED" | "REJECTED" | null>>({});
   const [refState, setRefState] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+
+  // Same print mechanism as cashier/accountant's invoice pages — react-to-print
+  // against a hidden PrintableInvoice, which already renders the corporate
+  // organization name and doctor/client signature block for CORPORATE_DEFERRED
+  // invoices. This page's own Invoice type above is a narrower view of the same
+  // GET /billing/invoices/:id response; the extra fields PrintableInvoice reads
+  // (discount, balanceDue, encounter, etc.) are present on `inv` at runtime.
+  const [isPrinting, setIsPrinting] = useState(false);
+  const printRef = useRef<HTMLDivElement>(null);
+  const handlePrintFn = useReactToPrint({
+    contentRef: printRef,
+    documentTitle: `Invoice-${inv?.invoiceNo || id}`,
+  });
+  const handlePrint = () => {
+    setIsPrinting(true);
+    setTimeout(() => {
+      handlePrintFn();
+      setIsPrinting(false);
+    }, 500);
+  };
 
   if (!inv) return <div style={{ padding: 40 }}>Loading...</div>;
 
@@ -98,9 +120,18 @@ export default function CorporateInvoicePage() {
       <TopBar title="Review Corporate Invoice" subtitle={`Invoice #${inv.invoiceNo} - ${inv.patient.firstName} ${inv.patient.lastName}`} />
 
       <div className="page-content" style={{ maxWidth: 1000, margin: "0 auto" }}>
-        <button onClick={() => router.push("/reception/corporate")} className="btn btn-secondary btn-sm" style={{ marginBottom: 20 }}>
-          <ArrowLeft size={16} /> Back to Corporate Desk
-        </button>
+        <div style={{ display: "none" }}>
+          <PrintableInvoice ref={printRef} inv={inv} />
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+          <button onClick={() => router.push("/reception/corporate")} className="btn btn-secondary btn-sm">
+            <ArrowLeft size={16} /> Back to Corporate Desk
+          </button>
+          <button className="btn btn-secondary" onClick={handlePrint} disabled={isPrinting} style={{ borderColor: "var(--border-color)", background: "rgba(255,255,255,0.03)" }}>
+            {isPrinting ? <span style={{ display: "inline-block", animation: "spin 1s linear infinite" }}>⏳</span> : "🖨️ Print / Save PDF"}
+          </button>
+        </div>
 
         <div className="glass animate-fade-up" style={{ padding: 32, display: "flex", flexDirection: "column", gap: 24 }}>
 
