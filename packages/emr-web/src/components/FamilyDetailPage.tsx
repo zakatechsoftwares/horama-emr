@@ -78,6 +78,7 @@ export function FamilyDetailPage({ backHref }: { backHref: string }) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"OVERVIEW" | "MEMBERS" | "TRANSACTIONS">("OVERVIEW");
 
   const { data: families = [] } = useQuery<FamilyProfile[]>({
     queryKey: ["family-profiles"],
@@ -117,58 +118,89 @@ export function FamilyDetailPage({ backHref }: { backHref: string }) {
           <div style={{ textAlign: "center", padding: "80px 0", color: "var(--text-muted)" }}>Loading family account…</div>
         ) : (
           <>
-            {/* Summary */}
-            <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 24 }}>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 24, justifyContent: "space-between", marginBottom: 20 }}>
-                <div>
-                  <div style={{ fontSize: "1.2rem", fontWeight: 800 }}>{family.familyName}</div>
-                  <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: 4 }}>
-                    {family.contactPhone || "No phone"} · {family.contactEmail || "No email"}
-                  </div>
-                  {family.patients && family.patients.length > 0 && (
-                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 6 }}>
-                      Members: {family.patients.map((p) => `${p.firstName} ${p.lastName}`).join(", ")}
-                    </div>
-                  )}
+            {/* Header — name, contact, and the headline balance figure stay visible
+                regardless of tab; everything else below is tabbed. */}
+            <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 20, display: "flex", flexWrap: "wrap", gap: 24, justifyContent: "space-between" }}>
+              <div>
+                <div style={{ fontSize: "1.2rem", fontWeight: 800 }}>{family.familyName}</div>
+                <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: 4 }}>
+                  {family.contactPhone || "No phone"} · {family.contactEmail || "No email"}
                 </div>
-                {owed > 0 ? (
-                  <div style={{ textAlign: "right" }}>
-                    <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 700, color: "var(--red-400)" }}>⚠️ Amount Owed</div>
-                    <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--red-400)" }}>{fmt(owed)}</div>
-                  </div>
-                ) : (
-                  <div style={{ textAlign: "right" }}>
-                    <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 700, color: "var(--green-400)" }}>Amount Remaining</div>
-                    <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--green-400)" }}>{fmt(remaining)}</div>
+                {family.patients && family.patients.length > 0 && (
+                  <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 6 }}>
+                    Members: {family.patients.map((p) => `${p.firstName} ${p.lastName}`).join(", ")}
                   </div>
                 )}
               </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 16 }}>
-                <div className="glass stat-card">
-                  <div style={{ fontSize: "0.7rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>Credit Limit</div>
-                  <div style={{ fontSize: "1.2rem", fontWeight: 700, color: family.creditLimit ? "var(--teal-400)" : "var(--text-muted)" }}>
-                    {family.creditLimit ? fmt(family.creditLimit) : "No Limit"}
-                  </div>
+              {owed > 0 ? (
+                <div style={{ textAlign: "right" }}>
+                  <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 700, color: "var(--red-400)" }}>⚠️ Amount Owed</div>
+                  <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--red-400)" }}>{fmt(owed)}</div>
                 </div>
-                <div className="glass stat-card">
-                  <div style={{ fontSize: "0.7rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>Total Deposited</div>
-                  <div style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--green-400)" }}>{fmt(totalDeposited)}</div>
+              ) : (
+                <div style={{ textAlign: "right" }}>
+                  <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 700, color: "var(--green-400)" }}>Amount Remaining</div>
+                  <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--green-400)" }}>{fmt(remaining)}</div>
                 </div>
-                <div className="glass stat-card">
-                  <div style={{ fontSize: "0.7rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>Total Spent</div>
-                  <div style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--red-400)" }}>{fmt(totalSpent)}</div>
-                </div>
-              </div>
+              )}
             </div>
 
-            {/* Family Members */}
-            {family.patients && family.patients.length > 0 && (
-              <div className="glass animate-fade-up" style={{ overflow: "hidden", marginBottom: 24 }}>
-                <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
-                  <div className="section-title">Family Members</div>
-                  <div className="section-subtitle">Every patient linked to this family account — their spending appears in the transaction ledger below.</div>
+            <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
+              {/* Navigation Tabs */}
+              <div style={{ display: "flex", borderBottom: "1px solid var(--border-color)", padding: "0 24px", background: "rgba(255,255,255,0.01)" }}>
+                {[
+                  { id: "OVERVIEW", label: "📊 Overview" },
+                  { id: "MEMBERS", label: "👨‍👩‍👧‍👦 Family Members", count: family.patients?.length ?? 0 },
+                  { id: "TRANSACTIONS", label: "📜 Transaction History", count: transactions.length },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id as any)}
+                    style={{
+                      background: "transparent",
+                      border: "none",
+                      padding: "16px 20px",
+                      color: activeTab === tab.id ? "var(--teal-400)" : "var(--text-muted)",
+                      fontWeight: activeTab === tab.id ? 700 : 400,
+                      borderBottom: activeTab === tab.id ? "3px solid var(--teal-400)" : "3px solid transparent",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count !== undefined && (
+                      <span className="badge badge-slate" style={{ fontSize: "0.75rem" }}>{tab.count}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              {/* OVERVIEW TAB */}
+              {activeTab === "OVERVIEW" && (
+                <div style={{ padding: 24 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 16 }}>
+                    <div className="glass stat-card">
+                      <div style={{ fontSize: "0.7rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>Credit Limit</div>
+                      <div style={{ fontSize: "1.2rem", fontWeight: 700, color: family.creditLimit ? "var(--teal-400)" : "var(--text-muted)" }}>
+                        {family.creditLimit ? fmt(family.creditLimit) : "No Limit"}
+                      </div>
+                    </div>
+                    <div className="glass stat-card">
+                      <div style={{ fontSize: "0.7rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>Total Deposited</div>
+                      <div style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--green-400)" }}>{fmt(totalDeposited)}</div>
+                    </div>
+                    <div className="glass stat-card">
+                      <div style={{ fontSize: "0.7rem", textTransform: "uppercase", fontWeight: 600, color: "var(--text-muted)", marginBottom: 4 }}>Total Spent</div>
+                      <div style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--red-400)" }}>{fmt(totalSpent)}</div>
+                    </div>
+                  </div>
                 </div>
+              )}
+
+              {/* FAMILY MEMBERS TAB */}
+              {activeTab === "MEMBERS" && (
                 <div style={{ overflowX: "auto" }}>
                   <table className="emr-table">
                     <thead>
@@ -179,7 +211,10 @@ export function FamilyDetailPage({ backHref }: { backHref: string }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {family.patients.map((p) => (
+                      {(!family.patients || family.patients.length === 0) && (
+                        <tr><td colSpan={3} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No members linked to this family account.</td></tr>
+                      )}
+                      {family.patients?.map((p) => (
                         <tr key={p.id}>
                           <td style={{ fontWeight: 600 }}>{p.firstName} {p.lastName}</td>
                           <td style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{p.hospitalNumber}</td>
@@ -193,69 +228,65 @@ export function FamilyDetailPage({ backHref }: { backHref: string }) {
                     </tbody>
                   </table>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Transaction Ledger */}
-            <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
-              <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
-                <div className="section-title">Transaction History</div>
-                <div className="section-subtitle">Every deposit and deduction on this account, in order — click a deduction to see what it paid for.</div>
-              </div>
-              <div style={{ overflowX: "auto" }}>
-                <table className="emr-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Type</th>
-                      <th style={{ textAlign: "right" }}>Amount</th>
-                      <th>Notes</th>
-                      <th>Processed By</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {isLoading && (
-                      <tr><td colSpan={5} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>Loading transactions…</td></tr>
-                    )}
-                    {!isLoading && transactions.length === 0 && (
-                      <tr><td colSpan={5} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No transactions recorded for this account yet.</td></tr>
-                    )}
-                    {transactions.map((t) => {
-                      const expandable = isExpandable(t);
-                      const expanded = expandedId === t.id;
-                      return (
-                        <Fragment key={t.id}>
-                          <tr
-                            className={expandable ? "hover-bg" : undefined}
-                            style={expandable ? { cursor: "pointer" } : undefined}
-                            onClick={expandable ? () => setExpandedId(expanded ? null : t.id) : undefined}
-                          >
-                            <td style={{ whiteSpace: "nowrap" }}>{new Date(t.createdAt).toLocaleString("en-GB")}</td>
-                            <td>
-                              <span className={`badge ${t.type === "DEPOSIT" ? "badge-green" : "badge-red"}`}>{t.type === "DEPOSIT" ? "Deposit" : "Deduction"}</span>
-                            </td>
-                            <td style={{ textAlign: "right", fontWeight: 700, color: t.type === "DEPOSIT" ? "var(--green-400)" : "var(--red-400)" }}>
-                              {t.type === "DEPOSIT" ? "+" : "−"}{fmt(Number(t.amount))}
-                            </td>
-                            <td>
-                              {t.notes || "—"}
-                              {expandable && <span style={{ marginLeft: 8, fontSize: "0.72rem", color: "var(--teal-400)" }}>{expanded ? "▲ hide breakdown" : "▼ view breakdown"}</span>}
-                            </td>
-                            <td style={{ color: "var(--text-muted)" }}>{t.processedBy ? `${t.processedBy.firstName} ${t.processedBy.lastName}` : "System"}</td>
-                          </tr>
-                          {expanded && expandable && (
-                            <tr>
-                              <td colSpan={5} style={{ background: "rgba(255,255,255,0.02)" }}>
-                                <InvoiceBreakdown invoiceId={t.reference as string} />
+              {/* TRANSACTION HISTORY TAB */}
+              {activeTab === "TRANSACTIONS" && (
+                <div style={{ overflowX: "auto" }}>
+                  <table className="emr-table">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th style={{ textAlign: "right" }}>Amount</th>
+                        <th>Notes</th>
+                        <th>Processed By</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {isLoading && (
+                        <tr><td colSpan={5} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>Loading transactions…</td></tr>
+                      )}
+                      {!isLoading && transactions.length === 0 && (
+                        <tr><td colSpan={5} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No transactions recorded for this account yet.</td></tr>
+                      )}
+                      {transactions.map((t) => {
+                        const expandable = isExpandable(t);
+                        const expanded = expandedId === t.id;
+                        return (
+                          <Fragment key={t.id}>
+                            <tr
+                              className={expandable ? "hover-bg" : undefined}
+                              style={expandable ? { cursor: "pointer" } : undefined}
+                              onClick={expandable ? () => setExpandedId(expanded ? null : t.id) : undefined}
+                            >
+                              <td style={{ whiteSpace: "nowrap" }}>{new Date(t.createdAt).toLocaleString("en-GB")}</td>
+                              <td>
+                                <span className={`badge ${t.type === "DEPOSIT" ? "badge-green" : "badge-red"}`}>{t.type === "DEPOSIT" ? "Deposit" : "Deduction"}</span>
                               </td>
+                              <td style={{ textAlign: "right", fontWeight: 700, color: t.type === "DEPOSIT" ? "var(--green-400)" : "var(--red-400)" }}>
+                                {t.type === "DEPOSIT" ? "+" : "−"}{fmt(Number(t.amount))}
+                              </td>
+                              <td>
+                                {t.notes || "—"}
+                                {expandable && <span style={{ marginLeft: 8, fontSize: "0.72rem", color: "var(--teal-400)" }}>{expanded ? "▲ hide breakdown" : "▼ view breakdown"}</span>}
+                              </td>
+                              <td style={{ color: "var(--text-muted)" }}>{t.processedBy ? `${t.processedBy.firstName} ${t.processedBy.lastName}` : "System"}</td>
                             </tr>
-                          )}
-                        </Fragment>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            {expanded && expandable && (
+                              <tr>
+                                <td colSpan={5} style={{ background: "rgba(255,255,255,0.02)" }}>
+                                  <InvoiceBreakdown invoiceId={t.reference as string} />
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </>
         )}
