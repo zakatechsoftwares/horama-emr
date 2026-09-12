@@ -20,6 +20,7 @@ import {
   broadcastClearedServicesForEncounter,
   creditInvoicePayment,
   creditDeferredAccount,
+  advanceVisitPastRegistrationFee,
 } from "../services/invoiceService";
 
 const router = Router();
@@ -435,6 +436,11 @@ router.post(
     const isPartPaymentFulfilled = approvedPartPayment && newPaidAmount >= Number(approvedPartPayment.amountNow);
 
     if (isFullyPaid || isPartPaymentFulfilled) {
+      // No-op unless this invoice is a new-patient registration fee (Invoice.visitId
+      // set) whose Visit is still sitting in WAITING_PAYMENT — see visitsController's
+      // registrationServiceId branch.
+      await advanceVisitPastRegistrationFee(invoiceId);
+
       if (invoice.paymentType !== "INSURANCE") {
         await prisma.invoice.update({
           where: { id: invoiceId },

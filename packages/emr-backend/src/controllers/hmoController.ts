@@ -3,7 +3,7 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole, NotificationType } from "@emr/shared";
 import { sendHmoAuthorizationRequest, simulateHmoReply } from "../services/whatsappService";
-import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter } from "../services/invoiceService";
+import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter, advanceVisitPastRegistrationFee } from "../services/invoiceService";
 import { generateInvoiceNumber } from "../services/numberService";
 import { notifyRoles, notifyUser } from "../lib/notify";
 import nodemailer from "nodemailer";
@@ -585,6 +585,11 @@ router.post("/invoices/:id/approve", authenticate, authorize(UserRole.RECEPTIONI
     // can become fully cleared, and that cashier-only sync left a corporate/insurance
     // medical report stuck showing "Pending Payment" forever once approved here.
     if (allApproved) {
+      // No-op unless this is a new-patient registration fee invoice (Invoice.visitId
+      // set) whose Visit is still in WAITING_PAYMENT — advances it to WAITING_TRIAGE,
+      // covering INSURANCE and CORPORATE_DEFERRED registration fees the same way a
+      // cashier payment covers OUT_OF_POCKET/FAMILY_ACCOUNT ones.
+      await advanceVisitPastRegistrationFee(invoiceId);
       try {
         await (prisma as any).medicalReport.updateMany({
           where: {
