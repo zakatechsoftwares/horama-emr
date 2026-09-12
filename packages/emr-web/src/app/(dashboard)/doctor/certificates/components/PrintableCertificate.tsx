@@ -83,8 +83,12 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
           </div>
         </div>
 
-        {/* PRINT DOCUMENT BODY — only this ref is sent to react-to-print */}
-        <div ref={bodyRef} id="printable-certificate-body" style={{ padding: "40px 48px", fontFamily: "Georgia, serif" }}>
+        {/* PRINT DOCUMENT BODY — only this ref is sent to react-to-print. color is set
+            explicitly here (like PrintableReceipt.tsx's own root does) rather than left
+            to inherit from the "glass" wrapper above — most of the text below sets no
+            color of its own, and inheriting through this app's global dark theme
+            (body text defaults to white) left it invisible on this white background. */}
+        <div ref={bodyRef} id="printable-certificate-body" style={{ padding: "40px 48px", fontFamily: "Georgia, serif", color: "#1e293b" }}>
           
           {/* Document Header */}
           <div style={{ borderBottom: "3px double #0f172a", paddingBottom: 20, marginBottom: 28, textAlign: "center" }}>
