@@ -176,7 +176,7 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
   const [encounterId, setEncounterId] = useState<string | null>(null);
   const [admissionId, setAdmissionId] = useState<string | null>(null);
   const [form, setForm] = useState({
-    patientId: "", serviceId: "", bloodGroup: "O_POSITIVE", component: "WHOLE_BLOOD",
+    patientId: "", serviceId: "", bloodGroup: "", component: "",
     unitsRequested: "1", urgency: "ROUTINE", indication: "",
   });
   const [saving, setSaving] = useState(false);
@@ -251,6 +251,8 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.patientId) return toast.error("Select a patient");
+    if (!groupUnknown && !form.bloodGroup) return toast.error("Select a blood group, or check \"Blood group unknown\"");
+    if (!form.component) return toast.error("Select a component");
     if (!form.indication.trim()) return toast.error("Indication is required");
     setSaving(true);
     try {
@@ -361,6 +363,7 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
               <div>
                 <label className="form-label">Blood Group *</label>
                 <SearchableSelect className="form-control" value={form.bloodGroup} onChange={set("bloodGroup")}>
+                  <option value="">-- Select --</option>
                   {BLOOD_GROUPS.map((g) => <option key={g} value={g}>{bloodGroupLabel(g)}</option>)}
                 </SearchableSelect>
               </div>
@@ -368,6 +371,7 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
             <div>
               <label className="form-label">Component *</label>
               <SearchableSelect className="form-control" value={form.component} onChange={set("component")}>
+                <option value="">-- Select --</option>
                 {BLOOD_COMPONENTS.map((c) => <option key={c} value={c}>{bloodComponentLabel(c)}</option>)}
               </SearchableSelect>
             </div>
