@@ -79,16 +79,17 @@ export default function BloodBankPage() {
             <table className="emr-table">
               <thead>
                 <tr>
-                  <th>Patient</th><th>Group / Component</th><th>Units</th><th>Urgency</th><th>Indication</th><th>Status</th><th>Billing</th><th style={{ textAlign: "right" }}>Actions</th>
+                  <th>Patient</th><th>Date/Time</th><th>Group / Component</th><th>Units</th><th>Urgency</th><th>Indication</th><th>Status</th><th>Billing</th><th style={{ textAlign: "right" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {requests.length === 0 && (
-                  <tr><td colSpan={8} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No transfusion requests.</td></tr>
+                  <tr><td colSpan={9} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No transfusion requests.</td></tr>
                 )}
                 {requests.map((r) => (
                   <tr key={r.id}>
                     <td style={{ fontWeight: 600 }}>{r.patient?.firstName} {r.patient?.lastName}<div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{r.patient?.hospitalNumber}</div></td>
+                    <td style={{ color: "var(--text-muted)", fontSize: "0.85rem", whiteSpace: "nowrap" }}>{new Date(r.createdAt).toLocaleString("en-GB")}</td>
                     <td>{bloodGroupLabel(r.bloodGroup)} · {bloodComponentLabel(r.component)}</td>
                     <td>{r.unitsRequested}</td>
                     <td><span className={`badge ${r.urgency === "EMERGENCY" ? "badge-red" : r.urgency === "URGENT" ? "badge-amber" : "badge-slate"}`}>{r.urgency}</span></td>
