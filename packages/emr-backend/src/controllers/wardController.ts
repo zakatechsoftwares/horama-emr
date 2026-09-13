@@ -73,12 +73,16 @@ router.patch("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Re
 router.delete("/:id", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   const id = req.params.id as string;
   try {
-    // Check if there are active admissions in this ward
-    const activeAdmission = await prisma.admission.findFirst({
-      where: { wardId: id, status: "ACTIVE" }
+    // Block deletion if any admission still references this ward and hasn't
+    // reached a terminal state — not just ACTIVE. A PENDING_PAYMENT or
+    // PENDING_BED_ASSIGNMENT admission targeting this ward would otherwise get
+    // silently orphaned (wardId nulled below) and get stuck showing "Unknown"
+    // ward with no way to pick a new one.
+    const liveAdmission = await prisma.admission.findFirst({
+      where: { wardId: id, status: { not: "DISCHARGED" } }
     });
-    if (activeAdmission) {
-      return res.status(400).json({ error: "Cannot delete ward with active admissions" });
+    if (liveAdmission) {
+      return res.status(400).json({ error: "Cannot delete ward with admissions still in progress (active, awaiting payment, or awaiting bed assignment)" });
     }
 
     // Set referencing admissions' wardId & bedId to null so we don't break history records
