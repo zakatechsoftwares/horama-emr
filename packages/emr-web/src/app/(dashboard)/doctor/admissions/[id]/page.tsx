@@ -76,7 +76,7 @@ export default function DoctorWardRoundPage() {
   const [showDeathCertModal, setShowDeathCertModal] = useState(false);
 
   // Note State
-  const [reviewType, setReviewType] = useState("Ward Round");
+  const [reviewType, setReviewType] = useState("");
   const [consultant, setConsultant] = useState("");
   const [complaints, setComplaints] = useState([{ complaint: "", duration: "" }]);
   const [hpc, setHpc] = useState("");
@@ -133,21 +133,17 @@ export default function DoctorWardRoundPage() {
   const [services, setServices] = useState<{ id: string; name: string; category: string; price: any; code?: string | null; }[]>([]);
 
   useEffect(() => {
-    if (services.length > 0) {
+    if (services.length > 0 && reviewType) {
       const consults = services.filter((s) => s.category === "CONSULTATION");
-      if (consults.length > 0) {
-        const matched = consults.find(
-          (s) =>
-            s.id === reviewType ||
-            s.code === reviewType ||
-            s.name === reviewType ||
-            s.name.toLowerCase().includes(reviewType.toLowerCase())
-        );
-        if (matched && matched.id !== reviewType) {
-          setReviewType(matched.id);
-        } else if (!reviewType || reviewType === "Ward Round") {
-          setReviewType(consults[0].id);
-        }
+      const matched = consults.find(
+        (s) =>
+          s.id === reviewType ||
+          s.code === reviewType ||
+          s.name === reviewType ||
+          s.name.toLowerCase().includes(reviewType.toLowerCase())
+      );
+      if (matched && matched.id !== reviewType) {
+        setReviewType(matched.id);
       }
     }
   }, [services, reviewType]);
@@ -352,6 +348,7 @@ export default function DoctorWardRoundPage() {
 
   const saveDraft = async () => {
     if (!admission?.encounterId) return toast.error("Admission is missing encounterId");
+    if (!reviewType) return toast.error("Select a review type");
     setSaving(true);
     try {
       const validRx = [...rxLines.filter((l) => l.drugItemId && l.doseQty), ...expandLoadingDoseRegimens(loadingDoseRegimens, pharmacyDrugs)];
@@ -400,7 +397,8 @@ export default function DoctorWardRoundPage() {
   const submitRound = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!admission?.encounterId) return toast.error("Admission is missing encounterId");
-    
+    if (!reviewType) return toast.error("Select a review type");
+
     setSaving(true);
     try {
       // 1. Submit Ward Round as Draft first
@@ -462,8 +460,7 @@ export default function DoctorWardRoundPage() {
       await api.post(`/encounters/${wardRoundEncounterId}/submit`);
 
       // Reset form
-      const consults = services.filter((s) => s.category === "CONSULTATION");
-      setReviewType(consults.length > 0 ? consults[0].id : "");
+      setReviewType("");
       setConsultant("");
       setComplaints([{ complaint: "", duration: "" }]);
       setHpc("");
@@ -671,6 +668,7 @@ export default function DoctorWardRoundPage() {
               <div>
                 <label className="form-label">Review Type</label>
                 <SearchableSelect className="form-control" value={reviewType} onChange={e => setReviewType(e.target.value)}>
+                  <option value="">-- Select Review Type --</option>
                   {services.filter(s => s.category === "CONSULTATION").map(s => (
                     <option key={s.id} value={s.id}>
                       {s.name} (₦{Number(s.price).toLocaleString()})
