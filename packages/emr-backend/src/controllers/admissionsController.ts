@@ -158,6 +158,39 @@ router.post(
   }
 );
 
+// PATCH /api/admissions/:id/ward — nurse repairs an admission whose ward
+// reference was lost (e.g. the ward it was targeting got deleted) by picking
+// a new one. Scoped to pre-bed-assignment admissions only — an ACTIVE
+// admission needs a real bed transfer, not a silent ward swap.
+router.patch(
+  "/:id/ward",
+  authorize(UserRole.NURSE, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { wardId } = req.body;
+    if (!wardId) return res.status(400).json({ error: "wardId is required" });
+
+    const admission = await prisma.admission.findUnique({ where: { id: req.params.id as string } });
+    if (!admission) return res.status(404).json({ error: "Admission not found" });
+    if (admission.status !== "PENDING_PAYMENT" && admission.status !== "PENDING_BED_ASSIGNMENT") {
+      return res.status(400).json({ error: "Can only set the ward while an admission is awaiting payment or bed assignment" });
+    }
+
+    const ward = await prisma.ward.findUnique({ where: { id: wardId } });
+    if (!ward) return res.status(404).json({ error: "Ward not found" });
+
+    const updated = await prisma.admission.update({
+      where: { id: req.params.id as string },
+      data: { wardId },
+      include: {
+        patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
+        ward: true,
+      },
+    });
+
+    return res.json(updated);
+  }
+);
+
 // GET /api/admissions/:id/procedure-clearance
 router.get(
   "/:id/procedure-clearance",

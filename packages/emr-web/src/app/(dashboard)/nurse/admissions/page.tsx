@@ -51,6 +51,29 @@ export default function AdmissionsPage() {
     enabled: !!assigningAdmission?.ward?.id,
   });
 
+  // Wards list, used to let staff repair an admission that lost its ward
+  // reference (e.g. the ward it targeted was later deleted).
+  const { data: wards = [] } = useQuery<{ id: string; name: string }[]>({
+    queryKey: ["wards"],
+    queryFn: () => api.get("/wards").then(r => r.data),
+  });
+
+  const [settingWardFor, setSettingWardFor] = useState<string | null>(null);
+
+  const handleSetWard = async (admissionId: string, wardId: string) => {
+    if (!wardId) return;
+    setSettingWardFor(admissionId);
+    try {
+      await api.patch(`/admissions/${admissionId}/ward`, { wardId });
+      refetchUnpaid();
+      refetchPending();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to set ward");
+    } finally {
+      setSettingWardFor(null);
+    }
+  };
+
   const filterAdmissions = (list: Admission[]) => {
     return list.filter(adm => {
       if (!searchQuery) return true;
@@ -133,7 +156,23 @@ export default function AdmissionsPage() {
                       <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.patient.hospitalNumber}</div>
                     </td>
-                    <td><span className="badge badge-slate">{adm.ward?.name || "Unknown"}</span></td>
+                    <td>
+                      {adm.ward ? (
+                        <span className="badge badge-slate">{adm.ward.name}</span>
+                      ) : (
+                        <SearchableSelect
+                          className="form-control form-control-sm"
+                          value=""
+                          disabled={settingWardFor === adm.id}
+                          onChange={e => handleSetWard(adm.id, e.target.value)}
+                        >
+                          <option value="">-- Ward was deleted, pick a new one --</option>
+                          {wards.map(w => (
+                            <option key={w.id} value={w.id}>{w.name}</option>
+                          ))}
+                        </SearchableSelect>
+                      )}
+                    </td>
                     <td>{adm.admissionDiagnosis}</td>
                     <td>{adm.admissionType}</td>
                     <td>Dr. {(adm.admittedBy ? adm.admittedBy.firstName + ' ' + adm.admittedBy.lastName : '')}</td>
@@ -178,7 +217,23 @@ export default function AdmissionsPage() {
                         <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
                         <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.patient.hospitalNumber}</div>
                       </td>
-                      <td><span className="badge badge-slate">{adm.ward?.name || "Unknown"}</span></td>
+                      <td>
+                        {adm.ward ? (
+                          <span className="badge badge-slate">{adm.ward.name}</span>
+                        ) : (
+                          <SearchableSelect
+                            className="form-control form-control-sm"
+                            value=""
+                            disabled={settingWardFor === adm.id}
+                            onChange={e => handleSetWard(adm.id, e.target.value)}
+                          >
+                            <option value="">-- Ward was deleted, pick a new one --</option>
+                            {wards.map(w => (
+                              <option key={w.id} value={w.id}>{w.name}</option>
+                            ))}
+                          </SearchableSelect>
+                        )}
+                      </td>
                       <td>{adm.admissionDiagnosis}</td>
                       <td>Dr. {(adm.admittedBy ? adm.admittedBy.firstName + ' ' + adm.admittedBy.lastName : '')}</td>
                       <td>{new Date(adm.admissionDate).toLocaleString()}</td>
