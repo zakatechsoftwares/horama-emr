@@ -98,6 +98,7 @@ import certificatesRoutes from "./controllers/certificatesController";
 import rosterRoutes from "./controllers/rosterController";
 import volusonRoutes from "./controllers/volusonController";
 import bloodTransfusionRoutes from "./controllers/bloodTransfusionController";
+import verifyRoutes from "./controllers/verifyController";
 import { startVolusonDicomServer } from "./services/volusonDicomService";
 
 // ── API Routes ───────────────────────────────────────────────────────────────
@@ -144,6 +145,9 @@ app.use("/api/certificates", certificatesRoutes);
 app.use("/api/roster", rosterRoutes);
 app.use("/api/voluson", volusonRoutes);
 app.use("/api/blood-transfusion", bloodTransfusionRoutes);
+// Public, unauthenticated — anyone holding a printed document scans its QR to
+// confirm it matches a genuine hospital record. Deliberately not behind `authenticate`.
+app.use("/api/verify", verifyRoutes);
 
 // ── Error Handler ────────────────────────────────────────────────────────────
 app.use(errorHandler);
