@@ -91,15 +91,20 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
         <div ref={bodyRef} id="printable-certificate-body" style={{ padding: "40px 48px", fontFamily: "Georgia, serif", color: "#1e293b" }}>
           
           {/* Document Header */}
-          <div style={{ borderBottom: "3px double #0f172a", paddingBottom: 20, marginBottom: 28, textAlign: "center" }}>
-            <div style={{ fontSize: "1.8rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: 1, color: "#0f172a" }}>
-              {hospitalName}
-            </div>
-            <div style={{ fontSize: "0.9rem", color: "#475569", marginTop: 4, fontFamily: "sans-serif" }}>
-              {hospitalAddress} · Tel: {hospitalPhone} · Email: {hospitalEmail}
-            </div>
-            <div style={{ fontSize: "0.85rem", color: "#0f172a", marginTop: 2, fontWeight: 600, fontFamily: "sans-serif" }}>
-              {hospitalTagline}
+          <div style={{ borderBottom: "3px double #0f172a", paddingBottom: 20, marginBottom: 28 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16 }}>
+              <img src="/logo.jpg" alt="Logo" width={80} height={80} style={{ objectFit: "contain", borderRadius: 8, flexShrink: 0 }} />
+              <div style={{ textAlign: "center" }}>
+                <div style={{ fontSize: "1.8rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: 1, color: "#0f172a" }}>
+                  {hospitalName}
+                </div>
+                <div style={{ fontSize: "0.9rem", color: "#475569", marginTop: 4, fontFamily: "sans-serif" }}>
+                  {hospitalAddress} · Tel: {hospitalPhone} · Email: {hospitalEmail}
+                </div>
+                <div style={{ fontSize: "0.85rem", color: "#0f172a", marginTop: 2, fontWeight: 600, fontFamily: "sans-serif" }}>
+                  {hospitalTagline}
+                </div>
+              </div>
             </div>
           </div>
 
