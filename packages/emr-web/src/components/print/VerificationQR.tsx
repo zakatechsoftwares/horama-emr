@@ -24,7 +24,7 @@ interface VerificationQRProps {
 // login. Generated client-side (no round trip to the server beyond the print data
 // the component already has) from the document's own id, which every consumer here
 // already holds at render time.
-export function VerificationQR({ type, id, size = 76 }: VerificationQRProps) {
+export function VerificationQR({ type, id, size = 128 }: VerificationQRProps) {
   const [dataUrl, setDataUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -34,7 +34,15 @@ export function VerificationQR({ type, id, size = 76 }: VerificationQRProps) {
     }
     let cancelled = false;
     const url = `${window.location.origin}/verify/${type}/${id}`;
-    QRCode.toDataURL(url, { width: size, margin: 1 })
+    // margin is in QR "modules" (blocks), not pixels — the spec requires at least a
+    // 4-module quiet zone around the code for scanners to even detect it; the
+    // library's own default is 4. An earlier margin:1 + size:76 here rendered a QR
+    // too small and too tight for a phone camera to reliably lock onto on a printed
+    // page, even though it looked fine on screen. Sized up to 128px (a printed A4 at
+    // 96dpi puts this at ~3.4cm — comfortably scannable at arm's length) and bumped
+    // to errorCorrectionLevel "H" (~30% damage tolerance) so toner fade, a fold, or a
+    // hospital stamp landing near the code doesn't break the scan.
+    QRCode.toDataURL(url, { width: size, margin: 4, errorCorrectionLevel: "H" })
       .then((d) => { if (!cancelled) setDataUrl(d); })
       .catch(() => { if (!cancelled) setDataUrl(null); });
     return () => { cancelled = true; };
