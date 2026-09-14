@@ -3,12 +3,13 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { BloodUnitDto, TransfusionRequestDto } from "@emr/shared";
+import { BloodUnitDto, TransfusionRequestDto, NotificationType } from "@emr/shared";
 import {
   getBloodUnits, receiveBloodUnit, updateBloodUnit,
   getTransfusionRequests, startCrossMatch, recordCrossMatchResult, recordBloodGroup,
 } from "@/lib/api/bloodTransfusion";
 import { bloodGroupLabel, bloodComponentLabel, BLOOD_UNIT_STATUS_BADGE, REQUEST_STATUS_BADGE, billingStatus } from "@/lib/bloodLabels";
+import { useWebSocket } from "@/hooks/useWebSocket";
 import toast from "react-hot-toast";
 
 const BLOOD_GROUPS = ["A_POSITIVE", "A_NEGATIVE", "B_POSITIVE", "B_NEGATIVE", "AB_POSITIVE", "AB_NEGATIVE", "O_POSITIVE", "O_NEGATIVE"];
@@ -29,10 +30,17 @@ export default function BloodBankPage() {
     queryFn: () => getBloodUnits(),
   });
 
-  const { data: requests = [] } = useQuery<TransfusionRequestDto[]>({
+  const { data: requests = [], refetch: refetchRequests } = useQuery<TransfusionRequestDto[]>({
     queryKey: ["transfusion-requests"],
     queryFn: () => getTransfusionRequests(),
     refetchInterval: 20_000,
+  });
+
+  // New requests, cross-match/authorization updates, and disputed results all
+  // arrive as SYSTEM_MESSAGE (see bloodTransfusionController.ts / notify.ts) —
+  // refetch immediately rather than waiting on the 20s poll above.
+  useWebSocket({
+    [NotificationType.SYSTEM_MESSAGE]: () => refetchRequests(),
   });
 
   const availableUnits = units.filter((u) => u.status === "AVAILABLE");

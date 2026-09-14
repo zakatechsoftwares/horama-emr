@@ -129,12 +129,17 @@ interface TopBarProps {
 // Notification types that mean "a new item landed in someone's queue" — these are
 // what the repeating alert tone below rings for, as opposed to one-off info like
 // STOCK_ALERT or PAYMENT_RECEIVED which the bell still surfaces but doesn't chase.
+// SYSTEM_MESSAGE is included because every SYSTEM_MESSAGE a LAB_SCIENTIST/
+// LAB_TECHNICIAN or DOCTOR actually receives is itself an actionable arrival —
+// a new blood transfusion request, a disputed result, a cross-match ready for
+// authorization — never a passive FYI, so it belongs with the chased types.
 const QUEUE_ALERT_TYPES: NotificationType[] = [
   NotificationType.QUEUE_UPDATE,
   NotificationType.PRESCRIPTION_READY,
   NotificationType.INVESTIGATION_ORDERED,
   NotificationType.INVOICE_GENERATED,
   NotificationType.LABOUR_UPDATE,
+  NotificationType.SYSTEM_MESSAGE,
 ];
 
 export function TopBar({ title, subtitle }: TopBarProps) {
@@ -162,6 +167,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
     [NotificationType.STOCK_ALERT]: () => refetch(),
     [NotificationType.INVOICE_GENERATED]: () => refetch(),
     [NotificationType.LABOUR_UPDATE]: () => refetch(),
+    [NotificationType.SYSTEM_MESSAGE]: () => refetch(),
   });
 
   // The true total, not derived from `notifs` — that list is capped at 50 rows
