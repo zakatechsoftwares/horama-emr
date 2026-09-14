@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import { ProcedureConsent } from "@/lib/api/consents";
+import { VerificationQR } from "./VerificationQR";
 
 interface Props {
   consent: ProcedureConsent;
@@ -257,18 +258,22 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
         style={{
           borderTop: "1px solid #ccc",
           paddingTop: 12,
-          fontSize: "0.75rem",
-          color: "#777",
-          textAlign: "center",
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          gap: 16,
         }}
       >
-        <p style={{ margin: 0 }}>
-          This consent form was generated electronically by {hospitalName}.
-        </p>
-        <p style={{ margin: "4px 0 0" }}>
-          Printed by {user ? `${user.firstName} ${user.lastName}` : "System"} on{" "}
-          {new Date().toLocaleString("en-GB")}
-        </p>
+        <VerificationQR type="CONSENT" id={consent.id} />
+        <div style={{ fontSize: "0.75rem", color: "#777", textAlign: "center" }}>
+          <p style={{ margin: 0 }}>
+            This consent form was generated electronically by {hospitalName}.
+          </p>
+          <p style={{ margin: "4px 0 0" }}>
+            Printed by {user ? `${user.firstName} ${user.lastName}` : "System"} on{" "}
+            {new Date().toLocaleString("en-GB")}
+          </p>
+        </div>
       </div>
     </div>
   );

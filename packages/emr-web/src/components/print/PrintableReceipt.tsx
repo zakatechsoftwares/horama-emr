@@ -2,6 +2,7 @@ import React from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { VerificationQR } from './VerificationQR';
 
 interface PrintableReceiptProps {
   payment: any;
@@ -171,9 +172,12 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
         </div>
 
         {/* Footer */}
-        <div style={{ marginTop: 40, fontSize: "0.8rem", color: "#64748b", textAlign: "center", borderTop: "1px solid #eee", paddingTop: 16 }}>
-          <p style={{ margin: 0 }}>Thank you for choosing Horama Specialist Hospital.</p>
-          <p style={{ margin: "4px 0 0" }}>Printed by {user ? `${user.firstName} ${user.lastName}` : 'System'} on {new Date().toLocaleString()}</p>
+        <div style={{ marginTop: 40, display: "flex", justifyContent: "center", alignItems: "center", gap: 16, borderTop: "1px solid #eee", paddingTop: 16 }}>
+          <VerificationQR type="RECEIPT" id={payment.id} />
+          <div style={{ fontSize: "0.8rem", color: "#64748b", textAlign: "center" }}>
+            <p style={{ margin: 0 }}>Thank you for choosing Horama Specialist Hospital.</p>
+            <p style={{ margin: "4px 0 0" }}>Printed by {user ? `${user.firstName} ${user.lastName}` : 'System'} on {new Date().toLocaleString()}</p>
+          </div>
         </div>
       </div>
     );

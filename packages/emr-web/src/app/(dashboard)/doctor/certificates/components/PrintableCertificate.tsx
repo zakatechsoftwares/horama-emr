@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useReactToPrint } from "react-to-print";
 import { api } from "@/lib/api";
+import { VerificationQR } from "@/components/print/VerificationQR";
 
 interface PrintableCertificateProps {
   type: "MEDICAL_REPORT" | "BIRTH" | "DEATH";
@@ -156,10 +157,7 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
 
               {/* Signature Block */}
               <div style={{ marginTop: 60, display: "flex", justifyContent: "space-between", alignItems: "flex-end", fontFamily: "sans-serif" }}>
-                <div style={{ textAlign: "center" }}>
-                  <div style={{ borderBottom: "1px solid #000", width: 220, marginBottom: 4, height: 40 }} />
-                  <div style={{ fontSize: "0.8rem", color: "#64748b" }}>Official Hospital Stamp / Watermark</div>
-                </div>
+                <VerificationQR type="MEDICAL_REPORT" id={data.id} />
 
                 <div style={{ textAlign: "center" }}>
                   <div style={{ borderBottom: "1px solid #000", width: 220, marginBottom: 4, height: 40, display: "flex", alignItems: "center", justifyContent: "center", fontStyle: "italic", fontFamily: "cursive", fontSize: "1.1rem" }}>
@@ -201,10 +199,7 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
 
               {/* Signature Block */}
               <div style={{ marginTop: 40, display: "flex", justifyContent: "space-between", alignItems: "flex-end", fontFamily: "sans-serif" }}>
-                <div style={{ textAlign: "center" }}>
-                  <div style={{ borderBottom: "1px solid #000", width: 200, marginBottom: 4, height: 40 }} />
-                  <div style={{ fontSize: "0.8rem", color: "#64748b" }}>Official Seal</div>
-                </div>
+                <VerificationQR type="BIRTH_CERTIFICATE" id={data.id} />
 
                 <div style={{ textAlign: "center" }}>
                   <div style={{ borderBottom: "1px solid #000", width: 220, marginBottom: 4, height: 40, display: "flex", alignItems: "center", justifyContent: "center", fontStyle: "italic", fontFamily: "cursive" }}>
@@ -257,10 +252,7 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
 
               {/* Signature Block */}
               <div style={{ marginTop: 40, display: "flex", justifyContent: "space-between", alignItems: "flex-end", fontFamily: "sans-serif" }}>
-                <div style={{ textAlign: "center" }}>
-                  <div style={{ borderBottom: "1px solid #000", width: 200, marginBottom: 4, height: 40 }} />
-                  <div style={{ fontSize: "0.8rem", color: "#64748b" }}>Hospital Stamp & Registration</div>
-                </div>
+                <VerificationQR type="DEATH_CERTIFICATE" id={data.id} />
 
                 <div style={{ textAlign: "center" }}>
                   <div style={{ borderBottom: "1px solid #000", width: 220, marginBottom: 4, height: 40, display: "flex", alignItems: "center", justifyContent: "center", fontStyle: "italic", fontFamily: "cursive" }}>
