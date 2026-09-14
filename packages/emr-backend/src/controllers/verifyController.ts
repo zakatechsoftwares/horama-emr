@@ -1,0 +1,199 @@
+import { Router, Request, Response } from "express";
+import prisma from "../lib/prisma";
+
+const router = Router();
+
+// No `router.use(authenticate)` here on purpose — this endpoint is scanned from a
+// printed document's QR code by whoever is holding the paper (an employer checking a
+// sick note, a registry checking a birth/death certificate, etc.), who has no EMR
+// login. Every branch below returns only the small set of fields already printed on
+// the physical document itself — this confirms the paper matches a genuine hospital
+// record, it doesn't expose anything the holder couldn't already see on it.
+
+const TYPES = ["MEDICAL_REPORT", "BIRTH_CERTIFICATE", "DEATH_CERTIFICATE", "INVOICE", "RECEIPT", "INVESTIGATION", "CONSENT"] as const;
+type VerifyType = (typeof TYPES)[number];
+
+router.get("/:type/:id", async (req: Request, res: Response) => {
+  const type = (req.params.type as string || "").toUpperCase() as VerifyType;
+  const id = req.params.id as string;
+
+  if (!TYPES.includes(type)) {
+    return res.status(400).json({ valid: false, error: "Unknown document type" });
+  }
+
+  try {
+    const hospitalSetting = await prisma.appSetting.findUnique({ where: { key: "HOSPITAL_NAME" } });
+    const hospitalName = hospitalSetting?.value || "Horama Specialist Hospital";
+
+    if (type === "MEDICAL_REPORT") {
+      const doc = await prisma.medicalReport.findUnique({
+        where: { id },
+        select: {
+          certificateNo: true, reportType: true, createdAt: true, status: true,
+          patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
+          doctor: { select: { firstName: true, lastName: true } },
+        },
+      });
+      if (!doc) return res.status(404).json({ valid: false });
+      return res.json({
+        valid: true,
+        hospitalName,
+        documentType: "Medical Report / Certificate",
+        referenceNo: doc.certificateNo,
+        issuedAt: doc.createdAt,
+        status: doc.status,
+        patientName: `${doc.patient.firstName} ${doc.patient.lastName}`,
+        hospitalNumber: doc.patient.hospitalNumber,
+        issuedBy: `Dr. ${doc.doctor.firstName} ${doc.doctor.lastName}`,
+        detail: doc.reportType.replace(/_/g, " "),
+      });
+    }
+
+    if (type === "BIRTH_CERTIFICATE") {
+      const doc = await prisma.birthCertificate.findUnique({
+        where: { id },
+        select: {
+          certificateNo: true, childName: true, dateOfBirth: true, createdAt: true, status: true,
+          motherName: true,
+          attendingDoctor: { select: { firstName: true, lastName: true } },
+        },
+      });
+      if (!doc) return res.status(404).json({ valid: false });
+      return res.json({
+        valid: true,
+        hospitalName,
+        documentType: "Certificate of Birth",
+        referenceNo: doc.certificateNo,
+        issuedAt: doc.createdAt,
+        status: doc.status,
+        patientName: doc.childName,
+        issuedBy: doc.attendingDoctor ? `Dr. ${doc.attendingDoctor.firstName} ${doc.attendingDoctor.lastName}` : undefined,
+        detail: `Born ${new Date(doc.dateOfBirth).toLocaleDateString("en-GB")} to ${doc.motherName}`,
+      });
+    }
+
+    if (type === "DEATH_CERTIFICATE") {
+      const doc = await prisma.deathCertificate.findUnique({
+        where: { id },
+        select: {
+          certificateNo: true, dateOfDeath: true, createdAt: true, status: true,
+          patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
+          certifyingDoctor: { select: { firstName: true, lastName: true } },
+        },
+      });
+      if (!doc) return res.status(404).json({ valid: false });
+      return res.json({
+        valid: true,
+        hospitalName,
+        documentType: "Medical Certificate of Cause of Death",
+        referenceNo: doc.certificateNo,
+        issuedAt: doc.createdAt,
+        status: doc.status,
+        patientName: `${doc.patient.firstName} ${doc.patient.lastName}`,
+        hospitalNumber: doc.patient.hospitalNumber,
+        issuedBy: `Dr. ${doc.certifyingDoctor.firstName} ${doc.certifyingDoctor.lastName}`,
+        detail: `Date of death: ${new Date(doc.dateOfDeath).toLocaleDateString("en-GB")}`,
+      });
+    }
+
+    if (type === "INVOICE") {
+      const doc = await prisma.invoice.findUnique({
+        where: { id },
+        select: {
+          invoiceNo: true, status: true, netAmount: true, createdAt: true, paymentType: true,
+          patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
+        },
+      });
+      if (!doc) return res.status(404).json({ valid: false });
+      return res.json({
+        valid: true,
+        hospitalName,
+        documentType: "Invoice",
+        referenceNo: doc.invoiceNo,
+        issuedAt: doc.createdAt,
+        status: doc.status,
+        patientName: `${doc.patient.firstName} ${doc.patient.lastName}`,
+        hospitalNumber: doc.patient.hospitalNumber,
+        detail: `₦${Number(doc.netAmount).toLocaleString("en-NG", { minimumFractionDigits: 2 })} · ${doc.paymentType.replace(/_/g, " ")}`,
+      });
+    }
+
+    if (type === "RECEIPT") {
+      const doc = await prisma.payment.findUnique({
+        where: { id },
+        select: {
+          receiptNo: true, amount: true, method: true, paidAt: true,
+          invoice: { select: { invoiceNo: true, patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } } },
+          processedBy: { select: { firstName: true, lastName: true } },
+        },
+      });
+      if (!doc) return res.status(404).json({ valid: false });
+      return res.json({
+        valid: true,
+        hospitalName,
+        documentType: "Payment Receipt",
+        referenceNo: doc.receiptNo,
+        issuedAt: doc.paidAt,
+        status: "PAID",
+        patientName: doc.invoice?.patient ? `${doc.invoice.patient.firstName} ${doc.invoice.patient.lastName}` : undefined,
+        hospitalNumber: doc.invoice?.patient?.hospitalNumber,
+        issuedBy: doc.processedBy ? `${doc.processedBy.firstName} ${doc.processedBy.lastName}` : undefined,
+        detail: `₦${Number(doc.amount).toLocaleString("en-NG", { minimumFractionDigits: 2 })} via ${doc.method.replace(/_/g, " ")}${doc.invoice ? ` · Invoice #${doc.invoice.invoiceNo}` : ""}`,
+      });
+    }
+
+    // INVESTIGATION — covers both the Lab Report and Radiology Report print flows,
+    // which share this one underlying model.
+    if (type === "INVESTIGATION") {
+      const doc = await prisma.investigation.findUnique({
+        where: { id },
+        select: {
+          status: true, resultedAt: true, createdAt: true,
+          service: { select: { name: true, category: true } },
+          encounter: { select: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } } },
+          tech: { select: { firstName: true, lastName: true } },
+        },
+      });
+      if (!doc) return res.status(404).json({ valid: false });
+      return res.json({
+        valid: true,
+        hospitalName,
+        documentType: doc.service.category === "RADIOLOGY" ? "Radiology Report" : "Lab Report",
+        referenceNo: id.slice(0, 8).toUpperCase(),
+        issuedAt: doc.resultedAt || doc.createdAt,
+        status: doc.status,
+        patientName: `${doc.encounter.patient.firstName} ${doc.encounter.patient.lastName}`,
+        hospitalNumber: doc.encounter.patient.hospitalNumber,
+        issuedBy: doc.tech ? `${doc.tech.firstName} ${doc.tech.lastName}` : undefined,
+        detail: doc.service.name,
+      });
+    }
+
+    // CONSENT
+    const doc = await prisma.procedureConsent.findUnique({
+      where: { id },
+      select: {
+        procedureName: true, consentDate: true, consentGiven: true, patientName: true,
+        patient: { select: { hospitalNumber: true } },
+        createdBy: { select: { firstName: true, lastName: true } },
+      },
+    });
+    if (!doc) return res.status(404).json({ valid: false });
+    return res.json({
+      valid: true,
+      hospitalName,
+      documentType: "Procedure Consent Form",
+      referenceNo: `CNS-${id.slice(-8).toUpperCase()}`,
+      issuedAt: doc.consentDate,
+      status: doc.consentGiven ? "CONSENT GIVEN" : "PENDING",
+      patientName: doc.patientName,
+      hospitalNumber: doc.patient?.hospitalNumber,
+      issuedBy: doc.createdBy ? `Dr. ${doc.createdBy.firstName} ${doc.createdBy.lastName}` : undefined,
+      detail: doc.procedureName,
+    });
+  } catch {
+    return res.status(500).json({ valid: false, error: "Verification failed" });
+  }
+});
+
+export default router;
