@@ -5,9 +5,10 @@ import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
-import { TransfusionRequestDto } from "@emr/shared";
+import { TransfusionRequestDto, NotificationType } from "@emr/shared";
 import { getTransfusionRequests, createTransfusionRequest, cancelTransfusionRequest, authorizeTransfusionRequest } from "@/lib/api/bloodTransfusion";
 import { bloodGroupLabel, bloodComponentLabel, REQUEST_STATUS_BADGE, billingStatus } from "@/lib/bloodLabels";
+import { useWebSocket } from "@/hooks/useWebSocket";
 import toast from "react-hot-toast";
 
 const BLOOD_GROUPS = ["A_POSITIVE", "A_NEGATIVE", "B_POSITIVE", "B_NEGATIVE", "AB_POSITIVE", "AB_NEGATIVE", "O_POSITIVE", "O_NEGATIVE"];
@@ -19,10 +20,17 @@ export default function DoctorBloodTransfusionPage() {
   const [showNewModal, setShowNewModal] = useState(false);
   const [authorizeTarget, setAuthorizeTarget] = useState<TransfusionRequestDto | null>(null);
 
-  const { data: requests = [], isLoading } = useQuery<TransfusionRequestDto[]>({
+  const { data: requests = [], isLoading, refetch: refetchRequests } = useQuery<TransfusionRequestDto[]>({
     queryKey: ["transfusion-requests", "ALL"],
     queryFn: () => getTransfusionRequests({ status: "PENDING,CROSSMATCH_PENDING,CROSSMATCH_COMPLETE,AWAITING_AUTHORIZATION,READY,IN_PROGRESS" }),
     refetchInterval: 20_000,
+  });
+
+  // Cross-match results (ready for authorization) and other request updates
+  // arrive as SYSTEM_MESSAGE (see bloodTransfusionController.ts / notify.ts) —
+  // refetch immediately rather than waiting on the 20s poll above.
+  useWebSocket({
+    [NotificationType.SYSTEM_MESSAGE]: () => refetchRequests(),
   });
 
   const handleCancel = async (id: string) => {

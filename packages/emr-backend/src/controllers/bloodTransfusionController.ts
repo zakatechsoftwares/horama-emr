@@ -364,21 +364,18 @@ router.patch("/cross-matches/:id", authorize(...BLOOD_BANK_STAFF), async (req: A
     await prisma.transfusionRequest.update({ where: { id: crossMatch.requestId }, data: { status: "AWAITING_AUTHORIZATION" } });
   }
 
+  // Notify the doctor who actually ordered this transfusion — not every doctor
+  // in the hospital (see notify.ts's notifyVisitStatusRoles doc comment for why
+  // that broad-broadcast pattern is wrong: it pages clinicians about patients
+  // that were never theirs). A compatible cross-match specifically needs their
+  // authorization before the nurse can administer it, so it's worth flagging in
+  // the title separately from a routine "here's the result" message.
   const request = await prisma.transfusionRequest.findUnique({ where: { id: crossMatch.requestId } });
-  if (result === "COMPATIBLE") {
-    await notifyRoles(
-      [UserRole.DOCTOR],
-      NotificationType.SYSTEM_MESSAGE,
-      "Cross-Match Compatible",
-      `Transfusion request for ${updated.bloodUnit.unitNumber} is cross-matched compatible and awaiting clinician authorization.`,
-      { requestId: crossMatch.requestId }
-    );
-  }
   if (request?.requestedById) {
     await notifyUser(
       request.requestedById,
       NotificationType.SYSTEM_MESSAGE,
-      "Cross-Match Result",
+      result === "COMPATIBLE" ? "Cross-Match Ready — Authorization Needed" : "Cross-Match Result",
       `Cross-match ${result === "COMPATIBLE" ? "compatible — awaiting your authorization" : "incompatible"} for unit ${updated.bloodUnit.unitNumber}.`,
       { requestId: crossMatch.requestId }
     );
