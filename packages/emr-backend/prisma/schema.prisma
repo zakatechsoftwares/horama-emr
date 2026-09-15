@@ -831,6 +831,7 @@ model InvoiceLine {
   invoice            Invoice           @relation(fields: [invoiceId], references: [id])
   service            Service?          @relation(fields: [serviceId], references: [id])
   transfusionRequest TransfusionRequest?
+  monthlyClaimLine   InsuranceClaimLine?
 
   @@map("invoice_lines")
 }
@@ -928,8 +929,27 @@ model InsuranceClaim {
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
   invoice            Invoice?             @relation(fields: [invoiceId], references: [id])
+  lines              InsuranceClaimLine[]
 
   @@map("insurance_claims")
+}
+
+// One row per InvoiceLine ever pulled into a monthly HMO claim. The unique
+// constraint on invoiceLineId is what actually prevents the same billed
+// service from being claimed twice — claimLines on InsuranceClaim is just a
+// point-in-time JSON snapshot (amount/description as claimed) and was never
+// enough on its own to stop two concurrent claim drafts from both grabbing
+// the same still-unclaimed line. Deleting a DRAFT claim cascades here,
+// which is what actually releases its lines back to "unclaimed".
+model InsuranceClaimLine {
+  id            String          @id @default(uuid())
+  claimId       String
+  invoiceLineId String?         @unique
+  createdAt     DateTime        @default(now())
+  claim         InsuranceClaim  @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  invoiceLine   InvoiceLine?    @relation(fields: [invoiceLineId], references: [id])
+
+  @@map("insurance_claim_lines")
 }
 
 model Notification {
