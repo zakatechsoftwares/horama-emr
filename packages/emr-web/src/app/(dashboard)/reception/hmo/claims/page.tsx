@@ -26,6 +26,7 @@ interface Claim {
   paidAt: string | null;
   amountReceived?: number | null;
   claimLines: ClaimLine[] | null;
+  rejectionReason?: string | null;
   createdAt: string;
 }
 
@@ -44,6 +45,7 @@ export default function ReceptionClaimsPage() {
   const [claimLines, setClaimLines] = useState<ClaimLine[]>([]);
   const [searchClaim, setSearchClaim] = useState("");
   const [auditClaim, setAuditClaim] = useState<Claim | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const { data: rawClaims = [], refetch } = useQuery<Claim[]>({
     queryKey: ["monthly-claims", period],
@@ -61,10 +63,14 @@ export default function ReceptionClaimsPage() {
     queryFn: () => api.get("/hmo/companies").then((r) => r.data),
   });
 
+  // Scoped to the selected period too — approved-lines only returns services
+  // actually incurred that month, so this must refetch when either changes
+  // (previously the query key omitted period entirely, so switching the
+  // period without also changing the HMO silently served a stale/wrong list).
   const { data: approvedLines = [] } = useQuery<ClaimLine[]>({
-    queryKey: ["hmo-approved-lines", selectedCompanyId],
-    queryFn: () => api.get(`/claims/monthly/approved-lines?hmoCompanyId=${selectedCompanyId}`).then((r) => r.data),
-    enabled: !!selectedCompanyId,
+    queryKey: ["hmo-approved-lines", selectedCompanyId, period],
+    queryFn: () => api.get(`/claims/monthly/approved-lines?hmoCompanyId=${selectedCompanyId}&period=${period}`).then((r) => r.data),
+    enabled: !!selectedCompanyId && !!period,
   });
 
   const loadAuthorizationsAsLines = () => {
@@ -76,6 +82,11 @@ export default function ReceptionClaimsPage() {
   };
 
   const handleSubmitClaim = async () => {
+    // Guards against a double-click creating two identical claims — the
+    // server now also rejects a second claim over the same lines (a unique
+    // constraint on the underlying invoice line), but disabling the button
+    // stops the redundant request from firing at all.
+    if (isSubmitting) return;
     if (!selectedCompanyId || !period || claimLines.length === 0) {
       toast("Company, period, and at least one service line are required");
       return;
@@ -83,16 +94,69 @@ export default function ReceptionClaimsPage() {
     const company = companies.find((c) => c.id === selectedCompanyId);
     const totalAmount = claimLines.reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
 
-    await api.post("/claims/monthly", {
-      hmoCompanyId: selectedCompanyId,
-      insurerName: company?.name,
-      period,
-      claimLines,
-      claimAmount: totalAmount,
-    });
-    qc.invalidateQueries({ queryKey: ["monthly-claims"] });
-    setShowNewClaim(false);
-    setClaimLines([]);
+    setIsSubmitting(true);
+    try {
+      await api.post("/claims/monthly", {
+        hmoCompanyId: selectedCompanyId,
+        insurerName: company?.name,
+        period,
+        claimLines,
+        claimAmount: totalAmount,
+      });
+      qc.invalidateQueries({ queryKey: ["monthly-claims"] });
+      qc.invalidateQueries({ queryKey: ["hmo-approved-lines"] });
+      setShowNewClaim(false);
+      setClaimLines([]);
+      toast.success("Claim draft saved");
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to save claim draft");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDeleteDraft = async (id: string) => {
+    if (!confirm("Delete this draft claim? Its service lines will become available to claim again.")) return;
+    try {
+      await api.delete(`/claims/monthly/${id}`);
+      toast.success("Draft claim deleted");
+      qc.invalidateQueries({ queryKey: ["hmo-approved-lines"] });
+      refetch();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to delete draft");
+    }
+  };
+
+  const handleAcknowledge = async (id: string) => {
+    try {
+      await api.patch(`/claims/${id}/acknowledge`);
+      toast.success("Claim marked as acknowledged by the HMO");
+      refetch();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || err.message);
+    }
+  };
+
+  const handleApprove = async (id: string) => {
+    try {
+      await api.patch(`/claims/${id}/approve`);
+      toast.success("Claim marked as approved");
+      refetch();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || err.message);
+    }
+  };
+
+  const handleReject = async (id: string) => {
+    const reason = window.prompt("Reason the HMO rejected this claim:");
+    if (!reason) return;
+    try {
+      await api.patch(`/claims/${id}/reject`, { rejectionReason: reason });
+      toast.success("Claim marked as rejected");
+      refetch();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || err.message);
+    }
   };
 
   const statusColor: Record<string, string> = {
@@ -216,8 +280,10 @@ export default function ReceptionClaimsPage() {
                 Total: {fmt(claimLines.reduce((s, l) => s + (Number(l.amount) || 0), 0))}
               </div>
               <div style={{ display: "flex", gap: 12 }}>
-                <button className="btn btn-primary" onClick={handleSubmitClaim}>Save Claim Draft</button>
-                <button className="btn btn-secondary" onClick={() => setShowNewClaim(false)}>Cancel</button>
+                <button className="btn btn-primary" onClick={handleSubmitClaim} disabled={isSubmitting}>
+                  {isSubmitting ? "Saving..." : "Save Claim Draft"}
+                </button>
+                <button className="btn btn-secondary" onClick={() => setShowNewClaim(false)} disabled={isSubmitting}>Cancel</button>
               </div>
             </div>
           </div>
@@ -279,15 +345,34 @@ export default function ReceptionClaimsPage() {
                       )}
                     </td>
                     <td style={{ textAlign: "center" }}>{Array.isArray(claim.claimLines) ? claim.claimLines.length : 0}</td>
-                    <td><span className={`badge ${statusColor[claim.status] || "badge-slate"}`}>{claim.status}</span></td>
+                    <td>
+                      <span className={`badge ${statusColor[claim.status] || "badge-slate"}`}>{claim.status}</span>
+                      {claim.status === "REJECTED" && claim.rejectionReason && (
+                        <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: 4, maxWidth: 180 }} title={claim.rejectionReason}>
+                          {claim.rejectionReason}
+                        </div>
+                      )}
+                    </td>
                     <td style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{claim.submittedAt ? new Date(claim.submittedAt).toLocaleDateString("en-GB") : "—"}</td>
                     <td style={{ fontSize: "0.8rem", color: claim.paidAt ? "var(--green-400)" : "var(--text-muted)" }}>{claim.paidAt ? new Date(claim.paidAt).toLocaleDateString("en-GB") : "—"}</td>
                     <td>
-                      <div style={{ display: "flex", gap: 6 }}>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         {claim.status === "DRAFT" && (
-                          <button className="btn btn-primary btn-sm" onClick={() => handleMarkSubmitted(claim.id)}>Mark as Submitted</button>
+                          <>
+                            <button className="btn btn-primary btn-sm" onClick={() => handleMarkSubmitted(claim.id)}>Mark as Submitted</button>
+                            <button className="btn btn-danger btn-sm" onClick={() => handleDeleteDraft(claim.id)}>Delete Draft</button>
+                          </>
                         )}
-                        {claim.status === "SUBMITTED" && user?.role === "PROPRIETOR" && (
+                        {claim.status === "SUBMITTED" && (
+                          <button className="btn btn-secondary btn-sm" onClick={() => handleAcknowledge(claim.id)}>Acknowledge</button>
+                        )}
+                        {(claim.status === "SUBMITTED" || claim.status === "ACKNOWLEDGED") && (
+                          <>
+                            <button className="btn btn-secondary btn-sm" onClick={() => handleApprove(claim.id)}>Approve</button>
+                            <button className="btn btn-danger btn-sm" onClick={() => handleReject(claim.id)}>Reject</button>
+                          </>
+                        )}
+                        {["SUBMITTED", "ACKNOWLEDGED", "APPROVED"].includes(claim.status) && user?.role === "PROPRIETOR" && (
                           <button className="btn btn-success btn-sm" onClick={() => handleMarkPaid(claim.id)}>Mark as Paid</button>
                         )}
                         {claim.amountReceived !== null && claim.amountReceived !== undefined && Number(claim.amountReceived) < Number(claim.claimAmount) && (
