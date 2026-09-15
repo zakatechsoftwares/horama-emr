@@ -6,6 +6,22 @@ import { UserRole } from "@emr/shared";
 const router = Router();
 router.use(authenticate);
 
+const CLAIM_DESK_ROLES = [UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN, UserRole.RECEPTIONIST] as const;
+
+// "YYYY-MM" -> the calendar month as a [gte, lt) Date range. Used to scope a
+// monthly claim to services actually incurred that month, rather than every
+// still-unclaimed line regardless of age.
+function periodToDateRange(period: string): { gte: Date; lt: Date } | null {
+  const m = /^(\d{4})-(\d{2})$/.exec(period);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]); // 1-12
+  if (month < 1 || month > 12) return null;
+  const gte = new Date(Date.UTC(year, month - 1, 1));
+  const lt = new Date(Date.UTC(year, month, 1));
+  return { gte, lt };
+}
+
 // GET /api/claims/monthly
 router.get("/monthly", async (req: AuthRequest, res: Response) => {
   const { hmoCompanyId, period, status } = req.query as Record<string, string>;
@@ -26,47 +42,164 @@ router.get("/monthly", async (req: AuthRequest, res: Response) => {
     orderBy: { createdAt: "desc" }
   });
 
-  // Grouping manually isn't strictly necessary if the frontend handles it, 
+  // Grouping manually isn't strictly necessary if the frontend handles it,
   // but let's return raw claims and let frontend group by period/company.
   return res.json(claims);
 });
 
-// POST /api/claims/monthly
+// POST /api/claims/monthly — saves a claim draft. The claim's own lines are
+// re-validated and locked in atomically via insuranceClaimLine (a unique
+// constraint on invoiceLineId), not just trusted from the request body: two
+// concurrent submissions racing to claim the same invoice line (a double-
+// click on "Save Claim Draft", or two staff working the same HMO) will have
+// the loser's transaction fail on that constraint instead of both silently
+// succeeding and double-billing the HMO for the same service.
 router.post(
   "/monthly",
-  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN, UserRole.RECEPTIONIST),
+  authorize(...CLAIM_DESK_ROLES),
   async (req: AuthRequest, res: Response) => {
     const { hmoCompanyId, period, claimLines, claimAmount, insurerName } = req.body;
-    
+
     if (!hmoCompanyId || !period || !claimLines || !claimAmount) {
       return res.status(400).json({ error: "Missing required fields" });
     }
+    if (!Array.isArray(claimLines) || claimLines.length === 0) {
+      return res.status(400).json({ error: "At least one claim line is required" });
+    }
 
-    const claim = await prisma.insuranceClaim.create({
-      data: {
-        hmoCompanyId,
-        insurerName,
-        monthlyClaimPeriod: period,
-        claimLines,
-        claimAmount: parseFloat(claimAmount),
-        status: "DRAFT"
+    const invoiceLineIds = claimLines
+      .map((l: any) => l.invoiceLineId)
+      .filter((id: any): id is string => typeof id === "string" && id.length > 0);
+
+    try {
+      const claim = await prisma.$transaction(async (tx) => {
+        const created = await tx.insuranceClaim.create({
+          data: {
+            hmoCompanyId,
+            insurerName,
+            monthlyClaimPeriod: period,
+            claimLines,
+            claimAmount: parseFloat(claimAmount),
+            status: "DRAFT",
+          },
+        });
+        if (invoiceLineIds.length > 0) {
+          // Fails as one unit if any invoiceLineId is already claimed
+          // (unique constraint) — no skipDuplicates, so a partial/silent
+          // success isn't possible here.
+          await tx.insuranceClaimLine.createMany({
+            data: invoiceLineIds.map((invoiceLineId: string) => ({ claimId: created.id, invoiceLineId })),
+          });
+        }
+        return created;
+      });
+      return res.status(201).json(claim);
+    } catch (err: any) {
+      if (err.code === "P2002") {
+        return res.status(409).json({ error: "One or more of these services has already been claimed in another claim. Refresh the approved-services list and try again." });
       }
-    });
+      console.error("Failed to create monthly claim:", err);
+      return res.status(500).json({ error: "Failed to create claim" });
+    }
+  }
+);
 
-    return res.status(201).json(claim);
+// DELETE /api/claims/monthly/:id — withdraw a DRAFT claim, e.g. the wrong HMO
+// was picked or a line shouldn't have been included. Only DRAFT is
+// deletable — once SUBMITTED it's already out at the HMO's portal and
+// deleting it here wouldn't undo that. Cascade-deletes its
+// insuranceClaimLine rows, which is what actually releases those invoice
+// lines back into GET /monthly/approved-lines.
+router.delete(
+  "/monthly/:id",
+  authorize(...CLAIM_DESK_ROLES),
+  async (req: AuthRequest, res: Response) => {
+    const claim = await prisma.insuranceClaim.findUnique({ where: { id: req.params.id as string } });
+    if (!claim) return res.status(404).json({ error: "Claim not found" });
+    if (claim.status !== "DRAFT") {
+      return res.status(400).json({ error: "Only a DRAFT claim can be deleted — it has already been submitted." });
+    }
+    await prisma.insuranceClaim.delete({ where: { id: claim.id } });
+    return res.json({ success: true });
   }
 );
 
 // PATCH /api/claims/:id/submit
 router.patch(
   "/:id/submit",
-  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN, UserRole.RECEPTIONIST),
+  authorize(...CLAIM_DESK_ROLES),
   async (req: AuthRequest, res: Response) => {
-    const claim = await prisma.insuranceClaim.update({
-      where: { id: req.params.id as string },
+    const claim = await prisma.insuranceClaim.findUnique({ where: { id: req.params.id as string } });
+    if (!claim) return res.status(404).json({ error: "Claim not found" });
+    if (claim.status !== "DRAFT") {
+      return res.status(400).json({ error: `Cannot submit a claim that is already ${claim.status}` });
+    }
+    const updated = await prisma.insuranceClaim.update({
+      where: { id: claim.id },
       data: { status: "SUBMITTED", submittedAt: new Date() }
     });
-    return res.json(claim);
+    return res.json(updated);
+  }
+);
+
+// PATCH /api/claims/:id/acknowledge — HMO has confirmed receipt of the claim
+// (a distinct checkpoint from actually approving/paying it).
+router.patch(
+  "/:id/acknowledge",
+  authorize(...CLAIM_DESK_ROLES),
+  async (req: AuthRequest, res: Response) => {
+    const claim = await prisma.insuranceClaim.findUnique({ where: { id: req.params.id as string } });
+    if (!claim) return res.status(404).json({ error: "Claim not found" });
+    if (claim.status !== "SUBMITTED") {
+      return res.status(400).json({ error: `Cannot acknowledge a claim that is ${claim.status} — it must be SUBMITTED first` });
+    }
+    const updated = await prisma.insuranceClaim.update({
+      where: { id: claim.id },
+      data: { status: "ACKNOWLEDGED", acknowledgedAt: new Date() }
+    });
+    return res.json(updated);
+  }
+);
+
+// PATCH /api/claims/:id/approve — HMO has approved the claim for payment
+// (some HMOs skip a separate acknowledgement step, so this is allowed
+// straight from SUBMITTED too, not only from ACKNOWLEDGED).
+router.patch(
+  "/:id/approve",
+  authorize(...CLAIM_DESK_ROLES),
+  async (req: AuthRequest, res: Response) => {
+    const claim = await prisma.insuranceClaim.findUnique({ where: { id: req.params.id as string } });
+    if (!claim) return res.status(404).json({ error: "Claim not found" });
+    if (claim.status !== "SUBMITTED" && claim.status !== "ACKNOWLEDGED") {
+      return res.status(400).json({ error: `Cannot approve a claim that is ${claim.status} — it must be SUBMITTED or ACKNOWLEDGED first` });
+    }
+    const updated = await prisma.insuranceClaim.update({
+      where: { id: claim.id },
+      data: { status: "APPROVED", approvedAt: new Date() }
+    });
+    return res.json(updated);
+  }
+);
+
+// PATCH /api/claims/:id/reject — HMO rejected the claim (in whole or part);
+// rejectionReason is required so the discrepancy is explainable later.
+router.patch(
+  "/:id/reject",
+  authorize(...CLAIM_DESK_ROLES),
+  async (req: AuthRequest, res: Response) => {
+    const { rejectionReason } = req.body;
+    if (!rejectionReason) return res.status(400).json({ error: "rejectionReason is required" });
+
+    const claim = await prisma.insuranceClaim.findUnique({ where: { id: req.params.id as string } });
+    if (!claim) return res.status(404).json({ error: "Claim not found" });
+    if (claim.status !== "SUBMITTED" && claim.status !== "ACKNOWLEDGED") {
+      return res.status(400).json({ error: `Cannot reject a claim that is ${claim.status} — it must be SUBMITTED or ACKNOWLEDGED first` });
+    }
+    const updated = await prisma.insuranceClaim.update({
+      where: { id: claim.id },
+      data: { status: "REJECTED", rejectionReason }
+    });
+    return res.json(updated);
   }
 );
 
@@ -76,47 +209,56 @@ router.patch(
   authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { amountReceived } = req.body;
-    const claim = await prisma.insuranceClaim.update({
-      where: { id: req.params.id as string },
-      data: { 
-        status: "PAID", 
+    const claim = await prisma.insuranceClaim.findUnique({ where: { id: req.params.id as string } });
+    if (!claim) return res.status(404).json({ error: "Claim not found" });
+    if (!["SUBMITTED", "ACKNOWLEDGED", "APPROVED"].includes(claim.status)) {
+      return res.status(400).json({ error: `Cannot mark a claim as paid while it is ${claim.status}` });
+    }
+    const updated = await prisma.insuranceClaim.update({
+      where: { id: claim.id },
+      data: {
+        status: "PAID",
         paidAt: new Date(),
         amountReceived: amountReceived ? Number(amountReceived) : undefined
       }
     });
-    return res.json(claim);
+    return res.json(updated);
   }
 );
 
 // GET /api/claims/monthly/approved-lines
-// Fetches all approved invoice lines for a specific HMO to auto-fill the claims table
+// Fetches approved invoice lines for a specific HMO, incurred within the
+// given period, to auto-fill the claims table. Both hmoCompanyId and period
+// are required — without a period this previously returned every
+// still-unclaimed approved line regardless of age, silently pooling old
+// stragglers into whatever month happened to be selected.
 router.get("/monthly/approved-lines", async (req: AuthRequest, res: Response) => {
   try {
-    const { hmoCompanyId } = req.query as Record<string, string>;
+    const { hmoCompanyId, period } = req.query as Record<string, string>;
     if (!hmoCompanyId) return res.status(400).json({ error: "hmoCompanyId required" });
+    if (!period) return res.status(400).json({ error: "period required" });
+    const range = periodToDateRange(period);
+    if (!range) return res.status(400).json({ error: "period must be in YYYY-MM format" });
 
-    // Find all existing claims for this HMO to extract already claimed line IDs
-    const existingClaims = await prisma.insuranceClaim.findMany({
-      where: { hmoCompanyId }
+    // Lines already locked into any claim (any status — DRAFT included, so a
+    // still-unsubmitted draft can't be double-claimed either) via the
+    // relational join table, not the old approach of re-scanning every
+    // claim's claimLines JSON blob.
+    const claimedLines = await prisma.insuranceClaimLine.findMany({
+      where: { invoiceLineId: { not: null } },
+      select: { invoiceLineId: true },
     });
-    
-    const claimedLineIds = new Set<string>();
-    existingClaims.forEach(claim => {
-      if (Array.isArray(claim.claimLines)) {
-        claim.claimLines.forEach((line: any) => {
-          if (line.invoiceLineId) claimedLineIds.add(line.invoiceLineId);
-        });
-      }
-    });
+    const claimedLineIds = claimedLines.map((l) => l.invoiceLineId as string);
 
     const lines = await prisma.invoiceLine.findMany({
       where: {
         approvalStatus: "APPROVED",
-        id: { notIn: Array.from(claimedLineIds) },
+        id: { notIn: claimedLineIds },
         invoice: {
           paymentType: "INSURANCE",
-          patient: { hmoCompanyId }
-        }
+          patient: { hmoCompanyId },
+          createdAt: { gte: range.gte, lt: range.lt },
+        },
       },
       include: {
         invoice: { select: { invoiceNo: true, patient: { select: { firstName: true, lastName: true } } } }
@@ -132,7 +274,7 @@ router.get("/monthly/approved-lines", async (req: AuthRequest, res: Response) =>
       return {
         invoiceLineId: l.id,
         serviceDescription: desc,
-        authCode: (l as any).authCode ? (l as any).authCode : `INV-${l.invoice.invoiceNo}`, 
+        authCode: (l as any).authCode ? (l as any).authCode : `INV-${l.invoice.invoiceNo}`,
         amount: Number(l.totalPrice)
       };
     });
