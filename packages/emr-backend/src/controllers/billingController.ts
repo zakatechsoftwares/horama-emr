@@ -492,22 +492,6 @@ router.get(
   }
 );
 
-// POST /api/billing/insurance-claims (legacy / single-invoice approach)
-router.post(
-  "/insurance-claims",
-  authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN),
-  async (req: AuthRequest, res: Response) => {
-    const { invoiceId, insurerName, authCode, claimAmount, notes } = req.body;
-    if (!invoiceId || !insurerName || !claimAmount) {
-      return res.status(400).json({ error: "invoiceId, insurerName, and claimAmount required" });
-    }
-    const claim = await prisma.insuranceClaim.create({
-      data: { invoiceId, insurerName, authCode, claimAmount: parseFloat(claimAmount), notes },
-    });
-    return res.status(201).json(claim);
-  }
-);
-
 // --- WARD CLEARANCE REQUESTS ---
 
 // POST /api/billing/ward-clearance-request
