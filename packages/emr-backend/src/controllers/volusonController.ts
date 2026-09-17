@@ -13,7 +13,11 @@ import { uploadToDrive } from "../services/driveService";
 const router = Router();
 router.use(authenticate);
 
-// Helper to resolve local network IP address
+// Helper to resolve local network IP address — only meaningful when this
+// process is actually running on the same LAN as the scanner. On a cloud
+// deployment this returns the container's own private/internal interface
+// address, which looks like a normal LAN IP but is unreachable from
+// anywhere outside that container — see isCloudDeployment() below.
 function getLocalNetworkIp(): string {
   const interfaces = os.networkInterfaces();
   for (const name of Object.keys(interfaces)) {
@@ -26,14 +30,30 @@ function getLocalNetworkIp(): string {
   return "127.0.0.1";
 }
 
+// Railway (and most PaaS hosts) inject these into every deployment; their
+// absence is how a genuine on-prem/local run is told apart from the cloud
+// one. Without this check, GET /config confidently handed out the cloud
+// container's own internal network address as if a physical scanner on the
+// hospital's LAN could reach it — it never could, since that address only
+// exists inside Railway's private network.
+function isCloudDeployment(): boolean {
+  return !!(process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID);
+}
+
 // GET /api/voluson/config — Get DICOM connection settings for GE Voluson Setup
 router.get("/config", async (req: AuthRequest, res: Response) => {
+  const cloud = isCloudDeployment();
   const localIp = getLocalNetworkIp();
   const listenerActive = isDicomListenerActive();
   res.json({
     aeTitle: "HORAMA_EMR",
     port: 11112,
-    ipAddress: localIp,
+    // Not a usable destination for the scanner when running in the cloud —
+    // included only for diagnostics, never meant to be copied into the
+    // scanner's console in that case.
+    ipAddress: cloud ? null : localIp,
+    deploymentMode: cloud ? "cloud" : "local",
+    relayRequired: cloud,
     scannerModel: "GE Voluson Series (E8 / S8 / S10 / S6 / P8 / X300 / Signature)",
     supportedServices: listenerActive
       ? ["DICOM C-STORE SCP (Image Push)", "DICOM Verification (C-ECHO)"]
