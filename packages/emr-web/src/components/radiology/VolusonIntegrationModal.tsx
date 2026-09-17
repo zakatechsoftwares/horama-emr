@@ -126,7 +126,12 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
         {/* Tab 1: Live Scanner Feeds */}
         {activeTab === "live" && (
           <div style={{ padding: 24 }}>
-            {config && !config.listenerActive && (
+            {config?.relayRequired && (
+              <div style={{ padding: 14, background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.25)", borderRadius: "var(--radius-md)", marginBottom: 16, fontSize: "0.82rem", color: "var(--text-primary)" }}>
+                ℹ️ This EMR runs in the cloud, so the scanner can never push images to it directly over the hospital network — see the <b>Scanner DICOM Setup Guide</b> tab for how to set up a local relay. Until then, use <b>Import from Voluson USB / Folder</b>.
+              </div>
+            )}
+            {config && !config.listenerActive && !config.relayRequired && (
               <div style={{ padding: 14, background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)", borderRadius: "var(--radius-md)", marginBottom: 16, fontSize: "0.82rem", color: "var(--text-primary)" }}>
                 ⚠️ The network DICOM receiver isn't running on this server right now, so the scanner can't push images directly. Use the <b>Import from Voluson USB / Folder</b> tab instead, or check with IT that the DICOM listener service is deployed.
               </div>
@@ -267,6 +272,15 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
         {/* Tab 3: DICOM Setup Guide for GE Voluson Console */}
         {activeTab === "setup" && (
           <div style={{ padding: 24, maxHeight: 420, overflowY: "auto" }}>
+            {config?.relayRequired && (
+              <div style={{ padding: 14, background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.25)", borderRadius: "var(--radius-md)", marginBottom: 20, fontSize: "0.83rem", color: "var(--text-primary)", lineHeight: 1.6 }}>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>☁️ This EMR runs in the cloud — the scanner can&apos;t reach it directly</div>
+                A GE Voluson pushes DICOM images over your hospital&apos;s local network. Since this EMR server lives in the cloud, not on that network, there is no IP address on this server the scanner could ever reach — entering one here would fail, the way a <b>&quot;Ping: Failed&quot;</b> result on the scanner already shows.
+                <br /><br />
+                Install the small <b>Voluson EMR Relay</b> on any PC on the same network as the scanner instead (see <code>packages/voluson-relay/README.md</code> in the EMR repository, or ask IT to set it up). It receives the scan locally and forwards it to this server automatically. Configure the scanner with <b>that relay PC&apos;s own IP address</b> (found via <code>ipconfig</code> on that PC), not anything shown below.
+              </div>
+            )}
+
             <div style={{ fontWeight: 700, fontSize: "0.95rem", marginBottom: 12, color: "var(--text-primary)" }}>
               GE Voluson Console DICOM Configuration Parameters:
             </div>
@@ -284,12 +298,18 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
 
               <div style={{ padding: 12, background: "var(--bg-card)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
-                  <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>EMR Server IP Address</div>
-                  <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "#10b981" }}>{config?.ipAddress || "192.168.1.100"}</div>
+                  <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{config?.relayRequired ? "IP Address" : "EMR Server IP Address"}</div>
+                  {config?.relayRequired ? (
+                    <div style={{ fontWeight: 600, fontSize: "0.82rem", color: "var(--text-muted)", fontStyle: "italic" }}>Use the relay PC&apos;s own IP (see note above)</div>
+                  ) : (
+                    <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "#10b981" }}>{config?.ipAddress || "192.168.1.100"}</div>
+                  )}
                 </div>
-                <button className="btn btn-secondary btn-sm" onClick={() => handleCopy(config?.ipAddress || "192.168.1.100", "IP Address")}>
-                  <Copy size={12} />
-                </button>
+                {!config?.relayRequired && (
+                  <button className="btn btn-secondary btn-sm" onClick={() => handleCopy(config?.ipAddress || "192.168.1.100", "IP Address")}>
+                    <Copy size={12} />
+                  </button>
+                )}
               </div>
 
               <div style={{ padding: 12, background: "var(--bg-card)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -307,13 +327,15 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
                   <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Service Class</div>
                   <div style={{ fontWeight: 700, fontSize: "0.9rem", color: "var(--text-primary)" }}>Storage C-STORE SCP</div>
                 </div>
-                {config?.listenerActive
+                {config?.relayRequired ? (
+                  <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)" }}>ON RELAY PC</span>
+                ) : config?.listenerActive
                   ? <CheckCircle2 size={16} color="#10b981" />
                   : <span style={{ fontSize: "0.72rem", fontWeight: 700, color: "#f59e0b" }}>OFFLINE</span>}
               </div>
             </div>
 
-            {config && !config.listenerActive && (
+            {config && !config.listenerActive && !config.relayRequired && (
               <div style={{ padding: 12, background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)", borderRadius: "var(--radius-md)", marginBottom: 16, fontSize: "0.8rem", color: "var(--text-primary)" }}>
                 ⚠️ The Echo/Verify test below will fail until the DICOM listener service is running on the server — check with IT before configuring the scanner.
               </div>
@@ -326,7 +348,10 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
               <li>Press the <b>Utility</b> button on your GE Voluson keyboard console.</li>
               <li>Navigate to <b>System Setup → Connectivity → DICOM Configuration</b>.</li>
               <li>Click <b>Add New Service</b> and select <b>DICOM Store</b>.</li>
-              <li>Enter <b>Service Name</b>: <code>HORAMA_EMR</code>, <b>AE Title</b>: <code>HORAMA_EMR</code>, <b>IP Address</b>: <code>{config?.ipAddress || "192.168.1.100"}</code>, and <b>Port</b>: <code>11112</code>.</li>
+              <li>
+                Enter <b>Service Name</b>: <code>HORAMA_EMR</code>, <b>AE Title</b>: <code>HORAMA_EMR</code>,{" "}
+                <b>IP Address</b>: <code>{config?.relayRequired ? "<relay PC's IP — see note above>" : (config?.ipAddress || "192.168.1.100")}</code>, and <b>Port</b>: <code>11112</code>.
+              </li>
               <li>Press <b>Verify / Echo Test</b> to confirm successful network handshake.</li>
               <li>Save settings. Now pressing <b>End Exam</b> or <b>Save DICOM</b> on the scanner will auto-transmit DICOM scans to the EMR.</li>
             </ol>
