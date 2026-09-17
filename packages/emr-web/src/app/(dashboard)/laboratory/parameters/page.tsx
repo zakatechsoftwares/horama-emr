@@ -63,8 +63,12 @@ export default function LabParametersPage() {
     queryKey: ["services"],
     queryFn: () => api.get("/services").then((res) => res.data),
   });
+  // Lab-type tests aren't consistently categorized LABORATORY in this catalog — many
+  // predate that category and are still tagged the older, catch-all INVESTIGATION
+  // (e.g. "Liver Function Tests", "Full Blood Count"), so this must stay as broad as
+  // resultFormatEligibleServices below or those tests silently can't have parameters attached.
   const labServices = useMemo(
-    () => services.filter((s) => s.category === "LABORATORY").sort((a, b) => a.name.localeCompare(b.name)),
+    () => services.filter((s) => s.category === "LABORATORY" || s.category === "INVESTIGATION").sort((a, b) => a.name.localeCompare(b.name)),
     [services]
   );
 
