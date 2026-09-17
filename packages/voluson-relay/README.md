@@ -89,10 +89,41 @@ building this as part of the main EMR checkout for some other reason).
    succeed, since it's reaching a program running on the same local network
    instead of a cloud address.
 
-6. Keep the relay running (e.g. as a background service via `pm2`, Windows
-   Task Scheduler, or a `systemd` unit) so it's always up when the scanner
-   needs it. It reconnects/re-authenticates to the EMR automatically if its
-   session expires — it does not need to be restarted for that.
+6. Keep the relay running so it's always up when the scanner needs it — it
+   reconnects/re-authenticates to the EMR automatically if its session
+   expires, so it never needs to be manually restarted for that, only kept
+   alive across reboots/crashes.
+
+   **On Windows** (no extra software needed), use Task Scheduler set up to
+   restart on crash — a plain "Create Basic Task" doesn't do that, so use
+   the full "Create Task" dialog:
+
+   1. In this folder, create `start-relay.bat`:
+      ```bat
+      @echo off
+      cd /d "%~dp0"
+      node dist\index.js >> relay.log 2>>&1
+      ```
+      (Redirecting to `relay.log` matters because Task Scheduler hides the
+      console window — that log is how you'll confirm it's actually running.)
+   2. Task Scheduler → **Create Task** (not "Create Basic Task").
+   3. *General* tab: name it, check **"Run whether user is logged on or
+      not"** and **"Run with highest privileges"**.
+   4. *Triggers* tab → New → **"At startup"**.
+   5. *Actions* tab → New → "Start a program" → point it at
+      `start-relay.bat`.
+   6. *Settings* tab: check **"If the task fails, restart every: 1
+      minute"** with a high retry count (e.g. 999), and uncheck **"Stop the
+      task if it runs longer than..."** (Task Scheduler kills long-running
+      tasks after 3 days by default otherwise).
+   7. Save (enter the Windows login password when prompted), then right-click
+      → **Run** to test — check `relay.log` for "Logged in to EMR" and
+      "DICOM listener active" to confirm it's working.
+
+   **On Linux**, a `systemd` unit with `Restart=always` achieves the same
+   thing; on any OS, `pm2` (`pm2 start dist/index.js --name voluson-relay`,
+   then `pm2 save` + a startup hook for your platform) is a common
+   alternative if it's already part of your toolkit.
 
 ## Troubleshooting
 
