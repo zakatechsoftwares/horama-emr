@@ -33,6 +33,21 @@ GE Voluson  --DICOM (LAN)-->  this relay  --HTTPS-->  cloud EMR
   true if they're both on the hospital's regular network, but check with IT
   if the scanner sits on an isolated clinical VLAN.
 
+## Getting this onto the relay PC
+
+This folder is self-contained — it doesn't depend on the rest of the EMR
+monorepo (no shared internal packages) — so you don't need the whole repo on
+the relay PC, though you can use it if that's more convenient. Either:
+
+- **Copy just this `voluson-relay` folder** onto the relay PC (USB drive,
+  zip + transfer, network share, whatever's easiest), or
+- **Clone/pull the whole repo** onto the relay PC instead, if you'd like to
+  be able to pull future updates with `git pull`.
+
+The commands below are written to run **from inside this folder** on the
+relay PC either way (not from the repo root — that's only relevant if you're
+building this as part of the main EMR checkout for some other reason).
+
 ## Setup
 
 1. In the EMR (as an Admin), create a staff account for the relay to use —
@@ -41,15 +56,14 @@ GE Voluson  --DICOM (LAN)-->  this relay  --HTTPS-->  cloud EMR
    member's own login) is recommended so it isn't affected by password
    changes or account deactivation for an actual employee.
 
-2. From the repo root:
+2. From inside this folder, on the relay PC:
    ```bash
    npm install
-   npm run build --workspace=packages/voluson-relay
+   npm run build
    ```
 
 3. Copy the env file and fill it in:
    ```bash
-   cd packages/voluson-relay
    cp .env.example .env
    ```
    Set `EMR_API_URL` to the EMR's API base URL, and `RELAY_EMAIL` /
