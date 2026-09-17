@@ -1,0 +1,103 @@
+# Voluson EMR Relay
+
+Lets a GE Voluson ultrasound scanner push DICOM images to a **cloud-hosted**
+EMR (Railway, in this deployment). Run this on any PC on the same local
+network as the scanner — not on the EMR server itself, and not on the
+scanner.
+
+## Why this exists
+
+A Voluson pushes DICOM over the local network it's plugged into. The EMR's
+own DICOM listener runs inside a cloud container (Railway), which has no
+address the scanner's local network can ever reach — pointing the scanner
+directly at the EMR fails with "Ping: Failed" before DICOM even gets a
+chance to matter. This relay is the piece that actually sits on the
+scanner's own network: it receives the DICOM push locally, then forwards
+each scan to the cloud EMR over ordinary HTTPS (the same
+`POST /api/voluson/auto-import` endpoint the EMR's "Import from Voluson USB
+/ Folder" screen already uses).
+
+```
+GE Voluson  --DICOM (LAN)-->  this relay  --HTTPS-->  cloud EMR
+```
+
+## Requirements
+
+- **Node.js** 18+ on the relay PC.
+- **DCMTK** (provides `storescp`, the program that actually speaks the DICOM
+  network protocol) — download from https://dcmtk.org and make sure
+  `storescp` is on the system PATH (test by running `storescp --version` in
+  a terminal). Windows and Linux builds are both available.
+- A dedicated EMR staff login for the relay to authenticate as (see below).
+- The relay PC and the Voluson must be able to reach each other — normally
+  true if they're both on the hospital's regular network, but check with IT
+  if the scanner sits on an isolated clinical VLAN.
+
+## Setup
+
+1. In the EMR (as an Admin), create a staff account for the relay to use —
+   any role that already has access to scan import works: Radiologist, Lab
+   Scientist, Doctor, or Admin. A dedicated account (not a real staff
+   member's own login) is recommended so it isn't affected by password
+   changes or account deactivation for an actual employee.
+
+2. From the repo root:
+   ```bash
+   npm install
+   npm run build --workspace=packages/voluson-relay
+   ```
+
+3. Copy the env file and fill it in:
+   ```bash
+   cd packages/voluson-relay
+   cp .env.example .env
+   ```
+   Set `EMR_API_URL` to the EMR's API base URL, and `RELAY_EMAIL` /
+   `RELAY_PASSWORD` to the account from step 1.
+
+4. Start the relay:
+   ```bash
+   npm start
+   ```
+   It logs in to the EMR, then starts listening for DICOM on port 11112
+   (or whatever `DICOM_PORT` is set to).
+
+5. Find this PC's own IP address (`ipconfig` on Windows, `ifconfig` or
+   `ip addr` on Linux/Mac) — that's what goes into the Voluson console, not
+   anything shown in the EMR itself. On the Voluson: **Utility → System
+   Setup → Connectivity → DICOM Configuration → Add New Service → DICOM
+   Store**, with:
+   - AE Title: `HORAMA_EMR` (or whatever `AE_TITLE` is set to)
+   - IP Address: this relay PC's own IP
+   - Port: `11112` (or whatever `DICOM_PORT` is set to)
+
+   Then run the scanner's own **Verify / Echo Test** — it should now
+   succeed, since it's reaching a program running on the same local network
+   instead of a cloud address.
+
+6. Keep the relay running (e.g. as a background service via `pm2`, Windows
+   Task Scheduler, or a `systemd` unit) so it's always up when the scanner
+   needs it. It reconnects/re-authenticates to the EMR automatically if its
+   session expires — it does not need to be restarted for that.
+
+## Troubleshooting
+
+- **"storescp not found on PATH"** — DCMTK isn't installed, or its `bin`
+  folder isn't on the system PATH. Reinstall and confirm `storescp
+  --version` works from a plain terminal, then restart the relay.
+- **Voluson's Verify/Echo test still fails** — confirm the relay is running
+  (check its terminal output), and that nothing (a firewall, a different
+  VLAN) blocks the Voluson from reaching the relay PC's IP on the configured
+  port. Ping the relay PC's IP from the Voluson's own network diagnostics
+  first, before touching DICOM settings at all.
+- **A scan uploaded but never shows up on a patient's record** — the relay
+  only relays the file; matching it to a patient/investigation happens on
+  the EMR side and needs a recognizable hospital number or accession number
+  in the scan (same as manual import). Check the "Live Scanner Feeds" tab in
+  the EMR's Voluson integration screen — an unmatched scan still lands there
+  and can be attached manually.
+- **Upload errors in the relay's log** — the file is kept in the local
+  incoming folder (not deleted) whenever an upload fails, so nothing is
+  lost. Fix the underlying issue (EMR unreachable, credentials revoked,
+  etc.) and use "Import from Voluson USB / Folder" in the EMR to bring that
+  file in manually in the meantime.
