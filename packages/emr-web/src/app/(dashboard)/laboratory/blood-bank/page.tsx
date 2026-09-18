@@ -167,7 +167,7 @@ export default function BloodBankPage() {
 
 function ReceiveUnitModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [form, setForm] = useState({
-    unitNumber: "", bloodGroup: "O_POSITIVE", component: "WHOLE_BLOOD",
+    bloodGroup: "O_POSITIVE", component: "WHOLE_BLOOD",
     volumeMl: "", source: "", collectionDate: "", expiryDate: "", notes: "",
   });
   const [saving, setSaving] = useState(false);
@@ -175,7 +175,7 @@ function ReceiveUnitModal({ onClose, onSaved }: { onClose: () => void; onSaved: 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.unitNumber || !form.bloodGroup || !form.component || !form.volumeMl || !form.source || !form.collectionDate || !form.expiryDate) {
+    if (!form.bloodGroup || !form.component || !form.volumeMl || !form.source || !form.collectionDate || !form.expiryDate) {
       return toast.error("All fields except Notes are required");
     }
     setSaving(true);
@@ -199,9 +199,8 @@ function ReceiveUnitModal({ onClose, onSaved }: { onClose: () => void; onSaved: 
         <h2 style={{ margin: "0 0 20px", fontSize: "1.125rem", fontWeight: 700 }}>Receive Blood Unit</h2>
         <form onSubmit={handleSubmit}>
           <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
-            <div style={{ gridColumn: "span 2" }}>
-              <label className="form-label">Unit Number *</label>
-              <input className="form-control" value={form.unitNumber} onChange={set("unitNumber")} required placeholder="e.g. NBTS-2026-00123" />
+            <div style={{ gridColumn: "span 2", fontSize: "0.78rem", color: "var(--text-muted)" }}>
+              Unit number is assigned automatically (format YEAR/NNNN) once this unit is received.
             </div>
             <div>
               <label className="form-label">Blood Group *</label>
@@ -253,7 +252,10 @@ function CrossMatchModal({ request, availableUnits, onClose, onChanged }: {
   const [groupInput, setGroupInput] = useState(request.patient?.bloodGroup || "O_POSITIVE");
   const [busy, setBusy] = useState(false);
 
-  const compatibleUnits = availableUnits.filter((u) => u.bloodGroup === request.bloodGroup && u.component === request.component);
+  // Not restricted to units matching the request's blood group/component — the lab
+  // scientist can cross-match against any available unit and judge compatibility
+  // themselves, rather than being blocked here when no exact-type unit is in stock.
+  const compatibleUnits = availableUnits;
 
   const handleSetGroup = async (group?: string) => {
     setBusy(true);
@@ -363,7 +365,7 @@ function CrossMatchModal({ request, availableUnits, onClose, onChanged }: {
         <div className="section-title" style={{ fontSize: "0.9rem", marginBottom: 10 }}>Start New Cross-Match</div>
         {compatibleUnits.length === 0 ? (
           <div style={{ padding: "16px", background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: 8, color: "var(--red-400)", fontSize: "0.85rem" }}>
-            No available units of {bloodGroupLabel(request.bloodGroup)} {bloodComponentLabel(request.component)} in inventory.
+            No available units in inventory.
           </div>
         ) : (
           <div style={{ display: "flex", gap: 10 }}>
@@ -371,7 +373,9 @@ function CrossMatchModal({ request, availableUnits, onClose, onChanged }: {
               <SearchableSelect className="form-control" value={selectedUnitId} onChange={(e) => setSelectedUnitId(e.target.value)}>
                 <option value="">-- Select unit --</option>
                 {compatibleUnits.map((u) => (
-                  <option key={u.id} value={u.id}>{u.unitNumber} — expires {new Date(u.expiryDate).toLocaleDateString()}</option>
+                  <option key={u.id} value={u.id}>
+                    {u.unitNumber} — {bloodGroupLabel(u.bloodGroup)} {bloodComponentLabel(u.component)} — expires {new Date(u.expiryDate).toLocaleDateString()}
+                  </option>
                 ))}
               </SearchableSelect>
             </div>

@@ -3,6 +3,7 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { notifyRoles, notifyUser } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
+import { generateBloodUnitNumber } from "../services/numberService";
 
 const router = Router();
 router.use(authenticate);
@@ -62,14 +63,17 @@ router.get("/units", async (req: AuthRequest, res: Response) => {
   return res.json(units);
 });
 
-// POST /api/blood-transfusion/units — receive a new unit into inventory
+// POST /api/blood-transfusion/units — receive a new unit into inventory. unitNumber is
+// system-generated (YEAR/NNNN, e.g. "2026/0001") rather than staff-entered — mirrors
+// generateInvoiceNumber/generateHospitalNumber's convention (see numberService.ts).
 router.post("/units", authorize(...BLOOD_BANK_STAFF), async (req: AuthRequest, res: Response) => {
-  const { unitNumber, bloodGroup, component, volumeMl, source, collectionDate, expiryDate, notes } = req.body;
-  if (!unitNumber || !bloodGroup || !component || !volumeMl || !source || !collectionDate || !expiryDate) {
+  const { bloodGroup, component, volumeMl, source, collectionDate, expiryDate, notes } = req.body;
+  if (!bloodGroup || !component || !volumeMl || !source || !collectionDate || !expiryDate) {
     return res.status(400).json({ error: "All fields except notes are required" });
   }
 
   try {
+    const unitNumber = await generateBloodUnitNumber();
     const unit = await prisma.bloodUnit.create({
       data: {
         unitNumber,
@@ -187,9 +191,14 @@ router.post("/requests", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req:
       billingEncounterId = admission?.encounterId || null;
     }
 
+    // Billing is determined strictly by the "Billable Service" field the doctor picked
+    // in the New Transfusion Request modal (which only ever offers BLOOD_BANK-category
+    // services) — the category filter here guards against billing whatever serviceId
+    // happens to be passed (e.g. a SURGICAL_PROCEDURE or other unrelated service) if it
+    // isn't actually a blood bank charge.
     const [service, invoice] = billingEncounterId
       ? await Promise.all([
-          prisma.service.findUnique({ where: { id: serviceId } }),
+          prisma.service.findFirst({ where: { id: serviceId, category: "BLOOD_BANK" } }),
           prisma.invoice.findUnique({ where: { encounterId: billingEncounterId } }),
         ])
       : [null, null];
