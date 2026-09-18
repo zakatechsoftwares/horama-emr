@@ -1,0 +1,5 @@
+# Generated on the relay PC while following README.md — machine-specific,
+# never meant to be committed.
+start-relay.bat
+relay.log
+.env
