@@ -98,6 +98,13 @@ export interface BookableEncounter {
   surgicalServices: { id: string; name: string }[];
 }
 
+export interface BookablePatient {
+  id: string;
+  hospitalNumber: string;
+  firstName: string;
+  lastName: string;
+}
+
 export const getTheaterRooms = async (): Promise<TheaterRoom[]> => {
   const { data } = await api.get("/theater/rooms");
   return data;
@@ -125,6 +132,11 @@ export const getTheaterCase = async (id: string): Promise<TheaterCase & { consen
 
 export const getBookableEncounters = async (patientId: string): Promise<BookableEncounter[]> => {
   const { data } = await api.get(`/theater/bookable-encounters/${patientId}`);
+  return data;
+};
+
+export const getBookablePatients = async (): Promise<BookablePatient[]> => {
+  const { data } = await api.get("/theater/bookable-patients");
   return data;
 };
 

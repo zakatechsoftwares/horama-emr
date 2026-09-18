@@ -55,6 +55,55 @@ router.get("/bookable-encounters/:patientId", async (req: AuthRequest, res: Resp
   return res.json(bookable);
 });
 
+// GET /api/theater/bookable-patients — every patient (irrespective of which doctor
+// ordered it) who currently has at least one submitted/locked encounter carrying a
+// SURGICAL_PROCEDURE order with no theater case booked yet, for the "Book Theater
+// Case" modal's patient picker.
+router.get("/bookable-patients", async (_req: AuthRequest, res: Response) => {
+  const encounters = await prisma.encounter.findMany({
+    where: {
+      status: { in: ["SUBMITTED", "LOCKED"] },
+      theaterCases: { none: {} },
+    },
+    select: { patientId: true, procedures: true },
+  });
+
+  const serviceIdsByPatient = new Map<string, string[]>();
+  const allServiceIds = new Set<string>();
+  for (const enc of encounters) {
+    const ids: string[] = Array.isArray(enc.procedures)
+      ? (enc.procedures as Array<{ serviceId: string }>).map((p) => p?.serviceId).filter(Boolean)
+      : [];
+    if (ids.length === 0) continue;
+    serviceIdsByPatient.set(enc.patientId, [...(serviceIdsByPatient.get(enc.patientId) || []), ...ids]);
+    ids.forEach((id) => allServiceIds.add(id));
+  }
+  if (allServiceIds.size === 0) return res.json([]);
+
+  const surgicalServiceIds = new Set(
+    (
+      await prisma.service.findMany({
+        where: { id: { in: Array.from(allServiceIds) }, category: "SURGICAL_PROCEDURE" },
+        select: { id: true },
+      })
+    ).map((s) => s.id)
+  );
+  if (surgicalServiceIds.size === 0) return res.json([]);
+
+  const patientIds = Array.from(serviceIdsByPatient.entries())
+    .filter(([, ids]) => ids.some((id) => surgicalServiceIds.has(id)))
+    .map(([patientId]) => patientId);
+  if (patientIds.length === 0) return res.json([]);
+
+  const patients = await prisma.patient.findMany({
+    where: { id: { in: patientIds } },
+    select: { id: true, hospitalNumber: true, firstName: true, lastName: true },
+    orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+  });
+
+  return res.json(patients);
+});
+
 // ── Theater rooms ────────────────────────────────────────────────────────────
 
 // GET /api/theater/rooms
