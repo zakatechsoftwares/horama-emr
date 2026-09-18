@@ -5,9 +5,9 @@ import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
-import { TransfusionRequestDto } from "@emr/shared";
-import { getTransfusionRequests, createTransfusionRequest, cancelTransfusionRequest, authorizeTransfusionRequest } from "@/lib/api/bloodTransfusion";
-import { bloodGroupLabel, bloodComponentLabel, REQUEST_STATUS_BADGE, billingStatus } from "@/lib/bloodLabels";
+import { TransfusionRequestDto, BloodUnitDto } from "@emr/shared";
+import { getTransfusionRequests, createTransfusionRequest, cancelTransfusionRequest, authorizeTransfusionRequest, getBloodUnits } from "@/lib/api/bloodTransfusion";
+import { bloodGroupLabel, bloodComponentLabel, REQUEST_STATUS_BADGE, BLOOD_UNIT_STATUS_BADGE, billingStatus } from "@/lib/bloodLabels";
 import toast from "react-hot-toast";
 
 const BLOOD_GROUPS = ["A_POSITIVE", "A_NEGATIVE", "B_POSITIVE", "B_NEGATIVE", "AB_POSITIVE", "AB_NEGATIVE", "O_POSITIVE", "O_NEGATIVE"];
@@ -16,13 +16,23 @@ const BLOOD_COMPONENTS = ["WHOLE_BLOOD", "PACKED_RED_CELLS", "FRESH_FROZEN_PLASM
 export default function DoctorBloodTransfusionPage() {
   const qc = useQueryClient();
   const { user } = useAuthStore();
+  const [tab, setTab] = useState<"REQUESTS" | "INVENTORY">("REQUESTS");
   const [showNewModal, setShowNewModal] = useState(false);
   const [authorizeTarget, setAuthorizeTarget] = useState<TransfusionRequestDto | null>(null);
+  const [progressTarget, setProgressTarget] = useState<TransfusionRequestDto | null>(null);
 
   const { data: requests = [], isLoading } = useQuery<TransfusionRequestDto[]>({
     queryKey: ["transfusion-requests", "ALL"],
     queryFn: () => getTransfusionRequests({ status: "PENDING,CROSSMATCH_PENDING,CROSSMATCH_COMPLETE,AWAITING_AUTHORIZATION,READY,IN_PROGRESS" }),
     refetchInterval: 20_000,
+  });
+
+  // Blood bank inventory, read-only here — lets the doctor see stock on hand
+  // without needing to ask the lab.
+  const { data: units = [], isLoading: loadingUnits } = useQuery<BloodUnitDto[]>({
+    queryKey: ["blood-units"],
+    queryFn: () => getBloodUnits(),
+    enabled: tab === "INVENTORY",
   });
 
   const handleCancel = async (id: string) => {
@@ -41,11 +51,18 @@ export default function DoctorBloodTransfusionPage() {
       <TopBar title="Blood Transfusion" subtitle="Order and track transfusion requests" />
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
-          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}>
-            <button className="btn btn-primary" onClick={() => setShowNewModal(true)}>+ New Transfusion Request</button>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button className={`btn btn-sm ${tab === "REQUESTS" ? "btn-primary" : "btn-secondary"}`} onClick={() => setTab("REQUESTS")}>Requests</button>
+              <button className={`btn btn-sm ${tab === "INVENTORY" ? "btn-primary" : "btn-secondary"}`} onClick={() => setTab("INVENTORY")}>Blood Bank Inventory</button>
+            </div>
+            {tab === "REQUESTS" && (
+              <button className="btn btn-primary" onClick={() => setShowNewModal(true)}>+ New Transfusion Request</button>
+            )}
           </div>
         </div>
 
+        {tab === "REQUESTS" ? (
         <div className="glass animate-fade-up table-scroll-container" style={{ overflowX: "auto" }}>
           <table className="emr-table">
             <thead>
@@ -70,6 +87,7 @@ export default function DoctorBloodTransfusionPage() {
                   <td><span className={`badge ${billingStatus(r).badge}`}>{billingStatus(r).label}</span></td>
                   <td style={{ color: "var(--text-muted)" }}>{r.requestedBy ? `${r.requestedBy.firstName} ${r.requestedBy.lastName}` : "—"}</td>
                   <td style={{ textAlign: "right", display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                    <button className="btn btn-secondary btn-sm" onClick={() => setProgressTarget(r)}>Progress</button>
                     {r.status === "AWAITING_AUTHORIZATION" && (
                       <button className="btn btn-primary btn-sm" onClick={() => setAuthorizeTarget(r)}>Authorize</button>
                     )}
@@ -82,6 +100,36 @@ export default function DoctorBloodTransfusionPage() {
             </tbody>
           </table>
         </div>
+        ) : (
+        <div className="glass animate-fade-up table-scroll-container" style={{ overflowX: "auto" }}>
+          <table className="emr-table">
+            <thead>
+              <tr>
+                <th>Unit No.</th><th>Group</th><th>Component</th><th>Volume</th><th>Source</th><th>Collection Date</th><th>Expiry</th><th>Status</th><th>Received By</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loadingUnits && <tr><td colSpan={9} style={{ textAlign: "center", padding: "48px 0" }}>Loading...</td></tr>}
+              {!loadingUnits && units.length === 0 && (
+                <tr><td colSpan={9} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No blood units in inventory.</td></tr>
+              )}
+              {units.map((u) => (
+                <tr key={u.id}>
+                  <td style={{ fontWeight: 600, fontFamily: "monospace" }}>{u.unitNumber}</td>
+                  <td>{bloodGroupLabel(u.bloodGroup)}</td>
+                  <td>{bloodComponentLabel(u.component)}</td>
+                  <td>{u.volumeMl ? `${u.volumeMl} mL` : "—"}</td>
+                  <td>{u.source || "—"}</td>
+                  <td>{u.collectionDate ? new Date(u.collectionDate).toLocaleDateString() : "—"}</td>
+                  <td>{new Date(u.expiryDate).toLocaleDateString()}</td>
+                  <td><span className={`badge ${BLOOD_UNIT_STATUS_BADGE[u.status] || "badge-slate"}`}>{u.status}</span></td>
+                  <td style={{ color: "var(--text-muted)" }}>{u.receivedBy ? `${u.receivedBy.firstName} ${u.receivedBy.lastName}` : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        )}
 
         {showNewModal && (
           <NewRequestModal
@@ -97,8 +145,91 @@ export default function DoctorBloodTransfusionPage() {
             onSaved={() => { setAuthorizeTarget(null); qc.invalidateQueries({ queryKey: ["transfusion-requests"] }); }}
           />
         )}
+
+        {progressTarget && (
+          <ProgressModal request={progressTarget} onClose={() => setProgressTarget(null)} />
+        )}
       </div>
     </>
+  );
+}
+
+// Read-only view of what the lab has done so far on a request — cross-match
+// attempts (which units were tried, and the result) and, once administration
+// has started, the transfusion record's status — so the doctor can track
+// progress without having to ask the lab directly.
+function ProgressModal({ request, onClose }: { request: TransfusionRequestDto; onClose: () => void }) {
+  const crossMatches = request.crossMatches || [];
+  const records = request.transfusionRecords || [];
+
+  return (
+    <div className="modal-backdrop">
+      <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 560, padding: 28 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+          <h2 style={{ margin: 0, fontSize: "1.125rem", fontWeight: 700 }}>Progress: {request.patient?.firstName} {request.patient?.lastName}</h2>
+          <button className="btn btn-secondary btn-sm" onClick={onClose}>✕</button>
+        </div>
+        <div style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginBottom: 20 }}>
+          Requesting {request.unitsRequested} unit(s) of {bloodGroupLabel(request.bloodGroup)} {bloodComponentLabel(request.component)} —
+          {" "}<span className={`badge ${REQUEST_STATUS_BADGE[request.status] || "badge-slate"}`}>{request.status.replace(/_/g, " ")}</span>
+        </div>
+
+        <div className="section-title" style={{ fontSize: "0.9rem", marginBottom: 10 }}>Cross-Match History</div>
+        {crossMatches.length === 0 ? (
+          <div style={{ padding: "16px", color: "var(--text-muted)", fontSize: "0.85rem", border: "1px dashed var(--border-color)", borderRadius: 8, marginBottom: 20 }}>
+            The lab hasn&apos;t started cross-matching a unit for this request yet.
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 20 }}>
+            {crossMatches.map((cm) => (
+              <div key={cm.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", background: "rgba(255,255,255,0.03)", borderRadius: 8 }}>
+                <div>
+                  <div style={{ fontWeight: 600, fontFamily: "monospace", fontSize: "0.85rem" }}>{cm.bloodUnit?.unitNumber}</div>
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                    {cm.bloodUnit ? `${bloodGroupLabel(cm.bloodUnit.bloodGroup)} · ${bloodComponentLabel(cm.bloodUnit.component)}` : ""}
+                    {cm.performedBy ? ` · by ${cm.performedBy.firstName} ${cm.performedBy.lastName}` : ""}
+                    {cm.resultAt ? ` · ${new Date(cm.resultAt).toLocaleString("en-GB")}` : ""}
+                  </div>
+                </div>
+                <span className={`badge ${cm.result === "COMPATIBLE" ? "badge-green" : cm.result === "INCOMPATIBLE" ? "badge-red" : "badge-amber"}`}>{cm.result}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="section-title" style={{ fontSize: "0.9rem", marginBottom: 10 }}>Administration</div>
+        {records.length === 0 ? (
+          <div style={{ padding: "16px", color: "var(--text-muted)", fontSize: "0.85rem", border: "1px dashed var(--border-color)", borderRadius: 8 }}>
+            Not started yet.
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {records.map((rec) => (
+              <div key={rec.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", background: rec.status === "STOPPED_REACTION" ? "rgba(239,68,68,0.08)" : "rgba(255,255,255,0.03)", borderRadius: 8, border: rec.status === "STOPPED_REACTION" ? "1px solid rgba(239,68,68,0.3)" : undefined }}>
+                <div>
+                  <div style={{ fontWeight: 600, fontFamily: "monospace", fontSize: "0.85rem" }}>{rec.bloodUnit?.unitNumber}</div>
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                    {rec.startedAt ? `Started ${new Date(rec.startedAt).toLocaleString("en-GB")}` : ""}
+                    {rec.completedAt ? ` · Completed ${new Date(rec.completedAt).toLocaleString("en-GB")}` : ""}
+                    {rec.administeredBy ? ` · by ${rec.administeredBy.firstName} ${rec.administeredBy.lastName}` : ""}
+                  </div>
+                  {rec.reactionOccurred && (
+                    <div style={{ fontSize: "0.75rem", color: "var(--red-400)", marginTop: 2 }}>
+                      ⚠️ Reaction ({rec.reactionSeverity}){rec.reactionDetails ? `: ${rec.reactionDetails}` : ""}
+                    </div>
+                  )}
+                </div>
+                <span className={`badge ${rec.status === "COMPLETED" ? "badge-slate" : rec.status === "STOPPED_REACTION" ? "badge-red" : "badge-teal"}`}>{rec.status.replace(/_/g, " ")}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 20 }}>
+          <button className="btn btn-secondary" onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
