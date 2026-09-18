@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { api } from "@/lib/api";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { getBookableEncounters, bookTheaterCase, getTheaterRooms, BookableEncounter } from "@/lib/api/theater";
+import { getBookableEncounters, getBookablePatients, bookTheaterCase, getTheaterRooms, BookableEncounter } from "@/lib/api/theater";
 
 interface Patient {
   id: string;
@@ -82,8 +82,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 export function TheaterCaseModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
-  const [search, setSearch] = useState("");
-  const [searchResults, setSearchResults] = useState<Patient[]>([]);
+  const [selectedPatientId, setSelectedPatientId] = useState("");
   const [patient, setPatient] = useState<Patient | null>(null);
   const [encounter, setEncounter] = useState<BookableEncounter | null>(null);
   const [saving, setSaving] = useState(false);
@@ -99,6 +98,10 @@ export function TheaterCaseModal({ onClose, onSuccess }: { onClose: () => void; 
   });
 
   const { data: rooms = [] } = useQuery({ queryKey: ["theater-rooms"], queryFn: getTheaterRooms });
+  const { data: bookablePatients = [], isLoading: loadingBookablePatients } = useQuery({
+    queryKey: ["bookable-patients"],
+    queryFn: getBookablePatients,
+  });
   const { data: bookableEncounters = [], isLoading: loadingEncounters } = useQuery({
     queryKey: ["bookable-encounters", patient?.id],
     queryFn: () => getBookableEncounters(patient!.id),
@@ -114,14 +117,10 @@ export function TheaterCaseModal({ onClose, onSuccess }: { onClose: () => void; 
 
   const step = !patient ? 0 : !encounter ? 1 : 2;
 
-  const handleSearch = async () => {
-    if (!search.trim()) return;
-    try {
-      const res = await api.get(`/patients?q=${search}`);
-      setSearchResults(res.data?.data || []);
-    } catch (err: any) {
-      toast.error(err.response?.data?.error || "Search failed");
-    }
+  const handleSelectPatient = (id: string) => {
+    setSelectedPatientId(id);
+    const p = bookablePatients.find((bp) => bp.id === id);
+    if (p) setPatient(p);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -173,44 +172,25 @@ export function TheaterCaseModal({ onClose, onSuccess }: { onClose: () => void; 
           {step === 0 ? (
             <div>
               <SectionLabel>Find Patient</SectionLabel>
-              <div style={{ display: "flex", gap: 10, marginBottom: 18 }}>
-                <div style={{ position: "relative", flex: 1 }}>
-                  <span style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", opacity: 0.5, pointerEvents: "none" }}>🔍</span>
-                  <input
-                    type="text"
-                    className="form-control"
-                    style={{ paddingLeft: 34 }}
-                    placeholder="Search by name or hospital number..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                    autoFocus
-                  />
-                </div>
-                <button className="btn btn-primary" type="button" onClick={handleSearch}>Search</button>
+              <div style={{ marginBottom: 4 }}>
+                <SearchableSelect
+                  className="form-control"
+                  value={selectedPatientId}
+                  onChange={(e) => handleSelectPatient(e.target.value)}
+                  disabled={loadingBookablePatients}
+                >
+                  <option value="">
+                    {loadingBookablePatients ? "Loading patients..." : "-- Select a patient with an un-booked surgical procedure order --"}
+                  </option>
+                  {bookablePatients.map((p) => (
+                    <option key={p.id} value={p.id}>{p.firstName} {p.lastName} ({p.hospitalNumber})</option>
+                  ))}
+                </SearchableSelect>
               </div>
 
-              {searchResults.length > 0 ? (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 320, overflowY: "auto" }}>
-                  {searchResults.map((p) => (
-                    <div
-                      key={p.id}
-                      className="hover-bg"
-                      style={{ display: "flex", alignItems: "center", gap: 12, padding: 12, border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", cursor: "pointer" }}
-                      onClick={() => setPatient(p)}
-                    >
-                      <Avatar label={initials(p.firstName, p.lastName)} />
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 600 }}>{p.firstName} {p.lastName}</div>
-                        <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{p.hospitalNumber}</div>
-                      </div>
-                      <span style={{ color: "var(--text-muted)" }}>→</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div style={{ padding: "32px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.85rem", border: "1px dashed var(--border-color)", borderRadius: "var(--radius-md)" }}>
-                  Search for the patient you want to book a theater case for.
+              {!loadingBookablePatients && bookablePatients.length === 0 && (
+                <div style={{ padding: "32px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.85rem", border: "1px dashed var(--border-color)", borderRadius: "var(--radius-md)", marginTop: 14 }}>
+                  No patients currently have an un-booked surgical procedure order. A doctor must order a surgical procedure on an encounter before it can be booked into theater.
                 </div>
               )}
             </div>
@@ -222,7 +202,7 @@ export function TheaterCaseModal({ onClose, onSuccess }: { onClose: () => void; 
                   <div style={{ fontWeight: 600 }}>{patient!.firstName} {patient!.lastName}</div>
                   <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{patient!.hospitalNumber}</div>
                 </div>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPatient(null)}>Change</button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setPatient(null); setSelectedPatientId(""); }}>Change</button>
               </div>
 
               <SectionLabel>Select Surgical Order</SectionLabel>
