@@ -25,6 +25,7 @@ export default function AdmissionsPage() {
   const [selectedBedId, setSelectedBedId] = useState("");
   const [assigning, setAssigning] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<"PENDING" | "UNPAID" | "ACTIVE">("PENDING");
 
   // Fetch unpaid admissions
   const { data: unpaidAdmissions = [], refetch: refetchUnpaid } = useQuery<Admission[]>({
@@ -100,147 +101,169 @@ export default function AdmissionsPage() {
           />
         </div>
         
-        {/* Pending Bed Assignment Section */}
-        <div className="glass animate-fade-up" style={{ marginBottom: 24 }}>
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div>
-              <div className="section-title">Awaiting Bed Assignment</div>
-              <div className="section-subtitle">Patients who have paid their admission fee</div>
-            </div>
-            <span className="badge badge-amber">{filteredPending.length} Pending</span>
+        <div className="glass animate-fade-up">
+          {/* Navigation Tabs */}
+          <div style={{ display: "flex", borderBottom: "1px solid var(--border-color)", padding: "0 24px", background: "rgba(255,255,255,0.01)" }}>
+            {[
+              { id: "PENDING", label: "🛏️ Awaiting Bed Assignment", count: filteredPending.length },
+              { id: "UNPAID", label: "💳 Awaiting Payment", count: filteredUnpaid.length },
+              { id: "ACTIVE", label: "🏥 Active Admissions", count: filteredActive.length },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as any)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  padding: "16px 20px",
+                  color: activeTab === tab.id ? "var(--teal-400)" : "var(--text-muted)",
+                  fontWeight: activeTab === tab.id ? 700 : 400,
+                  borderBottom: activeTab === tab.id ? "3px solid var(--teal-400)" : "3px solid transparent",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                }}
+              >
+                <span>{tab.label}</span>
+                <span className="badge badge-slate" style={{ fontSize: "0.75rem" }}>
+                  {tab.count}
+                </span>
+              </button>
+            ))}
           </div>
 
-          <div style={{ overflowX: "auto" }}>
-            <table className="emr-table">
-              <thead>
-                <tr>
-                  <th>Patient</th>
-                  <th>Target Ward</th>
-                  <th>Diagnosis</th>
-                  <th>Type</th>
-                  <th>Requested By</th>
-                  <th>Date</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredPending.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No patients awaiting bed assignment</td></tr>
-                )}
-                {filteredPending.map(adm => (
-                  <tr key={adm.id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
-                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.patient.hospitalNumber}</div>
-                    </td>
-                    <td><span className="badge badge-slate">{adm.ward?.name || "Unknown"}</span></td>
-                    <td>{adm.admissionDiagnosis}</td>
-                    <td>{adm.admissionType}</td>
-                    <td>Dr. {(adm.admittedBy ? adm.admittedBy.firstName + ' ' + adm.admittedBy.lastName : '')}</td>
-                    <td>{new Date(adm.admissionDate).toLocaleString()}</td>
-                    <td>
-                      <button className="btn btn-primary btn-sm" onClick={() => setAssigningAdmission(adm)}>Assign Bed</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+          {activeTab === "PENDING" && (
+            <>
+              <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)" }}>
+                <div className="section-subtitle">Patients who have paid their admission fee</div>
+              </div>
+              <div style={{ overflowX: "auto" }}>
+                <table className="emr-table">
+                  <thead>
+                    <tr>
+                      <th>Patient</th>
+                      <th>Target Ward</th>
+                      <th>Diagnosis</th>
+                      <th>Type</th>
+                      <th>Requested By</th>
+                      <th>Date</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredPending.length === 0 && (
+                      <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No patients awaiting bed assignment</td></tr>
+                    )}
+                    {filteredPending.map(adm => (
+                      <tr key={adm.id}>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
+                          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.patient.hospitalNumber}</div>
+                        </td>
+                        <td><span className="badge badge-slate">{adm.ward?.name || "Unknown"}</span></td>
+                        <td>{adm.admissionDiagnosis}</td>
+                        <td>{adm.admissionType}</td>
+                        <td>Dr. {(adm.admittedBy ? adm.admittedBy.firstName + ' ' + adm.admittedBy.lastName : '')}</td>
+                        <td>{new Date(adm.admissionDate).toLocaleString()}</td>
+                        <td>
+                          <button className="btn btn-primary btn-sm" onClick={() => setAssigningAdmission(adm)}>Assign Bed</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
 
-        {/* Unpaid Admissions Section */}
-        {filteredUnpaid.length > 0 && (
-          <div className="glass animate-fade-up" style={{ marginBottom: 24, animationDelay: "0.05s" }}>
-            <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div>
-                <div className="section-title">Awaiting Payment</div>
+          {activeTab === "UNPAID" && (
+            <>
+              <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)" }}>
                 <div className="section-subtitle">Patients waiting to pay their admission fee at the cashier</div>
               </div>
-              <span className="badge badge-slate">{filteredUnpaid.length} Unpaid</span>
-            </div>
-
-            <div style={{ overflowX: "auto" }}>
-              <table className="emr-table">
-                <thead>
-                  <tr>
-                    <th>Patient</th>
-                    <th>Target Ward</th>
-                    <th>Diagnosis</th>
-                    <th>Requested By</th>
-                    <th>Date</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredUnpaid.map(adm => (
-                    <tr key={adm.id}>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
-                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.patient.hospitalNumber}</div>
-                      </td>
-                      <td><span className="badge badge-slate">{adm.ward?.name || "Unknown"}</span></td>
-                      <td>{adm.admissionDiagnosis}</td>
-                      <td>Dr. {(adm.admittedBy ? adm.admittedBy.firstName + ' ' + adm.admittedBy.lastName : '')}</td>
-                      <td>{new Date(adm.admissionDate).toLocaleString()}</td>
-                      <td>
-                        <span className="badge badge-amber">Awaiting Cashier</span>
-                      </td>
+              <div style={{ overflowX: "auto" }}>
+                <table className="emr-table">
+                  <thead>
+                    <tr>
+                      <th>Patient</th>
+                      <th>Target Ward</th>
+                      <th>Diagnosis</th>
+                      <th>Requested By</th>
+                      <th>Date</th>
+                      <th>Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+                  </thead>
+                  <tbody>
+                    {filteredUnpaid.length === 0 && (
+                      <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No patients awaiting payment</td></tr>
+                    )}
+                    {filteredUnpaid.map(adm => (
+                      <tr key={adm.id}>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
+                          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.patient.hospitalNumber}</div>
+                        </td>
+                        <td><span className="badge badge-slate">{adm.ward?.name || "Unknown"}</span></td>
+                        <td>{adm.admissionDiagnosis}</td>
+                        <td>Dr. {(adm.admittedBy ? adm.admittedBy.firstName + ' ' + adm.admittedBy.lastName : '')}</td>
+                        <td>{new Date(adm.admissionDate).toLocaleString()}</td>
+                        <td>
+                          <span className="badge badge-amber">Awaiting Cashier</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
 
-        {/* Active Admissions Section */}
-        <div className="glass animate-fade-up" style={{ animationDelay: "0.1s" }}>
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div>
-              <div className="section-title">Active Admissions</div>
-              <div className="section-subtitle">Currently admitted patients</div>
-            </div>
-            <span className="badge badge-teal">{filteredActive.length} Active</span>
-          </div>
-
-          <div style={{ overflowX: "auto" }}>
-            <table className="emr-table">
-              <thead>
-                <tr>
-                  <th>Patient</th>
-                  <th>Ward & Bed</th>
-                  <th>Diagnosis</th>
-                  <th>Admission Date</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredActive.length === 0 && (
-                  <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active admissions</td></tr>
-                )}
-                {filteredActive.map(adm => (
-                  <tr key={adm.id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
-                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.patient.hospitalNumber}</div>
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: 600, color: "var(--teal-400)" }}>{adm.bed?.ward?.name}</div>
-                      <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Bed {adm.bed?.bedNo}</div>
-                    </td>
-                    <td>{adm.admissionDiagnosis}</td>
-                    <td>{new Date(adm.admissionDate).toLocaleDateString()}</td>
-                    <td>
-                      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                        <span className="badge badge-green">Active</span>
-                        <a href={`/nurse/admissions/${adm.id}`} className="btn btn-primary btn-sm">Open Chart</a>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {activeTab === "ACTIVE" && (
+            <>
+              <div style={{ padding: "16px 24px", borderBottom: "1px solid var(--border-color)" }}>
+                <div className="section-subtitle">Currently admitted patients</div>
+              </div>
+              <div style={{ overflowX: "auto" }}>
+                <table className="emr-table">
+                  <thead>
+                    <tr>
+                      <th>Patient</th>
+                      <th>Ward & Bed</th>
+                      <th>Diagnosis</th>
+                      <th>Admission Date</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredActive.length === 0 && (
+                      <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active admissions</td></tr>
+                    )}
+                    {filteredActive.map(adm => (
+                      <tr key={adm.id}>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{adm.patient.firstName} {adm.patient.lastName}</div>
+                          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{adm.patient.hospitalNumber}</div>
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 600, color: "var(--teal-400)" }}>{adm.bed?.ward?.name}</div>
+                          <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Bed {adm.bed?.bedNo}</div>
+                        </td>
+                        <td>{adm.admissionDiagnosis}</td>
+                        <td>{new Date(adm.admissionDate).toLocaleDateString()}</td>
+                        <td>
+                          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                            <span className="badge badge-green">Active</span>
+                            <a href={`/nurse/admissions/${adm.id}`} className="btn btn-primary btn-sm">Open Chart</a>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
 
       </div>
