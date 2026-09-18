@@ -34,11 +34,31 @@ export default function DischargeFormPage() {
     queryFn: () => api.get(`/inpatient/admissions/${id}`).then((r) => r.data),
   });
 
+  const { data: prescriptions = [] } = useQuery<any[]>({
+    queryKey: ["admission-prescriptions", id],
+    queryFn: () => api.get(`/inpatient/admissions/${id}/prescriptions`).then((r) => r.data),
+  });
+
   useEffect(() => {
     if (admission) {
       setFormData(prev => ({ ...prev, admissionDiagnosis: admission.admissionDiagnosis || "" }));
     }
   }, [admission]);
+
+  // Pre-fill Discharge Medications (TTO) from the last ward round's prescription so
+  // the doctor doesn't have to retype what's already on the chart — still a plain
+  // textarea, so they can edit/trim it before discharging.
+  useEffect(() => {
+    if (prescriptions.length === 0) return;
+    const lastEncounterId = prescriptions[0].encounterId;
+    const lines = prescriptions
+      .filter((p) => p.encounterId === lastEncounterId)
+      .flatMap((p) => p.lines || [])
+      .filter((l: any) => l.status !== "CANCELLED" && !l.parentLineId);
+    if (lines.length === 0) return;
+    const formatted = lines.map((l: any) => `${l.drugName} - ${l.dose} ${l.frequency} (${l.duration})`).join("\n");
+    setFormData(prev => prev.ttoMedications ? prev : { ...prev, ttoMedications: formatted });
+  }, [prescriptions]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -220,8 +240,8 @@ export default function DischargeFormPage() {
             </div>
 
             <div style={{ marginBottom: 32 }}>
-              <label className="form-label">Discharge Medications (TTO)</label>
-              <textarea 
+              <label className="form-label">Discharge Medications (TTO) <span style={{ color: "var(--text-muted)", fontWeight: 400, textTransform: "none" }}>(pre-filled from the last ward round's prescription — edit as needed)</span></label>
+              <textarea
                 className="form-control" 
                 rows={4}
                 value={formData.ttoMedications}
