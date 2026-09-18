@@ -96,6 +96,7 @@ export interface BookableEncounter {
   admissionId: string | null;
   managementPlan: string | null;
   surgicalServices: { id: string; name: string }[];
+  doctor: { id: string; firstName: string; lastName: string } | null;
 }
 
 export interface BookablePatient {
@@ -103,6 +104,8 @@ export interface BookablePatient {
   hospitalNumber: string;
   firstName: string;
   lastName: string;
+  encounterDate: string;
+  doctor: { id: string; firstName: string; lastName: string } | null;
 }
 
 export const getTheaterRooms = async (): Promise<TheaterRoom[]> => {
