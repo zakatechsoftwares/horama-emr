@@ -50,3 +50,20 @@ export async function generateReceiptNumber(): Promise<string> {
   lastReceiptSeq++;
   return `REC-${year}-${String(lastReceiptSeq).padStart(6, "0")}`;
 }
+
+let lastBloodUnitSeq = 0;
+export async function generateBloodUnitNumber(): Promise<string> {
+  const year = new Date().getFullYear();
+  if (lastBloodUnitSeq === 0) {
+    const last = await prisma.bloodUnit.findFirst({
+      where: { unitNumber: { startsWith: `${year}/` } },
+      orderBy: { unitNumber: 'desc' }
+    });
+    if (last && last.unitNumber) {
+      const parts = last.unitNumber.split("/");
+      if (parts.length === 2) lastBloodUnitSeq = parseInt(parts[1], 10) || 0;
+    }
+  }
+  lastBloodUnitSeq++;
+  return `${year}/${String(lastBloodUnitSeq).padStart(4, "0")}`;
+}
