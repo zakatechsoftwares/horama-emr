@@ -180,17 +180,19 @@ export function TheaterCaseModal({ onClose, onSuccess }: { onClose: () => void; 
                   disabled={loadingBookablePatients}
                 >
                   <option value="">
-                    {loadingBookablePatients ? "Loading patients..." : "-- Select a patient with an un-booked surgical procedure order --"}
+                    {loadingBookablePatients ? "Loading patients..." : "-- Select a patient with a paid, un-booked surgical procedure order --"}
                   </option>
                   {bookablePatients.map((p) => (
-                    <option key={p.id} value={p.id}>{p.firstName} {p.lastName} ({p.hospitalNumber})</option>
+                    <option key={p.id} value={p.id}>
+                      {p.firstName} {p.lastName} ({p.hospitalNumber}) — {p.doctor ? `Dr. ${p.doctor.firstName} ${p.doctor.lastName}` : "Unknown doctor"} — {new Date(p.encounterDate).toLocaleDateString()}
+                    </option>
                   ))}
                 </SearchableSelect>
               </div>
 
               {!loadingBookablePatients && bookablePatients.length === 0 && (
                 <div style={{ padding: "32px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.85rem", border: "1px dashed var(--border-color)", borderRadius: "var(--radius-md)", marginTop: 14 }}>
-                  No patients currently have an un-booked surgical procedure order. A doctor must order a surgical procedure on an encounter before it can be booked into theater.
+                  No patients currently have a paid, un-booked surgical procedure order from the last 7 days. A doctor must order a surgical procedure and it must be paid/cleared before it can be booked into theater.
                 </div>
               )}
             </div>
@@ -227,7 +229,8 @@ export function TheaterCaseModal({ onClose, onSuccess }: { onClose: () => void; 
                     <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 600 }}>{enc.surgicalServices.map((s) => s.name).join(", ")}</div>
                       <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: 2 }}>
-                        Ordered {new Date(enc.createdAt).toLocaleDateString()}{enc.admissionId && <span className="badge badge-teal" style={{ marginLeft: 8 }}>Admitted</span>}
+                        Ordered {new Date(enc.createdAt).toLocaleDateString()} by {enc.doctor ? `Dr. ${enc.doctor.firstName} ${enc.doctor.lastName}` : "unknown doctor"}
+                        {enc.admissionId && <span className="badge badge-teal" style={{ marginLeft: 8 }}>Admitted</span>}
                       </div>
                     </div>
                     <span style={{ color: "var(--text-muted)" }}>→</span>

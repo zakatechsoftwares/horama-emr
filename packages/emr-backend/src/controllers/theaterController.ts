@@ -17,67 +17,108 @@ const CASE_INCLUDE = {
   anaesthesiaRecord: { select: { id: true, status: true } },
 } as const;
 
+const BOOKABLE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+function extractServiceIds(procedures: unknown): string[] {
+  return Array.isArray(procedures)
+    ? (procedures as Array<{ serviceId: string }>).map((p) => p?.serviceId).filter(Boolean)
+    : [];
+}
+
+// Mirrors PATCH /cases/:id/clear's isCleared check — paid in full, cleared for
+// inpatient/queue, or the surgical line has HMO authorization/approval.
+function isEncounterInvoiceCleared(invoice: {
+  status: string;
+  isClearedForInpatient: boolean;
+  isClearedToQueue: boolean;
+  lines: { approvalStatus: string; hmoAuthorization: { status: string } | null }[];
+} | undefined | null): boolean {
+  return !!(
+    invoice?.status === "PAID" ||
+    invoice?.isClearedForInpatient ||
+    invoice?.isClearedToQueue ||
+    invoice?.lines.some((l) => l.hmoAuthorization?.status === "AUTHORIZED" || l.approvalStatus === "APPROVED")
+  );
+}
+
+const SURGICAL_INVOICE_INCLUDE = {
+  lines: {
+    where: { service: { category: "SURGICAL_PROCEDURE" as const } },
+    include: { hmoAuthorization: true },
+  },
+} as const;
+
 // GET /api/theater/bookable-encounters/:patientId — this patient's submitted encounters
-// that already carry a SURGICAL_PROCEDURE order and have no theater case booked yet, for
-// the case-booking picker.
+// from the last 7 days that carry a SURGICAL_PROCEDURE order which has been paid/cleared,
+// and have no theater case booked yet (or every existing case was cancelled), for the
+// case-booking picker.
 router.get("/bookable-encounters/:patientId", async (req: AuthRequest, res: Response) => {
   const encounters = await prisma.encounter.findMany({
     where: {
       patientId: req.params.patientId as string,
       status: { in: ["SUBMITTED", "LOCKED"] },
-      theaterCases: { none: {} },
+      theaterCases: { every: { status: "CANCELLED" } },
+      createdAt: { gte: new Date(Date.now() - BOOKABLE_WINDOW_MS) },
     },
     orderBy: { createdAt: "desc" },
-    select: { id: true, createdAt: true, admissionId: true, procedures: true, managementPlan: true },
+    select: {
+      id: true, createdAt: true, admissionId: true, procedures: true, managementPlan: true,
+      doctor: { select: { id: true, firstName: true, lastName: true } },
+    },
   });
 
   const bookable = [];
   for (const enc of encounters) {
-    const serviceIds: string[] = Array.isArray(enc.procedures)
-      ? (enc.procedures as Array<{ serviceId: string }>).map((p) => p?.serviceId).filter(Boolean)
-      : [];
+    const serviceIds = extractServiceIds(enc.procedures);
     if (serviceIds.length === 0) continue;
     const surgicalServices = await prisma.service.findMany({
       where: { id: { in: serviceIds }, category: "SURGICAL_PROCEDURE" },
       select: { id: true, name: true },
     });
-    if (surgicalServices.length > 0) {
-      bookable.push({
-        id: enc.id,
-        createdAt: enc.createdAt,
-        admissionId: enc.admissionId,
-        managementPlan: enc.managementPlan,
-        surgicalServices,
-      });
-    }
+    if (surgicalServices.length === 0) continue;
+
+    const invoice = await prisma.invoice.findUnique({
+      where: { encounterId: enc.id },
+      include: SURGICAL_INVOICE_INCLUDE,
+    });
+    if (!isEncounterInvoiceCleared(invoice)) continue;
+
+    bookable.push({
+      id: enc.id,
+      createdAt: enc.createdAt,
+      admissionId: enc.admissionId,
+      managementPlan: enc.managementPlan,
+      surgicalServices,
+      doctor: enc.doctor,
+    });
   }
 
   return res.json(bookable);
 });
 
 // GET /api/theater/bookable-patients — every patient (irrespective of which doctor
-// ordered it) who currently has at least one submitted/locked encounter carrying a
-// SURGICAL_PROCEDURE order with no theater case booked yet, for the "Book Theater
-// Case" modal's patient picker.
+// ordered it) with a submitted/locked encounter from the last 7 days that carries a
+// paid/cleared SURGICAL_PROCEDURE order and has no theater case booked yet (or every
+// existing case was cancelled), for the "Book Theater Case" modal's patient picker.
+// One row per qualifying patient — their most recent qualifying encounter's doctor and
+// date are included for display in the picker.
 router.get("/bookable-patients", async (_req: AuthRequest, res: Response) => {
   const encounters = await prisma.encounter.findMany({
     where: {
       status: { in: ["SUBMITTED", "LOCKED"] },
-      theaterCases: { none: {} },
+      theaterCases: { every: { status: "CANCELLED" } },
+      createdAt: { gte: new Date(Date.now() - BOOKABLE_WINDOW_MS) },
     },
-    select: { patientId: true, procedures: true },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true, patientId: true, procedures: true, createdAt: true,
+      doctor: { select: { id: true, firstName: true, lastName: true } },
+      patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true } },
+    },
   });
 
-  const serviceIdsByPatient = new Map<string, string[]>();
   const allServiceIds = new Set<string>();
-  for (const enc of encounters) {
-    const ids: string[] = Array.isArray(enc.procedures)
-      ? (enc.procedures as Array<{ serviceId: string }>).map((p) => p?.serviceId).filter(Boolean)
-      : [];
-    if (ids.length === 0) continue;
-    serviceIdsByPatient.set(enc.patientId, [...(serviceIdsByPatient.get(enc.patientId) || []), ...ids]);
-    ids.forEach((id) => allServiceIds.add(id));
-  }
+  for (const enc of encounters) extractServiceIds(enc.procedures).forEach((id) => allServiceIds.add(id));
   if (allServiceIds.size === 0) return res.json([]);
 
   const surgicalServiceIds = new Set(
@@ -90,18 +131,35 @@ router.get("/bookable-patients", async (_req: AuthRequest, res: Response) => {
   );
   if (surgicalServiceIds.size === 0) return res.json([]);
 
-  const patientIds = Array.from(serviceIdsByPatient.entries())
-    .filter(([, ids]) => ids.some((id) => surgicalServiceIds.has(id)))
-    .map(([patientId]) => patientId);
-  if (patientIds.length === 0) return res.json([]);
+  const candidates = encounters.filter((enc) => extractServiceIds(enc.procedures).some((id) => surgicalServiceIds.has(id)));
+  if (candidates.length === 0) return res.json([]);
 
-  const patients = await prisma.patient.findMany({
-    where: { id: { in: patientIds } },
-    select: { id: true, hospitalNumber: true, firstName: true, lastName: true },
-    orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+  const invoices = await prisma.invoice.findMany({
+    where: { encounterId: { in: candidates.map((e) => e.id) } },
+    include: SURGICAL_INVOICE_INCLUDE,
   });
+  const invoiceByEncounterId = new Map(invoices.filter((inv) => inv.encounterId).map((inv) => [inv.encounterId as string, inv]));
 
-  return res.json(patients);
+  const results: { id: string; hospitalNumber: string; firstName: string; lastName: string; encounterDate: Date; doctor: { id: string; firstName: string; lastName: string } | null }[] = [];
+  const seenPatientIds = new Set<string>();
+  // encounters is already sorted createdAt desc, so the first cleared encounter found
+  // per patient is their most recent one.
+  for (const enc of candidates) {
+    if (seenPatientIds.has(enc.patientId)) continue;
+    if (!isEncounterInvoiceCleared(invoiceByEncounterId.get(enc.id))) continue;
+    seenPatientIds.add(enc.patientId);
+    results.push({
+      id: enc.patient.id,
+      hospitalNumber: enc.patient.hospitalNumber,
+      firstName: enc.patient.firstName,
+      lastName: enc.patient.lastName,
+      encounterDate: enc.createdAt,
+      doctor: enc.doctor,
+    });
+  }
+
+  results.sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`));
+  return res.json(results);
 });
 
 // ── Theater rooms ────────────────────────────────────────────────────────────
