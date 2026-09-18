@@ -98,7 +98,7 @@ building this as part of the main EMR checkout for some other reason).
    restart on crash — a plain "Create Basic Task" doesn't do that, so use
    the full "Create Task" dialog:
 
-   1. In this folder, create `start-relay.bat`:
+   1. In this folder, create a file named `start-relay.bat` containing:
       ```bat
       @echo off
       cd /d "%~dp0"
@@ -106,6 +106,24 @@ building this as part of the main EMR checkout for some other reason).
       ```
       (Redirecting to `relay.log` matters because Task Scheduler hides the
       console window — that log is how you'll confirm it's actually running.)
+
+      **This is the file's contents, not something to type or paste into a
+      terminal prompt** — `.bat` syntax (`@echo off`, `%~dp0`) is CMD batch
+      syntax, and PowerShell doesn't understand it; pasting it directly into
+      a PowerShell prompt produces a wall of parser errors. Either paste it
+      into Notepad and use **File → Save As**, with "Save as type" set to
+      **All Files** and the name typed as `start-relay.bat` exactly
+      (Notepad otherwise silently appends `.txt`) — or, from inside this
+      folder in PowerShell, create it with these three separate commands
+      (each is a complete command on its own, so there's no multi-line
+      paste to go wrong):
+      ```powershell
+      Set-Content -Path start-relay.bat -Value '@echo off' -Encoding ascii
+      Add-Content -Path start-relay.bat -Value 'cd /d "%~dp0"' -Encoding ascii
+      Add-Content -Path start-relay.bat -Value 'node dist\index.js >> relay.log 2>>&1' -Encoding ascii
+      ```
+      Confirm it worked with `Get-Content start-relay.bat` — it should echo
+      those same three lines back.
    2. Task Scheduler → **Create Task** (not "Create Basic Task").
    3. *General* tab: name it, check **"Run whether user is logged on or
       not"** and **"Run with highest privileges"**.
@@ -127,6 +145,13 @@ building this as part of the main EMR checkout for some other reason).
 
 ## Troubleshooting
 
+- **PowerShell prompt is stuck showing `>>` and won't accept new commands**
+  — this happens if you paste multi-line text that PowerShell interprets as
+  an unclosed string or block (for example, a here-string whose closing
+  `'@` didn't land as the very first characters on its own line — pasting
+  can introduce leading whitespace that breaks this). Press `Ctrl+C` to
+  cancel and get back to a normal prompt, then retry using the line-by-line
+  `Set-Content`/`Add-Content` commands above instead of a multi-line paste.
 - **"storescp not found on PATH"** — DCMTK isn't installed, or its `bin`
   folder isn't on the system PATH. Reinstall and confirm `storescp
   --version` works from a plain terminal, then restart the relay.
