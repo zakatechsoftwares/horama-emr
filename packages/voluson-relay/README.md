@@ -124,19 +124,51 @@ building this as part of the main EMR checkout for some other reason).
       ```
       Confirm it worked with `Get-Content start-relay.bat` — it should echo
       those same three lines back.
-   2. Task Scheduler → **Create Task** (not "Create Basic Task").
-   3. *General* tab: name it, check **"Run whether user is logged on or
-      not"** and **"Run with highest privileges"**.
-   4. *Triggers* tab → New → **"At startup"**.
-   5. *Actions* tab → New → "Start a program" → point it at
-      `start-relay.bat`.
-   6. *Settings* tab: check **"If the task fails, restart every: 1
-      minute"** with a high retry count (e.g. 999), and uncheck **"Stop the
-      task if it runs longer than..."** (Task Scheduler kills long-running
-      tasks after 3 days by default otherwise).
-   7. Save (enter the Windows login password when prompted), then right-click
-      → **Run** to test — check `relay.log` for "Logged in to EMR" and
-      "DICOM listener active" to confirm it's working.
+   2. Press `Win`, type **Task Scheduler**, open it. In the right-hand
+      **Actions** pane, click **Create Task...** — not "Create Basic
+      Task...", which doesn't expose the restart-on-failure option used in
+      step 6 below.
+
+   3. **General** tab (the first tab, selected by default):
+      - **Name**: `Voluson EMR Relay`.
+      - Near the bottom, under "Security options", select the radio button
+        **"Run whether user is logged on or not"** (the default,
+        "Run only when user is logged on", would stop the relay the moment
+        nobody's logged into Windows).
+      - Check **"Run with highest privileges"** (avoids permission issues
+        binding the DICOM network port).
+
+   4. **Triggers** tab → click **New...** → in the "Begin the task:"
+      dropdown, choose **"At startup"** → **OK**.
+
+   5. **Actions** tab → click **New...**:
+      - Action: leave as **"Start a program"**.
+      - **Program/script**: click **Browse...** and select `start-relay.bat`.
+      - **Start in (optional)**: also browse to (or paste) the full path of
+        this `voluson-relay` folder itself — belt-and-suspenders alongside
+        the `cd /d "%~dp0"` the batch file already does.
+      - **OK**.
+
+   6. **Settings** tab:
+      - Check **"If the task fails, restart every:"** and set it to
+        **1 minute**.
+      - Set **"Attempt to restart up to:"** to a high number like **999** —
+        this is what gives you auto-restart if the relay ever crashes.
+      - Find **"Stop the task if it runs longer than:"** and **uncheck**
+        it — Task Scheduler kills any task still running after 3 days by
+        default otherwise, which would silently take the relay down.
+
+   7. Click **OK** to save the whole task. Windows will prompt for **your
+      Windows account password** (required because of "run whether logged
+      on or not" in step 3) — enter it and confirm.
+
+      Back in Task Scheduler's main window (click **Task Scheduler
+      Library** on the left if you don't see the task list), find
+      "Voluson EMR Relay", right-click → **Run**. Then open `relay.log`
+      inside this folder (plain text — Notepad is fine) and confirm you see
+      lines like `Logged in to EMR as ...` and `DICOM listener active on
+      port 11112`. Once those show up, it's working, and Windows will keep
+      it running automatically from every reboot onward.
 
    **On Linux**, a `systemd` unit with `Restart=always` achieves the same
    thing; on any OS, `pm2` (`pm2 start dist/index.js --name voluson-relay`,
