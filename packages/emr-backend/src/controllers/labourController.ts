@@ -6,7 +6,7 @@ import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { evaluateAlerts } from "../utils/labourAlertEngine";
 import { generateInvoiceNumber } from "../services/numberService";
-import { chargeDeferredAccount } from "../services/invoiceService";
+import { chargeDeferredAccount, autoDeductFamilyAccountBalance } from "../services/invoiceService";
 
 const prisma = new PrismaClient();
 const router = Router();
@@ -369,6 +369,11 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.ADMIN
                 notes: `Invoice ${newInvoice.invoiceNo}`,
               });
             }
+            await autoDeductFamilyAccountBalance(patient, Number(price), {
+              invoiceId: newInvoice.id,
+              processedById: user.id,
+              notes: `Invoice ${newInvoice.invoiceNo}`,
+            });
 
             // Previously broadcast with no targetRoles (despite the "to cashier"
             // comment, so it went to every connected role) and WS-only (lost
