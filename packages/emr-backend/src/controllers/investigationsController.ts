@@ -7,7 +7,7 @@ import { sendWhatsappMessage } from "../services/whatsappService";
 import { Prisma, BloodGroup } from "@prisma/client";
 import { uploadToDrive } from "../services/driveService";
 import { generateInvoiceNumber } from "../services/numberService";
-import { recalculateInsuranceInvoice, chargeDeferredAccount } from "../services/invoiceService";
+import { recalculateInsuranceInvoice, chargeDeferredAccount, autoDeductFamilyAccountBalance } from "../services/invoiceService";
 import { investigationToFhirDiagnosticReport } from "../services/fhirMcsMapper";
 
 const router = Router();
@@ -387,6 +387,11 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
         notes: `Invoice ${existingInvoice.invoiceNo}`,
       });
     }
+    await autoDeductFamilyAccountBalance(patient, totalPrice, {
+      invoiceId: existingInvoice.id,
+      processedById: req.user!.id,
+      notes: `Invoice ${existingInvoice.invoiceNo}`,
+    });
     invoiceId = existingInvoice.id;
     invoiceNoForBroadcast = existingInvoice.invoiceNo;
   } else {
@@ -414,6 +419,11 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
         notes: `Invoice ${invoice.invoiceNo}`,
       });
     }
+    await autoDeductFamilyAccountBalance(patient, totalPrice, {
+      invoiceId: invoice.id,
+      processedById: req.user!.id,
+      notes: `Invoice ${invoice.invoiceNo}`,
+    });
     invoiceId = invoice.id;
     invoiceNoForBroadcast = invoice.invoiceNo;
   }
