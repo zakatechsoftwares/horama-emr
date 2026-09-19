@@ -6,7 +6,8 @@ import {
   getReceivedVolusonScans,
   registerVolusonScan,
   parseVolusonDicomHeader,
-  isDicomListenerActive
+  isDicomListenerActive,
+  attachVolusonScanToInvestigation
 } from "../services/volusonDicomService";
 import { uploadToDrive } from "../services/driveService";
 
@@ -68,6 +69,25 @@ router.get("/received-scans", async (req: AuthRequest, res: Response) => {
   const scans = getReceivedVolusonScans();
   res.json({ scans });
 });
+
+// PATCH /api/voluson/received-scans/:id/assign — manually attach a live-feed
+// scan that the automatic hospital-number/accession lookup couldn't match to
+// a specific investigation (e.g. the scanner's Patient ID field was left
+// blank or didn't match the EMR's hospital number format).
+router.patch(
+  "/received-scans/:id/assign",
+  authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTIST, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const { investigationId } = req.body;
+      if (!investigationId) return res.status(400).json({ error: "investigationId is required" });
+      const scan = await attachVolusonScanToInvestigation(req.params.id as string, investigationId);
+      return res.json({ ok: true, scan });
+    } catch (error: any) {
+      return res.status(400).json({ error: error.message || "Failed to assign scan" });
+    }
+  }
+);
 
 // POST /api/voluson/auto-import — Direct DICOM / image upload from Voluson USB or Network Drive
 router.post("/auto-import", authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTIST, UserRole.DOCTOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
