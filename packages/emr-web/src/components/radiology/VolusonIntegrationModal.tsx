@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { X, Wifi, Radio, Cpu, RefreshCw, Upload, CheckCircle2, Copy, FileCode, HardDrive } from "lucide-react";
+import { X, Wifi, Radio, Cpu, RefreshCw, Upload, CheckCircle2, Copy, FileCode, HardDrive, UserPlus } from "lucide-react";
+import { SearchableSelect } from "@/components/SearchableSelect";
 import toast from "react-hot-toast";
 
 interface VolusonIntegrationModalProps {
@@ -17,6 +18,9 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
   const [importing, setImporting] = useState(false);
   const [hospNumInput, setHospNumInput] = useState("");
   const [captionInput, setCaptionInput] = useState("");
+  const [assigningScan, setAssigningScan] = useState<any | null>(null);
+  const [assignInvestigationId, setAssignInvestigationId] = useState("");
+  const [assigning, setAssigning] = useState(false);
 
   // Fetch Voluson Config Settings
   const { data: config } = useQuery({
@@ -32,6 +36,30 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
   });
 
   const receivedScans = scansData?.scans || [];
+
+  // Pending radiology/ultrasound investigations to assign an unmatched scan
+  // to — only fetched while the "Assign to Patient" picker is actually open.
+  const { data: pendingInvestigations = [], isLoading: loadingInvestigations } = useQuery({
+    queryKey: ["voluson-pending-investigations"],
+    queryFn: () => api.get("/investigations?category=RADIOLOGY&status=PENDING,PARTIAL").then((r) => r.data),
+    enabled: !!assigningScan,
+  });
+
+  const handleAssignScan = async () => {
+    if (!assigningScan || !assignInvestigationId) return;
+    setAssigning(true);
+    try {
+      await api.patch(`/voluson/received-scans/${assigningScan.id}/assign`, { investigationId: assignInvestigationId });
+      toast.success("Scan assigned to patient");
+      setAssigningScan(null);
+      setAssignInvestigationId("");
+      refetchScans();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to assign scan");
+    } finally {
+      setAssigning(false);
+    }
+  };
 
   const handleCopy = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
@@ -76,9 +104,10 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
   };
 
   return (
+    <>
     <div className="modal-backdrop">
       <div className="glass modal-content animate-fade-up" style={{ maxWidth: 780, padding: 0, overflow: "hidden" }}>
-        
+
         {/* Header */}
         <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", background: "rgba(0,0,0,0.02)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
@@ -192,14 +221,22 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
                     </div>
 
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      {scan.matchedInvestigationId && (
+                      {scan.matchedInvestigationId ? (
                         <span className="badge badge-teal" style={{ fontSize: "0.7rem" }}>
-                          ✓ Auto-Matched to Patient
+                          ✓ Assigned to Patient
                         </span>
+                      ) : (
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          style={{ display: "flex", alignItems: "center", gap: 6 }}
+                          onClick={() => { setAssigningScan(scan); setAssignInvestigationId(""); }}
+                        >
+                          <UserPlus size={14} /> Assign to Patient
+                        </button>
                       )}
                       {onScanSelected && (
-                        <button 
-                          className="btn btn-primary btn-sm" 
+                        <button
+                          className="btn btn-primary btn-sm"
                           onClick={() => {
                             onScanSelected(scan);
                             toast.success("Voluson scan attached!");
@@ -367,5 +404,50 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
 
       </div>
     </div>
+
+    {/* Assign-to-Patient Picker — for a live-feed scan the automatic
+        hospital-number/accession lookup couldn't match. */}
+    {assigningScan && (
+      <div className="modal-backdrop" style={{ zIndex: 2147483000 }}>
+        <div className="glass modal-content animate-fade-up" style={{ maxWidth: 520, padding: 24 }}>
+          <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 6, color: "var(--text-primary)" }}>
+            Assign Scan to Patient
+          </div>
+          <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: 16 }}>
+            📁 {assigningScan.filename}
+          </div>
+
+          <label className="form-label">Pending Radiology / Ultrasound Investigation</label>
+          <SearchableSelect
+            className="form-control"
+            value={assignInvestigationId}
+            onChange={(e) => setAssignInvestigationId(e.target.value)}
+            style={{ marginBottom: 20 }}
+          >
+            <option value="">
+              {loadingInvestigations ? "Loading..." : "-- Select patient / investigation --"}
+            </option>
+            {pendingInvestigations.map((inv: any) => (
+              <option key={inv.id} value={inv.id}>
+                {inv.encounter?.patient?.firstName} {inv.encounter?.patient?.lastName} ({inv.encounter?.patient?.hospitalNumber}) — {inv.service?.name}
+              </option>
+            ))}
+          </SearchableSelect>
+          {!loadingInvestigations && pendingInvestigations.length === 0 && (
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: -12, marginBottom: 20 }}>
+              No pending radiology/ultrasound investigations found — the doctor needs to order the scan for this patient first.
+            </div>
+          )}
+
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+            <button className="btn btn-secondary" onClick={() => setAssigningScan(null)} disabled={assigning}>Cancel</button>
+            <button className="btn btn-primary" onClick={handleAssignScan} disabled={!assignInvestigationId || assigning}>
+              {assigning ? "Assigning..." : "Assign"}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 }
