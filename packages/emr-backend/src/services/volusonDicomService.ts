@@ -94,6 +94,43 @@ export function parseVolusonDicomHeader(base64Data: string, filename: string): {
   return { patientHospitalNumber, patientName, accessionNumber, biometrics };
 }
 
+// Shared by the auto-match path below and the manual "Assign to Patient" flow
+// (attachVolusonScanToInvestigation) — appends one scan as an image entry on
+// an investigation's resultData, the same shape either way.
+async function attachImageToInvestigationRecord(
+  investigationId: string,
+  image: { fileUrl: string; filename: string; isDicom: boolean; caption: string; biometrics: VolusonBiometrics }
+): Promise<void> {
+  const inv = await prisma.investigation.findUniqueOrThrow({ where: { id: investigationId } });
+  const existingData: any = inv.resultData || {};
+  const existingImages = Array.isArray(existingData.images) ? existingData.images : [];
+
+  const newImageEntry = {
+    id: `voluson_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+    url: image.fileUrl,
+    name: image.filename,
+    caption: image.caption,
+    mimeType: image.isDicom ? "application/dicom" : "image/png",
+    isDicom: image.isDicom,
+    uploadedAt: new Date().toISOString(),
+    biometrics: image.biometrics,
+  };
+
+  await prisma.investigation.update({
+    where: { id: investigationId },
+    data: {
+      resultData: {
+        ...existingData,
+        images: [...existingImages, newImageEntry],
+        volusonBiometrics: {
+          ...(existingData.volusonBiometrics || {}),
+          ...image.biometrics,
+        },
+      },
+    },
+  });
+}
+
 /**
  * Register incoming scan from GE Voluson scanner and auto-match to pending investigation
  */
@@ -116,6 +153,7 @@ export async function registerVolusonScan(scanItem: {
 
   const hospitalNum = scanItem.patientHospitalNumber || parsed.patientHospitalNumber;
   const accession = scanItem.accessionNumber || parsed.accessionNumber;
+  const isDicom = scanItem.filename.toLowerCase().endsWith(".dcm");
 
   let matchedInvestigationId: string | undefined;
 
@@ -136,34 +174,12 @@ export async function registerVolusonScan(scanItem: {
 
       if (inv) {
         matchedInvestigationId = inv.id;
-
-        // Auto-attach scan image to the investigation record
-        const existingData: any = inv.resultData || {};
-        const existingImages = Array.isArray(existingData.images) ? existingData.images : [];
-
-        const newImageEntry = {
-          id: `voluson_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
-          url: scanItem.fileUrl,
-          name: scanItem.filename,
+        await attachImageToInvestigationRecord(inv.id, {
+          fileUrl: scanItem.fileUrl,
+          filename: scanItem.filename,
+          isDicom,
           caption: scanItem.caption || `GE Voluson Scan (${inv.service?.name || "Ultrasound"})`,
-          mimeType: scanItem.filename.toLowerCase().endsWith(".dcm") ? "application/dicom" : "image/png",
-          isDicom: scanItem.filename.toLowerCase().endsWith(".dcm"),
-          uploadedAt: new Date().toISOString(),
           biometrics,
-        };
-
-        await prisma.investigation.update({
-          where: { id: inv.id },
-          data: {
-            resultData: {
-              ...existingData,
-              images: [...existingImages, newImageEntry],
-              volusonBiometrics: {
-                ...(existingData.volusonBiometrics || {}),
-                ...biometrics,
-              },
-            },
-          },
         });
       }
     } catch (err) {
@@ -178,7 +194,7 @@ export async function registerVolusonScan(scanItem: {
     modality: "US",
     filename: scanItem.filename,
     fileUrl: scanItem.fileUrl,
-    isDicom: scanItem.filename.toLowerCase().endsWith(".dcm"),
+    isDicom,
     biometrics,
     receivedAt: new Date().toISOString(),
     matchedInvestigationId,
@@ -188,6 +204,34 @@ export async function registerVolusonScan(scanItem: {
   if (receivedVolusonScans.length > 50) receivedVolusonScans.pop();
 
   return registeredScan;
+}
+
+/**
+ * Manually attach a scan already sitting in the live feed (unmatched by the
+ * automatic hospital-number/accession lookup above) to a specific
+ * investigation — e.g. the scanner's Patient ID field wasn't filled in, or
+ * didn't match the EMR's hospital number format. Mutates the in-memory scan
+ * entry's matchedInvestigationId so the feed reflects the match immediately.
+ */
+export async function attachVolusonScanToInvestigation(scanId: string, investigationId: string): Promise<VolusonDicomScan> {
+  const scan = receivedVolusonScans.find((s) => s.id === scanId);
+  if (!scan) {
+    throw new Error("Scan not found in the live feed — it may have scrolled out of the last 50 received scans.");
+  }
+  if (scan.matchedInvestigationId) {
+    throw new Error("This scan is already assigned to an investigation.");
+  }
+
+  await attachImageToInvestigationRecord(investigationId, {
+    fileUrl: scan.fileUrl,
+    filename: scan.filename,
+    isDicom: scan.isDicom,
+    caption: "GE Voluson Scan (manually assigned)",
+    biometrics: scan.biometrics || {},
+  });
+
+  scan.matchedInvestigationId = investigationId;
+  return scan;
 }
 
 /**
