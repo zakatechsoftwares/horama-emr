@@ -29,6 +29,7 @@ export default function NursePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [prescribeTarget, setPrescribeTarget] = useState<{ visitId: string; patientId: string } | null>(null);
   const [selectedDoctors, setSelectedDoctors] = useState<Record<string, string>>({});
+  const [activeTab, setActiveTab] = useState<"TRIAGE" | "VITALS">("TRIAGE");
   
   const { data: vData, refetch } = useQuery({
     queryKey: ["nurse-queue"],
@@ -156,16 +157,38 @@ export default function NursePage() {
         </div>
         </div>
 
-        <div className="table-scroll-container animate-fade-up">
-
-        {/* Triage Queue */}
-        <div className="glass" style={{ marginBottom: 20 }}>
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span className="badge badge-amber">⏳ NEEDS TRIAGE</span>
-              <span className="section-title" style={{ marginLeft: 4 }}>Pending Vitals ({triageQueue.length})</span>
-            </div>
+        <div className="glass animate-fade-up">
+          {/* Navigation Tabs */}
+          <div style={{ display: "flex", borderBottom: "1px solid var(--border-color)", padding: "0 24px", background: "rgba(255,255,255,0.01)" }}>
+            {[
+              { id: "TRIAGE", label: "⏳ Pending Vitals", count: triageQueue.length },
+              { id: "VITALS", label: "✅ Vitals Recorded", count: vitalsRecorded.length },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as any)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  padding: "16px 20px",
+                  color: activeTab === tab.id ? "var(--teal-400)" : "var(--text-muted)",
+                  fontWeight: activeTab === tab.id ? 700 : 400,
+                  borderBottom: activeTab === tab.id ? "3px solid var(--teal-400)" : "3px solid transparent",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                }}
+              >
+                <span>{tab.label}</span>
+                <span className="badge badge-slate" style={{ fontSize: "0.75rem" }}>
+                  {tab.count}
+                </span>
+              </button>
+            ))}
           </div>
+
+          {activeTab === "TRIAGE" && (
           <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
             {triageQueue.length === 0 && (
               <div style={{ textAlign: "center", color: "var(--text-muted)", padding: "32px 0" }}>
@@ -251,17 +274,9 @@ export default function NursePage() {
               </div>
             ))}
           </div>
-        </div>
+          )}
 
-        {/* Vitals Recorded List */}
-        <div className="glass" style={{ marginBottom: 20 }}>
-          <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span className="badge badge-green">✅ TRIAGED</span>
-              <span className="section-title" style={{ marginLeft: 4 }}>Vitals Recorded ({vitalsRecorded.length})</span>
-            </div>
-          </div>
-          </div>
+          {activeTab === "VITALS" && (
             <table className="emr-table">
               <thead>
                 <tr><th>#</th><th>Patient</th><th>BP</th><th>Pulse</th><th>Temp</th><th>SpO₂</th><th>Recorded At</th><th>Assigned Doctor</th><th>Status</th><th>Actions</th></tr>
@@ -323,9 +338,10 @@ export default function NursePage() {
                 ))}
               </tbody>
             </table>
+          )}
         </div>
       </div>
-      
+
       {prescribeTarget && (
         <NursePrescribeModal
           visitId={prescribeTarget.visitId}
