@@ -391,6 +391,7 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.patientId) return toast.error("Select a patient");
+    if (bloodServices.length > 0 && !form.serviceId) return toast.error("Select a billable service — grouping/cross-matching cannot be billed later otherwise");
     if (!groupUnknown && !form.bloodGroup) return toast.error("Select a blood group, or check \"Blood group unknown\"");
     if (!form.component) return toast.error("Select a component");
     if (!form.indication.trim()) return toast.error("Indication is required");
@@ -467,8 +468,8 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
 
           <div style={{ marginBottom: 14 }}>
             <label className="form-label">Billable Service {bloodServices.length > 0 ? "*" : ""}</label>
-            <SearchableSelect className="form-control" value={form.serviceId} onChange={set("serviceId")}>
-              <option value="">-- No billing service selected --</option>
+            <SearchableSelect className="form-control" value={form.serviceId} onChange={set("serviceId")} required={bloodServices.length > 0}>
+              <option value="">{bloodServices.length > 0 ? "-- Select billing service --" : "-- No billing service selected --"}</option>
               {bloodServices.map((s) => (
                 <option key={s.id} value={s.id}>{s.name} — ₦{Number(s.price).toLocaleString()}</option>
               ))}
