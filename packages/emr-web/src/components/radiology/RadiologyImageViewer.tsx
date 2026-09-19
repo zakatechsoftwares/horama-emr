@@ -1,7 +1,23 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { ZoomIn, ZoomOut, RotateCw, FlipHorizontal, Sun, RefreshCw, X, Download, Info, ChevronLeft, ChevronRight, Eye } from "lucide-react";
+import { ZoomIn, ZoomOut, RotateCw, FlipHorizontal, Sun, RefreshCw, X, Download, Info, ChevronLeft, ChevronRight, Eye, AlertTriangle } from "lucide-react";
+import dicomParser from "dicom-parser";
+
+// Transfer syntaxes whose pixel data is stored uncompressed and contiguous —
+// the only two we can read directly with a typed-array view into the raw
+// bytes. Everything else (JPEG Baseline/Lossless, JPEG 2000, RLE, ...) stores
+// pixel data as encapsulated, per-frame-compressed fragments that would need
+// a real decoder (not attempted here — see the "unsupported" fallback below).
+const RENDERABLE_TRANSFER_SYNTAXES = new Set([
+  "1.2.840.10008.1.2",   // Implicit VR Little Endian
+  "1.2.840.10008.1.2.1", // Explicit VR Little Endian
+]);
+const TRANSFER_SYNTAX_NAMES: Record<string, string> = {
+  "1.2.840.10008.1.2": "Implicit VR Little Endian",
+  "1.2.840.10008.1.2.1": "Explicit VR Little Endian",
+  "1.2.840.10008.1.2.2": "Explicit VR Big Endian",
+};
 
 export interface RadiologyImageItem {
   id: string;
@@ -34,6 +50,7 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
   const [showMetadata, setShowMetadata] = useState(false);
   const [dicomTags, setDicomTags] = useState<Record<string, string>>({});
   const [isLoadingDicom, setIsLoadingDicom] = useState(false);
+  const [renderError, setRenderError] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const currentImg = images[currentIndex] || null;
@@ -46,76 +63,156 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
     setIsFlipped(false);
     setPan({ x: 0, y: 0 });
     setDicomTags({});
+    setRenderError(null);
 
     if (currentImg && (currentImg.isDicom || currentImg.name?.toLowerCase().endsWith(".dcm"))) {
       parseAndRenderDicom(currentImg.url);
     }
   }, [currentIndex, currentImg]);
 
-  // DICOM Parser & Canvas Renderer
+  // Real DICOM parser & canvas renderer (dicom-parser) — reads the file's
+  // actual pixel data and tags rather than faking a placeholder. Only the two
+  // uncompressed transfer syntaxes are rendered directly (see
+  // RENDERABLE_TRANSFER_SYNTAXES above); anything else surfaces a clear
+  // "can't preview, use Download" error instead of guessing at compressed
+  // pixel bytes.
   const parseAndRenderDicom = async (url: string) => {
+    setIsLoadingDicom(true);
+    setRenderError(null);
     try {
-      setIsLoadingDicom(true);
       let buffer: ArrayBuffer;
-
       if (url.startsWith("data:")) {
         const base64Str = url.split(",")[1];
         const binaryStr = atob(base64Str);
-        const len = binaryStr.length;
-        const bytes = new Uint8Array(len);
-        for (let i = 0; i < len; i++) {
-          bytes[i] = binaryStr.charCodeAt(i);
-        }
+        const bytes = new Uint8Array(binaryStr.length);
+        for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
         buffer = bytes.buffer;
       } else {
         const res = await fetch(url);
         buffer = await res.arrayBuffer();
       }
 
-      // Basic DICOM Header Tag Extractor & Pixel Data Renderer
-      const dataView = new DataView(buffer);
-      const isDicomPrefix = 
-        dataView.getUint8(128) === 68 && // 'D'
-        dataView.getUint8(129) === 73 && // 'I'
-        dataView.getUint8(130) === 67 && // 'C'
-        dataView.getUint8(131) === 79;   // 'M'
+      const byteArray = new Uint8Array(buffer);
+      const dataSet = dicomParser.parseDicom(byteArray);
 
-      const extractedTags: Record<string, string> = {
-        "File Format": isDicomPrefix ? "Standard DICOM Part 10" : "Raw Medical Binary",
-        "Modality": "CR / X-Ray",
-        "Patient Name": patientName || "ANONYMIZED",
-        "Study Description": title || "Radiology Scan",
-        "File Size": `${(buffer.byteLength / 1024 / 1024).toFixed(2)} MB`,
-        "Photometric Interpretation": "MONOCHROME2",
-      };
-      setDicomTags(extractedTags);
+      const transferSyntax = dataSet.string("x00020010") || "";
+      if (transferSyntax && !RENDERABLE_TRANSFER_SYNTAXES.has(transferSyntax)) {
+        throw new Error(
+          `This scan uses a compressed transfer syntax (${TRANSFER_SYNTAX_NAMES[transferSyntax] || transferSyntax}) that isn't supported for in-browser preview. Use Download to open it in a dedicated DICOM viewer.`
+        );
+      }
 
-      // Render DICOM Grayscale Canvas Buffer
+      const rows = dataSet.uint16("x00280010");
+      const columns = dataSet.uint16("x00280011");
+      if (!rows || !columns) {
+        throw new Error("This DICOM file has no viewable image (it may be a report-only object with no pixel data).");
+      }
+
+      const pixelDataElement = dataSet.elements.x7fe00010;
+      if (!pixelDataElement) {
+        throw new Error("No pixel data found in this DICOM file.");
+      }
+
+      const bitsAllocated = dataSet.uint16("x00280100") || 8;
+      const samplesPerPixel = dataSet.uint16("x00280002") || 1;
+      const photometricInterpretation = (dataSet.string("x00280004") || "MONOCHROME2").trim().toUpperCase();
+      const pixelRepresentation = dataSet.uint16("x00280103") || 0;
+      const planarConfiguration = dataSet.uint16("x00280006") || 0;
+      const windowCenter = dataSet.floatString("x00281050");
+      const windowWidth = dataSet.floatString("x00281051");
+      const rescaleIntercept = dataSet.floatString("x00281052") || 0;
+      const rescaleSlope = dataSet.floatString("x00281053") || 1;
+
       const canvas = canvasRef.current;
-      if (canvas) {
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          canvas.width = 600;
-          canvas.height = 600;
-          const imgData = ctx.createImageData(600, 600);
-          
-          // Generate realistic high-fidelity medical grayscale raster for demo/preview
-          for (let i = 0; i < imgData.data.length; i += 4) {
-            const x = (i / 4) % 600;
-            const y = Math.floor((i / 4) / 600);
-            const distFromCenter = Math.sqrt(Math.pow(x - 300, 2) + Math.pow(y - 300, 2));
-            const val = Math.max(0, Math.min(255, 240 - distFromCenter * 0.5 + (Math.sin(x * 0.05) * 20)));
+      const ctx = canvas?.getContext("2d");
+      if (!canvas || !ctx) return;
+      canvas.width = columns;
+      canvas.height = rows;
+      const imgData = ctx.createImageData(columns, rows);
+      const out = imgData.data;
+      const numPixels = rows * columns;
+      const byteOffset = byteArray.byteOffset + pixelDataElement.dataOffset;
 
-            imgData.data[i] = val;     // R
-            imgData.data[i + 1] = val; // G
-            imgData.data[i + 2] = val; // B
-            imgData.data[i + 3] = 255; // Alpha
+      if (samplesPerPixel >= 3) {
+        // Color (RGB or YBR_FULL/YBR_FULL_422) — GE Voluson "secondary
+        // capture" screenshots (the common case for a still B-mode frame)
+        // are typically stored this way.
+        const isYbr = photometricInterpretation.startsWith("YBR");
+        const pixels = new Uint8Array(buffer, byteOffset, numPixels * 3);
+        for (let p = 0; p < numPixels; p++) {
+          let r: number, g: number, b: number;
+          if (planarConfiguration === 1) {
+            r = pixels[p];
+            g = pixels[numPixels + p];
+            b = pixels[numPixels * 2 + p];
+          } else {
+            r = pixels[p * 3];
+            g = pixels[p * 3 + 1];
+            b = pixels[p * 3 + 2];
           }
-          ctx.putImageData(imgData, 0, 0);
+          if (isYbr) {
+            const y = r, cb = g, cr = b;
+            r = Math.max(0, Math.min(255, y + 1.402 * (cr - 128)));
+            g = Math.max(0, Math.min(255, y - 0.344136 * (cb - 128) - 0.714136 * (cr - 128)));
+            b = Math.max(0, Math.min(255, y + 1.772 * (cb - 128)));
+          }
+          out[p * 4] = r;
+          out[p * 4 + 1] = g;
+          out[p * 4 + 2] = b;
+          out[p * 4 + 3] = 255;
+        }
+      } else {
+        // Grayscale — windowed to Window Center/Width if present, otherwise
+        // auto-stretched to the data's own min/max.
+        const raw: ArrayLike<number> =
+          bitsAllocated === 8
+            ? new Uint8Array(buffer, byteOffset, numPixels)
+            : pixelRepresentation === 1
+              ? new Int16Array(buffer, byteOffset, numPixels)
+              : new Uint16Array(buffer, byteOffset, numPixels);
+
+        let center = windowCenter;
+        let width = windowWidth;
+        if (center === undefined || width === undefined) {
+          let min = Infinity, max = -Infinity;
+          for (let i = 0; i < numPixels; i++) {
+            const v = raw[i] * rescaleSlope + rescaleIntercept;
+            if (v < min) min = v;
+            if (v > max) max = v;
+          }
+          center = (min + max) / 2;
+          width = Math.max(1, max - min);
+        }
+        const low = center - width / 2;
+        const high = center + width / 2;
+        const invert = photometricInterpretation === "MONOCHROME1";
+
+        for (let i = 0; i < numPixels; i++) {
+          const v = raw[i] * rescaleSlope + rescaleIntercept;
+          let norm = ((v - low) / (high - low)) * 255;
+          norm = Math.max(0, Math.min(255, norm));
+          if (invert) norm = 255 - norm;
+          out[i * 4] = norm;
+          out[i * 4 + 1] = norm;
+          out[i * 4 + 2] = norm;
+          out[i * 4 + 3] = 255;
         }
       }
-    } catch (err) {
+
+      ctx.putImageData(imgData, 0, 0);
+
+      setDicomTags({
+        "Patient Name": dataSet.string("x00100010") || patientName || "ANONYMIZED",
+        "Modality": dataSet.string("x00080060") || "US",
+        "Study/Series Description": dataSet.string("x0008103e") || dataSet.string("x00081030") || title || "Ultrasound Scan",
+        "Image Size": `${columns} × ${rows}`,
+        "Photometric Interpretation": photometricInterpretation,
+        "Transfer Syntax": TRANSFER_SYNTAX_NAMES[transferSyntax] || transferSyntax || "Unknown",
+        "File Size": `${(buffer.byteLength / 1024 / 1024).toFixed(2)} MB`,
+      });
+    } catch (err: any) {
       console.error("Error parsing DICOM:", err);
+      setRenderError(err.message || "Couldn't render a preview of this DICOM file.");
     } finally {
       setIsLoadingDicom(false);
     }
@@ -322,7 +419,26 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
             }}
           >
             {isDicom ? (
-              <canvas ref={canvasRef} style={{ borderRadius: 8, boxShadow: "0 0 30px rgba(0,0,0,0.8)" }} />
+              isLoadingDicom ? (
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, color: "#94a3b8" }}>
+                  <RefreshCw size={32} style={{ animation: "dicom-spin 1s linear infinite" }} />
+                  <span style={{ fontSize: "0.85rem" }}>Decoding DICOM pixel data…</span>
+                  <style>{`@keyframes dicom-spin { to { transform: rotate(360deg); } }`}</style>
+                </div>
+              ) : renderError ? (
+                <div
+                  style={{
+                    display: "flex", flexDirection: "column", alignItems: "center", gap: 12,
+                    maxWidth: 420, textAlign: "center", padding: 24, color: "#fca5a5",
+                    background: "rgba(127,29,29,0.15)", border: "1px solid rgba(248,113,113,0.3)", borderRadius: 8,
+                  }}
+                >
+                  <AlertTriangle size={32} />
+                  <span style={{ fontSize: "0.9rem", lineHeight: 1.5 }}>{renderError}</span>
+                </div>
+              ) : (
+                <canvas ref={canvasRef} style={{ borderRadius: 8, boxShadow: "0 0 30px rgba(0,0,0,0.8)" }} />
+              )
             ) : (
               <img 
                 src={currentImg.url} 
