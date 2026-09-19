@@ -8,6 +8,14 @@ interface PrintableInvoiceProps {
   inv: any;
 }
 
+// Diagnosis entries have historically been saved as either plain strings or
+// { diagnosis } / { problem } objects (see doctor/directory's identical fallback) —
+// normalize both shapes rather than assuming the newer plain-string-array format.
+function diagnosisLabel(entry: any): string {
+  if (typeof entry === "string") return entry;
+  return entry?.diagnosis || entry?.problem || entry?.name || "";
+}
+
 export const PrintableInvoice = React.forwardRef<HTMLDivElement, PrintableInvoiceProps>(
   ({ inv }, ref) => {
     const { user } = useAuthStore();
@@ -20,6 +28,13 @@ export const PrintableInvoice = React.forwardRef<HTMLDivElement, PrintableInvoic
     const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
     const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 800 000 0000";
     const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
+
+    // Corporate organizations need the diagnosis on the invoice for their own
+    // reimbursement/records — problemList is the primary diagnosis entered on the
+    // encounter, falling back to differentialDiagnoses if no problem list was saved.
+    const problemList = Array.isArray(inv.encounter?.problemList) ? inv.encounter.problemList : [];
+    const differentials = Array.isArray(inv.encounter?.differentialDiagnoses) ? inv.encounter.differentialDiagnoses : [];
+    const diagnosisEntries = (problemList.length > 0 ? problemList : differentials).map(diagnosisLabel).filter(Boolean);
 
     return (
       <div ref={ref} style={{ padding: "40px 50px", fontFamily: "'Inter', sans-serif", color: "#000", background: "#fff", minHeight: "100vh" }}>
@@ -63,6 +78,15 @@ export const PrintableInvoice = React.forwardRef<HTMLDivElement, PrintableInvoic
             )}
           </div>
         </div>
+
+        {/* Diagnosis — required on corporate-billed invoices for the organization's
+            own reimbursement/records. */}
+        {inv.paymentType === "CORPORATE_DEFERRED" && diagnosisEntries.length > 0 && (
+          <div style={{ marginBottom: 30 }}>
+            <h3 style={{ margin: "0 0 8px", fontSize: "1rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4 }}>Diagnosis</h3>
+            <div style={{ fontSize: "0.9rem" }}>{diagnosisEntries.join(", ")}</div>
+          </div>
+        )}
 
         {/* Services Table */}
         <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 30 }}>
