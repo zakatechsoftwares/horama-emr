@@ -3,7 +3,7 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { notifyRoles, notifyVisitStatusRoles, rolesForVisitStatus } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
-import { generateInvoiceForEncounter, chargeDeferredAccount, advanceVisitPastRegistrationFee } from "../services/invoiceService";
+import { generateInvoiceForEncounter, chargeDeferredAccount, autoDeductFamilyAccountBalance, advanceVisitPastRegistrationFee } from "../services/invoiceService";
 import { generateInvoiceNumber } from "../services/numberService";
 
 const router = Router();
@@ -265,13 +265,19 @@ router.post(
           notes: `Invoice ${feeInvoice.invoiceNo}`,
         });
       }
+      const familyAccountAutoCleared = await autoDeductFamilyAccountBalance(feePatient, price, {
+        invoiceId: feeInvoice.id,
+        processedById: req.user!.id,
+        notes: `Invoice ${feeInvoice.invoiceNo}`,
+      });
 
-      // FAMILY_DEFERRED auto-cleared above — there's no separate payment event to
-      // wait for, so advance the visit straight to WAITING_TRIAGE now (this also
-      // sends its own "joined the queue" notification) instead of falling through to
-      // the generic notify below, which would otherwise tell the cashier a fee is
-      // still awaiting payment on a visit that's already past that stage.
-      if (isFamilyDeferred) {
+      // FAMILY_DEFERRED auto-cleared above, or a FAMILY_ACCOUNT patient whose balance
+      // just fully covered this fee — there's no separate payment event to wait for,
+      // so advance the visit straight to WAITING_TRIAGE now (this also sends its own
+      // "joined the queue" notification) instead of falling through to the generic
+      // notify below, which would otherwise tell the cashier a fee is still awaiting
+      // payment on a visit that's already past that stage.
+      if (isFamilyDeferred || familyAccountAutoCleared) {
         await advanceVisitPastRegistrationFee(feeInvoice.id);
         return res.status(201).json({ ...visit, status: "WAITING_TRIAGE" });
       }

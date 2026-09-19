@@ -1,5 +1,5 @@
 import prisma from "../lib/prisma";
-import { generateInvoiceNumber } from "./numberService";
+import { generateInvoiceNumber, generateReceiptNumber } from "./numberService";
 import { notifyRoles, rolesForInvestigationCategories, notifyVisitStatusRoles } from "../lib/notify";
 import { NotificationType, UserRole, getPacksNeeded } from "@emr/shared";
 
@@ -128,6 +128,71 @@ export async function creditDeferredAccount(
       }),
     ]);
   }
+}
+
+/**
+ * A FAMILY_ACCOUNT patient's charge is deducted from their family's prepaid
+ * accountBalance automatically the moment it's billed — unlike
+ * chargeDeferredAccount's FAMILY_DEFERRED/CORPORATE_DEFERRED pools (unsecured
+ * debt, allowed to go negative), this only fires when the family has enough
+ * balance to cover the full amount. Insufficient balance leaves the invoice
+ * exactly as an unpaid charge, same as OUT_OF_POCKET, so the existing cashier
+ * flow (manual "Deduct from Family Account", possibly topped up with another
+ * method) still applies — this never lets the balance go negative. Records a
+ * real Payment row (method FAMILY_ACCOUNT) so it shows in payment history the
+ * same as a cashier-processed one. No-op for every other payment type.
+ * Returns whether it actually deducted.
+ */
+export async function autoDeductFamilyAccountBalance(
+  patient: { id: string; paymentType: string; familyProfileId: string | null },
+  amount: number,
+  opts: { invoiceId: string; processedById: string | null; notes: string }
+): Promise<boolean> {
+  if (amount <= 0) return false;
+  if (patient.paymentType !== "FAMILY_ACCOUNT" || !patient.familyProfileId) return false;
+
+  const familyProfileId = patient.familyProfileId;
+  const [family, invoice] = await Promise.all([
+    prisma.familyProfile.findUnique({ where: { id: familyProfileId } }),
+    prisma.invoice.findUnique({ where: { id: opts.invoiceId } }),
+  ]);
+  if (!family || !invoice || Number(family.accountBalance) < amount) return false;
+
+  const receiptNo = await generateReceiptNumber();
+  const newPaid = Number(invoice.paidAmount) + amount;
+  const newBalance = Math.max(0, Number(invoice.netAmount) - newPaid);
+  const isFullyPaid = newBalance <= 0;
+
+  await prisma.$transaction([
+    prisma.familyProfile.update({ where: { id: familyProfileId }, data: { accountBalance: { decrement: amount } } }),
+    prisma.familyTransaction.create({
+      data: { familyProfileId, amount, type: "DEDUCTION", reference: opts.invoiceId, notes: opts.notes, processedById: opts.processedById },
+    }),
+    prisma.payment.create({
+      data: {
+        invoiceId: opts.invoiceId,
+        processedById: opts.processedById,
+        amount,
+        method: "FAMILY_ACCOUNT",
+        receiptNo,
+        notes: opts.notes,
+      },
+    }),
+    prisma.invoice.update({
+      where: { id: opts.invoiceId },
+      data: {
+        paidAmount: newPaid,
+        balanceDue: newBalance,
+        status: isFullyPaid ? "PAID" : "PARTIAL",
+        paidAt: isFullyPaid ? new Date() : undefined,
+        isClearedToQueue: true,
+        isClearedForInpatient: true,
+        hasUnclearedAddition: false,
+      },
+    }),
+  ]);
+
+  return true;
 }
 
 /**
@@ -387,6 +452,7 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   let invoiceId: string;
   let invoiceNoForBroadcast: string;
   let totalAmount: number;
+  let familyAccountAutoCleared = false;
 
   if (existing) {
     // Completing an invoice a quick-ordered investigation already opened early —
@@ -432,6 +498,11 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
         notes: `Invoice ${existing.invoiceNo}`,
       });
     }
+    familyAccountAutoCleared = await autoDeductFamilyAccountBalance(encounter.patient, addedTotal, {
+      invoiceId: existing.id,
+      processedById: encounter.doctorId,
+      notes: `Invoice ${existing.invoiceNo}`,
+    });
     invoiceId = existing.id;
     invoiceNoForBroadcast = existing.invoiceNo;
     totalAmount = newTotal;
@@ -463,6 +534,11 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
         notes: `Invoice ${invoice.invoiceNo}`,
       });
     }
+    familyAccountAutoCleared = await autoDeductFamilyAccountBalance(encounter.patient, addedTotal, {
+      invoiceId: invoice.id,
+      processedById: encounter.doctorId,
+      notes: `Invoice ${invoice.invoiceNo}`,
+    });
     invoiceId = invoice.id;
     invoiceNoForBroadcast = invoice.invoiceNo;
     totalAmount = addedTotal;
@@ -481,9 +557,10 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     }
   );
 
-  // If totalAmount is 0 (free encounter) or this is a family-deferred patient
-  // (auto-cleared regardless of amount), instantly update admission.
-  if (totalAmount === 0 || isFamilyDeferred) {
+  // If totalAmount is 0 (free encounter), this is a family-deferred patient
+  // (auto-cleared regardless of amount), or a family-account patient whose
+  // balance just fully covered this charge, instantly update admission.
+  if (totalAmount === 0 || isFamilyDeferred || familyAccountAutoCleared) {
     const admission = await prisma.admission.findFirst({
       where: { encounterId, status: "PENDING_PAYMENT" },
       include: { patient: true }

@@ -17,7 +17,7 @@ const generateCertNumber = async (prefix: string) => {
 import { generateInvoiceNumber } from "../services/numberService";
 import { notifyRoles } from "../lib/notify";
 import { NotificationType } from "@emr/shared";
-import { chargeDeferredAccount } from "../services/invoiceService";
+import { chargeDeferredAccount, autoDeductFamilyAccountBalance } from "../services/invoiceService";
 
 // POST /api/certificates/apply-report
 router.post(
@@ -218,6 +218,11 @@ router.post(
           notes: `Invoice ${newInvoice.invoiceNo}`,
         });
       }
+      await autoDeductFamilyAccountBalance(patient, price, {
+        invoiceId: newInvoice.id,
+        processedById: req.user!.id,
+        notes: `Invoice ${newInvoice.invoiceNo}`,
+      });
 
       // Previously broadcast with no targetRoles at all — despite the comment's
       // intent, that meant it went to every connected socket regardless of role
