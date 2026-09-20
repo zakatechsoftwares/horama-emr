@@ -11,6 +11,13 @@ export const metadata: Metadata = {
     shortcut: "/logo.jpg",
     apple: "/logo.jpg",
   },
+  // Search Console URL-prefix verification for the Railway subdomain — needed
+  // to add it as an Authorized domain on the Google OAuth consent screen
+  // (DNS-based domain verification isn't possible since Railway, not us,
+  // controls up.railway.app's DNS).
+  verification: {
+    google: "7Gu41jCdT-AfVFUrqcbm219wH88otxfqP3-rmYKauJo",
+  },
 };
 
 export const viewport: Viewport = {
