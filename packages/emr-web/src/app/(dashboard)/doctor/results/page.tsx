@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/authStore";
 import { bloodGroupLabel } from "@/lib/bloodLabels";
+import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology/RadiologyImageViewer";
 
 interface Investigation {
   id: string;
@@ -32,6 +33,7 @@ export default function DoctorResultsPage() {
   const [disputingId, setDisputingId] = useState<string | null>(null);
   const [disputeReason, setDisputeReason] = useState("");
   const [submittingDispute, setSubmittingDispute] = useState(false);
+  const [viewerState, setViewerState] = useState<{ images: RadiologyImageItem[]; index: number; title: string; patientName: string } | null>(null);
 
   const { data: investigations = [], isLoading, refetch } = useQuery<Investigation[]>({
     queryKey: ["doctor-results", user?.id],
@@ -201,11 +203,12 @@ export default function DoctorResultsPage() {
                       )}
                       {inv.resultData && (
                         // Each branch below matches one resultData shape the lab result-entry
-                        // page (laboratory/result/[invId]/page.tsx's submitFinalResult) can
-                        // produce — there's no generic fallback besides raw JSON, so a new
-                        // result format (a new entry in servicesController's
-                        // VALID_RESULT_TEMPLATES) needs its own block added here too, or its
-                        // results will show as unreadable JSON on this page. Also keep
+                        // page (laboratory/result/[invId]/page.tsx's submitFinalResult) or the
+                        // radiology result page (radiology/result/[invId]/page.tsx) can
+                        // produce — the only generic fallback is raw JSON, so a new result
+                        // format (a new entry in servicesController's VALID_RESULT_TEMPLATES)
+                        // needs its own block added here too, or its results will show as
+                        // unreadable JSON on this page. Also keep
                         // components/PatientHistoryModal.tsx's matching block in sync.
                         <div style={{ fontSize: "0.85rem", padding: "12px", background: "rgba(0,0,0,0.15)", borderRadius: "var(--radius-sm)", border: "1px solid rgba(255,255,255,0.05)" }}>
                           {typeof inv.resultData === "string" ? (
@@ -275,6 +278,36 @@ export default function DoctorResultsPage() {
                                 </table>
                               )}
                             </div>
+                          ) : Array.isArray(inv.resultData.images) ? (
+                            <div>
+                              {inv.resultData.findings && (
+                                <div style={{ marginBottom: 8 }}>
+                                  <strong>Findings:</strong>{" "}
+                                  <span style={{ whiteSpace: "pre-wrap" }}>{inv.resultData.findings}</span>
+                                </div>
+                              )}
+                              {inv.resultData.impression && (
+                                <div style={{ marginBottom: 8 }}>
+                                  <strong>Impression:</strong>{" "}
+                                  <span style={{ whiteSpace: "pre-wrap" }}>{inv.resultData.impression}</span>
+                                </div>
+                              )}
+                              {inv.resultData.images.length > 0 && (
+                                <button
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() =>
+                                    setViewerState({
+                                      images: inv.resultData.images,
+                                      index: 0,
+                                      title: inv.service.name,
+                                      patientName: `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`,
+                                    })
+                                  }
+                                >
+                                  🩻 View Scan Images ({inv.resultData.images.length})
+                                </button>
+                              )}
+                            </div>
                           ) : (
                             <pre style={{ whiteSpace: "pre-wrap", margin: 0, fontFamily: "inherit" }}>{JSON.stringify(inv.resultData, null, 2)}</pre>
                           )}
@@ -331,6 +364,16 @@ export default function DoctorResultsPage() {
           </div>
         </div>
       </div>
+
+      {viewerState && (
+        <RadiologyImageViewer
+          images={viewerState.images}
+          initialIndex={viewerState.index}
+          title={viewerState.title}
+          patientName={viewerState.patientName}
+          onClose={() => setViewerState(null)}
+        />
+      )}
     </>
   );
 }
