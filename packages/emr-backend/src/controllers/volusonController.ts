@@ -7,7 +7,8 @@ import {
   registerVolusonScan,
   parseVolusonDicomHeader,
   isDicomListenerActive,
-  attachVolusonScanToInvestigation
+  attachVolusonScanToInvestigation,
+  isDicomByContent
 } from "../services/volusonDicomService";
 import { uploadToDrive } from "../services/driveService";
 
@@ -97,8 +98,19 @@ router.post("/auto-import", authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTI
       return res.status(400).json({ error: "base64Data is required" });
     }
 
-    const nameToUse = filename || `voluson_scan_${Date.now()}.${base64Data.includes("dicom") || (filename || "").toLowerCase().endsWith(".dcm") ? "dcm" : "png"}`;
-    const mimeType = nameToUse.toLowerCase().endsWith(".dcm") ? "application/dicom" : "image/png";
+    // storescp (used by both the backend's own listener and the local relay)
+    // names files by SOP Instance UID with no extension at all, so a filename
+    // sent as-is here often carries no ".dcm" to key off — sniff the actual
+    // magic bytes instead of trusting the name, and only fall back to the
+    // filename's own extension when there's nothing to sniff (shouldn't
+    // happen here since base64Data is required above, but keeps this in
+    // sync with registerVolusonScan's own fallback).
+    const rawName = filename || `voluson_scan_${Date.now()}`;
+    const isDicom = isDicomByContent(base64Data) ?? rawName.toLowerCase().endsWith(".dcm");
+    const nameToUse = rawName.toLowerCase().endsWith(".dcm") || rawName.toLowerCase().endsWith(".png")
+      ? rawName
+      : `${rawName}.${isDicom ? "dcm" : "png"}`;
+    const mimeType = isDicom ? "application/dicom" : "image/png";
 
     let fileUrl = "";
     try {
