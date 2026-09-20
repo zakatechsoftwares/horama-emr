@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { bloodGroupLabel } from "@/lib/bloodLabels";
+import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology/RadiologyImageViewer";
 
 const statusBadge = (status: string) => {
   const colors: any = {
@@ -557,6 +558,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
 
   const [selectedEncounter, setSelectedEncounter] = useState<any>(null);
   const [selectedAncId, setSelectedAncId] = useState<string | null>(null);
+  const [viewerImages, setViewerImages] = useState<{ images: RadiologyImageItem[]; index: number; title: string } | null>(null);
 
   const { data: ancDetail, isLoading: loadingAncDetail } = useQuery({
     queryKey: ["patient-anc-detail", selectedAncId],
@@ -565,6 +567,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
   });
 
   return (
+    <>
     <div className="modal-backdrop">
       <div className="modal-content" style={{ width: "100%", maxWidth: 1000, display: "flex", flexDirection: "column" }}>
 
@@ -976,23 +979,26 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                                       {inv.resultData.images.map((img: any, imgIdx: number) => {
                                         const isImg = !img.isDicom && (img.mimeType?.startsWith("image/") || (img.url && (img.url.startsWith("data:image") || img.url.match(/\.(png|jpg|jpeg|webp)$/i))));
                                         return (
-                                          <div key={imgIdx} style={{ width: 130, background: "rgba(0,0,0,0.3)", borderRadius: 6, padding: 6, border: "1px solid var(--border-color)", textAlign: "center" }}>
+                                          <div
+                                            key={imgIdx}
+                                            onClick={() => setViewerImages({ images: inv.resultData.images, index: imgIdx, title: inv.service?.name || categoryLabel })}
+                                            title="Click to open the scan viewer"
+                                            style={{ width: 130, background: "rgba(0,0,0,0.3)", borderRadius: 6, padding: 6, border: "1px solid var(--border-color)", textAlign: "center", cursor: "pointer" }}
+                                          >
                                             {isImg ? (
-                                              <a href={img.url} target="_blank" rel="noreferrer" title="Click to view full scan image">
-                                                <img src={img.url} alt={img.caption || img.name} style={{ width: "100%", height: 80, objectFit: "cover", borderRadius: 4, cursor: "pointer" }} />
-                                              </a>
+                                              <img src={img.url} alt={img.caption || img.name} style={{ width: "100%", height: 80, objectFit: "cover", borderRadius: 4 }} />
                                             ) : (
                                               <div style={{ height: 80, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.05)", borderRadius: 4 }}>
-                                                <span style={{ fontSize: "1.3rem" }}>📁</span>
+                                                <span style={{ fontSize: "1.3rem" }}>🩻</span>
                                                 <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", marginTop: 2 }}>{img.isDicom ? "DICOM Scan" : "File Attachment"}</span>
                                               </div>
                                             )}
                                             <div style={{ fontSize: "0.68rem", fontWeight: 600, marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                               {img.caption || img.name}
                                             </div>
-                                            <a href={img.url} target="_blank" rel="noreferrer" style={{ fontSize: "0.68rem", color: "var(--teal-400)", textDecoration: "underline", marginTop: 2, display: "inline-block" }}>
+                                            <span style={{ fontSize: "0.68rem", color: "var(--teal-400)", textDecoration: "underline", marginTop: 2, display: "inline-block" }}>
                                               View Scan
-                                            </a>
+                                            </span>
                                           </div>
                                         );
                                       })}
@@ -1042,5 +1048,15 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
 
       </div>
     </div>
+
+    {viewerImages && (
+      <RadiologyImageViewer
+        images={viewerImages.images}
+        initialIndex={viewerImages.index}
+        title={viewerImages.title}
+        onClose={() => setViewerImages(null)}
+      />
+    )}
+    </>
   );
 }
