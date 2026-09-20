@@ -1,12 +1,17 @@
 "use client";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { format } from "date-fns";
+import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/authStore";
+import { MedicalReportModal } from "./certificates/components/MedicalReportModal";
+import { DeathCertificateModal } from "./certificates/components/DeathCertificateModal";
 
 interface Visit {
   id: string;
@@ -14,7 +19,24 @@ interface Visit {
   status: string;
   patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; gender: string };
   vitalSigns: any;
+  type?: string;
+  notes?: string | null;
   encounter?: { id: string; status: string; doctorId: string; type: string };
+}
+
+// Recovers the date/time/cause of death the applicant already captured — see
+// certificatesController.ts's apply-death-cert, which always appends this tag
+// as the last thing in `notes` (mirrors doctor/queue's identical helper).
+function parseDeathInfo(notes: string | null | undefined): { dateOfDeath?: string; timeOfDeath?: string; immediateCause?: string } | null {
+  if (!notes) return null;
+  const marker = "[DEATH_INFO]";
+  const idx = notes.indexOf(marker);
+  if (idx === -1) return null;
+  try {
+    return JSON.parse(notes.slice(idx + marker.length).trim());
+  } catch {
+    return null;
+  }
 }
 
 interface Investigation {
@@ -28,14 +50,23 @@ interface Investigation {
 
 export default function DoctorPage() {
   const { user } = useAuthStore();
+  const router = useRouter();
   const today = new Date().toISOString().split("T")[0];
+  const [reportTarget, setReportTarget] = useState<Visit | null>(null);
+  const [deathCertTarget, setDeathCertTarget] = useState<Visit | null>(null);
 
-  const { data: myQueue = [], refetch: refetchQueue } = useQuery<Visit[]>({
+  // Fetches every one of today's visits assigned to this doctor (not just
+  // WAITING_DOCTOR) and filters client-side, same as /doctor/queue — a visit
+  // that's WITH_DOCTOR with a still-DRAFT encounter (a paused consultation)
+  // must keep showing here so it can be resumed, not silently disappear.
+  const { data: visits = [], refetch: refetchQueue } = useQuery<Visit[]>({
     queryKey: ["doctor-queue", today, user?.id],
-    queryFn: () => api.get(`/visits?date=${today}&doctorId=${user?.id}&status=WAITING_DOCTOR`).then((r) => r.data),
+    queryFn: () => api.get(`/visits?date=${today}&doctorId=${user?.id}`).then((r) => r.data),
     refetchInterval: 20_000,
     enabled: !!user,
   });
+
+  const myQueue = visits.filter((v) => v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT"));
 
   const { data: pendingResults = [], refetch: refetchResults } = useQuery<Investigation[]>({
     queryKey: ["pending-results", user?.id],
@@ -68,6 +99,17 @@ export default function DoctorPage() {
     if (!v) return "var(--text-muted)";
     if (v.bloodPressureSystolic > 160 || v.pulseRate > 100 || v.spo2 < 95) return "var(--red-400)";
     return "var(--green-400)";
+  };
+
+  // Marks the visit WITH_DOCTOR before navigating — matches /doctor/queue's
+  // startConsultation; encounter/new itself never makes this transition.
+  const startConsultation = async (visitId: string, patientId: string) => {
+    try {
+      await api.patch(`/visits/${visitId}`, { status: "WITH_DOCTOR" });
+      router.push(`/doctor/encounter/new?patientId=${patientId}&visitId=${visitId}`);
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to start consultation");
+    }
   };
 
   return (
@@ -125,10 +167,22 @@ export default function DoctorPage() {
                         <Link href={`/doctor/encounter/new?visitId=${v.id}&patientId=${v.patient.id}`} className="btn btn-primary btn-sm" style={{ backgroundColor: "var(--teal-600)", borderColor: "var(--teal-600)" }}>
                           🔄 Continue Consultation
                         </Link>
+                      ) : v.type === "MEDICAL_REPORT" ? (
+                        <button className="btn btn-primary btn-sm" onClick={() => setReportTarget(v)}>
+                          📝 Issue Medical Report
+                        </button>
+                      ) : v.type === "DEATH_CERTIFICATE" ? (
+                        <button
+                          className="btn btn-primary btn-sm"
+                          style={{ backgroundColor: "var(--red-600)", borderColor: "var(--red-600)" }}
+                          onClick={() => setDeathCertTarget(v)}
+                        >
+                          🕊️ Issue Death Certificate
+                        </button>
                       ) : (
-                        <Link href={`/doctor/encounter/new?visitId=${v.id}&patientId=${v.patient.id}`} className="btn btn-primary btn-sm">
-                          📋 Consult
-                        </Link>
+                        <button className="btn btn-primary btn-sm" onClick={() => startConsultation(v.id, v.patient.id)}>
+                          🩺 Start Consultation
+                        </button>
                       )}
                       <Link href={`/doctor/patients/${v.patient.id}`} className="btn btn-secondary btn-sm">
                         👤 Profile
@@ -227,6 +281,41 @@ export default function DoctorPage() {
           </div>
         </div>
       </div>
+
+      {reportTarget && (
+        <MedicalReportModal
+          initialPatient={reportTarget.patient}
+          onClose={() => setReportTarget(null)}
+          onSuccess={async () => {
+            try {
+              await api.patch(`/visits/${reportTarget.id}`, { status: "COMPLETED" });
+              refetchQueue();
+            } catch (e) {
+              console.error(e);
+            }
+            setReportTarget(null);
+          }}
+        />
+      )}
+
+      {deathCertTarget && (
+        <DeathCertificateModal
+          initialPatient={deathCertTarget.patient}
+          initialDateOfDeath={parseDeathInfo(deathCertTarget.notes)?.dateOfDeath || undefined}
+          initialTimeOfDeath={parseDeathInfo(deathCertTarget.notes)?.timeOfDeath || undefined}
+          initialImmediateCause={parseDeathInfo(deathCertTarget.notes)?.immediateCause || undefined}
+          onClose={() => setDeathCertTarget(null)}
+          onSuccess={async () => {
+            try {
+              await api.patch(`/visits/${deathCertTarget.id}`, { status: "COMPLETED" });
+              refetchQueue();
+            } catch (e) {
+              console.error(e);
+            }
+            setDeathCertTarget(null);
+          }}
+        />
+      )}
     </>
   );
 }
