@@ -36,6 +36,29 @@ export interface VolusonDicomScan {
 const receivedVolusonScans: VolusonDicomScan[] = [];
 
 /**
+ * Detect a real DICOM Part 10 file by its actual magic bytes ("DICM" at
+ * offset 128, after the 128-byte preamble) rather than trusting the
+ * filename. storescp writes files named by SOP Instance UID with no
+ * extension at all — a relay simply forwarding path.basename() (see
+ * packages/voluson-relay/src/index.ts) sends exactly that extension-less
+ * name, so a filename.endsWith(".dcm") check silently misclassifies every
+ * scan that arrives via the relay as a non-DICOM file. Returns undefined
+ * when there's no base64Data to sniff, so callers can fall back to the
+ * filename check for the one path (the backend's own internal storescp
+ * watcher) that doesn't pass base64Data but always names the file .dcm itself.
+ */
+export function isDicomByContent(base64Data?: string): boolean | undefined {
+  if (!base64Data) return undefined;
+  try {
+    const raw = Buffer.from(base64Data.replace(/^data:[\w/+.-]+;base64,/, ""), "base64");
+    if (raw.length < 132) return false;
+    return raw.toString("ascii", 128, 132) === "DICM";
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Fallback parser: regex-matches plausible biometric/ID text directly out of
  * raw file bytes. Kept as a last-resort layer for manually-imported files
  * (JPEG/PNG stills, or DICOM files whose real tags parseDicomTags() below
@@ -153,7 +176,7 @@ export async function registerVolusonScan(scanItem: {
 
   const hospitalNum = scanItem.patientHospitalNumber || parsed.patientHospitalNumber;
   const accession = scanItem.accessionNumber || parsed.accessionNumber;
-  const isDicom = scanItem.filename.toLowerCase().endsWith(".dcm");
+  const isDicom = isDicomByContent(scanItem.base64Data) ?? scanItem.filename.toLowerCase().endsWith(".dcm");
 
   let matchedInvestigationId: string | undefined;
 
