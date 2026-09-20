@@ -412,4 +412,30 @@ router.patch("/:id", async (req: AuthRequest, res: Response) => {
   return res.json(visit);
 });
 
+// POST /api/visits/:id/call — doctor (or nurse) calls a waiting patient's name.
+// Doesn't touch visit status — purely an announcement: pages
+// reception/nurses (who are actually stationed near the waiting area) with a
+// live toast so they can relay/direct the patient, alongside the caller's own
+// text-to-speech announcement (handled client-side).
+router.post("/:id/call", authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const visit = await prisma.visit.findUnique({
+    where: { id: req.params.id as string },
+    include: {
+      patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true } },
+    },
+  });
+  if (!visit) return res.status(404).json({ error: "Visit not found" });
+
+  const callerName = req.user!.name ? `Dr. ${req.user!.name}` : "the doctor";
+  await notifyRoles(
+    [UserRole.RECEPTIONIST, UserRole.NURSE],
+    NotificationType.GENERAL,
+    "Calling Patient",
+    `${visit.patient.firstName} ${visit.patient.lastName} (queue #${visit.queueNumber}) is being called by ${callerName}.`,
+    { action: "PATIENT_CALLED", visitId: visit.id, patientId: visit.patient.id, patientName: `${visit.patient.firstName} ${visit.patient.lastName}`, queueNumber: visit.queueNumber }
+  );
+
+  return res.json({ success: true });
+});
+
 export default router;
