@@ -12,6 +12,7 @@ import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/authStore";
 import { MedicalReportModal } from "./certificates/components/MedicalReportModal";
 import { DeathCertificateModal } from "./certificates/components/DeathCertificateModal";
+import { callPatient } from "@/lib/callPatient";
 
 interface Visit {
   id: string;
@@ -112,6 +113,15 @@ export default function DoctorPage() {
     }
   };
 
+  const handleCallPatient = async (v: Visit) => {
+    try {
+      await callPatient(v.id, `${v.patient.firstName} ${v.patient.lastName}`, v.queueNumber);
+      toast.success(`Calling ${v.patient.firstName} ${v.patient.lastName}`);
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to call patient");
+    }
+  };
+
   return (
     <>
       <TopBar title="Doctor's Workstation" subtitle={`Dr. ${(user?.firstName ? user.firstName + ' ' + user.lastName : '')} — Today's Queue`} />
@@ -163,6 +173,9 @@ export default function DoctorPage() {
                       )}
                     </div>
                     <div style={{ display: "flex", gap: 8 }}>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleCallPatient(v)}>
+                        📢 Call
+                      </button>
                       {v.encounter && v.encounter.status === "DRAFT" && v.encounter.doctorId === user?.id ? (
                         <Link href={`/doctor/encounter/new?visitId=${v.id}&patientId=${v.patient.id}`} className="btn btn-primary btn-sm" style={{ backgroundColor: "var(--teal-600)", borderColor: "var(--teal-600)" }}>
                           🔄 Continue Consultation

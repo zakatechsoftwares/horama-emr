@@ -152,7 +152,11 @@ export function TopBar({ title, subtitle }: TopBarProps) {
   });
   const notifs = data?.notifications ?? [];
 
-  // Live WebSocket notifications
+  // Live WebSocket notifications. GENERAL is included so a time-sensitive one
+  // (e.g. a doctor calling a waiting patient — see visitsController's POST
+  // /visits/:id/call) reaches the bell instantly rather than waiting for the
+  // 60s poll below; every other GENERAL notice (admission ready, invoice,
+  // payroll, family/wallet alerts) simply benefits from the same immediacy.
   useWebSocket({
     [NotificationType.QUEUE_UPDATE]: () => refetch(),
     [NotificationType.PRESCRIPTION_READY]: () => refetch(),
@@ -162,6 +166,7 @@ export function TopBar({ title, subtitle }: TopBarProps) {
     [NotificationType.STOCK_ALERT]: () => refetch(),
     [NotificationType.INVOICE_GENERATED]: () => refetch(),
     [NotificationType.LABOUR_UPDATE]: () => refetch(),
+    [NotificationType.GENERAL]: () => refetch(),
   });
 
   // The true total, not derived from `notifs` — that list is capped at 50 rows
