@@ -90,6 +90,42 @@ router.patch(
   }
 );
 
+// PATCH /api/voluson/received-scans/assign-bulk — same as above but for
+// selecting several live-feed scans at once and assigning them all to the
+// same patient/investigation in one action (e.g. a full exam's worth of
+// frames that all came in unmatched). Scans are attached one at a time,
+// sequentially — attachVolusonScanToInvestigation does a read-then-write of
+// the investigation's resultData.images array, so firing these in parallel
+// against the same investigation would race and silently drop entries.
+router.patch(
+  "/received-scans/assign-bulk",
+  authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTIST, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const { scanIds, investigationId } = req.body;
+      if (!Array.isArray(scanIds) || scanIds.length === 0) {
+        return res.status(400).json({ error: "scanIds must be a non-empty array" });
+      }
+      if (!investigationId) return res.status(400).json({ error: "investigationId is required" });
+
+      const results: { scanId: string; ok: boolean; error?: string }[] = [];
+      for (const scanId of scanIds) {
+        try {
+          await attachVolusonScanToInvestigation(scanId, investigationId);
+          results.push({ scanId, ok: true });
+        } catch (error: any) {
+          results.push({ scanId, ok: false, error: error.message || "Failed to assign scan" });
+        }
+      }
+
+      const failedCount = results.filter((r) => !r.ok).length;
+      return res.json({ ok: failedCount === 0, assignedCount: results.length - failedCount, failedCount, results });
+    } catch (error: any) {
+      return res.status(400).json({ error: error.message || "Failed to assign scans" });
+    }
+  }
+);
+
 // POST /api/voluson/auto-import — Direct DICOM / image upload from Voluson USB or Network Drive
 router.post("/auto-import", authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTIST, UserRole.DOCTOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
