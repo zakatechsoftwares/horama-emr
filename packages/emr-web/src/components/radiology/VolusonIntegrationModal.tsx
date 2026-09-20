@@ -18,9 +18,10 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
   const [importing, setImporting] = useState(false);
   const [hospNumInput, setHospNumInput] = useState("");
   const [captionInput, setCaptionInput] = useState("");
-  const [assigningScan, setAssigningScan] = useState<any | null>(null);
+  const [assigningScanIds, setAssigningScanIds] = useState<string[] | null>(null);
   const [assignInvestigationId, setAssignInvestigationId] = useState("");
   const [assigning, setAssigning] = useState(false);
+  const [selectedScanIds, setSelectedScanIds] = useState<Set<string>>(new Set());
 
   // Fetch Voluson Config Settings
   const { data: config } = useQuery({
@@ -36,26 +37,53 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
   });
 
   const receivedScans = scansData?.scans || [];
+  const unmatchedScanIds: string[] = receivedScans.filter((s: any) => !s.matchedInvestigationId).map((s: any) => s.id);
+  const allUnmatchedSelected = unmatchedScanIds.length > 0 && unmatchedScanIds.every((id) => selectedScanIds.has(id));
+  const assigningScans = assigningScanIds ? receivedScans.filter((s: any) => assigningScanIds.includes(s.id)) : [];
 
   // Pending radiology/ultrasound investigations to assign an unmatched scan
   // to — only fetched while the "Assign to Patient" picker is actually open.
   const { data: pendingInvestigations = [], isLoading: loadingInvestigations } = useQuery({
     queryKey: ["voluson-pending-investigations"],
     queryFn: () => api.get("/investigations?category=RADIOLOGY&status=PENDING,PARTIAL").then((r) => r.data),
-    enabled: !!assigningScan,
+    enabled: !!assigningScanIds,
   });
 
+  const toggleSelectScan = (id: string) => {
+    setSelectedScanIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllUnmatched = () => {
+    setSelectedScanIds(allUnmatchedSelected ? new Set() : new Set(unmatchedScanIds));
+  };
+
+  // Handles both a single scan (the per-row "Assign to Patient" button) and
+  // several at once (the selection toolbar's bulk button) — always through
+  // the bulk endpoint, which assigns sequentially so scans headed to the
+  // same investigation don't race each other overwriting resultData.images.
   const handleAssignScan = async () => {
-    if (!assigningScan || !assignInvestigationId) return;
+    if (!assigningScanIds || assigningScanIds.length === 0 || !assignInvestigationId) return;
     setAssigning(true);
     try {
-      await api.patch(`/voluson/received-scans/${assigningScan.id}/assign`, { investigationId: assignInvestigationId });
-      toast.success("Scan assigned to patient");
-      setAssigningScan(null);
+      const { data } = await api.patch("/voluson/received-scans/assign-bulk", {
+        scanIds: assigningScanIds,
+        investigationId: assignInvestigationId,
+      });
+      if (data.failedCount > 0) {
+        toast.error(`${data.assignedCount} assigned, ${data.failedCount} failed`);
+      } else {
+        toast.success(assigningScanIds.length > 1 ? `${data.assignedCount} scans assigned to patient` : "Scan assigned to patient");
+      }
+      setAssigningScanIds(null);
       setAssignInvestigationId("");
+      setSelectedScanIds(new Set());
       refetchScans();
     } catch (err: any) {
-      toast.error(err.response?.data?.error || "Failed to assign scan");
+      toast.error(err.response?.data?.error || "Failed to assign scan(s)");
     } finally {
       setAssigning(false);
     }
@@ -165,16 +193,48 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
                 ⚠️ The network DICOM receiver isn't running on this server right now, so the scanner can't push images directly. Use the <b>Import from Voluson USB / Folder</b> tab instead, or check with IT that the DICOM listener service is deployed.
               </div>
             )}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
               <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
                 {config?.listenerActive
                   ? <>Auto-polling GE Voluson DICOM C-STORE network receiver on port <b>11112</b>...</>
                   : "Network DICOM receiver offline."}
               </div>
-              <button className="btn btn-secondary btn-sm" onClick={() => refetchScans()} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <RefreshCw size={14} /> Refresh Feeds
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.8rem", color: unmatchedScanIds.length > 0 ? "var(--text-primary)" : "var(--text-muted)", cursor: unmatchedScanIds.length > 0 ? "pointer" : "default" }}>
+                  <input
+                    type="checkbox"
+                    checked={allUnmatchedSelected}
+                    disabled={unmatchedScanIds.length === 0}
+                    onChange={toggleSelectAllUnmatched}
+                    style={{ width: 15, height: 15, cursor: unmatchedScanIds.length > 0 ? "pointer" : "default" }}
+                  />
+                  Select all unmatched
+                </label>
+                <button className="btn btn-secondary btn-sm" onClick={() => refetchScans()} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <RefreshCw size={14} /> Refresh Feeds
+                </button>
+              </div>
             </div>
+
+            {selectedScanIds.size > 0 && (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", marginBottom: 14, background: "rgba(13,148,136,0.08)", border: "1px solid rgba(13,148,136,0.3)", borderRadius: "var(--radius-md)" }}>
+                <div style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-primary)" }}>
+                  {selectedScanIds.size} scan{selectedScanIds.size > 1 ? "s" : ""} selected
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button className="btn btn-secondary btn-sm" onClick={() => setSelectedScanIds(new Set())}>
+                    Clear
+                  </button>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    style={{ display: "flex", alignItems: "center", gap: 6 }}
+                    onClick={() => { setAssigningScanIds([...selectedScanIds]); setAssignInvestigationId(""); }}
+                  >
+                    <UserPlus size={14} /> Assign {selectedScanIds.size} to Patient
+                  </button>
+                </div>
+              </div>
+            )}
 
             {loadingScans ? (
               <div style={{ padding: 40, textAlign: "center", color: "var(--text-muted)" }}>Connecting to Voluson DICOM listener...</div>
@@ -202,7 +262,17 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
                     }}
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                      <div style={{ width: 50, height: 50, borderRadius: 8, background: "#0f172a", display: "flex", alignItems: "center", justifyContent: "center", color: "#38bdf8", fontWeight: 700, fontSize: "0.75rem" }}>
+                      {scan.matchedInvestigationId ? (
+                        <div style={{ width: 18, flexShrink: 0 }} />
+                      ) : (
+                        <input
+                          type="checkbox"
+                          checked={selectedScanIds.has(scan.id)}
+                          onChange={() => toggleSelectScan(scan.id)}
+                          style={{ width: 18, height: 18, cursor: "pointer", flexShrink: 0 }}
+                        />
+                      )}
+                      <div style={{ width: 50, height: 50, borderRadius: 8, background: "#0f172a", display: "flex", alignItems: "center", justifyContent: "center", color: "#38bdf8", fontWeight: 700, fontSize: "0.75rem", flexShrink: 0 }}>
                         US .DCM
                       </div>
                       <div>
@@ -229,7 +299,7 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
                         <button
                           className="btn btn-secondary btn-sm"
                           style={{ display: "flex", alignItems: "center", gap: 6 }}
-                          onClick={() => { setAssigningScan(scan); setAssignInvestigationId(""); }}
+                          onClick={() => { setAssigningScanIds([scan.id]); setAssignInvestigationId(""); }}
                         >
                           <UserPlus size={14} /> Assign to Patient
                         </button>
@@ -405,16 +475,16 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
       </div>
     </div>
 
-    {/* Assign-to-Patient Picker — for a live-feed scan the automatic
-        hospital-number/accession lookup couldn't match. */}
-    {assigningScan && (
+    {/* Assign-to-Patient Picker — for one or several live-feed scans the
+        automatic hospital-number/accession lookup couldn't match. */}
+    {assigningScanIds && (
       <div className="modal-backdrop" style={{ zIndex: 2147483000 }}>
         <div className="glass modal-content animate-fade-up" style={{ maxWidth: 520, padding: 24 }}>
           <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 6, color: "var(--text-primary)" }}>
-            Assign Scan to Patient
+            {assigningScanIds.length > 1 ? `Assign ${assigningScanIds.length} Scans to Patient` : "Assign Scan to Patient"}
           </div>
-          <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: 16 }}>
-            📁 {assigningScan.filename}
+          <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: 16, display: "flex", flexDirection: "column", gap: 2, maxHeight: 90, overflowY: "auto" }}>
+            {assigningScans.map((s: any) => <div key={s.id}>📁 {s.filename}</div>)}
           </div>
 
           <label className="form-label">Pending Radiology / Ultrasound Investigation</label>
@@ -440,9 +510,9 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
           )}
 
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-            <button className="btn btn-secondary" onClick={() => setAssigningScan(null)} disabled={assigning}>Cancel</button>
+            <button className="btn btn-secondary" onClick={() => setAssigningScanIds(null)} disabled={assigning}>Cancel</button>
             <button className="btn btn-primary" onClick={handleAssignScan} disabled={!assignInvestigationId || assigning}>
-              {assigning ? "Assigning..." : "Assign"}
+              {assigning ? "Assigning..." : assigningScanIds.length > 1 ? `Assign ${assigningScanIds.length}` : "Assign"}
             </button>
           </div>
         </div>
