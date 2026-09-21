@@ -175,9 +175,17 @@ router.post(
       const price = feeAmount ? parseFloat(feeAmount) : 5000;
       const invoiceNo = await generateInvoiceNumber();
 
-      // See invoiceService.ts's generateInvoiceForEncounter for why FAMILY_DEFERRED
-      // (but not CORPORATE_DEFERRED) auto-clears, and chargeDeferredAccount for how
-      // both pool spending onto the family/org's shared balance, not the patient's.
+      // Unlike a clinical encounter's itemized invoice (see invoiceService.ts's
+      // generateInvoiceForEncounter — CORPORATE_DEFERRED deliberately stays
+      // desk-approved there, mirroring INSURANCE's per-line authorization), a
+      // medical report fee is a single flat line with no itemized approval
+      // worth gating on: its line is created APPROVED (not PENDING) below for
+      // every non-INSURANCE type, and chargeDeferredAccount already debits the
+      // org's balance unconditionally the moment this report is created. So
+      // both FAMILY_DEFERRED and CORPORATE_DEFERRED auto-clear here — leaving
+      // CORPORATE_DEFERRED gated on a desk approval that changes nothing left
+      // to approve just stranded it showing "Awaiting Payment" forever despite
+      // the organization having already been charged.
       const isFamilyDeferred = patient.paymentType === "FAMILY_DEFERRED";
       const isDeferredType = isFamilyDeferred || patient.paymentType === "CORPORATE_DEFERRED";
 
@@ -195,8 +203,8 @@ router.post(
           totalAmount: price,
           netAmount: price,
           balanceDue: price,
-          isClearedToQueue: isFamilyDeferred,
-          isClearedForInpatient: isFamilyDeferred,
+          isClearedToQueue: isDeferredType,
+          isClearedForInpatient: isDeferredType,
           lines: {
             create: [
               {
@@ -255,11 +263,12 @@ router.post(
           sickLeaveDays: sickLeaveDays ? parseInt(sickLeaveDays) : null,
           startDate: startDate ? new Date(startDate) : null,
           endDate: endDate ? new Date(endDate) : null,
-          // FAMILY_DEFERRED skips the cashier-payment gate the same way the invoice
-          // above does — the report must be printable immediately, not held pending
-          // a payment that won't come until the family settles their running balance.
-          status: isFamilyDeferred ? "ISSUED" : "PENDING_PAYMENT",
-          paymentStatus: isFamilyDeferred ? "PAID" : "PENDING_PAYMENT",
+          // FAMILY_DEFERRED and CORPORATE_DEFERRED both skip the cashier-payment
+          // gate the same way the invoice above does — the report must be
+          // printable immediately, not held pending a payment that won't come
+          // until the family/organization settles their running balance.
+          status: isDeferredType ? "ISSUED" : "PENDING_PAYMENT",
+          paymentStatus: isDeferredType ? "PAID" : "PENDING_PAYMENT",
           billId: newInvoice.id,
         },
         include: {
