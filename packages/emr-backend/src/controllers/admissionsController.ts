@@ -46,85 +46,112 @@ router.post(
   "/",
   authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
-    const { patientId, encounterId, wardId, admissionDiagnosis, admissionType } = req.body;
-    if (!patientId || !encounterId) {
-      return res.status(400).json({ error: "patientId and encounterId are required" });
-    }
+    try {
+      const { patientId, encounterId, wardId, admissionDiagnosis, admissionType } = req.body;
+      if (!patientId || !encounterId) {
+        return res.status(400).json({ error: "patientId and encounterId are required" });
+      }
 
-    const encounter = await prisma.encounter.findUnique({
-      where: { id: encounterId },
-      select: { status: true }
-    });
-    if (!encounter) return res.status(404).json({ error: "Encounter not found" });
-
-    if (encounter.status === "DRAFT") {
-      const existing = await prisma.admission.findFirst({
-        where: { encounterId }
+      const encounter = await prisma.encounter.findUnique({
+        where: { id: encounterId },
+        select: { status: true }
       });
-      if (existing) {
-        await prisma.invoiceLine.deleteMany({
-          where: { invoice: { encounterId } }
-        });
-        await prisma.invoice.deleteMany({
+      if (!encounter) return res.status(404).json({ error: "Encounter not found" });
+
+      if (encounter.status === "DRAFT") {
+        const existing = await prisma.admission.findFirst({
           where: { encounterId }
         });
-        await prisma.admission.delete({
-          where: { id: existing.id }
+        if (existing) {
+          const existingInvoice = await prisma.invoice.findFirst({
+            where: { encounterId },
+            include: { payments: { select: { id: true } } },
+          });
+          // A quick-order (see investigationsController.ts/pharmacyController.ts)
+          // can bill and get paid on this encounter's admission fee while the
+          // encounter itself is still DRAFT. Deleting/recreating the invoice
+          // below would then hit invoices' RESTRICT FK against payments and
+          // throw — which, uncaught, used to crash the whole process (Express 4
+          // doesn't forward async rejections to errorHandler.ts). Once a
+          // payment exists, treat an unchanged ward as a no-op save; a real
+          // ward change needs the ward-transfer flow instead.
+          const alreadyPaid = !!existingInvoice && existingInvoice.payments.length > 0;
+          if (alreadyPaid) {
+            if (!wardId || existing.wardId === wardId) {
+              return res.status(200).json(existing);
+            }
+            return res.status(409).json({
+              error: "This admission's fee has already been paid, so the ward can't be changed here. Use the ward transfer flow instead.",
+            });
+          }
+
+          await prisma.invoiceLine.deleteMany({
+            where: { invoice: { encounterId } }
+          });
+          await prisma.invoice.deleteMany({
+            where: { encounterId }
+          });
+          await prisma.admission.delete({
+            where: { id: existing.id }
+          });
+        }
+      }
+
+      if (!wardId) {
+        return res.status(200).json({ message: "Draft admission cleared" });
+      }
+
+      // Ensure ward exists and get its linked service (admission fee)
+      const ward = await prisma.ward.findUnique({
+        where: { id: wardId },
+        include: { service: true }
+      });
+
+      if (!ward) return res.status(404).json({ error: "Ward not found" });
+
+      // Guard against a patient ending up with two live admissions at once. The
+      // cleanup above only de-dupes an admission tied to THIS SAME draft encounter
+      // (e.g. the doctor changing their ward pick mid-consultation) — it does nothing
+      // if a second, unrelated encounter tries to admit a patient who's already
+      // mid-admission from a different one (e.g. a stray visit-less encounter created
+      // by starting a fresh consultation after the original visit was already
+      // consumed). Non-terminal = not yet DISCHARGED.
+      const otherActiveAdmission = await prisma.admission.findFirst({
+        where: {
+          patientId,
+          encounterId: { not: encounterId },
+          status: { not: "DISCHARGED" },
+        },
+        include: { ward: true },
+      });
+      if (otherActiveAdmission) {
+        return res.status(409).json({
+          error: `This patient already has an admission in progress (${otherActiveAdmission.status.replace(/_/g, " ").toLowerCase()}${otherActiveAdmission.ward ? `, ${otherActiveAdmission.ward.name}` : ""}). Resolve or discharge that one before starting another.`,
         });
       }
-    }
 
-    if (!wardId) {
-      return res.status(200).json({ message: "Draft admission cleared" });
-    }
-
-    // Ensure ward exists and get its linked service (admission fee)
-    const ward = await prisma.ward.findUnique({
-      where: { id: wardId },
-      include: { service: true }
-    });
-
-    if (!ward) return res.status(404).json({ error: "Ward not found" });
-
-    // Guard against a patient ending up with two live admissions at once. The
-    // cleanup above only de-dupes an admission tied to THIS SAME draft encounter
-    // (e.g. the doctor changing their ward pick mid-consultation) — it does nothing
-    // if a second, unrelated encounter tries to admit a patient who's already
-    // mid-admission from a different one (e.g. a stray visit-less encounter created
-    // by starting a fresh consultation after the original visit was already
-    // consumed). Non-terminal = not yet DISCHARGED.
-    const otherActiveAdmission = await prisma.admission.findFirst({
-      where: {
-        patientId,
-        encounterId: { not: encounterId },
-        status: { not: "DISCHARGED" },
-      },
-      include: { ward: true },
-    });
-    if (otherActiveAdmission) {
-      return res.status(409).json({
-        error: `This patient already has an admission in progress (${otherActiveAdmission.status.replace(/_/g, " ").toLowerCase()}${otherActiveAdmission.ward ? `, ${otherActiveAdmission.ward.name}` : ""}). Resolve or discharge that one before starting another.`,
+      // Create admission
+      const admission = await prisma.admission.create({
+        data: {
+          patientId,
+          encounterId,
+          wardId,
+          admittedById: req.user!.id,
+          admissionDiagnosis,
+          admissionType: admissionType || "Emergency",
+          status: "PENDING_PAYMENT",
+        },
+        include: {
+          patient: { select: { firstName: true, lastName: true, hospitalNumber: true, paymentType: true } },
+          ward: true,
+        },
       });
+
+      return res.status(201).json(admission);
+    } catch (err: any) {
+      console.error("POST /admissions error:", err);
+      return res.status(500).json({ error: err.message || "Failed to process admission" });
     }
-
-    // Create admission
-    const admission = await prisma.admission.create({
-      data: {
-        patientId,
-        encounterId,
-        wardId,
-        admittedById: req.user!.id,
-        admissionDiagnosis,
-        admissionType: admissionType || "Emergency",
-        status: "PENDING_PAYMENT",
-      },
-      include: {
-        patient: { select: { firstName: true, lastName: true, hospitalNumber: true, paymentType: true } },
-        ward: true,
-      },
-    });
-
-    return res.status(201).json(admission);
   }
 );
 
