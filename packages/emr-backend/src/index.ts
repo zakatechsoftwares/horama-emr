@@ -53,6 +53,17 @@ import { startGmailListener } from "./services/gmailListener";
 
 dotenv.config();
 
+// Express 4 route handlers here are plain `async (req, res) => {...}` with no
+// try/catch and no async-error wrapper, so a rejected promise (e.g. a Prisma
+// FK-constraint error) never reaches errorHandler.ts — it becomes a Node
+// unhandled rejection, which crashes the whole process by default since
+// Node 15. That took the entire backend down for every user for several
+// seconds on 2026-09-21 (a single admission request hit a FK constraint).
+// This keeps one route's bug from taking down every other in-flight request.
+process.on("unhandledRejection", (reason) => {
+  console.error("⚠️  Unhandled promise rejection (server kept running):", reason);
+});
+
 const PORT = Number(process.env.PORT || 4001);
 import settingsRoutes from "./controllers/settingsController";
 
