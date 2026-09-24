@@ -63,8 +63,10 @@ const femaleExamSystems = {
   Breast: ["Symmetrical", "No masses", "Nipple discharge", "Axillary lymphadenopathy"]
 };
 
+const FHR_FINDING_LABEL = "Fetal heart rate heard";
+
 const obsExamSystems = {
-  Obstetrics: ["Symphysiofundal height compatible with EGA", "Longitudinal lie", "Cephalic presentation", "Fetal heart rate heard"]
+  Obstetrics: ["Symphysiofundal height compatible with EGA", "Longitudinal lie", "Cephalic presentation", FHR_FINDING_LABEL]
 };
 
 export default function NewEncounterPage() {
@@ -1376,7 +1378,26 @@ export default function NewEncounterPage() {
                         <input type="checkbox" checked={finding.present} onChange={(e) => handleSysExamChange(sys, index, "present", e.target.checked)} style={{ width: 16, height: 16, accentColor: "var(--teal-500)" }} />
                         <span style={{ fontSize: "0.875rem" }}>{finding.label}</span>
                       </label>
-                      {finding.present && (
+                      {finding.present && finding.label === FHR_FINDING_LABEL ? (
+                        <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <input
+                            type="number"
+                            min={0}
+                            max={300}
+                            className="form-control"
+                            style={{ width: 120 }}
+                            value={finding.details.replace(/\s*bpm$/i, "")}
+                            onChange={(e) => handleSysExamChange(sys, index, "details", e.target.value ? `${e.target.value} bpm` : "")}
+                            placeholder="e.g. 140"
+                          />
+                          <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>bpm</span>
+                          {(() => {
+                            const bpm = parseInt(finding.details, 10);
+                            if (isNaN(bpm) || (bpm >= 110 && bpm <= 160)) return null;
+                            return <span style={{ fontSize: "0.78rem", color: "var(--amber-400)" }}>⚠️ Outside the normal range (110–160 bpm)</span>;
+                          })()}
+                        </div>
+                      ) : finding.present && (
                         <input className="form-control" style={{ flex: 1 }} value={finding.details} onChange={(e) => handleSysExamChange(sys, index, "details", e.target.value)} placeholder="Optional details..." />
                       )}
                     </div>
