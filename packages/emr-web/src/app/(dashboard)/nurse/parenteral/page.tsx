@@ -44,13 +44,42 @@ interface ParenteralLine {
   };
 }
 
-// Local (not UTC) YYYY-MM-DD, so the date filter compares against the same
-// calendar day the nurse sees printed on the card, regardless of timezone.
-function toLocalDateStr(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+type DateMode = "ALL" | "RANGE" | "WEEK" | "MONTH" | "YEAR";
+
+// Parsed as a LOCAL midnight (new Date("YYYY-MM-DD") would be UTC), so the filter
+// lines up with the calendar day the nurse sees printed on each card.
+function parseLocalDate(s: string): Date {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+// [start, end) bounds of the week (Mon–Sun) / month / year containing `anchor`.
+function getPeriodBounds(mode: "WEEK" | "MONTH" | "YEAR", anchor: Date): { start: Date; end: Date } {
+  if (mode === "WEEK") {
+    const start = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - ((anchor.getDay() + 6) % 7));
+    return { start, end: new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7) };
+  }
+  if (mode === "MONTH") {
+    return { start: new Date(anchor.getFullYear(), anchor.getMonth(), 1), end: new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1) };
+  }
+  return { start: new Date(anchor.getFullYear(), 0, 1), end: new Date(anchor.getFullYear() + 1, 0, 1) };
+}
+
+function shiftAnchor(mode: "WEEK" | "MONTH" | "YEAR", anchor: Date, dir: 1 | -1): Date {
+  if (mode === "WEEK") return new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + 7 * dir);
+  if (mode === "MONTH") return new Date(anchor.getFullYear(), anchor.getMonth() + dir, 1);
+  return new Date(anchor.getFullYear() + dir, 0, 1);
+}
+
+function periodLabel(mode: "WEEK" | "MONTH" | "YEAR", anchor: Date): string {
+  const { start, end } = getPeriodBounds(mode, anchor);
+  if (mode === "WEEK") {
+    const last = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+    const fmt = (d: Date, withYear: boolean) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}) });
+    return `${fmt(start, false)} – ${fmt(last, true)}`;
+  }
+  if (mode === "MONTH") return start.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  return String(start.getFullYear());
 }
 
 const routeBadge: Record<string, string> = { IV: "badge-teal", IM: "badge-amber" };
@@ -62,7 +91,10 @@ export default function ParenteralAdministrationPage() {
   const [success, setSuccess] = useState("");
   const [search, setSearch] = useState("");
   const [routeFilter, setRouteFilter] = useState("ALL");
-  const [dateFilter, setDateFilter] = useState("");
+  const [dateMode, setDateMode] = useState<DateMode>("ALL");
+  const [rangeFrom, setRangeFrom] = useState("");
+  const [rangeTo, setRangeTo] = useState("");
+  const [anchor, setAnchor] = useState(() => new Date());
 
   const { data: lines = [], isLoading } = useQuery<ParenteralLine[]>({
     queryKey: ["parenteral-queue"],
@@ -72,7 +104,22 @@ export default function ParenteralAdministrationPage() {
 
   const filteredLines = lines.filter((line) => {
     if (routeFilter !== "ALL" && line.route !== routeFilter) return false;
-    if (dateFilter && toLocalDateStr(new Date(line.prescription.createdAt)) !== dateFilter) return false;
+    if (dateMode !== "ALL") {
+      const created = new Date(line.prescription.createdAt).getTime();
+      let start: Date | null = null;
+      let end: Date | null = null;
+      if (dateMode === "RANGE") {
+        if (rangeFrom) start = parseLocalDate(rangeFrom);
+        if (rangeTo) {
+          const to = parseLocalDate(rangeTo);
+          end = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1);
+        }
+      } else {
+        ({ start, end } = getPeriodBounds(dateMode, anchor));
+      }
+      if (start && created < start.getTime()) return false;
+      if (end && created >= end.getTime()) return false;
+    }
     if (search) {
       const q = search.trim().toLowerCase();
       const patient = line.prescription.encounter.patient;
@@ -184,18 +231,59 @@ export default function ParenteralAdministrationPage() {
             <option value="IV">IV</option>
             <option value="IM">IM</option>
           </SearchableSelect>
-          <input
-            type="date"
+          <SearchableSelect
             className="form-control"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            title="Filter by date prescribed"
-            style={{ width: 170 }}
-          />
-          {dateFilter && (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDateFilter("")}>
-              Clear Date
-            </button>
+            value={dateMode}
+            onChange={(e) => {
+              setDateMode(e.target.value as DateMode);
+              setAnchor(new Date());
+            }}
+            style={{ width: 160 }}
+          >
+            <option value="ALL">All Dates</option>
+            <option value="RANGE">Date Range</option>
+            <option value="WEEK">Week</option>
+            <option value="MONTH">Month</option>
+            <option value="YEAR">Year</option>
+          </SearchableSelect>
+          {dateMode === "RANGE" && (
+            <>
+              <input
+                type="date"
+                className="form-control"
+                value={rangeFrom}
+                max={rangeTo || undefined}
+                onChange={(e) => setRangeFrom(e.target.value)}
+                title="From (date prescribed)"
+                style={{ width: 160 }}
+              />
+              <span style={{ alignSelf: "center", color: "var(--text-muted)" }}>to</span>
+              <input
+                type="date"
+                className="form-control"
+                value={rangeTo}
+                min={rangeFrom || undefined}
+                onChange={(e) => setRangeTo(e.target.value)}
+                title="To (date prescribed)"
+                style={{ width: 160 }}
+              />
+              {(rangeFrom || rangeTo) && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setRangeFrom(""); setRangeTo(""); }}>
+                  Clear
+                </button>
+              )}
+            </>
+          )}
+          {(dateMode === "WEEK" || dateMode === "MONTH" || dateMode === "YEAR") && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAnchor(shiftAnchor(dateMode, anchor, -1))} aria-label="Previous period">
+                ◀
+              </button>
+              <span style={{ minWidth: 150, textAlign: "center", fontWeight: 600, fontSize: "0.9rem" }}>{periodLabel(dateMode, anchor)}</span>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAnchor(shiftAnchor(dateMode, anchor, 1))} aria-label="Next period">
+                ▶
+              </button>
+            </div>
           )}
         </div>
 
