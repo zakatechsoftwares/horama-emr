@@ -6,6 +6,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { ConsultationOrders } from "./ConsultationOrders";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { FetalHeartSoundsField } from "./FetalHeartSoundsField";
 import { submitAncEncounter } from "../lib/ancBilling";
 
 export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, patientId: string, isReadOnly?: boolean }) {
@@ -236,15 +237,7 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
               {Array.from({length: 6}, (_, i) => i).map(num => <option key={num} value={num}>{num}/5</option>)}
             </SearchableSelect>
           </div>
-          <div>
-            <label className="form-label">Fetal Heart Sounds</label>
-            <SearchableSelect className="form-control" value={formData.fetalHeartSounds} onChange={e => setFormData({...formData, fetalHeartSounds: e.target.value})}>
-              <option value="">Select...</option>
-              <option value="Not heard">Not heard</option>
-              <option value="Heard and regular">Heard and regular</option>
-              <option value="Heard and irregular">Heard and irregular</option>
-            </SearchableSelect>
-          </div>
+          <FetalHeartSoundsField value={formData.fetalHeartSounds} onChange={v => setFormData({...formData, fetalHeartSounds: v})} />
           <div style={{ gridColumn: "span 2" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <label className="form-label" style={{ margin: 0 }}>Vaginal Examination</label>
