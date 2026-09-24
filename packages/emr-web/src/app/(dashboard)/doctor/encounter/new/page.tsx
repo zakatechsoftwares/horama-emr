@@ -63,6 +63,33 @@ const femaleExamSystems = {
   Breast: ["Symmetrical", "No masses", "Nipple discharge", "Axillary lymphadenopathy"]
 };
 
+const CONTRACEPTION_METHODS = [
+  "Combined oral contraceptive pill",
+  "Progestogen-only pill",
+  "Injectable (Depo-Provera / DMPA)",
+  "Injectable (Sayana Press)",
+  "Implant (Implanon / Jadelle)",
+  "IUCD (copper)",
+  "Hormonal IUS (Mirena)",
+  "Male condom",
+  "Female condom",
+  "Emergency contraception",
+  "Natural family planning / rhythm",
+  "Lactational amenorrhoea",
+  "Withdrawal",
+  "Tubal ligation",
+  "Partner vasectomy",
+  "Other",
+];
+
+const CONTRACEPTION_DURATIONS = ["Less than 1 month", "1 – 3 months", "3 – 6 months", "6 – 12 months", "1 – 2 years", "2 – 5 years", "More than 5 years"];
+
+const CONTRACEPTION_STILL_USING = "Still using";
+const CONTRACEPTION_WHEN_STOPPED = [CONTRACEPTION_STILL_USING, "Less than 1 month ago", "1 – 3 months ago", "3 – 6 months ago", "6 – 12 months ago", "1 – 2 years ago", "2 – 5 years ago", "More than 5 years ago"];
+
+type ContraceptionEntry = { method: string; duration: string; whenStopped: string; reason: string };
+const emptyContraceptionEntry = (): ContraceptionEntry => ({ method: "", duration: "", whenStopped: "", reason: "" });
+
 const FHR_FINDING_LABEL = "Fetal heart rate heard";
 
 const obsExamSystems = {
@@ -117,7 +144,7 @@ export default function NewEncounterPage() {
   const [pastPregComps, setPastPregComps] = useState({ hyperemesis: false, anemia: false, gestationalDiabetes: false, hypertensiveDisorders: false, pretermLabor: false, placentaPrevia: false, abruption: false, cervicalInsufficiency: false, multipleGestation: false, fetalGrowthRestriction: false });
   const [pastDeliveries, setPastDeliveries] = useState([{ year: "", spontaneousConception: true, modeOfDelivery: "", indicationForOperative: "", neonatalOutcome: "", birthWeight: "", complications: "" }]);
   const [pastMiscarriages, setPastMiscarriages] = useState([{ spontaneousConception: true, confirmed: false, ga: "", type: "spontaneous", management: "none", complications: "" }]);
-  const [gynHistory, setGynHistory] = useState({ lmp: "", lastChildbirth: "", menarcheAge: "", cycleLength: "", regularity: "", duration: "", amountOfFlow: "", clots: false, intermenstrualBleeding: false, postcoitalBleeding: false, dysmenorrhea: false, stis: false, partnerSymptoms: false, dyspareunia: false, priorPelvicInfections: false, lastPapSmear: "", priorAbnormalResults: false, colposcopy: false, cervicalTreatment: "", followUp: "", menopauseAge: "", postmenopausalBleeding: false, hormoneTherapy: false, vaginalDryness: false, vasomotorSymptoms: false, breastLumps: false, breastPain: false, nippleDischarge: false, breastSkinChanges: false, priorImaging: "", familyHistoryCancer: false });
+  const [gynHistory, setGynHistory] = useState({ lmp: "", lastChildbirth: "", menarcheAge: "", cycleLength: "", regularity: "", duration: "", amountOfFlow: "", clots: false, intermenstrualBleeding: false, postcoitalBleeding: false, dysmenorrhea: false, stis: false, partnerSymptoms: false, dyspareunia: false, priorPelvicInfections: false, lastPapSmear: "", priorAbnormalResults: false, colposcopy: false, cervicalTreatment: "", followUp: "", menopauseAge: "", postmenopausalBleeding: false, hormoneTherapy: false, vaginalDryness: false, vasomotorSymptoms: false, breastLumps: false, breastPain: false, nippleDischarge: false, breastSkinChanges: false, priorImaging: "", familyHistoryCancer: false, contraceptionHistory: [] as ContraceptionEntry[] });
 
   const [pastConditions, setPastConditions] = useState([
     { label: "Hypertension", present: false, details: "" },
@@ -1271,6 +1298,56 @@ export default function NewEncounterPage() {
                     <div className="checkbox-group" style={{ flexDirection: "column" }}>
                       {[["postmenopausalBleeding", "Postmenopausal bleeding"], ["hormoneTherapy", "Hormone therapy"], ["vaginalDryness", "Vaginal dryness"], ["vasomotorSymptoms", "Vasomotor symptoms"]].map(([k, l]) => <CheckPill key={k} label={l} checked={(gynHistory as any)[k]} onChange={v => setGynHistory(p => ({ ...p, [k]: v }))} />)}
                     </div>
+                  </div>
+
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <label className="form-label" style={{ fontWeight: "bold" }}>Contraception History</label>
+                    {/* Saved records from before this field existed have no contraceptionHistory key. */}
+                    {(gynHistory.contraceptionHistory || []).length === 0 && (
+                      <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 8 }}>No contraception recorded.</div>
+                    )}
+                    {(gynHistory.contraceptionHistory || []).map((entry: ContraceptionEntry, i: number) => {
+                      const update = (patch: Partial<ContraceptionEntry>) =>
+                        setGynHistory(p => ({ ...p, contraceptionHistory: (p.contraceptionHistory || []).map((x: ContraceptionEntry, j: number) => j === i ? { ...x, ...patch } : x) }));
+                      const stopped = !!entry.whenStopped && entry.whenStopped !== CONTRACEPTION_STILL_USING;
+                      return (
+                        <div key={i} style={{ padding: 12, marginBottom: 10, background: "rgba(0,0,0,0.1)", border: "1px solid var(--border-color)", borderRadius: 8 }}>
+                          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+                            <div>
+                              <label className="form-label" style={{ fontWeight: 400, fontSize: "0.78rem" }}>Method</label>
+                              <SearchableSelect className="form-control" value={entry.method} onChange={e => update({ method: e.target.value })}>
+                                <option value="">Select method...</option>
+                                {CONTRACEPTION_METHODS.map(m => <option key={m} value={m}>{m}</option>)}
+                              </SearchableSelect>
+                            </div>
+                            <div>
+                              <label className="form-label" style={{ fontWeight: 400, fontSize: "0.78rem" }}>Duration used</label>
+                              <SearchableSelect className="form-control" value={entry.duration} onChange={e => update({ duration: e.target.value })}>
+                                <option value="">Select duration...</option>
+                                {CONTRACEPTION_DURATIONS.map(d => <option key={d} value={d}>{d}</option>)}
+                              </SearchableSelect>
+                            </div>
+                            <div>
+                              <label className="form-label" style={{ fontWeight: 400, fontSize: "0.78rem" }}>When stopped</label>
+                              <SearchableSelect className="form-control" value={entry.whenStopped} onChange={e => update({ whenStopped: e.target.value, ...(e.target.value === CONTRACEPTION_STILL_USING ? { reason: "" } : {}) })}>
+                                <option value="">Select...</option>
+                                {CONTRACEPTION_WHEN_STOPPED.map(w => <option key={w} value={w}>{w}</option>)}
+                              </SearchableSelect>
+                            </div>
+                          </div>
+                          {stopped && (
+                            <div style={{ marginTop: 8 }}>
+                              <label className="form-label" style={{ fontWeight: 400, fontSize: "0.78rem" }}>Reason for discontinuation</label>
+                              <input className="form-control" placeholder="e.g. side effects, desired pregnancy, method failure..." value={entry.reason} onChange={e => update({ reason: e.target.value })} />
+                            </div>
+                          )}
+                          <div style={{ marginTop: 8, textAlign: "right" }}>
+                            <button type="button" className="btn btn-danger btn-sm" onClick={() => setGynHistory(p => ({ ...p, contraceptionHistory: (p.contraceptionHistory || []).filter((_: ContraceptionEntry, j: number) => j !== i) }))}>🗑 Remove</button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setGynHistory(p => ({ ...p, contraceptionHistory: [...(p.contraceptionHistory || []), emptyContraceptionEntry()] }))}>+ Add Contraceptive Method</button>
                   </div>
                 </div>
               </Section>
