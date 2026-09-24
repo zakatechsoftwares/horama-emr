@@ -61,8 +61,16 @@ export default function AdmissionsPage() {
     });
   };
 
-  const filteredUnpaid = filterAdmissions(unpaidAdmissions);
-  const filteredPending = filterAdmissions(pendingAdmissions);
+  // Awaiting Payment / Awaiting Bed Assignment only show admissions from the last
+  // 7 days — older ones are stale requests that would otherwise pile up forever.
+  // Active Admissions is deliberately exempt: a current inpatient can stay > 1 week.
+  const withinLastWeek = (list: Admission[]) => {
+    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    return list.filter(adm => new Date(adm.admissionDate).getTime() >= cutoff);
+  };
+
+  const filteredUnpaid = filterAdmissions(withinLastWeek(unpaidAdmissions));
+  const filteredPending = filterAdmissions(withinLastWeek(pendingAdmissions));
   const filteredActive = filterAdmissions(activeAdmissions);
 
   useWebSocket({
