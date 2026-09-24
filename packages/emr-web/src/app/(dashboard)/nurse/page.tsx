@@ -157,9 +157,9 @@ export default function NursePage() {
         </div>
         </div>
 
-        <div className="glass animate-fade-up">
+        <div className="glass animate-fade-up" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
           {/* Navigation Tabs */}
-          <div style={{ display: "flex", borderBottom: "1px solid var(--border-color)", padding: "0 24px", background: "rgba(255,255,255,0.01)" }}>
+          <div style={{ display: "flex", flexShrink: 0, borderBottom: "1px solid var(--border-color)", padding: "0 24px", background: "rgba(255,255,255,0.01)" }}>
             {[
               { id: "TRIAGE", label: "⏳ Pending Vitals", count: triageQueue.length },
               { id: "VITALS", label: "✅ Vitals Recorded", count: vitalsRecorded.length },
@@ -188,6 +188,7 @@ export default function NursePage() {
             ))}
           </div>
 
+          <div className="table-scroll-container" style={{ border: "none", borderRadius: 0 }}>
           {activeTab === "TRIAGE" && (
           <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
             {triageQueue.length === 0 && (
@@ -339,6 +340,7 @@ export default function NursePage() {
               </tbody>
             </table>
           )}
+          </div>
         </div>
       </div>
 
