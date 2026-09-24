@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { ConsultationOrders } from "./ConsultationOrders";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { FetalHeartSoundsField } from "./FetalHeartSoundsField";
 
 
 
@@ -240,15 +241,7 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
                  {Array.from({length: 6}, (_, i) => i).map(num => <option key={num} value={num}>{num}/5</option>)}
                </SearchableSelect>
              </div>
-             <div>
-               <label className="form-label">Fetal Heart Sounds</label>
-               <SearchableSelect className="form-control" value={primaryAssessment.fetalHeartSounds || ""} onChange={e => handlePAChange("fetalHeartSounds", e.target.value)}>
-                 <option value="">Select...</option>
-                 <option value="Not heard">Not heard</option>
-                 <option value="Heard and regular">Heard and regular</option>
-                 <option value="Heard and irregular">Heard and irregular</option>
-               </SearchableSelect>
-             </div>
+             <FetalHeartSoundsField value={primaryAssessment.fetalHeartSounds} onChange={v => handlePAChange("fetalHeartSounds", v)} />
           </div>
           <div style={{ marginTop: "16px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
