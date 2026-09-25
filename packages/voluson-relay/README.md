@@ -94,9 +94,81 @@ building this as part of the main EMR checkout for some other reason).
    expires, so it never needs to be manually restarted for that, only kept
    alive across reboots/crashes.
 
-   **On Windows** (no extra software needed), use Task Scheduler set up to
-   restart on crash — a plain "Create Basic Task" doesn't do that, so use
-   the full "Create Task" dialog:
+   **On Windows**, pick **one** of the three options below (A is the most
+   reliable). Never run more than one at the same time: two copies of the
+   relay fight over port 11112, and the second one crashes with `TCP
+   Initialization Error` (see Troubleshooting).
+
+   ### Option A (recommended): NSSM, runs the relay as a Windows service
+
+   Starts at boot even before anyone signs into Windows (so it also works on
+   PCs that have no password / sign in automatically), restarts itself if it
+   crashes, and has no window that someone can close by accident. Needs one
+   small free download.
+
+   1. Stop any other way you've been running the relay (a terminal running
+      `npm start`, a scheduled task, a Startup-folder shortcut).
+   2. Download NSSM from https://nssm.cc and unzip it. Open **Command
+      Prompt as administrator** and `cd` into NSSM's `win64` folder.
+   3. Find where Node is installed: run `where node` (usually
+      `C:\Program Files\nodejs\node.exe`).
+   4. Run `nssm install VolusonRelay`. A window opens:
+      - **Application** tab: **Path** = the `node.exe` path from step 3;
+        **Startup directory** = the full path of this `voluson-relay`
+        folder; **Arguments** = `dist\index.js`.
+      - **I/O** tab: set both **Output (stdout)** and **Error (stderr)** to
+        `relay.log` inside this folder (full path), so you can see what the
+        relay is doing.
+      - **Details** tab: set **Startup type** to **Automatic**.
+   5. Click **Install service**, then run `nssm start VolusonRelay`. Open
+      `relay.log` and confirm you see `Logged in to EMR as ...` and `DICOM
+      listener active on port 11112`, and check Task Manager → Details for
+      `storescp.exe` and `node.exe`.
+
+   Later, manage it with `nssm restart VolusonRelay`, `nssm stop
+   VolusonRelay`, `nssm remove VolusonRelay confirm`, or the Windows
+   **Services** app.
+
+   **A service can't see your personal PATH.** DCMTK's `bin` folder (where
+   `storescp.exe` lives) must be on the **System** PATH (Start → "Edit the
+   system environment variables" → Environment Variables → *System*
+   variables → Path), not only your user PATH. If `relay.log` says
+   `storescp not found on PATH`, fix that and run `nssm restart
+   VolusonRelay`.
+
+   ### Option B: Startup folder shortcut (no extra software, simplest)
+
+   Starts the relay when Windows signs in to a user account (automatic
+   sign-in counts). Trade-offs: it doesn't restart itself after a crash, and
+   closing its minimized window stops the relay.
+
+   1. Create `start-relay.bat` as described in Option C, step 1 below.
+   2. Press `Win + R`, type `shell:startup`, press Enter.
+   3. Right-click an empty area → **New → Shortcut** → **Browse** → pick
+      `start-relay.bat` → **Next** → **Finish**.
+   4. Right-click the shortcut → **Properties** → set **Run** to
+      **Minimized** → **OK**.
+
+   ### Option C: Task Scheduler (no extra software, but fiddly)
+
+   This is the most common source of "the relay doesn't start by itself".
+   Known pitfalls:
+
+   - **PCs with no Windows password:** "Run whether user is logged on or
+     not" cannot work (Windows blocks background tasks for blank-password
+     accounts), so the task never runs. Use **"Run only when user is logged
+     on"** together with an **At log on** trigger instead.
+   - **Fast Startup:** after a normal *Shut down*, an **At startup** trigger
+     can be skipped. Turn Fast Startup off (Control Panel → Power Options →
+     Choose what the power buttons do → Change settings that are currently
+     unavailable → untick "Turn on fast startup"), and/or add an **At log
+     on** trigger as a second trigger.
+   - A **Last Run Result of `0x41306`** means the last run was terminated
+     (shutdown, the "stop the task after 3 days" setting, or someone clicking
+     End). If **Last Run Time** is days old, the trigger isn't firing at all.
+
+   Use the full "Create Task" dialog (a plain "Create Basic Task" can't set
+   restart-on-crash):
 
    1. In this folder, create a file named `start-relay.bat` containing:
       ```bat
@@ -134,7 +206,9 @@ building this as part of the main EMR checkout for some other reason).
       - Near the bottom, under "Security options", select the radio button
         **"Run whether user is logged on or not"** (the default,
         "Run only when user is logged on", would stop the relay the moment
-        nobody's logged into Windows).
+        nobody's logged into Windows). **Exception:** if this PC has no
+        Windows password, choose "Run only when user is logged on" instead
+        and use an **At log on** trigger in step 4 (see the pitfalls above).
       - Check **"Run with highest privileges"** (avoids permission issues
         binding the DICOM network port).
 
@@ -171,9 +245,10 @@ building this as part of the main EMR checkout for some other reason).
       it running automatically from every reboot onward.
 
    **On Linux**, a `systemd` unit with `Restart=always` achieves the same
-   thing; on any OS, `pm2` (`pm2 start dist/index.js --name voluson-relay`,
-   then `pm2 save` + a startup hook for your platform) is a common
-   alternative if it's already part of your toolkit.
+   thing. `pm2` (`pm2 start dist/index.js --name voluson-relay`, then `pm2
+   save` + a startup hook) also works on Linux/Mac; on Windows it can't
+   start itself at boot without an extra wrapper (`pm2 startup` isn't
+   supported there), so NSSM (Option A) is the simpler choice.
 
 ## Troubleshooting
 
@@ -186,7 +261,22 @@ building this as part of the main EMR checkout for some other reason).
   `Set-Content`/`Add-Content` commands above instead of a multi-line paste.
 - **"storescp not found on PATH"** — DCMTK isn't installed, or its `bin`
   folder isn't on the system PATH. Reinstall and confirm `storescp
-  --version` works from a plain terminal, then restart the relay.
+  --version` works from a plain terminal, then restart the relay. If the
+  relay runs as a Windows service (Option A), the folder must be on the
+  **System** PATH, not just your user PATH.
+- **`storescp` fails with "TCP Initialization Error: The operation completed
+  successfully" (exit code 1), repeating in `relay.log`** — despite the
+  wording, this means port 11112 is already in use, usually by a leftover
+  `storescp.exe` from an earlier run, or by a second copy of the relay. Run
+  `netstat -ano | findstr :11112` to get the PID holding the port, then
+  `Get-Process -Id <PID>` to see what it is, and `Stop-Process -Id <PID>
+  -Force` to stop it. Then restart the relay.
+- **The relay doesn't start by itself after the PC is powered on** — check
+  which start-up option you're using (see step 6). Quick test: restart the
+  PC, wait 2 minutes without opening anything, then look in Task Manager →
+  Details for `storescp.exe` and `node.exe`. If they're missing with Task
+  Scheduler, see the pitfalls listed under Option C (blank-password
+  accounts, Fast Startup, `0x41306`), or switch to Option A.
 - **Voluson's Verify/Echo test still fails** — confirm the relay is running
   (check its terminal output), and that nothing (a firewall, a different
   VLAN) blocks the Voluson from reaching the relay PC's IP on the configured
