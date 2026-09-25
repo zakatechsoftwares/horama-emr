@@ -4,6 +4,7 @@ import { authenticate, authorize, authorizeFinanceApprover, AuthRequest } from "
 import { generateHospitalNumber } from "../services/numberService";
 import { UserRole, NotificationType } from "@emr/shared";
 import { notifyRoles } from "../lib/notify";
+import { getPatientDebts } from "../lib/patientDebt";
 
 const router = Router();
 router.use(authenticate);
@@ -19,6 +20,14 @@ function isValidDob(dob: string): boolean {
   const year = parsed.getUTCFullYear();
   return year >= 1900 && year <= new Date().getUTCFullYear();
 }
+
+// GET /api/patients/debtors — every patient with an unsettled out-of-pocket balance, keyed
+// by patientId. Open to all staff roles on purpose: the whole point is that whoever is
+// dealing with the patient (reception, nurse, doctor, cashier, pharmacy, lab...) can see it.
+// Must stay above GET /:id so Express doesn't match "debtors" as an :id.
+router.get("/debtors", async (_req: AuthRequest, res: Response) => {
+  return res.json(await getPatientDebts());
+});
 
 // GET /api/patients — search & list
 router.get("/", async (req: AuthRequest, res: Response) => {

@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { DebtBanner } from "@/components/DebtBadge";
 import { useAuthStore } from "@/store/authStore";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 import { calculatePrescriptionQuantity, splitDose, splitDuration, FREQUENCY_OPTIONS, expandLoadingDoseRegimens, LoadingDoseRegimen } from "@/lib/prescriptionUtils";
@@ -87,8 +88,25 @@ const CONTRACEPTION_DURATIONS = ["Less than 1 month", "1 – 3 months", "3 – 6
 const CONTRACEPTION_STILL_USING = "Still using";
 const CONTRACEPTION_WHEN_STOPPED = [CONTRACEPTION_STILL_USING, "Less than 1 month ago", "1 – 3 months ago", "3 – 6 months ago", "6 – 12 months ago", "1 – 2 years ago", "2 – 5 years ago", "More than 5 years ago"];
 
-type ContraceptionEntry = { method: string; duration: string; whenStopped: string; reason: string };
-const emptyContraceptionEntry = (): ContraceptionEntry => ({ method: "", duration: "", whenStopped: "", reason: "" });
+const CONTRACEPTION_OTHER_REASON = "Other";
+const CONTRACEPTION_STOP_REASONS = [
+  "Side effects",
+  "Desired pregnancy",
+  "Method failure (became pregnant)",
+  "Irregular or excessive bleeding",
+  "Amenorrhoea",
+  "Weight gain",
+  "Headache / dizziness",
+  "Health concern / medical contraindication",
+  "Partner objection",
+  "Cost / access",
+  "No longer sexually active",
+  "Menopause",
+  CONTRACEPTION_OTHER_REASON,
+];
+
+type ContraceptionEntry = { method: string; duration: string; whenStopped: string; reason: string; reasonOther?: string };
+const emptyContraceptionEntry = (): ContraceptionEntry => ({ method: "", duration: "", whenStopped: "", reason: "", reasonOther: "" });
 
 const FHR_FINDING_LABEL = "Fetal heart rate heard";
 
@@ -825,6 +843,7 @@ export default function NewEncounterPage() {
     <>
       <TopBar title="Clinical Consultation Note" subtitle={`New Encounter${consultationType ? ` — ${consultationType}` : ""}`} />
       <div className="page-content page-with-bottom-bar">
+        <DebtBanner patientId={patientId} />
 
         {error && (
           <div style={{ padding: "12px 16px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>
@@ -1329,7 +1348,7 @@ export default function NewEncounterPage() {
                             </div>
                             <div>
                               <label className="form-label" style={{ fontWeight: 400, fontSize: "0.78rem" }}>When stopped</label>
-                              <SearchableSelect className="form-control" value={entry.whenStopped} onChange={e => update({ whenStopped: e.target.value, ...(e.target.value === CONTRACEPTION_STILL_USING ? { reason: "" } : {}) })}>
+                              <SearchableSelect className="form-control" value={entry.whenStopped} onChange={e => update({ whenStopped: e.target.value, ...(e.target.value === CONTRACEPTION_STILL_USING ? { reason: "", reasonOther: "" } : {}) })}>
                                 <option value="">Select...</option>
                                 {CONTRACEPTION_WHEN_STOPPED.map(w => <option key={w} value={w}>{w}</option>)}
                               </SearchableSelect>
@@ -1338,7 +1357,13 @@ export default function NewEncounterPage() {
                           {stopped && (
                             <div style={{ marginTop: 8 }}>
                               <label className="form-label" style={{ fontWeight: 400, fontSize: "0.78rem" }}>Reason for discontinuation</label>
-                              <input className="form-control" placeholder="e.g. side effects, desired pregnancy, method failure..." value={entry.reason} onChange={e => update({ reason: e.target.value })} />
+                              <SearchableSelect className="form-control" value={entry.reason} onChange={e => update({ reason: e.target.value, ...(e.target.value !== CONTRACEPTION_OTHER_REASON ? { reasonOther: "" } : {}) })}>
+                                <option value="">Select reason...</option>
+                                {CONTRACEPTION_STOP_REASONS.map(r => <option key={r} value={r}>{r}</option>)}
+                              </SearchableSelect>
+                              {entry.reason === CONTRACEPTION_OTHER_REASON && (
+                                <input className="form-control" style={{ marginTop: 8 }} placeholder="Specify other reason..." value={entry.reasonOther || ""} onChange={e => update({ reasonOther: e.target.value })} />
+                              )}
                             </div>
                           )}
                           <div style={{ marginTop: 8, textAlign: "right" }}>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { DebtBadge } from "@/components/DebtBadge";
 import Link from "next/link";
 import { Radio } from "lucide-react";
 import { VolusonIntegrationModal } from "@/components/radiology/VolusonIntegrationModal";
@@ -130,7 +131,7 @@ export default function RadiologyQueuePage() {
                 displayQueue.map((inv) => (
                   <tr key={inv.id} style={{ background: inv.urgency === "STAT" ? "rgba(239,68,68,0.04)" : undefined }}>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{inv.encounter.patient.firstName} {inv.encounter.patient.lastName}</div>
+                      <div style={{ fontWeight: 600 }}>{inv.encounter.patient.firstName} {inv.encounter.patient.lastName}<DebtBadge patientId={inv.encounter.patient.id} /></div>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.encounter.patient.hospitalNumber}</div>
                     </td>
                     <td style={{ fontWeight: 600, color: "var(--teal-400)" }}>{inv.service.name}</td>
