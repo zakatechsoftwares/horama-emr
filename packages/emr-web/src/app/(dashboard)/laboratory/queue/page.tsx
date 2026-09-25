@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { DebtBadge } from "@/components/DebtBadge";
 import { format } from "date-fns";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
@@ -272,7 +273,7 @@ export default function LaboratoryPage() {
                         style={{ cursor: "pointer", background: isExpanded ? "var(--bg-secondary)" : "transparent" }}
                       >
                         <td style={{ textAlign: "center", fontSize: "12px" }}>{isExpanded ? "▼" : "▶"}</td>
-                        <td style={{ fontWeight: 600 }}>{group.patient.firstName} {group.patient.lastName}</td>
+                        <td style={{ fontWeight: 600 }}>{group.patient.firstName} {group.patient.lastName}<DebtBadge patientId={group.patient.id} /></td>
                         <td style={{ color: "var(--text-muted)" }}>{group.patient.hospitalNumber}</td>
                         <td style={{ color: "var(--text-muted)" }}>{group.doctor ? group.doctor.firstName + ' ' + group.doctor.lastName : '—'}</td>
                         <td style={{ color: "var(--teal-400)" }}>{format(new Date(group.createdAt), "PPP p")}</td>

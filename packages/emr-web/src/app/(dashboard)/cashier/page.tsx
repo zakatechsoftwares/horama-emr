@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { DebtBadge } from "@/components/DebtBadge";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
@@ -308,7 +309,7 @@ export default function CashierPage() {
                     <td style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--teal-400)" }}>{inv.invoiceNo}</td>
                     <td style={{ fontSize: "0.8rem", color: "var(--teal-400)" }}>{format(new Date(inv.createdAt), "PPP p")}</td>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{inv.patient.firstName} {inv.patient.lastName}</div>
+                      <div style={{ fontWeight: 600 }}>{inv.patient.firstName} {inv.patient.lastName}<DebtBadge patientId={inv.patient.id} /></div>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.patient.hospitalNumber}</div>
                     </td>
                     <td><span className={`badge ${inv.paymentType === "INSURANCE" ? "badge-teal" : (inv.paymentType === "FAMILY_DEFERRED" || inv.paymentType === "CORPORATE_DEFERRED") ? "badge-amber" : "badge-slate"}`}>{inv.paymentType.replace(/_/g, " ")}</span></td>

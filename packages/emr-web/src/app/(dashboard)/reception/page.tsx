@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { DebtBadge } from "@/components/DebtBadge";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
@@ -119,7 +120,7 @@ export default function ReceptionPage() {
                       <div className="queue-number" style={{ width: 32, height: 32, fontSize: "0.8rem" }}>{v.queueNumber}</div>
                     </td>
                     <td style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>{v.patient.hospitalNumber}</td>
-                    <td>{v.patient.firstName} {v.patient.lastName}</td>
+                    <td>{v.patient.firstName} {v.patient.lastName}<DebtBadge patientId={v.patient.id} /></td>
                     <td style={{ color: "var(--text-muted)" }}>{v.patient.phone || "—"}</td>
                     <td><span className={`badge ${payBadge[v.patient.paymentType] || "badge-slate"}`}>{v.patient.paymentType.replace(/_/g, " ")}</span></td>
                     <td>
