@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { DebtBadge } from "@/components/DebtBadge";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
@@ -126,7 +127,7 @@ export default function DoctorPatientsPage() {
                   return (
                     <tr key={p.id}>
                       <td style={{ fontWeight: 600, color: "var(--teal-400)" }}>{p.hospitalNumber}</td>
-                      <td style={{ fontWeight: 600 }}>{p.firstName} {p.lastName}</td>
+                      <td style={{ fontWeight: 600 }}>{p.firstName} {p.lastName}<DebtBadge patientId={p.id} /></td>
                       <td>
                         <span style={{ textTransform: "capitalize" }}>{p.gender?.toLowerCase() || "—"}</span>
                         <span style={{ color: "var(--text-muted)", marginLeft: 6 }}>({ageStr})</span>

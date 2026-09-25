@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { DebtBadge, DebtBanner } from "@/components/DebtBadge";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 
 export default function DoctorDirectoryProfilePage() {
@@ -60,6 +61,7 @@ export default function DoctorDirectoryProfilePage() {
         subtitle={`${patient.hospitalNumber} · ${calcAge(patient.dob)} · ${patient.gender || "—"}`}
       />
       <div className="page-content">
+        <DebtBanner patientId={patient.id} />
 
         {/* Header card */}
         <div className="glass animate-fade-up" style={{ padding: "24px 28px", marginBottom: 20, display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
@@ -92,9 +94,7 @@ export default function DoctorDirectoryProfilePage() {
                 {patient.paymentType === "CORPORATE_DEFERRED" && patient.corporateOrganization && Number(patient.corporateOrganization.accountBalance) < 0 && (
                   <span className="badge badge-red">Org Owes: {fmt(Math.abs(patient.corporateOrganization.accountBalance))}</span>
                 )}
-                {patient.paymentType !== "FAMILY_DEFERRED" && patient.paymentType !== "CORPORATE_DEFERRED" && Number(patient.outstandingBalance) > 0 && (
-                  <span className="badge badge-red">Amount Owed: {fmt(patient.outstandingBalance)}</span>
-                )}
+                <DebtBadge patientId={patient.id} />
               </div>
             </div>
           </div>

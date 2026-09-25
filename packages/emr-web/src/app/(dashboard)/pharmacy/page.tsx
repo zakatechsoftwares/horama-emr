@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { DebtBadge } from "@/components/DebtBadge";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType, getPacksNeeded } from "@emr/shared";
 import Link from "next/link";
@@ -14,8 +15,18 @@ interface Prescription {
   createdAt: string;
   doctor?: { firstName: string; lastName: string };
   encounter: { patient: { id: string; firstName: string; lastName: string; hospitalNumber: string; paymentType: string } };
-  lines: { id: string; drugName: string; dose: string; frequency: string; duration: string; route: string; quantity: number; dispensedQty: number; status: string; isCleared?: boolean; drugItem?: { conversionFactor?: number | null; baseUnit?: string | null; brandName?: string | null; form?: string | null; strength?: string | null } }[];
+  lines: { id: string; drugName: string; dose: string; frequency: string; duration: string; route: string; quantity: number; dispensedQty: number; status: string; isCleared?: boolean; drugItem?: { conversionFactor?: number | null; baseUnit?: string | null; brandName?: string | null; form?: string | null; strength?: string | null; sellingPrice?: string | number | null } }[];
 }
+
+// Same formula billing uses for a drug invoice line (invoiceService.generateInvoiceForEncounter):
+// whole packs needed × the drug's selling price per pack.
+function linePrice(line: Prescription["lines"][number]): number | null {
+  const price = line.drugItem?.sellingPrice;
+  if (price === null || price === undefined) return null;
+  return Number(price) * getPacksNeeded(line.quantity, line.drugItem?.conversionFactor ?? null);
+}
+
+const naira = (n: number) => `₦${n.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
 
 function formLabel(f: string) {
   return f.split("_").map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join(" ");
@@ -209,7 +220,7 @@ export default function PharmacyPage() {
                       flexShrink: 0,
                     }} />
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{rx.encounter.patient.firstName + ' ' + rx.encounter.patient.lastName}</div>
+                      <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{rx.encounter.patient.firstName + ' ' + rx.encounter.patient.lastName}<DebtBadge patientId={rx.encounter.patient.id} /></div>
                       <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
                         {rx.encounter.patient.hospitalNumber}
                         {rx.doctor && <> · Dr. {(rx.doctor.firstName + ' ' + rx.doctor.lastName)}</>}
@@ -281,9 +292,18 @@ export default function PharmacyPage() {
                         }}>
                           {line.dispensedQty}/{getPacksNeeded(line.quantity, line.drugItem?.conversionFactor ?? null)}
                         </span>
+                        <span style={{ fontWeight: 600, minWidth: 90, textAlign: "right", color: linePrice(line) === null ? "var(--text-muted)" : "var(--teal-400)" }}>
+                          {linePrice(line) === null ? "—" : naira(linePrice(line)!)}
+                        </span>
                       </div>
                     );
                   })}
+                </div>
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8, fontSize: "0.85rem" }}>
+                  <span style={{ color: "var(--text-muted)" }}>Total</span>
+                  <span style={{ fontWeight: 700, color: "var(--teal-400)" }}>
+                    {naira(rx.lines.reduce((sum, l) => sum + (linePrice(l) ?? 0), 0))}
+                  </span>
                 </div>
               </div>
             )))}
