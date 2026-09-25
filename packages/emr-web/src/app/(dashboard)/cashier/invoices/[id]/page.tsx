@@ -4,6 +4,7 @@ import { useRouter, useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { DebtBanner } from "@/components/DebtBadge";
 import { useAuthStore } from "@/store/authStore";
 import { useRef } from "react";
 import { useReactToPrint } from "react-to-print";
@@ -338,6 +339,7 @@ export default function InvoicePage() {
         subtitle={`${inv.patient.firstName} ${inv.patient.lastName} — ${inv.patient.hospitalNumber}`}
       />
       <div className="page-content">
+        <DebtBanner patientId={inv.patient.id} />
 
         <div style={{ display: "none" }}>
           <PrintableInvoice ref={printRef} inv={inv} />

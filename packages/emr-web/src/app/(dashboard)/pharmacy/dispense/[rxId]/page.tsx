@@ -4,6 +4,7 @@ import { useRouter, useParams } from "next/navigation";
 import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { DebtBanner } from "@/components/DebtBadge";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { getPacksNeeded } from "@emr/shared";
 
@@ -40,7 +41,7 @@ interface Prescription {
   notes: string | null;
   doctor?: { firstName: string; lastName: string };
   encounter: {
-    patient: { firstName: string; lastName: string; hospitalNumber: string; paymentType: string; dateOfBirth: string | null };
+    patient: { id: string; firstName: string; lastName: string; hospitalNumber: string; paymentType: string; dateOfBirth: string | null };
     visitId: string | null;
   };
   lines: PrescriptionLine[];
@@ -480,6 +481,7 @@ export default function DispensePage() {
         subtitle={`${rx.encounter.patient.firstName + ' ' + rx.encounter.patient.lastName} — ${rx.encounter.patient.hospitalNumber}`}
       />
       <div className="page-content">
+        <DebtBanner patientId={rx.encounter.patient.id} />
 
         {/* Patient Info Card */}
         <div className="glass animate-fade-up" style={{ padding: "16px 24px", marginBottom: 20, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>

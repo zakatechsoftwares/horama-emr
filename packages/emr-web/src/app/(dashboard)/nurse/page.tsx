@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { DebtBadge } from "@/components/DebtBadge";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import Link from "next/link";
@@ -200,7 +201,7 @@ export default function NursePage() {
               <div key={v.id} className="queue-item">
                 <div className="queue-number">{v.queueNumber}</div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600 }}>{v.patient.firstName} {v.patient.lastName}</div>
+                  <div style={{ fontWeight: 600 }}>{v.patient.firstName} {v.patient.lastName}<DebtBadge patientId={v.patient.id} /></div>
                   <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
                     {v.patient.hospitalNumber} • {calcAge(v.patient.dob)} • {v.patient.phone}
                   </div>
@@ -287,7 +288,7 @@ export default function NursePage() {
                   <tr key={v.id}>
                     <td><div className="queue-number" style={{ width: 28, height: 28, fontSize: "0.75rem" }}>{v.queueNumber}</div></td>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{v.patient.firstName} {v.patient.lastName}</div>
+                      <div style={{ fontWeight: 600 }}>{v.patient.firstName} {v.patient.lastName}<DebtBadge patientId={v.patient.id} /></div>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{v.patient.hospitalNumber}</div>
                       {(() => {
                         const info = getVitalsOverdueInfo(v);

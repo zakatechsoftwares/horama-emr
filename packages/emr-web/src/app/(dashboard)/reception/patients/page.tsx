@@ -7,6 +7,7 @@ import Link from "next/link";
 import { DirectLabOrderModal } from "./DirectLabOrderModal";
 import { ApplyMedicalReportModal } from "@/components/ApplyMedicalReportModal";
 import toast from "react-hot-toast";
+import { useDebtors } from "@/hooks/useDebtors";
 
 interface Patient { id: string; hospitalNumber: string; firstName: string; lastName: string;
   dob: string | null;
@@ -23,19 +24,21 @@ interface Patient { id: string; hospitalNumber: string; firstName: string; lastN
 
 // FAMILY_DEFERRED/CORPORATE_DEFERRED patients have no personal balance — their
 // spending pools onto the family/org's shared accountBalance instead (see
-// chargeDeferredAccount on the backend). Falls back to outstandingBalance for
-// every other payment type.
-function amountOwed(p: Patient): number {
-  if (p.paymentType === "FAMILY_DEFERRED" && p.familyProfile) {
-    return Number(p.familyProfile.accountBalance) < 0 ? Math.abs(Number(p.familyProfile.accountBalance)) : 0;
+// chargeDeferredAccount on the backend). On top of that, any patient can owe unpaid
+// out-of-pocket invoices (from /patients/debtors), which is the only debt every other
+// payment type has — Patient.outstandingBalance is never written to, so it's not used.
+function amountOwed(p: Patient, ownDebt: number): number {
+  let pooled = 0;
+  if (p.paymentType === "FAMILY_DEFERRED" && p.familyProfile && Number(p.familyProfile.accountBalance) < 0) {
+    pooled = Math.abs(Number(p.familyProfile.accountBalance));
+  } else if (p.paymentType === "CORPORATE_DEFERRED" && p.corporateOrganization && Number(p.corporateOrganization.accountBalance) < 0) {
+    pooled = Math.abs(Number(p.corporateOrganization.accountBalance));
   }
-  if (p.paymentType === "CORPORATE_DEFERRED" && p.corporateOrganization) {
-    return Number(p.corporateOrganization.accountBalance) < 0 ? Math.abs(Number(p.corporateOrganization.accountBalance)) : 0;
-  }
-  return Number(p.outstandingBalance) > 0 ? Number(p.outstandingBalance) : 0;
+  return pooled + ownDebt;
 }
 
 export default function PatientSearchPage() {
+  const { getDebt } = useDebtors();
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [labOrderPatient, setLabOrderPatient] = useState<{ id: string; firstName: string; lastName: string } | null>(null);
@@ -134,7 +137,7 @@ export default function PatientSearchPage() {
                   </tr>
                 )}
                 {patients.map((p) => {
-                  const owed = amountOwed(p);
+                  const owed = amountOwed(p, getDebt(p.id)?.amount ?? 0);
                   return (
                   <tr key={p.id}>
                     <td style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "var(--teal-400)", fontWeight: 700 }}>
@@ -185,6 +188,10 @@ export default function PatientSearchPage() {
                             <button
                               className="btn btn-primary btn-sm"
                               onClick={async () => {
+                                const debt = getDebt(p.id);
+                                if (debt && !window.confirm(`${p.firstName} ${p.lastName} owes the hospital ₦${debt.amount.toLocaleString()} across ${debt.invoiceCount} unpaid invoice(s).
+
+Refer them to the cashier first. Check in anyway?`)) return;
                                 try {
                                   await api.post("/visits", { patientId: p.id, type: "OUTPATIENT", doctorId: null });
                                   window.location.href = "/reception";

@@ -4,6 +4,7 @@ import { useRouter, useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { DebtBanner } from "@/components/DebtBadge";
 import { NursePrescribeModal } from "@/components/NursePrescribeModal";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
@@ -134,6 +135,7 @@ export default function RecordVitalsPage() {
     <>
       <TopBar title="Record Vitals" subtitle={visit ? `Patient: ${(visit.patient ? visit.patient.firstName + ' ' + visit.patient.lastName : '')} • ${visit.patient?.hospitalNumber}` : ""} />
       <div className="page-content">
+        <DebtBanner patientId={visit?.patientId} />
         <form onSubmit={handleSubmit}>
           <div className="glass animate-fade-up" style={{ padding: 28, maxWidth: 800 }}>
 
