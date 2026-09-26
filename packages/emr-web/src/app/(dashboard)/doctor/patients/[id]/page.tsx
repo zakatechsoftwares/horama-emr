@@ -10,11 +10,13 @@ import ConsentHistoryPanel from "@/components/consent/ConsentHistoryPanel";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 import { LegacyDocumentsSection } from "@/components/LegacyDocumentsSection";
 import { ScanImage } from "@/components/ScanImage";
+import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology/RadiologyImageViewer";
 
 export default function DoctorPatientProfilePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [scanViewer, setScanViewer] = useState<{ images: RadiologyImageItem[]; index: number; title: string } | null>(null);
 
   const { data: patient, isLoading } = useQuery({
     queryKey: ["patient", id],
@@ -289,9 +291,21 @@ export default function DoctorPatientProfilePage() {
                                   {inv.resultData?.images && Array.isArray(inv.resultData.images) && inv.resultData.images.length > 0 && (
                                     <div style={{ display: "flex", gap: 8, marginTop: 8, overflowX: "auto" }}>
                                       {inv.resultData.images.map((img: any, imgIdx: number) => (
-                                        <a key={imgIdx} href={img.url} target="_blank" rel="noreferrer" title={img.caption || img.name} style={{ display: "inline-block", textDecoration: "none" }}>
-                                          <ScanImage src={img.url} mimeType={img.mimeType} alt={img.name} style={{ width: 60, height: 60, objectFit: "cover", borderRadius: 4, border: "1px solid var(--teal-500)" }} />
-                                        </a>
+                                        <button
+                                          key={imgIdx}
+                                          type="button"
+                                          onClick={() => setScanViewer({ images: inv.resultData.images, index: imgIdx, title: inv.service?.name || "Scan" })}
+                                          title={img.caption || img.name}
+                                          style={{ display: "inline-block", padding: 0, background: "none", border: "none", cursor: "pointer" }}
+                                        >
+                                          {img.isDicom ? (
+                                            <div style={{ width: 60, height: 60, borderRadius: 4, border: "1px solid var(--teal-500)", background: "#0f172a", color: "#38bdf8", fontSize: "0.65rem", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                                              DICOM
+                                            </div>
+                                          ) : (
+                                            <ScanImage src={img.url} mimeType={img.mimeType} alt={img.name} style={{ width: 60, height: 60, objectFit: "cover", borderRadius: 4, border: "1px solid var(--teal-500)" }} />
+                                          )}
+                                        </button>
                                       ))}
                                     </div>
                                   )}
@@ -397,6 +411,14 @@ export default function DoctorPatientProfilePage() {
       </div>
       {showHistoryModal && (
         <PatientHistoryModal patientId={id} onClose={() => setShowHistoryModal(false)} />
+      )}
+      {scanViewer && (
+        <RadiologyImageViewer
+          images={scanViewer.images}
+          initialIndex={scanViewer.index}
+          title={scanViewer.title}
+          onClose={() => setScanViewer(null)}
+        />
       )}
     </>
   );

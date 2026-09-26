@@ -8,6 +8,7 @@ import {
   parseVolusonDicomHeader,
   isDicomListenerActive,
   attachVolusonScanToInvestigation,
+  unassignVolusonScan,
   isDicomByContent
 } from "../services/volusonDicomService";
 import { uploadToDrive } from "../services/driveService";
@@ -126,6 +127,21 @@ router.patch(
   }
 );
 
+// PATCH /api/voluson/received-scans/:id/unassign — take a scan off the patient it
+// was assigned to (auto-matched or manual) and make it assignable again.
+router.patch(
+  "/received-scans/:id/unassign",
+  authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTIST, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const scan = await unassignVolusonScan(req.params.id as string);
+      return res.json({ ok: true, scan });
+    } catch (error: any) {
+      return res.status(400).json({ error: error.message || "Failed to unassign scan" });
+    }
+  }
+);
+
 // POST /api/voluson/auto-import — Direct DICOM / image upload from Voluson USB or Network Drive
 router.post("/auto-import", authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTIST, UserRole.DOCTOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
@@ -150,7 +166,7 @@ router.post("/auto-import", authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTI
 
     let fileUrl = "";
     try {
-      fileUrl = await uploadToDrive(base64Data, mimeType, nameToUse);
+      fileUrl = await uploadToDrive(base64Data, mimeType, nameToUse, { private: true });
     } catch (e: any) {
       console.warn("[Voluson Import] Drive upload fallback to data URI:", e.message);
       fileUrl = base64Data.startsWith("data:") ? base64Data : `data:${mimeType};base64,${base64Data}`;

@@ -6,6 +6,7 @@ import { NotificationType, UserRole } from "@emr/shared";
 import { sendWhatsappMessage } from "../services/whatsappService";
 import { Prisma, BloodGroup } from "@prisma/client";
 import { uploadToDrive, downloadFromDrive } from "../services/driveService";
+import { restoreVolusonScanToFeed } from "../services/volusonDicomService";
 import { generateInvoiceNumber } from "../services/numberService";
 import { recalculateInsuranceInvoice, chargeDeferredAccount, autoDeductFamilyAccountBalance } from "../services/invoiceService";
 import { investigationToFhirDiagnosticReport } from "../services/fhirMcsMapper";
@@ -1059,7 +1060,7 @@ router.post(
       
       let imageUrl = "";
       try {
-        imageUrl = await uploadToDrive(base64Data, mimeType || "image/png", nameToUse);
+        imageUrl = await uploadToDrive(base64Data, mimeType || "image/png", nameToUse, { private: true });
       } catch (e: any) {
         console.warn("Drive upload fallback to data URI:", e.message);
         imageUrl = base64Data.startsWith("data:") ? base64Data : `data:${mimeType || "image/png"};base64,${base64Data}`;
@@ -1114,6 +1115,7 @@ router.delete(
       const existingData: any = inv.resultData || {};
       const existingImages = Array.isArray(existingData.images) ? existingData.images : [];
 
+      const removedImage = existingImages.find((img: any) => img.id === imageId);
       const filteredImages = existingImages.filter((img: any) => img.id !== imageId);
       const updatedResultData = {
         ...existingData,
@@ -1124,6 +1126,12 @@ router.delete(
         where: { id: id as string },
         data: { resultData: updatedResultData },
       });
+
+      // A scan that came in from the Voluson (ids are prefixed voluson_) goes back
+      // on the live feed as unassigned, so it can be assigned to a patient again.
+      if (removedImage && String(removedImage.id).startsWith("voluson_") && removedImage.url) {
+        restoreVolusonScanToFeed(removedImage);
+      }
 
       return res.json({ ok: true, images: filteredImages });
     } catch (error: any) {

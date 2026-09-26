@@ -258,6 +258,74 @@ export async function attachVolusonScanToInvestigation(scanId: string, investiga
 }
 
 /**
+ * Put a scan that was just taken off an investigation back on the live feed as
+ * unassigned, so it can be assigned to a patient again. If it's still in the
+ * in-memory feed (matched by file URL) it just loses its match; otherwise —
+ * it scrolled out of the last 50, or the server restarted since it arrived —
+ * it's rebuilt from the removed image entry, which carries everything the feed
+ * row needs.
+ */
+export function restoreVolusonScanToFeed(image: {
+  url: string;
+  name?: string;
+  isDicom?: boolean;
+  biometrics?: VolusonBiometrics;
+  uploadedAt?: string;
+}): void {
+  const existing = receivedVolusonScans.find((s) => s.fileUrl === image.url);
+  if (existing) {
+    existing.matchedInvestigationId = undefined;
+    return;
+  }
+
+  const filename = image.name || "scan.dcm";
+  receivedVolusonScans.unshift({
+    id: `voluson_scan_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+    modality: "US",
+    filename,
+    fileUrl: image.url,
+    isDicom: image.isDicom ?? filename.toLowerCase().endsWith(".dcm"),
+    biometrics: image.biometrics,
+    receivedAt: image.uploadedAt || new Date().toISOString(),
+  });
+  if (receivedVolusonScans.length > 50) receivedVolusonScans.pop();
+}
+
+/**
+ * Take a scan off the investigation it was assigned to (whether auto-matched or
+ * assigned by hand) and make it assignable again — e.g. it went to the wrong
+ * patient. Removes the image entry from that investigation's resultData.images
+ * and clears the feed entry's match.
+ */
+export async function unassignVolusonScan(scanId: string): Promise<VolusonDicomScan> {
+  const scan = receivedVolusonScans.find((s) => s.id === scanId);
+  if (!scan) {
+    throw new Error("Scan not found in the live feed — it may have scrolled out of the last 50 received scans.");
+  }
+  const investigationId = scan.matchedInvestigationId;
+  if (!investigationId) {
+    throw new Error("This scan isn't assigned to a patient.");
+  }
+
+  const inv = await prisma.investigation.findUniqueOrThrow({ where: { id: investigationId } });
+  const existingData: any = inv.resultData || {};
+  const existingImages = Array.isArray(existingData.images) ? existingData.images : [];
+
+  await prisma.investigation.update({
+    where: { id: investigationId },
+    data: {
+      resultData: {
+        ...existingData,
+        images: existingImages.filter((img: any) => img.url !== scan.fileUrl),
+      },
+    },
+  });
+
+  scan.matchedInvestigationId = undefined;
+  return scan;
+}
+
+/**
  * Fetch list of recently received Voluson scans
  */
 export function getReceivedVolusonScans(): VolusonDicomScan[] {
@@ -374,7 +442,7 @@ async function handleIncomingDicomFile(filePath: string) {
 
     let fileUrl: string;
     try {
-      fileUrl = await uploadToDrive(base64Data, "application/dicom", filename);
+      fileUrl = await uploadToDrive(base64Data, "application/dicom", filename, { private: true });
     } catch (e: any) {
       console.warn("[GE Voluson DICOM Listener] Drive upload fallback to data URI:", e.message);
       fileUrl = `data:application/dicom;base64,${base64Data}`;
