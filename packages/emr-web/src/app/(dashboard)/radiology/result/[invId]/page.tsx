@@ -8,6 +8,7 @@ import { TopBar } from "@/components/TopBar";
 import { useReactToPrint } from "react-to-print";
 import { PrintableRadiologyReport } from "@/components/print/PrintableRadiologyReport";
 import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology/RadiologyImageViewer";
+import { ScanImage } from "@/components/ScanImage";
 import toast from "react-hot-toast";
 import { Upload, Trash2, Eye, FileText, Image as ImageIcon } from "lucide-react";
 
@@ -331,7 +332,7 @@ export default function RadiologyResultPage() {
                           <span>DICOM .DCM</span>
                         </div>
                       ) : (
-                        <img src={img.url} alt={img.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                        <ScanImage src={img.url} mimeType={img.mimeType} alt={img.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                       )}
                       <span className="badge badge-teal" style={{ position: "absolute", bottom: 4, right: 4, fontSize: "0.65rem", background: "rgba(0,0,0,0.7)" }}>
                         👁️ View
