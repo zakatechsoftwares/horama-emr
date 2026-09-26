@@ -68,8 +68,13 @@ router.get("/config", async (req: AuthRequest, res: Response) => {
 
 // GET /api/voluson/received-scans — List recently transmitted DICOM scans
 router.get("/received-scans", async (req: AuthRequest, res: Response) => {
-  const scans = getReceivedVolusonScans();
-  res.json({ scans });
+  try {
+    const scans = await getReceivedVolusonScans();
+    res.json({ scans });
+  } catch (error: any) {
+    console.error("Error loading received Voluson scans:", error);
+    res.status(500).json({ error: error.message || "Failed to load received scans" });
+  }
 });
 
 // PATCH /api/voluson/received-scans/:id/assign — manually attach a live-feed
