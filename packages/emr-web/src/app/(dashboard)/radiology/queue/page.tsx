@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { DebtBadge } from "@/components/DebtBadge";
 import Link from "next/link";
+import { format } from "date-fns";
 import { Radio } from "lucide-react";
 import { VolusonIntegrationModal } from "@/components/radiology/VolusonIntegrationModal";
 import { useWebSocket } from "@/hooks/useWebSocket";
@@ -116,6 +117,7 @@ export default function RadiologyQueuePage() {
               <tr>
                 <th>Patient</th>
                 <th>Requested Scan</th>
+                <th>Ordered</th>
                 <th>Priority</th>
                 <th>Referring Doctor</th>
                 <th>Indications</th>
@@ -124,9 +126,9 @@ export default function RadiologyQueuePage() {
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>Loading imaging queue...</td></tr>
+                <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>Loading imaging queue...</td></tr>
               ) : displayQueue.length === 0 ? (
-                <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>🎉 Radiology queue is clear</td></tr>
+                <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>🎉 Radiology queue is clear</td></tr>
               ) : (
                 displayQueue.map((inv) => (
                   <tr key={inv.id} style={{ background: inv.urgency === "STAT" ? "rgba(239,68,68,0.04)" : undefined }}>
@@ -135,6 +137,7 @@ export default function RadiologyQueuePage() {
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.encounter.patient.hospitalNumber}</div>
                     </td>
                     <td style={{ fontWeight: 600, color: "var(--teal-400)" }}>{inv.service.name}</td>
+                    <td style={{ fontSize: "0.85rem", whiteSpace: "nowrap" }}>{format(new Date(inv.createdAt), "PPP p")}</td>
                     <td>
                       <span className={`badge ${priorityClasses[inv.urgency] || "badge-slate"}`}>
                         {statusText[inv.urgency] || inv.urgency}
