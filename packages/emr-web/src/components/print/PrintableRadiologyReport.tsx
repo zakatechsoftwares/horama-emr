@@ -3,6 +3,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { VerificationQR } from './VerificationQR';
+import { ScanImage } from '../ScanImage';
 
 interface PrintableRadiologyReportProps {
   radResult: any;
@@ -128,7 +129,7 @@ export const PrintableRadiologyReport = React.forwardRef<HTMLDivElement, Printab
                           🩻 DICOM SCAN DATA
                         </div>
                       ) : (
-                        <img src={img.url} alt={img.name} style={{ height: 120, width: "100%", objectFit: "contain", borderRadius: 4, background: "#000" }} />
+                        <ScanImage src={img.url} mimeType={img.mimeType} alt={img.name} style={{ height: 120, width: "100%", objectFit: "contain", borderRadius: 4, background: "#000" }} />
                       )}
                       <div style={{ fontSize: "0.75rem", color: "#475569", marginTop: 6, fontWeight: 600 }}>{img.caption || img.name}</div>
                     </div>

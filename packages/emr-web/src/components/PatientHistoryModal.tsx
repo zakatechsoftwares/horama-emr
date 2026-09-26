@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { bloodGroupLabel } from "@/lib/bloodLabels";
 import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology/RadiologyImageViewer";
+import { ScanImage } from "@/components/ScanImage";
 
 const statusBadge = (status: string) => {
   const colors: any = {
@@ -986,7 +987,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                                             style={{ width: 130, background: "rgba(0,0,0,0.3)", borderRadius: 6, padding: 6, border: "1px solid var(--border-color)", textAlign: "center", cursor: "pointer" }}
                                           >
                                             {isImg ? (
-                                              <img src={img.url} alt={img.caption || img.name} style={{ width: "100%", height: 80, objectFit: "cover", borderRadius: 4 }} />
+                                              <ScanImage src={img.url} mimeType={img.mimeType} alt={img.caption || img.name} style={{ width: "100%", height: 80, objectFit: "cover", borderRadius: 4 }} />
                                             ) : (
                                               <div style={{ height: 80, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.05)", borderRadius: 4 }}>
                                                 <span style={{ fontSize: "1.3rem" }}>🩻</span>
