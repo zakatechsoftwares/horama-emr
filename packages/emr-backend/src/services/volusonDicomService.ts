@@ -374,7 +374,7 @@ async function handleIncomingDicomFile(filePath: string) {
 
     let fileUrl: string;
     try {
-      fileUrl = await uploadToDrive(base64Data, "application/dicom", filename);
+      fileUrl = await uploadToDrive(base64Data, "application/dicom", filename, { private: true });
     } catch (e: any) {
       console.warn("[GE Voluson DICOM Listener] Drive upload fallback to data URI:", e.message);
       fileUrl = `data:application/dicom;base64,${base64Data}`;

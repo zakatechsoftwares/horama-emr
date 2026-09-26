@@ -1059,7 +1059,7 @@ router.post(
       
       let imageUrl = "";
       try {
-        imageUrl = await uploadToDrive(base64Data, mimeType || "image/png", nameToUse);
+        imageUrl = await uploadToDrive(base64Data, mimeType || "image/png", nameToUse, { private: true });
       } catch (e: any) {
         console.warn("Drive upload fallback to data URI:", e.message);
         imageUrl = base64Data.startsWith("data:") ? base64Data : `data:${mimeType || "image/png"};base64,${base64Data}`;

@@ -236,6 +236,28 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
     setPan({ x: 0, y: 0 });
   };
 
+  // Goes through the same fetch path as the preview (Drive files are private and
+  // only readable via the API), then saves the bytes as a normal file download.
+  const handleDownload = async () => {
+    if (!currentImg) return;
+    try {
+      const buffer = await fetchScanBuffer(currentImg.url);
+      const isDicomFile = currentImg.isDicom || currentImg.name?.toLowerCase().endsWith(".dcm");
+      const filename = isDicomFile && !/\.dcm$/i.test(currentImg.name || "") ? `${currentImg.name || "scan"}.dcm` : currentImg.name || "scan";
+      const objectUrl = URL.createObjectURL(new Blob([buffer], { type: currentImg.mimeType || "application/octet-stream" }));
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (err) {
+      console.error("Error downloading scan:", err);
+      window.alert("Couldn't download this file. Please try again.");
+    }
+  };
+
   if (images.length === 0 || !currentImg) return null;
 
   const isDicom = currentImg.isDicom || currentImg.name?.toLowerCase().endsWith(".dcm");
@@ -337,17 +359,14 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
             >
               <Info size={16} />
             </button>
-            <a 
-              href={currentImg.url} 
-              download={currentImg.name} 
-              target="_blank" 
-              rel="noreferrer"
+            <button
               className="btn btn-secondary btn-sm"
+              onClick={handleDownload}
               title="Download Scan"
-              style={{ background: "rgba(255,255,255,0.1)", color: "#fff", border: "none", textDecoration: "none" }}
+              style={{ background: "rgba(255,255,255,0.1)", color: "#fff", border: "none" }}
             >
               <Download size={16} />
-            </a>
+            </button>
             <button 
               className="btn btn-secondary btn-sm" 
               onClick={onClose}
