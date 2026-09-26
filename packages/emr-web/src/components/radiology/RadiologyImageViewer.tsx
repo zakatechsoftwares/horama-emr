@@ -117,7 +117,9 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
 
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext("2d");
-      if (!canvas || !ctx) return;
+      if (!canvas || !ctx) {
+        throw new Error("The image canvas isn't ready — please close and reopen the viewer.");
+      }
       canvas.width = columns;
       canvas.height = rows;
       const imgData = ctx.createImageData(columns, rows);
@@ -436,26 +438,41 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
             }}
           >
             {isDicom ? (
-              isLoadingDicom ? (
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, color: "#94a3b8" }}>
-                  <RefreshCw size={32} style={{ animation: "dicom-spin 1s linear infinite" }} />
-                  <span style={{ fontSize: "0.85rem" }}>Decoding DICOM pixel data…</span>
-                  <style>{`@keyframes dicom-spin { to { transform: rotate(360deg); } }`}</style>
-                </div>
-              ) : renderError ? (
-                <div
+              <>
+                {isLoadingDicom && (
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, color: "#94a3b8" }}>
+                    <RefreshCw size={32} style={{ animation: "dicom-spin 1s linear infinite" }} />
+                    <span style={{ fontSize: "0.85rem" }}>Decoding DICOM pixel data…</span>
+                    <style>{`@keyframes dicom-spin { to { transform: rotate(360deg); } }`}</style>
+                  </div>
+                )}
+                {!isLoadingDicom && renderError && (
+                  <div
+                    style={{
+                      display: "flex", flexDirection: "column", alignItems: "center", gap: 12,
+                      maxWidth: 420, textAlign: "center", padding: 24, color: "#fca5a5",
+                      background: "rgba(127,29,29,0.15)", border: "1px solid rgba(248,113,113,0.3)", borderRadius: 8,
+                    }}
+                  >
+                    <AlertTriangle size={32} />
+                    <span style={{ fontSize: "0.9rem", lineHeight: 1.5 }}>{renderError}</span>
+                  </div>
+                )}
+                {/* Always mounted (just hidden while loading / on error): the decoder
+                    draws into canvasRef.current, which must exist by the time the
+                    file has loaded — unmounting it behind the spinner left it null
+                    and the render silently did nothing. */}
+                <canvas
+                  ref={canvasRef}
                   style={{
-                    display: "flex", flexDirection: "column", alignItems: "center", gap: 12,
-                    maxWidth: 420, textAlign: "center", padding: 24, color: "#fca5a5",
-                    background: "rgba(127,29,29,0.15)", border: "1px solid rgba(248,113,113,0.3)", borderRadius: 8,
+                    display: isLoadingDicom || renderError ? "none" : "block",
+                    maxWidth: "82vw",
+                    maxHeight: "82vh",
+                    borderRadius: 8,
+                    boxShadow: "0 0 30px rgba(0,0,0,0.8)",
                   }}
-                >
-                  <AlertTriangle size={32} />
-                  <span style={{ fontSize: "0.9rem", lineHeight: 1.5 }}>{renderError}</span>
-                </div>
-              ) : (
-                <canvas ref={canvasRef} style={{ borderRadius: 8, boxShadow: "0 0 30px rgba(0,0,0,0.8)" }} />
-              )
+                />
+              </>
             ) : (
               <ScanImage
                 src={currentImg.url}
