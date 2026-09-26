@@ -17,7 +17,12 @@ const getDriveClient = () => {
   return google.drive({ version: "v3", auth: oAuth2Client });
 };
 
-export const uploadToDrive = async (base64Data: string, mimeType: string, filename: string): Promise<string> => {
+export const uploadToDrive = async (
+  base64Data: string,
+  mimeType: string,
+  filename: string,
+  options: { private?: boolean } = {}
+): Promise<string> => {
   const drive = getDriveClient();
 
   try {
@@ -40,10 +45,11 @@ export const uploadToDrive = async (base64Data: string, mimeType: string, filena
       fields: "id, webViewLink",
     });
 
+    // Anything the app serves itself (patient scans — see downloadFromDrive) can
+    // stay private to the hospital's Drive account. Other callers link the raw
+    // Drive URL straight into the UI, so they still need the public link.
     const fileId = response.data.id;
-
-    if (fileId) {
-      // Allow anyone with the link to view the file
+    if (fileId && !options.private) {
       await drive.permissions.create({
         fileId: fileId,
         requestBody: {
