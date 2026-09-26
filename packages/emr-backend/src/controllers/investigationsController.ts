@@ -5,7 +5,7 @@ import { notifyRoles, notifyUser, rolesForInvestigationCategories } from "../lib
 import { NotificationType, UserRole } from "@emr/shared";
 import { sendWhatsappMessage } from "../services/whatsappService";
 import { Prisma, BloodGroup } from "@prisma/client";
-import { uploadToDrive } from "../services/driveService";
+import { uploadToDrive, downloadFromDrive } from "../services/driveService";
 import { generateInvoiceNumber } from "../services/numberService";
 import { recalculateInsuranceInvoice, chargeDeferredAccount, autoDeductFamilyAccountBalance } from "../services/invoiceService";
 import { investigationToFhirDiagnosticReport } from "../services/fhirMcsMapper";
@@ -1019,6 +1019,26 @@ router.post(
     return res.json(inv);
   }
 );
+
+// GET /api/investigations/drive-file/:fileId — streams a scan/attachment stored in
+// Google Drive back to the browser. Stored image URLs are Drive viewer-page links
+// (HTML, and Drive sends no CORS headers), so the frontend can't read the actual
+// bytes from them directly — it fetches them here instead. Only files this app
+// created are reachable (the Drive token uses the drive.file scope).
+router.get("/drive-file/:fileId", async (req: AuthRequest, res: Response) => {
+  const fileId = String(req.params.fileId);
+  if (!/^[\w-]{10,}$/.test(fileId)) {
+    return res.status(400).json({ error: "Invalid file id" });
+  }
+  try {
+    const { buffer, mimeType } = await downloadFromDrive(fileId);
+    res.setHeader("Content-Type", mimeType);
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    return res.send(buffer);
+  } catch (error: any) {
+    return res.status(502).json({ error: error.message || "Failed to fetch file from storage" });
+  }
+});
 
 // POST /api/investigations/:id/upload-image — Upload DICOM / Scan Image
 router.post(
