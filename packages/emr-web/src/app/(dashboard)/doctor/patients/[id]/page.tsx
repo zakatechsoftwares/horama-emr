@@ -9,6 +9,7 @@ import { useAuthStore } from "@/store/authStore";
 import ConsentHistoryPanel from "@/components/consent/ConsentHistoryPanel";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 import { LegacyDocumentsSection } from "@/components/LegacyDocumentsSection";
+import { ScanImage } from "@/components/ScanImage";
 
 export default function DoctorPatientProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -289,7 +290,7 @@ export default function DoctorPatientProfilePage() {
                                     <div style={{ display: "flex", gap: 8, marginTop: 8, overflowX: "auto" }}>
                                       {inv.resultData.images.map((img: any, imgIdx: number) => (
                                         <a key={imgIdx} href={img.url} target="_blank" rel="noreferrer" title={img.caption || img.name} style={{ display: "inline-block", textDecoration: "none" }}>
-                                          <img src={img.url} alt={img.name} style={{ width: 60, height: 60, objectFit: "cover", borderRadius: 4, border: "1px solid var(--teal-500)" }} />
+                                          <ScanImage src={img.url} mimeType={img.mimeType} alt={img.name} style={{ width: 60, height: 60, objectFit: "cover", borderRadius: 4, border: "1px solid var(--teal-500)" }} />
                                         </a>
                                       ))}
                                     </div>

@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { ZoomIn, ZoomOut, RotateCw, FlipHorizontal, Sun, RefreshCw, X, Download, Info, ChevronLeft, ChevronRight, Eye, AlertTriangle } from "lucide-react";
 import dicomParser from "dicom-parser";
+import { fetchScanBuffer } from "@/lib/driveFile";
+import { ScanImage } from "@/components/ScanImage";
 
 // Transfer syntaxes whose pixel data is stored uncompressed and contiguous —
 // the only two we can read directly with a typed-array view into the raw
@@ -80,17 +82,7 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
     setIsLoadingDicom(true);
     setRenderError(null);
     try {
-      let buffer: ArrayBuffer;
-      if (url.startsWith("data:")) {
-        const base64Str = url.split(",")[1];
-        const binaryStr = atob(base64Str);
-        const bytes = new Uint8Array(binaryStr.length);
-        for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
-        buffer = bytes.buffer;
-      } else {
-        const res = await fetch(url);
-        buffer = await res.arrayBuffer();
-      }
+      const buffer = await fetchScanBuffer(url);
 
       const byteArray = new Uint8Array(buffer);
       const dataSet = dicomParser.parseDicom(byteArray);
@@ -212,7 +204,13 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
       });
     } catch (err: any) {
       console.error("Error parsing DICOM:", err);
-      setRenderError(err.message || "Couldn't render a preview of this DICOM file.");
+      // dicom-parser throws plain strings rather than Error objects, which used to
+      // fall through to the generic message and hide the real reason.
+      if (typeof err === "string") {
+        setRenderError(`Couldn't read this file as DICOM (${err})`);
+      } else {
+        setRenderError(err?.message || "Couldn't render a preview of this DICOM file.");
+      }
     } finally {
       setIsLoadingDicom(false);
     }
@@ -440,9 +438,10 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
                 <canvas ref={canvasRef} style={{ borderRadius: 8, boxShadow: "0 0 30px rgba(0,0,0,0.8)" }} />
               )
             ) : (
-              <img 
-                src={currentImg.url} 
-                alt={currentImg.name} 
+              <ScanImage
+                src={currentImg.url}
+                mimeType={currentImg.mimeType}
+                alt={currentImg.name}
                 style={{ 
                   maxHeight: "82vh", 
                   maxWidth: "82vw", 
@@ -512,7 +511,7 @@ export function RadiologyImageViewer({ images = [], initialIndex = 0, onClose, t
                   DICOM
                 </div>
               ) : (
-                <img src={img.url} alt={img.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <ScanImage src={img.url} mimeType={img.mimeType} alt={img.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
               )}
             </div>
           ))}
