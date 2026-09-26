@@ -1130,7 +1130,10 @@ router.delete(
       // A scan that came in from the Voluson (ids are prefixed voluson_) goes back
       // on the live feed as unassigned, so it can be assigned to a patient again.
       if (removedImage && String(removedImage.id).startsWith("voluson_") && removedImage.url) {
-        restoreVolusonScanToFeed(removedImage);
+        // The image is already removed; a failure to relist it shouldn't fail the delete.
+        await restoreVolusonScanToFeed(removedImage).catch((err) =>
+          console.error("[Voluson] Failed to put removed scan back on the feed:", err)
+        );
       }
 
       return res.json({ ok: true, images: filteredImages });
