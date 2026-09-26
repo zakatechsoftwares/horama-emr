@@ -1,4 +1,5 @@
 import prisma from "../lib/prisma";
+import { Prisma } from "@prisma/client";
 import { spawn, ChildProcess } from "child_process";
 import path from "path";
 import fs from "fs";
@@ -32,8 +33,49 @@ export interface VolusonDicomScan {
   matchedInvestigationId?: string;
 }
 
-// In-memory cache of received Voluson scans for instant real-time fetching
-const receivedVolusonScans: VolusonDicomScan[] = [];
+// Scans live in the voluson_scans table (not server memory) so the feed survives
+// redeploys. The list shows the newest FEED_SIZE; only the newest MAX_KEPT_SCANS
+// are kept, so the table can't grow without bound.
+const FEED_SIZE = 50;
+const MAX_KEPT_SCANS = 200;
+
+function toScan(row: {
+  id: string;
+  patientHospitalNumber: string | null;
+  patientName: string | null;
+  accessionNumber: string | null;
+  modality: string;
+  filename: string;
+  fileUrl: string;
+  isDicom: boolean;
+  biometrics: unknown;
+  matchedInvestigationId: string | null;
+  receivedAt: Date;
+}): VolusonDicomScan {
+  return {
+    id: row.id,
+    patientHospitalNumber: row.patientHospitalNumber ?? undefined,
+    patientName: row.patientName ?? undefined,
+    accessionNumber: row.accessionNumber ?? undefined,
+    modality: row.modality,
+    filename: row.filename,
+    fileUrl: row.fileUrl,
+    isDicom: row.isDicom,
+    biometrics: (row.biometrics as VolusonBiometrics | null) ?? undefined,
+    receivedAt: row.receivedAt.toISOString(),
+    matchedInvestigationId: row.matchedInvestigationId ?? undefined,
+  };
+}
+
+async function pruneOldScans(): Promise<void> {
+  const newest = await prisma.volusonScan.findMany({
+    orderBy: { receivedAt: "desc" },
+    take: MAX_KEPT_SCANS,
+    select: { id: true },
+  });
+  if (newest.length < MAX_KEPT_SCANS) return;
+  await prisma.volusonScan.deleteMany({ where: { id: { notIn: newest.map((s) => s.id) } } });
+}
 
 /**
  * Detect a real DICOM Part 10 file by its actual magic bytes ("DICM" at
@@ -210,23 +252,21 @@ export async function registerVolusonScan(scanItem: {
     }
   }
 
-  const registeredScan: VolusonDicomScan = {
-    id: `voluson_scan_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
-    patientHospitalNumber: hospitalNum,
-    accessionNumber: accession,
-    modality: "US",
-    filename: scanItem.filename,
-    fileUrl: scanItem.fileUrl,
-    isDicom,
-    biometrics,
-    receivedAt: new Date().toISOString(),
-    matchedInvestigationId,
-  };
+  const row = await prisma.volusonScan.create({
+    data: {
+      patientHospitalNumber: hospitalNum,
+      accessionNumber: accession,
+      modality: "US",
+      filename: scanItem.filename,
+      fileUrl: scanItem.fileUrl,
+      isDicom,
+      biometrics: biometrics as Prisma.InputJsonValue,
+      matchedInvestigationId,
+    },
+  });
+  await pruneOldScans();
 
-  receivedVolusonScans.unshift(registeredScan);
-  if (receivedVolusonScans.length > 50) receivedVolusonScans.pop();
-
-  return registeredScan;
+  return toScan(row);
 }
 
 /**
@@ -237,9 +277,9 @@ export async function registerVolusonScan(scanItem: {
  * entry's matchedInvestigationId so the feed reflects the match immediately.
  */
 export async function attachVolusonScanToInvestigation(scanId: string, investigationId: string): Promise<VolusonDicomScan> {
-  const scan = receivedVolusonScans.find((s) => s.id === scanId);
+  const scan = await prisma.volusonScan.findUnique({ where: { id: scanId } });
   if (!scan) {
-    throw new Error("Scan not found in the live feed — it may have scrolled out of the last 50 received scans.");
+    throw new Error("Scan not found — it may have been cleared from the list.");
   }
   if (scan.matchedInvestigationId) {
     throw new Error("This scan is already assigned to an investigation.");
@@ -250,45 +290,48 @@ export async function attachVolusonScanToInvestigation(scanId: string, investiga
     filename: scan.filename,
     isDicom: scan.isDicom,
     caption: "GE Voluson Scan (manually assigned)",
-    biometrics: scan.biometrics || {},
+    biometrics: (scan.biometrics as VolusonBiometrics | null) || {},
   });
 
-  scan.matchedInvestigationId = investigationId;
-  return scan;
+  const updated = await prisma.volusonScan.update({
+    where: { id: scanId },
+    data: { matchedInvestigationId: investigationId },
+  });
+  return toScan(updated);
 }
 
 /**
  * Put a scan that was just taken off an investigation back on the live feed as
- * unassigned, so it can be assigned to a patient again. If it's still in the
- * in-memory feed (matched by file URL) it just loses its match; otherwise —
- * it scrolled out of the last 50, or the server restarted since it arrived —
- * it's rebuilt from the removed image entry, which carries everything the feed
- * row needs.
+ * unassigned, so it can be assigned to a patient again. If its feed row still
+ * exists (matched by file URL) it just loses its match; otherwise — it was pruned
+ * as one of the oldest — it's rebuilt from the removed image entry, which carries
+ * everything the feed row needs.
  */
-export function restoreVolusonScanToFeed(image: {
+export async function restoreVolusonScanToFeed(image: {
   url: string;
   name?: string;
   isDicom?: boolean;
   biometrics?: VolusonBiometrics;
   uploadedAt?: string;
-}): void {
-  const existing = receivedVolusonScans.find((s) => s.fileUrl === image.url);
+}): Promise<void> {
+  const existing = await prisma.volusonScan.findFirst({ where: { fileUrl: image.url }, select: { id: true } });
   if (existing) {
-    existing.matchedInvestigationId = undefined;
+    await prisma.volusonScan.update({ where: { id: existing.id }, data: { matchedInvestigationId: null } });
     return;
   }
 
   const filename = image.name || "scan.dcm";
-  receivedVolusonScans.unshift({
-    id: `voluson_scan_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
-    modality: "US",
-    filename,
-    fileUrl: image.url,
-    isDicom: image.isDicom ?? filename.toLowerCase().endsWith(".dcm"),
-    biometrics: image.biometrics,
-    receivedAt: image.uploadedAt || new Date().toISOString(),
+  await prisma.volusonScan.create({
+    data: {
+      modality: "US",
+      filename,
+      fileUrl: image.url,
+      isDicom: image.isDicom ?? filename.toLowerCase().endsWith(".dcm"),
+      biometrics: (image.biometrics || {}) as Prisma.InputJsonValue,
+      receivedAt: image.uploadedAt ? new Date(image.uploadedAt) : new Date(),
+    },
   });
-  if (receivedVolusonScans.length > 50) receivedVolusonScans.pop();
+  await pruneOldScans();
 }
 
 /**
@@ -298,9 +341,9 @@ export function restoreVolusonScanToFeed(image: {
  * and clears the feed entry's match.
  */
 export async function unassignVolusonScan(scanId: string): Promise<VolusonDicomScan> {
-  const scan = receivedVolusonScans.find((s) => s.id === scanId);
+  const scan = await prisma.volusonScan.findUnique({ where: { id: scanId } });
   if (!scan) {
-    throw new Error("Scan not found in the live feed — it may have scrolled out of the last 50 received scans.");
+    throw new Error("Scan not found — it may have been cleared from the list.");
   }
   const investigationId = scan.matchedInvestigationId;
   if (!investigationId) {
@@ -321,15 +364,20 @@ export async function unassignVolusonScan(scanId: string): Promise<VolusonDicomS
     },
   });
 
-  scan.matchedInvestigationId = undefined;
-  return scan;
+  const updated = await prisma.volusonScan.update({
+    where: { id: scanId },
+    data: { matchedInvestigationId: null },
+  });
+  return toScan(updated);
 }
 
 /**
- * Fetch list of recently received Voluson scans
+ * The most recently received Voluson scans, newest first — what the Live Scanner
+ * Feeds list shows. Stored in the database, so it survives redeploys.
  */
-export function getReceivedVolusonScans(): VolusonDicomScan[] {
-  return receivedVolusonScans;
+export async function getReceivedVolusonScans(): Promise<VolusonDicomScan[]> {
+  const rows = await prisma.volusonScan.findMany({ orderBy: { receivedAt: "desc" }, take: FEED_SIZE });
+  return rows.map(toScan);
 }
 
 // ─────────────────────────────────────────────────────────────────────────
