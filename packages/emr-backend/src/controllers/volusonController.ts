@@ -150,7 +150,7 @@ router.post("/auto-import", authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTI
 
     let fileUrl = "";
     try {
-      fileUrl = await uploadToDrive(base64Data, mimeType, nameToUse);
+      fileUrl = await uploadToDrive(base64Data, mimeType, nameToUse, { private: true });
     } catch (e: any) {
       console.warn("[Voluson Import] Drive upload fallback to data URI:", e.message);
       fileUrl = base64Data.startsWith("data:") ? base64Data : `data:${mimeType};base64,${base64Data}`;
