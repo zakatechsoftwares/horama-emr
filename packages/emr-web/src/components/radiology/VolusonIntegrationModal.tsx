@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { X, Wifi, Radio, Cpu, RefreshCw, Upload, CheckCircle2, Copy, FileCode, HardDrive, UserPlus } from "lucide-react";
+import { X, Wifi, Radio, Cpu, RefreshCw, Upload, CheckCircle2, Copy, FileCode, HardDrive, UserPlus, UserMinus } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import toast from "react-hot-toast";
 
@@ -22,6 +22,7 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
   const [assignInvestigationId, setAssignInvestigationId] = useState("");
   const [assigning, setAssigning] = useState(false);
   const [selectedScanIds, setSelectedScanIds] = useState<Set<string>>(new Set());
+  const [unassigningId, setUnassigningId] = useState<string | null>(null);
 
   // Fetch Voluson Config Settings
   const { data: config } = useQuery({
@@ -86,6 +87,20 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
       toast.error(err.response?.data?.error || "Failed to assign scan(s)");
     } finally {
       setAssigning(false);
+    }
+  };
+
+  const handleUnassignScan = async (scan: any) => {
+    if (!window.confirm(`Remove "${scan.filename}" from the patient's record and make it assignable again?`)) return;
+    setUnassigningId(scan.id);
+    try {
+      await api.patch(`/voluson/received-scans/${scan.id}/unassign`);
+      toast.success("Scan unassigned — you can assign it to a patient again");
+      refetchScans();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to unassign scan");
+    } finally {
+      setUnassigningId(null);
     }
   };
 
@@ -292,9 +307,20 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
 
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                       {scan.matchedInvestigationId ? (
-                        <span className="badge badge-teal" style={{ fontSize: "0.7rem" }}>
-                          ✓ Assigned to Patient
-                        </span>
+                        <>
+                          <span className="badge badge-teal" style={{ fontSize: "0.7rem" }}>
+                            ✓ Assigned to Patient
+                          </span>
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            style={{ display: "flex", alignItems: "center", gap: 6 }}
+                            onClick={() => handleUnassignScan(scan)}
+                            disabled={unassigningId === scan.id}
+                            title="Remove this scan from the patient's record so it can be assigned again"
+                          >
+                            <UserMinus size={14} /> {unassigningId === scan.id ? "Unassigning..." : "Unassign"}
+                          </button>
+                        </>
                       ) : (
                         <button
                           className="btn btn-secondary btn-sm"

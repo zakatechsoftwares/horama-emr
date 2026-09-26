@@ -8,6 +8,7 @@ import {
   parseVolusonDicomHeader,
   isDicomListenerActive,
   attachVolusonScanToInvestigation,
+  unassignVolusonScan,
   isDicomByContent
 } from "../services/volusonDicomService";
 import { uploadToDrive } from "../services/driveService";
@@ -122,6 +123,21 @@ router.patch(
       return res.json({ ok: failedCount === 0, assignedCount: results.length - failedCount, failedCount, results });
     } catch (error: any) {
       return res.status(400).json({ error: error.message || "Failed to assign scans" });
+    }
+  }
+);
+
+// PATCH /api/voluson/received-scans/:id/unassign — take a scan off the patient it
+// was assigned to (auto-matched or manual) and make it assignable again.
+router.patch(
+  "/received-scans/:id/unassign",
+  authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTIST, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const scan = await unassignVolusonScan(req.params.id as string);
+      return res.json({ ok: true, scan });
+    } catch (error: any) {
+      return res.status(400).json({ error: error.message || "Failed to unassign scan" });
     }
   }
 );
