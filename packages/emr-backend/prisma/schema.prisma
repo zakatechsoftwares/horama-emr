@@ -2557,3 +2557,23 @@ model TransfusionRecord {
 
   @@map("transfusion_records")
 }
+
+// A scan received from the GE Voluson (network listener, local relay, or manual
+// import). Persisted so the Live Scanner Feeds list survives redeploys instead of
+// living only in server memory.
+model VolusonScan {
+  id                     String   @id @default(uuid())
+  patientHospitalNumber  String?
+  patientName            String?
+  accessionNumber        String?
+  modality               String   @default("US")
+  filename               String
+  fileUrl                String
+  isDicom                Boolean  @default(false)
+  biometrics             Json?
+  matchedInvestigationId String?
+  receivedAt             DateTime @default(now())
+
+  @@index([receivedAt])
+  @@map("voluson_scans")
+}
