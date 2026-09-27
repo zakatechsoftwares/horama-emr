@@ -1,9 +1,11 @@
 "use client";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import { useReactToPrint } from "react-to-print";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { PrintableInvoice } from "@/components/print/PrintableInvoice";
 
 interface FamilyProfile {
   id: string;
@@ -66,6 +68,38 @@ function InvoiceBreakdown({ invoiceId }: { invoiceId: string }) {
         )}
       </tbody>
     </table>
+  );
+}
+
+// Prints a DEDUCTION transaction's underlying invoice — shares InvoiceBreakdown's
+// query cache (same queryKey) so expanding the row first doesn't trigger a second fetch.
+function PrintInvoiceButton({ invoiceId }: { invoiceId: string }) {
+  const { data: invoice } = useQuery({
+    queryKey: ["invoice-breakdown", invoiceId],
+    queryFn: () => api.get(`/billing/invoices/${invoiceId}`).then((r) => r.data),
+  });
+  const printRef = useRef<HTMLDivElement>(null);
+  const handlePrint = useReactToPrint({
+    contentRef: printRef,
+    documentTitle: `Invoice-${invoice?.invoiceNo || invoiceId}`,
+  });
+
+  return (
+    <>
+      <button
+        className="btn btn-secondary btn-sm"
+        style={{ padding: "2px 8px", fontSize: "0.72rem" }}
+        onClick={(e) => { e.stopPropagation(); handlePrint(); }}
+        disabled={!invoice}
+      >
+        🖨️ Print
+      </button>
+      {invoice && (
+        <div style={{ display: "none" }}>
+          <PrintableInvoice ref={printRef} inv={invoice} />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -241,14 +275,15 @@ export function FamilyDetailPage({ backHref }: { backHref: string }) {
                         <th style={{ textAlign: "right" }}>Amount</th>
                         <th>Notes</th>
                         <th>Processed By</th>
+                        <th>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {isLoading && (
-                        <tr><td colSpan={5} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>Loading transactions…</td></tr>
+                        <tr><td colSpan={6} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>Loading transactions…</td></tr>
                       )}
                       {!isLoading && transactions.length === 0 && (
-                        <tr><td colSpan={5} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No transactions recorded for this account yet.</td></tr>
+                        <tr><td colSpan={6} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No transactions recorded for this account yet.</td></tr>
                       )}
                       {transactions.map((t) => {
                         const expandable = isExpandable(t);
@@ -272,10 +307,13 @@ export function FamilyDetailPage({ backHref }: { backHref: string }) {
                                 {expandable && <span style={{ marginLeft: 8, fontSize: "0.72rem", color: "var(--teal-400)" }}>{expanded ? "▲ hide breakdown" : "▼ view breakdown"}</span>}
                               </td>
                               <td style={{ color: "var(--text-muted)" }}>{t.processedBy ? `${t.processedBy.firstName} ${t.processedBy.lastName}` : "System"}</td>
+                              <td>
+                                {expandable && <PrintInvoiceButton invoiceId={t.reference as string} />}
+                              </td>
                             </tr>
                             {expanded && expandable && (
                               <tr>
-                                <td colSpan={5} style={{ background: "rgba(255,255,255,0.02)" }}>
+                                <td colSpan={6} style={{ background: "rgba(255,255,255,0.02)" }}>
                                   <InvoiceBreakdown invoiceId={t.reference as string} />
                                 </td>
                               </tr>
