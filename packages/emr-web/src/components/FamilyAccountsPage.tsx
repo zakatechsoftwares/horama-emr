@@ -281,9 +281,14 @@ export function FamilyAccountsPage() {
                       <td>
                         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                           {user?.role === "CASHIER" && (
-                            <button className="btn btn-primary btn-sm" onClick={() => openDeposit(f)}>
-                              Deposit Funds
-                            </button>
+                            <>
+                              <button className="btn btn-primary btn-sm" onClick={() => openDeposit(f)}>
+                                Deposit Funds
+                              </button>
+                              <button className="btn btn-secondary btn-sm" onClick={() => router.push(`/cashier/family/${f.id}`)}>
+                                View Details
+                              </button>
+                            </>
                           )}
                           {user?.role === "ACCOUNTANT" && (
                             <button className="btn btn-secondary btn-sm" onClick={() => router.push(`/accountant/family/${f.id}`)}>
