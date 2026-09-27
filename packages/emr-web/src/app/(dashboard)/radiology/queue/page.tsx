@@ -36,8 +36,12 @@ export default function RadiologyQueuePage() {
 
   useWebSocket({ [NotificationType.INVESTIGATION_ORDERED]: () => refetch() });
 
+  // Orders older than a week are stale requests that would otherwise pile up in
+  // this queue forever — they still exist as PENDING investigations, just no
+  // longer shown here (see /nurse/admissions for the same convention).
+  const oneWeekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
   const urgencyOrder: Record<string, number> = { STAT: 0, URGENT: 1, ROUTINE: 2 };
-  let displayQueue = [...queue].sort((a, b) => {
+  let displayQueue = queue.filter((inv) => new Date(inv.createdAt).getTime() >= oneWeekAgo).sort((a, b) => {
     const urgencyDiff = (urgencyOrder[a.urgency] ?? 2) - (urgencyOrder[b.urgency] ?? 2);
     if (urgencyDiff !== 0) return urgencyDiff;
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
