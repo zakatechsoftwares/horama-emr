@@ -6,6 +6,7 @@ import { useReactToPrint } from "react-to-print";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { PrintableInvoice } from "@/components/print/PrintableInvoice";
+import { PrintableFamilyReceipt } from "@/components/print/PrintableFamilyReceipt";
 
 interface FamilyProfile {
   id: string;
@@ -99,6 +100,31 @@ function PrintInvoiceButton({ invoiceId }: { invoiceId: string }) {
           <PrintableInvoice ref={printRef} inv={invoice} />
         </div>
       )}
+    </>
+  );
+}
+
+// Prints a DEPOSIT transaction's receipt — unlike PrintInvoiceButton, needs no fetch:
+// the transaction and family objects are already loaded on this page.
+function PrintDepositReceiptButton({ transaction, family }: { transaction: FamilyTransaction; family: FamilyProfile }) {
+  const printRef = useRef<HTMLDivElement>(null);
+  const handlePrint = useReactToPrint({
+    contentRef: printRef,
+    documentTitle: `Deposit-Receipt-${family.familyName}-${new Date(transaction.createdAt).toISOString().slice(0, 10)}`,
+  });
+
+  return (
+    <>
+      <button
+        className="btn btn-secondary btn-sm"
+        style={{ padding: "2px 8px", fontSize: "0.72rem" }}
+        onClick={(e) => { e.stopPropagation(); handlePrint(); }}
+      >
+        🖨️ Print
+      </button>
+      <div style={{ display: "none" }}>
+        <PrintableFamilyReceipt ref={printRef} transaction={transaction} family={family} />
+      </div>
     </>
   );
 }
@@ -309,6 +335,7 @@ export function FamilyDetailPage({ backHref }: { backHref: string }) {
                               <td style={{ color: "var(--text-muted)" }}>{t.processedBy ? `${t.processedBy.firstName} ${t.processedBy.lastName}` : "System"}</td>
                               <td>
                                 {expandable && <PrintInvoiceButton invoiceId={t.reference as string} />}
+                                {t.type === "DEPOSIT" && family && <PrintDepositReceiptButton transaction={t} family={family} />}
                               </td>
                             </tr>
                             {expanded && expandable && (
