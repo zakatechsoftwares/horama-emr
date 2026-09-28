@@ -152,6 +152,13 @@ export function TopBar({ title, subtitle }: TopBarProps) {
   });
   const notifs = data?.notifications ?? [];
 
+  // A notification whose link can't be resolved for this user's role (see
+  // getNotificationLink) is dead weight — clicking it does nothing, which just
+  // reads as broken. Hidden from the bell entirely rather than shown disabled.
+  const visibleNotifs = notifs
+    .map((n) => ({ ...n, _link: getNotificationLink(n, user?.role) }))
+    .filter((n) => !!n._link);
+
   // Live WebSocket notifications. GENERAL is included so a time-sensitive one
   // (e.g. a doctor calling a waiting patient — see visitsController's POST
   // /visits/:id/call) reaches the bell instantly rather than waiting for the
@@ -169,11 +176,13 @@ export function TopBar({ title, subtitle }: TopBarProps) {
     [NotificationType.GENERAL]: () => refetch(),
   });
 
-  // The true total, not derived from `notifs` — that list is capped at 50 rows
-  // (unreadOnly=true), so a user with more unread than that would otherwise see
-  // the badge silently plateau instead of reflecting the real count.
-  const unreadCount = data?.unreadCount ?? 0;
-  const queueUnreadCount = notifs.filter((n) => !n.isRead && QUEUE_ALERT_TYPES.includes(n.type)).length;
+  // Derived from visibleNotifs (not data.unreadCount's true backend total) so the
+  // badge always matches what's actually in the dropdown below it — a badge
+  // count higher than the list under it (from non-linking notifications the user
+  // can never see) would just look broken. Same caveat the old backend-total
+  // comment called out still applies beyond the 50-row fetch cap either way.
+  const unreadCount = visibleNotifs.filter((n) => !n.isRead).length;
+  const queueUnreadCount = visibleNotifs.filter((n) => !n.isRead && QUEUE_ALERT_TYPES.includes(n.type)).length;
 
   // Repeating alert tone: rings every ~8s while there are unacknowledged queue
   // arrivals, and resumes automatically if a fresh one lands after the bell was
@@ -308,13 +317,13 @@ export function TopBar({ title, subtitle }: TopBarProps) {
                 </button>
               )}
             </div>
-            {notifs.length === 0 ? (
+            {visibleNotifs.length === 0 ? (
               <div style={{ padding: "24px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.875rem" }}>
                 No new notifications
               </div>
             ) : (
-              notifs.slice(0, 10).map((n) => {
-                const link = getNotificationLink(n, user?.role);
+              visibleNotifs.slice(0, 10).map((n) => {
+                const link = n._link;
                 return (
                 <div
                   key={n.id}
