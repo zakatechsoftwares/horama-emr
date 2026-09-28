@@ -74,6 +74,9 @@ export default function DoctorWardRoundPage() {
   const [showMedicalReportModal, setShowMedicalReportModal] = useState(false);
   const [showBirthCertModal, setShowBirthCertModal] = useState(false);
   const [showDeathCertModal, setShowDeathCertModal] = useState(false);
+  const [showTransferWard, setShowTransferWard] = useState(false);
+  const [transferWardId, setTransferWardId] = useState("");
+  const [transferring, setTransferring] = useState(false);
 
   // Note State
   const [reviewType, setReviewType] = useState("");
@@ -154,9 +157,15 @@ export default function DoctorWardRoundPage() {
   const [currentOtherServiceId, setCurrentOtherServiceId] = useState("");
 
   // Fetch admission
-  const { data: admission } = useQuery({
+  const { data: admission, refetch: refetchAdmission } = useQuery({
     queryKey: ["admission", admissionId],
     queryFn: () => api.get(`/inpatient/admissions/${admissionId}`).then(r => r.data),
+  });
+
+  // Wards list, for the Transfer Ward action below
+  const { data: wards = [] } = useQuery<{ id: string; name: string }[]>({
+    queryKey: ["wards"],
+    queryFn: () => api.get("/wards").then(r => r.data),
   });
 
   // Fetch inpatient billing summary for cumulative bill
@@ -236,6 +245,22 @@ export default function DoctorWardRoundPage() {
       refetchPrescriptions();
     } catch (err) {
       toast.error("Failed to recommence medication");
+    }
+  };
+
+  const handleTransferWard = async () => {
+    if (!transferWardId) return;
+    setTransferring(true);
+    try {
+      await api.post(`/admissions/${admissionId}/transfer-ward`, { wardId: transferWardId });
+      toast.success("Patient transferred — awaiting bed assignment in the new ward");
+      setShowTransferWard(false);
+      setTransferWardId("");
+      refetchAdmission();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to transfer ward");
+    } finally {
+      setTransferring(false);
     }
   };
 
@@ -578,7 +603,7 @@ export default function DoctorWardRoundPage() {
 
   return (
     <>
-      <TopBar title="Ward Round & Progress Note" subtitle={`Patient: ${(admission.patient ? admission.patient.firstName + ' ' + admission.patient.lastName : '')} | Ward: ${admission.bed?.ward?.name} (Bed ${admission.bed?.bedNo})`} />
+      <TopBar title="Ward Round & Progress Note" subtitle={`Patient: ${(admission.patient ? admission.patient.firstName + ' ' + admission.patient.lastName : '')} | Ward: ${admission.ward?.name || admission.bed?.ward?.name || "—"}${admission.bed ? ` (Bed ${admission.bed.bedNo})` : " (awaiting bed assignment)"}`} />
       
       <div className={`page-content ${activeTab === "round" ? "page-with-bottom-bar" : ""}`}>
         
@@ -642,9 +667,16 @@ export default function DoctorWardRoundPage() {
                 📄 View Discharge Summary
               </button>
             ) : (
-              <button type="button" className="btn btn-primary btn-sm" style={{ background: "var(--amber-500)", color: "#000", border: "none" }} onClick={() => router.push(`/inpatient/${admissionId}/discharge`)}>
-                🏥 Discharge Patient
-              </button>
+              <>
+                {admission.status === "ACTIVE" && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowTransferWard(true)}>
+                    🔄 Transfer Ward
+                  </button>
+                )}
+                <button type="button" className="btn btn-primary btn-sm" style={{ background: "var(--amber-500)", color: "#000", border: "none" }} onClick={() => router.push(`/inpatient/${admissionId}/discharge`)}>
+                  🏥 Discharge Patient
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -1584,6 +1616,30 @@ export default function DoctorWardRoundPage() {
             toast.success("Death Certificate issued!");
           }}
         />
+      )}
+
+      {showTransferWard && (
+        <div className="modal-backdrop">
+          <div className="glass modal-content animate-scale-in" style={{ width: "100%", maxWidth: 420, padding: 24 }}>
+            <h2 style={{ marginTop: 0, marginBottom: 8, fontSize: "1.25rem" }}>Transfer to Another Ward</h2>
+            <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", marginBottom: 20 }}>
+              Moves <strong>{admission.patient?.firstName} {admission.patient?.lastName}</strong> out of <strong>{admission.ward?.name || admission.bed?.ward?.name}</strong> — the current bed is freed and a nurse will need to assign a bed in the new ward.
+            </p>
+            <label className="form-label">New Ward</label>
+            <SearchableSelect className="form-control" value={transferWardId} onChange={e => setTransferWardId(e.target.value)} style={{ marginBottom: 24 }}>
+              <option value="">-- Select ward --</option>
+              {wards.filter(w => w.id !== admission.wardId).map(w => (
+                <option key={w.id} value={w.id}>{w.name}</option>
+              ))}
+            </SearchableSelect>
+            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+              <button className="btn btn-secondary" onClick={() => { setShowTransferWard(false); setTransferWardId(""); }} disabled={transferring}>Cancel</button>
+              <button className="btn btn-primary" onClick={handleTransferWard} disabled={!transferWardId || transferring}>
+                {transferring ? "Transferring..." : "Confirm Transfer"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );
