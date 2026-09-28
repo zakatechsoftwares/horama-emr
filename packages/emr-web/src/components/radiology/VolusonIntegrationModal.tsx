@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { X, Wifi, Radio, Cpu, RefreshCw, Upload, CheckCircle2, Copy, FileCode, HardDrive, UserPlus, UserMinus } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import toast from "react-hot-toast";
+import { format } from "date-fns";
 
 interface VolusonIntegrationModalProps {
   onClose: () => void;
@@ -295,7 +296,7 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
                           📁 {scan.filename}
                         </div>
                         <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: 2 }}>
-                          Patient ID: <b>{scan.patientHospitalNumber || "Unassigned"}</b> • Received: {new Date(scan.receivedAt).toLocaleTimeString()}
+                          Patient ID: <b>{scan.patientHospitalNumber || "Unassigned"}</b> • Received: {format(new Date(scan.receivedAt), "PPP p")}
                         </div>
                         {scan.biometrics && Object.keys(scan.biometrics).length > 0 && (
                           <div style={{ fontSize: "0.72rem", color: "#10b981", marginTop: 4, fontWeight: 600 }}>
