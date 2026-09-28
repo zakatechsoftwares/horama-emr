@@ -1,7 +1,8 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { UserRole } from "@emr/shared";
+import { UserRole, NotificationType } from "@emr/shared";
+import { notifyRoles } from "../lib/notify";
 
 const router = Router();
 router.use(authenticate);
@@ -215,6 +216,99 @@ router.patch(
     });
 
     return res.json(updated);
+  }
+);
+
+// POST /api/admissions/:id/transfer-ward — doctor moves an ACTIVE inpatient to a
+// different ward (e.g. general ward to ICU). A bed is specific to one ward, so
+// the current bed is freed immediately and the admission drops back to
+// PENDING_BED_ASSIGNMENT — re-entering the same state machine a fresh admission
+// goes through, so the nurse assigns a bed in the new ward via the existing
+// POST /:id/assign-bed. Billing is untouched here, same as the ward "repair"
+// PATCH below — neither attempts to charge a different ward's admission fee.
+router.post(
+  "/:id/transfer-ward",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { wardId, reason } = req.body;
+    if (!wardId) return res.status(400).json({ error: "wardId is required" });
+
+    const admission = await prisma.admission.findUnique({
+      where: { id: req.params.id as string },
+      include: { patient: { select: { firstName: true, lastName: true } } },
+    });
+    if (!admission) return res.status(404).json({ error: "Admission not found" });
+    if (admission.status !== "ACTIVE") {
+      return res.status(400).json({ error: "Only an active admission can be transferred to another ward" });
+    }
+    if (admission.wardId === wardId) {
+      return res.status(400).json({ error: "Patient is already in this ward" });
+    }
+
+    const newWard = await prisma.ward.findUnique({ where: { id: wardId } });
+    if (!newWard) return res.status(404).json({ error: "Ward not found" });
+
+    await prisma.$transaction(async (tx) => {
+      if (admission.bedId) {
+        await tx.bed.update({ where: { id: admission.bedId }, data: { status: "AVAILABLE" } });
+      }
+      await tx.admission.update({
+        where: { id: admission.id },
+        data: { wardId, bedId: null, status: "PENDING_BED_ASSIGNMENT" },
+      });
+    });
+
+    await notifyRoles(
+      [UserRole.NURSE],
+      NotificationType.GENERAL,
+      "Ward Transfer — Bed Needed",
+      `${admission.patient.firstName} ${admission.patient.lastName} has been transferred to ${newWard.name}${reason ? ` (${reason})` : ""} and needs a bed assignment.`,
+      { admissionId: admission.id }
+    );
+
+    return res.json({ success: true });
+  }
+);
+
+// POST /api/admissions/:id/change-bed — nurse moves an ACTIVE admission to a
+// different bed WITHIN its current ward (the original bed needs maintenance, the
+// patient asked to move, etc). Distinct from /assign-bed, which only handles the
+// initial PENDING_BED_ASSIGNMENT -> ACTIVE transition; this one frees the old bed,
+// occupies the new one, and leaves status ACTIVE throughout.
+router.post(
+  "/:id/change-bed",
+  authorize(UserRole.NURSE, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { bedId } = req.body;
+    if (!bedId) return res.status(400).json({ error: "bedId is required" });
+
+    const admission = await prisma.admission.findUnique({ where: { id: req.params.id as string } });
+    if (!admission) return res.status(404).json({ error: "Admission not found" });
+    if (admission.status !== "ACTIVE") {
+      return res.status(400).json({ error: "Admission must be active to change beds" });
+    }
+    if (admission.bedId === bedId) {
+      return res.status(400).json({ error: "Patient is already in this bed" });
+    }
+
+    const newBed = await prisma.bed.findUnique({ where: { id: bedId } });
+    if (!newBed) return res.status(404).json({ error: "Bed not found" });
+    if (newBed.wardId !== admission.wardId) {
+      return res.status(400).json({ error: "Selected bed is not in the patient's current ward" });
+    }
+    if (newBed.status !== "AVAILABLE") {
+      return res.status(400).json({ error: "Selected bed is not available" });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      if (admission.bedId) {
+        await tx.bed.update({ where: { id: admission.bedId }, data: { status: "AVAILABLE" } });
+      }
+      await tx.bed.update({ where: { id: bedId }, data: { status: "OCCUPIED" } });
+      await tx.admission.update({ where: { id: admission.id }, data: { bedId } });
+    });
+
+    return res.json({ success: true });
   }
 );
 
