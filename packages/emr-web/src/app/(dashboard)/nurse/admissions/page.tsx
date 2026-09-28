@@ -16,12 +16,13 @@ interface Admission {
   admissionType: string;
   patient: { firstName: string; lastName: string; hospitalNumber: string };
   ward: { id: string; name: string };
-  bed?: { bedNo: string; ward: { name: string } };
+  bed?: { id: string; bedNo: string; ward: { name: string } };
   admittedBy: { firstName: string; lastName: string };
 }
 
 export default function AdmissionsPage() {
   const [assigningAdmission, setAssigningAdmission] = useState<Admission | null>(null);
+  const [bedModalMode, setBedModalMode] = useState<"ASSIGN" | "CHANGE">("ASSIGN");
   const [selectedBedId, setSelectedBedId] = useState("");
   const [assigning, setAssigning] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -105,12 +106,14 @@ export default function AdmissionsPage() {
     if (!assigningAdmission || !selectedBedId) return;
     setAssigning(true);
     try {
-      await api.post(`/admissions/${assigningAdmission.id}/assign-bed`, { bedId: selectedBedId });
+      const endpoint = bedModalMode === "CHANGE" ? "change-bed" : "assign-bed";
+      await api.post(`/admissions/${assigningAdmission.id}/${endpoint}`, { bedId: selectedBedId });
       setAssigningAdmission(null);
+      setSelectedBedId("");
       refetchPending();
       refetchActive();
     } catch (err: any) {
-      toast.error(err.response?.data?.error || "Failed to assign bed");
+      toast.error(err.response?.data?.error || `Failed to ${bedModalMode === "CHANGE" ? "change" : "assign"} bed`);
     } finally {
       setAssigning(false);
     }
@@ -214,7 +217,7 @@ export default function AdmissionsPage() {
                         <td>Dr. {(adm.admittedBy ? adm.admittedBy.firstName + ' ' + adm.admittedBy.lastName : '')}</td>
                         <td>{new Date(adm.admissionDate).toLocaleString()}</td>
                         <td>
-                          <button className="btn btn-primary btn-sm" onClick={() => setAssigningAdmission(adm)}>Assign Bed</button>
+                          <button className="btn btn-primary btn-sm" onClick={() => { setBedModalMode("ASSIGN"); setAssigningAdmission(adm); }}>Assign Bed</button>
                         </td>
                       </tr>
                     ))}
@@ -318,6 +321,7 @@ export default function AdmissionsPage() {
                           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                             <span className="badge badge-green">Active</span>
                             <a href={`/nurse/admissions/${adm.id}`} className="btn btn-primary btn-sm">Open Chart</a>
+                            <button className="btn btn-secondary btn-sm" onClick={() => { setBedModalMode("CHANGE"); setAssigningAdmission(adm); }}>🛏️ Change Bed</button>
                           </div>
                         </td>
                       </tr>
@@ -335,15 +339,16 @@ export default function AdmissionsPage() {
       {assigningAdmission && (
         <div className="modal-backdrop">
           <div className="glass modal-content animate-scale-in" style={{ width: "100%", maxWidth: 400, padding: 24 }}>
-            <h2 style={{ marginTop: 0, marginBottom: 8, fontSize: "1.25rem" }}>Assign Bed</h2>
+            <h2 style={{ marginTop: 0, marginBottom: 8, fontSize: "1.25rem" }}>{bedModalMode === "CHANGE" ? "Change Bed" : "Assign Bed"}</h2>
             <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", marginBottom: 20 }}>
-              Assigning bed for <strong>{assigningAdmission.patient.firstName} {assigningAdmission.patient.lastName}</strong> in <strong>{assigningAdmission.ward?.name}</strong>.
+              {bedModalMode === "CHANGE" ? "Moving" : "Assigning bed for"} <strong>{assigningAdmission.patient.firstName} {assigningAdmission.patient.lastName}</strong> in <strong>{assigningAdmission.ward?.name}</strong>
+              {bedModalMode === "CHANGE" && assigningAdmission.bed && <> from <strong>Bed {assigningAdmission.bed.bedNo}</strong></>}.
             </p>
 
             <label className="form-label">Select Available Bed</label>
-            <SearchableSelect 
-              className="form-control" 
-              value={selectedBedId} 
+            <SearchableSelect
+              className="form-control"
+              value={selectedBedId}
               onChange={e => setSelectedBedId(e.target.value)}
               style={{ marginBottom: 24 }}
             >
@@ -356,7 +361,7 @@ export default function AdmissionsPage() {
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button className="btn btn-secondary" onClick={() => { setAssigningAdmission(null); setSelectedBedId(""); }} disabled={assigning}>Cancel</button>
               <button className="btn btn-primary" onClick={handleAssignBed} disabled={!selectedBedId || assigning}>
-                {assigning ? "Assigning..." : "Confirm Assignment"}
+                {assigning ? "Saving..." : bedModalMode === "CHANGE" ? "Confirm Change" : "Confirm Assignment"}
               </button>
             </div>
           </div>
