@@ -49,9 +49,6 @@ export default function HomePage() {
           <a href="/login" className="btn btn-primary" style={{ textDecoration: "none" }}>
             Staff Login
           </a>
-          <a href="/privacy-policy" className="btn btn-secondary" style={{ textDecoration: "none" }}>
-            Privacy Policy
-          </a>
         </div>
       </div>
     </div>
