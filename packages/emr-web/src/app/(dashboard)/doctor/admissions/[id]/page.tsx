@@ -84,8 +84,15 @@ export default function DoctorWardRoundPage() {
   const [complaints, setComplaints] = useState([{ complaint: "", duration: "" }]);
   const [hpc, setHpc] = useState("");
   const [ros, setRos] = useState<Record<string, string[]>>({});
-  const [generalExam, setGeneralExam] = useState({ conscious: true, alert: true, oriented: true, distress: "no distress", appearance: "not ill-looking", hydration: "well hydrated", nutrition: "well nourished", pallor: false, jaundice: false, cyanosis: false, clubbing: false, pedalEdema: false, lymphadenopathy: false });
+  // Free-text "Others" per Review of Systems section, keyed by system — kept apart
+  // from `ros`'s checkbox selections but folded into the same array (as an
+  // "Others: <text>" entry) when saved, so no backend field is needed.
+  const [rosOther, setRosOther] = useState<Record<string, string>>({});
+  const [generalExam, setGeneralExam] = useState({ conscious: true, alert: true, oriented: true, distress: "no distress", appearance: "not ill-looking", hydration: "well hydrated", nutrition: "well nourished", pallor: false, jaundice: false, cyanosis: false, clubbing: false, pedalEdema: false, lymphadenopathy: false, other: "" });
   const [sysExams, setSysExams] = useState<Record<string, { label: string, present: boolean, details: string }[]>>({});
+  // Same idea as rosOther, but for each Examination system section — folded into
+  // sysExams[sys] as a { label: "Others", present: true, details } entry on save.
+  const [examOther, setExamOther] = useState<Record<string, string>>({});
   const [problemList, setProblemList] = useState([{ problem: "" }]);
   const [differentials, setDifferentials] = useState([{ diagnosis: "" }]);
   const [managementPlanList, setManagementPlanList] = useState([{ plan: "" }]);
@@ -291,21 +298,36 @@ export default function DoctorWardRoundPage() {
         if (draft.intervalHistory) setHpc(draft.intervalHistory);
         if (draft.currentSymptoms) setComplaints(draft.currentSymptoms);
 
-        if (draft.reviewOfSystems) setRos(draft.reviewOfSystems);
+        if (draft.reviewOfSystems) {
+          const { clean, other } = splitRosOther(draft.reviewOfSystems);
+          setRos(clean);
+          setRosOther(other);
+        }
 
         if (draft.generalAppearance) {
           try {
-            setGeneralExam(JSON.parse(draft.generalAppearance));
+            setGeneralExam((prev) => ({ ...prev, ...JSON.parse(draft.generalAppearance) }));
           } catch (e) {}
         }
 
         const sysExamsDraft: any = {};
-        if (draft.cardiovascularExam) sysExamsDraft["Cardiovascular"] = draft.cardiovascularExam;
-        if (draft.respiratoryExam) sysExamsDraft["Respiratory"] = draft.respiratoryExam;
-        if (draft.abdominalExam) sysExamsDraft["Abdominal"] = draft.abdominalExam;
-        if (draft.neurologicalExam) sysExamsDraft["Neurological"] = draft.neurologicalExam;
-        if (draft.musculoskeletalExam) sysExamsDraft["Musculoskeletal"] = draft.musculoskeletalExam;
+        const examOtherDraft: Record<string, string> = {};
+        const examFields: [string, string][] = [
+          ["cardiovascularExam", "Cardiovascular"],
+          ["respiratoryExam", "Respiratory"],
+          ["abdominalExam", "Abdominal"],
+          ["neurologicalExam", "Neurological"],
+          ["musculoskeletalExam", "Musculoskeletal"],
+        ];
+        for (const [draftKey, sys] of examFields) {
+          if (draft[draftKey]) {
+            const { clean, other } = splitExamOther(draft[draftKey]);
+            sysExamsDraft[sys] = clean;
+            if (other) examOtherDraft[sys] = other;
+          }
+        }
         setSysExams(prev => ({ ...prev, ...sysExamsDraft }));
+        setExamOther(prev => ({ ...prev, ...examOtherDraft }));
 
         if (draft.clinicalSummary) {
           const diffs = draft.clinicalSummary.replace("Differentials: ", "").split(", ");
@@ -362,6 +384,48 @@ export default function DoctorWardRoundPage() {
     });
   };
 
+  const OTHERS_PREFIX = "Others: ";
+
+  // Merges rosOther's free text into ros's checkbox arrays as one extra entry per
+  // system, so it rides along in the same reviewOfSystems field sent to the backend.
+  const buildRosPayload = (): Record<string, string[]> => {
+    const merged: Record<string, string[]> = {};
+    for (const system of Object.keys(rosItems)) {
+      const items = ros[system] || [];
+      const other = rosOther[system]?.trim();
+      if (items.length === 0 && !other) continue;
+      merged[system] = other ? [...items, `${OTHERS_PREFIX}${other}`] : items;
+    }
+    return merged;
+  };
+
+  // Same idea for one Examination system's findings + its Others text.
+  const buildExamPayload = (sys: string) => {
+    const findings = sysExams[sys];
+    if (!findings) return null;
+    const other = examOther[sys]?.trim();
+    return other ? [...findings, { label: "Others", present: true, details: other }] : findings;
+  };
+
+  // Reverses buildRosPayload's encoding when loading a saved draft.
+  const splitRosOther = (data: Record<string, string[]>): { clean: Record<string, string[]>; other: Record<string, string> } => {
+    const clean: Record<string, string[]> = {};
+    const other: Record<string, string> = {};
+    for (const [system, items] of Object.entries(data)) {
+      const othersItem = items.find((i) => i.startsWith(OTHERS_PREFIX));
+      if (othersItem) other[system] = othersItem.slice(OTHERS_PREFIX.length);
+      clean[system] = items.filter((i) => !i.startsWith(OTHERS_PREFIX));
+    }
+    return { clean, other };
+  };
+
+  // Reverses buildExamPayload's encoding when loading a saved draft.
+  const splitExamOther = (findings: { label: string; present: boolean; details: string }[] | undefined) => {
+    if (!findings) return { clean: undefined as typeof findings, other: "" };
+    const othersFinding = findings.find((f) => f.label === "Others");
+    return { clean: findings.filter((f) => f.label !== "Others"), other: othersFinding?.details || "" };
+  };
+
   const handleSysExamChange = (sys: string, index: number, field: "present" | "details", value: any) => {
     setSysExams(prev => {
       const updatedSys = [...(prev[sys] || [])];
@@ -384,13 +448,13 @@ export default function DoctorWardRoundPage() {
         consultant,
         currentSymptoms: complaints,
         intervalHistory: hpc,
-        reviewOfSystems: ros,
+        reviewOfSystems: buildRosPayload(),
         generalAppearance: JSON.stringify(generalExam),
-        cardiovascularExam: sysExams["Cardiovascular"] || null,
-        respiratoryExam: sysExams["Respiratory"] || null,
-        abdominalExam: sysExams["Abdominal"] || null,
-        neurologicalExam: sysExams["Neurological"] || null,
-        musculoskeletalExam: sysExams["Musculoskeletal"] || null,
+        cardiovascularExam: buildExamPayload("Cardiovascular"),
+        respiratoryExam: buildExamPayload("Respiratory"),
+        abdominalExam: buildExamPayload("Abdominal"),
+        neurologicalExam: buildExamPayload("Neurological"),
+        musculoskeletalExam: buildExamPayload("Musculoskeletal"),
         problemList: problemList.map((p) => p.problem).filter(Boolean),
         plan: (() => {
           const base = managementPlanList.map((p) => p.plan).filter(Boolean).join("\n");
@@ -432,13 +496,13 @@ export default function DoctorWardRoundPage() {
         consultant,
         currentSymptoms: complaints,
         intervalHistory: hpc,
-        reviewOfSystems: ros,
+        reviewOfSystems: buildRosPayload(),
         generalAppearance: JSON.stringify(generalExam),
-        cardiovascularExam: sysExams["Cardiovascular"] || null,
-        respiratoryExam: sysExams["Respiratory"] || null,
-        abdominalExam: sysExams["Abdominal"] || null,
-        neurologicalExam: sysExams["Neurological"] || null,
-        musculoskeletalExam: sysExams["Musculoskeletal"] || null,
+        cardiovascularExam: buildExamPayload("Cardiovascular"),
+        respiratoryExam: buildExamPayload("Respiratory"),
+        abdominalExam: buildExamPayload("Abdominal"),
+        neurologicalExam: buildExamPayload("Neurological"),
+        musculoskeletalExam: buildExamPayload("Musculoskeletal"),
         problemList: problemList.map((p) => p.problem).filter(Boolean),
         plan: (() => {
           const base = managementPlanList.map((p) => p.plan).filter(Boolean).join("\n");
@@ -490,6 +554,8 @@ export default function DoctorWardRoundPage() {
       setComplaints([{ complaint: "", duration: "" }]);
       setHpc("");
       setRos({});
+      setRosOther({});
+      setExamOther({});
       setProblemList([{ problem: "" }]);
       setDifferentials([{ diagnosis: "" }]);
       setManagementPlanList([{ plan: "" }]);
@@ -761,6 +827,10 @@ export default function DoctorWardRoundPage() {
                           <CheckPill key={item} label={item} checked={(ros[system] || []).includes(item)} onChange={() => toggleRos(system, item)} />
                         ))}
                       </div>
+                      <div style={{ marginTop: 12 }}>
+                        <label className="form-label" style={{ fontSize: "0.78rem" }}>Others</label>
+                        <input className="form-control" value={rosOther[system] || ""} onChange={(e) => setRosOther((p) => ({ ...p, [system]: e.target.value }))} placeholder="Any other findings not listed above..." />
+                      </div>
                     </Section>
                   ))}
                 </div>
@@ -785,6 +855,10 @@ export default function DoctorWardRoundPage() {
                         </div>
                       ))}
                     </div>
+                    <div style={{ marginTop: 12 }}>
+                      <label className="form-label" style={{ fontSize: "0.78rem" }}>Others</label>
+                      <input className="form-control" value={generalExam.other} onChange={(e) => setGeneralExam((p) => ({ ...p, other: e.target.value }))} placeholder="Any other general findings not listed above..." />
+                    </div>
                   </Section>
                   {Object.keys(sysExams).map((sys) => (
                     <Section key={sys} title={`${sys} Examination`} icon="🔬">
@@ -799,6 +873,10 @@ export default function DoctorWardRoundPage() {
                           )}
                         </div>
                       ))}
+                      <div style={{ marginTop: 12 }}>
+                        <label className="form-label" style={{ fontSize: "0.78rem" }}>Others</label>
+                        <input className="form-control" value={examOther[sys] || ""} onChange={(e) => setExamOther((p) => ({ ...p, [sys]: e.target.value }))} placeholder="Any other findings not listed above..." />
+                      </div>
                     </Section>
                   ))}
                 </>
