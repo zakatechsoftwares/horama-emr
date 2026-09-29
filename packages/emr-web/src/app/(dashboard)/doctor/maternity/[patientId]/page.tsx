@@ -45,6 +45,18 @@ export default function MaternityPatientBinder() {
 
   const activeBookingMeta = bookings.find((b: any) => b.status === "ACTIVE") || bookings[0];
 
+  // A patient who already has an active booking should land straight on Follow-up
+  // Visits, not have to click past the booking form they already completed. Runs
+  // once, as soon as we know whether a booking exists — later creating a NEW
+  // booking (which explicitly jumps to Tab 2 itself, see createBookingMutation)
+  // must not be second-guessed by this effect firing again.
+  const [initialTabResolved, setInitialTabResolved] = useState(false);
+  useEffect(() => {
+    if (initialTabResolved || loadingBooking) return;
+    if (activeBookingMeta) setActiveTab(3);
+    setInitialTabResolved(true);
+  }, [initialTabResolved, loadingBooking, activeBookingMeta]);
+
   // 3. If active booking, fetch full booking details
   const { data: bookingDetails, isError: bookingDetailsError, refetch: refetchBookingDetails } = useQuery({
     queryKey: ["anc-booking", activeBookingMeta?.id],
