@@ -68,7 +68,7 @@ export default function DischargeSummaryDocumentPage() {
         
         {/* Actions Bar */}
         <div className="no-print" style={{ maxWidth: 800, margin: "0 auto 20px", display: "flex", justifyContent: "space-between" }}>
-          <button className="btn btn-secondary" onClick={() => router.push(`/doctor/admissions/${id}`)}>← Back to Dashboard</button>
+          <button className="btn btn-secondary" onClick={() => router.back()}>← Back</button>
           <button className="btn btn-primary" onClick={() => window.print()}>🖨️ Print Document</button>
         </div>
 
