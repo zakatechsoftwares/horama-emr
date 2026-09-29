@@ -2,22 +2,38 @@ import { api } from "@/lib/api";
 
 export type AncVisitType = "booking" | "followup" | "postnatal";
 
+// "+ Add Test"/"+ Add Drug" (ConsultationOrders.tsx) append a blank row
+// ({ serviceId: "" } / { drugItemId: "" }) for the doctor to fill in — one left
+// unfilled (a second row added then abandoned, say) must not be sent. It used to
+// be: POST /investigations 400s on any unknown serviceId (an empty string isn't
+// a real one), which throws before /submit ever runs — silently stranding the
+// encounter in DRAFT with no invoice at all, taking already-created prescription
+// lines down with it since nothing here rolls those back.
+function validRxLines(moduleData: any): any[] {
+  return (moduleData?.rxLines || []).filter((l: any) => l.regimenGroupId || (l.drugItemId && l.doseQty));
+}
+function validInvOrders(moduleData: any): any[] {
+  return (moduleData?.invOrders || []).filter((o: any) => o.serviceId);
+}
+
 function hasOrders(moduleData: any) {
-  return moduleData?.rxLines?.length > 0 || moduleData?.invOrders?.length > 0 || !!moduleData?.admissionWardId;
+  return validRxLines(moduleData).length > 0 || validInvOrders(moduleData).length > 0 || !!moduleData?.admissionWardId;
 }
 
 async function postOrders(encounterId: string, patientId: string, moduleData: any, notes: string) {
-  if (moduleData?.rxLines?.length > 0) {
+  const rxLines = validRxLines(moduleData);
+  if (rxLines.length > 0) {
     // Loading-dose regimen lines already carry a combined dose/duration string
     // (built by expandLoadingDoseRegimens) — only combine for manually-entered
     // lines, which still hold the split doseQty/doseUnit/durationQty/durationUnit fields.
-    const mappedLines = moduleData.rxLines.map((l: any) => (
+    const mappedLines = rxLines.map((l: any) => (
       l.regimenGroupId ? l : { ...l, dose: `${l.doseQty || ""} ${l.doseUnit || ""}`.trim(), duration: `${l.durationQty || ""} ${l.durationUnit || ""}`.trim() }
     ));
     await api.post("/prescriptions", { encounterId, patientId, lines: mappedLines, notes: `${notes} prescriptions` });
   }
-  if (moduleData?.invOrders?.length > 0) {
-    await api.post("/investigations", { encounterId, patientId, orders: moduleData.invOrders });
+  const invOrders = validInvOrders(moduleData);
+  if (invOrders.length > 0) {
+    await api.post("/investigations", { encounterId, patientId, orders: invOrders });
   }
   if (moduleData?.admissionWardId) {
     await api.post("/admissions", { encounterId, patientId, wardId: moduleData.admissionWardId, notes: `${notes} Admission Request` });
