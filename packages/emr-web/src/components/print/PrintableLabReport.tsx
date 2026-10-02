@@ -18,7 +18,7 @@ export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabR
       <div ref={ref} style={{ padding: "40px 50px", fontFamily: "'Inter', sans-serif", color: "#000", background: "#fff", minHeight: "100vh" }}>
         <ReportHeader
           documentTitle="Lab Report"
-          referenceNo={labResult.encounter?.invoice?.invoiceNo || labResult.id.slice(0, 8)}
+          referenceNo={labResult.labResultNo || labResult.encounter?.invoice?.invoiceNo || labResult.id.slice(0, 8)}
           reportDate={new Date(labResult.resultedAt || labResult.createdAt).toLocaleDateString()}
         />
 

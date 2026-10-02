@@ -51,6 +51,23 @@ export async function generateReceiptNumber(): Promise<string> {
   return `REC-${year}-${String(lastReceiptSeq).padStart(6, "0")}`;
 }
 
+let lastLabResultSeq = 0;
+export async function generateLabResultNumber(): Promise<string> {
+  const year = new Date().getFullYear();
+  if (lastLabResultSeq === 0) {
+    const last = await prisma.investigation.findFirst({
+      where: { labResultNo: { startsWith: `LAB-${year}-` } },
+      orderBy: { labResultNo: 'desc' }
+    });
+    if (last && last.labResultNo) {
+      const parts = last.labResultNo.split("-");
+      if (parts.length === 3) lastLabResultSeq = parseInt(parts[2], 10) || 0;
+    }
+  }
+  lastLabResultSeq++;
+  return `LAB-${year}-${String(lastLabResultSeq).padStart(4, "0")}`;
+}
+
 let lastBloodUnitSeq = 0;
 export async function generateBloodUnitNumber(): Promise<string> {
   const year = new Date().getFullYear();
