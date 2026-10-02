@@ -23,6 +23,14 @@ const Field = ({ label, children }: { label: string; children: React.ReactNode }
 
 interface HmoCompany { id: string; name: string; }
 
+// FAMILY_ACCOUNT vs FAMILY_DEFERRED is no longer an independent choice — it's
+// derived from whichever family gets picked (see the family dropdown below),
+// since the backend now does the same derivation from that family's own
+// creditLimit regardless of what's sent (patientsController's
+// resolveFamilyPaymentType). This just keeps the UI from showing a choice
+// that the backend would silently override anyway.
+const isFamilyPaymentType = (t: string) => t === "FAMILY_DEFERRED" || t === "FAMILY_ACCOUNT";
+
 export default function EditPatientPage() {
   const router = useRouter();
   const { id } = useParams<{ id: string }>();
@@ -105,7 +113,7 @@ export default function EditPatientPage() {
       delete payload.gender;
       delete payload.hospitalNumber;
       
-      if (form.paymentType !== "FAMILY_DEFERRED" && form.paymentType !== "FAMILY_ACCOUNT") {
+      if (!isFamilyPaymentType(form.paymentType)) {
         payload.familyProfileId = null;
       }
       if (form.paymentType !== "CORPORATE_DEFERRED") {
@@ -211,17 +219,18 @@ export default function EditPatientPage() {
               {[
                 { type: "OUT_OF_POCKET", icon: "💵", label: "Out of Pocket", desc: "Pays by cash, POS, or bank transfer. Can request discounts or part-payments." },
                 { type: "INSURANCE", icon: "🏥", label: "Insurance (HMO)", desc: "Covered by insurance. Each service needs a WhatsApp auth code from the HMO." },
-                { type: "FAMILY_DEFERRED", icon: "👨‍👩‍👧", label: "Family Deferred", desc: "Bills accumulate up to a credit limit and are paid at a later date. Requires Proprietor approval." },
+                { type: "FAMILY_DEFERRED", icon: "👨‍👩‍👧", label: "Family Account", desc: "Billed against a shared family account. Deferred (credit) vs Deposit (prepaid) is set by the family itself — pick the family below. Requires Proprietor approval." },
                 { type: "CORPORATE_DEFERRED", icon: "🏢", label: "Corporate Deferred", desc: "Bills accumulate up to a credit limit and are paid at a later date." },
-                { type: "FAMILY_ACCOUNT", icon: "💰", label: "Family Deposit Account", desc: "Pre-paid account. Funds are deducted gradually from a deposited balance. Requires Proprietor approval." },
-              ].map((opt) => (
+              ].map((opt) => {
+                const isActive = opt.type === "FAMILY_DEFERRED" ? isFamilyPaymentType(form.paymentType) : form.paymentType === opt.type;
+                return (
                 <div
                   key={opt.type}
                   onClick={() => setForm((p) => ({ ...p, paymentType: opt.type }))}
                   style={{
                     padding: 16, borderRadius: "var(--radius-md)", cursor: "pointer",
-                    border: `2px solid ${form.paymentType === opt.type ? "var(--teal-400)" : "var(--border-color)"}`,
-                    background: form.paymentType === opt.type ? "rgba(26,94,140,0.08)" : "transparent",
+                    border: `2px solid ${isActive ? "var(--teal-400)" : "var(--border-color)"}`,
+                    background: isActive ? "rgba(26,94,140,0.08)" : "transparent",
                     transition: "all 0.2s ease",
                   }}
                 >
@@ -229,7 +238,8 @@ export default function EditPatientPage() {
                   <div style={{ fontWeight: 700, marginBottom: 4, fontSize: "0.9rem" }}>{opt.label}</div>
                   <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", lineHeight: 1.5 }}>{opt.desc}</div>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Conditional fields per payment type */}
@@ -249,15 +259,41 @@ export default function EditPatientPage() {
               </div>
             )}
 
-            {(form.paymentType === "FAMILY_DEFERRED" || form.paymentType === "FAMILY_ACCOUNT") && (
+            {isFamilyPaymentType(form.paymentType) && (
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
                 <Field label="Family Account *">
-                  <SearchableSelect className="form-control" value={form.familyProfileId} onChange={set("familyProfileId")} required>
+                  <SearchableSelect
+                    className="form-control"
+                    value={form.familyProfileId}
+                    onChange={(e) => {
+                      const familyProfileId = e.target.value;
+                      const family = familyProfiles.find((f) => f.id === familyProfileId);
+                      setForm((p) => ({
+                        ...p,
+                        familyProfileId,
+                        paymentType: family ? (family.creditLimit !== null ? "FAMILY_DEFERRED" : "FAMILY_ACCOUNT") : p.paymentType,
+                      }));
+                    }}
+                    required
+                  >
                     <option value="">Select account...</option>
                     {familyProfiles.map((f) => (
                       <option key={f.id} value={f.id}>{f.familyName} {f.creditLimit ? `(Limit: ₦${f.creditLimit})` : ""}</option>
                     ))}
                   </SearchableSelect>
+                  {form.familyProfileId && (() => {
+                    const family = familyProfiles.find((f) => f.id === form.familyProfileId);
+                    if (!family) return null;
+                    return family.creditLimit !== null ? (
+                      <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: 6 }}>
+                        👨‍👩‍👧 This family is set up as a Deferred/Credit account (limit ₦{family.creditLimit.toLocaleString()}) — bills accumulate against the family's shared balance.
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: 6 }}>
+                        🏦 This family is set up as a Deposit account — bills are deducted from the family's prepaid balance.
+                      </div>
+                    );
+                  })()}
                 </Field>
               </div>
             )}
