@@ -80,6 +80,11 @@ function getNotificationLink(n: Notification, role?: UserRole): string | null {
     case NotificationType.RESULT_AVAILABLE:
       return p.investigationId ? `/laboratory/result/${p.investigationId}` : null;
 
+    case NotificationType.INVESTIGATION_ORDERED:
+      if (role === UserRole.RADIOLOGIST) return "/radiology/queue";
+      if (role === UserRole.LAB_SCIENTIST || role === UserRole.LAB_TECHNICIAN) return "/laboratory/queue";
+      return null;
+
     case NotificationType.SYSTEM_MESSAGE:
       // Dispute / dispute-reply — doctor and lab staff both use the same result page.
       if (p.investigationId) return `/laboratory/result/${p.investigationId}`;
