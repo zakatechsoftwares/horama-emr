@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import { PaymentType } from "@prisma/client";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, authorizeFinanceApprover, AuthRequest } from "../middleware/authMiddleware";
 import { generateHospitalNumber } from "../services/numberService";
@@ -19,6 +20,25 @@ function isValidDob(dob: string): boolean {
   if (isNaN(parsed.getTime())) return false;
   const year = parsed.getUTCFullYear();
   return year >= 1900 && year <= new Date().getUTCFullYear();
+}
+
+// A FamilyProfile's own creditLimit is the single source of truth for whether it's a
+// DEFERRED (credit, balance allowed to go negative up to the limit) or DEPOSIT (strict
+// prepaid wallet) family — see admin/family/page.tsx's accountType picker, which sets
+// this same field. A patient's FAMILY_ACCOUNT/FAMILY_DEFERRED choice used to be a second,
+// independent dropdown with nothing tying it to the family actually picked, so it could
+// silently drift out of sync with the family's real setup — invoices then billed against
+// whichever family member had the wrong one just sat unpaid forever (the DEPOSIT path
+// requires an always-positive balance; a DEFERRED family's balance is routinely negative
+// from its correctly-typed members' own spending). Always derive it from the family
+// instead of trusting whatever the client sent.
+async function resolveFamilyPaymentType(paymentType: PaymentType | undefined, familyProfileId: string | null | undefined): Promise<PaymentType | undefined> {
+  if ((paymentType !== "FAMILY_ACCOUNT" && paymentType !== "FAMILY_DEFERRED") || !familyProfileId) {
+    return paymentType;
+  }
+  const family = await prisma.familyProfile.findUnique({ where: { id: familyProfileId }, select: { creditLimit: true } });
+  if (!family) return paymentType;
+  return family.creditLimit !== null ? "FAMILY_DEFERRED" : "FAMILY_ACCOUNT";
 }
 
 // GET /api/patients/debtors — every patient with an unsettled out-of-pocket balance, keyed
@@ -211,6 +231,7 @@ router.post(
       }
 
       const hospitalNumber = await generateHospitalNumber();
+      const resolvedPaymentType = (await resolveFamilyPaymentType(paymentType, familyProfileId)) || "OUT_OF_POCKET";
 
       const patient = await prisma.patient.create({
         data: {
@@ -229,12 +250,12 @@ router.post(
           nextOfKinLastName,
           nextOfKinPhone,
           nextOfKinRelationship,
-          paymentType: paymentType || "OUT_OF_POCKET",
+          paymentType: resolvedPaymentType,
           hmoCompanyId: hmoCompanyId || null,
           familyProfileId: familyProfileId || null,
           corporateOrganizationId: corporateOrganizationId || null,
           corporateIdNumber: corporateIdNumber || null,
-          familyApprovalStatus: (paymentType === "FAMILY_ACCOUNT" || paymentType === "FAMILY_DEFERRED") ? "PENDING" : null,
+          familyApprovalStatus: (resolvedPaymentType === "FAMILY_ACCOUNT" || resolvedPaymentType === "FAMILY_DEFERRED") ? "PENDING" : null,
           insurancePolicyNo,
           creditLimit: creditLimit ? parseFloat(creditLimit) : null,
           registeredById: req.user!.id,
@@ -280,6 +301,8 @@ router.patch(
     }
     if (dob && !isValidDob(dob)) return res.status(400).json({ error: "Please enter a valid date of birth" });
 
+    const resolvedPaymentType = await resolveFamilyPaymentType(paymentType, familyProfileId);
+
     const patient = await prisma.patient.update({
       where: { id: (req.params.id as string) },
       data: {
@@ -287,12 +310,12 @@ router.patch(
         address, city, state, email,
         legacyHospitalNumber: legacyHospitalNumber !== undefined ? (legacyHospitalNumber || null) : undefined,
         nextOfKinFirstName, nextOfKinLastName, nextOfKinPhone, nextOfKinRelationship,
-        paymentType,
+        paymentType: resolvedPaymentType,
         hmoCompanyId: hmoCompanyId || null,
         familyProfileId: familyProfileId || null,
         corporateOrganizationId: corporateOrganizationId || null,
         corporateIdNumber: corporateIdNumber || null,
-        familyApprovalStatus: (paymentType === "FAMILY_ACCOUNT" || paymentType === "FAMILY_DEFERRED") ? (req.body.familyApprovalStatus || "PENDING") : null,
+        familyApprovalStatus: (resolvedPaymentType === "FAMILY_ACCOUNT" || resolvedPaymentType === "FAMILY_DEFERRED") ? (req.body.familyApprovalStatus || "PENDING") : null,
         insurancePolicyNo,
         creditLimit: creditLimit !== undefined ? parseFloat(creditLimit) : undefined,
       },
