@@ -7,7 +7,7 @@ import { sendWhatsappMessage } from "../services/whatsappService";
 import { Prisma, BloodGroup } from "@prisma/client";
 import { uploadToDrive, downloadFromDrive } from "../services/driveService";
 import { restoreVolusonScanToFeed } from "../services/volusonDicomService";
-import { generateInvoiceNumber } from "../services/numberService";
+import { generateInvoiceNumber, generateLabResultNumber } from "../services/numberService";
 import { recalculateInsuranceInvoice, chargeDeferredAccount, autoDeductFamilyAccountBalance } from "../services/invoiceService";
 import { investigationToFhirDiagnosticReport } from "../services/fhirMcsMapper";
 
@@ -802,6 +802,10 @@ router.patch(
     const currentLogs = Array.isArray(currentInv.activityLogs) ? currentInv.activityLogs : [];
     const updatedLogs = [...currentLogs, newLog];
 
+    // Assigned once, the first time any result is saved — kept unchanged through
+    // later edits, reruns, and disputes on the same investigation.
+    const labResultNo = currentInv.labResultNo || (await generateLabResultNumber());
+
     const inv = await prisma.investigation.update({
       where: { id: (req.params.id as string) },
       data: {
@@ -815,6 +819,7 @@ router.patch(
         reviewedByScientist,
         isDisputed: false,
         disputeReply: null,
+        labResultNo,
       },
       include: {
         encounter: {
