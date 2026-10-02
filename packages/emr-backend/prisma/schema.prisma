@@ -511,6 +511,9 @@ model Investigation {
   result      String?
   resultData  Json?
   resultedAt  DateTime?
+  // Assigned once, the first time a result is saved for this investigation (see
+  // generateLabResultNumber) — persists unchanged through reruns/disputes.
+  labResultNo String?  @unique
   isDisputed          Boolean  @default(false)
   disputeReason       String?
   disputeReply        String?

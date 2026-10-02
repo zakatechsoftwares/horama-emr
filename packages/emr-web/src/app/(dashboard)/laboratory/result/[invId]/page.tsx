@@ -427,6 +427,11 @@ export default function LabResultPage() {
                 <div>
                   <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 4 }}>
                     {inv.service?.name}
+                    {inv.labResultNo && (
+                      <span style={{ fontWeight: 600, fontSize: "0.75rem", color: "var(--teal-400)", marginLeft: 10 }}>
+                        #{inv.labResultNo}
+                      </span>
+                    )}
                   </div>
                   <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
                     Patient: {inv.encounter?.patient ? inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName : ''} (

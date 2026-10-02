@@ -549,9 +549,11 @@ router.patch(
       data: { isClearedForInpatient: true },
     });
 
-    // Notify pharmacy/lab that an invoice is cleared
+    // Pharmacy/lab get their own actionable, correctly-linked notifications
+    // (PRESCRIPTION_READY / INVESTIGATION_ORDERED) from broadcastClearedServicesForEncounter
+    // below — they have no invoice page to land on, so including them here was dead weight.
     await notifyRoles(
-      [UserRole.PHARMACIST, UserRole.LAB_TECHNICIAN, UserRole.LAB_SCIENTIST, UserRole.CASHIER],
+      [UserRole.CASHIER],
       NotificationType.GENERAL,
       "Ward Clearance Approved",
       `Invoice ${request.invoice.invoiceNo} has been cleared for inpatient services.`,
