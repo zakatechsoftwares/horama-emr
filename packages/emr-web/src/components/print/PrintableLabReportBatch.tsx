@@ -63,7 +63,7 @@ export const PrintableLabReportBatch = React.forwardRef<HTMLDivElement, Printabl
               <div key={inv.id} style={{ marginBottom: 24 }}>
                 <LabResultTable labResult={inv} />
                 <div style={{ fontSize: "0.8rem", color: "#555", marginTop: -20, marginBottom: 20 }}>
-                  Authorized by: {inv.performedBy?.firstName} {inv.performedBy?.lastName}
+                  Authorized by: {inv.tech?.firstName} {inv.tech?.lastName}
                 </div>
               </div>
             ))}
