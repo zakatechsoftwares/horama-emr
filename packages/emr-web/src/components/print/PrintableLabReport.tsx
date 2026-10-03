@@ -28,7 +28,7 @@ export const PrintableLabReport = React.forwardRef<HTMLDivElement, PrintableLabR
           <div>
             <h3 style={{ margin: "0 0 8px", fontSize: "1rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4 }}>Clinical Information</h3>
             <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Test Status: <span style={{ fontWeight: "bold", color: "#059669" }}>Completed</span></div>
-            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Authorized By: {labResult.performedBy?.firstName} {labResult.performedBy?.lastName}</div>
+            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Authorized By: {labResult.tech?.firstName} {labResult.tech?.lastName}</div>
           </div>
         </div>
 
