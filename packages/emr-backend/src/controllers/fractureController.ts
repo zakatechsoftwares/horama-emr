@@ -18,6 +18,16 @@ router.get("/patient/:patientId", async (req: AuthRequest, res: Response) => {
   return res.json(records);
 });
 
+// GET /api/fractures/encounter/:encounterId — fractures charted on one consultation note
+router.get("/encounter/:encounterId", async (req: AuthRequest, res: Response) => {
+  const records = await prisma.fractureRecord.findMany({
+    where: { encounterId: req.params.encounterId as string },
+    orderBy: { injuryDateTime: "desc" },
+    include: { recordedBy: RECORDED_BY_SELECT },
+  });
+  return res.json(records);
+});
+
 // GET /api/fractures/:id
 router.get("/:id", async (req: AuthRequest, res: Response) => {
   const record = await prisma.fractureRecord.findUnique({
@@ -39,6 +49,21 @@ router.post("/", authorize(UserRole.DOCTOR), async (req: AuthRequest, res: Respo
 
   if (!patientId || !anatomicalSite || !fractureType || !injuryDateTime || !managementType) {
     return res.status(400).json({ error: "patientId, anatomicalSite, fractureType, injuryDateTime, and managementType are required" });
+  }
+
+  // When charted from a consultation note, the encounter must belong to this patient and still be editable
+  if (encounterId) {
+    const encounter = await prisma.encounter.findUnique({
+      where: { id: encounterId as string },
+      select: { patientId: true, status: true },
+    });
+    if (!encounter) return res.status(404).json({ error: "Encounter not found" });
+    if (encounter.patientId !== patientId) {
+      return res.status(400).json({ error: "Encounter does not belong to this patient" });
+    }
+    if (encounter.status === "LOCKED") {
+      return res.status(403).json({ error: "This encounter is locked and can no longer be edited" });
+    }
   }
 
   const record = await prisma.fractureRecord.create({
