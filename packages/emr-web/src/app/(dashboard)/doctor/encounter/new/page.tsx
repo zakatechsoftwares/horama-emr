@@ -1,8 +1,10 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { getEncounterFractures, getPatientFractures } from "@/lib/api/fractures";
+import { FractureChartForm } from "@/components/fractures/FractureChartForm";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
@@ -81,6 +83,21 @@ export default function NewEncounterPage() {
   const [currentVitals, setCurrentVitals] = useState<any>(null);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showFractureForm, setShowFractureForm] = useState(false);
+
+  // Fractures are saved through their own endpoint (not the note's Save Draft / Submit),
+  // so they are queried separately from the note's exam data.
+  const { data: noteFractures = [] } = useQuery({
+    queryKey: ["encounter-fractures", encounterId],
+    queryFn: () => getEncounterFractures(encounterId as string),
+    enabled: !!encounterId,
+  });
+  const { data: patientFractures = [] } = useQuery({
+    queryKey: ["patient-fractures", patient?.id],
+    queryFn: () => getPatientFractures(patient.id),
+    enabled: !!patient?.id,
+  });
+  const priorFractures = patientFractures.filter((f) => !noteFractures.some((n) => n.id === f.id));
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState(0);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
@@ -1351,6 +1368,52 @@ export default function NewEncounterPage() {
                     </div>
                   ))}
                 </div>
+              </Section>
+
+              <Section title="Fractures / Injuries" icon="🦴">
+                {noteFractures.length === 0 && (
+                  <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 12 }}>No fractures charted on this note.</div>
+                )}
+                {noteFractures.map((f) => (
+                  <div key={f.id} style={{ padding: "10px 12px", border: "1px solid var(--border-color)", borderRadius: 6, marginBottom: 8 }}>
+                    <strong>{f.anatomicalSite}</strong> — {f.fractureType}
+                    <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginLeft: 8 }}>
+                      {f.isOpen ? "· Open " : ""}{f.isDisplaced ? "· Displaced " : ""}· {f.managementType === "SURGICAL" ? "Surgical" : "Conservative"}
+                    </span>
+                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>
+                      Injured {new Date(f.injuryDateTime).toLocaleString()} · Healing: {f.healingStatus || "not yet recorded"}
+                    </div>
+                  </div>
+                ))}
+
+                {user?.role === "DOCTOR" && encounterId && !showFractureForm && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowFractureForm(true)}>+ Chart fracture</button>
+                )}
+                {showFractureForm && encounterId && patient && (
+                  <div style={{ marginTop: 12 }}>
+                    <FractureChartForm
+                      patientId={patient.id}
+                      encounterId={encounterId}
+                      onSaved={() => {
+                        setShowFractureForm(false);
+                        queryClient.invalidateQueries({ queryKey: ["encounter-fractures", encounterId] });
+                        queryClient.invalidateQueries({ queryKey: ["patient-fractures", patient.id] });
+                      }}
+                      onCancel={() => setShowFractureForm(false)}
+                    />
+                  </div>
+                )}
+
+                {priorFractures.length > 0 && (
+                  <div style={{ marginTop: 16 }}>
+                    <div style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8 }}>Prior fractures for this patient</div>
+                    {priorFractures.map((f) => (
+                      <div key={f.id} style={{ fontSize: "0.85rem", padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                        {f.anatomicalSite} — {f.fractureType} · {new Date(f.injuryDateTime).toLocaleDateString()} · Healing: {f.healingStatus || "not yet recorded"}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </Section>
 
               {Object.keys(sysExams).map((sys) => (
