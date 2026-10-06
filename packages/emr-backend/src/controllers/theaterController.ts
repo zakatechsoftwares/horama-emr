@@ -20,6 +20,48 @@ const CASE_INCLUDE = {
 
 const BOOKABLE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
+// Reverses the surgical charge a booking added (see POST /cases). Refuses when that charge
+// is already paid or under an HMO authorization — those need a refund or claim reversal in
+// billing, not a silent line removal.
+async function reverseTheaterBilling(tc: {
+  encounterId: string;
+  autoOrderedServiceId: string | null;
+  billingInvoiceLineId: string | null;
+}): Promise<string | null> {
+  if (!tc.billingInvoiceLineId) return null;
+  const line = await prisma.invoiceLine.findUnique({
+    where: { id: tc.billingInvoiceLineId },
+    include: { invoice: { include: { payments: { select: { id: true } } } } },
+  });
+  if (!line) return null;
+  if (line.invoice.payments.length > 0) {
+    return "The surgical charge for this case has already been paid. Refund it in billing before cancelling the case.";
+  }
+  if (line.hmoAuthorizationId) {
+    return "The surgical charge for this case is under an HMO authorization. Reverse the authorization in billing before cancelling the case.";
+  }
+
+  await prisma.invoiceLine.delete({ where: { id: line.id } });
+  await prisma.invoice.update({
+    where: { id: line.invoiceId },
+    data: {
+      totalAmount: { decrement: line.totalPrice },
+      netAmount: { decrement: line.totalPrice },
+      balanceDue: { decrement: line.totalPrice },
+    },
+  });
+
+  if (tc.autoOrderedServiceId) {
+    const enc = await prisma.encounter.findUnique({ where: { id: tc.encounterId }, select: { procedures: true } });
+    const procedures: any[] = Array.isArray(enc?.procedures) ? (enc!.procedures as any[]) : [];
+    await prisma.encounter.update({
+      where: { id: tc.encounterId },
+      data: { procedures: procedures.filter((p) => p?.serviceId !== tc.autoOrderedServiceId) },
+    });
+  }
+  return null;
+}
+
 function extractServiceIds(procedures: unknown): string[] {
   return Array.isArray(procedures)
     ? (procedures as Array<{ serviceId: string }>).map((p) => p?.serviceId).filter(Boolean)
@@ -279,6 +321,8 @@ router.post(
 
     // A labour-ward caesarean has no surgical order yet, so the one chosen here is
     // added to the encounter and billed onto its invoice before the check below.
+    let autoOrderedServiceId: string | null = null;
+    let billingInvoiceLineId: string | null = null;
     if (surgicalServiceId) {
       const service = await prisma.service.findFirst({
         where: { id: surgicalServiceId, category: "SURGICAL_PROCEDURE", isActive: true },
@@ -294,6 +338,12 @@ router.post(
           data: { procedures: [...procedures, { serviceId: service.id, serviceName: service.name }] },
         });
         await generateInvoiceForEncounter(encounterId);
+        autoOrderedServiceId = service.id;
+        const billedLine = await prisma.invoiceLine.findFirst({
+          where: { serviceId: service.id, invoice: { encounterId } },
+          select: { id: true },
+        });
+        billingInvoiceLineId = billedLine?.id ?? null;
       }
     }
 
@@ -342,6 +392,7 @@ router.post(
       data: {
         patientId, encounterId, admissionId: admissionId || null, theaterRoomId: theaterRoomId || null,
         labourRecordId: labourRecordId || null,
+        autoOrderedServiceId, billingInvoiceLineId,
         procedureName, priority: priority || "ELECTIVE",
         scheduledStart: new Date(scheduledStart),
         scheduledEnd: scheduledEnd ? new Date(scheduledEnd) : null,
@@ -382,11 +433,16 @@ router.patch("/cases/:id", async (req: AuthRequest, res: Response) => {
   // SCHEDULED (booked) and READY (payment/authorization cleared) cases can still
   // be cancelled; anything CHECKED_IN or later must instead run to completion.
   if (status === "CANCELLED") {
-    const existing = await prisma.theaterCase.findUnique({ where: { id: req.params.id as string }, select: { status: true } });
+    const existing = await prisma.theaterCase.findUnique({
+      where: { id: req.params.id as string },
+      select: { status: true, encounterId: true, autoOrderedServiceId: true, billingInvoiceLineId: true },
+    });
     if (!existing) return res.status(404).json({ error: "Theater case not found" });
     if (!["SCHEDULED", "READY"].includes(existing.status)) {
       return res.status(400).json({ error: "This case has already started (checked in) and can no longer be cancelled." });
     }
+    const billingError = await reverseTheaterBilling(existing);
+    if (billingError) return res.status(409).json({ error: billingError });
   }
 
   if (status === "COMPLETED") {
