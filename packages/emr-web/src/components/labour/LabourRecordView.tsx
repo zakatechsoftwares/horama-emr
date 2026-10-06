@@ -91,7 +91,7 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
           >
             <Plus size={16} /> Add Observation
           </button>
-          {(user?.role === "DOCTOR" || user?.role === "ADMIN" || user?.role === "PROPRIETOR") && (
+          {(user?.role === "DOCTOR" || user?.role === "NURSE") && (
             <button
               onClick={() => setIsDeliveryModalOpen(true)}
               className="btn btn-success"
