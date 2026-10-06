@@ -206,7 +206,8 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
           labourId={labourId} 
           patientId={record.patientId}
           motherLastName={record.patient?.lastName}
-          onClose={() => setIsDeliveryModalOpen(false)} 
+          hasTheaterCase={theaterCases.some((tc) => tc.status !== "CANCELLED")}
+          onClose={() => setIsDeliveryModalOpen(false)}
           onSuccess={() => {
             setIsDeliveryModalOpen(false);
             fetchRecord();
