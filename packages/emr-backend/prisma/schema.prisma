@@ -1559,6 +1559,10 @@ model TheaterCase {
   anaesthesiaRecord     AnaesthesiaRecord?
   labourRecordId        String?
   labourRecord          LabourRecord?     @relation(fields: [labourRecordId], references: [id])
+  // Set only when this booking ordered the surgical service onto the encounter and
+  // billed it, so cancelling the case can reverse exactly that charge.
+  autoOrderedServiceId  String?
+  billingInvoiceLineId  String?
 
   @@index([labourRecordId])
   @@map("theater_cases")
