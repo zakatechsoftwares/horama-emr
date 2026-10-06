@@ -278,7 +278,7 @@ router.post("/alerts/:observationId/action", authenticate, async (req: Request, 
 });
 
 // 10. Record Delivery
-router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.ADMIN, UserRole.PROPRIETOR), async (req: Request, res: Response) => {
+router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE), async (req: Request, res: Response) => {
   try {
     const user = (req as any).user;
     const { labourRecordId, patientId, motherLastName, deliveries } = req.body;
