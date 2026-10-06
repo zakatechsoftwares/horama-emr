@@ -1557,7 +1557,10 @@ model TheaterCase {
   createdBy             User              @relation("theaterCaseCreatedBy", fields: [createdById], references: [id])
   operationNote         OperationNote?    @relation("TheaterCaseOperationNote", fields: [operationNoteId], references: [id])
   anaesthesiaRecord     AnaesthesiaRecord?
+  labourRecordId        String?
+  labourRecord          LabourRecord?     @relation(fields: [labourRecordId], references: [id])
 
+  @@index([labourRecordId])
   @@map("theater_cases")
 }
 
@@ -1972,6 +1975,7 @@ model LabourRecord {
   attendingDoctor           User?        @relation("labourDoctor", fields: [attendingDoctorId], references: [id])
 
   observations              LabourObservation[]
+  theaterCases              TheaterCase[]
   deliveryOutcomes          LabourDeliveryOutcome[]
   alertLogs                 LabourAlertLog[]
 
