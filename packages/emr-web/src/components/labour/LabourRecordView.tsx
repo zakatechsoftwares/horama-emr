@@ -1,7 +1,10 @@
 "use client";
 
 import React, { useEffect, useState, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { getLabourRecordById, startNewGuide } from "@/lib/api/labour";
+import { getTheaterCases } from "@/lib/api/theater";
+import { TheaterCaseModal } from "@/components/theater/TheaterCaseModal";
 import { AlertCircle, Plus, Activity, Baby, Printer } from "lucide-react";
 import { useReactToPrint } from "react-to-print";
 import LabourObservationModal from "./LabourObservationModal";
@@ -17,6 +20,11 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
   const [loading, setLoading] = useState(true);
   const [isObsModalOpen, setIsObsModalOpen] = useState(false);
   const [isDeliveryModalOpen, setIsDeliveryModalOpen] = useState(false);
+  const [isTheaterModalOpen, setIsTheaterModalOpen] = useState(false);
+  const { data: theaterCases = [], refetch: refetchTheaterCases } = useQuery({
+    queryKey: ["theater-cases-labour", labourId],
+    queryFn: () => getTheaterCases({ labourRecordId: labourId }),
+  });
   const printRef = useRef<HTMLDivElement>(null);
 
   const handlePrint = useReactToPrint({
@@ -101,6 +109,16 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
               <Baby size={16} /> Record Delivery
             </button>
           )}
+          {user?.role === "DOCTOR" && (
+            <button
+              onClick={() => setIsTheaterModalOpen(true)}
+              className="btn btn-secondary"
+              style={{ display: "flex", alignItems: "center", gap: "8px", opacity: record.status === "TRANSFERRED" || record.status === "ABANDONED" ? 0.5 : 1 }}
+              disabled={record.status === "TRANSFERRED" || record.status === "ABANDONED"}
+            >
+              🔪 Take to Theatre
+            </button>
+          )}
         </div>
       </div>
 
@@ -155,6 +173,31 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
             setIsObsModalOpen(false);
             fetchRecord();
           }} 
+        />
+      )}
+
+      {theaterCases.length > 0 && (
+        <div className="glass" style={{ padding: 16, marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>Theatre</div>
+          {theaterCases.map((tc) => (
+            <div key={tc.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: "0.85rem", padding: "6px 0", borderTop: "1px solid var(--border-color)" }}>
+              <span>{tc.procedureName}</span>
+              <span style={{ color: "var(--text-muted)" }}>
+                {new Date(tc.scheduledStart).toLocaleString()} · {tc.status.replace(/_/g, " ")}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {isTheaterModalOpen && record.patient && (
+        <TheaterCaseModal
+          labour={{
+            patient: { id: record.patientId, firstName: record.patient.firstName, lastName: record.patient.lastName, hospitalNumber: record.patient.hospitalNumber },
+            labourRecordId: labourId,
+          }}
+          onClose={() => setIsTheaterModalOpen(false)}
+          onSuccess={() => refetchTheaterCases()}
         />
       )}
 

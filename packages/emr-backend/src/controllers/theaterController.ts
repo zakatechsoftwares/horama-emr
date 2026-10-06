@@ -3,6 +3,7 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
+import { generateInvoiceForEncounter } from "../services/invoiceService";
 
 const router = Router();
 router.use(authenticate);
@@ -201,11 +202,12 @@ router.patch(
 
 // GET /api/theater/cases — queue/list
 router.get("/cases", async (req: AuthRequest, res: Response) => {
-  const { date, status, theaterRoomId } = req.query as Record<string, string>;
+  const { date, status, theaterRoomId, labourRecordId } = req.query as Record<string, string>;
 
   const where: any = {};
   if (status) where.status = status;
   if (theaterRoomId) where.theaterRoomId = theaterRoomId;
+  if (labourRecordId) where.labourRecordId = labourRecordId;
   if (date) {
     const startOfDay = new Date(date);
     const endOfDay = new Date(startOfDay);
@@ -248,13 +250,51 @@ router.post(
   authorize(UserRole.DOCTOR),
   async (req: AuthRequest, res: Response) => {
     const {
-      patientId, encounterId, admissionId, theaterRoomId,
+      patientId, encounterId: encounterIdInput, admissionId, theaterRoomId,
       procedureName, priority, scheduledStart, scheduledEnd,
       surgeonId, anaesthetistId, scrubNurseId, circulatingNurseId,
+      labourRecordId, surgicalServiceId,
     } = req.body;
 
-    if (!patientId || !encounterId || !procedureName || !scheduledStart || !surgeonId) {
-      return res.status(400).json({ error: "patientId, encounterId, procedureName, scheduledStart, and surgeonId are required" });
+    if (!patientId || !procedureName || !scheduledStart || !surgeonId) {
+      return res.status(400).json({ error: "patientId, procedureName, scheduledStart, and surgeonId are required" });
+    }
+
+    if (labourRecordId) {
+      const labour = await prisma.labourRecord.findUnique({ where: { id: labourRecordId }, select: { patientId: true } });
+      if (!labour) return res.status(400).json({ error: "Labour record not found" });
+      if (labour.patientId !== patientId) return res.status(400).json({ error: "This labour record belongs to a different patient" });
+    }
+
+    let encounterId: string | undefined = encounterIdInput;
+    if (!encounterId && labourRecordId) {
+      const latestAdmission = await prisma.admission.findFirst({
+        where: { patientId },
+        orderBy: { admissionDate: "desc" },
+        select: { encounterId: true },
+      });
+      encounterId = latestAdmission?.encounterId;
+    }
+    if (!encounterId) return res.status(400).json({ error: "No encounter found for this patient — an encounter is required to book theater" });
+
+    // A labour-ward caesarean has no surgical order yet, so the one chosen here is
+    // added to the encounter and billed onto its invoice before the check below.
+    if (surgicalServiceId) {
+      const service = await prisma.service.findFirst({
+        where: { id: surgicalServiceId, category: "SURGICAL_PROCEDURE", isActive: true },
+        select: { id: true, name: true },
+      });
+      if (!service) return res.status(400).json({ error: "The selected surgical procedure was not found" });
+
+      const current = await prisma.encounter.findUnique({ where: { id: encounterId }, select: { procedures: true } });
+      const procedures: any[] = Array.isArray(current?.procedures) ? (current!.procedures as any[]) : [];
+      if (!procedures.some((p) => p?.serviceId === service.id)) {
+        await prisma.encounter.update({
+          where: { id: encounterId },
+          data: { procedures: [...procedures, { serviceId: service.id, serviceName: service.name }] },
+        });
+        await generateInvoiceForEncounter(encounterId);
+      }
     }
 
     // The encounter must actually carry a SURGICAL_PROCEDURE order — otherwise there's
@@ -301,6 +341,7 @@ router.post(
     const theaterCase = await prisma.theaterCase.create({
       data: {
         patientId, encounterId, admissionId: admissionId || null, theaterRoomId: theaterRoomId || null,
+        labourRecordId: labourRecordId || null,
         procedureName, priority: priority || "ELECTIVE",
         scheduledStart: new Date(scheduledStart),
         scheduledEnd: scheduledEnd ? new Date(scheduledEnd) : null,
@@ -400,7 +441,8 @@ router.patch("/cases/:id/clear", async (req: AuthRequest, res: Response) => {
     invoice?.isClearedToQueue ||
     (invoice?.lines.some((l) => l.hmoAuthorization?.status === "AUTHORIZED" || l.approvalStatus === "APPROVED") ?? false);
 
-  if (!isCleared) {
+  // Emergencies go to theater without waiting on payment — the charge still bills to the encounter.
+  if (!isCleared && theaterCase.priority !== "EMERGENCY") {
     return res.status(400).json({ error: "This case's surgical procedure charge has not been paid or authorized yet." });
   }
 

@@ -123,7 +123,7 @@ export const updateTheaterRoom = async (id: string, payload: Partial<Pick<Theate
   return data;
 };
 
-export const getTheaterCases = async (params?: { date?: string; status?: string; theaterRoomId?: string }): Promise<TheaterCase[]> => {
+export const getTheaterCases = async (params?: { date?: string; status?: string; theaterRoomId?: string; labourRecordId?: string }): Promise<TheaterCase[]> => {
   const { data } = await api.get("/theater/cases", { params });
   return data;
 };
@@ -144,9 +144,10 @@ export const getBookablePatients = async (): Promise<BookablePatient[]> => {
 };
 
 export const bookTheaterCase = async (payload: {
-  patientId: string; encounterId: string; admissionId?: string | null; theaterRoomId?: string | null;
+  patientId: string; encounterId?: string; admissionId?: string | null; theaterRoomId?: string | null;
   procedureName: string; priority?: string; scheduledStart: string; scheduledEnd?: string;
   surgeonId: string; anaesthetistId?: string; scrubNurseId?: string; circulatingNurseId?: string;
+  labourRecordId?: string; surgicalServiceId?: string;
 }): Promise<TheaterCase> => {
   const { data } = await api.post("/theater/cases", payload);
   return data;

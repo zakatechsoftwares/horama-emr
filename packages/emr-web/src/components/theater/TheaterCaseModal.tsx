@@ -81,9 +81,16 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function TheaterCaseModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
+// `labour` is set when booking from a labour record: the patient is fixed, there is no
+// pre-existing surgical order to pick, and the procedure is chosen here and ordered onto
+// the patient's encounter at booking time.
+export function TheaterCaseModal({ onClose, onSuccess, labour }: {
+  onClose: () => void;
+  onSuccess: () => void;
+  labour?: { patient: Patient; labourRecordId: string };
+}) {
   const [selectedPatientId, setSelectedPatientId] = useState("");
-  const [patient, setPatient] = useState<Patient | null>(null);
+  const [patient, setPatient] = useState<Patient | null>(labour?.patient ?? null);
   const [encounter, setEncounter] = useState<BookableEncounter | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -95,6 +102,14 @@ export function TheaterCaseModal({ onClose, onSuccess }: { onClose: () => void; 
     anaesthetistId: "",
     scrubNurseId: "",
     circulatingNurseId: "",
+    surgicalServiceId: "",
+  });
+
+  const { data: surgicalServices = [] } = useQuery<{ id: string; name: string; category: string; isActive: boolean }[]>({
+    queryKey: ["services"],
+    queryFn: () => api.get("/services").then((r) => r.data),
+    enabled: !!labour,
+    select: (all) => all.filter((s) => s.category === "SURGICAL_PROCEDURE" && s.isActive),
   });
 
   const { data: rooms = [] } = useQuery({ queryKey: ["theater-rooms"], queryFn: getTheaterRooms });
@@ -115,7 +130,8 @@ export function TheaterCaseModal({ onClose, onSuccess }: { onClose: () => void; 
   const anaesthetists = staff.filter((s) => s.role === "DOCTOR" || s.role === "NURSE");
   const nurses = staff.filter((s) => s.role === "NURSE");
 
-  const step = !patient ? 0 : !encounter ? 1 : 2;
+  const step = !patient ? 0 : (labour || encounter) ? 2 : 1;
+  const selectedSurgicalService = surgicalServices.find((s) => s.id === form.surgicalServiceId);
 
   const handleSelectPatient = (id: string) => {
     setSelectedPatientId(id);
@@ -125,19 +141,31 @@ export function TheaterCaseModal({ onClose, onSuccess }: { onClose: () => void; 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!patient || !encounter) return;
+    if (!patient || (!encounter && !labour)) return;
     if (!form.surgeonId || !form.scheduledStart) {
       toast.error("Surgeon and scheduled time are required");
+      return;
+    }
+    if (labour && !selectedSurgicalService) {
+      toast.error("Select the surgical procedure");
       return;
     }
     setSaving(true);
     try {
       await bookTheaterCase({
         patientId: patient.id,
-        encounterId: encounter.id,
-        admissionId: encounter.admissionId,
+        ...(labour
+          ? {
+              labourRecordId: labour.labourRecordId,
+              surgicalServiceId: selectedSurgicalService!.id,
+              procedureName: selectedSurgicalService!.name,
+            }
+          : {
+              encounterId: encounter!.id,
+              admissionId: encounter!.admissionId,
+              procedureName: encounter!.surgicalServices.map((s) => s.name).join(", "),
+            }),
         theaterRoomId: form.theaterRoomId || null,
-        procedureName: encounter.surgicalServices.map((s) => s.name).join(", "),
         priority: form.priority,
         scheduledStart: new Date(form.scheduledStart).toISOString(),
         surgeonId: form.surgeonId,
@@ -244,10 +272,27 @@ export function TheaterCaseModal({ onClose, onSuccess }: { onClose: () => void; 
                 <Avatar label={initials(patient!.firstName, patient!.lastName)} />
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 600 }}>{patient!.firstName} {patient!.lastName}</div>
-                  <div style={{ fontSize: "0.78rem", color: "var(--teal-300)" }}>{encounter!.surgicalServices.map((s) => s.name).join(", ")}</div>
+                  <div style={{ fontSize: "0.78rem", color: "var(--teal-300)" }}>
+                    {labour ? (selectedSurgicalService?.name ?? "Labour ward — choose the procedure below") : encounter!.surgicalServices.map((s) => s.name).join(", ")}
+                  </div>
                 </div>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEncounter(null)}>Change</button>
+                {!labour && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEncounter(null)}>Change</button>}
               </div>
+
+              {labour && (
+                <>
+                  <SectionLabel>Surgical Procedure</SectionLabel>
+                  <div style={{ marginBottom: 20 }}>
+                    <SearchableSelect className="form-control" required value={form.surgicalServiceId} onChange={(e) => setForm((p) => ({ ...p, surgicalServiceId: e.target.value }))}>
+                      <option value="">-- Select procedure --</option>
+                      {surgicalServices.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </SearchableSelect>
+                    <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: 6 }}>
+                      The chosen procedure is added to this patient's encounter and billed. Payment clearance is skipped for emergencies.
+                    </div>
+                  </div>
+                </>
+              )}
 
               <SectionLabel>Priority</SectionLabel>
               <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
