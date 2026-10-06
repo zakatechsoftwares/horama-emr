@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
-export default function LabourDeliveryModal({ labourId, patientId, motherLastName, onClose, onSuccess }: { labourId: string, patientId: string, motherLastName: string, onClose: () => void, onSuccess: () => void }) {
+export default function LabourDeliveryModal({ labourId, patientId, motherLastName, hasTheaterCase, onClose, onSuccess }: { labourId: string, patientId: string, motherLastName: string, hasTheaterCase?: boolean, onClose: () => void, onSuccess: () => void }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -150,15 +150,17 @@ export default function LabourDeliveryModal({ labourId, patientId, motherLastNam
                       <label className="form-label">Time of Delivery</label>
                       <input type="datetime-local" name="deliveryDatetime" value={formData.deliveryDatetime} onChange={(e) => handleChange(index, e)} required className="form-control" />
                     </div>
-                    <div>
-                      <label className="form-label">Delivery Procedure (Billing)</label>
-                      <SearchableSelect name="serviceId" value={formData.serviceId} onChange={(e) => handleChange(index, e)} required className="form-control">
-                        <option value="">Select Procedure...</option>
-                        {services.map((s: any) => (
-                          <option key={s.id} value={s.id}>{s.name} (₦{Number(s.price).toLocaleString()})</option>
-                        ))}
-                      </SearchableSelect>
-                    </div>
+                    {!hasTheaterCase && (
+                      <div>
+                        <label className="form-label">Delivery Procedure (Billing)</label>
+                        <SearchableSelect name="serviceId" value={formData.serviceId} onChange={(e) => handleChange(index, e)} required className="form-control">
+                          <option value="">Select Procedure...</option>
+                          {services.map((s: any) => (
+                            <option key={s.id} value={s.id}>{s.name} (₦{Number(s.price).toLocaleString()})</option>
+                          ))}
+                        </SearchableSelect>
+                      </div>
+                    )}
                     <div>
                       <label className="form-label">Mode of Delivery</label>
                       <SearchableSelect name="modeOfDelivery" value={formData.modeOfDelivery} onChange={(e) => handleChange(index, e)} className="form-control">

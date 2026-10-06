@@ -289,6 +289,13 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
 
     const createdDeliveries = [];
 
+    // An active theater case already bills the surgery for this labour (see theaterController's
+    // POST /cases), so the delivery must not add a second procedure charge on top of it.
+    const hasActiveTheaterCase = !!(await prisma.theaterCase.findFirst({
+      where: { labourRecordId, status: { not: "CANCELLED" } },
+      select: { id: true },
+    }));
+
     for (const deliveryData of deliveries) {
       const { serviceId, ...restDeliveryData } = deliveryData;
       
@@ -321,7 +328,7 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
       // --- Auto Generate Bill for this Delivery ---
       try {
         const patient = await prisma.patient.findUnique({ where: { id: patientId } });
-        if (patient && serviceId) {
+        if (patient && serviceId && !hasActiveTheaterCase) {
           let service = await prisma.service.findUnique({
             where: { id: serviceId }
           });
