@@ -352,7 +352,7 @@ export const validateAccount = async (bankName: string, accountNumber: string) =
   const bankCode = BANK_NIP_CODES[bankName] || bankName;
 
   const { accessToken, baseUrl } = await getAccessToken();
-  const response = await fetch(`${baseUrl}/api/v1/disbursements/account/validate?accountNumber=${accountNumber}&bankCode=${bankCode}`, {
+  const response = await fetch(`${baseUrl}/api/v2/disbursements/account/validate?accountNumber=${accountNumber}&bankCode=${bankCode}`, {
     headers: {
       "Authorization": `Bearer ${accessToken}`
     }
