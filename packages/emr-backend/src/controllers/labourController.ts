@@ -296,8 +296,12 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
       select: { id: true },
     }));
 
+    // One delivery is one billable procedure, however many babies it produced —
+    // the form sends the same serviceId on every baby's entry, so bill it once.
+    const serviceId = deliveries.find((d: any) => d.serviceId)?.serviceId;
+
     for (const deliveryData of deliveries) {
-      const { serviceId, ...restDeliveryData } = deliveryData;
+      const { serviceId: _serviceId, ...restDeliveryData } = deliveryData;
       
       // Auto-create baby patient if required
       let babyPatientId = null;
@@ -324,83 +328,83 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
       });
 
       createdDeliveries.push(delivery);
+    }
 
-      // --- Auto Generate Bill for this Delivery ---
-      try {
-        const patient = await prisma.patient.findUnique({ where: { id: patientId } });
-        if (patient && serviceId && !hasActiveTheaterCase) {
-          let service = await prisma.service.findUnique({
-            where: { id: serviceId }
-          });
-          
-          if (service) {
-            const price = service.price;
-            const invoiceNo = await generateInvoiceNumber();
+    // --- Auto Generate Bill for the Delivery (once, not per baby) ---
+    try {
+      const patient = await prisma.patient.findUnique({ where: { id: patientId } });
+      if (patient && serviceId && !hasActiveTheaterCase) {
+        let service = await prisma.service.findUnique({
+          where: { id: serviceId }
+        });
+        
+        if (service) {
+          const price = service.price;
+          const invoiceNo = await generateInvoiceNumber();
 
-            // See invoiceService.ts's generateInvoiceForEncounter for why FAMILY_DEFERRED
-            // (but not CORPORATE_DEFERRED) auto-clears, and chargeDeferredAccount for how
-            // both pool spending onto the family/org's shared balance, not the patient's.
-            const isFamilyDeferred = patient.paymentType === "FAMILY_DEFERRED";
-            const isDeferredType = isFamilyDeferred || patient.paymentType === "CORPORATE_DEFERRED";
+          // See invoiceService.ts's generateInvoiceForEncounter for why FAMILY_DEFERRED
+          // (but not CORPORATE_DEFERRED) auto-clears, and chargeDeferredAccount for how
+          // both pool spending onto the family/org's shared balance, not the patient's.
+          const isFamilyDeferred = patient.paymentType === "FAMILY_DEFERRED";
+          const isDeferredType = isFamilyDeferred || patient.paymentType === "CORPORATE_DEFERRED";
 
-            const newInvoice = await prisma.invoice.create({
-              data: {
-                invoiceNo,
-                patientId: patient.id,
-                status: "DRAFT",
-                paymentType: patient.paymentType,
-                totalAmount: price,
-                netAmount: price,
-                balanceDue: price,
-                isClearedToQueue: isFamilyDeferred,
-                isClearedForInpatient: isFamilyDeferred,
-                lines: {
-                  create: [
-                    {
-                      description: service.name,
-                      quantity: 1,
-                      unitPrice: price,
-                      totalPrice: price,
-                      serviceId: service.id,
-                      approvalStatus: patient.paymentType === "INSURANCE" ? "PENDING" : "APPROVED"
-                    }
-                  ]
-                }
+          const newInvoice = await prisma.invoice.create({
+            data: {
+              invoiceNo,
+              patientId: patient.id,
+              status: "DRAFT",
+              paymentType: patient.paymentType,
+              totalAmount: price,
+              netAmount: price,
+              balanceDue: price,
+              isClearedToQueue: isFamilyDeferred,
+              isClearedForInpatient: isFamilyDeferred,
+              lines: {
+                create: [
+                  {
+                    description: service.name,
+                    quantity: 1,
+                    unitPrice: price,
+                    totalPrice: price,
+                    serviceId: service.id,
+                    approvalStatus: patient.paymentType === "INSURANCE" ? "PENDING" : "APPROVED"
+                  }
+                ]
               }
-            });
-
-            if (isDeferredType) {
-              await chargeDeferredAccount(patient, Number(price), {
-                invoiceId: newInvoice.id,
-                processedById: user.id,
-                notes: `Invoice ${newInvoice.invoiceNo}`,
-              });
             }
-            await autoDeductFamilyAccountBalance(patient, Number(price), {
+          });
+
+          if (isDeferredType) {
+            await chargeDeferredAccount(patient, Number(price), {
               invoiceId: newInvoice.id,
               processedById: user.id,
               notes: `Invoice ${newInvoice.invoiceNo}`,
             });
-
-            // Previously broadcast with no targetRoles (despite the "to cashier"
-            // comment, so it went to every connected role) and WS-only (lost
-            // entirely for a cashier not connected at that instant). Targeting
-            // matches invoiceService.ts's generateInvoiceForEncounter convention.
-            const targetRoles = (patient.paymentType === "INSURANCE" || patient.paymentType === "CORPORATE_DEFERRED")
-              ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT]
-              : [UserRole.CASHIER, UserRole.ACCOUNTANT];
-            await notifyRoles(
-              targetRoles,
-              NotificationType.INVOICE_GENERATED,
-              "Delivery Bill Generated",
-              `New Delivery Bill generated for ${patient.firstName} ${patient.lastName}`,
-              { invoiceId: newInvoice.id }
-            );
           }
+          await autoDeductFamilyAccountBalance(patient, Number(price), {
+            invoiceId: newInvoice.id,
+            processedById: user.id,
+            notes: `Invoice ${newInvoice.invoiceNo}`,
+          });
+
+          // Previously broadcast with no targetRoles (despite the "to cashier"
+          // comment, so it went to every connected role) and WS-only (lost
+          // entirely for a cashier not connected at that instant). Targeting
+          // matches invoiceService.ts's generateInvoiceForEncounter convention.
+          const targetRoles = (patient.paymentType === "INSURANCE" || patient.paymentType === "CORPORATE_DEFERRED")
+            ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT]
+            : [UserRole.CASHIER, UserRole.ACCOUNTANT];
+          await notifyRoles(
+            targetRoles,
+            NotificationType.INVOICE_GENERATED,
+            "Delivery Bill Generated",
+            `New Delivery Bill generated for ${patient.firstName} ${patient.lastName}`,
+            { invoiceId: newInvoice.id }
+          );
         }
-      } catch (billingErr) {
-        console.error("Failed to generate delivery bill:", billingErr);
       }
+    } catch (billingErr) {
+      console.error("Failed to generate delivery bill:", billingErr);
     }
 
     // Update labour record status
