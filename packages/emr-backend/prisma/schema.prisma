@@ -158,6 +158,12 @@ model Patient {
   familyProfileId       String?
   corporateOrganizationId String?
   corporateIdNumber      String?
+  // Beneficiary details some organizations (e.g. ICRC) require on their invoice form.
+  // corporateRelationship is STAFF / SPOUSE / CHILD; corporateStaffName is the
+  // principal staff member's name when the patient is a dependant.
+  corporateRelationship  String?
+  corporateStaffName     String?
+  corporateCostCenter    String?
   insurancePolicyNo     String?
   creditLimit           Decimal?           @db.Decimal(12, 2)
   // NOT USED for FAMILY_DEFERRED or CORPORATE_DEFERRED — those patients have no
@@ -1097,6 +1103,9 @@ model CorporateOrganization {
   contactEmail           String?
   creditLimit            Decimal?                @db.Decimal(12, 2)
   isActive               Boolean                 @default(true)
+  // Which printed invoice layout this organization's beneficiaries get — STANDARD
+  // (the hospital's own) or ICRC (the ICRC Individual Patient Treatment Form).
+  invoiceFormat          String                  @default("STANDARD")
     createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
   // Pooled balance for this organization's CORPORATE_DEFERRED patients — mirrors

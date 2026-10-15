@@ -3,6 +3,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { VerificationQR } from './VerificationQR';
+import { PrintableIcrcInvoice } from './PrintableIcrcInvoice';
 
 interface PrintableInvoiceProps {
   inv: any;
@@ -35,6 +36,12 @@ export const PrintableInvoice = React.forwardRef<HTMLDivElement, PrintableInvoic
     const problemList = Array.isArray(inv.encounter?.problemList) ? inv.encounter.problemList : [];
     const differentials = Array.isArray(inv.encounter?.differentialDiagnoses) ? inv.encounter.differentialDiagnoses : [];
     const diagnosisEntries = (problemList.length > 0 ? problemList : differentials).map(diagnosisLabel).filter(Boolean);
+
+    // Some organizations require their own form instead of the hospital invoice —
+    // chosen per organization on Admin → Corporate Organizations.
+    if (inv.paymentType === "CORPORATE_DEFERRED" && inv.patient.corporateOrganization?.invoiceFormat === "ICRC") {
+      return <PrintableIcrcInvoice ref={ref} inv={inv} hospitalName={hospitalName} diagnosisEntries={diagnosisEntries} />;
+    }
 
     return (
       <div ref={ref} style={{ padding: "40px 50px", fontFamily: "'Inter', sans-serif", color: "#000", background: "#fff", minHeight: "100vh" }}>

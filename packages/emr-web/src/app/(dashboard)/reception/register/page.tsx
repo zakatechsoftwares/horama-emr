@@ -46,6 +46,7 @@ export default function RegisterPatientPage() {
     legacyHospitalNumber: "",
     nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
     paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", corporateIdNumber: "", insurancePolicyNo: "", creditLimit: "",
+    corporateRelationship: "", corporateStaffName: "", corporateCostCenter: "",
     registrationServiceId: "",
   });
 
@@ -107,6 +108,11 @@ export default function RegisterPatientPage() {
       if (form.paymentType !== "CORPORATE_DEFERRED") {
         delete payload.corporateOrganizationId;
         delete payload.corporateIdNumber;
+        delete payload.corporateRelationship;
+        delete payload.corporateStaffName;
+        delete payload.corporateCostCenter;
+      } else if (form.corporateRelationship === "STAFF") {
+        delete payload.corporateStaffName;
       }
       if (form.paymentType !== "INSURANCE") {
         delete payload.hmoCompanyId;
@@ -328,6 +334,22 @@ export default function RegisterPatientPage() {
                 </Field>
                 <Field label="Staff / ID Number">
                   <input className="form-control" value={form.corporateIdNumber} onChange={set("corporateIdNumber")} placeholder="e.g. Employee ID" />
+                </Field>
+                <Field label="Beneficiary Type">
+                  <SearchableSelect className="form-control" value={form.corporateRelationship} onChange={set("corporateRelationship")}>
+                    <option value="">Select...</option>
+                    <option value="STAFF">Staff</option>
+                    <option value="SPOUSE">Spouse</option>
+                    <option value="CHILD">Child</option>
+                  </SearchableSelect>
+                </Field>
+                {(form.corporateRelationship === "SPOUSE" || form.corporateRelationship === "CHILD") && (
+                  <Field label="Name of Staff">
+                    <input className="form-control" value={form.corporateStaffName} onChange={set("corporateStaffName")} placeholder="Principal staff member" />
+                  </Field>
+                )}
+                <Field label="Cost Center">
+                  <input className="form-control" value={form.corporateCostCenter} onChange={set("corporateCostCenter")} />
                 </Field>
               </div>
             )}

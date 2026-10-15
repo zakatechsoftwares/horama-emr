@@ -220,6 +220,7 @@ router.post(
         legacyHospitalNumber,
         nextOfKinFirstName, nextOfKinLastName, nextOfKinPhone, nextOfKinRelationship,
         paymentType, hmoCompanyId, familyProfileId, corporateOrganizationId, corporateIdNumber, insurancePolicyNo, creditLimit,
+        corporateRelationship, corporateStaffName, corporateCostCenter,
       } = req.body;
 
       if (!firstName || !lastName || !phone) return res.status(400).json({ error: "Patient first name, last name, and phone number are required" });
@@ -255,6 +256,9 @@ router.post(
           familyProfileId: familyProfileId || null,
           corporateOrganizationId: corporateOrganizationId || null,
           corporateIdNumber: corporateIdNumber || null,
+          corporateRelationship: corporateRelationship || null,
+          corporateStaffName: corporateStaffName || null,
+          corporateCostCenter: corporateCostCenter || null,
           familyApprovalStatus: (resolvedPaymentType === "FAMILY_ACCOUNT" || resolvedPaymentType === "FAMILY_DEFERRED") ? "PENDING" : null,
           insurancePolicyNo,
           creditLimit: creditLimit ? parseFloat(creditLimit) : null,
@@ -291,6 +295,7 @@ router.patch(
       legacyHospitalNumber,
       nextOfKinFirstName, nextOfKinLastName, nextOfKinPhone, nextOfKinRelationship,
       paymentType, hmoCompanyId, familyProfileId, corporateOrganizationId, corporateIdNumber, insurancePolicyNo, creditLimit,
+      corporateRelationship, corporateStaffName, corporateCostCenter,
     } = req.body;
 
     if (phone) {
@@ -315,6 +320,9 @@ router.patch(
         familyProfileId: familyProfileId || null,
         corporateOrganizationId: corporateOrganizationId || null,
         corporateIdNumber: corporateIdNumber || null,
+        corporateRelationship: corporateRelationship || null,
+        corporateStaffName: corporateStaffName || null,
+        corporateCostCenter: corporateCostCenter || null,
         familyApprovalStatus: (resolvedPaymentType === "FAMILY_ACCOUNT" || resolvedPaymentType === "FAMILY_DEFERRED") ? (req.body.familyApprovalStatus || "PENDING") : null,
         insurancePolicyNo,
         creditLimit: creditLimit !== undefined ? parseFloat(creditLimit) : undefined,
