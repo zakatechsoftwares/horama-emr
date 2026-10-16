@@ -15,26 +15,38 @@ interface Bed {
   }[];
 }
 
+interface WardService {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  isActive?: boolean;
+}
+
 interface Ward {
   id: string;
   name: string;
   description: string | null;
   beds: Bed[];
   serviceId?: string | null;
+  service?: WardService | null;
 }
+
+const NEW_SERVICE = "__new__";
 
 export default function AdminWardsPage() {
   const qc = useQueryClient();
   const [showWardModal, setShowWardModal] = useState(false);
   const [editWard, setEditWard] = useState<Ward | null>(null);
-  const [wardForm, setWardForm] = useState({ name: "", description: "", beds: "" });
-  
-  // Billing service prefill states
-  const [showServiceModal, setShowServiceModal] = useState(false);
-  const [createdWardId, setCreatedWardId] = useState<string | null>(null);
-  const [serviceForm, setServiceForm] = useState({ name: "", code: "", category: "WARD", price: "", description: "" });
+  // billingServiceId holds an existing Service's id, or NEW_SERVICE to create one
+  // inline from newServicePrice/newServiceCategory. A ward can't bill an admission
+  // fee without one (see wardController's POST /wards guard) — the discharge flow
+  // recalculates this service's price as a per-night rate × nights stayed, so it
+  // must exist before the ward can be used.
+  const [wardForm, setWardForm] = useState({ name: "", description: "", beds: "", billingServiceId: "", newServiceCategory: "WARD", newServicePrice: "" });
 
   const [actionError, setActionError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
   const { data: wards = [], isLoading } = useQuery<Ward[]>({
@@ -43,70 +55,62 @@ export default function AdminWardsPage() {
     refetchInterval: 30_000,
   });
 
+  const { data: allServices = [] } = useQuery<WardService[]>({
+    queryKey: ["services"],
+    queryFn: () => api.get("/services").then((r) => r.data),
+  });
+  const wardServices = allServices.filter((s) => (s.category === "WARD" || s.category === "AMENITY_WARD") && s.isActive !== false);
+
+  const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG")}`;
+
+  const resetWardForm = () => setWardForm({ name: "", description: "", beds: "", billingServiceId: "", newServiceCategory: "WARD", newServicePrice: "" });
+
   const handleAddWard = async (e: React.FormEvent) => {
     e.preventDefault();
     setActionError("");
+
+    const creatingNew = wardForm.billingServiceId === NEW_SERVICE;
+    if (!wardForm.billingServiceId) {
+      setActionError("Select a billing service, or choose \"+ Create new service\" and enter a price.");
+      return;
+    }
+    if (creatingNew && (!wardForm.newServicePrice || parseFloat(wardForm.newServicePrice) <= 0)) {
+      setActionError("Enter a per-night price for the new billing service.");
+      return;
+    }
+
+    setSaving(true);
     try {
+      let serviceId = wardForm.billingServiceId;
+      if (creatingNew) {
+        const resSvc = await api.post("/services", {
+          name: `${wardForm.name} Admission`,
+          code: `WARD-${wardForm.name.toUpperCase().replace(/[^A-Z0-9]/g, "-")}`,
+          category: wardForm.newServiceCategory,
+          price: parseFloat(wardForm.newServicePrice),
+          description: `Per-night admission charge for ${wardForm.name}`,
+        });
+        serviceId = resSvc.data.id;
+      }
+
       if (editWard) {
-        await api.patch(`/wards/${editWard.id}`, { name: wardForm.name, description: wardForm.description });
-        qc.invalidateQueries({ queryKey: ["admin-wards"] });
-        setShowWardModal(false);
-        setEditWard(null);
-        setWardForm({ name: "", description: "", beds: "" });
+        await api.patch(`/wards/${editWard.id}`, { name: wardForm.name, description: wardForm.description, serviceId });
       } else {
         const bedNumbers = wardForm.beds
           ? wardForm.beds.split(",").map((b) => b.trim()).filter(Boolean)
           : [];
-        const res = await api.post("/wards", { name: wardForm.name, description: wardForm.description, beds: bedNumbers });
-        const createdWard = res.data;
-        qc.invalidateQueries({ queryKey: ["admin-wards"] });
-        setShowWardModal(false);
-        setWardForm({ name: "", description: "", beds: "" });
-
-        // Prefill Service Modal
-        setCreatedWardId(createdWard.id);
-        setServiceForm({
-          name: `${createdWard.name} Admission`,
-          code: `WARD-${createdWard.name.toUpperCase().replace(/[^A-Z0-9]/g, "-")}`,
-          category: "WARD",
-          price: "",
-          description: `Daily admission charge for ${createdWard.name}`
-        });
-        setShowServiceModal(true);
-      }
-    } catch (err: any) {
-      setActionError(err.response?.data?.error || "Failed to save ward");
-    }
-  };
-
-  const handleAddService = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setActionError("");
-    if (!serviceForm.price || parseFloat(serviceForm.price) < 0) {
-      setActionError("Price is a mandatory field.");
-      return;
-    }
-    try {
-      // 1. Create Service
-      const resSvc = await api.post("/services", {
-        name: serviceForm.name,
-        code: serviceForm.code || undefined,
-        category: serviceForm.category,
-        price: parseFloat(serviceForm.price),
-        description: serviceForm.description
-      });
-      const createdService = resSvc.data;
-
-      // 2. Link Ward to Service
-      if (createdWardId) {
-        await api.patch(`/wards/${createdWardId}`, { serviceId: createdService.id });
+        await api.post("/wards", { name: wardForm.name, description: wardForm.description, beds: bedNumbers, serviceId });
       }
 
       qc.invalidateQueries({ queryKey: ["admin-wards"] });
-      setShowServiceModal(false);
-      setCreatedWardId(null);
+      qc.invalidateQueries({ queryKey: ["services"] });
+      setShowWardModal(false);
+      setEditWard(null);
+      resetWardForm();
     } catch (err: any) {
-      setActionError(err.response?.data?.error || "Failed to create ward billing service");
+      setActionError(err.response?.data?.error || "Failed to save ward");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -115,7 +119,10 @@ export default function AdminWardsPage() {
     setWardForm({
       name: ward.name,
       description: ward.description || "",
-      beds: "" // Initial beds are not editable here
+      beds: "", // Initial beds are not editable here
+      billingServiceId: ward.serviceId || "",
+      newServiceCategory: "WARD",
+      newServicePrice: "",
     });
     setShowWardModal(true);
   };
@@ -193,7 +200,7 @@ export default function AdminWardsPage() {
         {/* Add/Edit Ward Modal */}
         {showWardModal && (
           <div className="modal-backdrop">
-            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 480, padding: 28 }}>
+            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 540, padding: 28 }}>
               <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>
                 {editWard ? `Edit Ward: ${editWard.name}` : "Create New Ward"}
               </h2>
@@ -213,51 +220,41 @@ export default function AdminWardsPage() {
                       <input className="form-control" value={wardForm.beds} onChange={(e) => setWardForm((p) => ({ ...p, beds: e.target.value }))} placeholder="e.g. A1, A2, A3, A4" />
                     </div>
                   )}
-                </div>
-                {actionError && (
-                  <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-sm)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>
-                    ⚠️ {actionError}
-                  </div>
-                )}
-                <div style={{ display: "flex", gap: 10 }}>
-                  <button type="submit" className="btn btn-primary">✅ {editWard ? "Save Changes" : "Create Ward"}</button>
-                  <button type="button" className="btn btn-secondary" onClick={() => { setShowWardModal(false); setEditWard(null); setWardForm({ name: "", description: "", beds: "" }); }}>Cancel</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
 
-        {/* Add New Service Modal (Ward Billing) */}
-        {showServiceModal && (
-          <div className="modal-backdrop">
-            <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 540, padding: 28 }}>
-              <h2 style={{ margin: "0 0 24px", fontSize: "1.125rem", fontWeight: 700 }}>Add New Service (Ward Billing)</h2>
-              <form onSubmit={handleAddService}>
-                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <label className="form-label">Service Name *</label>
-                    <input className="form-control" value={serviceForm.name} onChange={(e) => setServiceForm(p => ({ ...p, name: e.target.value }))} required placeholder="e.g. Female Ward Admission" />
-                  </div>
-                  <div>
-                    <label className="form-label">Code</label>
-                    <input className="form-control" value={serviceForm.code} onChange={(e) => setServiceForm(p => ({ ...p, code: e.target.value }))} placeholder="e.g. WARD-001" />
-                  </div>
-                  <div>
-                    <label className="form-label">Category *</label>
-                    <SearchableSelect className="form-control" value={serviceForm.category} onChange={(e) => setServiceForm(p => ({ ...p, category: e.target.value }))}>
-                      <option value="WARD">WARD</option>
-                      <option value="AMENITY_WARD">AMENITY_WARD</option>
+                  <div style={{ borderTop: "1px solid var(--border-color)", paddingTop: 16 }}>
+                    <label className="form-label">Billing Service *</label>
+                    <SearchableSelect
+                      className="form-control"
+                      value={wardForm.billingServiceId}
+                      onChange={(e) => setWardForm((p) => ({ ...p, billingServiceId: e.target.value }))}
+                      required
+                    >
+                      <option value="">-- Select a billing service --</option>
+                      {wardServices.map((s) => (
+                        <option key={s.id} value={s.id}>{s.name} ({s.category === "AMENITY_WARD" ? "Amenity" : "Ward"}, {fmt(s.price)}/night)</option>
+                      ))}
+                      <option value={NEW_SERVICE}>+ Create new service</option>
                     </SearchableSelect>
+                    <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: 6 }}>
+                      The patient is charged this as a per-night rate: one night at admission, then the full stay recalculated at discharge.
+                    </div>
                   </div>
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <label className="form-label">Price (₦) *</label>
-                    <input type="number" className="form-control" value={serviceForm.price} onChange={(e) => setServiceForm(p => ({ ...p, price: e.target.value }))} required min="0" step="0.01" placeholder="Enter admission charge (mandatory)" />
-                  </div>
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <label className="form-label">Description</label>
-                    <input className="form-control" value={serviceForm.description} onChange={(e) => setServiceForm(p => ({ ...p, description: e.target.value }))} placeholder="Optional description" />
-                  </div>
+
+                  {wardForm.billingServiceId === NEW_SERVICE && (
+                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                      <div>
+                        <label className="form-label">Category *</label>
+                        <SearchableSelect className="form-control" value={wardForm.newServiceCategory} onChange={(e) => setWardForm((p) => ({ ...p, newServiceCategory: e.target.value }))}>
+                          <option value="WARD">Ward</option>
+                          <option value="AMENITY_WARD">Amenity</option>
+                        </SearchableSelect>
+                      </div>
+                      <div>
+                        <label className="form-label">Price per Night (₦) *</label>
+                        <input type="number" className="form-control" value={wardForm.newServicePrice} onChange={(e) => setWardForm((p) => ({ ...p, newServicePrice: e.target.value }))} required min="0.01" step="0.01" placeholder="e.g. 50000" />
+                      </div>
+                    </div>
+                  )}
                 </div>
                 {actionError && (
                   <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-sm)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.875rem" }}>
@@ -265,8 +262,8 @@ export default function AdminWardsPage() {
                   </div>
                 )}
                 <div style={{ display: "flex", gap: 10 }}>
-                  <button type="submit" className="btn btn-primary">✅ Add Service</button>
-                  <button type="button" className="btn btn-secondary" onClick={() => { setShowServiceModal(false); setCreatedWardId(null); }}>Skip Service Link</button>
+                  <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Saving..." : `✅ ${editWard ? "Save Changes" : "Create Ward"}`}</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => { setShowWardModal(false); setEditWard(null); resetWardForm(); }}>Cancel</button>
                 </div>
               </form>
             </div>
@@ -296,7 +293,7 @@ export default function AdminWardsPage() {
         {/* Header + Add Button */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
           <h2 style={{ margin: 0, fontSize: "1rem", fontWeight: 600 }}>Ward Layout</h2>
-          <button className="btn btn-primary" onClick={() => { setEditWard(null); setShowWardModal(true); }}>+ Add Ward</button>
+          <button className="btn btn-primary" onClick={() => { setEditWard(null); resetWardForm(); setShowWardModal(true); }}>+ Add Ward</button>
         </div>
 
         {isLoading && (
@@ -325,6 +322,15 @@ export default function AdminWardsPage() {
                       <button className="btn btn-secondary btn-sm" style={{ color: "var(--red-400)" }} onClick={() => handleDeleteWard(ward)}>Delete</button>
                     </div>
                     {ward.description && <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginTop: 4 }}>{ward.description}</div>}
+                    {ward.service ? (
+                      <div style={{ fontSize: "0.78rem", color: "var(--teal-400)", marginTop: 4 }}>
+                        💰 {ward.service.name} — {fmt(ward.service.price)}/night
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: "0.78rem", color: "var(--red-400)", marginTop: 4, fontWeight: 600 }}>
+                        ⚠️ No billing service linked — admissions to this ward are not being charged. Click Edit to fix.
+                      </div>
+                    )}
                   </div>
                   <div style={{ textAlign: "right" }}>
                     <div style={{ fontWeight: 700, color: occupancyPct > 75 ? "var(--red-400)" : "var(--green-400)" }}>
