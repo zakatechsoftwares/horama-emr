@@ -43,8 +43,21 @@ router.get("/:id/beds", async (req, res: Response) => {
 
 // POST /api/wards — admin creates ward
 router.post("/", authorize(UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { name, description, beds } = req.body;
-  const ward = await prisma.ward.create({ data: { name, description } });
+  const { name, description, beds, serviceId } = req.body;
+
+  // A ward with no billing service silently never charges an admission fee for
+  // anyone admitted to it (see invoiceService.ts's Admission block) — this has
+  // happened before and went unnoticed for weeks. Require it here, not just in
+  // the admin UI, so a ward can never again be created without one.
+  if (!serviceId) {
+    return res.status(400).json({ error: "A billing service (WARD or AMENITY_WARD) is required to create a ward." });
+  }
+  const service = await prisma.service.findUnique({ where: { id: serviceId } });
+  if (!service || !["WARD", "AMENITY_WARD"].includes(service.category)) {
+    return res.status(400).json({ error: "serviceId must reference an active WARD or AMENITY_WARD service." });
+  }
+
+  const ward = await prisma.ward.create({ data: { name, description, serviceId } });
 
   if (beds?.length) {
     await prisma.bed.createMany({
