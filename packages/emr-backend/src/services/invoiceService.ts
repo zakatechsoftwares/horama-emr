@@ -702,6 +702,11 @@ export async function recalculateInsuranceInvoice(invoiceId: string): Promise<vo
     status = "ISSUED";
   }
 
+  // Check if this payment/authorization completes an Admission fee
+  const admissionLine = invoice.lines.find(l => l.description.startsWith("Admission Fee"));
+  const isAdmissionAuthorized = admissionLine && admissionLine.hmoAuthorization?.status === "AUTHORIZED";
+  const clearsForInpatient = (balanceDue <= 0 && !hasPending) || isAdmissionAuthorized;
+
   await prisma.invoice.update({
     where: { id: invoiceId },
     data: {
@@ -709,15 +714,16 @@ export async function recalculateInsuranceInvoice(invoiceId: string): Promise<vo
       paidAmount: patientPaid,
       balanceDue,
       status,
-      paidAt: (status === "PAID") ? new Date() : null
+      paidAt: (status === "PAID") ? new Date() : null,
+      // Mirrors the admission-advancement check right below — without this, other
+      // code that gates on isClearedForInpatient directly (pharmacy/theater clearance
+      // checks) can still see this invoice as uncleared even after the admission
+      // itself moves past PENDING_PAYMENT.
+      isClearedForInpatient: clearsForInpatient ? true : invoice.isClearedForInpatient,
     }
   });
 
-  // Check if this payment/authorization completes an Admission fee
-  const admissionLine = invoice.lines.find(l => l.description.startsWith("Admission Fee"));
-  const isAdmissionAuthorized = admissionLine && admissionLine.hmoAuthorization?.status === "AUTHORIZED";
-
-  if (((balanceDue <= 0 && !hasPending) || isAdmissionAuthorized) && invoice.encounterId) {
+  if (clearsForInpatient && invoice.encounterId) {
     const admission = await prisma.admission.findFirst({
       where: { encounterId: invoice.encounterId, status: "PENDING_PAYMENT" },
       include: { patient: true }
