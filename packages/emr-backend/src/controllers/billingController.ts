@@ -66,8 +66,14 @@ router.get("/cashier-invoices", async (req: AuthRequest, res: Response) => {
   const { status, patientId, paymentType, startDate, endDate } = req.query as Record<string, string>;
 
   const where: any = {
-    // Always exclude INSURANCE and CORPORATE_DEFERRED – both handled by HMO desk
-    paymentType: paymentType ? paymentType : { notIn: ["INSURANCE", "CORPORATE_DEFERRED"] }
+    // Always exclude INSURANCE and CORPORATE_DEFERRED – both handled by HMO desk.
+    // FAMILY_DEFERRED is also excluded: it bills against the family's pooled balance
+    // (see chargeDeferredAccount) and is settled at the family level (cashier/family —
+    // FamilyAccountsPage), never by paying an individual invoice here. A family-deferred
+    // invoice routinely sits at status ISSUED/PARTIAL forever by design (nothing ever
+    // marks it PAID), so leaving it in this query meant every one of them permanently
+    // cluttered "Requires Payment" with nothing a cashier could or should do about it.
+    paymentType: paymentType ? paymentType : { notIn: ["INSURANCE", "CORPORATE_DEFERRED", "FAMILY_DEFERRED"] }
   };
   if (status) where.status = status.includes(',') ? { in: status.split(',') } : status;
   if (patientId) where.patientId = patientId;
