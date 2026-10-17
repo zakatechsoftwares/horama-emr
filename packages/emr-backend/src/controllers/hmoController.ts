@@ -575,6 +575,13 @@ router.post("/invoices/:id/approve", authenticate, authorize(UserRole.RECEPTIONI
         balanceDue: allApproved ? 0 : newTotal,
         status: allApproved ? "PAID" : invoice.status,
         isClearedToQueue: allApproved,
+        // INSURANCE and CORPORATE_DEFERRED never go through a cashier payment, so this
+        // approve action is the only place their admission ever gets cleared — without
+        // this, an admitted patient's invoice can be fully approved here and their
+        // Admission still sits stuck at PENDING_PAYMENT forever (see the admission
+        // advancement below, which depends on this flag the same way the ward-clearance-
+        // request approve flow in billingController.ts does).
+        isClearedForInpatient: allApproved ? true : invoice.isClearedForInpatient,
         clearedById: req.user!.id,
         clearedAt: new Date(),
       }
@@ -602,6 +609,28 @@ router.post("/invoices/:id/approve", authenticate, authorize(UserRole.RECEPTIONI
         });
       } catch (err) {
         console.error("Error clearing medical report payment (HMO/corporate approve):", err);
+      }
+
+      // Advance a stuck inpatient admission — this route is the only clearance step
+      // INSURANCE/CORPORATE_DEFERRED admissions ever go through (no cashier payment).
+      if (invoice.encounterId) {
+        const pendingAdmission = await prisma.admission.findFirst({
+          where: { encounterId: invoice.encounterId, status: "PENDING_PAYMENT" },
+          include: { patient: true },
+        });
+        if (pendingAdmission) {
+          await prisma.admission.update({
+            where: { id: pendingAdmission.id },
+            data: { status: "PENDING_BED_ASSIGNMENT" },
+          });
+          await notifyRoles(
+            [UserRole.NURSE],
+            NotificationType.GENERAL,
+            "New Admission Ready",
+            `Patient ${pendingAdmission.patient.firstName} ${pendingAdmission.patient.lastName} has been cleared and needs a bed assignment.`,
+            { admissionId: pendingAdmission.id }
+          );
+        }
       }
     }
 
