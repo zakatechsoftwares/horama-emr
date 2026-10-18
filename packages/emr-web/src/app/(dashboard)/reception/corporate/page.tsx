@@ -148,7 +148,7 @@ export default function CorporateDeskPage() {
               )}
               {displayedInvoices.map((inv) => (
                 <tr key={inv.id}>
-                  <td>{new Date(inv.createdAt).toLocaleDateString("en-GB")}</td>
+                  <td>{new Date(inv.createdAt).toLocaleString("en-GB")}</td>
                   <td style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{inv.invoiceNo}</td>
                   <td>
                     <div style={{ fontWeight: 600 }}>{inv.patient.firstName} {inv.patient.lastName}</div>
