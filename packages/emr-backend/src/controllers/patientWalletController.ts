@@ -74,4 +74,49 @@ router.post(
   }
 );
 
+// POST /api/patient-wallet/:patientId/refund — cash handed back to the patient
+// from their wallet balance (e.g. they no longer need the pre-paid service).
+router.post(
+  "/:patientId/refund",
+  authorize(UserRole.CASHIER),
+  async (req: AuthRequest, res: Response) => {
+    const { amount, reference, notes } = req.body;
+    if (!amount || amount <= 0) return res.status(400).json({ error: "Invalid refund amount" });
+
+    const patientId = req.params.patientId as string;
+    try {
+      const refundAmount = parseFloat(amount);
+      const result = await prisma.$transaction(async (tx) => {
+        const current = await tx.patient.findUniqueOrThrow({ where: { id: patientId }, select: { walletBalance: true } });
+        if (Number(current.walletBalance) < refundAmount) {
+          throw new Error("INSUFFICIENT_BALANCE");
+        }
+        const patient = await tx.patient.update({
+          where: { id: patientId },
+          data: { walletBalance: { decrement: refundAmount } },
+        });
+        const txn = await tx.patientWalletTransaction.create({
+          data: {
+            patientId,
+            amount: refundAmount,
+            type: "REFUND",
+            reference: reference || null,
+            notes: notes || null,
+            processedById: req.user!.id,
+          },
+          include: { processedBy: { select: { firstName: true, lastName: true } } },
+        });
+        return { txn, patient };
+      });
+      return res.status(201).json(result);
+    } catch (err: any) {
+      if (err.message === "INSUFFICIENT_BALANCE") {
+        return res.status(400).json({ error: "Refund amount exceeds the patient's wallet balance" });
+      }
+      console.error("Patient wallet refund error:", err);
+      return res.status(500).json({ error: "Refund failed" });
+    }
+  }
+);
+
 export default router;
