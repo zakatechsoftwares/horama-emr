@@ -547,6 +547,51 @@ router.get(
 // DISCHARGE SUMMARY
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Discharge medications (TTO) are not typed on the discharge form — they are whatever
+// was prescribed in the most recent submitted ward round of this admission, so the
+// doctor writes TTO as a normal prescription (billed and sent to pharmacy) and it flows
+// onto the summary. Unlike GET /admissions/:id/prescriptions (dispensed lines only, for
+// the MAR), this includes lines pharmacy hasn't dispensed yet: TTO is usually written
+// just before discharge and collected on the way out. Discontinued lines (CANCELLED)
+// and pharmacist-attached device lines are left out.
+async function getDischargeMedications(admission: { id: string; encounterId: string }) {
+  const prescriptions = await prisma.prescription.findMany({
+    where: {
+      OR: [{ encounterId: admission.encounterId }, { encounter: { admissionId: admission.id } }],
+      encounter: { status: { not: "DRAFT" } },
+    },
+    include: { lines: { where: { status: { not: "CANCELLED" }, parentLineId: null } } },
+    orderBy: { createdAt: "desc" },
+  });
+  const latest = prescriptions.find((p) => p.lines.length > 0);
+  if (!latest) return [];
+  return prescriptions
+    .filter((p) => p.encounterId === latest.encounterId)
+    .flatMap((p) => p.lines)
+    .map((l) => ({
+      id: l.id,
+      drugName: l.drugName,
+      dose: l.dose,
+      frequency: l.frequency,
+      duration: l.duration,
+      route: l.route,
+      regimenStep: l.regimenStep,
+    }));
+}
+
+const formatDischargeMedication = (m: { drugName: string; dose: string; frequency: string; duration: string; regimenStep?: string | null }) =>
+  `${m.drugName}${m.regimenStep ? ` [${m.regimenStep}]` : ""} - ${m.dose} ${m.frequency} (${m.duration})`;
+
+// GET /api/inpatient/admissions/:id/discharge-medications — preview for the discharge form
+router.get(
+  "/admissions/:id/discharge-medications",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const admission = await prisma.admission.findUniqueOrThrow({ where: { id: req.params.id as string } });
+    return res.json(await getDischargeMedications(admission));
+  }
+);
+
 // POST /api/inpatient/admissions/:id/discharge
 router.post(
   "/admissions/:id/discharge",
@@ -567,6 +612,15 @@ router.post(
       return res.status(400).json({ error: "Patient is already discharged" });
     }
 
+    // TTO and the discharging doctor are set here, never taken from the client.
+    const dischargeMedications = await getDischargeMedications(admission);
+    const savedSummary = {
+      ...summary,
+      dischargeMedications,
+      ttoMedications: dischargeMedications.map(formatDischargeMedication).join("\n"),
+      dischargedBy: { id: req.user!.id, name: req.user!.name, role: req.user!.role },
+    };
+
     const txResult = await prisma.$transaction(async (tx) => {
       // 1. Update Admission status and save summary
       const updated = await tx.admission.update({
@@ -574,7 +628,7 @@ router.post(
         data: {
           status: "DISCHARGED",
           dischargeDate: new Date(),
-          dischargeSummary: JSON.stringify(summary),
+          dischargeSummary: JSON.stringify(savedSummary),
           finalDiagnosis: summary.principalDiagnosis || null
         }
       });

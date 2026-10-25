@@ -57,6 +57,12 @@ export default function DischargeSummaryDocumentPage() {
     summary = { clinicalSummary: admission.dischargeSummary }; // Fallback for legacy text
   }
 
+  // Recorded server-side at discharge (POST /inpatient/admissions/:id/discharge);
+  // absent on summaries written before that, which print with a blank name.
+  const dischargedBy: string = summary.dischargedBy?.name
+    ? `${summary.dischargedBy.role === "DOCTOR" ? "Dr. " : ""}${summary.dischargedBy.name}`
+    : "";
+
   return (
     <>
       <TopBar 
@@ -115,7 +121,9 @@ export default function DischargeSummaryDocumentPage() {
               </tr>
               <tr>
                 <td style={{ padding: "6px 0" }}><strong>Ward/Bed:</strong></td>
-                <td colSpan={3} style={{ padding: "6px 0" }}>{admission.ward?.name} (Bed {admission.bed?.bedNo})</td>
+                <td style={{ padding: "6px 0" }}>{admission.ward?.name} (Bed {admission.bed?.bedNo})</td>
+                <td style={{ padding: "6px 0" }}><strong>Discharged By:</strong></td>
+                <td style={{ padding: "6px 0" }}>{dischargedBy || "—"}</td>
               </tr>
             </tbody>
           </table></div>
@@ -184,6 +192,7 @@ export default function DischargeSummaryDocumentPage() {
             <div style={{ width: 250, textAlign: "center" }}>
               <div style={{ borderBottom: "1px solid #000", height: 40, marginBottom: 8 }}></div>
               <div style={{ fontSize: "0.85rem", fontWeight: "bold" }}>Discharging Doctor</div>
+              {dischargedBy && <div style={{ fontSize: "0.85rem", marginTop: 2 }}>{dischargedBy}</div>}
             </div>
             <div style={{ width: 250, textAlign: "center" }}>
               <div style={{ borderBottom: "1px solid #000", height: 40, marginBottom: 8 }}></div>

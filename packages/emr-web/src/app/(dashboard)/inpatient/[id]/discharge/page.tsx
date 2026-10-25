@@ -21,7 +21,6 @@ export default function DischargeFormPage() {
     clinicalSummary: "",
     keyInvestigations: "",
     dischargeCondition: "STABLE",
-    ttoMedications: "",
     followUpPlan: "",
     scheduleFollowUp: false,
     followUpDate: "",
@@ -34,31 +33,38 @@ export default function DischargeFormPage() {
     queryFn: () => api.get(`/inpatient/admissions/${id}`).then((r) => r.data),
   });
 
-  const { data: prescriptions = [] } = useQuery<any[]>({
-    queryKey: ["admission-prescriptions", id],
-    queryFn: () => api.get(`/inpatient/admissions/${id}/prescriptions`).then((r) => r.data),
+  // Discharge medications (TTO) come from the latest ward round's prescription and
+  // can't be typed here — the doctor prescribes them on the admission page instead
+  // (see GET /inpatient/admissions/:id/discharge-medications). Refetched on focus so
+  // they appear as soon as the doctor comes back from prescribing.
+  const { data: dischargeMeds = [], isLoading: loadingMeds } = useQuery<any[]>({
+    queryKey: ["discharge-medications", id],
+    queryFn: () => api.get(`/inpatient/admissions/${id}/discharge-medications`).then((r) => r.data),
+    refetchOnWindowFocus: true,
   });
 
-  useEffect(() => {
-    if (admission) {
-      setFormData(prev => ({ ...prev, admissionDiagnosis: admission.admissionDiagnosis || "" }));
-    }
-  }, [admission]);
+  // The doctor may leave this page to prescribe TTO, so keep what they've typed.
+  const draftKey = `emr_draft_discharge_${id}`;
+  const [draftLoaded, setDraftLoaded] = useState(false);
 
-  // Pre-fill Discharge Medications (TTO) from the last ward round's prescription so
-  // the doctor doesn't have to retype what's already on the chart — still a plain
-  // textarea, so they can edit/trim it before discharging.
   useEffect(() => {
-    if (prescriptions.length === 0) return;
-    const lastEncounterId = prescriptions[0].encounterId;
-    const lines = prescriptions
-      .filter((p) => p.encounterId === lastEncounterId)
-      .flatMap((p) => p.lines || [])
-      .filter((l: any) => l.status !== "CANCELLED" && !l.parentLineId);
-    if (lines.length === 0) return;
-    const formatted = lines.map((l: any) => `${l.drugName} - ${l.dose} ${l.frequency} (${l.duration})`).join("\n");
-    setFormData(prev => prev.ttoMedications ? prev : { ...prev, ttoMedications: formatted });
-  }, [prescriptions]);
+    if (!admission || draftLoaded) return;
+    let restored = false;
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (raw) {
+        setFormData((prev) => ({ ...prev, ...JSON.parse(raw) }));
+        restored = true;
+      }
+    } catch { /* ignore unreadable draft */ }
+    if (!restored) setFormData(prev => ({ ...prev, admissionDiagnosis: admission.admissionDiagnosis || "" }));
+    setDraftLoaded(true);
+  }, [admission, draftLoaded, draftKey]);
+
+  useEffect(() => {
+    if (!draftLoaded) return;
+    try { localStorage.setItem(draftKey, JSON.stringify(formData)); } catch { /* storage unavailable */ }
+  }, [formData, draftLoaded, draftKey]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,6 +82,7 @@ export default function DischargeFormPage() {
 
     try {
       await api.post(`/inpatient/admissions/${id}/discharge`, { summary: formData });
+      try { localStorage.removeItem(draftKey); } catch { /* storage unavailable */ }
       
       // Schedule follow-up appointment if requested
       if (formData.scheduleFollowUp && formData.followUpDate && formData.followUpTime) {
@@ -240,14 +247,30 @@ export default function DischargeFormPage() {
             </div>
 
             <div style={{ marginBottom: 32 }}>
-              <label className="form-label">Discharge Medications (TTO) <span style={{ color: "var(--text-muted)", fontWeight: 400, textTransform: "none" }}>(pre-filled from the last ward round's prescription — edit as needed)</span></label>
-              <textarea
-                className="form-control" 
-                rows={4}
-                value={formData.ttoMedications}
-                onChange={(e) => setFormData({...formData, ttoMedications: e.target.value})}
-                placeholder="List medications to take home..."
-              />
+              <label className="form-label">Discharge Medications (TTO)</label>
+              <div className="glass" style={{ padding: 16, background: "rgba(255,255,255,0.02)" }}>
+                {loadingMeds ? (
+                  <div style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>Loading medications...</div>
+                ) : dischargeMeds.length === 0 ? (
+                  <div style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>No medications prescribed in the latest ward round.</div>
+                ) : (
+                  <ul style={{ margin: 0, paddingLeft: 20, fontSize: "0.9rem", lineHeight: 1.7 }}>
+                    {dischargeMeds.map((m: any) => (
+                      <li key={m.id}>
+                        <strong>{m.drugName}</strong>{m.regimenStep ? ` [${m.regimenStep}]` : ""} — {m.dose} {m.frequency} ({m.duration}){m.route ? `, ${m.route}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border-color)", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                  <span style={{ flex: 1, minWidth: 240, fontSize: "0.82rem", color: "var(--text-muted)" }}>
+                    These are taken from the latest ward round&apos;s prescription and can&apos;t be edited here. To add or change discharge medications, prescribe them in a ward round — they&apos;ll be added here automatically. What you&apos;ve typed on this form is kept.
+                  </span>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => router.push(`/doctor/admissions/${id}`)}>
+                    💊 Prescribe in Ward Round
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div className="glass" style={{ padding: 20, marginBottom: 32, background: "rgba(20, 184, 166, 0.05)", border: "1px solid rgba(20, 184, 166, 0.2)" }}>
