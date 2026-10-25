@@ -22,7 +22,7 @@ interface WalletPatient {
 interface WalletTransaction {
   id: string;
   amount: number;
-  type: "DEPOSIT" | "DEDUCTION";
+  type: "DEPOSIT" | "DEDUCTION" | "REFUND";
   reference: string | null;
   notes: string | null;
   createdAt: string;
@@ -45,6 +45,12 @@ export function PatientWalletsPage() {
   const [moniepointLink, setMoniepointLink] = useState("");
   const [dynamicAccount, setDynamicAccount] = useState<{ bankName: string; accountName: string; accountNumber: string } | null>(null);
   const [sendingWhatsapp, setSendingWhatsapp] = useState(false);
+
+  const [refundAmount, setRefundAmount] = useState("");
+  const [refundReference, setRefundReference] = useState("");
+  const [refundNotes, setRefundNotes] = useState("");
+  const [refunding, setRefunding] = useState(false);
+  const [refundError, setRefundError] = useState("");
 
   const canDeposit = user?.role === "CASHIER";
 
@@ -86,6 +92,42 @@ export function PatientWalletsPage() {
     setError("");
     setMoniepointLink("");
     setDynamicAccount(null);
+    setRefundAmount("");
+    setRefundReference("");
+    setRefundNotes("");
+    setRefundError("");
+  };
+
+  const handleRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || !refundAmount) return;
+    const amt = parseFloat(refundAmount);
+    if (amt > Number(selected.walletBalance)) {
+      setRefundError("Refund amount exceeds the patient's wallet balance");
+      return;
+    }
+    if (!window.confirm(`Refund ${fmt(amt)} to ${selected.firstName} ${selected.lastName}? This reduces their wallet balance.`)) return;
+
+    setRefunding(true);
+    setRefundError("");
+    try {
+      const { data } = await api.post(`/patient-wallet/${selected.id}/refund`, {
+        amount: amt,
+        reference: refundReference || undefined,
+        notes: refundNotes || undefined,
+      });
+      toast.success("Refund recorded");
+      setSelected((prev) => (prev ? { ...prev, walletBalance: data.patient.walletBalance } : prev));
+      setRefundAmount("");
+      setRefundReference("");
+      setRefundNotes("");
+      refetchTransactions();
+      qc.invalidateQueries({ queryKey: ["patient-wallet-search"] });
+    } catch (err: any) {
+      setRefundError(err.response?.data?.error || "Failed to record refund");
+    } finally {
+      setRefunding(false);
+    }
   };
 
   const handleDeposit = async (e: React.FormEvent) => {
@@ -286,6 +328,34 @@ export function PatientWalletsPage() {
               </form>
             )}
 
+            {canDeposit && (
+              <form onSubmit={handleRefund} style={{ marginBottom: 24, paddingBottom: 24, borderBottom: "1px solid var(--border-color)" }}>
+                <div className="section-title" style={{ marginBottom: 12 }}>Refund to Patient</div>
+                {refundError && (
+                  <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", color: "var(--red-400)", borderRadius: "var(--radius-md)", marginBottom: 16, fontSize: "0.85rem" }}>
+                    ⚠️ {refundError}
+                  </div>
+                )}
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+                  <div>
+                    <label className="form-label">Refund Amount (₦) *</label>
+                    <input type="number" step="0.01" min="0.01" max={Number(selected.walletBalance)} className="form-control" value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} placeholder="e.g. 5000" required />
+                  </div>
+                  <div>
+                    <label className="form-label">Reference (Optional)</label>
+                    <input className="form-control" value={refundReference} onChange={(e) => setRefundReference(e.target.value)} placeholder="Receipt/transaction ref..." />
+                  </div>
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <label className="form-label">Notes (Optional)</label>
+                    <input className="form-control" value={refundNotes} onChange={(e) => setRefundNotes(e.target.value)} placeholder="e.g. Patient no longer needs the pre-paid service" />
+                  </div>
+                </div>
+                <button type="submit" className="btn btn-secondary" style={{ color: "var(--red-400)", borderColor: "var(--red-400)" }} disabled={refunding || !refundAmount}>
+                  {refunding ? "Processing..." : "↩️ Refund to Patient"}
+                </button>
+              </form>
+            )}
+
             <div className="section-title" style={{ marginBottom: 12 }}>Transaction History</div>
             {transactions.length === 0 ? (
               <div style={{ color: "var(--text-muted)", fontSize: "0.85rem", textAlign: "center", padding: "16px 0" }}>No transactions yet.</div>
@@ -296,7 +366,7 @@ export function PatientWalletsPage() {
                   {transactions.map((t) => (
                     <tr key={t.id}>
                       <td style={{ whiteSpace: "nowrap", color: "var(--text-muted)" }}>{new Date(t.createdAt).toLocaleString("en-GB")}</td>
-                      <td><span className={`badge ${t.type === "DEPOSIT" ? "badge-green" : "badge-amber"}`}>{t.type}</span></td>
+                      <td><span className={`badge ${t.type === "DEPOSIT" ? "badge-green" : t.type === "REFUND" ? "badge-red" : "badge-amber"}`}>{t.type}</span></td>
                       <td style={{ fontWeight: 700, color: t.type === "DEPOSIT" ? "var(--green-400)" : "var(--red-400)" }}>
                         {t.type === "DEPOSIT" ? "+" : "-"}{fmt(t.amount)}
                       </td>
