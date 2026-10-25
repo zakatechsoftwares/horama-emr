@@ -560,23 +560,39 @@ async function getDischargeMedications(admission: { id: string; encounterId: str
       OR: [{ encounterId: admission.encounterId }, { encounter: { admissionId: admission.id } }],
       encounter: { status: { not: "DRAFT" } },
     },
-    include: { lines: { where: { status: { not: "CANCELLED" }, parentLineId: null } } },
+    include: {
+      lines: {
+        where: { status: { not: "CANCELLED" }, parentLineId: null },
+        include: { _count: { select: { administrations: true } } },
+      },
+    },
     orderBy: { createdAt: "desc" },
   });
+
+  // "Newly prescribed" — whatever was ordered in the latest ward round with
+  // lines, same as before.
   const latest = prescriptions.find((p) => p.lines.length > 0);
-  if (!latest) return [];
-  return prescriptions
-    .filter((p) => p.encounterId === latest.encounterId)
+  const newlyPrescribed = latest ? prescriptions.filter((p) => p.encounterId === latest.encounterId).flatMap((p) => p.lines) : [];
+
+  // Also carry forward any drug ordered earlier in this same admission that the
+  // patient hasn't finished taking (doses actually given, per the MAR, still
+  // short of the total quantity ordered) — it doesn't stop just because the
+  // discharging round didn't re-prescribe it.
+  const stillOngoing = prescriptions
+    .filter((p) => p.encounterId !== latest?.encounterId)
     .flatMap((p) => p.lines)
-    .map((l) => ({
-      id: l.id,
-      drugName: l.drugName,
-      dose: l.dose,
-      frequency: l.frequency,
-      duration: l.duration,
-      route: l.route,
-      regimenStep: l.regimenStep,
-    }));
+    .filter((l) => l._count.administrations < l.quantity);
+
+  return [...newlyPrescribed, ...stillOngoing].map((l) => ({
+    id: l.id,
+    drugName: l.drugName,
+    dose: l.dose,
+    frequency: l.frequency,
+    duration: l.duration,
+    route: l.route,
+    regimenStep: l.regimenStep,
+    continuing: !newlyPrescribed.includes(l),
+  }));
 }
 
 const formatDischargeMedication = (m: { drugName: string; dose: string; frequency: string; duration: string; regimenStep?: string | null }) =>
