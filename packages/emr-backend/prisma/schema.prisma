@@ -1256,6 +1256,10 @@ model MoniepointTransaction {
 enum TransactionType {
   DEPOSIT
   DEDUCTION
+  // Cash handed back to the patient from their wallet balance — distinct from
+  // DEDUCTION (which means the balance was spent on an invoice) so transaction
+  // history can tell the two apart at a glance.
+  REFUND
 }
 
 enum UserRole {
