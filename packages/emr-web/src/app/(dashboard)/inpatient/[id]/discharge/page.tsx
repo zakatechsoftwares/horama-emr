@@ -258,13 +258,18 @@ export default function DischargeFormPage() {
                     {dischargeMeds.map((m: any) => (
                       <li key={m.id}>
                         <strong>{m.drugName}</strong>{m.regimenStep ? ` [${m.regimenStep}]` : ""} — {m.dose} {m.frequency} ({m.duration}){m.route ? `, ${m.route}` : ""}
+                        {m.continuing && (
+                          <span className="badge badge-amber" style={{ marginLeft: 8, fontSize: "0.7rem" }} title="Ordered earlier in this admission and not yet completed — continuing at discharge">
+                            Continuing
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>
                 )}
                 <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border-color)", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
                   <span style={{ flex: 1, minWidth: 240, fontSize: "0.82rem", color: "var(--text-muted)" }}>
-                    These are taken from the latest ward round&apos;s prescription and can&apos;t be edited here. To add or change discharge medications, prescribe them in a ward round — they&apos;ll be added here automatically. What you&apos;ve typed on this form is kept.
+                    These are taken from the latest ward round&apos;s prescription, plus any drug ordered earlier this admission that&apos;s marked <strong>Continuing</strong> above because the patient hasn&apos;t finished it yet. Can&apos;t be edited here — to add or change discharge medications, prescribe them in a ward round and they&apos;ll be added here automatically. What you&apos;ve typed on this form is kept.
                   </span>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => router.push(`/doctor/admissions/${id}`)}>
                     💊 Prescribe in Ward Round
