@@ -1,8 +1,11 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { useAuthStore } from "@/store/authStore";
+import { getPatientFractures } from "@/lib/api/fractures";
+import { FractureChartForm } from "@/components/fractures/FractureChartForm";
 import { TopBar } from "@/components/TopBar";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 import { calculatePrescriptionQuantity, splitDose, splitDuration, FREQUENCY_OPTIONS, expandLoadingDoseRegimens, LoadingDoseRegimen } from "@/lib/prescriptionUtils";
@@ -77,6 +80,9 @@ export default function DoctorWardRoundPage() {
   const [showTransferWard, setShowTransferWard] = useState(false);
   const [transferWardId, setTransferWardId] = useState("");
   const [transferring, setTransferring] = useState(false);
+  const [showFractureForm, setShowFractureForm] = useState(false);
+  const queryClient = useQueryClient();
+  const { user } = useAuthStore();
 
   // Note State
   const [reviewType, setReviewType] = useState("");
@@ -174,6 +180,14 @@ export default function DoctorWardRoundPage() {
     queryKey: ["wards"],
     queryFn: () => api.get("/wards").then(r => r.data),
   });
+
+  // Fractures for this patient; the progress note shows the ones charted on this admission
+  const { data: patientFractures = [] } = useQuery({
+    queryKey: ["patient-fractures", admission?.patientId],
+    queryFn: () => getPatientFractures(admission.patientId),
+    enabled: !!admission?.patientId,
+  });
+  const admissionFractures = patientFractures.filter((f: any) => f.admissionId === admissionId);
 
   // Fetch inpatient billing summary for cumulative bill
   const { data: billingSummary } = useQuery({
@@ -859,6 +873,40 @@ export default function DoctorWardRoundPage() {
                       <label className="form-label" style={{ fontSize: "0.78rem" }}>Others</label>
                       <input className="form-control" value={generalExam.other} onChange={(e) => setGeneralExam((p) => ({ ...p, other: e.target.value }))} placeholder="Any other general findings not listed above..." />
                     </div>
+                  </Section>
+
+                  <Section title="Fractures / Injuries" icon="🦴">
+                    {admissionFractures.length === 0 && (
+                      <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 12 }}>No fractures charted on this progress note.</div>
+                    )}
+                    {admissionFractures.map((f: any) => (
+                      <div key={f.id} style={{ padding: "10px 12px", border: "1px solid var(--border-color)", borderRadius: 6, marginBottom: 8 }}>
+                        <strong>{f.anatomicalSite}</strong> — {f.fractureType}
+                        <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginLeft: 8 }}>
+                          {f.isOpen ? "· Open " : ""}{f.isDisplaced ? "· Displaced " : ""}· {f.managementType === "SURGICAL" ? "Surgical" : "Conservative"}
+                        </span>
+                        <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>
+                          Injured {new Date(f.injuryDateTime).toLocaleString()} · Healing: {f.healingStatus || "not yet recorded"}
+                        </div>
+                      </div>
+                    ))}
+
+                    {user?.role === "DOCTOR" && !showFractureForm && (
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowFractureForm(true)}>+ Chart fracture</button>
+                    )}
+                    {showFractureForm && admission?.patientId && (
+                      <div style={{ marginTop: 12 }}>
+                        <FractureChartForm
+                          patientId={admission.patientId}
+                          admissionId={admissionId}
+                          onSaved={() => {
+                            setShowFractureForm(false);
+                            queryClient.invalidateQueries({ queryKey: ["patient-fractures", admission.patientId] });
+                          }}
+                          onCancel={() => setShowFractureForm(false)}
+                        />
+                      </div>
+                    )}
                   </Section>
                   {Object.keys(sysExams).map((sys) => (
                     <Section key={sys} title={`${sys} Examination`} icon="🔬">
