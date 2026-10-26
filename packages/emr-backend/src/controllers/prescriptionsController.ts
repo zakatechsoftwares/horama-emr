@@ -404,6 +404,20 @@ router.post(
   async (req: AuthRequest, res: Response) => {
     const { status, notes } = req.body;
 
+    // Same guard as POST /api/inpatient/mar/:prescriptionLineId — no dose against a
+    // line pharmacy hasn't dispensed, or one that's been discontinued.
+    const line = await prisma.prescriptionLine.findUnique({
+      where: { id: req.params.lineId as string },
+      select: { status: true },
+    });
+    if (!line) return res.status(404).json({ error: "Prescription line not found" });
+    if (line.status === "PENDING") {
+      return res.status(409).json({ error: "This drug hasn't been dispensed by pharmacy yet, so a dose can't be recorded" });
+    }
+    if (line.status === "CANCELLED") {
+      return res.status(409).json({ error: "This drug has been discontinued" });
+    }
+
     const admin = await prisma.medicationAdministration.create({
       data: {
         prescriptionLineId: req.params.lineId as string,

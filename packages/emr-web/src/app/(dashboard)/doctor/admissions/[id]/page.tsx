@@ -1356,10 +1356,11 @@ export default function DoctorWardRoundPage() {
                       </thead>
                       <tbody>
                         {rx.lines.map((line: any) => (
-                          <tr key={line.id} style={{ opacity: line.status === "CANCELLED" ? 0.6 : 1 }}>
+                          <tr key={line.id} style={{ opacity: line.status === "CANCELLED" ? 0.6 : line.status === "PENDING" ? 0.5 : 1 }}>
                             <td>
                               <strong>{line.drugName}</strong>
                               {line.status === "CANCELLED" && <span style={{ marginLeft: 8, fontSize: "0.7rem", background: "var(--red-400)", color: "#fff", padding: "2px 6px", borderRadius: 10 }}>Discontinued</span>}
+                              {line.status === "PENDING" && <span style={{ marginLeft: 8, fontSize: "0.7rem", background: "var(--amber-500)", color: "#000", padding: "2px 6px", borderRadius: 10 }}>Awaiting pharmacy</span>}
                               <br/>
                               <span style={{ color: "var(--teal-400)" }}>{line.dose}</span>
                               {line.notes && (
