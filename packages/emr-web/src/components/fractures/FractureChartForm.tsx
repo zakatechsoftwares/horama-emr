@@ -6,13 +6,14 @@ import { createFracture, FractureRecord } from "@/lib/api/fractures";
 interface FractureChartFormProps {
   patientId: string;
   encounterId?: string;
+  admissionId?: string;
   onSaved: (record: FractureRecord) => void;
   onCancel?: () => void;
 }
 
-// The fracture fields, shared by the standalone Fracture Charting modal and the
-// consultation note's Examination tab. Saves immediately via POST /api/fractures.
-export function FractureChartForm({ patientId, encounterId, onSaved, onCancel }: FractureChartFormProps) {
+// The fracture fields, shared by the standalone Fracture Charting modal, the consultation
+// note's Examination tab, and the ward round / progress note. Saves immediately via POST /api/fractures.
+export function FractureChartForm({ patientId, encounterId, admissionId, onSaved, onCancel }: FractureChartFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     anatomicalSite: "",
@@ -36,6 +37,7 @@ export function FractureChartForm({ patientId, encounterId, onSaved, onCancel }:
       const record = await createFracture({
         patientId,
         encounterId,
+        admissionId,
         anatomicalSite: formData.anatomicalSite,
         fractureType: formData.fractureType,
         isOpen: formData.isOpen,
