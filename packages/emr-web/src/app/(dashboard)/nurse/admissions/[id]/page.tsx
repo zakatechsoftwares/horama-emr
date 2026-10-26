@@ -67,8 +67,8 @@ export default function NurseChartingPage() {
       await api.post(`/inpatient/mar/${lineId}`, { status: "GIVEN" });
       refetchPrescriptions();
       toast.success("Dose recorded successfully");
-    } catch (err) {
-      toast.error("Failed to record dose");
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to record dose");
     }
   };
 
@@ -240,10 +240,11 @@ export default function NurseChartingPage() {
                               </td>
                             </tr>
                           )}
-                          <tr key={line.id} style={{ opacity: line.status === "CANCELLED" ? 0.6 : 1, borderLeft: line.regimenGroupId ? "3px solid var(--amber-400)" : undefined }}>
+                          <tr key={line.id} style={{ opacity: line.status === "CANCELLED" ? 0.6 : line.status === "PENDING" ? 0.5 : 1, borderLeft: line.regimenGroupId ? "3px solid var(--amber-400)" : undefined }}>
                           <td>
                             <strong>{line.regimenStep ? (line.regimenStep === "Maintenance" ? "Then" : `At ${line.regimenStep}`) : line.drugName}</strong>
                             {line.status === "CANCELLED" && <span style={{ marginLeft: 8, fontSize: "0.7rem", background: "var(--red-400)", color: "#fff", padding: "2px 6px", borderRadius: 10 }}>Discontinued</span>}
+                            {line.status === "PENDING" && <span style={{ marginLeft: 8, fontSize: "0.7rem", background: "var(--amber-500)", color: "#000", padding: "2px 6px", borderRadius: 10 }}>Awaiting pharmacy</span>}
                             <br/>
                             <span style={{ color: "var(--teal-400)" }}>{line.dose}</span>
                             {line.notes && (
@@ -282,7 +283,11 @@ export default function NurseChartingPage() {
                           <td>
                             {line.status !== "CANCELLED" && (
                               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                                <button className="btn btn-primary btn-sm" onClick={() => administerDose(line.id)}>Give Dose</button>
+                                {line.status === "PENDING" ? (
+                                  <button className="btn btn-secondary btn-sm" disabled title="Pharmacy hasn't dispensed this drug yet">Awaiting pharmacy</button>
+                                ) : (
+                                  <button className="btn btn-primary btn-sm" onClick={() => administerDose(line.id)}>Give Dose</button>
+                                )}
                                 <button className="btn btn-sm" style={{ background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)" }} onClick={() => handleAddComment(line.id)}>Add Comment</button>
                               </div>
                             )}
