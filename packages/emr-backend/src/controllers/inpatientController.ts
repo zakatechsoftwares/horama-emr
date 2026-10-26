@@ -598,6 +598,55 @@ async function getDischargeMedications(admission: { id: string; encounterId: str
 const formatDischargeMedication = (m: { drugName: string; dose: string; frequency: string; duration: string; regimenStep?: string | null }) =>
   `${m.drugName}${m.regimenStep ? ` [${m.regimenStep}]` : ""} - ${m.dose} ${m.frequency} (${m.duration})`;
 
+// Investigation.result is the lab's free-text summary, filled in alongside (or instead
+// of) the structured resultData — not every result template guarantees one, so fall back
+// to flattening resultData.parameters (the common structured shape) when it's empty.
+function formatInvestigationResultSummary(result: string | null, resultData: unknown): string {
+  if (result && result.trim()) return result.trim();
+  if (resultData && typeof resultData === "object" && Array.isArray((resultData as any).parameters)) {
+    const parts = (resultData as any).parameters
+      .filter((p: any) => p?.name)
+      .map((p: any) => `${p.name}: ${p.value ?? ""}${p.unit ? ` ${p.unit}` : ""}`);
+    if (parts.length > 0) return parts.join(", ");
+  }
+  return "See full lab report for structured result.";
+}
+
+// Every COMPLETED/PARTIAL investigation result from this admission (same "tied to this
+// admission" OR as getDischargeMedications above), auto-added to the discharge summary.
+// excludeIds lets the doctor drop ones they don't want carried into the printed summary —
+// resolved server-side at save time so what's trusted as "the result" always comes from
+// the actual Investigation record, never from client-typed text.
+async function getDischargeInvestigationResults(admission: { id: string; encounterId: string }, excludeIds: string[] = []) {
+  const investigations = await prisma.investigation.findMany({
+    where: {
+      OR: [{ encounterId: admission.encounterId }, { encounter: { admissionId: admission.id } }],
+      status: { in: ["COMPLETED", "PARTIAL"] },
+      id: { notIn: excludeIds },
+    },
+    include: { service: { select: { name: true } } },
+    orderBy: { resultedAt: "asc" },
+  });
+  return investigations.map((i) => ({
+    id: i.id,
+    serviceName: i.service.name,
+    summary: formatInvestigationResultSummary(i.result, i.resultData),
+    resultedAt: i.resultedAt,
+  }));
+}
+
+const formatInvestigationResultLine = (i: { serviceName: string; summary: string }) => `${i.serviceName} — ${i.summary}`;
+
+// GET /api/inpatient/admissions/:id/discharge-investigations — preview for the discharge form
+router.get(
+  "/admissions/:id/discharge-investigations",
+  authorize(UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const admission = await prisma.admission.findUniqueOrThrow({ where: { id: req.params.id as string } });
+    return res.json(await getDischargeInvestigationResults(admission));
+  }
+);
+
 // GET /api/inpatient/admissions/:id/discharge-medications — preview for the discharge form
 router.get(
   "/admissions/:id/discharge-medications",
@@ -628,12 +677,25 @@ router.post(
       return res.status(400).json({ error: "Patient is already discharged" });
     }
 
-    // TTO and the discharging doctor are set here, never taken from the client.
+    // TTO, investigation results and the discharging doctor are set here, never taken
+    // from the client. excludedInvestigationIds is the one thing the client does
+    // control — which auto-added results the doctor chose to drop — everything else
+    // about "what the result actually was" is re-resolved from the Investigation
+    // records themselves, not whatever the client claims.
+    const { excludedInvestigationIds, ...restSummary } = summary;
     const dischargeMedications = await getDischargeMedications(admission);
+    const dischargeInvestigationResults = await getDischargeInvestigationResults(
+      admission,
+      Array.isArray(excludedInvestigationIds) ? excludedInvestigationIds : []
+    );
     const savedSummary = {
-      ...summary,
+      ...restSummary,
       dischargeMedications,
       ttoMedications: dischargeMedications.map(formatDischargeMedication).join("\n"),
+      dischargeInvestigationResults,
+      keyInvestigations: dischargeInvestigationResults.length > 0
+        ? dischargeInvestigationResults.map(formatInvestigationResultLine).join("\n")
+        : (restSummary.keyInvestigations || ""),
       dischargedBy: { id: req.user!.id, name: req.user!.name, role: req.user!.role },
     };
 
