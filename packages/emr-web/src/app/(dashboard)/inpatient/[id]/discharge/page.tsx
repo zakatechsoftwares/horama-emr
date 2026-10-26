@@ -19,13 +19,15 @@ export default function DischargeFormPage() {
     admissionDiagnosis: "",
     principalDiagnosis: "",
     clinicalSummary: "",
-    keyInvestigations: "",
     dischargeCondition: "STABLE",
     followUpPlan: "",
     scheduleFollowUp: false,
     followUpDate: "",
     followUpTime: "",
     followUpReason: "",
+    // Ids the doctor removed from the auto-populated investigation results below —
+    // sent to the server, which re-resolves everything else about each result itself.
+    excludedInvestigationIds: [] as string[],
   });
 
   const { data: admission, isLoading } = useQuery({
@@ -42,6 +44,18 @@ export default function DischargeFormPage() {
     queryFn: () => api.get(`/inpatient/admissions/${id}/discharge-medications`).then((r) => r.data),
     refetchOnWindowFocus: true,
   });
+
+  // Investigation results completed during this admission, auto-added to the summary —
+  // the doctor can drop individual ones below (tracked in excludedInvestigationIds) but
+  // can't type new ones; the server resolves what each result actually was at save time.
+  const { data: dischargeInvestigations = [], isLoading: loadingInvestigations } = useQuery<any[]>({
+    queryKey: ["discharge-investigations", id],
+    queryFn: () => api.get(`/inpatient/admissions/${id}/discharge-investigations`).then((r) => r.data),
+    refetchOnWindowFocus: true,
+  });
+  const visibleInvestigations = dischargeInvestigations.filter((i: any) => !formData.excludedInvestigationIds.includes(i.id));
+  const removeInvestigation = (investigationId: string) =>
+    setFormData((p) => ({ ...p, excludedInvestigationIds: [...p.excludedInvestigationIds, investigationId] }));
 
   // The doctor may leave this page to prescribe TTO, so keep what they've typed.
   const draftKey = `emr_draft_discharge_${id}`;
@@ -211,13 +225,32 @@ export default function DischargeFormPage() {
 
             <div style={{ marginBottom: 20 }}>
               <label className="form-label">Key Investigations & Results</label>
-              <textarea 
-                className="form-control" 
-                rows={4}
-                value={formData.keyInvestigations}
-                onChange={(e) => setFormData({...formData, keyInvestigations: e.target.value})}
-                placeholder="Highlight significant lab or imaging results..."
-              />
+              <div className="glass" style={{ padding: 16, background: "rgba(255,255,255,0.02)" }}>
+                {loadingInvestigations ? (
+                  <div style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>Loading investigation results...</div>
+                ) : visibleInvestigations.length === 0 ? (
+                  <div style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>No completed investigation results during this admission.</div>
+                ) : (
+                  <ul style={{ margin: 0, paddingLeft: 0, listStyle: "none", fontSize: "0.9rem", lineHeight: 1.7 }}>
+                    {visibleInvestigations.map((i: any) => (
+                      <li key={i.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, padding: "4px 0" }}>
+                        <span><strong>{i.serviceName}</strong> — {i.summary}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeInvestigation(i.id)}
+                          title="Remove from discharge summary"
+                          style={{ flexShrink: 0, border: "none", background: "none", color: "var(--red-400)", cursor: "pointer", fontSize: "1rem", lineHeight: 1, padding: 2 }}
+                        >
+                          ✕
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border-color)", fontSize: "0.82rem", color: "var(--text-muted)" }}>
+                  Automatically added from every completed investigation this admission. Click ✕ to drop one from the discharge summary — removed results stay out even if you come back to this page.
+                </div>
+              </div>
             </div>
 
             <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginBottom: 20 }}>
