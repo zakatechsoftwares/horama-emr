@@ -415,16 +415,12 @@ router.get(
     const filteredPrescriptions = prescriptions.reduce((acc: any[], prescription) => {
       if (prescription.encounter?.status === "DRAFT") return acc;
       
-      const invoice = prescription.encounter?.invoice;
-      let validLines = prescription.lines;
-
-
-
-      // ONLY allow lines that have been dispensed by the pharmacist (or cancelled)
-      validLines = validLines.filter(line => ["DISPENSED", "PARTIAL", "CANCELLED"].includes(line.status));
-
-      if (validLines.length > 0) {
-        acc.push({ ...prescription, lines: validLines });
+      // Every line is returned, including ones pharmacy hasn't dispensed yet (PENDING) —
+      // the drug chart shows those greyed out as "Awaiting pharmacy" so the nurse can
+      // see what's coming, and POST /mar/:prescriptionLineId refuses to record a dose
+      // against them.
+      if (prescription.lines.length > 0) {
+        acc.push(prescription);
       }
 
       return acc;
@@ -503,6 +499,18 @@ router.post(
   authorize(UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { status, notes } = req.body;
+
+    const line = await prisma.prescriptionLine.findUnique({
+      where: { id: req.params.prescriptionLineId as string },
+      select: { status: true },
+    });
+    if (!line) return res.status(404).json({ error: "Prescription line not found" });
+    if (line.status === "PENDING") {
+      return res.status(409).json({ error: "This drug hasn't been dispensed by pharmacy yet, so a dose can't be recorded" });
+    }
+    if (line.status === "CANCELLED") {
+      return res.status(409).json({ error: "This drug has been discontinued" });
+    }
 
     const admin = await prisma.medicationAdministration.create({
       data: {
