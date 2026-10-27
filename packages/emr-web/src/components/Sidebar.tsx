@@ -113,7 +113,6 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Discount Log", href: "/proprietor/discounts", icon: "🏷️" },
     { label: "Exemption Log", href: "/proprietor/exemptions", icon: "🎟️" },
     { label: "Requisitions", href: "/proprietor/requisitions", icon: "🛒" },
-    { label: "Implants", href: "/admin/implants", icon: "🔩" },
     { label: "HMO Claims", href: "/reception/hmo/claims", icon: "🏥" },
     { label: "Reports", href: "/proprietor/reports", icon: "📊" },
     { label: "Staff Performance", href: "/proprietor/staff-performance", icon: "📈" },
@@ -133,15 +132,10 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Corporate Accounts", href: "/admin/corporate", icon: "🏢" },
     { label: "Wards & Beds", href: "/admin/wards", icon: "🛏️" },
     { label: "Theater Rooms", href: "/admin/theater-rooms", icon: "🔪" },
-    { label: "Implants", href: "/admin/implants", icon: "🔩" },
     { label: "Requisitions", href: "/admin/requisitions", icon: "🛒" },
     { label: "Staff Performance", href: "/proprietor/staff-performance", icon: "📈" },
     { label: "Service Analytics", href: "/proprietor/service-analytics", icon: "🧾" },
     { label: "Settings", href: "/admin/settings", icon: "⚙️" },
-  ],
-  [UserRole.PHYSIOTHERAPIST]: [
-    { label: "Dashboard / Queue", href: "/physiotherapist", icon: "🏠" },
-    { label: "Sessions", href: "/physiotherapist/sessions", icon: "🏃" },
   ],
 };
 
@@ -158,7 +152,6 @@ const ROLE_LABEL: Record<UserRole, string> = {
   [UserRole.LAB_SCIENTIST]: "Laboratory Scientist",
   [UserRole.RADIOLOGIST]: "Radiologist",
   [UserRole.PHARMACY_TECH]: "Pharmacy Technician",
-  [UserRole.PHYSIOTHERAPIST]: "Physiotherapist",
 };
 
 export function Sidebar() {

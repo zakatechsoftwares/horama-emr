@@ -8,14 +8,11 @@ import { DebtBadge, DebtBanner } from "@/components/DebtBadge";
 import Link from "next/link";
 import ConsentHistoryPanel from "@/components/consent/ConsentHistoryPanel";
 import { PatientHistoryModal, resolveConsultationTypeLabel } from "@/components/PatientHistoryModal";
-import { PhysioHistoryPanel } from "@/components/physio/PhysioHistoryPanel";
-import { OrthoAssessmentForm } from "@/components/ortho/OrthoAssessmentForm";
 
 export default function DoctorRecentPatientHistoryPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [showHistoryModal, setShowHistoryModal] = useState(false);
-  const [expandedOrthoEncounterId, setExpandedOrthoEncounterId] = useState<string | null>(null);
 
   const { data: patient, isLoading } = useQuery({
     queryKey: ["patient-recent-history", id],
@@ -90,7 +87,7 @@ export default function DoctorRecentPatientHistoryPage() {
       <div className="page-content">
         <DebtBanner patientId={patient.id} />
 
-        {/* Header card */}
+        {/* Header card (No Maternity Folder button) */}
         <div className="glass animate-fade-up" style={{ padding: "24px 28px", marginBottom: 20, display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
           <div style={{ display: "flex", gap: 20, alignItems: "center" }}>
             <div style={{ width: 64, height: 64, borderRadius: "50%", background: "linear-gradient(135deg, var(--teal-500), var(--teal-600))", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1.5rem", fontWeight: 700, flexShrink: 0 }}>
@@ -126,7 +123,7 @@ export default function DoctorRecentPatientHistoryPage() {
             </div>
           </div>
 
-          {/* Action buttons */}
+          {/* Action buttons (No Maternity Folder button) */}
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
             <Link href="/doctor" className="btn btn-secondary btn-sm">
               ← Back to Workstation
@@ -282,21 +279,6 @@ export default function DoctorRecentPatientHistoryPage() {
                       <div style={{ fontSize: "0.9rem", marginTop: 4 }}>{enc.managementPlan}</div>
                     </div>
                   )}
-
-                  <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed rgba(255,255,255,0.08)" }}>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setExpandedOrthoEncounterId(expandedOrthoEncounterId === enc.id ? null : enc.id)}
-                    >
-                      🦴 {expandedOrthoEncounterId === enc.id ? "Hide" : "Orthopaedic Assessment"}
-                    </button>
-                    {expandedOrthoEncounterId === enc.id && (
-                      <div style={{ marginTop: 12 }}>
-                        <OrthoAssessmentForm encounterId={enc.id} />
-                      </div>
-                    )}
-                  </div>
                 </div>
               ))}
               {patient.encounters?.filter((e: any) => e.status !== "DRAFT").length === 0 && (
@@ -360,12 +342,6 @@ export default function DoctorRecentPatientHistoryPage() {
             </div>
           </div>
         )}
-
-        {/* Physiotherapy History */}
-        <div className="glass animate-fade-up" style={{ marginTop: 16, padding: 20 }}>
-          <div className="section-title" style={{ marginBottom: 16 }}>Physiotherapy History</div>
-          <PhysioHistoryPanel patientId={id} />
-        </div>
 
         {/* Consents */}
         <div className="glass animate-fade-up" style={{ marginTop: 16, padding: 20 }}>

@@ -19,7 +19,6 @@ const ROLE_HOME: Record<UserRole, string> = {
   [UserRole.LAB_SCIENTIST]: "/laboratory",
   [UserRole.RADIOLOGIST]: "/radiology",
   [UserRole.PHARMACY_TECH]: "/pharmacy",
-  [UserRole.PHYSIOTHERAPIST]: "/physiotherapist",
 };
 
 export default function LoginPage() {
