@@ -66,18 +66,6 @@ router.post("/", authorize(UserRole.DOCTOR), async (req: AuthRequest, res: Respo
     }
   }
 
-  // Same check for a ward round / progress note: the admission must belong to this patient
-  if (admissionId) {
-    const admission = await prisma.admission.findUnique({
-      where: { id: admissionId as string },
-      select: { patientId: true },
-    });
-    if (!admission) return res.status(404).json({ error: "Admission not found" });
-    if (admission.patientId !== patientId) {
-      return res.status(400).json({ error: "Admission does not belong to this patient" });
-    }
-  }
-
   const record = await prisma.fractureRecord.create({
     data: {
       patientId, encounterId: encounterId || null, admissionId: admissionId || null, investigationId: investigationId || null,

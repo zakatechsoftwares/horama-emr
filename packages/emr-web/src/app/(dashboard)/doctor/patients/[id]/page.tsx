@@ -1,6 +1,6 @@
 "use client";
 import { useParams, useRouter } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -11,17 +11,12 @@ import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 import { LegacyDocumentsSection } from "@/components/LegacyDocumentsSection";
 import { ScanImage } from "@/components/ScanImage";
 import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology/RadiologyImageViewer";
-import { getPatientFractures } from "@/lib/api/fractures";
-import { FractureChartForm } from "@/components/fractures/FractureChartForm";
 
 export default function DoctorPatientProfilePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const { user } = useAuthStore();
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [scanViewer, setScanViewer] = useState<{ images: RadiologyImageItem[]; index: number; title: string } | null>(null);
-  const [fractureEncounterId, setFractureEncounterId] = useState<string | null>(null);
 
   const { data: patient, isLoading } = useQuery({
     queryKey: ["patient", id],
@@ -33,13 +28,7 @@ export default function DoctorPatientProfilePage() {
     queryFn: () => api.get(`/visits?patientId=${id}`).then((r) => r.data),
   });
 
-  const { data: patientFractures = [] } = useQuery({
-    queryKey: ["patient-fractures", id],
-    queryFn: () => getPatientFractures(id as string),
-    enabled: !!id,
-  });
-
-  const activeVisit = visits.find((v: any) =>
+  const activeVisit = visits.find((v: any) => 
     v.status === "WAITING_DOCTOR" || 
     (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT")
   );
@@ -234,49 +223,6 @@ export default function DoctorPatientProfilePage() {
                     </div>
                   </div>
                   
-                  {/* Fractures charted on this note */}
-                  {(() => {
-                    const encFractures = patientFractures.filter((f: any) => f.encounterId === enc.id);
-                    const canChart = user?.role === "DOCTOR" && enc.status !== "LOCKED";
-                    return (
-                      <div style={{ marginBottom: 12 }}>
-                        {encFractures.length > 0 && (
-                          <div style={{ marginBottom: 8 }}>
-                            <strong style={{ fontSize: "0.8rem", textTransform: "uppercase", color: "var(--text-secondary)" }}>🦴 Fractures charted:</strong>
-                            {encFractures.map((f: any) => (
-                              <div key={f.id} style={{ fontSize: "0.88rem", marginTop: 4 }}>
-                                {f.anatomicalSite} — {f.fractureType}
-                                <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginLeft: 8 }}>
-                                  {f.managementType === "SURGICAL" ? "Surgical" : "Conservative"} · Healing: {f.healingStatus || "not yet recorded"}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {canChart && fractureEncounterId !== enc.id && (
-                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFractureEncounterId(enc.id)}>+ Chart fracture</button>
-                        )}
-                        {user?.role === "DOCTOR" && enc.status === "LOCKED" && (
-                          <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>This note is locked. Fractures can no longer be added to it.</div>
-                        )}
-                        {fractureEncounterId === enc.id && (
-                          <div style={{ marginTop: 8 }}>
-                            <FractureChartForm
-                              patientId={id as string}
-                              encounterId={enc.id}
-                              onSaved={() => {
-                                setFractureEncounterId(null);
-                                queryClient.invalidateQueries({ queryKey: ["patient-fractures", id] });
-                              }}
-                              onCancel={() => setFractureEncounterId(null)}
-                            />
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-
                   {enc.historyOfPresentingComplaint && (
                     <div style={{ marginBottom: 12 }}>
                       <strong style={{ fontSize: "0.8rem", textTransform: "uppercase", color: "var(--text-secondary)" }}>History:</strong>
