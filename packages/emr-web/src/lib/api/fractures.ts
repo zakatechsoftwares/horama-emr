@@ -25,11 +25,6 @@ export const getPatientFractures = async (patientId: string): Promise<FractureRe
   return data;
 };
 
-export const getEncounterFractures = async (encounterId: string): Promise<FractureRecord[]> => {
-  const { data } = await api.get(`/fractures/encounter/${encounterId}`);
-  return data;
-};
-
 export const getFracture = async (id: string): Promise<FractureRecord> => {
   const { data } = await api.get(`/fractures/${id}`);
   return data;
