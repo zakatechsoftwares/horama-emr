@@ -92,7 +92,7 @@ router.post("/expenses/:id/request-otp", authorize(UserRole.PROPRIETOR), async (
       data: { paymentOtp: hashedOtp, paymentOtpExpiry: expiry }
     });
 
-    const msg = `Your Horama EMR Expense Authorization OTP for expense "${expense.description}" (₦${expense.amount}) is: ${otp}\n\nIt expires in 5 minutes.`;
+    const msg = `Your Sample Hospital EMR Expense Authorization OTP for expense "${expense.description}" (₦${expense.amount}) is: ${otp}\n\nIt expires in 5 minutes.`;
     const { sendEmail } = require("../services/emailService");
     await sendEmail(proprietor.email, "Expense Authorization OTP", msg);
 
@@ -189,7 +189,7 @@ router.post("/expenses/bulk-request-otp", authorize(UserRole.PROPRIETOR), async 
       data: { paymentOtp: hashedOtp, paymentOtpExpiry: expiry }
     });
 
-    const msg = `Your Horama EMR Expense Authorization OTP for ${expenses.length} selected expenses (Total: ₦${totalAmount}) is: ${otp}\n\nIt expires in 5 minutes.`;
+    const msg = `Your Sample Hospital EMR Expense Authorization OTP for ${expenses.length} selected expenses (Total: ₦${totalAmount}) is: ${otp}\n\nIt expires in 5 minutes.`;
     const { sendEmail } = require("../services/emailService");
     await sendEmail(proprietor.email, "Bulk Expense Authorization OTP", msg);
 
@@ -533,7 +533,7 @@ router.post("/payroll/:monthYear/request-otp", authorize(UserRole.PROPRIETOR), a
       data: { paymentOtp: hashedOtp, paymentOtpExpiry: expiry }
     });
 
-    const msg = `Your Horama EMR Payroll Authorization OTP for ${monthYear} is: ${otp}\n\nIt expires in 5 minutes.`;
+    const msg = `Your Sample Hospital EMR Payroll Authorization OTP for ${monthYear} is: ${otp}\n\nIt expires in 5 minutes.`;
     await sendEmail(proprietor.email, "Payroll Authorization OTP", msg);
 
     res.json({ success: true, message: "OTP sent to your email." });

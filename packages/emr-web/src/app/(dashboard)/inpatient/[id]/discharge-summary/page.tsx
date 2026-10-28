@@ -18,7 +18,7 @@ export default function DischargeSummaryDocumentPage() {
     queryFn: () => api.get("/settings").then((res) => res.data),
   });
 
-  const hospitalName = settings?.HOSPITAL_NAME || "HORAMA SPECIALIST HOSPITAL";
+  const hospitalName = settings?.HOSPITAL_NAME || "SAMPLE SPECIALIST HOSPITAL";
   const hospitalAddress = settings?.HOSPITAL_ADDRESS || "12 Hospital Road, Medical District, Ikeja, Lagos State";
   const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 (0) 800 123 4567";
 

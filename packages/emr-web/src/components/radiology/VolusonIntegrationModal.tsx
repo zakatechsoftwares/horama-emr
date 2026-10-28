@@ -423,9 +423,9 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
               <div style={{ padding: 12, background: "var(--bg-card)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Target AE Title</div>
-                  <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "#38bdf8" }}>{config?.aeTitle || "HORAMA_EMR"}</div>
+                  <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "#38bdf8" }}>{config?.aeTitle || "MAILAFIA_EMR"}</div>
                 </div>
-                <button className="btn btn-secondary btn-sm" onClick={() => handleCopy(config?.aeTitle || "HORAMA_EMR", "AE Title")}>
+                <button className="btn btn-secondary btn-sm" onClick={() => handleCopy(config?.aeTitle || "MAILAFIA_EMR", "AE Title")}>
                   <Copy size={12} />
                 </button>
               </div>
@@ -483,7 +483,7 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
               <li>Navigate to <b>System Setup → Connectivity → DICOM Configuration</b>.</li>
               <li>Click <b>Add New Service</b> and select <b>DICOM Store</b>.</li>
               <li>
-                Enter <b>Service Name</b>: <code>HORAMA_EMR</code>, <b>AE Title</b>: <code>HORAMA_EMR</code>,{" "}
+                Enter <b>Service Name</b>: <code>MAILAFIA_EMR</code>, <b>AE Title</b>: <code>MAILAFIA_EMR</code>,{" "}
                 <b>IP Address</b>: <code>{config?.relayRequired ? "<relay PC's IP — see note above>" : (config?.ipAddress || "192.168.1.100")}</code>, and <b>Port</b>: <code>11112</code>.
               </li>
               <li>Press <b>Verify / Echo Test</b> to confirm successful network handshake.</li>

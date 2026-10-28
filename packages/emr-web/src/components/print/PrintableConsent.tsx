@@ -17,7 +17,7 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
     queryFn: () => api.get("/settings").then((r) => r.data),
   });
 
-  const hospitalName = settings?.HOSPITAL_NAME || "Horama Specialist Hospital";
+  const hospitalName = settings?.HOSPITAL_NAME || "Sample Specialist Hospital";
   const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
   const hospitalPhone = settings?.HOSPITAL_PHONE || "";
   const hospitalEmail = settings?.HOSPITAL_EMAIL || "";

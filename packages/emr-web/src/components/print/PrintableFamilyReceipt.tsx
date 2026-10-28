@@ -23,10 +23,10 @@ export const PrintableFamilyReceipt = React.forwardRef<HTMLDivElement, Printable
 
     if (!transaction || !family) return null;
 
-    const hospitalName = settings?.HOSPITAL_NAME || "Horama Specialist Hospital";
+    const hospitalName = settings?.HOSPITAL_NAME || "Sample Specialist Hospital";
     const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
     const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 800 000 0000";
-    const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
+    const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@samplespecialisthospital.com";
 
     return (
       <div ref={ref} style={{ padding: "40px 50px", fontFamily: "'Inter', sans-serif", color: "#000", background: "#fff", minHeight: "100vh" }}>

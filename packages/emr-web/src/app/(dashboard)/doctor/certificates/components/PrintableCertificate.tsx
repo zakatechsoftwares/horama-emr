@@ -18,11 +18,11 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
     queryFn: () => api.get("/settings").then((res) => res.data),
   });
 
-  const hospitalName = settings?.HOSPITAL_NAME || "HORAMA SPECIALIST HOSPITAL";
+  const hospitalName = settings?.HOSPITAL_NAME || "SAMPLE SPECIALIST HOSPITAL";
   const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Official Clinical Certification Unit";
   const hospitalAddress = settings?.HOSPITAL_ADDRESS || "12 Hospital Road, Medical District, Ikeja, Lagos State";
   const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 (0) 800 123 4567";
-  const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
+  const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@samplespecialisthospital.com";
 
   // Same printing mechanism as components/print/PrintableReceipt.tsx: react-to-print
   // prints only this ref's content directly, rather than calling window.print() on
@@ -185,7 +185,7 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
               <div style={{ fontSize: "1.05rem", lineHeight: 2, textAlign: "center", marginBottom: 28 }}>
                 This is to certify that according to the hospital records, a baby named<br />
                 <span style={{ fontSize: "1.4rem", fontWeight: 800, color: "#0f172a", borderBottom: "2px solid #0284c7", padding: "0 12px" }}>{data.childName}</span><br />
-                was born at <strong>{data.placeOfBirth || "Horama Specialist Hospital"}</strong> on <strong>{new Date(data.dateOfBirth).toLocaleDateString("en-GB")}</strong> at <strong>{data.timeOfBirth || "—"}</strong>.
+                was born at <strong>{data.placeOfBirth || "Sample Specialist Hospital"}</strong> on <strong>{new Date(data.dateOfBirth).toLocaleDateString("en-GB")}</strong> at <strong>{data.timeOfBirth || "—"}</strong>.
               </div>
 
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, background: "#f0f9ff", padding: 20, borderRadius: 8, marginBottom: 28, fontFamily: "sans-serif", fontSize: "0.9rem" }}>

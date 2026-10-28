@@ -712,7 +712,7 @@ router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, r
     // Construct raw email message (RFC 2822 format)
     const utf8Subject = `=?utf-8?B?${Buffer.from(mailSubject).toString("base64")}?=`;
     const messageParts = [
-      `From: "Horama Specialist Hospital" <${fromAddress}>`,
+      `From: "Sample Specialist Hospital" <${fromAddress}>`,
       `To: ${targetEmail}`,
       `Subject: ${utf8Subject}`,
       "Content-Type: text/plain; charset=utf-8",

@@ -24,7 +24,7 @@ export function BirthCertificateModal({ initialMother, onClose, onSuccess }: Bir
     motherName: "",
     fatherName: "",
     deliveryMode: "SVD",
-    placeOfBirth: "Horama Specialist Hospital Ward",
+    placeOfBirth: "Sample Specialist Hospital Ward",
   });
 
   const [submitting, setSubmitting] = useState(false);

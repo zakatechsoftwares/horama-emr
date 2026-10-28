@@ -40,7 +40,7 @@ export const startAppointmentRemindersCron = () => {
         const patientName = `${appt.patient.firstName} ${appt.patient.lastName}`;
         const timeStr = appt.date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
         
-        const messageBody = `Hello ${patientName}, this is a friendly reminder for your upcoming appointment at Horama Specialist Hospital tomorrow at ${timeStr}. Reason: ${appt.reason}. We look forward to seeing you!`;
+        const messageBody = `Hello ${patientName}, this is a friendly reminder for your upcoming appointment at Sample Specialist Hospital tomorrow at ${timeStr}. Reason: ${appt.reason}. We look forward to seeing you!`;
 
         try {
           await sendWhatsappMessage(patientPhone, messageBody);

@@ -162,7 +162,7 @@ export default function RadiologyResultPage() {
         phone: patient.phone,
         base64: pdfBase64,
         filename: `RadiologyReport-${inv?.invoiceNo || invId}.pdf`,
-        caption: `Hello ${patient.firstName}, please find attached your Radiology Report from Horama Specialist Hospital.`
+        caption: `Hello ${patient.firstName}, please find attached your Radiology Report from Sample Specialist Hospital.`
       });
   
       toast.success("Radiology Report PDF sent successfully via WhatsApp!");

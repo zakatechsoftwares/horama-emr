@@ -533,7 +533,7 @@ export function startVolusonDicomServer(port: number = 11112) {
   }
 
   const proc = spawn("storescp", [
-    "--aetitle", "HORAMA_EMR",
+    "--aetitle", "MAILAFIA_EMR",
     "--output-directory", DICOM_INCOMING_DIR,
     "--promiscuous", // accept any standard Storage SOP class, not just DCMTK's default list
     String(port),
@@ -542,7 +542,7 @@ export function startVolusonDicomServer(port: number = 11112) {
 
   proc.on("spawn", () => {
     listenerActive = true;
-    console.log(`📡 [GE Voluson DICOM Listener] storescp listening on TCP port ${port} (AE Title: HORAMA_EMR)`);
+    console.log(`📡 [GE Voluson DICOM Listener] storescp listening on TCP port ${port} (AE Title: MAILAFIA_EMR)`);
 
     watcher = chokidar.watch(DICOM_INCOMING_DIR, {
       ignoreInitial: true,

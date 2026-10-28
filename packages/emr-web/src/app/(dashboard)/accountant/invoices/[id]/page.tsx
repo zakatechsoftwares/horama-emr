@@ -243,7 +243,7 @@ export default function InvoicePage() {
         phone: inv.patient.phone,
         base64: pdfBase64,
         filename: `Invoice-${inv.invoiceNo}.pdf`,
-        caption: `Hello ${inv.patient.firstName}, please find attached your invoice from Horama Specialist Hospital.`
+        caption: `Hello ${inv.patient.firstName}, please find attached your invoice from Sample Specialist Hospital.`
       });
   
       toast.success("Invoice PDF sent successfully via WhatsApp!");

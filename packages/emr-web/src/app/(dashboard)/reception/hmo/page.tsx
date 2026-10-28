@@ -97,7 +97,7 @@ export default function HmoDashboard() {
 
   const handleOpenExtensionModal = (adm: HmoAdmission) => {
     setSelectedAdmission(adm);
-    const draft = `Hello ${adm.hmoCompany || "HMO"},\n\nPlease authorize an extension of admission for our patient:\nName: ${adm.patientName}\nHospital No: ${adm.hospitalNumber}\n\nCurrent Admission Date: ${new Date(adm.admissionDate).toLocaleDateString("en-GB")}\n\nWe are requesting an extension of ___ days because: \n\nPlease reply to this email to approve or reject the request and provide the new authorization code.\n\nRegards,\nHorama Specialist Hospital`;
+    const draft = `Hello ${adm.hmoCompany || "HMO"},\n\nPlease authorize an extension of admission for our patient:\nName: ${adm.patientName}\nHospital No: ${adm.hospitalNumber}\n\nCurrent Admission Date: ${new Date(adm.admissionDate).toLocaleDateString("en-GB")}\n\nWe are requesting an extension of ___ days because: \n\nPlease reply to this email to approve or reject the request and provide the new authorization code.\n\nRegards,\nSample Specialist Hospital`;
     setEmailText(draft);
     setShowEmailModal(true);
   };

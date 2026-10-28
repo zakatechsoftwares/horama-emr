@@ -195,7 +195,7 @@ export const generateDynamicAccount = async (invoiceId: string | null, amount: n
     },
     body: JSON.stringify({
       accountReference: transactionRef,
-      accountName: `Horama - ${customerName}`,
+      accountName: `Sample Hospital - ${customerName}`,
       currencyCode: "NGN",
       contractCode,
       customerEmail: `customer-${transactionRef.toLowerCase()}@example.com`,
@@ -221,7 +221,7 @@ export const generateDynamicAccount = async (invoiceId: string | null, amount: n
 
   const primaryAccount = accounts[0];
   const bankName = primaryAccount.bankName || "Moniepoint MFB";
-  const accountName = primaryAccount.accountName || `Horama - ${customerName}`;
+  const accountName = primaryAccount.accountName || `Sample Hospital - ${customerName}`;
   const accountNumber = primaryAccount.accountNumber || "8000000000";
 
   const transaction = await prisma.moniepointTransaction.create({

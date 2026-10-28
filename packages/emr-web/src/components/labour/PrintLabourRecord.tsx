@@ -13,10 +13,10 @@ const PrintLabourRecord = forwardRef(({ record }: { record: any }, ref: any) => 
 
   if (!record) return null;
 
-  const hospitalName = settings?.HOSPITAL_NAME || "Horama Specialist Hospital";
+  const hospitalName = settings?.HOSPITAL_NAME || "Sample Specialist Hospital";
   const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
   const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 800 000 0000";
-  const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
+  const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@samplespecialisthospital.com";
 
   return (
     <div ref={ref} className="p-8 bg-white print:p-0 print:m-0 w-[1000px] mx-auto text-sm">

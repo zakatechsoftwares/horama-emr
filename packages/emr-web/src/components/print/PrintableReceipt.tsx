@@ -19,10 +19,10 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
 
     if (!payment) return null;
 
-    const hospitalName = settings?.HOSPITAL_NAME || "Horama Specialist Hospital";
+    const hospitalName = settings?.HOSPITAL_NAME || "Sample Specialist Hospital";
     const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
     const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 800 000 0000";
-    const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
+    const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@samplespecialisthospital.com";
 
     return (
       <div ref={ref} style={{ padding: "40px 50px", fontFamily: "'Inter', sans-serif", color: "#000", background: "#fff", minHeight: "100vh" }}>
@@ -175,7 +175,7 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
         <div style={{ marginTop: 40, display: "flex", justifyContent: "center", alignItems: "center", gap: 16, borderTop: "1px solid #eee", paddingTop: 16 }}>
           <VerificationQR type="RECEIPT" id={payment.id} />
           <div style={{ fontSize: "0.8rem", color: "#64748b", textAlign: "center" }}>
-            <p style={{ margin: 0 }}>Thank you for choosing Horama Specialist Hospital.</p>
+            <p style={{ margin: 0 }}>Thank you for choosing Sample Specialist Hospital.</p>
             <p style={{ margin: "4px 0 0" }}>Printed by {user ? `${user.firstName} ${user.lastName}` : 'System'} on {new Date().toLocaleString()}</p>
           </div>
         </div>

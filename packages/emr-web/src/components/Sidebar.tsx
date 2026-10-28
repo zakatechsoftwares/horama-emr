@@ -216,11 +216,11 @@ export function Sidebar() {
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <img 
             src="/logo.jpg" 
-            alt="Horama Specialist Hospital Logo" 
+            alt="Sample Specialist Hospital Logo" 
             style={{ width: 48, height: 48, borderRadius: 8, objectFit: "cover" }} 
           />
           <div>
-            <div style={{ fontWeight: 800, fontSize: "1rem", letterSpacing: "-0.02em", lineHeight: 1.2 }}>Horama Specialist Hospital</div>
+            <div style={{ fontWeight: 800, fontSize: "1rem", letterSpacing: "-0.02em", lineHeight: 1.2 }}>Sample Specialist Hospital</div>
             <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: 2 }}>Medical Records System</div>
           </div>
         </div>

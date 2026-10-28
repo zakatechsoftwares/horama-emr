@@ -23,10 +23,10 @@ export const PrintableRadiologyReport = React.forwardRef<HTMLDivElement, Printab
 
     if (!patient) return null;
 
-    const hospitalName = settings?.HOSPITAL_NAME || "Horama Specialist Hospital";
+    const hospitalName = settings?.HOSPITAL_NAME || "Sample Specialist Hospital";
     const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
     const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 800 000 0000";
-    const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
+    const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@samplespecialisthospital.com";
 
     const findingsText = radResult.resultData?.findings || radResult.result || "No detailed findings recorded.";
     const impressionText = radResult.resultData?.impression || "";

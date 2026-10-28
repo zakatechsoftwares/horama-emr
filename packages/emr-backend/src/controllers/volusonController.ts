@@ -49,7 +49,7 @@ router.get("/config", async (req: AuthRequest, res: Response) => {
   const localIp = getLocalNetworkIp();
   const listenerActive = isDicomListenerActive();
   res.json({
-    aeTitle: "HORAMA_EMR",
+    aeTitle: "MAILAFIA_EMR",
     port: 11112,
     // Not a usable destination for the scanner when running in the cloud —
     // included only for diagnostics, never meant to be copied into the

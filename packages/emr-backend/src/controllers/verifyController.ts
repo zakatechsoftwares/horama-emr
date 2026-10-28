@@ -23,7 +23,7 @@ router.get("/:type/:id", async (req: Request, res: Response) => {
 
   try {
     const hospitalSetting = await prisma.appSetting.findUnique({ where: { key: "HOSPITAL_NAME" } });
-    const hospitalName = hospitalSetting?.value || "Horama Specialist Hospital";
+    const hospitalName = hospitalSetting?.value || "Sample Specialist Hospital";
 
     if (type === "MEDICAL_REPORT") {
       const doc = await prisma.medicalReport.findUnique({
