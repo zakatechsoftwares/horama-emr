@@ -61,13 +61,32 @@ router.post(
 
       if (encounter.status === "DRAFT") {
         const existing = await prisma.admission.findFirst({
-          where: { encounterId }
+          where: { encounterId },
+          include: {
+            _count: {
+              select: {
+                inpatientVitals: true, progressNotes: true, operationNotes: true,
+                labourRecords: true, procedureConsents: true, transfusionRequests: true,
+                theaterCases: true,
+              },
+            },
+          },
         });
         if (existing) {
           const existingInvoice = await prisma.invoice.findFirst({
             where: { encounterId },
             include: { payments: { select: { id: true } } },
           });
+          // The ward can start caring for the patient (vitals, consents, theatre
+          // cases, ...) while the consultation is still DRAFT and the admission is
+          // still PENDING_PAYMENT — none of those routes check admission status.
+          // Those child tables RESTRICT on admissions, so deleting the admission
+          // below would throw 23001; and an admission that has progressed past
+          // PENDING_PAYMENT (HMO-approved, bed assigned) shouldn't be silently
+          // recreated either. Treat both the same as an already-paid admission.
+          const inUse =
+            existing.status !== "PENDING_PAYMENT" ||
+            Object.values(existing._count).some((n) => n > 0);
           // A quick-order (see investigationsController.ts/pharmacyController.ts)
           // can bill and get paid on this encounter's admission fee while the
           // encounter itself is still DRAFT. Deleting/recreating the invoice
@@ -77,12 +96,15 @@ router.post(
           // payment exists, treat an unchanged ward as a no-op save; a real
           // ward change needs the ward-transfer flow instead.
           const alreadyPaid = !!existingInvoice && existingInvoice.payments.length > 0;
-          if (alreadyPaid) {
+          if (alreadyPaid || inUse) {
+            const { _count, ...admission } = existing;
             if (!wardId || existing.wardId === wardId) {
-              return res.status(200).json(existing);
+              return res.status(200).json(admission);
             }
             return res.status(409).json({
-              error: "This admission's fee has already been paid, so the ward can't be changed here. Use the ward transfer flow instead.",
+              error: alreadyPaid
+                ? "This admission's fee has already been paid, so the ward can't be changed here. Use the ward transfer flow instead."
+                : "The ward has already started care on this admission, so the ward can't be changed here. Use the ward transfer flow instead.",
             });
           }
 

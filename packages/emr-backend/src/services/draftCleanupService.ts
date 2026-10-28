@@ -29,8 +29,31 @@ export async function runDraftCleanup() {
       select: { id: true }
     });
     
-    const encounterIds = oldDraftEncounters.map(e => e.id);
-    
+    // Also keep any draft whose admission the ward has already started using
+    // (vitals, consents, theatre cases, ... are recorded without checking the
+    // consultation's status) or that has moved past PENDING_PAYMENT. Those child
+    // tables RESTRICT on admissions, so a single such row used to make the
+    // admission deleteMany below throw and abort the cleanup for every draft.
+    const inUseAdmissions = await prisma.admission.findMany({
+      where: {
+        encounterId: { in: oldDraftEncounters.map(e => e.id) },
+        OR: [
+          { status: { not: "PENDING_PAYMENT" } },
+          { inpatientVitals: { some: {} } },
+          { progressNotes: { some: {} } },
+          { operationNotes: { some: {} } },
+          { labourRecords: { some: {} } },
+          { procedureConsents: { some: {} } },
+          { transfusionRequests: { some: {} } },
+          { theaterCases: { some: {} } },
+        ],
+      },
+      select: { encounterId: true },
+    });
+    const keep = new Set(inUseAdmissions.map(a => a.encounterId));
+
+    const encounterIds = oldDraftEncounters.map(e => e.id).filter(id => !keep.has(id));
+
     if (encounterIds.length > 0) {
       console.log(`🧹 Found ${encounterIds.length} expired draft encounters. Deleting associated records...`);
       
