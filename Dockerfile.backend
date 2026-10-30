@@ -26,6 +26,8 @@ RUN apt-get update -y && apt-get install -y openssl dcmtk
 
 WORKDIR /app
 ENV NODE_ENV=production
+ENV MALLOC_ARENA_MAX=2
+ENV NODE_OPTIONS="--max-old-space-size=512"
 
 # Copy package.json files for npm ci
 COPY package*.json ./
