@@ -89,7 +89,9 @@ export default function CorporateOrganizationsPage() {
   return (
     <>
       <TopBar title="Corporate Organizations" subtitle="Manage corporate deferred payment organizations" />
-      <div className="page-content layout-full-height">
+      {/* The form sits above the table, so while it's open the page scrolls normally
+          instead of squeezing the table. */}
+      <div className={`page-content${showForm ? "" : " layout-full-height"}`}>
         <div className="sticky-stats-container">
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
           <h2 style={{ fontSize: "1.2rem", fontWeight: 600 }}>Organizations</h2>
