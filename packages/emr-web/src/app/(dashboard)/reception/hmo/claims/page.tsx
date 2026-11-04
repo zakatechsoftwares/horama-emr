@@ -201,7 +201,9 @@ export default function ReceptionClaimsPage() {
   return (
     <>
       <TopBar title="HMO Claims Management" />
-      <div className="page-content layout-full-height">
+      {/* The form sits above the table and can grow with each service line, so while
+          it's open the page scrolls normally instead of squeezing the table. */}
+      <div className={`page-content${showNewClaim ? "" : " layout-full-height"}`}>
         <div className="sticky-stats-container">
         
         {user?.role !== "ACCOUNTANT" && user?.role !== "PROPRIETOR" && (
