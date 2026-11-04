@@ -92,7 +92,6 @@ export default function ReceptionClaimsPage() {
       return;
     }
     const company = companies.find((c) => c.id === selectedCompanyId);
-    const totalAmount = claimLines.reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
 
     setIsSubmitting(true);
     try {
@@ -101,7 +100,6 @@ export default function ReceptionClaimsPage() {
         insurerName: company?.name,
         period,
         claimLines,
-        claimAmount: totalAmount,
       });
       qc.invalidateQueries({ queryKey: ["monthly-claims"] });
       qc.invalidateQueries({ queryKey: ["hmo-approved-lines"] });
@@ -268,7 +266,7 @@ export default function ReceptionClaimsPage() {
                 <div className="max-md:!grid-cols-1" key={i} style={{ display: "grid", gridTemplateColumns: "1fr auto 120px auto", gap: 8, marginBottom: 8, alignItems: "center" }}>
                   <input className="form-control" value={line.serviceDescription} onChange={(e) => { const l = [...claimLines]; l[i].serviceDescription = e.target.value; setClaimLines(l); }} placeholder="Service description" />
                   <input className="form-control" value={line.authCode} onChange={(e) => { const l = [...claimLines]; l[i].authCode = e.target.value; setClaimLines(l); }} placeholder="Auth / Invoice Code" style={{ width: 160 }} />
-                  <input type="number" className="form-control" value={line.amount} onChange={(e) => { const l = [...claimLines]; l[i].amount = parseFloat(e.target.value); setClaimLines(l); }} placeholder="Amount (₦)" />
+                  <input type="number" className="form-control" value={line.amount} readOnly={!!line.invoiceLineId} title={line.invoiceLineId ? "Billed amount from the invoice" : undefined} onChange={(e) => { const l = [...claimLines]; l[i].amount = parseFloat(e.target.value); setClaimLines(l); }} placeholder="Amount (₦)" />
                   <button onClick={() => setClaimLines(claimLines.filter((_, j) => j !== i))} style={{ background: "none", border: "none", color: "var(--red-400)", cursor: "pointer", fontWeight: 700 }}>✕</button>
                 </div>
               ))}
