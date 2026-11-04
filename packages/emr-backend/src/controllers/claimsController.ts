@@ -58,28 +58,66 @@ router.post(
   "/monthly",
   authorize(...CLAIM_DESK_ROLES),
   async (req: AuthRequest, res: Response) => {
-    const { hmoCompanyId, period, claimLines, claimAmount, insurerName } = req.body;
+    const { hmoCompanyId, period, claimLines, insurerName } = req.body;
 
-    if (!hmoCompanyId || !period || !claimLines || !claimAmount) {
+    if (!hmoCompanyId || !period || !claimLines) {
       return res.status(400).json({ error: "Missing required fields" });
     }
     if (!Array.isArray(claimLines) || claimLines.length === 0) {
       return res.status(400).json({ error: "At least one claim line is required" });
     }
 
-    const invoiceLineIds = claimLines
-      .map((l: any) => l.invoiceLineId)
-      .filter((id: any): id is string => typeof id === "string" && id.length > 0);
-
     try {
+      const invoiceLineIds = claimLines
+        .map((l: any) => l.invoiceLineId)
+        .filter((id: any): id is string => typeof id === "string" && id.length > 0);
+
+      // What the HMO is billed comes from the invoice, not the request: a line
+      // tied to an invoice line must still be an approved service for this HMO
+      // and match its billed amount. Manual lines have no invoice to compare
+      // against, so they only need a positive amount. The claim total is always
+      // worked out here, so it can't drift from its lines.
+      const invoiceLines = await prisma.invoiceLine.findMany({
+        where: {
+          id: { in: invoiceLineIds },
+          approvalStatus: "APPROVED",
+          invoice: { paymentType: "INSURANCE", patient: { hmoCompanyId } },
+        },
+        select: { id: true, totalPrice: true },
+      });
+      const billedKoboById = new Map(invoiceLines.map((l) => [l.id, Math.round(Number(l.totalPrice) * 100)]));
+
+      let totalKobo = 0;
+      const validatedLines: any[] = [];
+      for (const line of claimLines) {
+        const label = line.serviceDescription || "A service line";
+        const kobo = Math.round(Number(line.amount) * 100);
+        if (typeof line.invoiceLineId === "string" && line.invoiceLineId.length > 0) {
+          const billedKobo = billedKoboById.get(line.invoiceLineId);
+          if (billedKobo === undefined) {
+            return res.status(400).json({ error: `${label} is not an approved service for this HMO. Refresh the approved-services list and try again.` });
+          }
+          if (kobo !== billedKobo) {
+            return res.status(400).json({ error: `${label} must be claimed at its billed amount of ₦${(billedKobo / 100).toLocaleString("en-NG", { minimumFractionDigits: 2 })}.` });
+          }
+        } else if (!Number.isFinite(kobo) || kobo <= 0) {
+          return res.status(400).json({ error: `${label} needs an amount greater than zero.` });
+        }
+        totalKobo += kobo;
+        validatedLines.push({ ...line, amount: kobo / 100 });
+      }
+      if (totalKobo <= 0) {
+        return res.status(400).json({ error: "The claim total must be greater than zero." });
+      }
+
       const claim = await prisma.$transaction(async (tx) => {
         const created = await tx.insuranceClaim.create({
           data: {
             hmoCompanyId,
             insurerName,
             monthlyClaimPeriod: period,
-            claimLines,
-            claimAmount: parseFloat(claimAmount),
+            claimLines: validatedLines,
+            claimAmount: totalKobo / 100,
             status: "DRAFT",
           },
         });
