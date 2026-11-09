@@ -26,6 +26,25 @@ interface Invoice {
   lines?: any[];
 }
 
+interface InsuranceClaim {
+  id: string;
+  insurerName: string;
+  authCode: string | null;
+  claimAmount: number;
+  status: string;
+  createdAt: string;
+  invoice: {
+    invoiceNo: string;
+    patient: {
+      firstName: string;
+      lastName: string;
+      hospitalNumber: string;
+      insurancePolicyNo: string | null;
+    };
+    lines?: { description: string; quantity: number }[];
+  } | null;
+}
+
 interface HmoAdmission {
   id: string;
   patientName: string;
@@ -52,13 +71,21 @@ export default function HmoDashboard() {
     refetchInterval: 30_000,
   });
 
+  const { data: claimsData, refetch: refetchClaims } = useQuery({
+    queryKey: ["hmo-claims"],
+    queryFn: () => api.get("/hmo/claims").then((r) => r.data),
+    refetchInterval: 30_000,
+  });
+  const claims: InsuranceClaim[] = claimsData?.claims || [];
+
   useWebSocket({ [NotificationType.INVOICE_GENERATED]: () => refetch() });
 
   const statusColor: Record<string, string> = { ISSUED: "badge-amber", PARTIAL: "badge-teal", PAID: "badge-green", WAIVED: "badge-slate" };
+  const claimStatusColor: Record<string, string> = { DRAFT: "badge-slate", SUBMITTED: "badge-amber", ACKNOWLEDGED: "badge-teal", APPROVED: "badge-green", PAID: "badge-green", REJECTED: "badge-red" };
 
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
-  const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED" | "ADMISSIONS">("PENDING");
+  const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED" | "ADMISSIONS" | "CLAIMS">("PENDING");
   const [searchQuery, setSearchQuery] = useState("");
   const [monthFilter, setMonthFilter] = useState("");
   const [companyFilter, setCompanyFilter] = useState("ALL");
@@ -162,9 +189,15 @@ export default function HmoDashboard() {
               >
                 Admitted HMO Patients <span className="badge badge-blue" style={{ marginLeft: 8 }}>{admissions.length}</span>
               </div>
+              <div
+                onClick={() => setActiveTab("CLAIMS")}
+                style={{ cursor: "pointer", paddingBottom: 8, borderBottom: activeTab === "CLAIMS" ? "2px solid var(--teal-400)" : "2px solid transparent", color: activeTab === "CLAIMS" ? "var(--text-primary)" : "var(--text-muted)", fontWeight: activeTab === "CLAIMS" ? 700 : 500 }}
+              >
+                Claims Register <span className="badge badge-slate" style={{ marginLeft: 8 }}>{claims.length}</span>
+              </div>
             </div>
             <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-              <button className="btn btn-secondary btn-sm" onClick={() => { refetch(); refetchAdmissions(); }}>↻ Refresh</button>
+              <button className="btn btn-secondary btn-sm" onClick={() => { refetch(); refetchAdmissions(); refetchClaims(); }}>↻ Refresh</button>
             </div>
           </div>
         </div>
@@ -255,6 +288,51 @@ export default function HmoDashboard() {
                       </tr>
                     );
                   })}
+                </tbody>
+              </table>
+            ) : activeTab === "CLAIMS" ? (
+              <table className="emr-table">
+                <thead>
+                  <tr><th>Date</th><th>Invoice No.</th><th>Patient</th><th>Insurer</th><th>Auth Code</th><th>Amount</th><th>Status</th><th style={{ textAlign: "right" }}>Actions</th></tr>
+                </thead>
+                <tbody>
+                  {claims.length === 0 && (
+                    <tr><td colSpan={8} style={{ textAlign: "center", padding: 32, color: "var(--text-muted)" }}>No claims found for this period.</td></tr>
+                  )}
+                  {claims.filter((c) => c.invoice).map((claim) => (
+                    <tr key={claim.id}>
+                      <td style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>{new Date(claim.createdAt).toLocaleDateString()}</td>
+                      <td style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{claim.invoice!.invoiceNo}</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{claim.invoice!.patient.firstName} {claim.invoice!.patient.lastName}</div>
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                          {claim.invoice!.patient.hospitalNumber} | Policy: {claim.invoice!.patient.insurancePolicyNo || "—"}
+                        </div>
+                      </td>
+                      <td style={{ fontWeight: 600 }}>{claim.insurerName}</td>
+                      <td style={{ color: "var(--text-muted)" }}>{claim.authCode || "—"}</td>
+                      <td style={{ fontWeight: 700 }}>{fmt(claim.claimAmount)}</td>
+                      <td><span className={`badge ${claimStatusColor[claim.status] || "badge-slate"}`}>{claim.status}</span></td>
+                      <td style={{ textAlign: "right" }}>
+                        <button
+                          className="btn btn-primary btn-sm"
+                          onClick={() => {
+                            const detail = {
+                              patientName: `${claim.invoice!.patient.firstName} ${claim.invoice!.patient.lastName}`,
+                              policyNo: claim.invoice!.patient.insurancePolicyNo || claim.invoice!.patient.hospitalNumber,
+                              authCode: claim.authCode,
+                              claimAmount: claim.claimAmount,
+                              lines: claim.invoice!.lines || [],
+                            };
+                            window.dispatchEvent(new CustomEvent("EMR_CLAIM_SELECTED", { detail }));
+                            toast.success(`Claim details for ${detail.patientName} sent to HMO Extension!`);
+                          }}
+                        >
+                          Send to HMO Extension
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             ) : (

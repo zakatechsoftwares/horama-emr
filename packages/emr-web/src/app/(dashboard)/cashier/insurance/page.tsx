@@ -2,7 +2,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
-import toast from "react-hot-toast";
 
 interface InsuranceClaim {
   id: string;
@@ -95,15 +94,14 @@ export default function CashierInsurancePage() {
                   <th>Amount</th>
                   <th>Status</th>
                   <th>Date</th>
-                  <th style={{ textAlign: "right" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {isLoading && (
-                  <tr><td colSpan={8} style={{ textAlign: "center", padding: "48px 0" }}>Loading claims...</td></tr>
+                  <tr><td colSpan={7} style={{ textAlign: "center", padding: "48px 0" }}>Loading claims...</td></tr>
                 )}
                 {!isLoading && claims.length === 0 && (
-                  <tr><td colSpan={8} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No claims found for this period.</td></tr>
+                  <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No claims found for this period.</td></tr>
                 )}
                 {claims.map((claim) => {
                   const st = statusStyle[claim.status] || { color: "var(--text-muted)", bg: "rgba(255,255,255,0.05)" };
@@ -126,35 +124,6 @@ export default function CashierInsurancePage() {
                       </td>
                       <td style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>
                         {new Date(claim.createdAt).toLocaleDateString()}
-                      </td>
-                      <td style={{ textAlign: "right" }}>
-                        <button
-                          className="emr-btn"
-                          style={{
-                            padding: "6px 12px",
-                            fontSize: "0.75rem",
-                            borderRadius: "var(--radius-sm)",
-                            background: "linear-gradient(135deg, var(--teal-400), #0d9488)",
-                            color: "#0f172a",
-                            border: "none",
-                            fontWeight: 600,
-                            cursor: "pointer",
-                            transition: "opacity 0.2s"
-                          }}
-                          onClick={() => {
-                            const detail = {
-                              patientName: `${claim.invoice.patient.firstName} ${claim.invoice.patient.lastName}`,
-                              policyNo: claim.invoice.patient.insurancePolicyNo || claim.invoice.patient.hospitalNumber,
-                              authCode: claim.authCode,
-                              claimAmount: claim.claimAmount,
-                              lines: claim.invoice.lines || []
-                            };
-                            window.dispatchEvent(new CustomEvent("EMR_CLAIM_SELECTED", { detail }));
-                            toast(`Claim details for ${detail.patientName} sent to HMO Extension!`);
-                          }}
-                        >
-                          Send to HMO Extension
-                        </button>
                       </td>
                     </tr>
                   );
