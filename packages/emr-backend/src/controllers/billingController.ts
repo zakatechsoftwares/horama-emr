@@ -113,7 +113,8 @@ router.get("/invoices/:id", async (req: AuthRequest, res: Response) => {
       encounter: { include: { doctor: { select: { firstName: true, lastName: true } } } },
       lines: {
         include: {
-          service: { select: { name: true } },
+          // category drives the ICRC treatment form's section grouping (PrintableIcrcInvoice)
+          service: { select: { name: true, category: true } },
           drugItem: { select: { genericName: true, strength: true } },
           hmoAuthorization: true,
         },

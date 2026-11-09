@@ -1,5 +1,5 @@
 import { Router, Request, Response } from "express";
-import { PrismaClient } from "@prisma/client";
+import prisma from "../lib/prisma";
 import { authenticate, authorize } from "../middleware/authMiddleware";
 import { wsManager } from "../lib/wsManager";
 import { notifyRoles } from "../lib/notify";
@@ -8,7 +8,6 @@ import { evaluateAlerts } from "../utils/labourAlertEngine";
 import { generateInvoiceNumber } from "../services/numberService";
 import { chargeDeferredAccount, autoDeductFamilyAccountBalance } from "../services/invoiceService";
 
-const prisma = new PrismaClient();
 const router = Router();
 
 // 1. Admit patient to Labour Ward (Create record)

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
+import { SearchableSelect } from "@/components/SearchableSelect";
 
 interface CorporateOrganization {
   id: string;
@@ -14,13 +15,14 @@ interface CorporateOrganization {
   createdAt: string;
   isActive: boolean;
   accountBalance: number;
+  invoiceFormat: string;
 }
 
 export default function CorporateOrganizationsPage() {
   const qc = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [editOrg, setEditOrg] = useState<CorporateOrganization | null>(null);
-  const [form, setForm] = useState({ name: "", contactPhone: "", contactEmail: "", creditLimit: "", isActive: true });
+  const [form, setForm] = useState({ name: "", contactPhone: "", contactEmail: "", creditLimit: "", isActive: true, invoiceFormat: "STANDARD" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -31,7 +33,7 @@ export default function CorporateOrganizationsPage() {
 
   const openNew = () => {
     setEditOrg(null);
-    setForm({ name: "", contactPhone: "", contactEmail: "", creditLimit: "", isActive: true });
+    setForm({ name: "", contactPhone: "", contactEmail: "", creditLimit: "", isActive: true, invoiceFormat: "STANDARD" });
     setShowForm(true);
   };
 
@@ -43,6 +45,7 @@ export default function CorporateOrganizationsPage() {
       contactEmail: o.contactEmail || "",
       creditLimit: o.creditLimit ? o.creditLimit.toString() : "",
       isActive: o.isActive,
+      invoiceFormat: o.invoiceFormat || "STANDARD",
     });
     setShowForm(true);
   };
@@ -64,6 +67,7 @@ export default function CorporateOrganizationsPage() {
         contactEmail: form.contactEmail || null,
         creditLimit: form.creditLimit ? parseFloat(form.creditLimit) : null,
         isActive: form.isActive,
+        invoiceFormat: form.invoiceFormat,
       };
 
       if (editOrg) {
@@ -116,6 +120,13 @@ export default function CorporateOrganizationsPage() {
               <div>
                 <label className="form-label">Contact Email</label>
                 <input type="email" className="form-control" value={form.contactEmail} onChange={set("contactEmail")} />
+              </div>
+              <div>
+                <label className="form-label">Printed Invoice Format</label>
+                <SearchableSelect className="form-control" value={form.invoiceFormat} onChange={set("invoiceFormat")}>
+                  <option value="STANDARD">Standard hospital invoice</option>
+                  <option value="ICRC">ICRC Individual Patient Treatment Form</option>
+                </SearchableSelect>
               </div>
             </div>
 

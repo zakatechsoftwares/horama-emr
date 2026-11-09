@@ -197,6 +197,9 @@ export default function PatientProfilePage() {
                 {[
                   ["Organization", patient.corporateOrganization?.name],
                   ["ID Number", patient.corporateIdNumber],
+                  ["Beneficiary Type", patient.corporateRelationship ? patient.corporateRelationship.charAt(0) + patient.corporateRelationship.slice(1).toLowerCase() : null],
+                  ...(patient.corporateRelationship && patient.corporateRelationship !== "STAFF" ? [["Name of Staff", patient.corporateStaffName]] : []),
+                  ["Cost Center", patient.corporateCostCenter],
                 ].map(([k, v]) => (
                   <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontSize: "0.85rem" }}>
                     <span style={{ color: "var(--text-muted)" }}>{k}</span>

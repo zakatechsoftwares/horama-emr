@@ -42,7 +42,8 @@ export default function EditPatientPage() {
     firstName: "", lastName: "", dob: "", gender: "", phone: "", address: "", city: "", state: "", email: "",
     legacyHospitalNumber: "",
     nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
-    paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", corporateIdNumber: "", insurancePolicyNo: "", hospitalNumber: ""
+    paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", corporateIdNumber: "", insurancePolicyNo: "", hospitalNumber: "",
+    corporateRelationship: "", corporateStaffName: "", corporateCostCenter: "",
   });
 
   const { data: patient, isLoading: isPatientLoading } = useQuery({
@@ -87,6 +88,9 @@ export default function EditPatientPage() {
         familyProfileId: patient.familyProfileId || "",
         corporateOrganizationId: patient.corporateOrganizationId || "",
         corporateIdNumber: patient.corporateIdNumber || "",
+        corporateRelationship: patient.corporateRelationship || "",
+        corporateStaffName: patient.corporateStaffName || "",
+        corporateCostCenter: patient.corporateCostCenter || "",
         insurancePolicyNo: patient.insurancePolicyNo || "",
         hospitalNumber: patient.hospitalNumber || ""
       });
@@ -119,6 +123,11 @@ export default function EditPatientPage() {
       if (form.paymentType !== "CORPORATE_DEFERRED") {
         payload.corporateOrganizationId = null;
         payload.corporateIdNumber = null;
+        payload.corporateRelationship = null;
+        payload.corporateStaffName = null;
+        payload.corporateCostCenter = null;
+      } else if (form.corporateRelationship === "STAFF") {
+        payload.corporateStaffName = null;
       }
       if (form.paymentType !== "INSURANCE") {
         payload.hmoCompanyId = null;
@@ -310,6 +319,22 @@ export default function EditPatientPage() {
                 </Field>
                 <Field label="Staff / ID Number">
                   <input className="form-control" value={form.corporateIdNumber} onChange={set("corporateIdNumber")} placeholder="e.g. Employee ID" />
+                </Field>
+                <Field label="Beneficiary Type">
+                  <SearchableSelect className="form-control" value={form.corporateRelationship} onChange={set("corporateRelationship")}>
+                    <option value="">Select...</option>
+                    <option value="STAFF">Staff</option>
+                    <option value="SPOUSE">Spouse</option>
+                    <option value="CHILD">Child</option>
+                  </SearchableSelect>
+                </Field>
+                {(form.corporateRelationship === "SPOUSE" || form.corporateRelationship === "CHILD") && (
+                  <Field label="Name of Staff">
+                    <input className="form-control" value={form.corporateStaffName} onChange={set("corporateStaffName")} placeholder="Principal staff member" />
+                  </Field>
+                )}
+                <Field label="Cost Center">
+                  <input className="form-control" value={form.corporateCostCenter} onChange={set("corporateCostCenter")} />
                 </Field>
               </div>
             )}

@@ -6,6 +6,9 @@ import { UserRole } from "@emr/shared";
 const router = Router();
 router.use(authenticate);
 
+// Printed invoice layouts an organization can be set to — see PrintableInvoice.
+const INVOICE_FORMATS = ["STANDARD", "ICRC"];
+
 // GET /api/corporate
 router.get("/", async (_req: AuthRequest, res: Response) => {
   const orgs = await prisma.corporateOrganization.findMany({ 
@@ -20,14 +23,16 @@ router.post(
   "/",
   authorize(UserRole.ADMIN, UserRole.PROPRIETOR),
   async (req: AuthRequest, res: Response) => {
-    const { name, contactPhone, contactEmail, creditLimit } = req.body;
+    const { name, contactPhone, contactEmail, creditLimit, invoiceFormat } = req.body;
     if (!name) return res.status(400).json({ error: "Organization Name is required" });
+    if (invoiceFormat && !INVOICE_FORMATS.includes(invoiceFormat)) return res.status(400).json({ error: "Invalid invoice format" });
     const org = await prisma.corporateOrganization.create({
       data: { 
         name, 
         contactPhone, 
         contactEmail,
-        creditLimit: creditLimit !== undefined && creditLimit !== null ? parseFloat(creditLimit) : null 
+        creditLimit: creditLimit !== undefined && creditLimit !== null ? parseFloat(creditLimit) : null,
+        invoiceFormat: invoiceFormat || undefined,
       }
     });
     return res.status(201).json(org);
@@ -59,7 +64,8 @@ router.put(
   "/:id",
   authorize(UserRole.ADMIN, UserRole.PROPRIETOR),
   async (req: AuthRequest, res: Response) => {
-    const { name, contactPhone, contactEmail, creditLimit, isActive } = req.body;
+    const { name, contactPhone, contactEmail, creditLimit, isActive, invoiceFormat } = req.body;
+    if (invoiceFormat && !INVOICE_FORMATS.includes(invoiceFormat)) return res.status(400).json({ error: "Invalid invoice format" });
     const org = await prisma.corporateOrganization.update({
       where: { id: req.params.id as string },
       data: { 
@@ -67,7 +73,8 @@ router.put(
         contactPhone, 
         contactEmail,
         creditLimit: creditLimit !== undefined && creditLimit !== null ? parseFloat(creditLimit) : null,
-        isActive: isActive !== undefined ? isActive : undefined
+        isActive: isActive !== undefined ? isActive : undefined,
+        invoiceFormat: invoiceFormat || undefined,
       }
     });
     return res.json(org);

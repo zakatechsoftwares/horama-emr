@@ -1,10 +1,9 @@
 import { Router, Request, Response } from "express";
-import { PrismaClient } from "@prisma/client";
+import prisma from "../lib/prisma";
 import { authorize, authenticate } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 
 const router = Router();
-const prisma = new PrismaClient();
 
 // Publicly readable endpoint (if authenticated) to get all settings as a key-value object
 router.get("/", authenticate, async (req: Request, res: Response) => {

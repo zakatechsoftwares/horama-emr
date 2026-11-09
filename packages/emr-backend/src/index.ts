@@ -86,7 +86,10 @@ app.use(cors({
 app.use(express.json({
   limit: "50mb",
   verify: (req: any, res, buf) => {
-    req.rawBody = buf;
+    // Only buffer raw body for Moniepoint webhook HMAC verification to save memory
+    if (req.originalUrl?.includes("webhook")) {
+      req.rawBody = buf;
+    }
   }
 }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
