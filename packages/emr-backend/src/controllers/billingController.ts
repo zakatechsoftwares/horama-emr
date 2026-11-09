@@ -104,6 +104,41 @@ router.get("/cashier-invoices", async (req: AuthRequest, res: Response) => {
   return res.json({ data: invoices, total: invoices.length, page: 1 });
 });
 
+// GET /api/billing/insurance-claims — cashier's own read of the InsuranceClaim
+// register, for billing visibility. The cashier Insurance Claims page used to call
+// GET /reports/insurance, but that route is gated to PROPRIETOR/ACCOUNTANT/ADMIN —
+// CASHIER was never actually allowed through, so the page silently 403'd for
+// cashiers. Mirrors that route's query shape rather than widening its roles (which
+// would also expose /reports/revenue, /reports/analytics, etc. to cashiers).
+router.get("/insurance-claims", authorize(UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  const { from, to } = req.query as Record<string, string>;
+  const start = from ? new Date(from) : new Date(new Date().setDate(1));
+  const end = to ? new Date(to) : new Date();
+  end.setHours(23, 59, 59, 999);
+
+  const claims = await prisma.insuranceClaim.findMany({
+    where: { createdAt: { gte: start, lte: end } },
+    include: {
+      invoice: {
+        include: {
+          patient: { select: { firstName: true, lastName: true, hospitalNumber: true, insurancePolicyNo: true } },
+          lines: true,
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const summary = await prisma.insuranceClaim.groupBy({
+    by: ["status"],
+    _sum: { claimAmount: true },
+    _count: true,
+    where: { createdAt: { gte: start, lte: end } },
+  });
+
+  return res.json({ claims, summary });
+});
+
 // GET /api/billing/invoices/:id
 router.get("/invoices/:id", async (req: AuthRequest, res: Response) => {
   const invoice = await prisma.invoice.findUnique({
