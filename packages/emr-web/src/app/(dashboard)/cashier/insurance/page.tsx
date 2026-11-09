@@ -36,7 +36,7 @@ const statusStyle: Record<string, { color: string; bg: string }> = {
 export default function CashierInsurancePage() {
   const { data, isLoading } = useQuery({
     queryKey: ["insurance-claims"],
-    queryFn: () => api.get("/reports/insurance").then((r) => r.data),
+    queryFn: () => api.get("/billing/insurance-claims").then((r) => r.data),
     refetchInterval: 30_000,
   });
 
