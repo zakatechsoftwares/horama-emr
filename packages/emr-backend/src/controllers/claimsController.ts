@@ -246,7 +246,14 @@ router.patch(
   "/:id/paid",
   authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
-    const { amountReceived } = req.body;
+    // ₦0 is a real answer (the HMO paid nothing) and must be stored as 0 so the
+    // claim shows its full discrepancy — a truthiness check used to drop it,
+    // leaving a PAID claim with no amount and nothing flagged.
+    const amountReceived = Number(req.body.amountReceived);
+    if (req.body.amountReceived === undefined || req.body.amountReceived === null || req.body.amountReceived === ""
+        || !Number.isFinite(amountReceived) || amountReceived < 0) {
+      return res.status(400).json({ error: "Enter the amount received from the HMO (₦0 or more)." });
+    }
     const claim = await prisma.insuranceClaim.findUnique({ where: { id: req.params.id as string } });
     if (!claim) return res.status(404).json({ error: "Claim not found" });
     if (!["SUBMITTED", "ACKNOWLEDGED", "APPROVED"].includes(claim.status)) {
@@ -257,7 +264,7 @@ router.patch(
       data: {
         status: "PAID",
         paidAt: new Date(),
-        amountReceived: amountReceived ? Number(amountReceived) : undefined
+        amountReceived,
       }
     });
     return res.json(updated);
