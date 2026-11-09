@@ -267,7 +267,7 @@ export default function NurseChartingPage() {
                               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                                 {(expandedMar[line.id] ? line.administrations : line.administrations.slice(0, 2)).map((admin: any) => (
                                   <div key={admin.id} style={{ fontSize: "0.8rem", background: "rgba(52,211,153,0.1)", color: "var(--green-400)", padding: "2px 8px", borderRadius: 10, display: "inline-block", width: "fit-content" }}>
-                                    ✓ Given {new Date(admin.administeredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} by {admin.administeredBy?.firstName} {admin.administeredBy?.lastName}
+                                    ✓ Given {new Date(admin.administeredAt).toLocaleDateString([], { day: '2-digit', month: 'short' })} {new Date(admin.administeredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} by {admin.administeredBy?.firstName} {admin.administeredBy?.lastName}
                                   </div>
                                 ))}
                                 {line.administrations.length > 2 && (
