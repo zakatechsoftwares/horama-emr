@@ -459,6 +459,38 @@ router.get("/invoices", authenticate, async (req: AuthRequest, res: Response) =>
   }
 });
 
+// GET /api/hmo/claims — insurance claims register for the HMO desk officer
+// (receptionist), who sends a claim's details to the EMR Claims Extension to
+// autofill the HMO's own web portal. Was previously only reachable via
+// GET /reports/insurance, which is gated to PROPRIETOR/ACCOUNTANT/ADMIN — that
+// route is left untouched for their financial reporting; this is the HMO desk's
+// own read of the same InsuranceClaim data.
+router.get("/claims", authenticate, authorize(UserRole.RECEPTIONIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const { from, to } = req.query as Record<string, string>;
+    const start = from ? new Date(from) : new Date(new Date().setDate(1));
+    const end = to ? new Date(to) : new Date();
+    end.setHours(23, 59, 59, 999);
+
+    const claims = await prisma.insuranceClaim.findMany({
+      where: { createdAt: { gte: start, lte: end } },
+      include: {
+        invoice: {
+          include: {
+            patient: { select: { firstName: true, lastName: true, hospitalNumber: true, insurancePolicyNo: true } },
+            lines: true,
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    res.json({ claims });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/hmo/invoices/:id/approve
 router.post("/invoices/:id/approve", authenticate, authorize(UserRole.RECEPTIONIST), async (req: AuthRequest, res: Response) => {
   try {
