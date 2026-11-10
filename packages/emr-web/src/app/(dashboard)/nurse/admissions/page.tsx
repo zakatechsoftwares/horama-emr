@@ -12,6 +12,7 @@ interface Admission {
   id: string;
   status: string;
   admissionDate: string;
+  updatedAt: string;
   admissionDiagnosis: string;
   admissionType: string;
   patient: { firstName: string; lastName: string; hospitalNumber: string };
@@ -85,12 +86,14 @@ export default function AdmissionsPage() {
     });
   };
 
-  // Awaiting Payment / Awaiting Bed Assignment only show admissions from the last
-  // 7 days — older ones are stale requests that would otherwise pile up forever.
+  // Awaiting Payment / Awaiting Bed Assignment only show admissions that changed
+  // in the last 7 days — older ones are stale requests that would otherwise pile
+  // up forever. Measured from updatedAt, not admissionDate, so an old order
+  // that's only just been paid for (moving it to Awaiting Bed) still shows.
   // Active Admissions is deliberately exempt: a current inpatient can stay > 1 week.
   const withinLastWeek = (list: Admission[]) => {
     const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-    return list.filter(adm => new Date(adm.admissionDate).getTime() >= cutoff);
+    return list.filter(adm => new Date(adm.updatedAt || adm.admissionDate).getTime() >= cutoff);
   };
 
   const filteredUnpaid = filterAdmissions(withinLastWeek(unpaidAdmissions));
