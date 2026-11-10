@@ -113,8 +113,8 @@ export default function EditPatientPage() {
     try {
       const payload: any = { ...form };
 
-      // Strict omission of restricted fields
-      delete payload.gender;
+      // Hospital Number is system-generated and stays locked; Gender is now
+      // editable by reception (see the Editable Details section above).
       delete payload.hospitalNumber;
       
       if (!isFamilyPaymentType(form.paymentType)) {
@@ -161,14 +161,6 @@ export default function EditPatientPage() {
 
             <SectionTitle>Restricted Information</SectionTitle>
             <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, opacity: 0.7 }}>
-              <Field label="Gender (Locked)">
-                <SearchableSelect className="form-control" value={form.gender} disabled style={{ background: "rgba(0,0,0,0.1)" }}>
-                  <option value="">Select gender</option>
-                  <option value="MALE">Male</option>
-                  <option value="FEMALE">Female</option>
-                  <option value="OTHER">Other</option>
-                </SearchableSelect>
-              </Field>
               <Field label="Hospital Number (Locked)">
                 <input className="form-control" value={form.hospitalNumber} disabled style={{ background: "rgba(0,0,0,0.1)", fontFamily: "monospace" }} />
               </Field>
@@ -181,6 +173,14 @@ export default function EditPatientPage() {
               </Field>
               <Field label="Last Name *">
                 <input className="form-control" value={form.lastName} onChange={set("lastName")} placeholder="e.g. Bello" required />
+              </Field>
+              <Field label="Gender *">
+                <SearchableSelect className="form-control" value={form.gender} onChange={set("gender")} required>
+                  <option value="">Select gender</option>
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                  <option value="OTHER">Other</option>
+                </SearchableSelect>
               </Field>
               <Field label="Date of Birth">
                 <input type="date" className="form-control" value={form.dob} onChange={set("dob")} min="1900-01-01" max={new Date().toISOString().split("T")[0]} />
