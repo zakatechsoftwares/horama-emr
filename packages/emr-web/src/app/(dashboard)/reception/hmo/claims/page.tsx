@@ -331,7 +331,7 @@ export default function ReceptionClaimsPage() {
               </thead>
               <tbody>
                 {claims.length === 0 && (
-                  <tr><td colSpan={8} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No claims for this period</td></tr>
+                  <tr><td colSpan={9} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No claims for this period</td></tr>
                 )}
                 {claims.map((claim) => (
                   <tr key={claim.id}>
