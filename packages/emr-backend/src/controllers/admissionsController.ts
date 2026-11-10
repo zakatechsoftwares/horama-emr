@@ -193,6 +193,10 @@ router.post(
       return res.status(400).json({ error: "Admission is not pending bed assignment" });
     }
 
+    // admissionDate is when the patient actually takes the bed, not when the
+    // admission was ordered (that's createdAt): discharge bills ward days from
+    // admissionDate, and an order paid for days later would otherwise be
+    // charged for every day the patient was at home.
     await prisma.$transaction([
       prisma.bed.update({ where: { id: bedId }, data: { status: "OCCUPIED" } }),
       prisma.admission.update({
@@ -200,6 +204,7 @@ router.post(
         data: {
           bedId,
           status: "ACTIVE",
+          admissionDate: new Date(),
         }
       })
     ]);
@@ -346,7 +351,9 @@ router.get(
     const invoices = await prisma.invoice.findMany({
       where: {
         patientId: admission.patientId,
-        createdAt: { gte: admission.admissionDate },
+        // From when the admission was ordered — admissionDate moves to bed
+        // assignment, and a procedure is often billed before that.
+        createdAt: { gte: admission.createdAt },
         OR: [
           { status: "PAID" },
           { isClearedToQueue: true },
