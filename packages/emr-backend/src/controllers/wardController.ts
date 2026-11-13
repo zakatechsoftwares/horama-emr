@@ -6,8 +6,28 @@ import { UserRole } from "@emr/shared";
 const router = Router();
 router.use(authenticate);
 
+// Bed.status is a denormalized flag that has drifted from reality before: a bed
+// left OCCUPIED with no ACTIVE admission on it is invisible to the nurse's
+// "Select Available Bed" picker (it filters on status), yet the admin ward
+// screen shows it as free because no patient is attached — a ghost-occupied
+// bed nobody can assign. The ACTIVE admission is the source of truth, so
+// realign the flag from it before every bed listing. MAINTENANCE is a manual
+// admin setting and is left alone.
+async function reconcileBedStatuses(wardId?: string) {
+  const scope = wardId ? { wardId } : {};
+  await prisma.bed.updateMany({
+    where: { ...scope, status: "OCCUPIED", admissions: { none: { status: "ACTIVE" } } },
+    data: { status: "AVAILABLE" },
+  });
+  await prisma.bed.updateMany({
+    where: { ...scope, status: "AVAILABLE", admissions: { some: { status: "ACTIVE" } } },
+    data: { status: "OCCUPIED" },
+  });
+}
+
 // GET /api/wards
 router.get("/", async (_req, res: Response) => {
+  await reconcileBedStatuses();
   const wards = await prisma.ward.findMany({
     include: {
       beds: {
@@ -28,6 +48,7 @@ router.get("/", async (_req, res: Response) => {
 
 // GET /api/wards/:id/beds
 router.get("/:id/beds", async (req, res: Response) => {
+  await reconcileBedStatuses(req.params.id as string);
   const beds = await prisma.bed.findMany({
     where: { wardId: (req.params.id as string) },
     include: {
