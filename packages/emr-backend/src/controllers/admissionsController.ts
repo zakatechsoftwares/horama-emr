@@ -188,26 +188,47 @@ router.post(
     const { bedId } = req.body;
     if (!bedId) return res.status(400).json({ error: "bedId is required" });
 
-    const admission = await prisma.admission.findUniqueOrThrow({ where: { id: req.params.id as string } });
+    const admission = await prisma.admission.findUnique({ where: { id: req.params.id as string } });
+    if (!admission) return res.status(404).json({ error: "Admission not found" });
     if (admission.status !== "PENDING_BED_ASSIGNMENT") {
       return res.status(400).json({ error: "Admission is not pending bed assignment" });
+    }
+
+    const bed = await prisma.bed.findUnique({ where: { id: bedId } });
+    if (!bed) return res.status(404).json({ error: "Bed not found" });
+    if (bed.wardId !== admission.wardId) {
+      return res.status(400).json({ error: "Selected bed is not in the patient's ward" });
+    }
+    if (bed.status === "MAINTENANCE") {
+      return res.status(400).json({ error: "Selected bed is under maintenance" });
     }
 
     // admissionDate is when the patient actually takes the bed, not when the
     // admission was ordered (that's createdAt): discharge bills ward days from
     // admissionDate, and an order paid for days later would otherwise be
     // charged for every day the patient was at home.
-    await prisma.$transaction([
-      prisma.bed.update({ where: { id: bedId }, data: { status: "OCCUPIED" } }),
-      prisma.admission.update({
-        where: { id: req.params.id as string },
-        data: {
-          bedId,
-          status: "ACTIVE",
-          admissionDate: new Date(),
-        }
-      })
-    ]);
+    //
+    // Occupancy is checked against ACTIVE admissions rather than bed.status
+    // (which can be stale — see reconcileBedStatuses in wardController), and the
+    // admission is advanced with a status-guarded updateMany so a double-click
+    // or two nurses assigning at once can't both succeed.
+    const conflict = await prisma.$transaction(async (tx) => {
+      const occupant = await tx.admission.findFirst({
+        where: { bedId, status: "ACTIVE", id: { not: admission.id } },
+        select: { id: true },
+      });
+      if (occupant) return "Selected bed is already occupied";
+
+      const claimed = await tx.admission.updateMany({
+        where: { id: admission.id, status: "PENDING_BED_ASSIGNMENT" },
+        data: { bedId, status: "ACTIVE", admissionDate: new Date() },
+      });
+      if (claimed.count === 0) return "Admission is not pending bed assignment";
+
+      await tx.bed.update({ where: { id: bedId }, data: { status: "OCCUPIED" } });
+      return null;
+    });
+    if (conflict) return res.status(400).json({ error: conflict });
 
     return res.json({ success: true });
   }
