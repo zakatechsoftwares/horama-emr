@@ -719,10 +719,12 @@ router.post(
         }
       });
 
-      // 2. Free up the bed
-      if (admission.bedId) {
+      // 2. Free up the bed — use the bedId as of this write, not the copy read
+      // before the transaction, so a concurrent change-bed can't leave the
+      // patient's new bed stuck OCCUPIED after discharge.
+      if (updated.bedId) {
         await tx.bed.update({
-          where: { id: admission.bedId },
+          where: { id: updated.bedId },
           data: { status: "AVAILABLE" }
         });
       }
