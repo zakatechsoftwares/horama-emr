@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
-import { Plus, CheckCircle, Clock } from "lucide-react";
+import { Plus, CheckCircle, Clock, Eye } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { useAuthStore } from "@/store/authStore";
 import { SearchableSelect } from "@/components/SearchableSelect";
@@ -16,6 +16,7 @@ export default function StaffHandoversPage() {
   const queryClient = useQueryClient();
   const [showCreate, setShowCreate] = useState(false);
   const [showTakeover, setShowTakeover] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<any | null>(null);
 
   const { data: wards = [] } = useQuery({
     queryKey: ["wards"],
@@ -262,21 +263,30 @@ export default function StaffHandoversPage() {
                             ) : "—"}
                           </td>
                           <td style={{ textAlign: "center" }}>
-                            {!h.takenOverById && (
-                              h.submittedById === user?.id ? (
-                                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontStyle: "italic" }}>
-                                  Your Shift Note
-                                </span>
-                              ) : (
-                                <button 
-                                  className="btn btn-secondary btn-sm" 
-                                  style={{ fontSize: "0.75rem", fontWeight: 500 }}
-                                  onClick={() => setShowTakeover(h.id)}
-                                >
-                                  Take Over Shift
-                                </button>
-                              )
-                            )}
+                            <div style={{ display: "flex", gap: 6, justifyContent: "center", alignItems: "center", flexWrap: "wrap" }}>
+                              <button
+                                className="btn btn-secondary btn-sm"
+                                style={{ fontSize: "0.75rem", fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 4 }}
+                                onClick={() => setViewing(h)}
+                              >
+                                <Eye size={14} /> View
+                              </button>
+                              {!h.takenOverById && (
+                                h.submittedById === user?.id ? (
+                                  <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontStyle: "italic" }}>
+                                    Your Shift Note
+                                  </span>
+                                ) : (
+                                  <button
+                                    className="btn btn-secondary btn-sm"
+                                    style={{ fontSize: "0.75rem", fontWeight: 500 }}
+                                    onClick={() => setShowTakeover(h.id)}
+                                  >
+                                    Take Over Shift
+                                  </button>
+                                )
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -343,6 +353,67 @@ export default function StaffHandoversPage() {
               >
                 {createHandover.isPending ? "Submitting..." : "Submit Handover"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {viewing && (
+        <div className="modal-backdrop" onClick={() => setViewing(null)}>
+          <div className="glass modal-content animate-fade-up" style={{ maxWidth: 600, width: "100%", padding: 0, overflow: "hidden" }} onClick={e => e.stopPropagation()}>
+            <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", background: "rgba(0,0,0,0.02)", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+              <div>
+                <div className="section-title">Handover Note</div>
+                <div className="section-subtitle">
+                  {viewing.department} • {viewing.shift} Shift • {new Date(viewing.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+                </div>
+              </div>
+              {viewing.takenOverById ? (
+                <span className="badge badge-emerald" style={{ fontSize: "0.75rem", padding: "4px 10px", whiteSpace: "nowrap" }}>Taken Over</span>
+              ) : (
+                <span className="badge badge-amber" style={{ fontSize: "0.75rem", padding: "4px 10px", whiteSpace: "nowrap" }}>Pending</span>
+              )}
+            </div>
+
+            <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 20, maxHeight: "65vh", overflowY: "auto" }}>
+              <div>
+                <label className="form-label">Submitted By</label>
+                <div style={{ fontWeight: 600 }}>{viewing.submittedBy?.firstName} {viewing.submittedBy?.lastName}</div>
+                <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{viewing.submittedBy?.role?.replace(/_/g, " ")}</div>
+              </div>
+
+              <div>
+                <label className="form-label">Handover Notes</label>
+                <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: "0.9rem", lineHeight: 1.6, padding: "12px 14px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", background: "rgba(255,255,255,0.03)" }}>
+                  {viewing.notes}
+                </div>
+              </div>
+
+              {viewing.takenOverById ? (
+                <div>
+                  <label className="form-label">Taken Over By</label>
+                  <div style={{ fontWeight: 600 }}>{viewing.takenOverBy?.firstName} {viewing.takenOverBy?.lastName}</div>
+                  <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                    {viewing.takenOverBy?.role?.replace(/_/g, " ")} • {new Date(viewing.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+                  </div>
+                  {viewing.takeOverNotes && (
+                    <div style={{ marginTop: 10, whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: "0.88rem", lineHeight: 1.6, padding: "10px 14px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", background: "rgba(255,255,255,0.03)" }}>
+                      {viewing.takeOverNotes}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>⚠️ This handover has not been taken over yet.</div>
+              )}
+            </div>
+
+            <div style={{ padding: "16px 24px", background: "rgba(0,0,0,0.02)", borderTop: "1px solid var(--border-color)", display: "flex", gap: 12, justifyContent: "flex-end" }}>
+              {!viewing.takenOverById && viewing.submittedById !== user?.id && (
+                <button className="btn btn-primary" onClick={() => { setShowTakeover(viewing.id); setViewing(null); }}>
+                  Take Over Shift
+                </button>
+              )}
+              <button className="btn btn-secondary" onClick={() => setViewing(null)}>Close</button>
             </div>
           </div>
         </div>
