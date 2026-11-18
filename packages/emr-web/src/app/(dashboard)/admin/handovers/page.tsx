@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { HandoverViewModal } from "@/components/HandoverViewModal";
+import { Eye } from "lucide-react";
 
 const SHIFTS = ["Morning", "Afternoon", "Night"];
 
@@ -12,6 +14,7 @@ export default function AdminHandoversPage() {
   const [filterDept, setFilterDept] = useState("");
   const [filterShift, setFilterShift] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  const [viewing, setViewing] = useState<any | null>(null);
 
   const { data: handovers = [], isLoading } = useQuery({
     queryKey: ["admin", "handovers"],
@@ -128,6 +131,7 @@ export default function AdminHandoversPage() {
                       <th>Notes</th>
                       <th style={{ textAlign: "center" }}>Status</th>
                       <th>Taken Over By</th>
+                      <th style={{ textAlign: "center" }}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -170,6 +174,15 @@ export default function AdminHandoversPage() {
                               </>
                             ) : "—"}
                           </td>
+                          <td style={{ textAlign: "center" }}>
+                            <button
+                              className="btn btn-secondary btn-sm"
+                              style={{ fontSize: "0.75rem", fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 4 }}
+                              onClick={() => setViewing(h)}
+                            >
+                              <Eye size={14} /> View
+                            </button>
+                          </td>
                         </tr>
                       );
                     })}
@@ -180,6 +193,8 @@ export default function AdminHandoversPage() {
           </div>
         </div>
       </div>
+
+      {viewing && <HandoverViewModal handover={viewing} onClose={() => setViewing(null)} />}
     </>
   );
 }
