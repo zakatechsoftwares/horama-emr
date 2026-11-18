@@ -5,10 +5,12 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
+import { LatestDiagnosis, type LatestDiagnosisData } from "@/components/LatestDiagnosis";
 
 interface Admission {
   patient: { firstName: string; lastName: string; hospitalNumber: string };
   admissionDiagnosis: string;
+  latestDiagnosis?: LatestDiagnosisData | null;
   admissionDate: string;
 }
 
@@ -158,8 +160,8 @@ export default function WardBoardPage() {
                               <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: 8, fontFamily: "monospace" }}>
                                 {activeAdmission.patient.hospitalNumber}
                               </div>
-                              <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-                                {activeAdmission.admissionDiagnosis || "Pending Assessment"}
+                              <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                                <LatestDiagnosis latest={activeAdmission.latestDiagnosis} fallback={activeAdmission.admissionDiagnosis} />
                               </div>
                               <div style={{ fontSize: "0.75rem", color: "var(--teal-500)", marginTop: 12, fontWeight: 600 }}>
                                 Admitted: {new Date(activeAdmission.admissionDate).toLocaleDateString()}

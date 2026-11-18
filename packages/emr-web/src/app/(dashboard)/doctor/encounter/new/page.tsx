@@ -726,7 +726,7 @@ export default function NewEncounterPage() {
         patientId,
         encounterId,
         wardId: admissionWardId || "",
-        admissionDiagnosis: problemList[0]?.problem || "Pending Assessment",
+        admissionDiagnosis: differentials.map((d) => d.diagnosis.trim()).filter(Boolean).join(", ") || "Pending Assessment",
         admissionType: consultationType === "Emergency" ? "Emergency" : "Elective"
       });
 
@@ -803,7 +803,7 @@ export default function NewEncounterPage() {
         patientId,
         encounterId,
         wardId: admissionWardId || "",
-        admissionDiagnosis: problemList[0]?.problem || "Pending Assessment",
+        admissionDiagnosis: differentials.map((d) => d.diagnosis.trim()).filter(Boolean).join(", ") || "Pending Assessment",
         admissionType: consultationType === "Emergency" ? "Emergency" : "Elective"
       });
 
