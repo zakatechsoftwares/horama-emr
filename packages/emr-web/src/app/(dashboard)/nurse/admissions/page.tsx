@@ -7,6 +7,7 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
+import { LatestDiagnosis, type LatestDiagnosisData } from "@/components/LatestDiagnosis";
 
 interface Admission {
   id: string;
@@ -14,6 +15,7 @@ interface Admission {
   admissionDate: string;
   updatedAt: string;
   admissionDiagnosis: string;
+  latestDiagnosis?: LatestDiagnosisData | null;
   admissionType: string;
   patient: { firstName: string; lastName: string; hospitalNumber: string };
   ward: { id: string; name: string };
@@ -215,7 +217,7 @@ export default function AdmissionsPage() {
                             </SearchableSelect>
                           )}
                         </td>
-                        <td>{adm.admissionDiagnosis}</td>
+                        <td style={{ minWidth: 180, maxWidth: 320 }}><LatestDiagnosis latest={adm.latestDiagnosis} fallback={adm.admissionDiagnosis} /></td>
                         <td>{adm.admissionType}</td>
                         <td>Dr. {(adm.admittedBy ? adm.admittedBy.firstName + ' ' + adm.admittedBy.lastName : '')}</td>
                         <td>{new Date(adm.admissionDate).toLocaleString()}</td>
@@ -274,7 +276,7 @@ export default function AdmissionsPage() {
                             </SearchableSelect>
                           )}
                         </td>
-                        <td>{adm.admissionDiagnosis}</td>
+                        <td style={{ minWidth: 180, maxWidth: 320 }}><LatestDiagnosis latest={adm.latestDiagnosis} fallback={adm.admissionDiagnosis} /></td>
                         <td>Dr. {(adm.admittedBy ? adm.admittedBy.firstName + ' ' + adm.admittedBy.lastName : '')}</td>
                         <td>{new Date(adm.admissionDate).toLocaleString()}</td>
                         <td>
@@ -318,7 +320,7 @@ export default function AdmissionsPage() {
                           <div style={{ fontWeight: 600, color: "var(--teal-400)" }}>{adm.bed?.ward?.name}</div>
                           <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Bed {adm.bed?.bedNo}</div>
                         </td>
-                        <td>{adm.admissionDiagnosis}</td>
+                        <td style={{ minWidth: 180, maxWidth: 320 }}><LatestDiagnosis latest={adm.latestDiagnosis} fallback={adm.admissionDiagnosis} /></td>
                         <td>{new Date(adm.admissionDate).toLocaleDateString()}</td>
                         <td>
                           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
