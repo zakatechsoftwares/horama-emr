@@ -2,7 +2,7 @@ import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
-import { getLatestDiagnoses } from "../lib/latestDiagnoses";
+import { getLatestClinicalNotes } from "../lib/latestDiagnoses";
 
 const router = Router();
 router.use(authenticate);
@@ -46,15 +46,19 @@ router.get("/", async (_req, res: Response) => {
   });
 
   // Each occupied bed carries the doctor's latest differential diagnosis list
-  // for the nurse ward board (see lib/latestDiagnoses.ts).
+  // and management plan for the nurse ward board (see lib/latestDiagnoses.ts).
   const active = wards.flatMap((w) => w.beds.flatMap((b) => b.admissions));
-  const latest = await getLatestDiagnoses(active);
+  const latest = await getLatestClinicalNotes(active);
   return res.json(
     wards.map((w) => ({
       ...w,
       beds: w.beds.map((b) => ({
         ...b,
-        admissions: b.admissions.map((a) => ({ ...a, latestDiagnosis: latest.get(a.id) ?? null })),
+        admissions: b.admissions.map((a) => ({
+          ...a,
+          latestDiagnosis: latest.get(a.id)?.diagnosis ?? null,
+          latestPlan: latest.get(a.id)?.plan ?? null,
+        })),
       })),
     }))
   );

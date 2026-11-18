@@ -7,7 +7,7 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
-import { LatestDiagnosis, type LatestDiagnosisData } from "@/components/LatestDiagnosis";
+import { LatestDiagnosis, LatestPlan, type LatestDiagnosisData, type LatestPlanData } from "@/components/LatestDiagnosis";
 
 interface Admission {
   id: string;
@@ -16,6 +16,7 @@ interface Admission {
   updatedAt: string;
   admissionDiagnosis: string;
   latestDiagnosis?: LatestDiagnosisData | null;
+  latestPlan?: LatestPlanData | null;
   admissionType: string;
   patient: { firstName: string; lastName: string; hospitalNumber: string };
   ward: { id: string; name: string };
@@ -302,13 +303,14 @@ export default function AdmissionsPage() {
                       <th>Patient</th>
                       <th>Ward & Bed</th>
                       <th>Diagnosis</th>
+                      <th>Management Plan</th>
                       <th>Admission Date</th>
                       <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredActive.length === 0 && (
-                      <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active admissions</td></tr>
+                      <tr><td colSpan={6}style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active admissions</td></tr>
                     )}
                     {filteredActive.map(adm => (
                       <tr key={adm.id}>
@@ -321,6 +323,7 @@ export default function AdmissionsPage() {
                           <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Bed {adm.bed?.bedNo}</div>
                         </td>
                         <td style={{ minWidth: 180, maxWidth: 320 }}><LatestDiagnosis latest={adm.latestDiagnosis} fallback={adm.admissionDiagnosis} /></td>
+                        <td style={{ minWidth: 220, maxWidth: 380, fontSize: "0.85rem" }}><LatestPlan latest={adm.latestPlan} /></td>
                         <td>{new Date(adm.admissionDate).toLocaleDateString()}</td>
                         <td>
                           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
