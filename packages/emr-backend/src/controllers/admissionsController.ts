@@ -3,6 +3,7 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole, NotificationType } from "@emr/shared";
 import { notifyRoles } from "../lib/notify";
+import { getLatestDiagnoses } from "../lib/latestDiagnoses";
 
 const router = Router();
 router.use(authenticate);
@@ -21,6 +22,8 @@ router.get("/", async (req: AuthRequest, res: Response) => {
       },
   });
 
+  const latestDiagnoses = await getLatestDiagnoses(admissions);
+
   const enhancedAdmissions = await Promise.all(
     admissions.map(async (adm) => {
       const draft = await prisma.encounter.findFirst({
@@ -34,7 +37,8 @@ router.get("/", async (req: AuthRequest, res: Response) => {
       });
       return {
         ...adm,
-        hasDraft: !!draft
+        hasDraft: !!draft,
+        latestDiagnosis: latestDiagnoses.get(adm.id) ?? null,
       };
     })
   );
