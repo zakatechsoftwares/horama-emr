@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
+import { LatestDiagnosis, LatestPlan } from "@/components/LatestDiagnosis";
 
 export default function NurseChartingPage() {
   const params = useParams();
@@ -90,6 +91,23 @@ export default function NurseChartingPage() {
       <TopBar title="Inpatient Charting" subtitle={`Patient: ${(admission.patient ? admission.patient.firstName + ' ' + admission.patient.lastName : '')} | Ward: ${admission.bed?.ward?.name} (Bed ${admission.bed?.bedNo})`} />
       
       <div className="page-content">
+        {/* Doctor's latest diagnosis and management plan, so the nurse charting
+            against this admission can see what the doctor wants done. */}
+        <div className="glass animate-fade-up max-md:!grid-cols-1" style={{ padding: 20, marginBottom: 20, display: "grid", gridTemplateColumns: "1fr 2fr", gap: 24 }}>
+          <div>
+            <div style={{ fontSize: "0.75rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)", marginBottom: 8 }}>Doctor&apos;s Diagnosis</div>
+            <div style={{ fontSize: "0.9rem" }}>
+              <LatestDiagnosis latest={admission.latestDiagnosis} fallback={admission.admissionDiagnosis} />
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: "0.75rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)", marginBottom: 8 }}>Management Plan</div>
+            <div style={{ fontSize: "0.9rem" }}>
+              <LatestPlan latest={admission.latestPlan} />
+            </div>
+          </div>
+        </div>
+
         <div style={{ display: "flex", gap: 10, marginBottom: 20, position: "sticky", top: 64, zIndex: 10, background: "var(--navy-900)", padding: "10px 0", borderBottom: "1px solid var(--border-color)" }}>
           <button className={`btn ${activeTab === "vitals" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("vitals")}>
             Vitals & I/O

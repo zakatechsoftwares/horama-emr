@@ -5,12 +5,13 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
-import { LatestDiagnosis, type LatestDiagnosisData } from "@/components/LatestDiagnosis";
+import { LatestDiagnosis, LatestPlan, type LatestDiagnosisData, type LatestPlanData } from "@/components/LatestDiagnosis";
 
 interface Admission {
   patient: { firstName: string; lastName: string; hospitalNumber: string };
   admissionDiagnosis: string;
   latestDiagnosis?: LatestDiagnosisData | null;
+  latestPlan?: LatestPlanData | null;
   admissionDate: string;
 }
 
@@ -162,6 +163,10 @@ export default function WardBoardPage() {
                               </div>
                               <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
                                 <LatestDiagnosis latest={activeAdmission.latestDiagnosis} fallback={activeAdmission.admissionDiagnosis} />
+                              </div>
+                              <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border-color)", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                                <div style={{ fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)", marginBottom: 4 }}>Plan</div>
+                                <LatestPlan latest={activeAdmission.latestPlan} />
                               </div>
                               <div style={{ fontSize: "0.75rem", color: "var(--teal-500)", marginTop: 12, fontWeight: 600 }}>
                                 Admitted: {new Date(activeAdmission.admissionDate).toLocaleDateString()}
