@@ -18,8 +18,12 @@ router.get("/patient/:patientId", async (req: AuthRequest, res: Response) => {
       include: {
         createdBy: { select: { firstName: true, lastName: true } },
         periOperativeNurse: { select: { firstName: true, lastName: true } },
+        // Set only when the note was recorded from the theatre queue — lets the
+        // ward show it as the theatre's note rather than one of its own.
+        theaterCase: { select: { id: true, procedureName: true, status: true } },
         encounter: {
           select: {
+            consultationType: true,
             managementPlan: true,
             prescriptions: {
               include: {
