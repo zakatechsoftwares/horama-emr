@@ -244,12 +244,13 @@ router.patch(
 
 // GET /api/theater/cases — queue/list
 router.get("/cases", async (req: AuthRequest, res: Response) => {
-  const { date, status, theaterRoomId, labourRecordId } = req.query as Record<string, string>;
+  const { date, status, theaterRoomId, labourRecordId, admissionId } = req.query as Record<string, string>;
 
   const where: any = {};
   if (status) where.status = status;
   if (theaterRoomId) where.theaterRoomId = theaterRoomId;
   if (labourRecordId) where.labourRecordId = labourRecordId;
+  if (admissionId) where.admissionId = admissionId;
   if (date) {
     const startOfDay = new Date(date);
     const endOfDay = new Date(startOfDay);
