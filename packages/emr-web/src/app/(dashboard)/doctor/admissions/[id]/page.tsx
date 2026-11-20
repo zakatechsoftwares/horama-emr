@@ -16,6 +16,13 @@ import { BirthCertificateModal } from "@/app/(dashboard)/doctor/certificates/com
 import { DeathCertificateModal } from "@/app/(dashboard)/doctor/certificates/components/DeathCertificateModal";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { LoadingDoseScheduleEntry } from "@/components/LoadingDoseScheduleEntry";
+import { OperationNoteForm } from "@/components/theater/OperationNoteForm";
+import { getTheaterCases } from "@/lib/api/theater";
+
+const THEATRE_STATUS_BADGE: Record<string, string> = {
+  SCHEDULED: "badge-slate", READY: "badge-teal", CHECKED_IN: "badge-amber", IN_PROGRESS: "badge-amber",
+  RECOVERY: "badge-teal", COMPLETED: "badge-green", CANCELLED: "badge-red",
+};
 
 // ── Checkbox Pill helper ─────────────────────────────────────────────────────
 function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -129,20 +136,10 @@ export default function DoctorWardRoundPage() {
     );
   };
 
-  // Operation Note State
-  const [opSurgeon, setOpSurgeon] = useState("");
-  const [opAnaesthetist, setOpAnaesthetist] = useState("");
-  const [opAssistant, setOpAssistant] = useState("");
-  const [opPeriOpNurse, setOpPeriOpNurse] = useState("");
-  const [opPreOpDx, setOpPreOpDx] = useState("");
-  const [opPostOpDx, setOpPostOpDx] = useState("");
-  const [opProcedure, setOpProcedure] = useState("");
-  const [opAnaesthesiaType, setOpAnaesthesiaType] = useState("General Anaesthesia");
-  const [opFindings, setOpFindings] = useState("");
-  const [opProcedureDetails, setOpProcedureDetails] = useState("");
-  const [opSpecimenSample, setOpSpecimenSample] = useState("");
-  const [opEbl, setOpEbl] = useState(""); // Estimated Blood Loss (ml)
-  const [opSubmitting, setOpSubmitting] = useState(false);
+  // Operation Note — the form itself is the shared OperationNoteForm; this page
+  // only tracks whether it's open and the note just saved (to offer post-op orders).
+  const [showOpNoteForm, setShowOpNoteForm] = useState(false);
+  const [savedOpNoteId, setSavedOpNoteId] = useState<string | null>(null);
 
   // Investigation orders
   const [invOrders, setInvOrders] = useState([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
@@ -227,6 +224,13 @@ export default function DoctorWardRoundPage() {
     queryKey: ["operation-notes", admission?.patientId],
     queryFn: () => api.get(`/operation-notes/patient/${admission.patientId}`).then(r => r.data),
     enabled: !!admission?.patientId,
+  });
+
+  // Theatre cases booked on this admission — their operative notes are written
+  // from the theatre queue, so the ward only shows their status.
+  const { data: theatreCases = [] } = useQuery({
+    queryKey: ["theater-cases", "admission", admissionId],
+    queryFn: () => getTheaterCases({ admissionId }),
   });
 
   const handleEdit = async (lineId: string, line: any) => {
@@ -590,91 +594,6 @@ export default function DoctorWardRoundPage() {
     }
   };
 
-  const submitOperationNote = async () => {
-    if (!opSurgeon || !opPreOpDx || !opPostOpDx || !opProcedure || !opFindings || !opProcedureDetails) {
-      toast.error("Please fill in all required Operation Note fields (Surgeon, Diagnoses, Procedure, Findings, Details).");
-      return;
-    }
-    try {
-      setOpSubmitting(true);
-      // 1. Create Encounter for Post-Op Plan & Prescriptions
-      const planStr = managementPlanList.map(p => p.plan).filter(Boolean).join("\n");
-      const encRes = await api.post(`/encounters`, {
-        patientId: admission.patientId,
-        type: "INPATIENT",
-        consultationPlace: "INPATIENT_WARD",
-        consultationType: "Post-Op Review",
-      });
-      const encounterId = encRes.data.id;
-
-      // Update Encounter with plan
-      await api.patch(`/encounters/${encounterId}`, {
-        managementPlan: planStr,
-      });
-
-      // 2. Submit Prescriptions
-      const mappedRx = rxLines.filter((l) => l.drugItemId || l.drugName).map((l) => ({
-        drugItemId: l.drugItemId || undefined,
-        drugName: l.drugName,
-        dose: `${l.doseQty} ${l.doseUnit}`.trim(),
-        frequency: l.frequency,
-        duration: `${l.durationQty} ${l.durationUnit}`.trim(),
-        quantity: l.quantity,
-        route: l.route
-      }));
-      const regimenLines = expandLoadingDoseRegimens(loadingDoseRegimens, pharmacyDrugs);
-      const allRxLines = [...mappedRx, ...regimenLines];
-      if (allRxLines.length > 0) {
-        await api.post("/prescriptions", { encounterId, patientId: admission.patientId, lines: allRxLines });
-      }
-
-      // 3. Submit Investigations
-      const validInv = invOrders.filter((o) => o.serviceId);
-      if (validInv.length > 0) {
-        await api.post("/investigations", { encounterId, patientId: admission.patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency })) });
-      }
-
-      // 4. Submit Encounter
-      await api.post(`/encounters/${encounterId}/submit`);
-
-      // 5. Submit Operation Note
-      await api.post(`/operation-notes`, {
-        patientId: admission.patientId,
-        admissionId,
-        encounterId,
-        surgeon: opSurgeon,
-        anaesthetist: opAnaesthetist,
-        assistant: opAssistant,
-        periOperativeNurseId: opPeriOpNurse,
-        preOpDiagnosis: opPreOpDx,
-        postOpDiagnosis: opPostOpDx,
-        procedure: opProcedure,
-        anaesthesiaType: opAnaesthesiaType,
-        findings: opFindings,
-        procedureDetails: opProcedureDetails,
-        specimenSample: opSpecimenSample,
-        estimatedBloodLossMl: opEbl,
-      });
-
-      toast.success("Operation Note and Post-Op orders submitted successfully.");
-      
-      // Reset State
-      setOpSurgeon(""); setOpAnaesthetist(""); setOpAssistant(""); setOpPeriOpNurse("");
-      setOpPreOpDx(""); setOpPostOpDx(""); setOpProcedure(""); setOpFindings(""); setOpProcedureDetails(""); setOpSpecimenSample(""); setOpEbl("");
-      setManagementPlanList([{ plan: "" }]);
-      setRxLines([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }]);
-      setLoadingDoseRegimens([]);
-      setInvOrders([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
-      refetchOpNotes();
-      
-    } catch (err: any) {
-      console.error(err);
-      toast.error(err.response?.data?.error || err.message || "Failed to submit Operation Note.");
-    } finally {
-      setOpSubmitting(false);
-    }
-  };
-
   if (!admission) return <div className="page-content">Loading...</div>;
 
   const latestVitals = vitals[0];
@@ -766,7 +685,7 @@ export default function DoctorWardRoundPage() {
           <button className={`btn ${activeTab === "history" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("history")}>View Past Notes ({rounds.length})</button>
           <button className={`btn ${activeTab === "chart" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("chart")}>Review Vitals Chart</button>
           <button className={`btn ${activeTab === "mar" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("mar")}>Medications (MAR)</button>
-          {clearance?.hasClearedProcedure && (
+          {(clearance?.hasClearedProcedure || theatreCases.length > 0 || opNotes.length > 0) && (
             <button className={`btn ${activeTab === "operation-notes" ? "btn-primary" : "btn-secondary"}`} style={activeTab !== "operation-notes" ? { background: "rgba(239,68,68,0.1)", color: "var(--red-400)", border: "1px solid var(--red-400)" } : { background: "var(--red-500)", border: "none" }} onClick={() => setActiveTab("operation-notes")}>🔪 Operation Notes</button>
           )}
           <button className={`btn ${activeTab === "consents" ? "btn-primary" : "btn-secondary"}`} style={activeTab !== "consents" ? { background: "rgba(99,102,241,0.1)", color: "var(--violet-400)", border: "1px solid var(--violet-400)" } : { background: "var(--violet-600)", border: "none" }} onClick={() => setActiveTab("consents")}>📋 Consents</button>
@@ -1470,25 +1389,72 @@ export default function DoctorWardRoundPage() {
         {activeTab === "operation-notes" && (
           <div className="glass animate-fade-up" style={{ padding: 24, maxWidth: "100%", overflowX: "hidden" }}>
             <h2 style={{ marginTop: 0, marginBottom: 20 }}>🔪 Procedure / Operation Note</h2>
-            
+
+            {savedOpNoteId && (
+              <div style={{ marginBottom: 20, padding: 16, borderRadius: "var(--radius-md)", background: "rgba(16,185,129,0.08)", border: "1px solid var(--green-500)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <span>Operative note saved. The post-op plan, prescriptions and investigations go on a progress note.</span>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => { setSavedOpNoteId(null); setActiveTab("round"); }}>Write post-op orders →</button>
+              </div>
+            )}
+
+            {theatreCases.length > 0 && (
+              <div style={{ marginBottom: 30 }}>
+                <h3 style={{ fontSize: "1.1rem", marginBottom: 12 }}>Theatre Cases This Admission</h3>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {theatreCases.map((c) => (
+                    <div key={c.id} style={{ padding: "12px 16px", background: "rgba(255,255,255,0.03)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                      <div>
+                        <strong>{c.procedureName}</strong>
+                        <span style={{ marginLeft: 10, fontSize: "0.8rem", color: "var(--text-muted)" }}>{new Date(c.scheduledStart).toLocaleString()}</span>
+                        <span className={`badge ${THEATRE_STATUS_BADGE[c.status] || "badge-slate"}`} style={{ marginLeft: 10 }}>{c.status.replace(/_/g, " ")}</span>
+                      </div>
+                      <span style={{ fontSize: "0.85rem", color: c.operationNoteId ? "var(--green-400)" : "var(--text-muted)" }}>
+                        {c.operationNoteId ? "✓ Operative note recorded in theatre" : c.status === "CANCELLED" ? "Cancelled" : "Operative note to be recorded from the Theatre queue"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {opNotes.length > 0 && (
               <div style={{ marginBottom: 30 }}>
-                <h3 style={{ fontSize: "1.1rem", marginBottom: 12 }}>Previous Operation Notes</h3>
+                <h3 style={{ fontSize: "1.1rem", marginBottom: 12 }}>Operation Notes</h3>
                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                   {opNotes.map((note: any) => (
                     <div key={note.id} style={{ padding: 16, background: "rgba(255,255,255,0.03)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
-                        <strong style={{ fontSize: "1.1rem", color: "var(--teal-400)" }}>{note.procedure}</strong>
-                        <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{new Date(note.createdAt).toLocaleString()}</span>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 10, flexWrap: "wrap" }}>
+                        <div>
+                          <strong style={{ fontSize: "1.1rem", color: "var(--teal-400)" }}>{note.procedure}</strong>
+                          <span className={`badge ${note.theaterCase ? "badge-teal" : "badge-slate"}`} style={{ marginLeft: 10 }}>{note.theaterCase ? "Recorded in theatre" : "Recorded on the ward"}</span>
+                        </div>
+                        <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>{new Date(note.createdAt).toLocaleString()}{note.createdBy ? ` · ${note.createdBy.firstName} ${note.createdBy.lastName}` : ""}</span>
                       </div>
                       <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: "0.85rem" }}>
                         <div><span style={{ color: "var(--text-muted)" }}>Surgeon:</span> {note.surgeon}</div>
                         <div><span style={{ color: "var(--text-muted)" }}>Anaesthetist:</span> {note.anaesthetist || "—"}</div>
+                        <div><span style={{ color: "var(--text-muted)" }}>Assistant:</span> {note.assistant || "—"}</div>
+                        <div><span style={{ color: "var(--text-muted)" }}>Anaesthesia:</span> {note.anaesthesiaType || "—"}</div>
                         <div><span style={{ color: "var(--text-muted)" }}>Pre-Op Dx:</span> {note.preOpDiagnosis}</div>
                         <div><span style={{ color: "var(--text-muted)" }}>Post-Op Dx:</span> {note.postOpDiagnosis}</div>
+                        <div><span style={{ color: "var(--text-muted)" }}>Specimen:</span> {note.specimenSample || "—"}</div>
+                        <div><span style={{ color: "var(--text-muted)" }}>Est. Blood Loss:</span> {note.estimatedBloodLossMl != null ? `${note.estimatedBloodLossMl} ml` : "—"}</div>
                         <div style={{ gridColumn: "1 / -1", marginTop: 8 }}><strong style={{ color: "var(--text-muted)" }}>Findings:</strong><p style={{ margin: "4px 0", whiteSpace: "pre-wrap" }}>{note.findings}</p></div>
                         <div style={{ gridColumn: "1 / -1" }}><strong style={{ color: "var(--text-muted)" }}>Procedure Details:</strong><p style={{ margin: "4px 0", whiteSpace: "pre-wrap" }}>{note.procedureDetails}</p></div>
-                        {note.encounter?.managementPlan && (
+                        {note.images?.length > 0 && (
+                          <div style={{ gridColumn: "1 / -1", display: "flex", flexWrap: "wrap", gap: 12, marginTop: 4 }}>
+                            {note.images.map((img: any) => (
+                              <figure key={img.id} style={{ margin: 0, width: 120 }}>
+                                <img src={img.fileUrl} alt={img.caption || "Operation image"} style={{ width: "100%", height: 90, objectFit: "cover", borderRadius: 6, border: "1px solid var(--border-color)" }} />
+                                {img.caption && <figcaption style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 2 }}>{img.caption}</figcaption>}
+                              </figure>
+                            ))}
+                          </div>
+                        )}
+                        {/* Only notes from the old ward form had their own "Post-Op Review"
+                            encounter; a theatre note's encounter is the booking consultation,
+                            whose plan is pre-op and mustn't be shown as post-op orders. */}
+                        {note.encounter?.consultationType === "Post-Op Review" && note.encounter?.managementPlan && (
                           <div style={{ gridColumn: "1 / -1", marginTop: 8, padding: 12, background: "rgba(0,0,0,0.2)", borderRadius: "var(--radius-sm)" }}>
                             <strong style={{ color: "var(--teal-300)" }}>Post-Operative Plan & Orders:</strong>
                             <p style={{ margin: "4px 0", whiteSpace: "pre-wrap" }}>{note.encounter.managementPlan}</p>
@@ -1501,198 +1467,32 @@ export default function DoctorWardRoundPage() {
               </div>
             )}
 
-            <h3 style={{ fontSize: "1.1rem", marginBottom: 16, borderTop: opNotes.length > 0 ? "1px solid var(--border-color)" : "none", paddingTop: opNotes.length > 0 ? 20 : 0 }}>Write New Operation Note</h3>
-            
-            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
-              <div>
-                <label className="form-label">Surgeon *</label>
-                <input type="text" className="form-control" value={opSurgeon} onChange={e => setOpSurgeon(e.target.value)} placeholder="Name of primary surgeon" />
-              </div>
-              <div>
-                <label className="form-label">Anaesthetist</label>
-                <input type="text" className="form-control" value={opAnaesthetist} onChange={e => setOpAnaesthetist(e.target.value)} placeholder="Name of anaesthetist" />
-              </div>
-              <div>
-                <label className="form-label">Assistant</label>
-                <input type="text" className="form-control" value={opAssistant} onChange={e => setOpAssistant(e.target.value)} placeholder="Name of assistant" />
-              </div>
-              <div>
-                <label className="form-label">Peri-Operative Nurse</label>
-                <input type="text" className="form-control" value={opPeriOpNurse} onChange={e => setOpPeriOpNurse(e.target.value)} placeholder="Name of peri-operative nurse" />
-              </div>
-            </div>
-
-            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 20 }}>
-              <div>
-                <label className="form-label">Pre-Operative Diagnosis *</label>
-                <input type="text" className="form-control" value={opPreOpDx} onChange={e => setOpPreOpDx(e.target.value)} />
-              </div>
-              <div>
-                <label className="form-label">Post-Operative Diagnosis *</label>
-                <input type="text" className="form-control" value={opPostOpDx} onChange={e => setOpPostOpDx(e.target.value)} />
-              </div>
-            </div>
-
-            <div style={{ marginBottom: 20 }}>
-              <label className="form-label">Procedure Performed *</label>
-              <input type="text" className="form-control" value={opProcedure} onChange={e => setOpProcedure(e.target.value)} placeholder="e.g. Exploratory Laparotomy" />
-            </div>
-
-            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginBottom: 20 }}>
-              <div>
-                <label className="form-label">Anaesthesia Type</label>
-                <SearchableSelect className="form-control" value={opAnaesthesiaType} onChange={e => setOpAnaesthesiaType(e.target.value)}>
-                  <option value="General Anaesthesia">General Anaesthesia</option>
-                  <option value="Spinal Anaesthesia">Spinal Anaesthesia</option>
-                  <option value="Epidural">Epidural</option>
-                  <option value="Regional Block">Regional Block</option>
-                  <option value="Local Anaesthesia">Local Anaesthesia</option>
-                  <option value="Sedation">Sedation</option>
-                </SearchableSelect>
-              </div>
-              <div>
-                <label className="form-label">Estimated Blood Loss (ml)</label>
-                <input type="number" className="form-control" value={opEbl} onChange={e => setOpEbl(e.target.value)} placeholder="e.g. 200" />
-              </div>
-              <div>
-                <label className="form-label">Specimen Sample</label>
-                <input type="text" className="form-control" value={opSpecimenSample} onChange={e => setOpSpecimenSample(e.target.value)} placeholder="e.g. Appendix for Histology" />
-              </div>
-            </div>
-
-            <div style={{ marginBottom: 20 }}>
-              <label className="form-label">Findings *</label>
-              <textarea className="form-control" style={{ minHeight: 80 }} value={opFindings} onChange={e => setOpFindings(e.target.value)} placeholder="Intraoperative findings..."></textarea>
-            </div>
-
-            <div style={{ marginBottom: 20 }}>
-              <label className="form-label">Procedure Details *</label>
-              <textarea className="form-control" style={{ minHeight: 120 }} value={opProcedureDetails} onChange={e => setOpProcedureDetails(e.target.value)} placeholder="Step-by-step description of the procedure..."></textarea>
-            </div>
-
-            <div style={{ marginTop: 30, padding: 20, background: "rgba(26,94,140,0.05)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
-              <h3 style={{ marginTop: 0, marginBottom: 16 }}>Post-Operative Plan & Orders</h3>
-              
-              <div style={{ marginBottom: 24 }}>
-                <label className="form-label">Post-Operative Plan (Ward Instructions)</label>
-                {managementPlanList.map((plan, index) => (
-                  <div key={index} style={{ display: "flex", gap: 10, marginBottom: 10 }}>
-                    <input type="text" className="form-control" value={plan.plan} onChange={e => {
-                      const newPlans = [...managementPlanList];
-                      newPlans[index].plan = e.target.value;
-                      setManagementPlanList(newPlans);
-                    }} placeholder="e.g. NPO for 6 hours, monitor vitals 2 hourly" />
-                    <button type="button" className="btn btn-secondary" onClick={() => setManagementPlanList(managementPlanList.filter((_, i) => i !== index))}>🗑️</button>
-                  </div>
-                ))}
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setManagementPlanList([...managementPlanList, { plan: "" }])}>+ Add Plan Line</button>
-              </div>
-
-              <div>
-                <label className="form-label">Post-Operative Prescriptions</label>
-                {rxLines.map((line, index) => (
-                  <div key={index} style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10, alignItems: "flex-end", background: "rgba(0,0,0,0.1)", padding: 12, borderRadius: 8 }}>
-                    <div style={{ flex: "0 1 100px" }}>
-                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Route</label>
-                      <SearchableSelect className="form-control" value={line.route} onChange={e => updateRxLine(index, { route: e.target.value })}>
-                        <option value="oral">Oral</option>
-                        <option value="IV">IV</option>
-                        <option value="IM">IM</option>
-                        <option value="SC">SC</option>
-                        <option value="topical">Topical</option>
-                        <option value="rectal">Rectal</option>
-                      </SearchableSelect>
+            <div style={{ borderTop: opNotes.length > 0 || theatreCases.length > 0 ? "1px solid var(--border-color)" : "none", paddingTop: opNotes.length > 0 || theatreCases.length > 0 ? 20 : 0 }}>
+              {!showOpNoteForm ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                  <button type="button" className="btn btn-secondary" onClick={() => setShowOpNoteForm(true)}>+ Record a procedure done outside theatre</button>
+                  <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Operations booked through theatre are recorded from the Theatre queue.</span>
+                </div>
+              ) : (
+                <>
+                  <h3 style={{ fontSize: "1.1rem", marginBottom: 16 }}>Procedure Done Outside Theatre</h3>
+                  {theatreCases.some((c) => !c.operationNoteId && c.status !== "CANCELLED") && (
+                    <div style={{ marginBottom: 16, padding: 12, borderRadius: "var(--radius-sm)", background: "rgba(245,158,11,0.08)", border: "1px solid var(--amber-500)", fontSize: "0.85rem" }}>
+                      This admission has a theatre case still waiting for its operative note. Record that one from the Theatre queue so it&apos;s linked to the case — don&apos;t write it again here.
                     </div>
-                    <div style={{ flex: "1 1 200px" }}>
-                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Drug Name</label>
-                      <input type="text" className="form-control" value={line.drugName} onChange={e => updateRxLine(index, { drugName: e.target.value })} placeholder="e.g. Paracetamol 500mg" />
-                    </div>
-                    <div style={{ flex: "0 1 80px" }}>
-                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Dose</label>
-                      <input type="number" className="form-control" value={line.doseQty} onChange={e => updateRxLine(index, { doseQty: e.target.value })} placeholder="2" />
-                    </div>
-                    <div style={{ flex: "0 1 100px" }}>
-                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Unit</label>
-                      <SearchableSelect className="form-control" value={line.doseUnit} onChange={e => updateRxLine(index, { doseUnit: e.target.value })}>
-                        <option value="mg">mg</option>
-                        <option value="g">g</option>
-                        <option value="ml">ml</option>
-                        <option value="tabs">tabs</option>
-                        <option value="caps">caps</option>
-                      </SearchableSelect>
-                    </div>
-                    <div style={{ flex: "1 1 120px" }}>
-                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Frequency</label>
-                      <SearchableSelect className="form-control" value={line.frequency} onChange={e => updateRxLine(index, { frequency: e.target.value })}>
-                        {FREQUENCY_OPTIONS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-                      </SearchableSelect>
-                    </div>
-                    <div style={{ flex: "1 1 100px" }}>
-                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Duration</label>
-                      <div style={{ display: "flex", gap: 6 }}>
-                        <input type="number" className="form-control" value={line.durationQty} onChange={e => updateRxLine(index, { durationQty: e.target.value })} placeholder="5" style={{ flex: 1 }} />
-                        <SearchableSelect className="form-control" value={line.durationUnit} onChange={e => updateRxLine(index, { durationUnit: e.target.value })} style={{ width: 85 }}>
-                          <option value="days">days</option>
-                          <option value="weeks">weeks</option>
-                          <option value="months">months</option>
-                          <option value="doses">doses</option>
-                        </SearchableSelect>
-                      </div>
-                    </div>
-                    <div style={{ flex: "0 1 80px" }}>
-                      <label style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Total Qty</label>
-                      <input type="number" className="form-control" value={line.quantity} onChange={e => updateRxLine(index, { quantity: parseInt(e.target.value) || 1 })} min="1" />
-                    </div>
-                    {rxLines.length > 1 && (
-                      <button type="button" className="btn btn-secondary" onClick={() => setRxLines(rxLines.filter((_, i) => i !== index))} style={{ padding: "0 12px" }}>🗑️</button>
-                    )}
-                  </div>
-                ))}
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRxLines([...rxLines, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }])}>
-                  + Add Medication
-                </button>
-              </div>
-
-              <div style={{ marginTop: 20 }}>
-                <label className="form-label">Post-Operative Investigations</label>
-                {invOrders.map((order, index) => (
-                  <div key={index} style={{ display: "flex", gap: 10, marginBottom: 10 }}>
-                    <SearchableSelect className="form-control" style={{ flex: 2 }} value={order.serviceId} onChange={e => {
-                      const newOrders = [...invOrders];
-                      newOrders[index].serviceId = e.target.value;
-                      setInvOrders(newOrders);
-                    }}>
-                      <option value="">Select investigation...</option>
-                      {services.filter(s => s.category === "LABORATORY" || s.category === "RADIOLOGY" || s.category === "ULTRASOUND").map(s => (
-                        <option key={s.id} value={s.id} disabled={invOrders.some((x, idx) => idx !== index && x.serviceId === s.id)}>{s.name} (₦{Number(s.price).toLocaleString()})</option>
-                      ))}
-                    </SearchableSelect>
-                    <SearchableSelect className="form-control" style={{ flex: 1 }} value={order.urgency} onChange={e => {
-                      const newOrders = [...invOrders];
-                      newOrders[index].urgency = e.target.value;
-                      setInvOrders(newOrders);
-                    }}>
-                      <option value="ROUTINE">Routine</option>
-                      <option value="URGENT">Urgent</option>
-                      <option value="STAT">STAT</option>
-                    </SearchableSelect>
-                    <button type="button" className="btn btn-secondary" onClick={() => setInvOrders(invOrders.filter((_, i) => i !== index))}>🗑️</button>
-                  </div>
-                ))}
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInvOrders([...invOrders, { serviceId: "", serviceName: "", urgency: "ROUTINE" }])}>+ Add Investigation</button>
-              </div>
-            </div>
-
-            <div style={{ marginTop: 30, display: "flex", justifyContent: "flex-end" }}>
-              <button 
-                type="button" 
-                className="btn btn-primary" 
-                onClick={submitOperationNote}
-                disabled={opSubmitting}
-                style={{ background: "var(--red-500)", border: "none", fontSize: "1.1rem", padding: "12px 24px" }}
-              >
-                {opSubmitting ? "Submitting..." : "💾 Save Operation Note"}
-              </button>
+                  )}
+                  <OperationNoteForm
+                    save={async (fields) => (await api.post("/operation-notes", {
+                      ...fields,
+                      patientId: admission.patientId,
+                      admissionId,
+                      estimatedBloodLossMl: fields.estimatedBloodLossMl || undefined,
+                    })).data}
+                    onSaved={(note) => { setShowOpNoteForm(false); setSavedOpNoteId(note.id); refetchOpNotes(); }}
+                    onCancel={() => setShowOpNoteForm(false)}
+                  />
+                </>
+              )}
             </div>
           </div>
         )}

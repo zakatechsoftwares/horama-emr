@@ -123,7 +123,7 @@ export const updateTheaterRoom = async (id: string, payload: Partial<Pick<Theate
   return data;
 };
 
-export const getTheaterCases = async (params?: { date?: string; status?: string; theaterRoomId?: string }): Promise<TheaterCase[]> => {
+export const getTheaterCases = async (params?: { date?: string; status?: string; theaterRoomId?: string; admissionId?: string }): Promise<TheaterCase[]> => {
   const { data } = await api.get("/theater/cases", { params });
   return data;
 };
