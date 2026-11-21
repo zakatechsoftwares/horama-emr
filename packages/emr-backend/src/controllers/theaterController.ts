@@ -702,9 +702,6 @@ router.patch(
   async (req: AuthRequest, res: Response) => {
     const existing = await prisma.anaesthesiaRecord.findUnique({ where: { id: req.params.id as string } });
     if (!existing) return res.status(404).json({ error: "Anaesthesia record not found" });
-    if (existing.status === "COMPLETED") {
-      return res.status(400).json({ error: "This anaesthesia record is already completed and locked." });
-    }
 
     const {
       asaGrade, anaesthesiaTechnique, airwayDevice, airwayDetails, monitorsUsed, positioning,
@@ -713,6 +710,18 @@ router.patch(
       reversalTime, extubationTime, anaesthesiaEndTime,
       totalFluidsMl, totalBloodLossMl, urineOutputMl, complications, postOpInstructions,
     } = req.body;
+
+    // Everything else is locked for audit integrity once the record is completed,
+    // but post-op instructions are often only written after the patient has already
+    // left theater — i.e. after Complete was clicked — so that one field stays open.
+    if (existing.status === "COMPLETED") {
+      const record = await prisma.anaesthesiaRecord.update({
+        where: { id: existing.id },
+        data: { postOpInstructions },
+        include: ANAESTHESIA_INCLUDE,
+      });
+      return res.json(record);
+    }
 
     const toDate = (v: any) => (v === undefined ? undefined : v ? new Date(v) : null);
     const toInt = (v: any) => (v === undefined ? undefined : v === "" || v === null ? null : Number(v));
