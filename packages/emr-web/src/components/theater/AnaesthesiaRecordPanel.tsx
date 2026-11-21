@@ -283,13 +283,18 @@ function DetailsForm({
         <textarea className="form-control" rows={2} disabled={!canEdit || isLocked} value={form.complications} onChange={(e) => set("complications", e.target.value)} />
       </div>
       <div style={fieldStyle}>
-        <label className="form-label">Post-Op Instructions</label>
-        <textarea className="form-control" rows={2} disabled={!canEdit || isLocked} value={form.postOpInstructions} onChange={(e) => set("postOpInstructions", e.target.value)} />
+        <label className="form-label">
+          Post-Op Instructions
+          {isLocked && <span style={{ color: "var(--text-muted)", fontWeight: 400, fontSize: "0.78rem" }}> — still editable after completion</span>}
+        </label>
+        <textarea className="form-control" rows={2} disabled={!canEdit} value={form.postOpInstructions} onChange={(e) => set("postOpInstructions", e.target.value)} />
       </div>
 
-      {canEdit && !isLocked && (
+      {canEdit && (
         <div>
-          <button className="btn btn-secondary btn-sm" disabled={saving} onClick={handleSave}>{saving ? "Saving..." : "Save Details"}</button>
+          <button className="btn btn-secondary btn-sm" disabled={saving} onClick={handleSave}>
+            {saving ? "Saving..." : isLocked ? "Save Post-Op Instructions" : "Save Details"}
+          </button>
         </div>
       )}
     </div>
