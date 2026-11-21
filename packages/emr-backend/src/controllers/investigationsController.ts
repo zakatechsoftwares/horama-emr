@@ -10,6 +10,7 @@ import { restoreVolusonScanToFeed } from "../services/volusonDicomService";
 import { generateInvoiceNumber, generateLabResultNumber } from "../services/numberService";
 import { recalculateInsuranceInvoice, chargeDeferredAccount, autoDeductFamilyAccountBalance } from "../services/invoiceService";
 import { investigationToFhirDiagnosticReport } from "../services/fhirMcsMapper";
+import { advanceVisitAfterClinicalWork } from "../services/visitProgressService";
 
 const router = Router();
 router.use(authenticate);
@@ -850,6 +851,9 @@ router.patch(
 
     const isPendingReview = inv.reviewRequested && !inv.reviewedByScientist;
     const isFullyCompleted = newStatus === "COMPLETED" && !isPendingReview;
+
+    // The last outstanding result moves the visit on from WAITING_RESULTS.
+    if (isFullyCompleted) await advanceVisitAfterClinicalWork(inv.encounterId);
 
     // Notify the doctor only if the result is fully completed (or was updated while disputed)
     if (inv.orderedById && isFullyCompleted) {

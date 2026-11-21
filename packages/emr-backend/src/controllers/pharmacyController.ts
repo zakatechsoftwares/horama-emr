@@ -3,6 +3,7 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole, NURSE_PRESCRIBABLE_DRUG_CATEGORIES, getPacksNeeded } from "@emr/shared";
 import { NEAR_EXPIRY_DAYS } from "../services/stockAlertService";
+import { advanceVisitAfterClinicalWork } from "../services/visitProgressService";
 
 const router = Router();
 router.use(authenticate);
@@ -727,7 +728,9 @@ router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
     include: { lines: true },
   });
   if (prescription) {
-    if (prescription.lines.every((l) => l.status === "DISPENSED")) {
+    // A discontinued (CANCELLED) line has nothing left to dispense, so it doesn't
+    // hold the prescription open.
+    if (prescription.lines.every((l) => l.status === "DISPENSED" || l.status === "CANCELLED")) {
       await prisma.prescription.update({
         where: { id: prescription.id },
         data: { status: "DISPENSED" },
@@ -738,6 +741,8 @@ router.post("/dispense", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TECH, 
         data: { status: "PARTIAL" },
       });
     }
+    // The last drug handed over moves the visit on from WAITING_PHARMACY.
+    await advanceVisitAfterClinicalWork(prescription.encounterId);
   }
 
   // Check if drug stock reached 0 to auto-deactivate
@@ -961,9 +966,10 @@ router.post("/dispense-all", authorize(UserRole.PHARMACIST, UserRole.PHARMACY_TE
     where: { id: prescriptionId },
     include: { lines: true },
   });
-  if (updatedPrescription && updatedPrescription.lines.every((l) => l.status === "DISPENSED")) {
+  if (updatedPrescription && updatedPrescription.lines.every((l) => l.status === "DISPENSED" || l.status === "CANCELLED")) {
     await prisma.prescription.update({ where: { id: prescriptionId }, data: { status: "DISPENSED" } });
   }
+  if (updatedPrescription) await advanceVisitAfterClinicalWork(updatedPrescription.encounterId);
 
   // Check and auto-deactivate any drugs that reached 0 stock
   for (const line of prescription.lines) {
