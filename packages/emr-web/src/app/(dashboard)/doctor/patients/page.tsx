@@ -120,7 +120,7 @@ export default function DoctorPatientsPage() {
 
                   const activeVisit = activeVisits.find((v: any) => 
                     v.patient?.id === p.id && 
-                    (v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT"))
+                    (v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && (!v.encounter || v.encounter.status === "DRAFT")))
                   );
                   const isContinuing = !!activeVisit;
                   

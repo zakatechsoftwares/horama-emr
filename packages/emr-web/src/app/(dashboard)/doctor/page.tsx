@@ -67,7 +67,7 @@ export default function DoctorPage() {
     enabled: !!user,
   });
 
-  const myQueue = visits.filter((v) => v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT"));
+  const myQueue = visits.filter((v) => v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && (!v.encounter || v.encounter.status === "DRAFT")));
 
   const { data: pendingResults = [], refetch: refetchResults } = useQuery<Investigation[]>({
     queryKey: ["pending-results", user?.id],

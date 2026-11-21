@@ -73,7 +73,7 @@ export default function DoctorQueuePage() {
   });
 
   const myQueue = visits.filter((v) => {
-    const isWaiting = v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT");
+    const isWaiting = v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && (!v.encounter || v.encounter.status === "DRAFT"));
     if (!isWaiting) return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
