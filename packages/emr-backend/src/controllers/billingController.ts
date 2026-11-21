@@ -3,7 +3,7 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, authorizeFinanceApprover, AuthRequest } from "../middleware/authMiddleware";
 import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
-import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter } from "../services/invoiceService";
+import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter, advanceVisitAfterPayment } from "../services/invoiceService";
 
 const router = Router();
 router.use(authenticate);
@@ -404,6 +404,7 @@ router.patch(
     if (invoice.encounterId) {
       await broadcastClearedServicesForEncounter(invoice.encounterId);
     }
+    await advanceVisitAfterPayment(invoice.id);
 
     return res.json(request);
   }
