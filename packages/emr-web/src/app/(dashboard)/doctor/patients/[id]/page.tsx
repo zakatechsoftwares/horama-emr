@@ -28,9 +28,9 @@ export default function DoctorPatientProfilePage() {
     queryFn: () => api.get(`/visits?patientId=${id}`).then((r) => r.data),
   });
 
-  const activeVisit = visits.find((v: any) => 
-    v.status === "WAITING_DOCTOR" || 
-    (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT")
+  const activeVisit = visits.find((v: any) =>
+    v.status === "WAITING_DOCTOR" ||
+    (v.status === "WITH_DOCTOR" && (!v.encounter || v.encounter.status === "DRAFT"))
   );
   
   const isContinuing = !!activeVisit;

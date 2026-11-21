@@ -32,9 +32,9 @@ export default function DoctorRecentPatientHistoryPage() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const activeVisit = visits.find((v: any) => 
-    v.status === "WAITING_DOCTOR" || 
-    (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT")
+  const activeVisit = visits.find((v: any) =>
+    v.status === "WAITING_DOCTOR" ||
+    (v.status === "WITH_DOCTOR" && (!v.encounter || v.encounter.status === "DRAFT"))
   );
   
   const isContinuing = !!activeVisit;

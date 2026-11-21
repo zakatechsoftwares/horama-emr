@@ -333,7 +333,7 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
   });
 
   const queuePatients: PickablePatient[] = (visits as any[])
-    .filter((v) => v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT"))
+    .filter((v) => v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && (!v.encounter || v.encounter.status === "DRAFT")))
     .map((v) => ({
       id: v.patient.id, firstName: v.patient.firstName, lastName: v.patient.lastName, hospitalNumber: v.patient.hospitalNumber,
       source: "queue", encounterId: v.encounter?.id || null, admissionId: null, contextLabel: "On queue",
