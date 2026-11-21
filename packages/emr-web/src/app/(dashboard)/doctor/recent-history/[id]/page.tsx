@@ -36,7 +36,7 @@ export default function DoctorRecentPatientHistoryPage() {
 
   const activeVisit = visits.find((v: any) => 
     v.status === "WAITING_DOCTOR" || 
-    (v.status === "WITH_DOCTOR" && v.encounter?.status === "DRAFT")
+    (v.status === "WITH_DOCTOR" && (!v.encounter || v.encounter.status === "DRAFT"))
   );
   
   const isContinuing = !!activeVisit;
