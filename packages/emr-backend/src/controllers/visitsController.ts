@@ -3,7 +3,7 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { notifyRoles, notifyVisitStatusRoles, rolesForVisitStatus } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
-import { generateInvoiceForEncounter, chargeDeferredAccount, autoDeductFamilyAccountBalance, advanceVisitPastRegistrationFee } from "../services/invoiceService";
+import { generateInvoiceForEncounter, chargeDeferredAccount, autoDeductFamilyAccountBalance, advanceVisitAfterPayment } from "../services/invoiceService";
 import { generateInvoiceNumber } from "../services/numberService";
 
 const router = Router();
@@ -278,7 +278,7 @@ router.post(
       // notify below, which would otherwise tell the cashier a fee is still awaiting
       // payment on a visit that's already past that stage.
       if (isFamilyDeferred || familyAccountAutoCleared) {
-        await advanceVisitPastRegistrationFee(feeInvoice.id);
+        await advanceVisitAfterPayment(feeInvoice.id);
         return res.status(201).json({ ...visit, status: "WAITING_TRIAGE" });
       }
     }

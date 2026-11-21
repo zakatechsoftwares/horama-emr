@@ -20,7 +20,7 @@ import {
   broadcastClearedServicesForEncounter,
   creditInvoicePayment,
   creditDeferredAccount,
-  advanceVisitPastRegistrationFee,
+  advanceVisitAfterPayment,
 } from "../services/invoiceService";
 
 const router = Router();
@@ -202,6 +202,8 @@ router.all("/moniepoint-webhook", async (req, res) => {
           const isPartPaymentFulfilled = approvedPartPayment && newPaidAmount >= Number(approvedPartPayment.amountNow);
 
           if (updatedInvoice && (isFullyPaid || isPartPaymentFulfilled)) {
+            await advanceVisitAfterPayment(updatedInvoice.id);
+
             if (updatedInvoice.paymentType !== "INSURANCE") {
               await prisma.invoice.update({
                 where: { id: updatedInvoice.id },
@@ -436,10 +438,9 @@ router.post(
     const isPartPaymentFulfilled = approvedPartPayment && newPaidAmount >= Number(approvedPartPayment.amountNow);
 
     if (isFullyPaid || isPartPaymentFulfilled) {
-      // No-op unless this invoice is a new-patient registration fee (Invoice.visitId
-      // set) whose Visit is still sitting in WAITING_PAYMENT — see visitsController's
-      // registrationServiceId branch.
-      await advanceVisitPastRegistrationFee(invoiceId);
+      // Moves on a Visit still sitting in WAITING_PAYMENT on this invoice — a
+      // registration fee or a consultation the doctor submitted unpaid.
+      await advanceVisitAfterPayment(invoiceId);
 
       if (invoice.paymentType !== "INSURANCE") {
         await prisma.invoice.update({
@@ -1201,7 +1202,10 @@ router.post(
               },
             });
 
-            await creditInvoicePayment(invoice.id, Number(updatedTx.amount));
+            const credited = await creditInvoicePayment(invoice.id, Number(updatedTx.amount));
+            if (Number(credited.balanceDue) <= 0) {
+              await advanceVisitAfterPayment(invoice.id);
+            }
           }
         }
       }

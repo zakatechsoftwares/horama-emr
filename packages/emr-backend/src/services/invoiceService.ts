@@ -26,36 +26,91 @@ export async function creditInvoicePayment(invoiceId: string, amount: number) {
 }
 
 /**
- * A new-patient registration-fee invoice (POST /visits' registrationServiceId branch)
- * links back to the Visit it gates via Invoice.visitId and creates that Visit straight
- * into WAITING_PAYMENT. Call this from every place an invoice can become "cleared" —
- * a cashier payment (paymentsController), an HMO/Corporate desk approval
- * (hmoController), or the FAMILY_DEFERRED auto-clear at creation — so the visit
- * advances to WAITING_TRIAGE (the nurses' queue) regardless of which payment type
- * the patient ended up on. A no-op for any invoice with no linked visit, or whose
- * visit has already moved past WAITING_PAYMENT.
+ * Moves a visit sitting in WAITING_PAYMENT on once the invoice gating it is cleared.
+ * Call this from every place an invoice can become "cleared" — a cashier or Moniepoint
+ * payment (paymentsController), an HMO/Corporate desk approval (hmoController), a
+ * waiver (billingController), or the FAMILY_DEFERRED auto-clear at creation — so the
+ * visit advances regardless of how the patient ended up paying. Two kinds of invoice
+ * gate a visit:
+ * - a new-patient registration fee (POST /visits' registrationServiceId branch), linked
+ *   via Invoice.visitId: the visit joins the nurses' queue (WAITING_TRIAGE);
+ * - a consultation or direct-lab invoice, linked via Invoice.encounterId, that was
+ *   still unpaid when the doctor submitted (encountersController) or the direct-lab
+ *   visit was created: the visit moves to whatever is still outstanding — tests
+ *   (WAITING_RESULTS), then drugs (WAITING_PHARMACY), otherwise COMPLETED. Without
+ *   this the visit stayed in the cashier's WAITING_PAYMENT queue after being paid.
+ * A no-op for an invoice gating no visit, or a visit already past WAITING_PAYMENT.
  */
-export async function advanceVisitPastRegistrationFee(invoiceId: string): Promise<void> {
-  const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { visitId: true } });
-  if (!invoice?.visitId) return;
+export async function advanceVisitAfterPayment(invoiceId: string): Promise<void> {
+  const invoice = await prisma.invoice.findUnique({
+    where: { id: invoiceId },
+    select: { visitId: true, encounterId: true, patientId: true },
+  });
+  if (!invoice) return;
 
-  const visit = await prisma.visit.findUnique({ where: { id: invoice.visitId } });
+  if (invoice.visitId) {
+    const visit = await prisma.visit.findUnique({ where: { id: invoice.visitId } });
+    if (!visit || visit.status !== "WAITING_PAYMENT") return;
+
+    const updatedVisit = await prisma.visit.update({
+      where: { id: visit.id },
+      data: { status: "WAITING_TRIAGE" },
+      include: {
+        patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true } },
+      },
+    });
+
+    await notifyVisitStatusRoles(
+      updatedVisit as any,
+      NotificationType.QUEUE_UPDATE,
+      "New Patient in Queue",
+      `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName} has completed registration payment and joined the queue.`,
+      { action: "NEW_VISIT", visitId: updatedVisit.id, patientId: updatedVisit.patient.id, visit: updatedVisit }
+    );
+    return;
+  }
+
+  if (!invoice.encounterId) return;
+  const encounter = await prisma.encounter.findUnique({ where: { id: invoice.encounterId }, select: { visitId: true } });
+  if (!encounter) return;
+
+  // An encounter started without a visit (e.g. from the patient profile) is filed
+  // against the patient's open visit for today on submit — find that same visit here,
+  // skipping any with its own encounter or its own registration-fee invoice, which
+  // are waiting on a different payment.
+  const visit = encounter.visitId
+    ? await prisma.visit.findUnique({ where: { id: encounter.visitId } })
+    : await prisma.visit.findFirst({
+        where: {
+          patientId: invoice.patientId,
+          status: "WAITING_PAYMENT",
+          visitDate: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
+          invoice: null,
+          encounter: null,
+        },
+        orderBy: { visitDate: "desc" },
+      });
   if (!visit || visit.status !== "WAITING_PAYMENT") return;
+
+  const [pendingInvestigations, pendingPrescriptions] = await Promise.all([
+    prisma.investigation.count({ where: { encounterId: invoice.encounterId, status: { in: ["PENDING", "IN_PROGRESS", "PARTIAL"] } } }),
+    prisma.prescription.count({ where: { encounterId: invoice.encounterId, status: { in: ["PENDING", "PARTIAL"] } } }),
+  ]);
+  const nextStatus = pendingInvestigations > 0 ? "WAITING_RESULTS" : pendingPrescriptions > 0 ? "WAITING_PHARMACY" : "COMPLETED";
 
   const updatedVisit = await prisma.visit.update({
     where: { id: visit.id },
-    data: { status: "WAITING_TRIAGE" },
-    include: {
-      patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true } },
-    },
+    data: { status: nextStatus },
+    include: { patient: { select: { firstName: true, lastName: true } } },
   });
+  const patientName = `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName}`;
 
   await notifyVisitStatusRoles(
-    updatedVisit as any,
+    updatedVisit,
     NotificationType.QUEUE_UPDATE,
-    "New Patient in Queue",
-    `${updatedVisit.patient.firstName} ${updatedVisit.patient.lastName} has completed registration payment and joined the queue.`,
-    { action: "NEW_VISIT", visitId: updatedVisit.id, patientId: updatedVisit.patient.id, visit: updatedVisit }
+    "Patient Queue Update",
+    `${patientName} has paid and is now ${nextStatus.replace(/_/g, " ").toLowerCase()}`,
+    { action: "STATUS_UPDATE", visitId: updatedVisit.id, status: updatedVisit.status, patientName }
   );
 }
 
