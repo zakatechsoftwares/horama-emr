@@ -2,6 +2,7 @@ import prisma from "../lib/prisma";
 import { generateInvoiceNumber, generateReceiptNumber } from "./numberService";
 import { notifyRoles, rolesForInvestigationCategories, notifyVisitStatusRoles } from "../lib/notify";
 import { NotificationType, UserRole, getPacksNeeded } from "@emr/shared";
+import { findVisitForEncounter, nextVisitStatusForEncounter } from "./visitProgressService";
 
 /**
  * Credits a non-insurance invoice with a payment atomically — the increment happens
@@ -39,6 +40,7 @@ export async function creditInvoicePayment(invoiceId: string, amount: number) {
  *   visit was created: the visit moves to whatever is still outstanding — tests
  *   (WAITING_RESULTS), then drugs (WAITING_PHARMACY), otherwise COMPLETED. Without
  *   this the visit stayed in the cashier's WAITING_PAYMENT queue after being paid.
+ *   From there advanceVisitAfterClinicalWork (visitProgressService) carries it on.
  * A no-op for an invoice gating no visit, or a visit already past WAITING_PAYMENT.
  */
 export async function advanceVisitAfterPayment(invoiceId: string): Promise<void> {
@@ -71,32 +73,13 @@ export async function advanceVisitAfterPayment(invoiceId: string): Promise<void>
   }
 
   if (!invoice.encounterId) return;
-  const encounter = await prisma.encounter.findUnique({ where: { id: invoice.encounterId }, select: { visitId: true } });
+  const encounter = await prisma.encounter.findUnique({ where: { id: invoice.encounterId }, select: { visitId: true, patientId: true } });
   if (!encounter) return;
 
-  // An encounter started without a visit (e.g. from the patient profile) is filed
-  // against the patient's open visit for today on submit — find that same visit here,
-  // skipping any with its own encounter or its own registration-fee invoice, which
-  // are waiting on a different payment.
-  const visit = encounter.visitId
-    ? await prisma.visit.findUnique({ where: { id: encounter.visitId } })
-    : await prisma.visit.findFirst({
-        where: {
-          patientId: invoice.patientId,
-          status: "WAITING_PAYMENT",
-          visitDate: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
-          invoice: null,
-          encounter: null,
-        },
-        orderBy: { visitDate: "desc" },
-      });
-  if (!visit || visit.status !== "WAITING_PAYMENT") return;
+  const visit = await findVisitForEncounter(encounter, ["WAITING_PAYMENT"]);
+  if (!visit) return;
 
-  const [pendingInvestigations, pendingPrescriptions] = await Promise.all([
-    prisma.investigation.count({ where: { encounterId: invoice.encounterId, status: { in: ["PENDING", "IN_PROGRESS", "PARTIAL"] } } }),
-    prisma.prescription.count({ where: { encounterId: invoice.encounterId, status: { in: ["PENDING", "PARTIAL"] } } }),
-  ]);
-  const nextStatus = pendingInvestigations > 0 ? "WAITING_RESULTS" : pendingPrescriptions > 0 ? "WAITING_PHARMACY" : "COMPLETED";
+  const nextStatus = await nextVisitStatusForEncounter(invoice.encounterId);
 
   const updatedVisit = await prisma.visit.update({
     where: { id: visit.id },
