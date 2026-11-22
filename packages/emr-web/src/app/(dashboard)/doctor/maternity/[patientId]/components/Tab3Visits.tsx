@@ -6,7 +6,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { ConsultationOrders } from "./ConsultationOrders";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { FetalHeartSoundsField } from "./FetalHeartSoundsField";
+import { FetalHeartSoundsField } from "@/components/FetalHeartSoundsField";
 import { submitAncEncounter } from "../lib/ancBilling";
 
 export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, patientId: string, isReadOnly?: boolean }) {

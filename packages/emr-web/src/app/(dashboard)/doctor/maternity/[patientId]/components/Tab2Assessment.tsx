@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { ConsultationOrders } from "./ConsultationOrders";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { FetalHeartSoundsField } from "./FetalHeartSoundsField";
+import { FetalHeartSoundsField } from "@/components/FetalHeartSoundsField";
 
 
 
