@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import Link from "next/link";
 import toast from "react-hot-toast";
 import { format } from "date-fns";
 import { TheaterCase, clearTheaterCase, updateTheaterCase } from "@/lib/api/theater";
@@ -145,6 +146,25 @@ export function TheaterQueueTable({ cases, onUpdate }: { cases: TheaterCase[]; o
                             <div style={{ color: "var(--text-muted)" }}>Awaiting payment/authorization clearance before the safety checklist can begin.</div>
                           ) : (
                             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                              {!c.hasConsent && (
+                                <div
+                                  style={{
+                                    display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
+                                    padding: "10px 16px", borderRadius: 8,
+                                    border: "1px solid var(--amber-400)", background: "rgba(245,158,11,0.08)",
+                                    fontSize: "0.85rem",
+                                  }}
+                                >
+                                  <span>⚠️ Informed consent has not been signed for this patient — the Sign In step will be blocked until it is captured.</span>
+                                  {user?.role === "DOCTOR" ? (
+                                    <Link href={`/doctor/patients/${c.patient.id}#consents`} className="btn btn-primary btn-sm" style={{ whiteSpace: "nowrap" }}>
+                                      Capture Consent
+                                    </Link>
+                                  ) : (
+                                    <span style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>Ask the surgeon to capture it</span>
+                                  )}
+                                </div>
+                              )}
                               <TheaterChecklistPanel theaterCase={c} onUpdate={onUpdate} />
                               {c.status !== "READY" && (
                                 <AnaesthesiaRecordPanel theaterCase={c} onUpdate={onUpdate} />
