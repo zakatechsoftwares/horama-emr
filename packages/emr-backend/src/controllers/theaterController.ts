@@ -68,6 +68,34 @@ function extractServiceIds(procedures: unknown): string[] {
     : [];
 }
 
+// Same match used by PATCH /cases/:id/checklist's Sign In gate: patientId (and
+// admissionId when the case has one), never encounterId — the only consent-capture
+// UI never passes an encounterId, so every real consent is saved with encounterId:
+// null. Bulk version so the case list can show "consent not yet signed" without an
+// N+1 query per row.
+async function attachConsentFlags<T extends { patientId: string; admissionId: string | null }>(
+  cases: T[]
+): Promise<(T & { hasConsent: boolean })[]> {
+  const patientIds = [...new Set(cases.map((c) => c.patientId))];
+  const admissionIds = [...new Set(cases.map((c) => c.admissionId).filter((id): id is string => !!id))];
+  const consents = await prisma.procedureConsent.findMany({
+    where: {
+      consentGiven: true,
+      OR: [
+        { patientId: { in: patientIds } },
+        ...(admissionIds.length ? [{ admissionId: { in: admissionIds } }] : []),
+      ],
+    },
+    select: { patientId: true, admissionId: true },
+  });
+  const byPatient = new Set(consents.map((c) => c.patientId));
+  const byAdmission = new Set(consents.map((c) => c.admissionId).filter(Boolean) as string[]);
+  return cases.map((c) => ({
+    ...c,
+    hasConsent: byPatient.has(c.patientId) || (!!c.admissionId && byAdmission.has(c.admissionId)),
+  }));
+}
+
 // Mirrors PATCH /cases/:id/clear's isCleared check — paid in full, cleared for
 // inpatient/queue, or the surgical line has HMO authorization/approval.
 function isEncounterInvoiceCleared(invoice: {
@@ -263,7 +291,7 @@ router.get("/cases", async (req: AuthRequest, res: Response) => {
     orderBy: { scheduledStart: "asc" },
     include: CASE_INCLUDE,
   });
-  return res.json(cases);
+  return res.json(await attachConsentFlags(cases));
 });
 
 // GET /api/theater/cases/:id
@@ -278,13 +306,20 @@ router.get("/cases/:id", async (req: AuthRequest, res: Response) => {
   });
   if (!theaterCase) return res.status(404).json({ error: "Theater case not found" });
 
+  // Matched on patientId (and admissionId when the case has one), not encounterId —
+  // see attachConsentFlags/the Sign In gate in PATCH /cases/:id/checklist.
   const consent = await prisma.procedureConsent.findFirst({
-    where: { encounterId: theaterCase.encounterId },
+    where: {
+      consentGiven: true,
+      OR: theaterCase.admissionId
+        ? [{ admissionId: theaterCase.admissionId }, { patientId: theaterCase.patientId }]
+        : [{ patientId: theaterCase.patientId }],
+    },
     orderBy: { createdAt: "desc" },
     select: { id: true, consentGiven: true, consentDate: true },
   });
 
-  return res.json({ ...theaterCase, consent: consent || null });
+  return res.json({ ...theaterCase, consent: consent || null, hasConsent: !!consent });
 });
 
 // POST /api/theater/cases — book a case
