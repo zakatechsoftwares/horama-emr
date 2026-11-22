@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
 import { LatestDiagnosis, LatestPlan } from "@/components/LatestDiagnosis";
+import { FetalHeartSoundsField } from "@/components/FetalHeartSoundsField";
 
 export default function NurseChartingPage() {
   const params = useParams();
@@ -19,7 +20,7 @@ export default function NurseChartingPage() {
   const [vForm, setVForm] = useState({
     temperature: "", bloodPressureSystolic: "", bloodPressureDiastolic: "",
     pulseRate: "", respiratoryRate: "", spo2: "", painScore: "", gcs: "", bloodGlucose: "",
-    oralFluid: "", ivFluid: "", urineOutput: "", drainOutput: "", bowels: "", notes: ""
+    oralFluid: "", ivFluid: "", urineOutput: "", drainOutput: "", bowels: "", fetalHeartRate: "", notes: ""
   });
   const [savingVitals, setSavingVitals] = useState(false);
 
@@ -46,15 +47,16 @@ export default function NurseChartingPage() {
     setSavingVitals(true);
     try {
       const payload: any = {};
+      const stringFields = ["notes", "bowels", "fetalHeartRate"];
       for (const [k, v] of Object.entries(vForm)) {
-        if (v !== "") payload[k] = k === "notes" || k === "bowels" ? v : Number(v);
+        if (v !== "") payload[k] = stringFields.includes(k) ? v : Number(v);
       }
       await api.post(`/inpatient/admissions/${admissionId}/vitals`, payload);
       refetchVitals();
       setVForm({
         temperature: "", bloodPressureSystolic: "", bloodPressureDiastolic: "",
         pulseRate: "", respiratoryRate: "", spo2: "", painScore: "", gcs: "", bloodGlucose: "",
-        oralFluid: "", ivFluid: "", urineOutput: "", drainOutput: "", bowels: "", notes: ""
+        oralFluid: "", ivFluid: "", urineOutput: "", drainOutput: "", bowels: "", fetalHeartRate: "", notes: ""
       });
     } catch (err) {
       toast.error("Failed to save vitals");
@@ -138,7 +140,11 @@ export default function NurseChartingPage() {
                   <div><label className="form-label">Pain (0-10)</label><input type="number" className="form-control" value={vForm.painScore} onChange={e => setVForm(p => ({...p, painScore: e.target.value}))} /></div>
                   <div><label className="form-label">GCS (3-15)</label><input type="number" className="form-control" value={vForm.gcs} onChange={e => setVForm(p => ({...p, gcs: e.target.value}))} /></div>
                 </div>
-                
+
+                {admission.patient?.gender === "FEMALE" && (
+                  <FetalHeartSoundsField value={vForm.fetalHeartRate} onChange={(v) => setVForm((p) => ({ ...p, fetalHeartRate: v }))} />
+                )}
+
                 <h4 style={{ margin: "10px 0 0 0", borderBottom: "1px solid var(--border-color)", paddingBottom: 5 }}>Fluid Balance (I/O)</h4>
                 <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                   <div><label className="form-label">Oral Intake (ml)</label><input type="number" className="form-control" value={vForm.oralFluid} onChange={e => setVForm(p => ({...p, oralFluid: e.target.value}))} /></div>
@@ -197,7 +203,8 @@ export default function NurseChartingPage() {
                             <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
                               {v.painScore !== null && <span>Pain: {v.painScore}/10<br/></span>}
                               {v.gcs !== null && <span>GCS: {v.gcs}/15<br/></span>}
-                              {v.bloodGlucose !== null && <span>Gluc: {v.bloodGlucose}</span>}
+                              {v.bloodGlucose !== null && <span>Gluc: {v.bloodGlucose}<br/></span>}
+                              {v.fetalHeartRate && <span>FHR: {v.fetalHeartRate}</span>}
                             </div>
                           </td>
                           <td>

@@ -15,7 +15,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     where: { status: (status as any) || "ACTIVE" },
     orderBy: { admissionDate: "desc" },
       include: {
-        patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, phone: true } },
+        patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, gender: true, phone: true } },
         ward: true,
         bed: { include: { ward: true } },
         admittedBy: { select: { firstName: true, lastName: true } },

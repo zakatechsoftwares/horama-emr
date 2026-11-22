@@ -38,7 +38,7 @@ router.post(
     const {
       temperature, bloodPressureSystolic, bloodPressureDiastolic,
       pulseRate, respiratoryRate, spo2, painScore, gcs, bloodGlucose,
-      oralFluid, ivFluid, urineOutput, drainOutput, bowels, notes
+      oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes
     } = req.body;
 
     const vitals = await prisma.inpatientVitals.create({
@@ -47,7 +47,7 @@ router.post(
         recordedById: req.user!.id,
         temperature, bloodPressureSystolic, bloodPressureDiastolic,
         pulseRate, respiratoryRate, spo2, painScore, gcs, bloodGlucose,
-        oralFluid, ivFluid, urineOutput, drainOutput, bowels, notes
+        oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes
       },
       include: {
         recordedBy: { select: { firstName: true, lastName: true } }
