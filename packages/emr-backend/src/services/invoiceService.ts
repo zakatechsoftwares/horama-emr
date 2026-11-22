@@ -677,6 +677,26 @@ export async function broadcastClearedServicesForEncounter(encounterId: string, 
       );
     }
   }
+
+  // A theater booking sitting in SCHEDULED is waiting on exactly the same
+  // payment/HMO clearance this function just confirmed — mirror the manual
+  // PATCH /cases/:id/clear transition here so paying (or an HMO authorizing)
+  // the surgical charge opens the WHO checklist without a nurse having to
+  // separately click "Clear for Theater" afterward.
+  const clearableCases = await prisma.theaterCase.findMany({
+    where: { encounterId, status: "SCHEDULED" },
+    include: { patient: { select: { firstName: true, lastName: true } } },
+  });
+  for (const tc of clearableCases) {
+    await prisma.theaterCase.update({ where: { id: tc.id }, data: { status: "READY" } });
+    await notifyRoles(
+      [UserRole.NURSE, UserRole.DOCTOR],
+      NotificationType.THEATER_UPDATE,
+      "Theater Case Cleared",
+      `${tc.patient.firstName} ${tc.patient.lastName} is cleared and ready for theater.`,
+      { action: "CASE_UPDATED", caseId: tc.id, status: "READY" }
+    );
+  }
 }
 
 /**
