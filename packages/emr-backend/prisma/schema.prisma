@@ -1908,6 +1908,11 @@ model AncFollowupVisit {
   urineSugar               String?
   pcv                      String?
   vaginalExamination       String?
+  // Not every follow-up is purely routine surveillance — a patient can come in with
+  // a complaint (e.g. bleeding, reduced fetal movement) on top of the scheduled
+  // visit, so these stay optional rather than folded into the general remarks field.
+  presentingComplaint           String?   @db.Text
+  historyOfPresentingComplaint  String?   @db.Text
   remarks                  String?
   nextAppointmentDate      DateTime?
   seenById                 String?

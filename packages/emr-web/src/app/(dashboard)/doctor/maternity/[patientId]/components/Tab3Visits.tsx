@@ -38,6 +38,8 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
     urineSugar: "",
     pcv: "",
     vaginalExamination: "",
+    presentingComplaint: "",
+    historyOfPresentingComplaint: "",
     remarks: "",
     rxLines: [],
     invOrders: [],
@@ -128,6 +130,8 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
         urineSugar: "",
         pcv: "",
         vaginalExamination: "",
+        presentingComplaint: "",
+        historyOfPresentingComplaint: "",
         remarks: "",
         rxLines: [],
         invOrders: [],
@@ -175,6 +179,16 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
               <input type="number" className="form-control" placeholder="Days" value={formData.gaScanDays} onChange={e => setFormData({...formData, gaScanDays: e.target.value})} />
             </div>
           </div>
+          <div style={{ gridColumn: "span 2" }}>
+            <label className="form-label">Presenting Complaint <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>(if the patient has one beyond routine review)</span></label>
+            <textarea className="form-control" rows={2} placeholder="Leave blank for a routine follow-up with no complaint" value={formData.presentingComplaint} onChange={e => setFormData({...formData, presentingComplaint: e.target.value})}></textarea>
+          </div>
+          {formData.presentingComplaint && (
+            <div style={{ gridColumn: "span 2" }}>
+              <label className="form-label">History of Presenting Complaint</label>
+              <textarea className="form-control" rows={3} placeholder="Onset, duration, associated symptoms, etc." value={formData.historyOfPresentingComplaint} onChange={e => setFormData({...formData, historyOfPresentingComplaint: e.target.value})}></textarea>
+            </div>
+          )}
           <div>
             <label className="form-label">BP (mmHg)</label>
             <input type="text" className="form-control" placeholder="120/80" value={formData.bpMmhg} onChange={e => setFormData({...formData, bpMmhg: e.target.value})} />
@@ -374,12 +388,14 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
                 <th>Pedal Oedema</th>
                 <th>Urine</th>
                 <th>Vaginal Exam</th>
+                <th>Presenting Complaint</th>
+                <th>History of Presenting Complaint</th>
                 <th>Remarks</th>
               </tr>
             </thead>
             <tbody>
               {visits.length === 0 && (
-                <tr><td colSpan={12} style={{ textAlign: "center", padding: "24px", color: "var(--text-muted)" }}>No visits recorded yet.</td></tr>
+                <tr><td colSpan={14} style={{ textAlign: "center", padding: "24px", color: "var(--text-muted)" }}>No visits recorded yet.</td></tr>
               )}
               {visits.map((v: any) => (
                 <tr key={v.id}>
@@ -396,6 +412,8 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
                   <td>{v.oedema ? <span className={`badge ${v.oedema === "Nil" ? "badge-slate" : "badge-amber"}`}>{v.oedema}</span> : "—"}</td>
                   <td>{v.urineProtein && `Prot: ${v.urineProtein}`}<br/>{v.urineSugar && `Sug: ${v.urineSugar}`}</td>
                   <td style={{ maxWidth: 200, whiteSpace: "pre-wrap" }}>{v.vaginalExamination || "—"}</td>
+                  <td style={{ maxWidth: 200, whiteSpace: "pre-wrap" }}>{v.presentingComplaint || "—"}</td>
+                  <td style={{ maxWidth: 200, whiteSpace: "pre-wrap" }}>{v.historyOfPresentingComplaint || "—"}</td>
                   <td>{v.remarks}</td>
                 </tr>
               ))}
