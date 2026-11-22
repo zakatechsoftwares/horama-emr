@@ -410,6 +410,8 @@ export interface AncFollowupVisitDto {
   urineProtein: string | null;
   urineSugar: string | null;
   pcv: string | null;
+  presentingComplaint: string | null;
+  historyOfPresentingComplaint: string | null;
   remarks: string | null;
   nextAppointmentDate: string | null;
   seenById: string | null;
