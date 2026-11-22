@@ -24,6 +24,7 @@ export interface TheaterCase {
   operationNoteId: string | null;
   encounterId: string;
   admissionId: string | null;
+  hasConsent: boolean;
   patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; gender: string | null };
   theaterRoom: { id: string; name: string } | null;
   surgeon: { id: string; firstName: string; lastName: string };

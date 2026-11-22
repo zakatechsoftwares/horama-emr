@@ -453,7 +453,7 @@ export default function DoctorPatientProfilePage() {
           </div>
         )}
         {/* Consents */}
-        <div className="glass animate-fade-up" style={{ marginTop: 16, padding: 20 }}>
+        <div id="consents" className="glass animate-fade-up" style={{ marginTop: 16, padding: 20 }}>
           <ConsentHistoryPanel
             patientId={id}
             patientName={`${patient.firstName} ${patient.lastName}`}
