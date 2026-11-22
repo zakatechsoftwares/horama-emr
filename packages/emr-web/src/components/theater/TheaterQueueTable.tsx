@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { format } from "date-fns";
+import { useQueryClient } from "@tanstack/react-query";
 import { TheaterCase, clearTheaterCase, updateTheaterCase } from "@/lib/api/theater";
 import { TheaterChecklistPanel } from "./TheaterChecklistPanel";
 import { AnaesthesiaRecordPanel } from "./AnaesthesiaRecordPanel";
@@ -20,14 +21,30 @@ const STATUS_BADGE: Record<string, string> = {
 
 export function TheaterQueueTable({ cases, onUpdate }: { cases: TheaterCase[]; onUpdate: () => void }) {
   const { user } = useAuthStore();
+  const queryClient = useQueryClient();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [noteModalCase, setNoteModalCase] = useState<TheaterCase | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  // onUpdate() only kicks off a background refetch — it doesn't resolve until a full
+  // round trip completes. Without this, a case that just became checklist-able (e.g.
+  // Clear for Theater resolving) still renders its stale pre-clear content for that
+  // round trip, so a doctor who immediately clicks where the Sign In checkbox is
+  // about to appear clicks on the old "Awaiting payment" panel instead and has to
+  // click again once the refetch catches up. Splicing the mutation's own response
+  // into the cache makes the new status (and the checklist it unlocks) show up in
+  // the very same render as the action that caused it.
+  const applyUpdatedCase = (updated: TheaterCase) => {
+    queryClient.setQueriesData<TheaterCase[]>({ queryKey: ["theater-cases"] }, (old) =>
+      old?.map((c) => (c.id === updated.id ? { ...c, ...updated } : c))
+    );
+  };
+
   const handleClear = async (id: string) => {
     setBusyId(id);
     try {
-      await clearTheaterCase(id);
+      const updated = await clearTheaterCase(id);
+      applyUpdatedCase(updated);
       toast.success("Case cleared for theater");
       onUpdate();
     } catch (err: any) {
@@ -40,7 +57,8 @@ export function TheaterQueueTable({ cases, onUpdate }: { cases: TheaterCase[]; o
   const handleComplete = async (id: string) => {
     setBusyId(id);
     try {
-      await updateTheaterCase(id, { status: "COMPLETED" });
+      const updated = await updateTheaterCase(id, { status: "COMPLETED" });
+      applyUpdatedCase(updated);
       toast.success("Case marked complete");
       onUpdate();
     } catch (err: any) {
@@ -55,7 +73,8 @@ export function TheaterQueueTable({ cases, onUpdate }: { cases: TheaterCase[]; o
     if (!reason) return;
     setBusyId(id);
     try {
-      await updateTheaterCase(id, { status: "CANCELLED", cancelReason: reason });
+      const updated = await updateTheaterCase(id, { status: "CANCELLED", cancelReason: reason });
+      applyUpdatedCase(updated);
       toast.success("Case cancelled");
       onUpdate();
     } catch (err: any) {
