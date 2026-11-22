@@ -1275,7 +1275,8 @@ export default function DoctorWardRoundPage() {
                           <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
                             {v.painScore !== null && <span>Pain: {v.painScore}/10<br/></span>}
                             {v.gcs !== null && <span>GCS: {v.gcs}/15<br/></span>}
-                            {v.bloodGlucose !== null && <span>Gluc: {v.bloodGlucose}</span>}
+                            {v.bloodGlucose !== null && <span>Gluc: {v.bloodGlucose}<br/></span>}
+                            {v.fetalHeartRate && <span>FHR: {v.fetalHeartRate}</span>}
                           </div>
                         </td>
                         <td>
