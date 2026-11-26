@@ -6,7 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
-const CATEGORIES = ["CONSULTATION", "PROCEDURE", "SURGICAL_PROCEDURE", "LABOUR", "ULTRASOUND", "AMENITY_WARD", "ANC", "INVESTIGATION", "LABORATORY", "RADIOLOGY", "NURSING", "WARD", "BLOOD_BANK", "REGISTRATION", "OTHER"];
+const CATEGORIES = ["CONSULTATION", "PROCEDURE", "SURGICAL_PROCEDURE", "LABOUR", "ULTRASOUND", "AMENITY_WARD", "ANC", "INVESTIGATION", "LABORATORY", "RADIOLOGY", "NURSING", "WARD", "BLOOD_BANK", "REGISTRATION", "PHARMACY", "OTHER"];
 
 function fmt(n: number) {
   return `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
@@ -55,7 +55,7 @@ export default function ServiceAnalyticsPage() {
 
   return (
     <>
-      <TopBar title="Service Analytics" subtitle="Order volume and revenue per service" />
+      <TopBar title="Service Analytics" subtitle="Order volume and revenue per service and drug" />
       <div className="page-content">
 
         {/* Date range + category filter */}
@@ -119,7 +119,7 @@ export default function ServiceAnalyticsPage() {
             {/* KPI Cards */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 20, marginBottom: 24 }}>
               {[
-                { label: "Total Service Revenue", value: fmt(stats.totalRevenue), icon: "💰", color: "var(--green-400)" },
+                { label: "Total Revenue (Services + Pharmacy)", value: fmt(stats.totalRevenue), icon: "💰", color: "var(--green-400)" },
                 { label: "Total Orders", value: stats.totalOrders, icon: "🧾", color: "var(--teal-400)" },
                 {
                   label: "Top Category by Revenue",
@@ -144,7 +144,7 @@ export default function ServiceAnalyticsPage() {
 
             {/* Top 10 Chart */}
             <div className="glass animate-fade-up" style={{ padding: 24, marginBottom: 24 }}>
-              <h3 style={{ margin: "0 0 20px", fontSize: "1rem", fontWeight: 700 }}>📊 Top 10 Services by Revenue</h3>
+              <h3 style={{ margin: "0 0 20px", fontSize: "1rem", fontWeight: 700 }}>📊 Top 10 Services & Drugs by Revenue</h3>
               {chartData.length > 0 ? (
                 <ResponsiveContainer width="100%" height={Math.max(240, chartData.length * 36)}>
                   <BarChart data={chartData} layout="vertical" margin={{ left: 40 }}>
@@ -160,7 +160,7 @@ export default function ServiceAnalyticsPage() {
                 </ResponsiveContainer>
               ) : (
                 <div style={{ height: 240, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" }}>
-                  No service orders for this period
+                  No service or drug orders for this period
                 </div>
               )}
             </div>
@@ -168,7 +168,7 @@ export default function ServiceAnalyticsPage() {
             {/* Full Table */}
             <div className="glass animate-fade-up" style={{ overflow: "hidden" }}>
               <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)" }}>
-                <div className="section-title">All Services</div>
+                <div className="section-title">All Services & Drugs</div>
               </div>
               <div style={{ overflowX: "auto" }}>
                 <table className="emr-table">
@@ -184,7 +184,7 @@ export default function ServiceAnalyticsPage() {
                   </thead>
                   <tbody>
                     {services.length === 0 && (
-                      <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No service orders found for this period.</td></tr>
+                      <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No service or drug orders found for this period.</td></tr>
                     )}
                     {services.map((s) => (
                       <tr key={s.serviceId}>
