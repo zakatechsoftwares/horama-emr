@@ -331,6 +331,12 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
           )}
         </div>
 
+        {/* Management Plan */}
+        <div className="glass" style={{ padding: "20px 24px" }}>
+          <h3 className="section-title" style={{ marginBottom: "16px" }}>Management Plan</h3>
+          <textarea className="form-control" rows={4} placeholder="Doctor's management plan for this booking..." value={primaryAssessment.managementPlan || ""} onChange={e => handlePAChange("managementPlan", e.target.value)}></textarea>
+        </div>
+
         {/* Booking Investigations and Prescriptions UI */}
         <div style={{ marginTop: 24 }}>
           <h3 className="section-title" style={{ marginBottom: "16px", paddingLeft: 8 }}>Booking Investigations & Prescriptions</h3>
