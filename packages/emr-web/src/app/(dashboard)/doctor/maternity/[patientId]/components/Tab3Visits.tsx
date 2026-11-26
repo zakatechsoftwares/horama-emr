@@ -40,6 +40,7 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
     vaginalExamination: "",
     presentingComplaint: "",
     historyOfPresentingComplaint: "",
+    managementPlan: "",
     remarks: "",
     rxLines: [],
     invOrders: [],
@@ -132,6 +133,7 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
         vaginalExamination: "",
         presentingComplaint: "",
         historyOfPresentingComplaint: "",
+        managementPlan: "",
         remarks: "",
         rxLines: [],
         invOrders: [],
@@ -339,6 +341,10 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
             </SearchableSelect>
           </div>
           <div style={{ gridColumn: "span 2" }}>
+            <label className="form-label">Management Plan</label>
+            <textarea className="form-control" rows={3} placeholder="Doctor's management plan for this visit..." value={formData.managementPlan} onChange={e => setFormData({...formData, managementPlan: e.target.value})}></textarea>
+          </div>
+          <div style={{ gridColumn: "span 2" }}>
             <label className="form-label">Remarks (IPT, TT, etc.)</label>
             <input type="text" className="form-control" value={formData.remarks} onChange={e => setFormData({...formData, remarks: e.target.value})} />
           </div>
@@ -390,12 +396,13 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
                 <th>Vaginal Exam</th>
                 <th>Presenting Complaint</th>
                 <th>History of Presenting Complaint</th>
+                <th>Management Plan</th>
                 <th>Remarks</th>
               </tr>
             </thead>
             <tbody>
               {visits.length === 0 && (
-                <tr><td colSpan={14} style={{ textAlign: "center", padding: "24px", color: "var(--text-muted)" }}>No visits recorded yet.</td></tr>
+                <tr><td colSpan={15} style={{ textAlign: "center", padding: "24px", color: "var(--text-muted)" }}>No visits recorded yet.</td></tr>
               )}
               {visits.map((v: any) => (
                 <tr key={v.id}>
@@ -414,6 +421,7 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
                   <td style={{ maxWidth: 200, whiteSpace: "pre-wrap" }}>{v.vaginalExamination || "—"}</td>
                   <td style={{ maxWidth: 200, whiteSpace: "pre-wrap" }}>{v.presentingComplaint || "—"}</td>
                   <td style={{ maxWidth: 200, whiteSpace: "pre-wrap" }}>{v.historyOfPresentingComplaint || "—"}</td>
+                  <td style={{ maxWidth: 200, whiteSpace: "pre-wrap" }}>{v.managementPlan || "—"}</td>
                   <td>{v.remarks}</td>
                 </tr>
               ))}

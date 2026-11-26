@@ -45,6 +45,10 @@ export function Tab5Postnatal({ pelvicAssessment, setPelvicAssessment, patientId
             <label className="form-label">Postnatal Remarks (Complications, Tears, EBL, etc.)</label>
             <textarea className="form-control" rows={3} value={pelvicAssessment.postnatalRemarks || ""} onChange={e => handlePAChange("postnatalRemarks", e.target.value)}></textarea>
           </div>
+          <div style={{ gridColumn: "span 2" }}>
+            <label className="form-label">Management Plan</label>
+            <textarea className="form-control" rows={3} placeholder="Doctor's management plan for this postnatal visit..." value={pelvicAssessment.postnatalManagementPlan || ""} onChange={e => handlePAChange("postnatalManagementPlan", e.target.value)}></textarea>
+          </div>
         </div>
       </div>
 

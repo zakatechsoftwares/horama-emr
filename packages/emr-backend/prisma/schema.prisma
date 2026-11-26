@@ -1884,6 +1884,7 @@ model AncPrimaryAssessment {
 
   riskAssessmentStatus     String?
   riskAssessmentComments   String?
+  managementPlan           String?   @db.Text
   assessedById             String?
   billingEncounterId       String?
 
@@ -1917,6 +1918,7 @@ model AncFollowupVisit {
   // visit, so these stay optional rather than folded into the general remarks field.
   presentingComplaint           String?   @db.Text
   historyOfPresentingComplaint  String?   @db.Text
+  managementPlan           String?   @db.Text
   remarks                  String?
   nextAppointmentDate      DateTime?
   seenById                 String?
@@ -1953,6 +1955,7 @@ model AncPelvicAssessment {
   postnatalFamilyPlanning  String?
   conditionOfMother        String?
   postnatalRemarks         String?
+  postnatalManagementPlan  String?   @db.Text
 
   babySex                  String?
   babyWeight               Float?
