@@ -45,7 +45,7 @@ export function FamilyAccountsPage() {
     }
   });
 
-  const [payMethod, setPayMethod] = useState("POS");
+  const [payMethod, setPayMethod] = useState("CASH");
   const [moniepointLink, setMoniepointLink] = useState("");
   const [dynamicAccount, setDynamicAccount] = useState<{ bankName: string; accountName: string; accountNumber: string, transactionRef?: string } | null>(null);
 
@@ -71,7 +71,17 @@ export function FamilyAccountsPage() {
     setDynamicAccount(null);
 
     try {
-      if (payMethod === "POS") {
+      if (payMethod === "CASH") {
+        await api.post(`/family/${depositFamily.id}/deposit`, {
+          amount: parseFloat(amount),
+          method: "CASH",
+          reference: `CASH-${Date.now()}`,
+          notes: "Cash Deposit",
+        });
+        toast.success("Cash deposit recorded successfully");
+        qc.invalidateQueries({ queryKey: ["family-profiles"] });
+        setDepositFamily(null);
+      } else if (payMethod === "POS") {
         await api.post("/payments/family-moniepoint-pos", {
           familyProfileId: depositFamily.id,
           amount: parseFloat(amount),
@@ -152,6 +162,7 @@ export function FamilyAccountsPage() {
                 <div>
                   <label className="form-label">Deposit Method</label>
                   <SearchableSelect className="form-control" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                    <option value="CASH">💵 Cash</option>
                     <option value="POS">💳 Moniepoint POS</option>
                     <option value="BANK_TRANSFER">🏦 Moniepoint Bank Transfer</option>
                     <option value="PAYMENT_LINK">🔗 Moniepoint Payment Link</option>
@@ -178,7 +189,7 @@ export function FamilyAccountsPage() {
 
               <div style={{ display: "flex", gap: 12 }}>
                 <button type="submit" className="btn btn-primary" disabled={saving || !amount}>
-                  {saving ? "Processing..." : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : "🔗 Generate Payment Link"}
+                  {saving ? "Processing..." : payMethod === "CASH" ? "💵 Record Cash Deposit" : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : "🔗 Generate Payment Link"}
                 </button>
                 <button type="button" className="btn btn-primary" style={{ background: "var(--green-600)", borderColor: "var(--green-500)" }} onClick={async () => {
                   if (!depositFamily?.contactPhone) {

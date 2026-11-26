@@ -95,10 +95,11 @@ router.delete(
   }
 );
 
-// POST /api/family/:id/deposit
+// POST /api/family/:id/deposit — collecting money is the cashier's job alone, same as
+// every other payment-recording endpoint (POST /payments, patient-wallet deposit).
 router.post(
   "/:id/deposit",
-  authorize(UserRole.ADMIN, UserRole.PROPRIETOR, UserRole.CASHIER, UserRole.ACCOUNTANT),
+  authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { amount, method, reference, notes } = req.body;
     if (!amount || amount <= 0) return res.status(400).json({ error: "Invalid deposit amount" });
