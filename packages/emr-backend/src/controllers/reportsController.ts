@@ -733,7 +733,21 @@ router.get(
       });
       const serviceById = new Map(serviceRows.map(s => [s.id, s]));
 
-      const services = lines
+      // `category` is a plain string (not ServiceCategory) so the synthetic "PHARMACY"
+      // row below — which has no real ServiceCategory of its own — can share this
+      // exact shape with real services instead of needing a separate array/type.
+      type AnalyticsRow = {
+        serviceId: string;
+        name: string;
+        category: string;
+        price: number;
+        isActive: boolean;
+        ordersCount: number;
+        totalQuantity: number;
+        totalRevenue: number;
+      };
+
+      const services: AnalyticsRow[] = lines
         .map(l => {
           const s = serviceById.get(l.serviceId as string);
           if (!s) return null; // filtered out by category, or service since deleted
@@ -756,7 +770,7 @@ router.get(
       // array — the row shape matches exactly, so the frontend's table/chart/KPIs
       // pick them up with no extra handling beyond offering PHARMACY as a filter.
       // Skipped entirely when filtering to an unrelated real category.
-      let drugs: typeof services = [];
+      let drugs: AnalyticsRow[] = [];
       if (!category || category === "PHARMACY") {
         const drugLines = await prisma.invoiceLine.groupBy({
           by: ["drugItemId"],
