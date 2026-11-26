@@ -483,7 +483,7 @@ const AncRecordDetail = ({ booking }: { booking: any }) => {
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
               <thead>
                 <tr>
-                  {["#", "Date", "GA", "Fundal Ht", "Lie/Presentation", "FHS", "BP", "Weight", "Oedema", "Presenting Complaint", "Remarks"].map((h) => (
+                  {["#", "Date", "GA", "Fundal Ht", "Lie/Presentation", "FHS", "BP", "Weight", "Oedema", "Presenting Complaint", "Management Plan", "Remarks"].map((h) => (
                     <th key={h} style={{ padding: "6px 10px", textAlign: "left", fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", borderBottom: "1px solid var(--border-color)" }}>{h}</th>
                   ))}
                 </tr>
@@ -501,6 +501,7 @@ const AncRecordDetail = ({ booking }: { booking: any }) => {
                     <td style={{ padding: "8px 10px" }}>{v.weightKg ?? "—"}</td>
                     <td style={{ padding: "8px 10px" }}>{v.oedema || "—"}</td>
                     <td style={{ padding: "8px 10px" }}>{v.presentingComplaint || "—"}</td>
+                    <td style={{ padding: "8px 10px" }}>{v.managementPlan || "—"}</td>
                     <td style={{ padding: "8px 10px" }}>{v.remarks || "—"}</td>
                   </tr>
                 ))}
