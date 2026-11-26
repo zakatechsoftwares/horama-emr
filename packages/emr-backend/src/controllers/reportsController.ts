@@ -750,7 +750,50 @@ router.get(
         })
         .filter((s): s is NonNullable<typeof s> => s !== null);
 
-      return res.json({ services, period: { from: range.gte, to: range.lte } });
+      // Dispensed drugs bill through InvoiceLine.drugItemId, not .serviceId, so they
+      // were invisible to this report entirely. Tagged with a synthetic "PHARMACY"
+      // category (not a real ServiceCategory) and merged into the same `services`
+      // array — the row shape matches exactly, so the frontend's table/chart/KPIs
+      // pick them up with no extra handling beyond offering PHARMACY as a filter.
+      // Skipped entirely when filtering to an unrelated real category.
+      let drugs: typeof services = [];
+      if (!category || category === "PHARMACY") {
+        const drugLines = await prisma.invoiceLine.groupBy({
+          by: ["drugItemId"],
+          _sum: { quantity: true, totalPrice: true },
+          _count: true,
+          where: { drugItemId: { not: null }, invoice: { issuedAt: range } },
+          orderBy: { _sum: { totalPrice: "desc" } },
+        });
+
+        const drugIds = drugLines.map(l => l.drugItemId as string);
+        const drugRows = await prisma.drugItem.findMany({
+          where: { id: { in: drugIds } },
+          select: { id: true, genericName: true, brandName: true, sellingPrice: true, isActive: true },
+        });
+        const drugById = new Map(drugRows.map(d => [d.id, d]));
+
+        drugs = drugLines
+          .map(l => {
+            const d = drugById.get(l.drugItemId as string);
+            if (!d) return null; // drug since deleted
+            return {
+              serviceId: d.id,
+              name: d.brandName ? `${d.brandName} (${d.genericName})` : d.genericName,
+              category: "PHARMACY",
+              price: Number(d.sellingPrice || 0),
+              isActive: d.isActive,
+              ordersCount: l._count,
+              totalQuantity: l._sum.quantity || 0,
+              totalRevenue: Number(l._sum.totalPrice || 0),
+            };
+          })
+          .filter((d): d is NonNullable<typeof d> => d !== null);
+      }
+
+      const combined = [...services, ...drugs].sort((a, b) => b.totalRevenue - a.totalRevenue);
+
+      return res.json({ services: combined, period: { from: range.gte, to: range.lte } });
     } catch (error: any) {
       console.error("[Service Analytics API] Error:", error.message);
       return res.status(500).json({ error: "Failed to generate service analytics" });
