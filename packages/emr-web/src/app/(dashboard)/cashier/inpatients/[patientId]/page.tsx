@@ -1,6 +1,7 @@
 "use client";
 import { useState, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useGoBack } from "@/hooks/useGoBack";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -12,6 +13,7 @@ import toast from "react-hot-toast";
 export default function CashierInpatientDetailPage() {
   const { patientId } = useParams<{ patientId: string }>();
   const router = useRouter();
+  const goBack = useGoBack();
 
   const { data: rawAdmissions = [], refetch, isLoading } = useQuery({
     queryKey: ["cashier-inpatients"],
@@ -91,7 +93,7 @@ export default function CashierInpatientDetailPage() {
       <>
         <TopBar title="Not Found" subtitle="Admission record not found" />
         <div className="page-content">
-          <button className="btn btn-secondary" onClick={() => router.push("/cashier/inpatients")}>← Back</button>
+          <button className="btn btn-secondary" onClick={() => goBack("/cashier/inpatients")}>← Back</button>
           <div style={{ marginTop: 24 }}>No active admission found for this patient.</div>
         </div>
       </>
@@ -102,7 +104,7 @@ export default function CashierInpatientDetailPage() {
     <>
       <TopBar title={`Invoices: ${selectedPatient.patient.firstName} ${selectedPatient.patient.lastName}`} subtitle="Manage part payments and clearances" />
       <div className="page-content">
-        <button className="btn btn-secondary mb-3" onClick={() => router.push("/cashier/inpatients")}>← Back to List</button>
+        <button className="btn btn-secondary mb-3" onClick={() => goBack("/cashier/inpatients")}>← Back to List</button>
 
         <div className="glass animate-fade-up">
           <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>

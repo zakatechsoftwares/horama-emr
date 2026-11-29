@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useGoBack } from "@/hooks/useGoBack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -38,6 +39,7 @@ interface Invoice {
 export default function CorporateInvoicePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const goBack = useGoBack();
   const qc = useQueryClient();
 
   // Reuses the generic billing detail endpoint — same one the HMO desk's invoice
@@ -125,7 +127,7 @@ export default function CorporateInvoicePage() {
         </div>
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-          <button onClick={() => router.push("/reception/corporate")} className="btn btn-secondary btn-sm">
+          <button onClick={() => goBack("/reception/corporate")} className="btn btn-secondary btn-sm">
             <ArrowLeft size={16} /> Back to Corporate Desk
           </button>
           <button className="btn btn-secondary" onClick={handlePrint} disabled={isPrinting} style={{ borderColor: "var(--border-color)", background: "rgba(255,255,255,0.03)" }}>

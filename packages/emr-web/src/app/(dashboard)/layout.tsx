@@ -7,6 +7,11 @@ import { Sidebar } from "@/components/Sidebar";
 import { UserRole } from "@emr/shared";
 import { useInactivityTimeout } from "@/hooks/useInactivityTimeout";
 import { useTheaterActivityKeepAlive } from "@/hooks/useTheaterActivityKeepAlive";
+import { installNavHistory, restoreScrollIfReturning } from "@/lib/navHistory";
+
+// Installed at module load (before any client-side navigation can happen) so
+// Back from a detail page can restore the list's scroll position and filters.
+if (typeof window !== "undefined") installNavHistory();
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, fetchMe } = useAuthStore();
@@ -45,6 +50,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       }
     }
   }, [user, fetchMe, router, pathname]);
+
+  // Back/Forward: put .main-area's scroll back where the user left this page.
+  // Depends on `user` too, since the content (and .main-area) only mounts
+  // once the auth check has resolved.
+  useEffect(() => restoreScrollIfReturning(), [pathname, user]);
 
   useEffect(() => {
     const handleFocus = (e: FocusEvent) => {

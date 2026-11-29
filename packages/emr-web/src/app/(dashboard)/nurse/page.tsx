@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import { NursePrescribeModal } from "@/components/NursePrescribeModal";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Visit {
   id: string;
@@ -27,10 +28,10 @@ interface Visit {
 export default function NursePage() {
   const qc = useQueryClient();
   const today = new Date().toISOString().split("T")[0];
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
   const [prescribeTarget, setPrescribeTarget] = useState<{ visitId: string; patientId: string } | null>(null);
   const [selectedDoctors, setSelectedDoctors] = useState<Record<string, string>>({});
-  const [activeTab, setActiveTab] = useState<"TRIAGE" | "VITALS">("TRIAGE");
+  const [activeTab, setActiveTab] = useSessionState<"TRIAGE" | "VITALS">("activeTab", "TRIAGE");
   
   const { data: vData, refetch } = useQuery({
     queryKey: ["nurse-queue"],

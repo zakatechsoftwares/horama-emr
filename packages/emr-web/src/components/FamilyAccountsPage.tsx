@@ -10,6 +10,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface FamilyProfile {
   id: string;
@@ -33,9 +34,9 @@ export function FamilyAccountsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [mounted, setMounted] = useState(false);
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<AccountFilter>("ALL");
-  const [expandedMembers, setExpandedMembers] = useState<Record<string, boolean>>({});
+  const [search, setSearch] = useSessionState("search", "");
+  const [filter, setFilter] = useSessionState<AccountFilter>("filter", "ALL");
+  const [expandedMembers, setExpandedMembers] = useSessionState<Record<string, boolean>>("expandedMembers", {});
 
   useEffect(() => {
     setMounted(true);
