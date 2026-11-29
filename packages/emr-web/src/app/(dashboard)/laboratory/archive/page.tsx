@@ -6,11 +6,14 @@ import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import Link from "next/link";
 import { useSessionState } from "@/hooks/useSessionState";
+import { groupByPatientAndDate } from "@/lib/groupByPatientAndDate";
 
 interface ArchiveResponse {
   data: any[];
   pagination: {
     total: number;
+    /** Number of patient + order-date groups; pages are made of whole groups. */
+    totalGroups?: number;
     page: number;
     limit: number;
     totalPages: number;
@@ -46,7 +49,7 @@ export default function LaboratoryArchivePage() {
     queryFn: () => {
       const queryParams = new URLSearchParams({
         page: activeFilters.page.toString(),
-        limit: "50",
+        limit: "25", // groups (patient + order date) per page
       });
       if (activeFilters.search) queryParams.append("search", activeFilters.search);
       if (activeFilters.startDate) queryParams.append("startDate", activeFilters.startDate);
@@ -80,6 +83,10 @@ export default function LaboratoryArchivePage() {
   };
 
   const results = data?.data || [];
+  // The server already pages by whole patient + order-date groups; this lays them out.
+  const groups = groupByPatientAndDate(results, (inv: any) => inv.patientId ?? inv.encounter?.patient?.id);
+  const fmtDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-GB") : "—");
+  const fmtTime = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "");
 
   return (
     <>
@@ -147,7 +154,9 @@ export default function LaboratoryArchivePage() {
             <div>
               <div className="section-title">Completed Results</div>
               <div className="section-subtitle">
-                {data ? `Found ${data.pagination.total} records (Page ${page} of ${data.pagination.totalPages || 1})` : "Loading..."}
+                {data
+                  ? `Found ${data.pagination.total} results in ${data.pagination.totalGroups ?? data.pagination.total} orders, grouped by patient and order date, newest first (Page ${page} of ${data.pagination.totalPages || 1})`
+                  : "Loading..."}
               </div>
             </div>
             
@@ -165,41 +174,64 @@ export default function LaboratoryArchivePage() {
             <table className="emr-table">
               <thead>
                 <tr>
-                  <th>Date Completed</th>
-                  <th>Test Name</th>
+                  <th>Date Ordered</th>
                   <th>Patient Name</th>
                   <th>Hospital Number</th>
                   <th>Phone Number</th>
                   <th>Requesting Doctor</th>
+                  <th>Test Name</th>
+                  <th>Date Completed</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {isLoading ? (
-                  <tr><td colSpan={7} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>Loading records...</td></tr>
-                ) : results.length === 0 ? (
-                  <tr><td colSpan={7} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No records match your filters.</td></tr>
+                  <tr><td colSpan={8} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>Loading records...</td></tr>
+                ) : groups.length === 0 ? (
+                  <tr><td colSpan={8} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No records match your filters.</td></tr>
                 ) : (
-                  results.map((inv) => (
-                    <tr key={inv.id}>
-                      <td style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
-                        {inv.resultedAt ? new Date(inv.resultedAt).toLocaleDateString("en-GB") : "—"}<br />
-                        {inv.resultedAt ? new Date(inv.resultedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : ""}
-                      </td>
-                      <td style={{ fontWeight: 600 }}>{inv.service?.name}</td>
-                      <td style={{ fontWeight: 500 }}>{inv.encounter?.patient?.firstName} {inv.encounter?.patient?.lastName}</td>
-                      <td style={{ color: "var(--text-muted)" }}>{inv.encounter?.patient?.hospitalNumber}</td>
-                      <td style={{ color: "var(--text-muted)" }}>{inv.encounter?.patient?.phone || "—"}</td>
-                      <td style={{ color: "var(--text-muted)" }}>
-                        {inv.encounter?.doctor ? `Dr. ${inv.encounter.doctor.firstName} ${inv.encounter.doctor.lastName}` : "—"}
-                      </td>
-                      <td>
-                        <Link href={`/laboratory/result/${inv.id}`} className="btn btn-primary btn-sm">
-                          📄 View Result
-                        </Link>
-                      </td>
-                    </tr>
-                  ))
+                  groups.map((g) => {
+                    const first: any = g.items[0];
+                    const patient = first.encounter?.patient;
+                    const doctor = first.encounter?.doctor;
+                    const span = g.items.length;
+                    // Patient columns are shown once per group (rowSpan) so each
+                    // patient's order for a day reads as one block.
+                    const groupCell = { verticalAlign: "top" as const, borderTop: "2px solid var(--border-color)" };
+                    return (
+                      <React.Fragment key={g.key}>
+                        {g.items.map((inv: any, i: number) => (
+                          <tr key={inv.id}>
+                            {i === 0 && (
+                              <>
+                                <td rowSpan={span} style={{ ...groupCell, color: "var(--teal-400)", fontSize: "0.85rem", whiteSpace: "nowrap" }}>
+                                  {fmtDate(g.latestOrderedAt)}<br />{fmtTime(g.latestOrderedAt)}
+                                </td>
+                                <td rowSpan={span} style={{ ...groupCell, fontWeight: 600 }}>
+                                  {patient?.firstName} {patient?.lastName}
+                                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 400 }}>{span} {span === 1 ? "test" : "tests"}</div>
+                                </td>
+                                <td rowSpan={span} style={{ ...groupCell, color: "var(--text-muted)" }}>{patient?.hospitalNumber}</td>
+                                <td rowSpan={span} style={{ ...groupCell, color: "var(--text-muted)" }}>{patient?.phone || "—"}</td>
+                                <td rowSpan={span} style={{ ...groupCell, color: "var(--text-muted)" }}>
+                                  {doctor ? `Dr. ${doctor.firstName} ${doctor.lastName}` : "—"}
+                                </td>
+                              </>
+                            )}
+                            <td style={{ fontWeight: 600, ...(i === 0 ? { borderTop: "2px solid var(--border-color)" } : {}) }}>{inv.service?.name}</td>
+                            <td style={{ color: "var(--text-muted)", fontSize: "0.85rem", ...(i === 0 ? { borderTop: "2px solid var(--border-color)" } : {}) }}>
+                              {fmtDate(inv.resultedAt)} {fmtTime(inv.resultedAt)}
+                            </td>
+                            <td style={i === 0 ? { borderTop: "2px solid var(--border-color)" } : undefined}>
+                              <Link href={`/laboratory/result/${inv.id}`} className="btn btn-primary btn-sm">
+                                📄 View Result
+                              </Link>
+                            </td>
+                          </tr>
+                        ))}
+                      </React.Fragment>
+                    );
+                  })
                 )}
               </tbody>
             </table>
