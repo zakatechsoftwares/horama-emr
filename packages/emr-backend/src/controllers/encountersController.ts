@@ -238,8 +238,11 @@ router.post(
     if (targetVisitId) {
       const inv = await prisma.invoice.findUnique({ where: { encounterId: enc.id } });
       // INSURANCE and CORPORATE_DEFERRED are both cleared at the HMO desk rather than
-      // blocking the visit on immediate cashier payment.
-      const hasUnpaidInvoice = inv && Number(inv.balanceDue) > 0 && inv.paymentType !== "INSURANCE" && inv.paymentType !== "CORPORATE_DEFERRED";
+      // blocking the visit on immediate cashier payment. FAMILY_DEFERRED is auto-cleared
+      // onto the family's balance and kept out of the cashier's queue (its balanceDue
+      // stays > 0 until the family settles), so parking it at WAITING_PAYMENT left the
+      // visit there for good — nobody ever takes a payment on it.
+      const hasUnpaidInvoice = inv && Number(inv.balanceDue) > 0 && inv.paymentType !== "INSURANCE" && inv.paymentType !== "CORPORATE_DEFERRED" && inv.paymentType !== "FAMILY_DEFERRED";
       const hasPrescriptions = enc.prescriptions && enc.prescriptions.length > 0;
       const hasInvestigations = enc.investigations && enc.investigations.length > 0;
 

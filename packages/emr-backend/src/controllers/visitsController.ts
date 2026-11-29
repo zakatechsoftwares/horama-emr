@@ -3,7 +3,8 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { notifyRoles, notifyVisitStatusRoles, rolesForVisitStatus } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
-import { generateInvoiceForEncounter, chargeDeferredAccount, autoDeductFamilyAccountBalance, advanceVisitAfterPayment } from "../services/invoiceService";
+import { generateInvoiceForEncounter, chargeDeferredAccount, autoDeductFamilyAccountBalance, advanceVisitAfterPayment, withBillingPaymentType } from "../services/invoiceService";
+import type { PaymentType } from "@prisma/client";
 import { generateInvoiceNumber } from "../services/numberService";
 
 const router = Router();
@@ -185,7 +186,7 @@ router.post(
     // Validate the service + fetch the patient's payment-type details up front, before
     // creating anything, so a bad request can't leave a half-created visit behind.
     let registrationService: { id: string; name: string; price: any } | null = null;
-    let feePatient: { id: string; paymentType: string; familyProfileId: string | null; corporateOrganizationId: string | null } | null = null;
+    let feePatient: { id: string; paymentType: PaymentType; familyProfileId: string | null; corporateOrganizationId: string | null } | null = null;
     if (registrationServiceId) {
       registrationService = await prisma.service.findUnique({
         where: { id: registrationServiceId },
@@ -199,6 +200,8 @@ router.post(
         select: { id: true, paymentType: true, familyProfileId: true, corporateOrganizationId: true },
       });
       if (!feePatient) return res.status(404).json({ error: "Patient not found" });
+      // Bill under the family-resolved type (see getBillingPaymentType).
+      feePatient = await withBillingPaymentType(feePatient);
     }
 
     const visit = await prisma.visit.create({

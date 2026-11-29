@@ -2,6 +2,7 @@ import prisma from "../lib/prisma";
 import { generateInvoiceNumber, generateReceiptNumber } from "./numberService";
 import { notifyRoles, rolesForInvestigationCategories, notifyVisitStatusRoles } from "../lib/notify";
 import { NotificationType, UserRole, getPacksNeeded } from "@emr/shared";
+import type { PaymentType } from "@prisma/client";
 import { findVisitForEncounter, nextVisitStatusForEncounter } from "./visitProgressService";
 
 /**
@@ -95,6 +96,38 @@ export async function advanceVisitAfterPayment(invoiceId: string): Promise<void>
     `${patientName} has paid and is now ${nextStatus.replace(/_/g, " ").toLowerCase()}`,
     { action: "STATUS_UPDATE", visitId: updatedVisit.id, status: updatedVisit.status, patientName }
   );
+}
+
+/**
+ * The payment type to bill a FAMILY_ACCOUNT/FAMILY_DEFERRED patient under right now,
+ * worked out from their family rather than trusted from Patient.paymentType:
+ * - membership still awaiting approval (familyApprovalStatus PENDING/REJECTED) or no
+ *   family linked: OUT_OF_POCKET — the family hasn't agreed to pay yet, so the
+ *   invoice goes to the cashier instead of being auto-cleared onto the family;
+ * - otherwise the family's own setup decides, exactly as resolveFamilyPaymentType in
+ *   patientsController does on registration: a credit limit means FAMILY_DEFERRED,
+ *   none means FAMILY_ACCOUNT (prepaid deposit). Patient.paymentType can drift from
+ *   that (older records, a family switched between deposit and deferred), and a
+ *   FAMILY_ACCOUNT patient in a deferred family can never pay — the auto-deduction
+ *   needs a positive balance, which a deferred family's never is.
+ * Every other payment type is returned unchanged.
+ */
+export async function getBillingPaymentType(patient: { id: string; paymentType: PaymentType }): Promise<PaymentType> {
+  if (patient.paymentType !== "FAMILY_ACCOUNT" && patient.paymentType !== "FAMILY_DEFERRED") return patient.paymentType;
+  const row = await prisma.patient.findUnique({
+    where: { id: patient.id },
+    select: { familyApprovalStatus: true, familyProfile: { select: { creditLimit: true } } },
+  });
+  if (!row?.familyProfile) return "OUT_OF_POCKET";
+  if (row.familyApprovalStatus === "PENDING" || row.familyApprovalStatus === "REJECTED") return "OUT_OF_POCKET";
+  return row.familyProfile.creditLimit !== null ? "FAMILY_DEFERRED" : "FAMILY_ACCOUNT";
+}
+
+/** The patient with paymentType replaced by getBillingPaymentType — pass this, not
+ * the raw patient, to chargeDeferredAccount/autoDeductFamilyAccountBalance and use
+ * its paymentType on any new invoice. */
+export async function withBillingPaymentType<T extends { id: string; paymentType: PaymentType }>(patient: T): Promise<T> {
+  return { ...patient, paymentType: await getBillingPaymentType(patient) };
 }
 
 type DeferredPatient = {
@@ -478,12 +511,19 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   // the family's pooled account (see chargeDeferredAccount) instead of the patient.
   // CORPORATE_DEFERRED keeps its existing HMO-desk-cleared review flow and is
   // intentionally excluded from auto-clear (it still pools onto the org's balance).
-  const isFamilyDeferred = encounter.patient.paymentType === "FAMILY_DEFERRED";
-  const isDeferredType = isFamilyDeferred || encounter.patient.paymentType === "CORPORATE_DEFERRED";
+  //
+  // Billed under the invoice's own payment type when appending to one a quick order
+  // already opened (so one invoice never mixes cashier-collected and family-charged
+  // lines), otherwise under the family-resolved type — see getBillingPaymentType.
+  const billingPatient = existing
+    ? { ...encounter.patient, paymentType: existing.paymentType }
+    : await withBillingPaymentType(encounter.patient);
+  const isFamilyDeferred = billingPatient.paymentType === "FAMILY_DEFERRED";
+  const isDeferredType = isFamilyDeferred || billingPatient.paymentType === "CORPORATE_DEFERRED";
 
   // Broadcast to appropriate roles based on payment type — INSURANCE and
   // CORPORATE_DEFERRED are both cleared at the HMO desk (Receptionist), not the Cashier.
-  const targetRoles = (encounter.patient.paymentType === "INSURANCE" || encounter.patient.paymentType === "CORPORATE_DEFERRED")
+  const targetRoles = (billingPatient.paymentType === "INSURANCE" || billingPatient.paymentType === "CORPORATE_DEFERRED")
     ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT]
     : [UserRole.CASHIER, UserRole.ACCOUNTANT];
 
@@ -530,13 +570,13 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
       await recalculateInsuranceInvoice(existing.id);
     }
     if (isDeferredType) {
-      await chargeDeferredAccount(encounter.patient, addedTotal, {
+      await chargeDeferredAccount(billingPatient, addedTotal, {
         invoiceId: existing.id,
         processedById: encounter.doctorId,
         notes: `Invoice ${existing.invoiceNo}`,
       });
     }
-    familyAccountAutoCleared = await autoDeductFamilyAccountBalance(encounter.patient, addedTotal, {
+    familyAccountAutoCleared = await autoDeductFamilyAccountBalance(billingPatient, addedTotal, {
       invoiceId: existing.id,
       processedById: encounter.doctorId,
       notes: `Invoice ${existing.invoiceNo}`,
@@ -551,7 +591,7 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
         invoiceNo,
         patientId: encounter.patientId,
         encounterId,
-        paymentType: encounter.patient.paymentType,
+        paymentType: billingPatient.paymentType,
         totalAmount: addedTotal,
         netAmount: addedTotal,
         balanceDue: addedTotal,
@@ -566,13 +606,13 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
       },
     });
     if (isDeferredType) {
-      await chargeDeferredAccount(encounter.patient, addedTotal, {
+      await chargeDeferredAccount(billingPatient, addedTotal, {
         invoiceId: invoice.id,
         processedById: encounter.doctorId,
         notes: `Invoice ${invoice.invoiceNo}`,
       });
     }
-    familyAccountAutoCleared = await autoDeductFamilyAccountBalance(encounter.patient, addedTotal, {
+    familyAccountAutoCleared = await autoDeductFamilyAccountBalance(billingPatient, addedTotal, {
       invoiceId: invoice.id,
       processedById: encounter.doctorId,
       notes: `Invoice ${invoice.invoiceNo}`,

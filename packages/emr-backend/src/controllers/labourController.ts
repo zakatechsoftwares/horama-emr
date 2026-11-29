@@ -6,7 +6,7 @@ import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { evaluateAlerts } from "../utils/labourAlertEngine";
 import { generateInvoiceNumber } from "../services/numberService";
-import { chargeDeferredAccount, autoDeductFamilyAccountBalance } from "../services/invoiceService";
+import { chargeDeferredAccount, autoDeductFamilyAccountBalance, withBillingPaymentType } from "../services/invoiceService";
 
 const router = Router();
 
@@ -331,7 +331,9 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
 
     // --- Auto Generate Bill for the Delivery (once, not per baby) ---
     try {
-      const patient = await prisma.patient.findUnique({ where: { id: patientId } });
+      const rawPatient = await prisma.patient.findUnique({ where: { id: patientId } });
+      // Bill under the family-resolved type (see getBillingPaymentType).
+      const patient = rawPatient ? await withBillingPaymentType(rawPatient) : null;
       if (patient && serviceId && !hasActiveTheaterCase) {
         let service = await prisma.service.findUnique({
           where: { id: serviceId }
