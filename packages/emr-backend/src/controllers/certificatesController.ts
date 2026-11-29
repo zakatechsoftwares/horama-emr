@@ -17,7 +17,7 @@ const generateCertNumber = async (prefix: string) => {
 import { generateInvoiceNumber } from "../services/numberService";
 import { notifyRoles } from "../lib/notify";
 import { NotificationType } from "@emr/shared";
-import { chargeDeferredAccount, autoDeductFamilyAccountBalance } from "../services/invoiceService";
+import { chargeDeferredAccount, autoDeductFamilyAccountBalance, withBillingPaymentType } from "../services/invoiceService";
 
 // POST /api/certificates/apply-report
 router.post(
@@ -169,8 +169,10 @@ router.post(
         return res.status(400).json({ error: "patientId and clinicalSummary are required" });
       }
 
-      const patient = await prisma.patient.findUnique({ where: { id: patientId } });
-      if (!patient) return res.status(404).json({ error: "Patient not found" });
+      const rawPatient = await prisma.patient.findUnique({ where: { id: patientId } });
+      if (!rawPatient) return res.status(404).json({ error: "Patient not found" });
+      // Bill under the family-resolved type (see getBillingPaymentType).
+      const patient = await withBillingPaymentType(rawPatient);
 
       const price = feeAmount ? parseFloat(feeAmount) : 5000;
       const invoiceNo = await generateInvoiceNumber();

@@ -41,15 +41,27 @@ router.patch(
   async (req: AuthRequest, res: Response) => {
     const { familyName, contactPhone, contactEmail, creditLimit } = req.body;
     try {
+      // null/"" clears the limit (the admin page sends null when switching a family to
+      // DEPOSIT) — parseFloat(null) is NaN, which the update would reject.
+      const parsedLimit = creditLimit === undefined ? undefined : creditLimit === null || creditLimit === "" ? null : parseFloat(creditLimit);
       const family = await prisma.familyProfile.update({
         where: { id: (req.params.id as string) },
         data: { 
           familyName, 
           contactPhone, 
           contactEmail,
-          creditLimit: creditLimit !== undefined ? parseFloat(creditLimit) : undefined
+          creditLimit: parsedLimit,
         },
       });
+      // A credit limit is what makes a family DEFERRED rather than a DEPOSIT wallet
+      // (see resolveFamilyPaymentType in patientsController) — switching it must move
+      // every member over too, or they keep billing under the old type.
+      if (parsedLimit !== undefined) {
+        await prisma.patient.updateMany({
+          where: { familyProfileId: family.id, paymentType: { in: ["FAMILY_ACCOUNT", "FAMILY_DEFERRED"] } },
+          data: { paymentType: family.creditLimit !== null ? "FAMILY_DEFERRED" : "FAMILY_ACCOUNT" },
+        });
+      }
       return res.json(family);
     } catch (err: any) {
       return res.status(400).json({ error: "Failed to update Family Profile" });
