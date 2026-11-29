@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
@@ -279,7 +280,7 @@ function VitalsModal({ recordId, onClose, onSaved }: { recordId: string; onClose
     }
   };
 
-  return (
+  return createPortal(
     <div className="modal-backdrop" style={{ zIndex: 2147483647 }}>
       <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 420, padding: 28 }}>
         <h3 style={{ margin: "0 0 16px" }}>Record Monitoring Vitals</h3>
@@ -298,7 +299,8 @@ function VitalsModal({ recordId, onClose, onSaved }: { recordId: string; onClose
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -322,7 +324,7 @@ function ReactionModal({ recordId, onClose, onSaved }: { recordId: string; onClo
     }
   };
 
-  return (
+  return createPortal(
     <div className="modal-backdrop" style={{ zIndex: 2147483647 }}>
       <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 460, padding: 28 }}>
         <h3 style={{ margin: "0 0 16px", color: "var(--red-400)" }}>⚠️ Log Transfusion Reaction</h3>
@@ -349,6 +351,7 @@ function ReactionModal({ recordId, onClose, onSaved }: { recordId: string; onClo
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
