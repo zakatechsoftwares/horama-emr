@@ -12,6 +12,7 @@ import { format } from "date-fns";
 
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Patient { id: string; hospitalNumber: string; firstName: string; lastName: string;
   dob: string | null;
@@ -23,7 +24,7 @@ interface Patient { id: string; hospitalNumber: string; firstName: string; lastN
 export default function DoctorPatientsPage() {
   const router = useRouter();
   const { user } = useAuthStore();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSessionState("search", "");
   const [checkingIn, setCheckingIn] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({

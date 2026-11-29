@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Admission {
   id: string;
@@ -23,7 +24,7 @@ interface Admission {
 }
 
 export default function DoctorInpatientsPage() {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
   const { data: admissions = [], isLoading } = useQuery<Admission[]>({
     queryKey: ["doctor-admissions"],
     queryFn: () => api.get(`/admissions?status=ACTIVE`).then((r) => r.data),

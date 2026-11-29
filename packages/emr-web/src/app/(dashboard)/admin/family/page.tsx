@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface FamilyProfile {
   id: string;
@@ -24,7 +25,7 @@ export default function FamilyProfilesPage() {
   const [form, setForm] = useState({ familyName: "", contactPhone: "", contactEmail: "", creditLimit: "", accountType: "DEPOSIT" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
 
   const { data: families = [], refetch } = useQuery<FamilyProfile[]>({
     queryKey: ["family-profiles"],

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useParams } from "next/navigation";
+import { useGoBack } from "@/hooks/useGoBack";
 import { useAuthStore } from "@/store/authStore";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -8,7 +9,7 @@ import { NotificationType, UserRole } from "@emr/shared";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { useUIStore } from "@/store/uiStore";
 import { playAlertTone, unlockAudioAlert } from "@/lib/audioAlert";
-import { X } from "lucide-react";
+import { X, ArrowLeft } from "lucide-react";
 
 interface Notification {
   id: string;
@@ -129,6 +130,14 @@ function getNotificationLink(n: Notification, role?: UserRole): string | null {
 interface TopBarProps {
   title: string;
   subtitle?: string;
+  /**
+   * Show a "Back" button that returns to the previous page exactly as it was
+   * left (scroll, filters, tab). Defaults to on for detail pages — any route
+   * with a dynamic segment such as /cashier/invoices/[id] — and off elsewhere.
+   */
+  showBack?: boolean;
+  /** Where Back goes when there's no previous in-app page (refresh, pasted link). */
+  backFallback?: string;
 }
 
 // Notification types that mean "a new item landed in someone's queue" — these are
@@ -147,9 +156,13 @@ const QUEUE_ALERT_TYPES: NotificationType[] = [
   NotificationType.SYSTEM_MESSAGE,
 ];
 
-export function TopBar({ title, subtitle }: TopBarProps) {
+export function TopBar({ title, subtitle, showBack, backFallback }: TopBarProps) {
   const { user } = useAuthStore();
   const router = useRouter();
+  const params = useParams();
+  const isDetailPage = !!params && Object.keys(params).length > 0;
+  const backVisible = showBack ?? isDetailPage;
+  const goBack = useGoBack(backFallback);
   const [showNotifs, setShowNotifs] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
@@ -255,6 +268,20 @@ export function TopBar({ title, subtitle }: TopBarProps) {
       >
         ☰
       </button>
+
+      {/* Back — returns to the previous page where the user left it */}
+      {backVisible && (
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => goBack()}
+          title="Back to previous page"
+          aria-label="Back to previous page"
+          style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}
+        >
+          <ArrowLeft size={16} /> <span className="topbar-back-label">Back</span>
+        </button>
+      )}
 
       {/* Title */}
       <div style={{ flex: 1, minWidth: 0 }}>

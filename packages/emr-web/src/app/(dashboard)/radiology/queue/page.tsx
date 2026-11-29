@@ -11,6 +11,7 @@ import { Radio } from "lucide-react";
 import { VolusonIntegrationModal } from "@/components/radiology/VolusonIntegrationModal";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Investigation {
   id: string;
@@ -25,7 +26,7 @@ interface Investigation {
 }
 
 export default function RadiologyQueuePage() {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
   const [showVolusonModal, setShowVolusonModal] = useState(false);
 
   const { data: queue = [], isLoading, refetch } = useQuery<Investigation[]>({
