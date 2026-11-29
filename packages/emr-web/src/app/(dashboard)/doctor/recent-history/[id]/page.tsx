@@ -1,17 +1,18 @@
 "use client";
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useGoBack } from "@/hooks/useGoBack";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { DebtBadge, DebtBanner } from "@/components/DebtBadge";
-import Link from "next/link";
 import ConsentHistoryPanel from "@/components/consent/ConsentHistoryPanel";
 import { PatientHistoryModal, resolveConsultationTypeLabel } from "@/components/PatientHistoryModal";
 
 export default function DoctorRecentPatientHistoryPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const goBack = useGoBack();
   const [showHistoryModal, setShowHistoryModal] = useState(false);
 
   const { data: patient, isLoading } = useQuery({
@@ -125,9 +126,9 @@ export default function DoctorRecentPatientHistoryPage() {
 
           {/* Action buttons (No Maternity Folder button) */}
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            <Link href="/doctor" className="btn btn-secondary btn-sm">
-              ← Back to Workstation
-            </Link>
+            <button type="button" onClick={() => goBack("/doctor")} className="btn btn-secondary btn-sm">
+              ← Back
+            </button>
             <button className="btn btn-secondary btn-sm" onClick={() => setShowHistoryModal(true)}>
               📖 View Medical History
             </button>

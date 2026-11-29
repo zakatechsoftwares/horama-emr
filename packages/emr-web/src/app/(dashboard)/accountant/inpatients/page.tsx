@@ -8,12 +8,13 @@ import { NotificationType } from "@emr/shared";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
+import { useSessionState } from "@/hooks/useSessionState";
 
 export default function AccountantInpatientsPage() {
   const router = useRouter();
   const [navigatingId, setNavigatingId] = useState<string | null>(null);
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm, setSearchTerm] = useSessionState("searchTerm", "");
 
   const { data: rawAdmissions = [], refetch, isLoading } = useQuery({
     queryKey: ["cashier-inpatients"],

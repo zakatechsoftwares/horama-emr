@@ -8,6 +8,7 @@ import { NotificationType } from "@emr/shared";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
+import { useSessionState } from "@/hooks/useSessionState";
 
 export default function CashierInpatientsPage() {
   const router = useRouter();
@@ -60,7 +61,7 @@ export default function CashierInpatientsPage() {
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
   const [requestingClearance, setRequestingClearance] = useState<string | null>(null);
   const [clearanceReason, setClearanceReason] = useState("");
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm, setSearchTerm] = useSessionState("searchTerm", "");
 
   const filteredGroupedPatients = groupedPatients.filter((p: any) => {
     const fullName = `${p.patient.firstName} ${p.patient.lastName}`.toLowerCase();

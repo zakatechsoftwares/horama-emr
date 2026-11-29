@@ -8,6 +8,7 @@ import { Eye } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Invoice {
   id: string;
@@ -37,10 +38,10 @@ export default function CorporateDeskPage() {
 
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
-  const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED">("PENDING");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [monthFilter, setMonthFilter] = useState("");
-  const [companyFilter, setCompanyFilter] = useState("ALL");
+  const [activeTab, setActiveTab] = useSessionState<"PENDING" | "CLEARED">("activeTab", "PENDING");
+  const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
+  const [monthFilter, setMonthFilter] = useSessionState("monthFilter", "");
+  const [companyFilter, setCompanyFilter] = useSessionState("companyFilter", "ALL");
 
   const distinctCompanies = Array.from(new Set(invoices.map(i => i.patient.corporateOrganization?.name).filter(Boolean)));
 

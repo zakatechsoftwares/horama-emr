@@ -626,6 +626,11 @@ div[style*="overflowX"] .emr-table thead th,
   .topbar-time {
     display: none;
   }
+
+  /* Back button shrinks to just the arrow on phones */
+  .topbar-back-label {
+    display: none;
+  }
 }
 
 @media print {

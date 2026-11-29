@@ -8,6 +8,7 @@ import { DirectLabOrderModal } from "./DirectLabOrderModal";
 import { ApplyMedicalReportModal } from "@/components/ApplyMedicalReportModal";
 import toast from "react-hot-toast";
 import { useDebtors } from "@/hooks/useDebtors";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Patient { id: string; hospitalNumber: string; firstName: string; lastName: string;
   dob: string | null;
@@ -39,8 +40,8 @@ function amountOwed(p: Patient, ownDebt: number): number {
 
 export default function PatientSearchPage() {
   const { getDebt } = useDebtors();
-  const [q, setQ] = useState("");
-  const [search, setSearch] = useState("");
+  const [q, setQ] = useSessionState("q", "");
+  const [search, setSearch] = useSessionState("search", "");
   const [labOrderPatient, setLabOrderPatient] = useState<{ id: string; firstName: string; lastName: string } | null>(null);
   const [reportPatient, setReportPatient] = useState<{ id: string; firstName: string; lastName: string; hospitalNumber?: string } | null>(null);
 

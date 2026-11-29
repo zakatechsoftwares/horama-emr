@@ -1,5 +1,6 @@
 "use client";
 import { useParams, useRouter } from "next/navigation";
+import { useGoBack } from "@/hooks/useGoBack";
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import { useReactToPrint } from "react-to-print";
@@ -10,6 +11,7 @@ import { TopBar } from "@/components/TopBar";
 export default function ConsentPrintPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const goBack = useGoBack();
   const printRef = useRef<HTMLDivElement>(null);
 
   const { data: consent, isLoading } = useQuery({
@@ -50,7 +52,7 @@ export default function ConsentPrintPage() {
       <div className="page-content" style={{ paddingBottom: 60 }}>
         {/* Actions */}
         <div className="no-print" style={{ maxWidth: 820, margin: "0 auto 20px", display: "flex", gap: 12, justifyContent: "flex-end" }}>
-          <button className="btn btn-secondary" onClick={() => router.push(`/doctor/patients/${consent.patientId}`)}>
+          <button className="btn btn-secondary" onClick={() => goBack(`/doctor/patients/${consent.patientId}`)}>
             ← Back
           </button>
           <button className="btn btn-primary" onClick={() => handlePrint()}>

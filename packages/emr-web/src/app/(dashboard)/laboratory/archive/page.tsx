@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import Link from "next/link";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface ArchiveResponse {
   data: any[];
@@ -23,13 +24,13 @@ interface Service {
 }
 
 export default function LaboratoryArchivePage() {
-  const [search, setSearch] = useState("");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [serviceId, setServiceId] = useState("");
-  const [page, setPage] = useState(1);
+  const [search, setSearch] = useSessionState("search", "");
+  const [startDate, setStartDate] = useSessionState("startDate", "");
+  const [endDate, setEndDate] = useSessionState("endDate", "");
+  const [serviceId, setServiceId] = useSessionState("serviceId", "");
+  const [page, setPage] = useSessionState("page", 1);
 
-  const [activeFilters, setActiveFilters] = useState({ search: "", startDate: "", endDate: "", serviceId: "", page: 1 });
+  const [activeFilters, setActiveFilters] = useSessionState("activeFilters", { search: "", startDate: "", endDate: "", serviceId: "", page: 1 });
 
   const { data: services = [] } = useQuery<Service[]>({
     queryKey: ["services"],

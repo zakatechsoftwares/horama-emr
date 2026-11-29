@@ -8,6 +8,7 @@ import { AncBookingDto } from "@emr/shared";
 import { useAuthStore } from "@/store/authStore";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { bloodGroupLabel } from "@/lib/bloodLabels";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface BookingWithPatient extends AncBookingDto {
   patient: {
@@ -23,10 +24,10 @@ interface BookingWithPatient extends AncBookingDto {
 
 export default function MaternityDashboardPage() {
   const { user } = useAuthStore();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [trimesterFilter, setTrimesterFilter] = useState("ALL");
-  const [parityFilter, setParityFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ACTIVE");
+  const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
+  const [trimesterFilter, setTrimesterFilter] = useSessionState("trimesterFilter", "ALL");
+  const [parityFilter, setParityFilter] = useSessionState("parityFilter", "ALL");
+  const [statusFilter, setStatusFilter] = useSessionState("statusFilter", "ACTIVE");
 
   const { data: bookings = [], isLoading } = useQuery<BookingWithPatient[]>({
     queryKey: ["anc-active-bookings"],
