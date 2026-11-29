@@ -204,6 +204,14 @@ router.post(
       feePatient = await withBillingPaymentType(feePatient);
     }
 
+    // A registration service priced at ₦0 means there's no fee to collect: no
+    // invoice is created and the visit goes straight into the normal queue (triage,
+    // or the doctor) instead of being parked at WAITING_PAYMENT with nothing to pay.
+    if (registrationService && Number(registrationService.price) <= 0) {
+      registrationService = null;
+      feePatient = null;
+    }
+
     const visit = await prisma.visit.create({
       data: {
         patientId,

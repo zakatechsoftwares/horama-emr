@@ -4,6 +4,7 @@ import { authenticate, authorize, AuthRequest } from "../middleware/authMiddlewa
 import { UserRole, NURSE_PRESCRIBABLE_DRUG_CATEGORIES, getPacksNeeded } from "@emr/shared";
 import { NEAR_EXPIRY_DAYS } from "../services/stockAlertService";
 import { advanceVisitAfterClinicalWork } from "../services/visitProgressService";
+import { statusAfterCharge } from "../lib/invoiceStatus";
 
 const router = Router();
 router.use(authenticate);
@@ -885,7 +886,7 @@ router.post("/dispense/:lineId/devices", authorize(UserRole.PHARMACIST, UserRole
           totalAmount: newTotal,
           netAmount: newTotal,
           balanceDue: newBalance,
-          status: newBalance <= 0 ? "PAID" : paidAmount > 0 ? "PARTIAL" : invoice.status,
+          status: statusAfterCharge(newBalance, paidAmount, invoice.status),
           // Surfaces to the cashier that this already-cleared invoice has fresh,
           // uncollected balance — see the field comment on Invoice.hasUnclearedAddition.
           hasUnclearedAddition: invoice.isClearedToQueue && newBalance > 0,
