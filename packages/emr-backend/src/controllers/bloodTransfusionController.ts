@@ -4,6 +4,7 @@ import { authenticate, authorize, AuthRequest } from "../middleware/authMiddlewa
 import { notifyRoles, notifyUser } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { generateBloodUnitNumber } from "../services/numberService";
+import { statusAfterCharge } from "../lib/invoiceStatus";
 
 const router = Router();
 router.use(authenticate);
@@ -225,7 +226,15 @@ router.post("/requests", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req:
         const newBalance = Math.max(0, newNet - Number(invoice.paidAmount));
         await prisma.invoice.update({
           where: { id: invoice.id },
-          data: { totalAmount: newTotal, netAmount: newNet, balanceDue: newBalance },
+          data: {
+            totalAmount: newTotal,
+            netAmount: newNet,
+            balanceDue: newBalance,
+            // Reopens a PAID (e.g. created-free) invoice now that a blood charge is
+            // owed, and flags an already-cleared one to the cashier.
+            status: statusAfterCharge(newBalance, Number(invoice.paidAmount), invoice.status),
+            hasUnclearedAddition: (invoice.isClearedToQueue || invoice.isClearedForInpatient) && newBalance > 0 && invoice.paymentType !== "FAMILY_DEFERRED",
+          },
         });
       }
     }

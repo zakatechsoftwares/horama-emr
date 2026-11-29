@@ -11,6 +11,7 @@ import { generateInvoiceNumber, generateLabResultNumber } from "../services/numb
 import { recalculateInsuranceInvoice, chargeDeferredAccount, autoDeductFamilyAccountBalance, withBillingPaymentType } from "../services/invoiceService";
 import { investigationToFhirDiagnosticReport } from "../services/fhirMcsMapper";
 import { advanceVisitAfterClinicalWork } from "../services/visitProgressService";
+import { statusAfterCharge } from "../lib/invoiceStatus";
 
 const router = Router();
 router.use(authenticate);
@@ -364,7 +365,7 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
     const newNet = Math.max(0, newTotal - Number(existingInvoice.discount));
     const newBalance = Math.max(0, newNet - Number(existingInvoice.paidAmount));
     const isNowFullyPaid = newBalance <= 0;
-    const newStatus = isNowFullyPaid ? "PAID" : (Number(existingInvoice.paidAmount) > 0 ? "PARTIAL" : existingInvoice.status);
+    const newStatus = statusAfterCharge(newBalance, Number(existingInvoice.paidAmount), existingInvoice.status);
     await prisma.invoice.update({
       where: { id: existingInvoice.id },
       data: {
@@ -412,9 +413,13 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
         totalAmount: totalPrice,
         netAmount: totalPrice,
         balanceDue: totalPrice,
-        status: "ISSUED",
+        // A ₦0 test (e.g. ANC-bundled) has nothing to collect: created already PAID
+        // and cleared so lab gets the go-ahead and the cashier never sees it. A later
+        // charge on this invoice reopens it (statusAfterCharge).
+        status: totalPrice === 0 ? "PAID" : "ISSUED",
         issuedAt: new Date(),
-        isClearedToQueue: isFamilyDeferred,
+        ...(totalPrice === 0 ? { paidAt: new Date() } : {}),
+        isClearedToQueue: totalPrice === 0 || isFamilyDeferred,
         fullyGenerated: false,
         lines: { create: [{ serviceId: service.id, description: service.name, quantity: 1, unitPrice: service.price, totalPrice }] },
       },
@@ -451,7 +456,8 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
     );
   }
 
-  await notifyRoles(
+  // Nothing new to collect for a ₦0 test — don't page the cashier/accountant.
+  if (totalPrice > 0) await notifyRoles(
     (patient.paymentType === "INSURANCE" || patient.paymentType === "CORPORATE_DEFERRED") ? [UserRole.RECEPTIONIST, UserRole.ACCOUNTANT] : [UserRole.CASHIER, UserRole.ACCOUNTANT],
     NotificationType.INVOICE_GENERATED,
     "New Invoice Generated",
