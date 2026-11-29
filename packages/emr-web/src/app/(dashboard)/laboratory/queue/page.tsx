@@ -13,6 +13,7 @@ import { PrintableLabReportBatch } from "@/components/print/PrintableLabReportBa
 import toast from "react-hot-toast";
 import Link from "next/link";
 import { useSessionState } from "@/hooks/useSessionState";
+import { groupByPatientAndDate } from "@/lib/groupByPatientAndDate";
 
 interface Investigation {
   id: string;
@@ -49,9 +50,10 @@ export default function LaboratoryPage() {
   const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
   const [expandedPatients, setExpandedPatients] = useSessionState<string[]>("expandedPatients", []);
 
-  const toggleExpand = (patientId: string) => {
+  // Keyed by group (patient + order date), not just patient — see groupedPatients.
+  const toggleExpand = (groupKey: string) => {
     setExpandedPatients(prev =>
-      prev.includes(patientId) ? prev.filter(p => p !== patientId) : [...prev, patientId]
+      prev.includes(groupKey) ? prev.filter(p => p !== groupKey) : [...prev, groupKey]
     );
   };
 
@@ -127,7 +129,7 @@ export default function LaboratoryPage() {
       toast.error("No completed results to print for this patient.");
       return;
     }
-    setPrintingPatientId(group.patient.id);
+    setPrintingPatientId(group.key);
     try {
       const full = await Promise.all(
         completed.map((inv: Investigation) => api.get(`/investigations/${inv.id}`).then((r) => r.data))
@@ -140,36 +142,25 @@ export default function LaboratoryPage() {
     }
   };
 
-  const groupedQueue = queue.reduce((acc, inv) => {
-    const pId = inv.encounter.patient.id;
-    if (!acc[pId]) {
-      acc[pId] = {
-        patient: inv.encounter.patient,
-        doctor: inv.encounter.doctor,
-        urgency: inv.urgency,
-        createdAt: inv.createdAt,
-        investigations: []
-      };
-    }
-    if (inv.urgency === "STAT" || (inv.urgency === "URGENT" && acc[pId].urgency !== "STAT")) {
-      acc[pId].urgency = inv.urgency;
-    }
-    acc[pId].investigations.push(inv);
-    return acc;
-  }, {} as Record<string, any>);
-
-  const groupedPatients = Object.values(groupedQueue).filter((group: any) => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    const name = `${group.patient.firstName} ${group.patient.lastName}`.toLowerCase();
-    return name.includes(q) || group.patient.hospitalNumber.toLowerCase().includes(q);
-  }).sort((a, b) => {
-    if (a.urgency === "STAT" && b.urgency !== "STAT") return -1;
-    if (b.urgency === "STAT" && a.urgency !== "STAT") return 1;
-    if (a.urgency === "URGENT" && b.urgency === "ROUTINE") return -1;
-    if (b.urgency === "URGENT" && a.urgency === "ROUTINE") return 1;
-    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-  });
+  // One row per patient per order date, newest order date first (see
+  // groupByPatientAndDate). A patient with tests ordered on two different days gets
+  // two rows. The highest urgency in each group is still shown as a badge.
+  const urgencyRank: Record<string, number> = { STAT: 0, URGENT: 1, ROUTINE: 2 };
+  const groupedPatients = groupByPatientAndDate(queue, (inv) => inv.encounter.patient.id)
+    .map((g) => ({
+      key: g.key,
+      patient: g.items[0].encounter.patient,
+      doctor: g.items[0].encounter.doctor,
+      createdAt: g.latestOrderedAt,
+      urgency: g.items.reduce((best, inv) => ((urgencyRank[inv.urgency] ?? 9) < (urgencyRank[best] ?? 9) ? inv.urgency : best), g.items[0].urgency),
+      investigations: g.items,
+    }))
+    .filter((group) => {
+      if (!searchQuery) return true;
+      const q = searchQuery.toLowerCase();
+      const name = `${group.patient.firstName} ${group.patient.lastName}`.toLowerCase();
+      return name.includes(q) || group.patient.hospitalNumber.toLowerCase().includes(q);
+    });
 
   return (
     <>
@@ -232,8 +223,8 @@ export default function LaboratoryPage() {
         <div className="table-scroll-container animate-fade-up">
           <div className="sticky-toolbar-inner" style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
-              <div className="section-title">{activeTab === "pending" ? "Pending Requests" : activeTab === "partial" ? "Partial Results" : activeTab === "disputed" ? "Disputed Results" : "Completed Results"} ({groupedPatients.length} patients)</div>
-              <div className="section-subtitle">Click a patient to view requested tests</div>
+              <div className="section-title">{activeTab === "pending" ? "Pending Requests" : activeTab === "partial" ? "Partial Results" : activeTab === "disputed" ? "Disputed Results" : "Completed Results"} ({groupedPatients.length} {groupedPatients.length === 1 ? "order" : "orders"})</div>
+              <div className="section-subtitle">Grouped by patient and order date, newest first. Click a row to view its tests.</div>
             </div>
             <div style={{ display: "flex", gap: 16 }}>
               <input 
@@ -255,7 +246,7 @@ export default function LaboratoryPage() {
                   <th>Patient Name</th>
                   <th>Hospital Number</th>
                   <th>Requesting Doctor</th>
-                  <th>Arrival Time</th>
+                  <th>Date Ordered</th>
                   <th>Tests Count</th>
                   <th>Highest Urgency</th>
                   <th>Actions</th>
@@ -266,11 +257,11 @@ export default function LaboratoryPage() {
                   <tr><td colSpan={8} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No records found in this queue.</td></tr>
                 )}
                 {groupedPatients.map((group) => {
-                  const isExpanded = expandedPatients.includes(group.patient.id);
+                  const isExpanded = expandedPatients.includes(group.key);
                   return (
-                    <React.Fragment key={group.patient.id}>
+                    <React.Fragment key={group.key}>
                       <tr
-                        onClick={() => toggleExpand(group.patient.id)}
+                        onClick={() => toggleExpand(group.key)}
                         style={{ cursor: "pointer", background: isExpanded ? "var(--bg-secondary)" : "transparent" }}
                       >
                         <td style={{ textAlign: "center", fontSize: "12px" }}>{isExpanded ? "▼" : "▶"}</td>
@@ -284,10 +275,10 @@ export default function LaboratoryPage() {
                           {activeTab === "completed" && (
                             <button
                               className="btn btn-secondary btn-sm"
-                              disabled={printingPatientId === group.patient.id}
+                              disabled={printingPatientId === group.key}
                               onClick={() => handlePrintPatient(group)}
                             >
-                              {printingPatientId === group.patient.id ? "Loading..." : "🖨️ Print Results"}
+                              {printingPatientId === group.key ? "Loading..." : "🖨️ Print Results"}
                             </button>
                           )}
                         </td>
