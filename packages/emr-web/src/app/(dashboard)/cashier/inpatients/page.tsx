@@ -132,6 +132,7 @@ export default function CashierInpatientsPage() {
               <thead>
                 <tr>
                   <th>Patient</th>
+                  <th>Payment Type</th>
                   <th>Ward / Bed</th>
                   <th>Admitted</th>
                   <th>Total Billed</th>
@@ -141,9 +142,9 @@ export default function CashierInpatientsPage() {
                 </tr>
               </thead>
               <tbody>
-                {isLoading && <tr><td colSpan={7} style={{ textAlign: "center", padding: 20 }}>Loading...</td></tr>}
+                {isLoading && <tr><td colSpan={8} style={{ textAlign: "center", padding: 20 }}>Loading...</td></tr>}
                 {!isLoading && filteredGroupedPatients.length === 0 && (
-                  <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active admissions found.</td></tr>
+                  <tr><td colSpan={8} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active admissions found.</td></tr>
                 )}
                 {filteredGroupedPatients.map((patientRecord: any) => (
                   <tr key={patientRecord.id} style={{ background: selectedPatient?.id === patientRecord.id ? "rgba(255,255,255,0.03)" : undefined }}>
@@ -151,6 +152,7 @@ export default function CashierInpatientsPage() {
                       <div style={{ fontWeight: 600 }}>{patientRecord.patient.firstName} {patientRecord.patient.lastName}</div>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{patientRecord.patient.hospitalNumber}</div>
                     </td>
+                    <td style={{ color: "var(--text-secondary)" }}>{patientRecord.patient.paymentType?.replace(/_/g, " ") || "—"}</td>
                     <td>
                       <div>{patientRecord.ward?.name || "Unassigned"}</div>
                       <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{patientRecord.bed?.bedNo || "No bed"}</div>
