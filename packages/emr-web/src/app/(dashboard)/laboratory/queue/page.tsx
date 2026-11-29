@@ -160,7 +160,11 @@ export default function LaboratoryPage() {
       const q = searchQuery.toLowerCase();
       const name = `${group.patient.firstName} ${group.patient.lastName}`.toLowerCase();
       return name.includes(q) || group.patient.hospitalNumber.toLowerCase().includes(q);
-    });
+    })
+    // Urgent requests first (STAT, then URGENT, by each group's highest urgency);
+    // within the same urgency, newest order date first. sort() is stable, so the
+    // newest-first order from groupByPatientAndDate is kept inside each level.
+    .sort((a, b) => (urgencyRank[a.urgency] ?? 9) - (urgencyRank[b.urgency] ?? 9));
 
   return (
     <>
@@ -224,7 +228,7 @@ export default function LaboratoryPage() {
           <div className="sticky-toolbar-inner" style={{ padding: "16px 24px", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
               <div className="section-title">{activeTab === "pending" ? "Pending Requests" : activeTab === "partial" ? "Partial Results" : activeTab === "disputed" ? "Disputed Results" : "Completed Results"} ({groupedPatients.length} {groupedPatients.length === 1 ? "order" : "orders"})</div>
-              <div className="section-subtitle">Grouped by patient and order date, newest first. Click a row to view its tests.</div>
+              <div className="section-subtitle">Grouped by patient and order date. STAT and urgent first, then newest first. Click a row to view its tests.</div>
             </div>
             <div style={{ display: "flex", gap: 16 }}>
               <input 
