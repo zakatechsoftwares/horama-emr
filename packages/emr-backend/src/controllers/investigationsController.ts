@@ -513,12 +513,12 @@ router.get("/dashboard", async (req: AuthRequest, res: Response) => {
 
   const allCompletedToday = await prisma.investigation.findMany({
     where: { status: "COMPLETED", resultedAt: { gte: startOfDay }, ...baseWhere },
-    orderBy: { resultedAt: "desc" },
+    orderBy: { createdAt: "desc" },
     include: {
       service: { select: { name: true } },
       encounter: {
         include: {
-          patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
+          patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true } },
           invoice: { include: { lines: { include: { hmoAuthorization: true } } } }
         }
       }
@@ -527,7 +527,10 @@ router.get("/dashboard", async (req: AuthRequest, res: Response) => {
 
   const validCompletedToday = allCompletedToday.filter(filterInv);
   const completedTodayCount = validCompletedToday.length;
-  const recentCompleted = validCompletedToday.slice(0, 5).map(inv => {
+  // All of today's completed tests (not just the latest 5): the dashboard groups them
+  // by patient and order date and shows the newest few groups, which needs every test
+  // in those groups rather than a cut that can split one patient's order.
+  const recentCompleted = validCompletedToday.map(inv => {
     const { encounter, ...rest } = inv;
     const { invoice, ...encounterRest } = encounter as any;
     return { ...rest, encounter: encounterRest };
@@ -542,9 +545,13 @@ router.get("/dashboard", async (req: AuthRequest, res: Response) => {
   });
 });
 
+// Calendar day an investigation was ordered on, in the hospital's time zone
+// (West Africa Time, UTC+1, no daylight saving) — matches what lab staff see.
+const orderDayKey = (d: Date) => new Date(d.getTime() + 60 * 60 * 1000).toISOString().slice(0, 10);
+
 // GET /api/investigations/archive
 router.get("/archive", async (req: AuthRequest, res: Response) => {
-  const { search, startDate, endDate, serviceId, page = "1", limit = "50" } = req.query as Record<string, string>;
+  const { search, startDate, endDate, serviceId, page = "1", limit = "25" } = req.query as Record<string, string>;
 
   const pageNum = parseInt(page, 10);
   const limitNum = parseInt(limit, 10);
@@ -586,32 +593,52 @@ router.get("/archive", async (req: AuthRequest, res: Response) => {
     }
   }
 
-  const [total, investigations] = await Promise.all([
-    prisma.investigation.count({ where: whereClause }),
-    prisma.investigation.findMany({
-      where: whereClause,
-      orderBy: { resultedAt: "desc" },
-      skip,
-      take: limitNum,
-      include: {
-        service: true,
-        encounter: {
-          include: {
-            patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, phone: true, gender: true, dob: true } },
-            doctor: { select: { firstName: true, lastName: true } }
-          }
+  // The archive is shown grouped by patient and order date (newest order date
+  // first), so it's paginated by those groups rather than by individual tests —
+  // otherwise one patient's tests from the same day could be split across two
+  // pages. A light pass over just (id, patient, order time) builds the groups;
+  // only the current page's tests are then loaded in full. `limit` is the number
+  // of groups per page.
+  const keys = await prisma.investigation.findMany({
+    where: whereClause,
+    select: { id: true, patientId: true, createdAt: true },
+  });
+  const groups = new Map<string, { latest: number; ids: string[] }>();
+  for (const k of keys) {
+    const key = `${k.patientId}|${orderDayKey(k.createdAt)}`;
+    const g = groups.get(key);
+    if (g) {
+      g.ids.push(k.id);
+      g.latest = Math.max(g.latest, k.createdAt.getTime());
+    } else {
+      groups.set(key, { latest: k.createdAt.getTime(), ids: [k.id] });
+    }
+  }
+  const sortedGroups = Array.from(groups.values()).sort((a, b) => b.latest - a.latest);
+  const pageIds = sortedGroups.slice(skip, skip + limitNum).flatMap((g) => g.ids);
+
+  const investigations = await prisma.investigation.findMany({
+    where: { id: { in: pageIds } },
+    orderBy: { createdAt: "desc" },
+    include: {
+      service: true,
+      encounter: {
+        include: {
+          patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, phone: true, gender: true, dob: true } },
+          doctor: { select: { firstName: true, lastName: true } }
         }
       }
-    })
-  ]);
+    }
+  });
 
   return res.json({
     data: investigations,
     pagination: {
-      total,
+      total: keys.length,
+      totalGroups: sortedGroups.length,
       page: pageNum,
       limit: limitNum,
-      totalPages: Math.ceil(total / limitNum)
+      totalPages: Math.ceil(sortedGroups.length / limitNum)
     }
   });
 });

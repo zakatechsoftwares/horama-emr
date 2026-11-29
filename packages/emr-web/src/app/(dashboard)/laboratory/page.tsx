@@ -5,6 +5,7 @@ import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
+import { groupByPatientAndDate } from "@/lib/groupByPatientAndDate";
 
 interface DashboardStats {
   pendingCount: number;
@@ -23,7 +24,10 @@ export default function LaboratoryDashboard() {
 
   useWebSocket({ [NotificationType.INVESTIGATION_ORDERED]: () => refetch(), [NotificationType.RESULT_AVAILABLE]: () => refetch() });
 
-  const urgencyColor = { STAT: "badge-red", URGENT: "badge-amber", ROUTINE: "badge-slate" };
+  // Today's completed tests, grouped by patient and order date, newest order first —
+  // only the 5 newest groups are shown.
+  const recentGroups = groupByPatientAndDate(stats?.recentCompleted ?? [], (inv: any) => inv.patientId ?? inv.encounter?.patient?.id).slice(0, 5);
+  const fmtTime = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "—");
 
   return (
     <>
@@ -66,34 +70,40 @@ export default function LaboratoryDashboard() {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
             <div>
               <div className="section-title">Recently Completed</div>
-              <div className="section-subtitle">Tests that have just been resulted today</div>
+              <div className="section-subtitle">Tests resulted today, grouped by patient and order date, newest order first</div>
             </div>
           </div>
           
           <div className="overflow-x-auto"><table className="emr-table">
             <thead>
               <tr>
-                <th>Test</th>
                 <th>Patient</th>
-                <th>Time Completed</th>
+                <th>Tests</th>
+                <th>Date Ordered</th>
+                <th>Last Completed</th>
               </tr>
             </thead>
             <tbody>
-              {!stats?.recentCompleted?.length ? (
-                <tr><td colSpan={3} style={{ textAlign: "center", color: "var(--text-muted)", padding: "32px 0" }}>No results entered today</td></tr>
+              {recentGroups.length === 0 ? (
+                <tr><td colSpan={4} style={{ textAlign: "center", color: "var(--text-muted)", padding: "32px 0" }}>No results entered today</td></tr>
               ) : (
-                stats.recentCompleted.map((inv) => (
-                  <tr key={inv.id}>
-                    <td style={{ fontWeight: 600 }}>{inv.service?.name}</td>
-                    <td>
-                      <div>{inv.encounter?.patient ? inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName : ''}</div>
-                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{inv.encounter?.patient?.hospitalNumber}</div>
-                    </td>
-                    <td style={{ color: "var(--text-muted)" }}>
-                      {new Date(inv.resultedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
-                    </td>
-                  </tr>
-                ))
+                recentGroups.map((g) => {
+                  const patient = (g.items[0] as any).encounter?.patient;
+                  const lastCompleted = g.items.reduce((m: string | undefined, inv: any) => (!m || new Date(inv.resultedAt) > new Date(m) ? inv.resultedAt : m), undefined);
+                  return (
+                    <tr key={g.key}>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{patient ? `${patient.firstName} ${patient.lastName}` : ""}</div>
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{patient?.hospitalNumber}</div>
+                      </td>
+                      <td>{g.items.map((inv: any) => inv.service?.name).join(", ")}</td>
+                      <td style={{ color: "var(--text-muted)" }}>
+                        {new Date(g.latestOrderedAt).toLocaleDateString("en-GB")} {fmtTime(g.latestOrderedAt)}
+                      </td>
+                      <td style={{ color: "var(--text-muted)" }}>{fmtTime(lastCompleted)}</td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table></div>
