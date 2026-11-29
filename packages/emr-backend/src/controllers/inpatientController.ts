@@ -4,6 +4,7 @@ import { authenticate, authorize, AuthRequest } from "../middleware/authMiddlewa
 import { UserRole, NotificationType, getPacksNeeded } from "@emr/shared";
 import { notifyRoles } from "../lib/notify";
 import { hasBeenChargedConsultationRecently } from "../services/invoiceService";
+import { statusAfterCharge } from "../lib/invoiceStatus";
 
 const router = Router();
 router.use(authenticate);
@@ -355,7 +356,12 @@ router.post(
                 data: {
                   totalAmount: newTotal,
                   netAmount: newNet,
-                  balanceDue: newBalance
+                  balanceDue: newBalance,
+                  // Reopens an invoice that was PAID (e.g. created free) now that
+                  // there's money owed, and flags a cleared one to the cashier —
+                  // same convention as the ward-days recalculation below.
+                  status: statusAfterCharge(newBalance, Number(invoice.paidAmount), invoice.status),
+                  hasUnclearedAddition: (invoice.isClearedToQueue || invoice.isClearedForInpatient) && newBalance > 0 && invoice.paymentType !== "FAMILY_DEFERRED",
                 }
               });
             }
