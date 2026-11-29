@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter, useParams } from "next/navigation";
+import { useGoBack } from "@/hooks/useGoBack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -64,6 +65,7 @@ interface Invoice {
 export default function InvoicePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const goBack = useGoBack();
   const qc = useQueryClient();
   const { user } = useAuthStore();
 
@@ -710,7 +712,7 @@ export default function InvoicePage() {
               </div>
             )}
 
-            <button className="btn btn-secondary" onClick={() => router.push(isProprietor ? "/proprietor/payments" : isAccountant ? "/accountant/invoices" : "/cashier")} style={{ justifyContent: "center" }}>
+            <button className="btn btn-secondary" onClick={() => goBack(isProprietor ? "/proprietor/payments" : isAccountant ? "/accountant/invoices" : "/cashier")} style={{ justifyContent: "center" }}>
               {isProprietor ? "← Back to Payment Logs" : isAccountant ? "← Back to Invoices" : "← Back to Invoices"}
             </button>
           </div>

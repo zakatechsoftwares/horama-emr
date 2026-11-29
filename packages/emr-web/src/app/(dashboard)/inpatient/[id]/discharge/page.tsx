@@ -4,12 +4,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useRouter, useParams } from "next/navigation";
+import { useGoBack } from "@/hooks/useGoBack";
 import { useAuthStore } from "@/store/authStore";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
 export default function DischargeFormPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const goBack = useGoBack();
   const qc = useQueryClient();
 
   const [loading, setLoading] = useState(false);
@@ -174,7 +176,7 @@ export default function DischargeFormPage() {
         <div style={{ maxWidth: 900, margin: "0 auto" }}>
           
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-            <button className="btn btn-secondary" onClick={() => router.push(`/doctor/admissions/${id}`)}>← Back to Dashboard</button>
+            <button className="btn btn-secondary" onClick={() => goBack(`/doctor/admissions/${id}`)}>← Back</button>
             <div className="badge badge-amber" style={{ padding: "8px 16px" }}>⚠️ Discharging will release Bed {admission.bed?.bedNo}</div>
           </div>
 

@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
+import { useGoBack } from "@/hooks/useGoBack";
 import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -67,6 +68,7 @@ function drugDetails(drugItem?: { form?: string | null; strength?: string | null
 export default function DispensePage() {
   const { rxId } = useParams<{ rxId: string }>();
   const router = useRouter();
+  const goBack = useGoBack();
   const qc = useQueryClient();
 
   const [quantities, setQuantities] = useState<Record<string, number>>({});
@@ -565,7 +567,7 @@ export default function DispensePage() {
         </div>
 
         <div style={{ marginTop: 24, display: "flex", gap: 12 }}>
-          <button className="btn btn-secondary btn-lg" onClick={() => router.push("/pharmacy")}>← Back to Queue</button>
+          <button className="btn btn-secondary btn-lg" onClick={() => goBack("/pharmacy")}>← Back to Queue</button>
         </div>
       </div>
     </>

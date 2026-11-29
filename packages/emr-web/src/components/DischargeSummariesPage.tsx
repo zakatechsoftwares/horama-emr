@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import Link from "next/link";
 import { TopBar } from "@/components/TopBar";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface DischargedAdmission {
   id: string;
@@ -23,7 +24,7 @@ interface DischargedAdmission {
 // is just the missing "find it" step: there was no searchable list anywhere,
 // only a per-admission button reachable from the ward round chart doctors use.
 export function DischargeSummariesPage() {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
 
   const { data: admissions = [], isLoading } = useQuery<DischargedAdmission[]>({
     queryKey: ["discharged-admissions"],

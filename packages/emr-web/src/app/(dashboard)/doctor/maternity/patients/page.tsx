@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 import Link from "next/link";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Patient {
   id: string;
@@ -25,7 +26,7 @@ interface Visit {
 
 export default function BookNewAncPatientPage() {
   const { user } = useAuthStore();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSessionState("search", "");
   const today = new Date().toISOString().split("T")[0];
 
   // 1. Fetch active ANC bookings to exclude already-booked patients

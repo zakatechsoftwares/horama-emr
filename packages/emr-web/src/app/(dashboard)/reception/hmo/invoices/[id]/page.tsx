@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useGoBack } from "@/hooks/useGoBack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -56,6 +57,7 @@ interface Invoice {
 export default function HmoInvoicePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const goBack = useGoBack();
   const qc = useQueryClient();
 
   const { data: inv } = useQuery<Invoice>({
@@ -201,7 +203,7 @@ export default function HmoInvoicePage() {
       <TopBar title="Review HMO Invoice" subtitle={`Invoice #${inv.invoiceNo} - ${inv.patient.firstName} ${inv.patient.lastName}`} />
       
       <div className="page-content" style={{ maxWidth: 1000, margin: "0 auto" }}>
-        <button onClick={() => router.push("/reception/hmo")} className="btn btn-secondary btn-sm" style={{ marginBottom: 20 }}>
+        <button onClick={() => goBack("/reception/hmo")} className="btn btn-secondary btn-sm" style={{ marginBottom: 20 }}>
           <ArrowLeft size={16} /> Back to HMO Desk
         </button>
 

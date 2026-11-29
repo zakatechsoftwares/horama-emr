@@ -14,6 +14,7 @@ import { format } from "date-fns";
 import { MedicalReportModal } from "../certificates/components/MedicalReportModal";
 import { DeathCertificateModal } from "../certificates/components/DeathCertificateModal";
 import { callPatient } from "@/lib/callPatient";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Visit {
   id: string;
@@ -46,8 +47,8 @@ export default function DoctorQueuePage() {
   const { user } = useAuthStore();
   const router = useRouter();
   const today = new Date().toISOString().split("T")[0];
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<"WAITING" | "RECENT">("WAITING");
+  const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
+  const [activeTab, setActiveTab] = useSessionState<"WAITING" | "RECENT">("activeTab", "WAITING");
   const [reportTarget, setReportTarget] = useState<any>(null);
   const [deathCertTarget, setDeathCertTarget] = useState<any>(null);
 

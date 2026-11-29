@@ -9,6 +9,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Invoice {
   id: string;
@@ -85,10 +86,10 @@ export default function HmoDashboard() {
 
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
-  const [activeTab, setActiveTab] = useState<"PENDING" | "CLEARED" | "ADMISSIONS" | "CLAIMS">("PENDING");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [monthFilter, setMonthFilter] = useState("");
-  const [companyFilter, setCompanyFilter] = useState("ALL");
+  const [activeTab, setActiveTab] = useSessionState<"PENDING" | "CLEARED" | "ADMISSIONS" | "CLAIMS">("activeTab", "PENDING");
+  const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
+  const [monthFilter, setMonthFilter] = useSessionState("monthFilter", "");
+  const [companyFilter, setCompanyFilter] = useSessionState("companyFilter", "ALL");
   
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [selectedAdmission, setSelectedAdmission] = useState<HmoAdmission | null>(null);
