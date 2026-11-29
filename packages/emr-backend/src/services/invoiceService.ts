@@ -4,6 +4,7 @@ import { notifyRoles, rolesForInvestigationCategories, notifyVisitStatusRoles } 
 import { NotificationType, UserRole, getPacksNeeded } from "@emr/shared";
 import type { PaymentType } from "@prisma/client";
 import { findVisitForEncounter, nextVisitStatusForEncounter } from "./visitProgressService";
+import { statusAfterCharge } from "../lib/invoiceStatus";
 
 /**
  * Credits a non-insurance invoice with a payment atomically — the increment happens
@@ -543,7 +544,7 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     const newNet = Math.max(0, newTotal - Number(existing.discount));
     const newBalance = Math.max(0, newNet - Number(existing.paidAmount));
     const isNowFullyPaid = newBalance <= 0;
-    const newStatus = isNowFullyPaid ? "PAID" : (Number(existing.paidAmount) > 0 ? "PARTIAL" : existing.status);
+    const newStatus = statusAfterCharge(newBalance, Number(existing.paidAmount), existing.status);
     await prisma.invoice.update({
       where: { id: existing.id },
       data: {
@@ -584,7 +585,21 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     invoiceId = existing.id;
     invoiceNoForBroadcast = existing.invoiceNo;
     totalAmount = newTotal;
+  } else if (addedTotal === 0 && !(await encounterHasOrders(encounter, !!isAdmitted))) {
+    // ₦0 and nothing ordered (e.g. a free review/follow-up consultation within 72h of
+    // a paid one): there is nothing to collect and nothing for lab/pharmacy/theatre to
+    // be released for, so no invoice is created at all. The visit then moves straight
+    // on (encountersController sees no unpaid invoice), and nothing lands in the
+    // cashier's queue.
+    await releaseFreeEncounter(encounterId);
+    return;
   } else {
+    // ₦0 but with orders (ANC-bundled tests, an unpriced drug, a free procedure...):
+    // a record is still needed, because lab/pharmacy/theatre only release orders whose
+    // encounter has a cleared invoice. It's created already PAID and cleared, so it
+    // never shows in the cashier's queue. If a real charge is added later, the append
+    // paths reopen it (see statusAfterCharge).
+    const isFree = addedTotal === 0;
     const invoiceNo = await generateInvoiceNumber();
     const invoice = await prisma.invoice.create({
       data: {
@@ -595,10 +610,11 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
         totalAmount: addedTotal,
         netAmount: addedTotal,
         balanceDue: addedTotal,
-        status: "ISSUED",
+        status: isFree ? "PAID" : "ISSUED",
         issuedAt: new Date(),
+        ...(isFree ? { paidAt: new Date() } : {}),
         isClearedForInpatient: !!isAdmitted || isFamilyDeferred,
-        isClearedToQueue: isFamilyDeferred,
+        isClearedToQueue: isFree || isFamilyDeferred,
         fullyGenerated: true,
         lines: {
           create: lines,
@@ -622,7 +638,8 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
     totalAmount = addedTotal;
   }
 
-  await notifyRoles(
+  // Nothing to collect on a ₦0 invoice — don't page the cashier/accountant for it.
+  if (totalAmount > 0) await notifyRoles(
     targetRoles,
     NotificationType.INVOICE_GENERATED,
     "New Invoice Generated",
@@ -639,25 +656,53 @@ export async function generateInvoiceForEncounter(encounterId: string): Promise<
   // (auto-cleared regardless of amount), or a family-account patient whose
   // balance just fully covered this charge, instantly update admission.
   if (totalAmount === 0 || isFamilyDeferred || familyAccountAutoCleared) {
-    const admission = await prisma.admission.findFirst({
-      where: { encounterId, status: "PENDING_PAYMENT" },
-      include: { patient: true }
-    });
-    if (admission) {
-      await prisma.admission.update({
-        where: { id: admission.id },
-        data: { status: "PENDING_BED_ASSIGNMENT" }
-      });
-      await notifyRoles(
-        [UserRole.NURSE],
-        NotificationType.GENERAL,
-        "New Admission Ready",
-        `Patient ${admission.patient.firstName} ${admission.patient.lastName} has a cleared admission fee and needs a bed assignment.`,
-        { admissionId: admission.id }
-      );
-    }
-    await broadcastClearedServicesForEncounter(encounterId);
+    await releaseFreeEncounter(encounterId);
+    // A direct-lab visit is parked at WAITING_PAYMENT when created; with nothing to
+    // pay, move it on now. A no-op for any visit not waiting on payment.
+    if (totalAmount === 0) await advanceVisitAfterPayment(invoiceId);
   }
+}
+
+/**
+ * Whether a ₦0 encounter still needs an invoice record: anything a department only
+ * releases once the encounter's invoice is cleared (tests, prescriptions,
+ * procedures), or an admission (ward charges are appended to this invoice later).
+ */
+async function encounterHasOrders(
+  encounter: { id: string; investigations: unknown[]; prescriptions: { lines: unknown[] }[]; procedures: unknown },
+  isAdmitted: boolean
+): Promise<boolean> {
+  if (isAdmitted) return true;
+  if (encounter.investigations.length > 0) return true;
+  if (encounter.prescriptions.some((p) => p.lines.length > 0)) return true;
+  if (Array.isArray(encounter.procedures) && encounter.procedures.length > 0) return true;
+  const admission = await prisma.admission.findFirst({ where: { encounterId: encounter.id }, select: { id: true } });
+  return !!admission;
+}
+
+/**
+ * Releases a fully-covered encounter: moves a pending admission on to bed
+ * assignment and tells departments their orders are cleared.
+ */
+async function releaseFreeEncounter(encounterId: string): Promise<void> {
+  const admission = await prisma.admission.findFirst({
+    where: { encounterId, status: "PENDING_PAYMENT" },
+    include: { patient: true }
+  });
+  if (admission) {
+    await prisma.admission.update({
+      where: { id: admission.id },
+      data: { status: "PENDING_BED_ASSIGNMENT" }
+    });
+    await notifyRoles(
+      [UserRole.NURSE],
+      NotificationType.GENERAL,
+      "New Admission Ready",
+      `Patient ${admission.patient.firstName} ${admission.patient.lastName} has a cleared admission fee and needs a bed assignment.`,
+      { admissionId: admission.id }
+    );
+  }
+  await broadcastClearedServicesForEncounter(encounterId);
 }
 
 /**
