@@ -8,7 +8,7 @@ import { Prisma, BloodGroup } from "@prisma/client";
 import { uploadToDrive, downloadFromDrive } from "../services/driveService";
 import { restoreVolusonScanToFeed } from "../services/volusonDicomService";
 import { generateInvoiceNumber, generateLabResultNumber } from "../services/numberService";
-import { recalculateInsuranceInvoice, chargeDeferredAccount, autoDeductFamilyAccountBalance } from "../services/invoiceService";
+import { recalculateInsuranceInvoice, chargeDeferredAccount, autoDeductFamilyAccountBalance, withBillingPaymentType } from "../services/invoiceService";
 import { investigationToFhirDiagnosticReport } from "../services/fhirMcsMapper";
 import { advanceVisitAfterClinicalWork } from "../services/visitProgressService";
 
@@ -345,8 +345,13 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
   // See invoiceService.ts's generateInvoiceForEncounter for why FAMILY_DEFERRED (but
   // not CORPORATE_DEFERRED) auto-clears, and chargeDeferredAccount for how both pool
   // their spending onto the family/org's shared balance instead of the patient's own.
-  const isFamilyDeferred = patient.paymentType === "FAMILY_DEFERRED";
-  const isDeferredType = isFamilyDeferred || patient.paymentType === "CORPORATE_DEFERRED";
+  // Billed under the open invoice's own type when appending to it, otherwise the
+  // family-resolved type (see getBillingPaymentType in invoiceService.ts).
+  const billingPatient = existingInvoice
+    ? { ...patient, paymentType: existingInvoice.paymentType }
+    : await withBillingPaymentType(patient);
+  const isFamilyDeferred = billingPatient.paymentType === "FAMILY_DEFERRED";
+  const isDeferredType = isFamilyDeferred || billingPatient.paymentType === "CORPORATE_DEFERRED";
 
   let invoiceId: string;
   let invoiceNoForBroadcast: string;
@@ -383,13 +388,13 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
       await recalculateInsuranceInvoice(existingInvoice.id);
     }
     if (isDeferredType) {
-      await chargeDeferredAccount(patient, totalPrice, {
+      await chargeDeferredAccount(billingPatient, totalPrice, {
         invoiceId: existingInvoice.id,
         processedById: req.user!.id,
         notes: `Invoice ${existingInvoice.invoiceNo}`,
       });
     }
-    await autoDeductFamilyAccountBalance(patient, totalPrice, {
+    await autoDeductFamilyAccountBalance(billingPatient, totalPrice, {
       invoiceId: existingInvoice.id,
       processedById: req.user!.id,
       notes: `Invoice ${existingInvoice.invoiceNo}`,
@@ -403,7 +408,7 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
         invoiceNo,
         patientId,
         encounterId,
-        paymentType: patient.paymentType,
+        paymentType: billingPatient.paymentType,
         totalAmount: totalPrice,
         netAmount: totalPrice,
         balanceDue: totalPrice,
@@ -415,13 +420,13 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
       },
     });
     if (isDeferredType) {
-      await chargeDeferredAccount(patient, totalPrice, {
+      await chargeDeferredAccount(billingPatient, totalPrice, {
         invoiceId: invoice.id,
         processedById: req.user!.id,
         notes: `Invoice ${invoice.invoiceNo}`,
       });
     }
-    await autoDeductFamilyAccountBalance(patient, totalPrice, {
+    await autoDeductFamilyAccountBalance(billingPatient, totalPrice, {
       invoiceId: invoice.id,
       processedById: req.user!.id,
       notes: `Invoice ${invoice.invoiceNo}`,

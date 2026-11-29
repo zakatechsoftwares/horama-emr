@@ -424,8 +424,12 @@ router.post(
     // A real payment against a FAMILY_DEFERRED/CORPORATE_DEFERRED patient's invoice pays
     // down their family's/org's pooled debt (see chargeDeferredAccount) — distinct from
     // the FAMILY_ACCOUNT method block above, which spends a family's prepaid balance.
-    if (invoice.patient.paymentType === "FAMILY_DEFERRED" || invoice.patient.paymentType === "CORPORATE_DEFERRED") {
-      await creditDeferredAccount(invoice.patient, parseFloat(amount), {
+    // Keyed on the invoice's own type, not the patient's: only an invoice that was
+    // actually charged to the family/org (see getBillingPaymentType) pays it back —
+    // e.g. one billed out-of-pocket while family membership was awaiting approval
+    // never touched the family balance, so paying it mustn't credit the family.
+    if (invoice.paymentType === "FAMILY_DEFERRED" || invoice.paymentType === "CORPORATE_DEFERRED") {
+      await creditDeferredAccount({ ...invoice.patient, paymentType: invoice.paymentType }, parseFloat(amount), {
         invoiceId: invoice.id,
         processedById: req.user!.id,
         notes: `Payment for invoice ${invoice.invoiceNo}`,
