@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Invoice {
   id: string;
@@ -169,8 +170,8 @@ function RechargeWalletModal({ patient, onClose }: { patient: Invoice["patient"]
 export default function CashierPage() {
   const { user } = useAuthStore();
   const isCashier = user?.role === "CASHIER";
-  const [paymentTypeFilter, setPaymentTypeFilter] = useState<string>("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [paymentTypeFilter, setPaymentTypeFilter] = useSessionState<string>("paymentTypeFilter", "");
+  const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
   const { data: invoices = [], refetch } = useQuery<Invoice[]>({
     queryKey: ["cashier-invoices", paymentTypeFilter],
     queryFn: () => api.get(`/billing/cashier-invoices?status=ISSUED,PARTIAL${paymentTypeFilter ? `&paymentType=${paymentTypeFilter}` : ""}`).then((r) => r.data.data),
@@ -183,7 +184,7 @@ export default function CashierPage() {
 
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
-  const [activeTab, setActiveTab] = useState<"PENDING" | "PARTIAL_CLEAR" | "CLEARED">("PENDING");
+  const [activeTab, setActiveTab] = useSessionState<"PENDING" | "PARTIAL_CLEAR" | "CLEARED">("activeTab", "PENDING");
   const [showTotalOutstanding, setShowTotalOutstanding] = useState(false);
   const [rechargingPatient, setRechargingPatient] = useState<Invoice["patient"] | null>(null);
 

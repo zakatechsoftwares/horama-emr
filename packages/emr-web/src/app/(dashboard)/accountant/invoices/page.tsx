@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Invoice {
   id: string;
@@ -47,11 +48,11 @@ function fmt(n: number) {
 }
 
 export default function AccountantInvoicesPage() {
-  const [status, setStatus] = useState("");
-  const [paymentType, setPaymentType] = useState("");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useSessionState("status", "");
+  const [paymentType, setPaymentType] = useSessionState("paymentType", "");
+  const [startDate, setStartDate] = useSessionState("startDate", "");
+  const [endDate, setEndDate] = useSessionState("endDate", "");
+  const [page, setPage] = useSessionState("page", 1);
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["accountant-invoices", status, paymentType, startDate, endDate, page],

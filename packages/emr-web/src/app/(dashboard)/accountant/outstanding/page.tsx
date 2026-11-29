@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Invoice {
   id: string;
@@ -25,7 +26,7 @@ interface Invoice {
 }
 
 export default function AccountantOutstandingPage() {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSessionState("search", "");
   const [activeHistoryInvoice, setActiveHistoryInvoice] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({

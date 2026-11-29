@@ -12,6 +12,7 @@ import { useReactToPrint } from "react-to-print";
 import { PrintableLabReportBatch } from "@/components/print/PrintableLabReportBatch";
 import toast from "react-hot-toast";
 import Link from "next/link";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Investigation {
   id: string;
@@ -43,10 +44,10 @@ const DISCIPLINE_TABS: { key: string; label: string }[] = [
 
 export default function LaboratoryPage() {
   const { user } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<"pending" | "partial" | "completed" | "disputed">("pending");
-  const [activeDiscipline, setActiveDiscipline] = useState<string>("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [expandedPatients, setExpandedPatients] = useState<string[]>([]);
+  const [activeTab, setActiveTab] = useSessionState<"pending" | "partial" | "completed" | "disputed">("activeTab", "pending");
+  const [activeDiscipline, setActiveDiscipline] = useSessionState<string>("activeDiscipline", "ALL");
+  const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
+  const [expandedPatients, setExpandedPatients] = useSessionState<string[]>("expandedPatients", []);
 
   const toggleExpand = (patientId: string) => {
     setExpandedPatients(prev =>

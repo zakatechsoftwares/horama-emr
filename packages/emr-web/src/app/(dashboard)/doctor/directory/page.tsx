@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
+import { useSessionState } from "@/hooks/useSessionState";
 
 const RECENT_ENCOUNTER_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -23,7 +24,7 @@ interface Patient { id: string; hospitalNumber: string; firstName: string; lastN
 export default function DoctorDirectoryPage() {
   const router = useRouter();
   const { user } = useAuthStore();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSessionState("search", "");
   const [checkingIn, setCheckingIn] = useState<string | null>(null);
   const { data, isLoading } = useQuery({
     queryKey: ["doctor-directory", search],

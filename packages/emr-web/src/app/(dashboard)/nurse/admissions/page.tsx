@@ -8,6 +8,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
 import { LatestDiagnosis, LatestPlan, type LatestDiagnosisData, type LatestPlanData } from "@/components/LatestDiagnosis";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Admission {
   id: string;
@@ -29,8 +30,8 @@ export default function AdmissionsPage() {
   const [bedModalMode, setBedModalMode] = useState<"ASSIGN" | "CHANGE">("ASSIGN");
   const [selectedBedId, setSelectedBedId] = useState("");
   const [assigning, setAssigning] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<"PENDING" | "UNPAID" | "ACTIVE">("PENDING");
+  const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
+  const [activeTab, setActiveTab] = useSessionState<"PENDING" | "UNPAID" | "ACTIVE">("activeTab", "PENDING");
 
   // Fetch unpaid admissions
   const { data: unpaidAdmissions = [], refetch: refetchUnpaid } = useQuery<Admission[]>({

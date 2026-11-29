@@ -8,6 +8,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType, getPacksNeeded } from "@emr/shared";
 import Link from "next/link";
 import { format } from "date-fns";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface Prescription {
   id: string;
@@ -69,8 +70,8 @@ function waitColor(dateStr: string) {
 
 export default function PharmacyPage() {
   const qc = useQueryClient();
-  const [activeStatus, setActiveStatus] = useState<string>("PENDING");
-  const [search, setSearch] = useState("");
+  const [activeStatus, setActiveStatus] = useSessionState<string>("activeStatus", "PENDING");
+  const [search, setSearch] = useSessionState("search", "");
   const [dispensingAll, setDispensingAll] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
 

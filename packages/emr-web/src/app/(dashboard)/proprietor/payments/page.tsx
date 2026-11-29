@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import Link from "next/link";
+import { useSessionState } from "@/hooks/useSessionState";
 
 interface PaymentLine {
   description: string;
@@ -78,7 +79,7 @@ export default function ProprietorPaymentsPage() {
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
     .toISOString().split("T")[0];
 
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useSessionState("filters", {
     from: monthStart,
     to: today,
     cashierId: "",
@@ -86,8 +87,8 @@ export default function ProprietorPaymentsPage() {
     patient: "",
     invoiceNo: "",
   });
-  const [appliedFilters, setAppliedFilters] = useState(filters);
-  const [page, setPage] = useState(1);
+  const [appliedFilters, setAppliedFilters] = useSessionState("appliedFilters", filters);
+  const [page, setPage] = useSessionState("page", 1);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery<PaymentsResponse>({
