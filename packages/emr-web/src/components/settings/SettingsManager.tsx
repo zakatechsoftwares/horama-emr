@@ -13,8 +13,6 @@ export const SettingsManager = () => {
     HOSPITAL_PHONE: "",
     HOSPITAL_EMAIL: "",
     HOSPITAL_ADDRESS: "",
-    LAB_NAME: "",
-    LAB_LICENSE_NO: "",
   });
 
   const { data: settings, isLoading } = useQuery({
@@ -31,8 +29,6 @@ export const SettingsManager = () => {
         HOSPITAL_PHONE: settings.HOSPITAL_PHONE || "+234 800 000 0000",
         HOSPITAL_EMAIL: settings.HOSPITAL_EMAIL || "contact@horamahospital.com",
         HOSPITAL_ADDRESS: settings.HOSPITAL_ADDRESS || "123 Hospital Road, City",
-        LAB_NAME: settings.LAB_NAME || "",
-        LAB_LICENSE_NO: settings.LAB_LICENSE_NO || "",
       }));
     }
   }, [settings]);
@@ -113,28 +109,6 @@ export const SettingsManager = () => {
               value={form.HOSPITAL_ADDRESS}
               onChange={(e) => setForm({ ...form, HOSPITAL_ADDRESS: e.target.value })}
             />
-          </div>
-
-          {/* Laboratory identification, printed in the header of every lab report. */}
-          <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-            <div>
-              <label className="form-label">Laboratory Name (on lab reports)</label>
-              <input
-                className="form-control"
-                value={form.LAB_NAME}
-                onChange={(e) => setForm({ ...form, LAB_NAME: e.target.value })}
-                placeholder="e.g. Medical Laboratory Department"
-              />
-            </div>
-            <div>
-              <label className="form-label">Laboratory Licence / Registration No.</label>
-              <input
-                className="form-control"
-                value={form.LAB_LICENSE_NO}
-                onChange={(e) => setForm({ ...form, LAB_LICENSE_NO: e.target.value })}
-                placeholder="e.g. MLSCN registration number"
-              />
-            </div>
           </div>
 
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
