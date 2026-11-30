@@ -1,5 +1,6 @@
 import { api } from "@/lib/api";
 import { missingClinicalDetails } from "@/components/ClinicalDetailsField";
+import { missingSpecimenType } from "@/components/SpecimenTypeSelect";
 
 export type AncVisitType = "booking" | "followup" | "postnatal";
 
@@ -69,6 +70,9 @@ export async function submitAncEncounter(opts: {
   // submit too) — checked first so no encounter is created for a request that fails.
   if (missingClinicalDetails(validInvOrders(opts.moduleData))) {
     throw new Error("Please enter the clinical details for the laboratory — required whenever tests are requested.");
+  }
+  if (missingSpecimenType(validInvOrders(opts.moduleData), (id) => validInvOrders(opts.moduleData).find((o: any) => o.serviceId === id)?.serviceCategory === "LABORATORY")) {
+    throw new Error("Please select the specimen type for every laboratory test.");
   }
 
   const encRes = await api.post("/encounters", {
