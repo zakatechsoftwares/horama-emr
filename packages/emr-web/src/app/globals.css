@@ -719,3 +719,31 @@ div[style*="overflowX"] .emr-table thead th,
 .rbc-agenda-view table.rbc-agenda-table thead > tr > th {
   border-bottom: 1px solid var(--border-light) !important;
 }
+
+/* ─── Compact lab report (selectable multi-result print, max 2 pages) ─────────────
+   Used by PrintableLabReportBatch's `compact` mode (see useLabResultsPrint). Applies
+   on screen too, because the report is measured off-screen before printing to work
+   out how much to scale it down; !important beats the components' inline styles. */
+.lab-print-compact { font-size: 11px !important; line-height: 1.3 !important; }
+.lab-print-compact > div:first-child { padding-bottom: 8px !important; margin-bottom: 10px !important; }
+.lab-print-compact > div:first-child img { width: 52px !important; height: 52px !important; }
+.lab-print-compact > div:first-child h1 { font-size: 18px !important; }
+.lab-print-compact > div:first-child h2 { font-size: 15px !important; }
+.lab-print-compact > div:first-child p,
+.lab-print-compact > div:first-child div { font-size: 10.5px !important; margin-top: 2px !important; }
+.lab-print-compact h3 { font-size: 11.5px !important; margin-bottom: 4px !important; }
+.lab-print-compact .lab-print-discipline { margin-bottom: 6px !important; padding: 3px 8px !important; font-size: 11px !important; }
+.lab-print-compact .lab-print-test { margin-bottom: 8px !important; break-inside: avoid-page; }
+.lab-print-compact .lab-print-test-title { margin-bottom: 4px !important; }
+.lab-print-compact .lab-print-test-title h2 { font-size: 12.5px !important; padding-bottom: 3px !important; margin: 0 !important; }
+.lab-print-compact .lab-print-test-title h2 span:last-child { font-size: 10.5px !important; }
+.lab-print-compact .lab-print-table { margin-bottom: 4px !important; }
+.lab-print-compact .lab-print-table th,
+.lab-print-compact .lab-print-table td { padding: 2px 6px !important; font-size: 10.5px !important; }
+.lab-print-compact .lab-print-table tr { break-inside: avoid; }
+.lab-print-compact .lab-print-test > div:not(.lab-print-test-title):not(.lab-print-authorized) { padding: 6px 8px !important; margin-bottom: 4px !important; font-size: 10.5px !important; }
+.lab-print-compact .lab-print-authorized { margin: 0 0 4px !important; font-size: 10px !important; }
+.lab-print-compact .lab-print-signature { margin-top: 14px !important; break-inside: avoid; }
+.lab-print-compact .lab-print-signature > div > div:first-child { height: 26px !important; }
+.lab-print-compact .lab-print-footer { margin-top: 12px !important; padding-top: 6px !important; font-size: 9.5px !important; }
+.lab-print-compact .lab-print-footer p { margin: 2px 0 !important; }
