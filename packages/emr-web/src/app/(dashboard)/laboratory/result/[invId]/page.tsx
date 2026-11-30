@@ -15,13 +15,14 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { formatExponents } from "@/lib/labFormat";
 import { bloodGroupLabel } from "@/lib/bloodLabels";
 import { computeFlag, isCritical, FLAG_LABEL, type LabFlag } from "@/lib/labFlags";
+import { SPECIMEN_TYPES } from "@/components/SpecimenTypeSelect";
 
 // <input type="datetime-local"> value for a Date, in local time.
 const toLocalInput = (d: Date) => {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
-const COMMON_SPECIMENS = ["Whole blood (EDTA)", "Serum", "Plasma", "Urine", "Stool", "Cerebrospinal fluid", "Sputum", "Swab", "Aspirate", "Tissue", "Semen"];
+
 
 interface NamedRange { label: string; rangeText: string }
 
@@ -536,6 +537,10 @@ export default function LabResultPage() {
                     Requested by: {inv.orderedBy ? `Dr. ${inv.orderedBy.firstName} ${inv.orderedBy.lastName}` : inv.encounter?.doctor ? `Dr. ${inv.encounter.doctor.firstName} ${inv.encounter.doctor.lastName}` : inv.encounter?.referringClinic || "—"}
                   </div>
                   <div style={{ fontSize: "0.85rem", marginTop: 8 }}>
+                    <strong>Specimen requested:</strong>{" "}
+                    {inv.specimenType || <span style={{ color: "var(--text-muted)" }}>Not specified</span>}
+                  </div>
+                  <div style={{ fontSize: "0.85rem", marginTop: 4 }}>
                     <strong>Clinical details:</strong>{" "}
                     {inv.clinicalDetails || <span style={{ color: "var(--text-muted)" }}>None given</span>}
                   </div>
@@ -558,13 +563,13 @@ export default function LabResultPage() {
                 <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                   {!isMcs && (
                     <div>
-                      <label className="form-label">Specimen type <span style={{ color: "var(--red-400)" }}>*</span></label>
+                      <label className="form-label">Specimen type <span style={{ color: "var(--red-400)" }}>*</span> <span style={{ color: "var(--text-muted)", fontWeight: 400, textTransform: "none" }}>(as selected by the doctor — correct it if the specimen received differs)</span></label>
                       <input
                         className="form-control" list="specimen-types" value={specimenType}
                         onChange={(e) => setSpecimenType(e.target.value)} disabled={!canEdit}
                         placeholder="e.g. Whole blood (EDTA)"
                       />
-                      <datalist id="specimen-types">{COMMON_SPECIMENS.map((t) => <option key={t} value={t} />)}</datalist>
+                      <datalist id="specimen-types">{SPECIMEN_TYPES.map((t) => <option key={t} value={t} />)}</datalist>
                     </div>
                   )}
                   <div>

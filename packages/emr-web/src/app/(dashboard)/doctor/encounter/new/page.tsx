@@ -14,6 +14,7 @@ import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { LoadingDoseScheduleEntry } from "@/components/LoadingDoseScheduleEntry";
 import { ClinicalDetailsField, clinicalDetailsOf, withClinicalDetails, missingClinicalDetails } from "@/components/ClinicalDetailsField";
+import { SpecimenTypeSelect, missingSpecimenType } from "@/components/SpecimenTypeSelect";
 
 // ── Checkbox Pill helper ─────────────────────────────────────────────────────
 function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -236,8 +237,8 @@ export default function NewEncounterPage() {
   };
 
   // Investigation orders
-  const [invOrders, setInvOrders] = useState<{ serviceName: string; serviceId: string; urgency: string; clinicalDetails?: string }[]>([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
-  const [radOrders, setRadOrders] = useState<{ serviceName: string; serviceId: string; urgency: string; clinicalDetails?: string }[]>([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
+  const [invOrders, setInvOrders] = useState<{ serviceName: string; serviceId: string; urgency: string; clinicalDetails?: string; specimenType?: string }[]>([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
+  const [radOrders, setRadOrders] = useState<{ serviceName: string; serviceId: string; urgency: string; clinicalDetails?: string; specimenType?: string }[]>([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
   const [services, setServices] = useState<{ id: string; name: string; category: string; price: any; code?: string | null; }[]>([]);
 
   // Investigations sent to the lab immediately via "Order Now" — real orders already
@@ -429,6 +430,7 @@ export default function NewEncounterPage() {
                   serviceName: inv.service?.name || "",
                   urgency: inv.urgency || "ROUTINE",
                   clinicalDetails: inv.clinicalDetails || "",
+                  specimenType: inv.specimenType || "",
                 }));
               if (mergedInvestigations.length > 0) {
                 setInvOrders(mergedInvestigations);
@@ -670,12 +672,18 @@ export default function NewEncounterPage() {
   // rest of the note — for when the patient should go get a quick test done while
   // the doctor moves on to the next patient in queue, then comes back to this draft
   // once the result is in.
+  const isLabService = (serviceId: string) => services.find((s) => s.id === serviceId)?.category === "LABORATORY";
+
   const handleQuickOrder = async (index: number) => {
     const order = invOrders[index];
     if (!order?.serviceId || !encounterId) return;
     const clinicalDetails = clinicalDetailsOf(invOrders, radOrders).trim();
     if (!clinicalDetails) {
       toast.error("Enter the clinical details for the laboratory before ordering a test.");
+      return;
+    }
+    if (isLabService(order.serviceId) && !order.specimenType) {
+      toast.error("Select the specimen type for this test before ordering it.");
       return;
     }
     setQuickOrderingIdx(index);
@@ -686,6 +694,7 @@ export default function NewEncounterPage() {
         serviceId: order.serviceId,
         urgency: order.urgency,
         clinicalDetails,
+        specimenType: order.specimenType || undefined,
       });
       setOrderedInvestigations((prev) => [...prev, data]);
       setInvOrders((prev) => {
@@ -727,7 +736,7 @@ export default function NewEncounterPage() {
 
       // Save investigations and radiology
       const validInv = [...invOrders, ...radOrders].filter((o) => o.serviceId);
-      await api.post("/investigations", { encounterId, patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency, clinicalDetails: o.clinicalDetails })) });
+      await api.post("/investigations", { encounterId, patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency, clinicalDetails: o.clinicalDetails, specimenType: o.specimenType })) });
 
       // Save admission
       await api.post("/admissions", {
@@ -786,6 +795,12 @@ export default function NewEncounterPage() {
       toast.error(msg);
       return;
     }
+    if (missingSpecimenType(invOrders, isLabService)) {
+      const msg = "Please select the specimen type for every laboratory test.";
+      setError(msg);
+      toast.error(msg);
+      return;
+    }
 
     if (!encounterId) return;
     setSubmitting(true);
@@ -812,7 +827,7 @@ export default function NewEncounterPage() {
 
       // Create investigations and radiology
       const validInv = [...invOrders, ...radOrders].filter((o) => o.serviceId);
-      await api.post("/investigations", { encounterId, patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency, clinicalDetails: o.clinicalDetails })) });
+      await api.post("/investigations", { encounterId, patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency, clinicalDetails: o.clinicalDetails, specimenType: o.specimenType })) });
 
       // Create admission if selected
       await api.post("/admissions", {
@@ -1718,7 +1733,7 @@ export default function NewEncounterPage() {
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", marginBottom: 12 }}>
                     <thead>
                       <tr>
-                        {["Lab Test", "Urgency", ""].map((h) => (
+                        {["Lab Test", "Specimen", "Urgency", ""].map((h) => (
                           <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>{h}</th>
                         ))}
                       </tr>
@@ -1729,13 +1744,23 @@ export default function NewEncounterPage() {
                           <td style={{ padding: "6px 8px" }}>
                             <SearchableSelect className="form-control" value={inv.serviceId} onChange={(e) => {
                               const svc = services.find((s) => s.id === e.target.value);
-                              setInvOrders((p) => p.map((x, j) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
+                              setInvOrders((p) => p.map((x, j) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "", specimenType: "" } : x));
                             }}>
                               <option value="">Select lab test...</option>
                               {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY" || s.category === "ULTRASOUND").map((s) => (
                                 <option key={s.id} value={s.id} disabled={invOrders.some((x, idx) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                               ))}
                             </SearchableSelect>
+                          </td>
+                          <td style={{ padding: "6px 8px", width: 210 }}>
+                            {inv.serviceId && isLabService(inv.serviceId) ? (
+                              <SpecimenTypeSelect
+                                value={inv.specimenType || ""}
+                                onChange={(v) => setInvOrders((p) => p.map((x, j) => j === i ? { ...x, specimenType: v } : x))}
+                              />
+                            ) : (
+                              <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{inv.serviceId ? "n/a (imaging)" : "—"}</span>
+                            )}
                           </td>
                           <td style={{ padding: "6px 8px", width: 160 }}>
                             <SearchableSelect className="form-control" value={inv.urgency} onChange={(e) => setInvOrders((p) => p.map((x, j) => j === i ? { ...x, urgency: e.target.value } : x))}>

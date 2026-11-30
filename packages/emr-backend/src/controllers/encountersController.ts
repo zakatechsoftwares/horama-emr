@@ -4,7 +4,7 @@ import { authenticate, authorize, AuthRequest } from "../middleware/authMiddlewa
 import { notifyRoles, rolesForVisitStatus } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { generateInvoiceForEncounter } from "../services/invoiceService";
-import { CLINICAL_DETAILS_REQUIRED } from "../lib/clinicalDetails";
+import { CLINICAL_DETAILS_REQUIRED, SPECIMEN_TYPE_REQUIRED } from "../lib/clinicalDetails";
 
 const router = Router();
 router.use(authenticate);
@@ -205,6 +205,13 @@ router.post(
     });
     if (missingClinical > 0) {
       return res.status(400).json({ error: CLINICAL_DETAILS_REQUIRED });
+    }
+    // ...and the specimen type, which the doctor selects for each laboratory test.
+    const missingSpecimen = await prisma.investigation.count({
+      where: { encounterId, committedEarly: false, service: { category: "LABORATORY" }, OR: [{ specimenType: null }, { specimenType: "" }] },
+    });
+    if (missingSpecimen > 0) {
+      return res.status(400).json({ error: SPECIMEN_TYPE_REQUIRED });
     }
 
     // Atomic conditional transition — a plain read-then-check-then-write here would
