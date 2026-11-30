@@ -16,6 +16,7 @@ export function DirectLabOrderModal({
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
   const [currentSelection, setCurrentSelection] = useState("");
   const [referringClinic, setReferringClinic] = useState("");
+  const [clinicalDetails, setClinicalDetails] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -53,6 +54,7 @@ export function DirectLabOrderModal({
       await api.post("/visits/direct-lab", {
         patientId: patient.id,
         referringClinic,
+        clinicalDetails,
         serviceIds: selectedServiceIds
       });
       onSuccess();
@@ -77,6 +79,17 @@ export function DirectLabOrderModal({
               placeholder="e.g. Dr. Smith / City Hospital"
               value={referringClinic}
               onChange={(e) => setReferringClinic(e.target.value)}
+            />
+          </div>
+
+          <div style={{ marginBottom: 16 }}>
+            <label className="form-label">Clinical Details (from the referral, if given)</label>
+            <textarea
+              className="form-control"
+              rows={2}
+              placeholder="e.g. Fever for 3 days; ?malaria"
+              value={clinicalDetails}
+              onChange={(e) => setClinicalDetails(e.target.value)}
             />
           </div>
 
