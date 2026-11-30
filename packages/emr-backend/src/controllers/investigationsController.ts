@@ -12,7 +12,7 @@ import { recalculateInsuranceInvoice, chargeDeferredAccount, autoDeductFamilyAcc
 import { investigationToFhirDiagnosticReport } from "../services/fhirMcsMapper";
 import { advanceVisitAfterClinicalWork } from "../services/visitProgressService";
 import { statusAfterCharge } from "../lib/invoiceStatus";
-import { CLINICAL_DETAILS_REQUIRED } from "../lib/clinicalDetails";
+import { CLINICAL_DETAILS_REQUIRED, SPECIMEN_TYPE_REQUIRED } from "../lib/clinicalDetails";
 
 const router = Router();
 router.use(authenticate);
@@ -268,7 +268,7 @@ router.post(
     const requestedServiceIds: string[] = Array.from(new Set<string>(orders.map((o: any) => o.serviceId)));
     const existingServices = await prisma.service.findMany({
       where: { id: { in: requestedServiceIds } },
-      select: { id: true, name: true },
+      select: { id: true, name: true, category: true },
     });
     const existingServiceIds = new Set(existingServices.map((s) => s.id));
     const missingServiceIds = requestedServiceIds.filter((id) => !existingServiceIds.has(id));
@@ -276,6 +276,13 @@ router.post(
       return res.status(400).json({
         error: `${missingServiceIds.length} of the selected test${missingServiceIds.length === 1 ? "" : "s"} no longer exist${missingServiceIds.length === 1 ? "s" : ""} in the catalog — please remove ${missingServiceIds.length === 1 ? "it" : "them"} and try again.`,
       });
+    }
+
+    // The requesting doctor selects the specimen type for each laboratory test.
+    // Enforced like clinical details: at submit for drafts, here otherwise.
+    const labServiceIds = new Set(existingServices.filter((s) => s.category === "LABORATORY").map((s) => s.id));
+    if (encounter.status !== "DRAFT" && orders.some((o: any) => labServiceIds.has(o.serviceId) && !cleanText(o.specimenType))) {
+      return res.status(400).json({ error: SPECIMEN_TYPE_REQUIRED });
     }
 
     const created = await prisma.$transaction(
@@ -289,6 +296,7 @@ router.post(
             urgency: o.urgency || "ROUTINE",
             notes: o.notes,
             clinicalDetails: clinicalFor(o),
+            specimenType: cleanText(o.specimenType),
             status: "PENDING",
           },
         })
@@ -355,6 +363,8 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
   }
   if (!service) return res.status(404).json({ error: "Service not found" });
   if (!patient) return res.status(404).json({ error: "Patient not found" });
+  const specimenType = cleanText(req.body.specimenType);
+  if (service.category === "LABORATORY" && !specimenType) return res.status(400).json({ error: SPECIMEN_TYPE_REQUIRED });
 
   const investigation = await prisma.investigation.create({
     data: {
@@ -365,6 +375,7 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
       urgency: urgency || "ROUTINE",
       notes,
       clinicalDetails,
+      specimenType,
       status: "PENDING",
       committedEarly: true,
     },
