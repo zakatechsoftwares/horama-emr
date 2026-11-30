@@ -4,6 +4,7 @@ import { authenticate, authorize, AuthRequest } from "../middleware/authMiddlewa
 import { notifyRoles, rolesForVisitStatus } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { generateInvoiceForEncounter } from "../services/invoiceService";
+import { CLINICAL_DETAILS_REQUIRED } from "../lib/clinicalDetails";
 
 const router = Router();
 router.use(authenticate);
@@ -195,6 +196,16 @@ router.post(
   authorize(UserRole.DOCTOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const encounterId = req.params.id as string;
+
+    // Every test request needs the doctor's clinical details (they go on the request
+    // and the lab report). Checked before submitting so nothing is half-done.
+    // "Order Now" tests (committedEarly) were already checked when they were ordered.
+    const missingClinical = await prisma.investigation.count({
+      where: { encounterId, committedEarly: false, OR: [{ clinicalDetails: null }, { clinicalDetails: "" }] },
+    });
+    if (missingClinical > 0) {
+      return res.status(400).json({ error: CLINICAL_DETAILS_REQUIRED });
+    }
 
     // Atomic conditional transition — a plain read-then-check-then-write here would
     // let two near-simultaneous submit calls (double-click, client retry) both pass

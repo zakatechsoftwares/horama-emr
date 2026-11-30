@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAuthStore } from '@/store/authStore';
-import { LabResultTable, ReportHeader, PatientInfoPanel } from './PrintableLabReportSection';
+import { LabResultTable, ReportHeader, PatientInfoPanel, CriticalBanner, authorisedBy } from './PrintableLabReportSection';
 import { VerificationQR } from './VerificationQR';
 
 const LAB_DISCIPLINE_LABELS: Record<string, string> = {
@@ -73,6 +73,7 @@ export const PrintableLabReportBatch = React.forwardRef<HTMLDivElement, Printabl
         <div className="lab-print-patient" style={{ marginBottom: compact ? 10 : 30 }}>
           <PatientInfoPanel patient={patient} />
         </div>
+        {investigations.some((inv) => inv.hasCriticalResult) && <CriticalBanner />}
         </div>
 
         {sortedGroups.map(([label, groupInvestigations], groupIndex) => (
@@ -84,7 +85,7 @@ export const PrintableLabReportBatch = React.forwardRef<HTMLDivElement, Printabl
               <div key={inv.id} className="lab-print-test print-block" style={{ marginBottom: 24 }}>
                 <LabResultTable labResult={inv} />
                 <div className="lab-print-authorized" style={{ fontSize: "0.8rem", color: "#555", marginTop: -20, marginBottom: 20 }}>
-                  Authorized by: {inv.tech?.firstName} {inv.tech?.lastName}
+                  Authorised by: {authorisedBy(inv)}
                 </div>
               </div>
             ))}

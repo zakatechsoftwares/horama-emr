@@ -19,6 +19,8 @@ interface LabParameter {
   unit: string | null;
   refRange: string | null;
   referenceRanges?: NamedRange[];
+  criticalLow?: number | null;
+  criticalHigh?: number | null;
 }
 
 interface Service {
@@ -37,9 +39,10 @@ const LAB_DISCIPLINE_LABELS: Record<string, string> = {
   HISTOPATHOLOGY: "Histopathology",
 };
 
-type ParamFormData = { name: string; unit: string; refRange: string; referenceRanges: NamedRange[] };
+// Critical limits are kept as text in the form (blank = no limit); the server parses them.
+type ParamFormData = { name: string; unit: string; refRange: string; referenceRanges: NamedRange[]; criticalLow: string; criticalHigh: string };
 
-const EMPTY_FORM: ParamFormData = { name: "", unit: "", refRange: "", referenceRanges: [] };
+const EMPTY_FORM: ParamFormData = { name: "", unit: "", refRange: "", referenceRanges: [], criticalLow: "", criticalHigh: "" };
 
 export default function LabParametersPage() {
   const qc = useQueryClient();
@@ -204,7 +207,11 @@ export default function LabParametersPage() {
 
   const openEditModal = (param: LabParameter) => {
     setEditingId(param.id);
-    setFormData({ name: param.name, unit: param.unit || "", refRange: param.refRange || "", referenceRanges: param.referenceRanges || [] });
+    setFormData({
+      name: param.name, unit: param.unit || "", refRange: param.refRange || "", referenceRanges: param.referenceRanges || [],
+      criticalLow: param.criticalLow != null ? String(param.criticalLow) : "",
+      criticalHigh: param.criticalHigh != null ? String(param.criticalHigh) : "",
+    });
     setError("");
     setShowModal(true);
   };
@@ -528,6 +535,23 @@ function ParameterModal({
               >
                 + Add Named Range
               </button>
+            </div>
+            <div>
+              <label className="form-label">Critical Limits <span style={{ color: "var(--text-muted)", fontWeight: 400, textTransform: "none" }}>(optional — results beyond these are flagged CRITICAL and the doctor is alerted)</span></label>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  className="form-control" type="number" step="any"
+                  value={formData.criticalLow}
+                  onChange={(e) => setFormData({ ...formData, criticalLow: e.target.value })}
+                  placeholder="Critical low, e.g. 7"
+                />
+                <input
+                  className="form-control" type="number" step="any"
+                  value={formData.criticalHigh}
+                  onChange={(e) => setFormData({ ...formData, criticalHigh: e.target.value })}
+                  placeholder="Critical high, e.g. 20"
+                />
+              </div>
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
               <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={isSaving}>
