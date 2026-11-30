@@ -48,7 +48,16 @@ export function VerificationQR({ type, id, size = 128 }: VerificationQRProps) {
     return () => { cancelled = true; };
   }, [type, id, size]);
 
-  if (!dataUrl) return null;
+  // Reserve the QR's space while it's being generated, so a print layout measured
+  // in the meantime (see lib/printLayout) doesn't shift once it appears.
+  if (!dataUrl) {
+    return (
+      <div style={{ textAlign: "center", flexShrink: 0 }} data-qr-pending="">
+        <div style={{ width: size, height: size }} />
+        <div style={{ fontSize: "0.6rem", marginTop: 2, visibility: "hidden" }}>Scan to verify</div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ textAlign: "center", flexShrink: 0 }}>

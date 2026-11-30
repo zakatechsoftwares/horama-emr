@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useReactToPrint } from "react-to-print";
 import { PrintableLabReport } from "@/components/print/PrintableLabReport";
+import { layoutForPrint, PAGE_WIDTH_PX, PRINT_PAGE_STYLE } from "@/lib/printLayout";
 import { useAuthStore } from "@/store/authStore";
 import { UserRole, McsSpecimenType, SensitivityResult, BloodGroup } from "@emr/shared";
 import toast from "react-hot-toast";
@@ -311,11 +312,37 @@ export default function LabResultPage() {
     }
   };
 
+  // Print: the report is rendered off-screen at A4 width only when requested, laid
+  // out by layoutForPrint (max 2 pages, signature + footnote pinned to the foot of the
+  // last page), then printed. Waits for the verification QR code so its space is final.
   const printRef = useRef<HTMLDivElement>(null);
-  const handlePrint = useReactToPrint({
+  const [printing, setPrinting] = useState(false);
+  const printNow = useReactToPrint({
     contentRef: printRef,
-    documentTitle: `LabReport-${inv?.invoiceNo || invId}`,
+    pageStyle: PRINT_PAGE_STYLE,
+    documentTitle: `LabReport-${inv?.labResultNo || inv?.invoiceNo || invId}`,
+    onAfterPrint: () => setPrinting(false),
   });
+  const handlePrint = () => setPrinting(true);
+  useEffect(() => {
+    if (!printing) return;
+    let cancelled = false;
+    const started = Date.now();
+    const tick = () => {
+      if (cancelled) return;
+      const el = printRef.current;
+      const qrPending = !!el?.querySelector("[data-qr-pending]") && Date.now() - started < 3000;
+      if (!el || qrPending) {
+        requestAnimationFrame(tick);
+        return;
+      }
+      layoutForPrint(el, 2);
+      printNow();
+    };
+    requestAnimationFrame(tick);
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [printing]);
 
   const handleRerunTest = async () => {
     const reason = prompt("Enter a reason for requesting a re-run:");
@@ -350,9 +377,12 @@ export default function LabResultPage() {
       />
       <div className="page-content">
 
-        {isCompleted && (
-          <div style={{ display: "none" }}>
-            <PrintableLabReport ref={printRef} labResult={inv} />
+        {isCompleted && printing && (
+          // Laid out (not display:none) so it can be measured, but kept off-screen.
+          <div aria-hidden style={{ position: "fixed", left: -10000, top: 0, visibility: "hidden", pointerEvents: "none" }}>
+            <div ref={printRef} style={{ width: PAGE_WIDTH_PX, background: "#fff" }}>
+              <PrintableLabReport labResult={inv} />
+            </div>
           </div>
         )}
 
