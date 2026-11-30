@@ -140,9 +140,9 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
         selectedProcedures: [],
         admissionWardId: ""
       });
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      toast.error("Failed to save visit completely");
+      toast.error(err?.response?.data?.error || err?.message || "Failed to save visit completely");
     } finally {
       setRowSaving(false);
     }

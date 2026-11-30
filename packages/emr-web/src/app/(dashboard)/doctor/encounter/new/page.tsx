@@ -11,6 +11,7 @@ import { calculatePrescriptionQuantity, splitDose, splitDuration, FREQUENCY_OPTI
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { LoadingDoseScheduleEntry, QuantityPreview } from "@/components/LoadingDoseScheduleEntry";
+import { ClinicalDetailsField, clinicalDetailsOf, withClinicalDetails, missingClinicalDetails } from "@/components/ClinicalDetailsField";
 
 // ── Checkbox Pill helper ─────────────────────────────────────────────────────
 function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -218,8 +219,8 @@ export default function NewEncounterPage() {
   };
 
   // Investigation orders
-  const [invOrders, setInvOrders] = useState([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
-  const [radOrders, setRadOrders] = useState([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
+  const [invOrders, setInvOrders] = useState<{ serviceName: string; serviceId: string; urgency: string; clinicalDetails?: string }[]>([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
+  const [radOrders, setRadOrders] = useState<{ serviceName: string; serviceId: string; urgency: string; clinicalDetails?: string }[]>([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
   const [services, setServices] = useState<{ id: string; name: string; category: string; price: any; code?: string | null; }[]>([]);
 
   // Investigations sent to the lab immediately via "Order Now" — real orders already
@@ -409,7 +410,8 @@ export default function NewEncounterPage() {
                 .map((inv: any) => ({
                   serviceId: inv.serviceId || "",
                   serviceName: inv.service?.name || "",
-                  urgency: inv.urgency || "ROUTINE"
+                  urgency: inv.urgency || "ROUTINE",
+                  clinicalDetails: inv.clinicalDetails || "",
                 }));
               if (mergedInvestigations.length > 0) {
                 setInvOrders(mergedInvestigations);
@@ -654,6 +656,11 @@ export default function NewEncounterPage() {
   const handleQuickOrder = async (index: number) => {
     const order = invOrders[index];
     if (!order?.serviceId || !encounterId) return;
+    const clinicalDetails = clinicalDetailsOf(invOrders, radOrders).trim();
+    if (!clinicalDetails) {
+      toast.error("Enter the clinical details for the laboratory before ordering a test.");
+      return;
+    }
     setQuickOrderingIdx(index);
     try {
       const { data } = await api.post("/investigations/quick-order", {
@@ -661,11 +668,12 @@ export default function NewEncounterPage() {
         patientId,
         serviceId: order.serviceId,
         urgency: order.urgency,
+        clinicalDetails,
       });
       setOrderedInvestigations((prev) => [...prev, data]);
       setInvOrders((prev) => {
         const remaining = prev.filter((_, i) => i !== index);
-        return remaining.length > 0 ? remaining : [{ serviceName: "", serviceId: "", urgency: "ROUTINE" }];
+        return remaining.length > 0 ? remaining : [{ serviceName: "", serviceId: "", urgency: "ROUTINE", clinicalDetails }];
       });
       toast.success(`${order.serviceName || "Test"} ordered and billed to the patient's invoice`);
     } catch (err: any) {
@@ -702,7 +710,7 @@ export default function NewEncounterPage() {
 
       // Save investigations and radiology
       const validInv = [...invOrders, ...radOrders].filter((o) => o.serviceId);
-      await api.post("/investigations", { encounterId, patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency })) });
+      await api.post("/investigations", { encounterId, patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency, clinicalDetails: o.clinicalDetails })) });
 
       // Save admission
       await api.post("/admissions", {
@@ -754,6 +762,14 @@ export default function NewEncounterPage() {
       return;
     }
 
+    // Clinical details are required on every test request (the server enforces it too).
+    if (missingClinicalDetails(invOrders, radOrders)) {
+      const msg = "Please enter the clinical details for the laboratory — required whenever tests are requested.";
+      setError(msg);
+      toast.error(msg);
+      return;
+    }
+
     if (!encounterId) return;
     setSubmitting(true);
     setError("");
@@ -779,7 +795,7 @@ export default function NewEncounterPage() {
 
       // Create investigations and radiology
       const validInv = [...invOrders, ...radOrders].filter((o) => o.serviceId);
-      await api.post("/investigations", { encounterId, patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency })) });
+      await api.post("/investigations", { encounterId, patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency, clinicalDetails: o.clinicalDetails })) });
 
       // Create admission if selected
       await api.post("/admissions", {
@@ -1627,6 +1643,14 @@ export default function NewEncounterPage() {
                     </div>
                   </div>
                 )}
+                <ClinicalDetailsField
+                  value={clinicalDetailsOf(invOrders, radOrders)}
+                  required={invOrders.some((o) => o.serviceId) || radOrders.some((o) => o.serviceId)}
+                  onChange={(text) => {
+                    setInvOrders((p) => withClinicalDetails(p, text));
+                    setRadOrders((p) => withClinicalDetails(p, text));
+                  }}
+                />
                 <div style={{ overflowX: "auto" }}>
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", marginBottom: 12 }}>
                     <thead>
@@ -1678,7 +1702,7 @@ export default function NewEncounterPage() {
                     </tbody>
                   </table>
                 </div>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInvOrders((p) => [...p, { serviceId: "", serviceName: "", urgency: "ROUTINE" }])}>+ Add Lab Test</button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInvOrders((p) => [...p, { serviceId: "", serviceName: "", urgency: "ROUTINE", clinicalDetails: clinicalDetailsOf(p, radOrders) }])}>+ Add Lab Test</button>
                 <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: 10, marginBottom: 0 }}>
                   "Order Now" bills that one test to the patient's invoice right away, same as any other order — useful if the patient should go pay and get it done while you see someone else. The lab still waits for payment to clear before acting on it. Everything else here stays a draft until you submit the full note.
                 </p>
@@ -1723,7 +1747,7 @@ export default function NewEncounterPage() {
                     </tbody>
                   </table>
                 </div>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRadOrders((p) => [...p, { serviceId: "", serviceName: "", urgency: "ROUTINE" }])}>+ Add Imaging Scan</button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRadOrders((p) => [...p, { serviceId: "", serviceName: "", urgency: "ROUTINE", clinicalDetails: clinicalDetailsOf(invOrders, p) }])}>+ Add Imaging Scan</button>
               </Section> */}
 
               <Section title="Drug Prescriptions" icon="💊">

@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { missingClinicalDetails } from "@/components/ClinicalDetailsField";
 
 export type AncVisitType = "booking" | "followup" | "postnatal";
 
@@ -64,6 +65,11 @@ export async function submitAncEncounter(opts: {
 }): Promise<string | null> {
   const ordersPresent = hasOrders(opts.moduleData);
   if (opts.alreadyBilled && !ordersPresent) return null;
+  // Clinical details are required on every test request (the server enforces it at
+  // submit too) — checked first so no encounter is created for a request that fails.
+  if (missingClinicalDetails(validInvOrders(opts.moduleData))) {
+    throw new Error("Please enter the clinical details for the laboratory — required whenever tests are requested.");
+  }
 
   const encRes = await api.post("/encounters", {
     patientId: opts.patientId,

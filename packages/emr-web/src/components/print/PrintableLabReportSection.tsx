@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { formatExponents } from '@/lib/labFormat';
 import { bloodGroupLabel } from '@/lib/bloodLabels';
+import { FLAG_LABEL, isCritical, type LabFlag } from '@/lib/labFlags';
 
 // Hospital masthead + document title block, shared between the single-result print
 // (PrintableLabReport) and the per-patient category-grouped batch print
@@ -27,6 +28,10 @@ export function ReportHeader({
   const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
   const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 800 000 0000";
   const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@samplespecialisthospital.com";
+  // Laboratory identification (Admin → Settings): lab name, address, licence number.
+  const labName = settings?.LAB_NAME || "Medical Laboratory";
+  const hospitalAddress = settings?.HOSPITAL_ADDRESS || "";
+  const labLicense = settings?.LAB_LICENSE_NO || "";
 
   return (
     <div className="lab-print-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "2px solid #000", paddingBottom: 20, marginBottom: 30 }}>
@@ -36,6 +41,9 @@ export function ReportHeader({
           <h1 style={{ margin: 0, fontSize: "1.8rem", fontWeight: 800, color: "#111" }}>{hospitalName}</h1>
           <p style={{ margin: "4px 0 0", fontSize: "0.9rem", color: "#555" }}>{hospitalTagline}</p>
           <p style={{ margin: "2px 0 0", fontSize: "0.85rem", color: "#555" }}>Email: {hospitalEmail} | Tel: {hospitalPhone}</p>
+          <p className="lab-print-labid" style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "#111", fontWeight: 600 }}>
+            {labName}{hospitalAddress ? `, ${hospitalAddress}` : ""}{labLicense ? ` · Licence No: ${labLicense}` : ""}
+          </p>
         </div>
       </div>
       <div style={{ textAlign: "right" }}>
@@ -43,6 +51,41 @@ export function ReportHeader({
         <div style={{ fontSize: "1rem", fontWeight: 600, marginTop: 8 }}>#{referenceNo}</div>
         <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Report Date: {reportDate}</div>
       </div>
+    </div>
+  );
+}
+
+const fmtDateTime = (d?: string | Date | null) =>
+  d ? new Date(d).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+
+const ROLE_TITLES: Record<string, string> = {
+  LAB_SCIENTIST: "Medical Lab Scientist",
+  LAB_TECHNICIAN: "Lab Technician",
+  RADIOLOGIST: "Radiologist",
+  DOCTOR: "Doctor",
+  ADMIN: "Administrator",
+};
+
+/** Who authorised (saved) the result, their role, and when. */
+export function authorisedBy(labResult: any): string {
+  const t = labResult.tech;
+  if (!t) return "—";
+  const role = t.role ? ROLE_TITLES[t.role] || t.role : "";
+  return `${t.firstName} ${t.lastName}${role ? ` (${role})` : ""}, ${fmtDateTime(labResult.resultedAt)}`;
+}
+
+/** Requesting clinician: the ordering doctor, else the encounter's doctor, else the referral. */
+export function requestingClinician(labResult: any): string {
+  const d = labResult.orderedBy || labResult.encounter?.doctor;
+  if (d) return `Dr. ${d.firstName} ${d.lastName}`;
+  return labResult.encounter?.referringClinic || "—";
+}
+
+/** Shown at the top of a report that contains any critical value. */
+export function CriticalBanner() {
+  return (
+    <div className="lab-print-critical" style={{ border: "2px solid #b91c1c", color: "#b91c1c", padding: "6px 10px", fontWeight: 800, marginBottom: 12, textAlign: "center", letterSpacing: 0.3 }}>
+      ⚠ CRITICAL RESULT — values marked CRITICAL require urgent clinical attention
     </div>
   );
 }
@@ -65,6 +108,8 @@ export function PatientInfoPanel({ patient }: { patient: any }) {
 // single-result print flow and the per-patient category-grouped batch print flow render
 // results identically with no duplicated logic.
 export function LabResultTable({ labResult }: { labResult: any }) {
+  const rawData = labResult.resultData || labResult.results;
+  const hasParameterRows = !!rawData && typeof rawData === "object" && Array.isArray(rawData.parameters);
   return (
     <>
       {/* Test Name */}
@@ -78,6 +123,18 @@ export function LabResultTable({ labResult }: { labResult: any }) {
         </h2>
       </div>
 
+      {/* Request & specimen details for this test */}
+      <div className="lab-print-meta" style={{ fontSize: "0.85rem", marginBottom: 12, lineHeight: 1.5 }}>
+        <div><strong>Requested by:</strong> {requestingClinician(labResult)} · <strong>Clinical details:</strong> {labResult.clinicalDetails || "Not given"}</div>
+        <div>
+          <strong>Specimen:</strong> {labResult.specimenType || labResult.resultData?.mcs?.specimenType || "Not recorded"}
+          {labResult.specimenSource ? ` (${labResult.specimenSource})` : ""}
+          {" · "}<strong>Collected:</strong> {fmtDateTime(labResult.specimenCollectedAt)}
+          {" · "}<strong>Reported:</strong> {fmtDateTime(labResult.resultedAt)}
+          {labResult.analyticalMethod ? <>{" · "}<strong>Method:</strong> {labResult.analyticalMethod}</> : null}
+        </div>
+      </div>
+
       {/* Test Parameters */}
       {(labResult.resultData || labResult.results) && typeof (labResult.resultData || labResult.results) === "object" ? (
         <table className="lab-print-table" style={{ width: "100%", borderCollapse: "collapse", marginBottom: 40 }}>
@@ -86,6 +143,7 @@ export function LabResultTable({ labResult }: { labResult: any }) {
               <th style={{ padding: "10px 12px", textAlign: "left", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 700 }}>Parameter</th>
               <th style={{ padding: "10px 12px", textAlign: "left", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 700 }}>Result</th>
               <th style={{ padding: "10px 12px", textAlign: "left", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 700 }}>Reference Range</th>
+              {hasParameterRows && <th style={{ padding: "10px 12px", textAlign: "left", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 700 }}>Flag</th>}
             </tr>
           </thead>
           <tbody>
@@ -95,15 +153,18 @@ export function LabResultTable({ labResult }: { labResult: any }) {
               // If it's the new structured format with a parameters array
               if (data.parameters && Array.isArray(data.parameters)) {
                 return data.parameters.map((p: any, i: number) => (
-                  <tr key={i}>
+                  <tr key={i} style={isCritical(p.flag) ? { background: "#fee2e2" } : undefined}>
                     <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 500 }}>{p.name}</td>
-                    <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{formatExponents(p.value)} {p.unit}</td>
+                    <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: p.flag ? 800 : 600 }}>{formatExponents(p.value)} {p.unit}</td>
                     <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.85rem", color: "#555" }}>
                       {p.referenceRanges && p.referenceRanges.length > 0
                         ? p.referenceRanges.map((r: any, ri: number) => (
                             <div key={ri}><strong>{r.label}:</strong> {formatExponents(r.rangeText)}</div>
                           ))
                         : (p.refRange ? formatExponents(p.refRange) : '--')}
+                    </td>
+                    <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.85rem", fontWeight: 800, color: isCritical(p.flag) ? "#b91c1c" : "#111", whiteSpace: "nowrap" }}>
+                      {FLAG_LABEL[(p.flag || "") as LabFlag] || ""}
                     </td>
                   </tr>
                 ));
@@ -277,12 +338,18 @@ export function LabResultTable({ labResult }: { labResult: any }) {
           </tbody>
         </table>
       ) : labResult.result || (typeof (labResult.resultData || labResult.results) === "string") ? (
-        <div style={{ padding: 20, border: "1px solid #ddd", marginBottom: 40, whiteSpace: "pre-wrap", fontSize: "0.95rem", lineHeight: 1.5 }}>
+        <div className="lab-print-freetext" style={{ padding: 20, border: "1px solid #ddd", marginBottom: 40, whiteSpace: "pre-wrap", fontSize: "0.95rem", lineHeight: 1.5 }}>
           {labResult.result || (labResult.resultData || labResult.results)}
         </div>
       ) : (
-        <div style={{ padding: 20, border: "1px solid #ddd", marginBottom: 40 }}>
+        <div className="lab-print-freetext" style={{ padding: 20, border: "1px solid #ddd", marginBottom: 40 }}>
           <p style={{ margin: 0, fontSize: "0.9rem" }}>Results not available.</p>
+        </div>
+      )}
+
+      {labResult.interpretation && (
+        <div className="lab-print-comment" style={{ fontSize: "0.9rem", marginTop: -24, marginBottom: 24, whiteSpace: "pre-wrap" }}>
+          <strong>Interpretative comment:</strong> {labResult.interpretation}
         </div>
       )}
     </>

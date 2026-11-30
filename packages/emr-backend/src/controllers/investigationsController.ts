@@ -12,12 +12,27 @@ import { recalculateInsuranceInvoice, chargeDeferredAccount, autoDeductFamilyAcc
 import { investigationToFhirDiagnosticReport } from "../services/fhirMcsMapper";
 import { advanceVisitAfterClinicalWork } from "../services/visitProgressService";
 import { statusAfterCharge } from "../lib/invoiceStatus";
+import { CLINICAL_DETAILS_REQUIRED } from "../lib/clinicalDetails";
 
 const router = Router();
 router.use(authenticate);
 
 
 // --- LAB PARAMETERS CRUD ---
+
+// Trimmed text, or null when blank.
+const cleanText = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+// A structured result is critical when any parameter carries a critical flag (set on
+// the result form from the parameter's critical limits, or by the scientist).
+const hasCriticalFlag = (resultData: any): boolean =>
+  Array.isArray(resultData?.parameters) && resultData.parameters.some((p: any) => p?.flag === "CRITICAL_LOW" || p?.flag === "CRITICAL_HIGH");
+
+// Critical limit from a form value: blank/invalid -> null (no limit).
+const toLimit = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
 
 router.get("/parameters", async (req: AuthRequest, res: Response) => {
   const params = await prisma.labParameter.findMany({
@@ -28,13 +43,14 @@ router.get("/parameters", async (req: AuthRequest, res: Response) => {
 });
 
 router.post("/parameters", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { name, unit, refRange, referenceRanges } = req.body as { name: string; unit?: string; refRange?: string; referenceRanges?: { label: string; rangeText: string }[] };
+  const { name, unit, refRange, referenceRanges, criticalLow, criticalHigh } = req.body as { name: string; unit?: string; refRange?: string; referenceRanges?: { label: string; rangeText: string }[]; criticalLow?: number | string | null; criticalHigh?: number | string | null };
   if (!name) return res.status(400).json({ error: "Name is required" });
 
   try {
     const param = await prisma.labParameter.create({
       data: {
         name, unit, refRange,
+        criticalLow: toLimit(criticalLow), criticalHigh: toLimit(criticalHigh),
         referenceRanges: Array.isArray(referenceRanges) && referenceRanges.length > 0
           ? { create: referenceRanges.map((r, i) => ({ label: r.label, rangeText: r.rangeText, order: i })) }
           : undefined,
@@ -51,12 +67,14 @@ router.post("/parameters", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), as
 });
 
 router.patch("/parameters/:id", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { name, unit, refRange, referenceRanges } = req.body as { name?: string; unit?: string; refRange?: string; referenceRanges?: { label: string; rangeText: string }[] };
+  const { name, unit, refRange, referenceRanges, criticalLow, criticalHigh } = req.body as { name?: string; unit?: string; refRange?: string; referenceRanges?: { label: string; rangeText: string }[]; criticalLow?: number | string | null; criticalHigh?: number | string | null };
   try {
     const param = await prisma.labParameter.update({
       where: { id: req.params.id as string },
       data: {
         name, unit, refRange,
+        ...(criticalLow !== undefined && { criticalLow: toLimit(criticalLow) }),
+        ...(criticalHigh !== undefined && { criticalHigh: toLimit(criticalHigh) }),
         // Named ranges are a small, doctor-curated list — replace wholesale on every
         // save rather than diffing, same as re-ordering is handled elsewhere in this file.
         ...(referenceRanges !== undefined && {
@@ -222,6 +240,15 @@ router.post(
     });
     if (!encounter) return res.status(404).json({ error: "Encounter not found" });
 
+    // Clinical details are required on every investigation request. A DRAFT encounter
+    // may be saved without them (the doctor is still writing); they're enforced when
+    // it's submitted (encountersController) — and here for orders added to an
+    // encounter that's already been submitted.
+    const clinicalFor = (o: any) => cleanText(o?.clinicalDetails) ?? cleanText(req.body.clinicalDetails);
+    if (encounter.status !== "DRAFT" && Array.isArray(orders) && orders.some((o: any) => !clinicalFor(o))) {
+      return res.status(400).json({ error: CLINICAL_DETAILS_REQUIRED });
+    }
+
     if (encounter.status === "DRAFT") {
       // Ordinary draft rows are disposable (re-derived from the frontend's current
       // array on every Save Draft/Submit) — but anything ordered via "Order Now"
@@ -261,6 +288,7 @@ router.post(
             orderedById: req.user!.id,
             urgency: o.urgency || "ROUTINE",
             notes: o.notes,
+            clinicalDetails: clinicalFor(o),
             status: "PENDING",
           },
         })
@@ -313,6 +341,8 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
   if (!encounterId || !patientId || !serviceId) {
     return res.status(400).json({ error: "encounterId, patientId and serviceId are required" });
   }
+  const clinicalDetails = cleanText(req.body.clinicalDetails);
+  if (!clinicalDetails) return res.status(400).json({ error: CLINICAL_DETAILS_REQUIRED });
 
   const [encounter, service, patient] = await Promise.all([
     prisma.encounter.findUnique({ where: { id: encounterId }, select: { status: true } }),
@@ -334,6 +364,7 @@ router.post("/quick-order", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (r
       orderedById: req.user!.id,
       urgency: urgency || "ROUTINE",
       notes,
+      clinicalDetails,
       status: "PENDING",
       committedEarly: true,
     },
@@ -786,19 +817,25 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
     include: {
       // labDiscipline: the printed lab report groups results by discipline
       // (PrintableLabReportBatch); without it every result printed as "Unclassified".
-      service: { select: { id: true, name: true, resultTemplate: true, labDiscipline: true } },
+      service: { select: { id: true, name: true, resultTemplate: true, labDiscipline: true, category: true } },
       encounter: {
         include: {
           patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true } },
           doctor: { select: { firstName: true, lastName: true } },
         },
       },
-      tech: { select: { firstName: true, lastName: true } },
+      tech: { select: { firstName: true, lastName: true, role: true } },
       orderedBy: { select: { firstName: true, lastName: true } },
     },
   });
   if (!inv) return res.status(404).json({ error: "Investigation not found" });
-  return res.json(inv);
+  // Suggestions for the result form: specimen and method usually repeat for a test.
+  const previous = await prisma.investigation.findFirst({
+    where: { serviceId: inv.serviceId, id: { not: inv.id }, specimenType: { not: null } },
+    orderBy: { resultedAt: "desc" },
+    select: { specimenType: true, specimenSource: true, analyticalMethod: true },
+  });
+  return res.json({ ...inv, previousSpecimen: previous });
 });
 
 // GET /api/investigations/:id/fhir — read-only FHIR R4 DiagnosticReport export for a
@@ -841,8 +878,35 @@ router.patch(
     // Allow empty result string if resultData is provided for partial saves
     if (!result && !resultData) return res.status(400).json({ error: "result or resultData is required" });
 
-    const currentInv = await prisma.investigation.findUnique({ where: { id: req.params.id as string } });
+    const currentInv = await prisma.investigation.findUnique({
+      where: { id: req.params.id as string },
+      include: { service: { select: { category: true } } },
+    });
     if (!currentInv) return res.status(404).json({ error: "Investigation not found" });
+
+    // Report details (lab reports). Anything not sent keeps its saved value.
+    const pick = (key: string, current: string | null) => (key in req.body ? cleanText(req.body[key]) : current);
+    const specimenType = pick("specimenType", currentInv.specimenType);
+    const specimenSource = pick("specimenSource", currentInv.specimenSource);
+    const analyticalMethod = pick("analyticalMethod", currentInv.analyticalMethod);
+    const interpretation = pick("interpretation", currentInv.interpretation);
+    let specimenCollectedAt = currentInv.specimenCollectedAt;
+    if ("specimenCollectedAt" in req.body) {
+      const raw = req.body.specimenCollectedAt;
+      specimenCollectedAt = raw ? new Date(raw) : null;
+      if (specimenCollectedAt && Number.isNaN(specimenCollectedAt.getTime())) {
+        return res.status(400).json({ error: "Specimen collection date/time is not a valid date" });
+      }
+      if (specimenCollectedAt && specimenCollectedAt.getTime() > Date.now() + 5 * 60 * 1000) {
+        return res.status(400).json({ error: "Specimen collection date/time cannot be in the future" });
+      }
+    }
+    const isLab = currentInv.service.category === "LABORATORY";
+    if (isLab && !isPartial) {
+      if (!specimenType) return res.status(400).json({ error: "Specimen type is required to complete a lab result" });
+      if (!specimenCollectedAt) return res.status(400).json({ error: "Specimen collection date and time are required to complete a lab result" });
+    }
+    const hasCriticalResult = isLab && hasCriticalFlag(resultData);
 
     // Block editing if already completed and not disputed
     if (currentInv.status === "COMPLETED" && !currentInv.isDisputed && req.user!.role !== UserRole.ADMIN && req.user!.role !== UserRole.DOCTOR) {
@@ -885,6 +949,12 @@ router.patch(
         isDisputed: false,
         disputeReply: null,
         labResultNo,
+        specimenType,
+        specimenSource,
+        specimenCollectedAt,
+        analyticalMethod,
+        interpretation,
+        hasCriticalResult,
       },
       include: {
         encounter: {
@@ -935,6 +1005,20 @@ router.patch(
           message: resultMessage,
         }
       );
+    }
+
+    // Critical result: alert the requesting doctor straight away (on every save that
+    // newly turns critical, partial or not — a critical value can't wait for the rest).
+    const criticalDoctorId = inv.orderedById;
+    if (hasCriticalResult && !currentInv.hasCriticalResult && criticalDoctorId) {
+      const patientName = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`;
+      await notifyUser(
+        criticalDoctorId,
+        NotificationType.RESULT_AVAILABLE,
+        `CRITICAL RESULT: ${inv.service.name}`,
+        `Critical value in ${inv.service.name} for ${patientName} (${inv.encounter.patient.hospitalNumber}). Please review urgently.`,
+        { investigationId: inv.id, testName: inv.service.name, patientName, critical: true }
+      ).catch((err) => console.error(`[Investigation ${inv.id}] Failed to send critical result alert:`, err));
     }
 
     // Notify the patient via WhatsApp if phone number exists and it's fully completed

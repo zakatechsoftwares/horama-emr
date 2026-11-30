@@ -288,6 +288,10 @@ model LabParameter {
   name            String               @unique
   unit            String?
   refRange        String?
+  // Critical (panic) limits: a numeric result below criticalLow or above criticalHigh
+  // is flagged CRITICAL on the report and alerts the requesting doctor.
+  criticalLow     Float?
+  criticalHigh    Float?
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
   services        ServiceLabParameter[]
@@ -515,6 +519,17 @@ model Investigation {
   // real and lab-visible immediately, unlike ordinary draft rows which are disposable
   // (wiped and replaced on every Save Draft) until the encounter is submitted.
   committedEarly Boolean @default(false)
+  // Report content required for lab reports (ISO 15189-style). Clinical details are
+  // entered by the requesting doctor; the rest by lab staff when entering the result.
+  clinicalDetails     String?
+  specimenType        String?
+  specimenSource      String?
+  specimenCollectedAt DateTime?
+  analyticalMethod    String?
+  // Interpretative comment from the lab (distinct from the one-line result summary).
+  interpretation      String?
+  // True when any parameter is flagged critical (beyond its critical limits).
+  hasCriticalResult   Boolean  @default(false)
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   encounter   Encounter           @relation(fields: [encounterId], references: [id])
