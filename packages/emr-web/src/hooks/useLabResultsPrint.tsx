@@ -22,7 +22,7 @@ const MIN_SCALE = 0.55;
  * render {printElement} somewhere on the page, then printResults(key, patient, ids).
  */
 export function useLabResultsPrint() {
-  const [job, setJob] = useState<{ patient: any; investigations: any[] } | null>(null);
+  const [job, setJob] = useState<{ patient: any; investigations: any[]; reportId: string | null } | null>(null);
   const [scale, setScale] = useState<number | null>(null);
   const [printingKey, setPrintingKey] = useState<string | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -45,8 +45,17 @@ export function useLabResultsPrint() {
     setPrintingKey(key);
     try {
       const full = await Promise.all(investigationIds.map((id) => api.get(`/investigations/${id}`).then((r) => r.data)));
+      // Record the printout so its QR code can verify it (/verify/LAB_REPORT/<id>).
+      // If recording fails the report still prints, just without the QR code.
+      const reportId = await api
+        .post("/investigations/report-prints", { investigationIds })
+        .then((r) => r.data.id as string)
+        .catch(() => {
+          toast.error("Couldn't register this printout for QR verification; printing without the QR code.");
+          return null;
+        });
       setScale(null);
-      setJob({ patient, investigations: full });
+      setJob({ patient, investigations: full, reportId });
     } catch {
       toast.error("Failed to load results for printing.");
       setPrintingKey(null);
@@ -72,11 +81,24 @@ export function useLabResultsPrint() {
     setScale(s);
   }, [job, scale]);
 
+  // Print once laid out — after the verification QR code has been generated (its
+  // space is reserved meanwhile, so the layout doesn't change when it appears).
   useEffect(() => {
-    if (job && scale !== null) {
+    if (!job || scale === null) return;
+    let cancelled = false;
+    const started = Date.now();
+    const tick = () => {
+      if (cancelled) return;
+      const qrPending = !!contentRef.current?.querySelector("[data-qr-pending]") && Date.now() - started < 3000;
+      if (qrPending) {
+        requestAnimationFrame(tick);
+        return;
+      }
       setPrintingKey(null);
       handlePrint();
-    }
+    };
+    requestAnimationFrame(tick);
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job, scale]);
 
@@ -84,7 +106,7 @@ export function useLabResultsPrint() {
     // Laid out (not display:none) so it can be measured, but kept off-screen.
     <div aria-hidden style={{ position: "fixed", left: -10000, top: 0, visibility: "hidden", pointerEvents: "none" }}>
       <div ref={contentRef} style={{ width: PAGE_WIDTH_PX, background: "#fff" }} data-print-scale={scale ?? undefined}>
-        <PrintableLabReportBatch patient={job.patient} investigations={job.investigations} compact />
+        <PrintableLabReportBatch patient={job.patient} investigations={job.investigations} reportId={job.reportId} compact />
       </div>
     </div>
   ) : null;

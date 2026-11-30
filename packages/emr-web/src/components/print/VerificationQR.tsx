@@ -10,6 +10,7 @@ export type VerifyDocType =
   | "INVOICE"
   | "RECEIPT"
   | "INVESTIGATION"
+  | "LAB_REPORT"
   | "CONSENT";
 
 interface VerificationQRProps {

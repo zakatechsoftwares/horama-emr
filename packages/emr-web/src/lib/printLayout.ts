@@ -67,6 +67,9 @@ export function layoutForPrint(el: HTMLElement, maxPages: number): number {
   // `scale` times its layout size, and a page holds PAGE_HEIGHT/scale layout px.
   for (let pass = 0; pass < 8; pass++) {
     el.style.width = `${PAGE_WIDTH_PX / scale}px`;
+    // Verification QR codes (.print-qr) are kept at full printed size whatever the
+    // report's scale: they're sized for a phone camera to read off paper.
+    el.style.setProperty("--print-unzoom", String(1 / scale));
     pageHeight = PAGE_HEIGHT_PX / scale;
     fit = simulate(el, pageHeight);
     const needed = fit.end + fit.bottomHeight;
@@ -82,6 +85,7 @@ export function layoutForPrint(el: HTMLElement, maxPages: number): number {
     const room = (pages - 1) * pageHeight + usable - fit.end - fit.bottomHeight;
     spacer.style.height = `${Math.max(0, Math.floor(room))}px`;
   }
+  el.style.setProperty("--print-unzoom", String(1 / scale));
   el.style.setProperty("zoom", String(scale));
   return scale;
 }
