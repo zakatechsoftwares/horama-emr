@@ -18,6 +18,7 @@ interface Investigation {
   id: string;
   status: string;
   labResultNo?: string | null;
+  clinicalDetails?: string | null;
   urgency: string;
   notes: string | null;
   result: string | null;
@@ -295,7 +296,7 @@ export default function LaboratoryPage() {
                                     <th>Lab No</th>
                                     <th>Specific Test</th>
                                     <th>Status</th>
-                                    <th>Notes</th>
+                                    <th>Clinical Details / Notes</th>
                                     <th>Action</th>
                                   </tr>
                                 </thead>
@@ -324,7 +325,9 @@ export default function LaboratoryPage() {
                                         </span>
                                       </td>
                                       <td style={{ color: "var(--text-muted)", fontSize: "0.85rem", maxWidth: "200px", textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap" }}>
-                                        {inv.notes || "—"}
+                                        <span title={[inv.clinicalDetails, inv.notes].filter(Boolean).join(" — ")}>
+                                          {[inv.clinicalDetails, inv.notes].filter(Boolean).join(" — ") || "—"}
+                                        </span>
                                       </td>
                                       <td>
                                         <Link href={`/laboratory/result/${inv.id}`} className="btn btn-primary btn-sm">
