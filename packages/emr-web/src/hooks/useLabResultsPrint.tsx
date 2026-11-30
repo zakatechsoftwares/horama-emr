@@ -4,22 +4,12 @@ import { useReactToPrint } from "react-to-print";
 import toast from "react-hot-toast";
 import { api } from "@/lib/api";
 import { PrintableLabReportBatch } from "@/components/print/PrintableLabReportBatch";
+import { layoutForPrint, PAGE_WIDTH_PX, PRINT_PAGE_STYLE } from "@/lib/printLayout";
 
-// A4 with 10mm margins, in CSS px (96 per inch): 190mm x 277mm of printable area.
-const PAGE_WIDTH_PX = 718;
-const PAGE_HEIGHT_PX = 1047;
 export const MAX_PRINT_PAGES = 2;
-// Leaves room for where the browser chooses to break the page (it won't split a
-// table row), so content measured as "fits" really does fit.
-const FIT_SAFETY = 0.94;
 // Below this the text is too small to read reliably; the user is asked to print
 // fewer results instead of getting an unreadable page.
 const MIN_SCALE = 0.55;
-
-const PAGE_STYLE = `
-  @page { size: A4; margin: 10mm; }
-  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
-`;
 
 /**
  * Prints a chosen set of one patient's lab results as a single report that fits on
@@ -39,7 +29,7 @@ export function useLabResultsPrint() {
 
   const handlePrint = useReactToPrint({
     contentRef,
-    pageStyle: PAGE_STYLE,
+    pageStyle: PRINT_PAGE_STYLE,
     documentTitle: job ? `LabReport-${job.patient.hospitalNumber}` : "LabReport",
     onAfterPrint: () => {
       setJob(null);
@@ -63,26 +53,13 @@ export function useLabResultsPrint() {
     }
   }, []);
 
-  // Fit to MAX_PRINT_PAGES: measure at A4 width, shrink, re-measure (narrower
-  // effective text wraps less once zoomed out, so a couple of passes converge).
+  // Fit to MAX_PRINT_PAGES and pin the signature/footnote to the foot of the last
+  // page (see layoutForPrint).
   useLayoutEffect(() => {
     if (!job || scale !== null) return;
     const el = contentRef.current;
     if (!el) return;
-    const target = PAGE_HEIGHT_PX * MAX_PRINT_PAGES * FIT_SAFETY;
-    // Measured without zoom applied (browsers differ in whether zoomed boxes report
-    // zoomed sizes): laid out at width PAGE_WIDTH/s, the printed height is that
-    // layout height times s.
-    el.style.removeProperty("zoom");
-    let s = 1;
-    for (let pass = 0; pass < 6; pass++) {
-      el.style.width = `${PAGE_WIDTH_PX / s}px`;
-      const printedHeight = el.scrollHeight * s;
-      if (printedHeight <= target) break;
-      s = s * (target / printedHeight);
-    }
-    el.style.width = `${PAGE_WIDTH_PX / s}px`;
-    el.style.setProperty("zoom", String(s));
+    const s = layoutForPrint(el, MAX_PRINT_PAGES);
     if (s < MIN_SCALE) {
       toast.error(
         `These results don't fit on ${MAX_PRINT_PAGES} pages at a readable size. Please select fewer results and print them in separate batches.`,
