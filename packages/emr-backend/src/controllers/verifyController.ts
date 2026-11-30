@@ -10,7 +10,7 @@ const router = Router();
 // the physical document itself — this confirms the paper matches a genuine hospital
 // record, it doesn't expose anything the holder couldn't already see on it.
 
-const TYPES = ["MEDICAL_REPORT", "BIRTH_CERTIFICATE", "DEATH_CERTIFICATE", "INVOICE", "RECEIPT", "INVESTIGATION", "CONSENT"] as const;
+const TYPES = ["MEDICAL_REPORT", "BIRTH_CERTIFICATE", "DEATH_CERTIFICATE", "INVOICE", "RECEIPT", "INVESTIGATION", "LAB_REPORT", "CONSENT"] as const;
 type VerifyType = (typeof TYPES)[number];
 
 router.get("/:type/:id", async (req: Request, res: Response) => {
@@ -148,7 +148,7 @@ router.get("/:type/:id", async (req: Request, res: Response) => {
       const doc = await prisma.investigation.findUnique({
         where: { id },
         select: {
-          status: true, resultedAt: true, createdAt: true,
+          status: true, resultedAt: true, createdAt: true, labResultNo: true,
           service: { select: { name: true, category: true } },
           encounter: { select: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true } } } },
           tech: { select: { firstName: true, lastName: true } },
@@ -159,13 +159,44 @@ router.get("/:type/:id", async (req: Request, res: Response) => {
         valid: true,
         hospitalName,
         documentType: doc.service.category === "RADIOLOGY" ? "Radiology Report" : "Lab Report",
-        referenceNo: id.slice(0, 8).toUpperCase(),
+        referenceNo: doc.labResultNo || id.slice(0, 8).toUpperCase(),
         issuedAt: doc.resultedAt || doc.createdAt,
         status: doc.status,
         patientName: `${doc.encounter.patient.firstName} ${doc.encounter.patient.lastName}`,
         hospitalNumber: doc.encounter.patient.hospitalNumber,
         issuedBy: doc.tech ? `${doc.tech.firstName} ${doc.tech.lastName}` : undefined,
         detail: doc.service.name,
+      });
+    }
+
+    // LAB_REPORT — a printed multi-result lab report (see POST
+    // /investigations/report-prints). Lists the tests and lab numbers it was printed
+    // with so the paper can be checked against the record; result values are not
+    // shown on this public page.
+    if (type === "LAB_REPORT") {
+      const report = await prisma.labReportPrint.findUnique({ where: { id } });
+      if (!report) return res.status(404).json({ valid: false });
+      const [patient, printedBy, invs] = await Promise.all([
+        prisma.patient.findUnique({ where: { id: report.patientId }, select: { firstName: true, lastName: true, hospitalNumber: true } }),
+        report.printedById ? prisma.user.findUnique({ where: { id: report.printedById }, select: { firstName: true, lastName: true } }) : null,
+        prisma.investigation.findMany({
+          where: { id: { in: report.investigationIds } },
+          select: { labResultNo: true, status: true, service: { select: { name: true } } },
+          orderBy: { labResultNo: "asc" },
+        }),
+      ]);
+      const numbers = invs.map((i) => i.labResultNo).filter(Boolean) as string[];
+      return res.json({
+        valid: true,
+        hospitalName,
+        documentType: `Lab Report (${invs.length} result${invs.length === 1 ? "" : "s"})`,
+        referenceNo: numbers.length > 1 ? `${numbers[0]} – ${numbers[numbers.length - 1]}` : numbers[0] || id.slice(0, 8).toUpperCase(),
+        issuedAt: report.createdAt,
+        patientName: patient ? `${patient.firstName} ${patient.lastName}` : undefined,
+        hospitalNumber: patient?.hospitalNumber,
+        issuedBy: printedBy ? `${printedBy.firstName} ${printedBy.lastName}` : undefined,
+        detail: invs.map((i) => `${i.service.name}${i.labResultNo ? ` (${i.labResultNo})` : ""}`).join(", "),
+        status: invs.every((i) => i.status === "COMPLETED") ? "COMPLETED" : "AMENDED",
       });
     }
 
