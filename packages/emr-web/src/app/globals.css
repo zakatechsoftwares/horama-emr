@@ -747,9 +747,7 @@ div[style*="overflowX"] .emr-table thead th,
 .lab-print-compact .lab-print-signature > div > div:first-child { height: 26px !important; }
 .lab-print-compact .lab-print-footer { margin-top: 8px !important; padding-top: 4px !important; font-size: 9px !important; gap: 8px !important; }
 .lab-print-compact .lab-print-footer div { font-size: 9px !important; }
-/* Verification QR in the single-result footnote: smaller in the compact layout. */
-.lab-print-compact .lab-print-footer img,
-.lab-print-compact .lab-print-footer [data-qr-pending] > div:first-child { width: 64px !important; height: 64px !important; }
+
 .lab-print-compact .lab-print-footer p { margin: 1px 0 !important; }
 
 /* ─── Printed lab reports: page layout (see lib/printLayout.ts) ─────────────────
@@ -761,3 +759,6 @@ div[style*="overflowX"] .emr-table thead th,
 .print-block[data-keep-with-next] { break-after: avoid-page; }
 .print-bottom { break-inside: avoid-page; }
 .print-spacer { height: 0; }
+/* Undoes the report's fit-to-page zoom for verification QR codes, which must print
+   at full size to scan reliably (see VerificationQR, lib/printLayout). */
+.print-qr { zoom: var(--print-unzoom, 1); flex-shrink: 0; }

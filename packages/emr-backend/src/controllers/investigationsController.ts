@@ -643,6 +643,30 @@ router.get("/archive", async (req: AuthRequest, res: Response) => {
   });
 });
 
+// POST /api/investigations/report-prints — records a printed multi-result lab
+// report so its QR code can link to it (/verify/LAB_REPORT/<id>). Every result must
+// exist, be completed, and belong to the same patient.
+router.post("/report-prints", async (req: AuthRequest, res: Response) => {
+  const ids: unknown = req.body?.investigationIds;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100 || !ids.every((x) => typeof x === "string")) {
+    return res.status(400).json({ error: "investigationIds must be a non-empty list of ids" });
+  }
+  const uniqueIds = Array.from(new Set(ids as string[]));
+  const invs = await prisma.investigation.findMany({
+    where: { id: { in: uniqueIds } },
+    select: { id: true, patientId: true, status: true },
+  });
+  if (invs.length !== uniqueIds.length) return res.status(404).json({ error: "One or more results were not found" });
+  if (invs.some((i) => i.status !== "COMPLETED")) return res.status(400).json({ error: "Only completed results can be printed" });
+  const patientIds = new Set(invs.map((i) => i.patientId));
+  if (patientIds.size !== 1) return res.status(400).json({ error: "A lab report can only contain one patient's results" });
+
+  const record = await prisma.labReportPrint.create({
+    data: { patientId: invs[0].patientId, investigationIds: uniqueIds, printedById: req.user!.id },
+  });
+  return res.status(201).json({ id: record.id });
+});
+
 // GET /api/investigations — queue
 router.get("/", async (req: AuthRequest, res: Response) => {
   const { status, patientId, category, isDisputed, orderedById, labDiscipline } = req.query as Record<string, string>;
