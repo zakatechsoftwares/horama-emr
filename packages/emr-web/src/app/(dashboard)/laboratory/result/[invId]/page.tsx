@@ -7,12 +7,21 @@ import { TopBar } from "@/components/TopBar";
 import { useReactToPrint } from "react-to-print";
 import { PrintableLabReport } from "@/components/print/PrintableLabReport";
 import { layoutForPrint, PAGE_WIDTH_PX, PRINT_PAGE_STYLE } from "@/lib/printLayout";
+import { usePrintSettings } from "@/hooks/usePrintSettings";
 import { useAuthStore } from "@/store/authStore";
 import { UserRole, McsSpecimenType, SensitivityResult, BloodGroup } from "@emr/shared";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { formatExponents } from "@/lib/labFormat";
 import { bloodGroupLabel } from "@/lib/bloodLabels";
+import { computeFlag, isCritical, FLAG_LABEL, type LabFlag } from "@/lib/labFlags";
+
+// <input type="datetime-local"> value for a Date, in local time.
+const toLocalInput = (d: Date) => {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const COMMON_SPECIMENS = ["Whole blood (EDTA)", "Serum", "Plasma", "Urine", "Stool", "Cerebrospinal fluid", "Sputum", "Swab", "Aspirate", "Tissue", "Semen"];
 
 interface NamedRange { label: string; rangeText: string }
 
@@ -67,7 +76,14 @@ export default function LabResultPage() {
   
   const [result, setResult] = useState("");
   const [useStructured, setUseStructured] = useState(false);
-  const [parameters, setParameters] = useState<{ name: string; value: string; unit: string; refRange: string; referenceRanges?: NamedRange[]; isCustom?: boolean }[]>([]);
+  const [parameters, setParameters] = useState<{ name: string; value: string; unit: string; refRange: string; referenceRanges?: NamedRange[]; isCustom?: boolean; criticalLow?: number | null; criticalHigh?: number | null; flag?: LabFlag; flagOverridden?: boolean }[]>([]);
+  // Report details entered with the result (shown on the printed lab report).
+  const [specimenType, setSpecimenType] = useState("");
+  const [specimenSource, setSpecimenSource] = useState("");
+  const [specimenCollectedAt, setSpecimenCollectedAt] = useState(""); // datetime-local value
+  const [analyticalMethod, setAnalyticalMethod] = useState("");
+  const [interpretation, setInterpretation] = useState("");
+  const detailsLoadedFor = useRef<string | null>(null);
   const [rawTextData, setRawTextData] = useState("");
   const [mcsData, setMcsData] = useState<McsData>(EMPTY_MCS);
   const [bgData, setBgData] = useState<BgData>(EMPTY_BG);
@@ -95,7 +111,7 @@ export default function LabResultPage() {
     enabled: isMcs,
   });
 
-  const { data: dbParams = [] } = useQuery<{ id: string; name: string; unit: string; refRange: string; referenceRanges?: NamedRange[] }[]>({
+  const { data: dbParams = [] } = useQuery<{ id: string; name: string; unit: string; refRange: string; referenceRanges?: NamedRange[]; criticalLow?: number | null; criticalHigh?: number | null }[]>({
     queryKey: ["lab-parameters"],
     queryFn: () => api.get("/investigations/parameters").then((r) => r.data),
   });
@@ -103,7 +119,7 @@ export default function LabResultPage() {
   // Parameters a lab scientist has explicitly attached to this test on /laboratory/parameters —
   // the only source of pre-populated structured fields; a test with none attached gets
   // no auto-filled fields at all, see the effect below.
-  const { data: testParams = [] } = useQuery<{ id: string; name: string; unit: string; refRange: string; referenceRanges?: NamedRange[] }[]>({
+  const { data: testParams = [] } = useQuery<{ id: string; name: string; unit: string; refRange: string; referenceRanges?: NamedRange[]; criticalLow?: number | null; criticalHigh?: number | null }[]>({
     queryKey: ["test-lab-parameters", inv?.service?.id],
     queryFn: () => api.get(`/investigations/parameters/by-service/${inv.service.id}`).then((r) => r.data),
     enabled: !!inv?.service?.id,
@@ -116,6 +132,8 @@ export default function LabResultPage() {
       unit: p.unit || "",
       refRange: p.refRange || "",
       referenceRanges: p.referenceRanges || [],
+      criticalLow: p.criticalLow ?? null,
+      criticalHigh: p.criticalHigh ?? null,
     })).sort((a, b) => a.label.localeCompare(b.label));
   }, [dbParams]);
 
@@ -143,6 +161,8 @@ export default function LabResultPage() {
           unit: p.unit || "",
           refRange: p.refRange || "",
           referenceRanges: p.referenceRanges || [],
+          criticalLow: p.criticalLow ?? null,
+          criticalHigh: p.criticalHigh ?? null,
         })));
       }
       // No fabricated fallback when a test has no parameters attached on
@@ -153,6 +173,29 @@ export default function LabResultPage() {
     }
   }, [inv, ALL_STANDARD_PARAMS, testParams]);
 
+  useEffect(() => {
+    if (!inv || detailsLoadedFor.current === inv.id) return;
+    detailsLoadedFor.current = inv.id;
+    const prev = inv.previousSpecimen || {};
+    setSpecimenType(inv.specimenType || inv.resultData?.mcs?.specimenType || prev.specimenType || "");
+    setSpecimenSource(inv.specimenSource || prev.specimenSource || "");
+    setAnalyticalMethod(inv.analyticalMethod || prev.analyticalMethod || "");
+    setInterpretation(inv.interpretation || "");
+    setSpecimenCollectedAt(inv.specimenCollectedAt ? toLocalInput(new Date(inv.specimenCollectedAt)) : "");
+  }, [inv]);
+
+  // Flag a value (L / H / critical) from its reference interval and critical limits,
+  // unless lab staff have set the flag by hand.
+  const patientGender = inv?.encounter?.patient?.gender;
+  const setParamValue = (idx: number, value: string) =>
+    setParameters((prev) => prev.map((x, j) => {
+      if (j !== idx) return x;
+      const next = { ...x, value };
+      return x.flagOverridden ? next : { ...next, flag: computeFlag(next, patientGender) };
+    }));
+  const hasCritical = parameters.some((p) => isCritical(p.flag));
+  const isLabTest = inv?.service?.category === "LABORATORY";
+
   const handleSelectParam = (paramKey: string) => {
     if (!paramKey) return;
     const field = ALL_STANDARD_PARAMS.find((f) => f.key === paramKey || f.label === paramKey);
@@ -160,7 +203,7 @@ export default function LabResultPage() {
       if (!parameters.some((p) => p.name === field.label)) {
         setParameters((prev) => [
           ...prev,
-          { name: field.label, value: "", unit: field.unit, refRange: field.refRange, referenceRanges: field.referenceRanges },
+          { name: field.label, value: "", unit: field.unit, refRange: field.refRange, referenceRanges: field.referenceRanges, criticalLow: field.criticalLow, criticalHigh: field.criticalHigh },
         ]);
       }
     }
@@ -240,6 +283,16 @@ export default function LabResultPage() {
       setError("Result summary or details must be provided");
       return;
     }
+    // Specimen details are required on a completed lab report (the server checks too).
+    if (isLabTest && !isPartial) {
+      if (!specimenType.trim()) { setError("Specimen type is required to complete the result"); return; }
+      if (!specimenCollectedAt) { setError("Date and time of specimen collection are required to complete the result"); return; }
+    }
+    if (specimenCollectedAt && new Date(specimenCollectedAt).getTime() > Date.now() + 5 * 60 * 1000) {
+      setError("Specimen collection date/time cannot be in the future");
+      return;
+    }
+    setError("");
     setShowConfirmModal(true);
   };
 
@@ -273,7 +326,11 @@ export default function LabResultPage() {
           unit: p.unit,
           refRange: p.refRange,
           referenceRanges: p.referenceRanges,
-          isCustom: p.isCustom
+          isCustom: p.isCustom,
+          criticalLow: p.criticalLow ?? null,
+          criticalHigh: p.criticalHigh ?? null,
+          flag: p.flag || "",
+          flagOverridden: !!p.flagOverridden,
         }))
       };
     }
@@ -285,7 +342,12 @@ export default function LabResultPage() {
         result, 
         resultData: finalResultData,
         isPartial,
-        reviewRequested 
+        reviewRequested,
+        specimenType: isMcs ? (mcsData.specimenType || specimenType) : specimenType,
+        specimenSource,
+        specimenCollectedAt: specimenCollectedAt ? new Date(specimenCollectedAt).toISOString() : null,
+        analyticalMethod,
+        interpretation,
       });
       setShowConfirmModal(false);
       queryClient.invalidateQueries({ queryKey: ["lab-queue"] });
@@ -317,6 +379,9 @@ export default function LabResultPage() {
   // last page), then printed. Waits for the verification QR code so its space is final.
   const printRef = useRef<HTMLDivElement>(null);
   const [printing, setPrinting] = useState(false);
+  const { ready: settingsReady } = usePrintSettings();
+  const settingsReadyRef = useRef(settingsReady);
+  settingsReadyRef.current = settingsReady;
   const printNow = useReactToPrint({
     contentRef: printRef,
     pageStyle: PRINT_PAGE_STYLE,
@@ -331,8 +396,8 @@ export default function LabResultPage() {
     const tick = () => {
       if (cancelled) return;
       const el = printRef.current;
-      const qrPending = !!el?.querySelector("[data-qr-pending]") && Date.now() - started < 3000;
-      if (!el || qrPending) {
+      const waiting = (!!el?.querySelector("[data-qr-pending]") || !settingsReadyRef.current) && Date.now() - started < 3000;
+      if (!el || waiting) {
         requestAnimationFrame(tick);
         return;
       }
@@ -467,6 +532,13 @@ export default function LabResultPage() {
                     Patient: {inv.encounter?.patient ? inv.encounter.patient.firstName + ' ' + inv.encounter.patient.lastName : ''} (
                     {inv.encounter?.patient?.hospitalNumber})
                   </div>
+                  <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 2 }}>
+                    Requested by: {inv.orderedBy ? `Dr. ${inv.orderedBy.firstName} ${inv.orderedBy.lastName}` : inv.encounter?.doctor ? `Dr. ${inv.encounter.doctor.firstName} ${inv.encounter.doctor.lastName}` : inv.encounter?.referringClinic || "—"}
+                  </div>
+                  <div style={{ fontSize: "0.85rem", marginTop: 8 }}>
+                    <strong>Clinical details:</strong>{" "}
+                    {inv.clinicalDetails || <span style={{ color: "var(--text-muted)" }}>None given</span>}
+                  </div>
                 </div>
                 <span className={`badge badge-slate`}>{inv.urgency}</span>
               </div>
@@ -480,6 +552,54 @@ export default function LabResultPage() {
           )}
 
           <form onSubmit={confirmSubmit}>
+            {isLabTest && (
+              <div style={{ marginBottom: 24, padding: 16, border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)" }}>
+                <div style={{ fontWeight: 700, marginBottom: 12 }}>Specimen &amp; Method</div>
+                <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  {!isMcs && (
+                    <div>
+                      <label className="form-label">Specimen type <span style={{ color: "var(--red-400)" }}>*</span></label>
+                      <input
+                        className="form-control" list="specimen-types" value={specimenType}
+                        onChange={(e) => setSpecimenType(e.target.value)} disabled={!canEdit}
+                        placeholder="e.g. Whole blood (EDTA)"
+                      />
+                      <datalist id="specimen-types">{COMMON_SPECIMENS.map((t) => <option key={t} value={t} />)}</datalist>
+                    </div>
+                  )}
+                  <div>
+                    <label className="form-label">Specimen source / site</label>
+                    <input
+                      className="form-control" value={specimenSource}
+                      onChange={(e) => setSpecimenSource(e.target.value)} disabled={!canEdit}
+                      placeholder="e.g. Venous, left antecubital; Midstream urine"
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label">Date &amp; time of collection <span style={{ color: "var(--red-400)" }}>*</span></label>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <input
+                        type="datetime-local" className="form-control" value={specimenCollectedAt}
+                        max={toLocalInput(new Date())}
+                        onChange={(e) => setSpecimenCollectedAt(e.target.value)} disabled={!canEdit}
+                      />
+                      {canEdit && (
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSpecimenCollectedAt(toLocalInput(new Date()))}>Now</button>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="form-label">Analytical method</label>
+                    <input
+                      className="form-control" value={analyticalMethod}
+                      onChange={(e) => setAnalyticalMethod(e.target.value)} disabled={!canEdit}
+                      placeholder="e.g. Automated haematology analyser; Microscopy"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div style={{ marginBottom: 24 }}>
               <label className="form-label">Result Summary</label>
               <input
@@ -753,8 +873,13 @@ export default function LabResultPage() {
                     </div>
                   )}
 
+                  {hasCritical && (
+                    <div style={{ padding: "10px 14px", marginBottom: 12, borderRadius: 8, background: "rgba(239,68,68,0.12)", border: "1px solid var(--red-400)", color: "var(--red-400)", fontWeight: 700 }}>
+                      ⚠️ Critical value — the requesting doctor will be alerted when this is saved. Please also inform them directly.
+                    </div>
+                  )}
                   <div className="overflow-x-auto"><table className="emr-table">
-                    <thead><tr><th>Parameter</th><th>Value</th><th>Unit</th><th>Range</th>{canEdit && <th></th>}</tr></thead>
+                    <thead><tr><th>Parameter</th><th>Value</th><th>Unit</th><th>Range</th><th>Flag</th>{canEdit && <th></th>}</tr></thead>
                     <tbody>
                       {parameters.map((p, idx) => {
                         const alreadySaved = !isScientistReviewing && inv?.status === "PARTIAL" && inv?.resultData?.parameters?.find((x: any) => x.name === p.name)?.value?.trim();
@@ -765,7 +890,7 @@ export default function LabResultPage() {
                               <input
                                 type="text" className="form-control"
                                 value={!isCompleted && canEdit && !alreadySaved ? p.value : formatExponents(p.value)}
-                                onChange={e => setParameters(prev => prev.map((x, j) => j === idx ? { ...x, value: e.target.value } : x))}
+                                onChange={e => setParamValue(idx, e.target.value)}
                                 disabled={!canEdit || !!alreadySaved}
                               />
                             </td>
@@ -796,6 +921,26 @@ export default function LabResultPage() {
                                 formatExponents(p.refRange)
                               )}
                             </td>
+                            <td>
+                              {/* Worked out from the range and critical limits; can be overridden. */}
+                              <select
+                                className="form-control"
+                                value={p.flag || ""}
+                                disabled={!canEdit || !!alreadySaved}
+                                onChange={e => setParameters(prev => prev.map((x, j) => j === idx ? { ...x, flag: e.target.value as LabFlag, flagOverridden: true } : x))}
+                                style={{
+                                  minWidth: 110,
+                                  ...(isCritical(p.flag) ? { color: "var(--red-400)", fontWeight: 700, borderColor: "var(--red-400)" } : p.flag ? { color: "var(--amber-400)", fontWeight: 600 } : {}),
+                                }}
+                                title={p.criticalLow != null || p.criticalHigh != null ? `Critical limits: ${p.criticalLow ?? "–"} to ${p.criticalHigh ?? "–"}` : "No critical limits set for this parameter"}
+                              >
+                                <option value="">Normal</option>
+                                <option value="LOW">L (low)</option>
+                                <option value="HIGH">H (high)</option>
+                                <option value="CRITICAL_LOW">CRITICAL LOW</option>
+                                <option value="CRITICAL_HIGH">CRITICAL HIGH</option>
+                              </select>
+                            </td>
                             {canEdit && <td>{!alreadySaved && <button type="button" className="btn btn-danger btn-sm" onClick={() => setParameters(prev => prev.filter((_, j) => j !== idx))}>✕</button>}</td>}
                           </tr>
                         );
@@ -811,6 +956,17 @@ export default function LabResultPage() {
                 />
               )}
             </div>
+
+            {isLabTest && (
+              <div style={{ marginBottom: 24 }}>
+                <label className="form-label">Interpretative comment</label>
+                <textarea
+                  className="form-control" rows={3} value={interpretation}
+                  onChange={(e) => setInterpretation(e.target.value)} disabled={!canEdit}
+                  placeholder="Where applicable, e.g. Findings consistent with iron-deficiency anaemia; suggest serum ferritin."
+                />
+              </div>
+            )}
 
             {canEdit && (
               <>
@@ -866,7 +1022,16 @@ export default function LabResultPage() {
             {reviewRequested && <p style={{ color: "var(--amber-400)" }}>⚠️ You have requested a review from a Lab Scientist.</p>}
             
             <div style={{ background: "var(--bg-tertiary)", padding: 16, borderRadius: 8, margin: "20px 0", maxHeight: 340, overflowY: "auto" }}>
-              <strong>Summary:</strong> {result || "N/A"}<br/><br/>
+              <strong>Summary:</strong> {result || "N/A"}<br/>
+              {isLabTest && (
+                <div style={{ margin: "8px 0 12px", fontSize: "0.9rem" }}>
+                  <div><strong>Specimen:</strong> {(isMcs ? mcsData.specimenType : specimenType) || "—"}{specimenSource ? ` (${specimenSource})` : ""}</div>
+                  <div><strong>Collected:</strong> {specimenCollectedAt ? new Date(specimenCollectedAt).toLocaleString("en-GB") : "—"}</div>
+                  {analyticalMethod && <div><strong>Method:</strong> {analyticalMethod}</div>}
+                  {hasCritical && <div style={{ color: "var(--red-400)", fontWeight: 700, marginTop: 6 }}>⚠️ Contains CRITICAL value(s) — the doctor will be alerted.</div>}
+                </div>
+              )}
+              <br/>
               {isMcs ? (
                 <>
                   <div><strong>Specimen:</strong> {mcsData.specimenType || "N/A"}</div>
@@ -909,7 +1074,7 @@ export default function LabResultPage() {
                   {bgData.method && <div style={{ marginTop: 6 }}><strong>Method:</strong> {bgData.method}</div>}
                   {bgData.remarks && <div style={{ marginTop: 6 }}><strong>Remarks:</strong> {bgData.remarks}</div>}
                 </>
-              ) : useStructured ? parameters.map(p => <div key={p.name}>{p.name}: {p.value ? formatExponents(p.value) : "(empty)"} {p.unit}</div>) : rawTextData}
+              ) : useStructured ? parameters.map(p => <div key={p.name} style={isCritical(p.flag) ? { color: "var(--red-400)", fontWeight: 700 } : undefined}>{p.name}: {p.value ? formatExponents(p.value) : "(empty)"} {p.unit}{p.flag ? ` [${FLAG_LABEL[p.flag]}]` : ""}</div>) : rawTextData}
             </div>
 
             <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>

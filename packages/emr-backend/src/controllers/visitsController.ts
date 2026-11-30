@@ -370,11 +370,15 @@ router.post(
     });
 
     // Create investigations
+    // Clinical details from the referral, when given (optional at the front desk —
+    // the requesting clinician is often outside the hospital).
+    const clinicalDetails = typeof req.body.clinicalDetails === "string" && req.body.clinicalDetails.trim() ? req.body.clinicalDetails.trim() : null;
     const investigations = serviceIds.map((serviceId: string) => ({
       encounterId: encounter.id,
       patientId,
       serviceId,
-      urgency: "ROUTINE"
+      urgency: "ROUTINE",
+      clinicalDetails,
     }));
 
     await prisma.investigation.createMany({

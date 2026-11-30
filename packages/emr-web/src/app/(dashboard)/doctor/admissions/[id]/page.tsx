@@ -18,6 +18,7 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { LoadingDoseScheduleEntry } from "@/components/LoadingDoseScheduleEntry";
 import { OperationNoteForm } from "@/components/theater/OperationNoteForm";
 import { getTheaterCases } from "@/lib/api/theater";
+import { ClinicalDetailsField, clinicalDetailsOf, withClinicalDetails, missingClinicalDetails } from "@/components/ClinicalDetailsField";
 
 const THEATRE_STATUS_BADGE: Record<string, string> = {
   SCHEDULED: "badge-slate", READY: "badge-teal", CHECKED_IN: "badge-amber", IN_PROGRESS: "badge-amber",
@@ -142,7 +143,7 @@ export default function DoctorWardRoundPage() {
   const [savedOpNoteId, setSavedOpNoteId] = useState<string | null>(null);
 
   // Investigation orders
-  const [invOrders, setInvOrders] = useState([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
+  const [invOrders, setInvOrders] = useState<{ serviceId: string; serviceName: string; urgency: string; clinicalDetails?: string }[]>([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
   const [services, setServices] = useState<{ id: string; name: string; category: string; price: any; code?: string | null; }[]>([]);
 
   useEffect(() => {
@@ -489,7 +490,7 @@ export default function DoctorWardRoundPage() {
         procedures: selectedProcedures,
         clinicalSummary: "Differentials: " + differentials.map(d => d.diagnosis).filter(Boolean).join(", "),
         draftPrescriptions: validRx,
-        draftInvestigations: validInv.map((o) => ({ serviceId: o.serviceId, serviceName: o.serviceName, urgency: o.urgency }))
+        draftInvestigations: validInv.map((o) => ({ serviceId: o.serviceId, serviceName: o.serviceName, urgency: o.urgency, clinicalDetails: o.clinicalDetails }))
       });
 
       router.push("/doctor/inpatients");
@@ -505,6 +506,8 @@ export default function DoctorWardRoundPage() {
     if (e) e.preventDefault();
     if (!admission?.encounterId) return toast.error("Admission is missing encounterId");
     if (!reviewType) return toast.error("Select a review type");
+    // Clinical details are required on every test request (the server enforces it too).
+    if (missingClinicalDetails(invOrders)) return toast.error("Please enter the clinical details for the laboratory — required whenever tests are requested.");
 
     setSaving(true);
     try {
@@ -560,7 +563,7 @@ export default function DoctorWardRoundPage() {
       // 3. Submit Investigations to Draft
       const validInv = invOrders.filter((o) => o.serviceId);
       if (validInv.length > 0) {
-        await api.post("/investigations", { encounterId: wardRoundEncounterId, patientId: admission.patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency })) });
+        await api.post("/investigations", { encounterId: wardRoundEncounterId, patientId: admission.patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency, clinicalDetails: o.clinicalDetails })) });
       }
 
       // 4. Finalize Submission (Generates invoice, broadcasts to queues)
@@ -934,6 +937,11 @@ export default function DoctorWardRoundPage() {
                   </Section>
 
                   <Section title="Investigation Orders" icon="🔬">
+                    <ClinicalDetailsField
+                      value={clinicalDetailsOf(invOrders)}
+                      required={invOrders.some((o) => o.serviceId)}
+                      onChange={(text) => setInvOrders((p) => withClinicalDetails(p, text))}
+                    />
                     <div style={{ overflowX: "auto" }}>
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", marginBottom: 12 }}>
                         <thead>
@@ -972,7 +980,7 @@ export default function DoctorWardRoundPage() {
                         </tbody>
                       </table>
                     </div>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInvOrders((p) => [...p, { serviceId: "", serviceName: "", urgency: "ROUTINE" }])}>+ Add Investigation</button>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInvOrders((p) => [...p, { serviceId: "", serviceName: "", urgency: "ROUTINE", clinicalDetails: clinicalDetailsOf(p) }])}>+ Add Investigation</button>
                   </Section>
 
                   <Section title="Drug Prescriptions" icon="💊">
