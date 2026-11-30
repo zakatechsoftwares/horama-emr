@@ -7,6 +7,7 @@ import { calculatePrescriptionQuantity, FREQUENCY_OPTIONS, expandLoadingDoseRegi
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { LoadingDoseScheduleEntry, QuantityPreview } from "@/components/LoadingDoseScheduleEntry";
 import { ClinicalDetailsField, clinicalDetailsOf, withClinicalDetails } from "@/components/ClinicalDetailsField";
+import { SpecimenTypeSelect } from "@/components/SpecimenTypeSelect";
 
 export function ConsultationOrders({
   rxLines, setRxLines,
@@ -76,7 +77,7 @@ export function ConsultationOrders({
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", marginBottom: 12 }}>
             <thead>
               <tr>
-                {["Test / Scan", "Urgency", ""].map((h) => (
+                {["Test / Scan", "Specimen", "Urgency", ""].map((h) => (
                   <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>{h}</th>
                 ))}
               </tr>
@@ -87,13 +88,23 @@ export function ConsultationOrders({
                   <td style={{ padding: "6px 8px" }}>
                     <SearchableSelect className="form-control" value={inv.serviceId} onChange={(e) => {
                       const svc = services.find((s) => s.id === e.target.value);
-                      setInvOrders((p: any) => p.map((x: any, j: number) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
+                      setInvOrders((p: any) => p.map((x: any, j: number) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "", serviceCategory: svc?.category || "", specimenType: "" } : x));
                     }}>
                       <option value="">Select test or scan...</option>
                       {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY" || s.category === "ULTRASOUND").map((s) => (
                         <option key={s.id} value={s.id} disabled={invOrders.some((x: any, idx: number) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                       ))}
                     </SearchableSelect>
+                  </td>
+                  <td style={{ padding: "6px 8px", width: 210 }}>
+                    {inv.serviceId && services.find((s) => s.id === inv.serviceId)?.category === "LABORATORY" ? (
+                      <SpecimenTypeSelect
+                        value={inv.specimenType || ""}
+                        onChange={(v) => setInvOrders((p: any) => p.map((x: any, j: number) => j === i ? { ...x, specimenType: v } : x))}
+                      />
+                    ) : (
+                      <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{inv.serviceId ? "n/a (imaging)" : "—"}</span>
+                    )}
                   </td>
                   <td style={{ padding: "6px 8px", width: 160 }}>
                     <SearchableSelect className="form-control" value={inv.urgency} onChange={(e) => setInvOrders((p: any) => p.map((x: any, j: number) => j === i ? { ...x, urgency: e.target.value } : x))}>
