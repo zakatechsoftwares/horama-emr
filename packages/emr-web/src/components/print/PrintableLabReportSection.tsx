@@ -68,13 +68,19 @@ export function LabResultTable({ labResult }: { labResult: any }) {
   return (
     <>
       {/* Test Name */}
-      <div style={{ marginBottom: 20 }}>
-        <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "#111", borderBottom: "2px solid #000", paddingBottom: 8 }}>{labResult.service?.name || "Lab Result"}</h2>
+      <div className="lab-print-test-title" style={{ marginBottom: 20 }}>
+        <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "#111", borderBottom: "2px solid #000", paddingBottom: 8, display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+          <span>{labResult.service?.name || "Lab Result"}</span>
+          {/* Every lab result carries its lab result number on the printout. */}
+          {labResult.labResultNo && (
+            <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#333", whiteSpace: "nowrap" }}>Lab No: {labResult.labResultNo}</span>
+          )}
+        </h2>
       </div>
 
       {/* Test Parameters */}
       {(labResult.resultData || labResult.results) && typeof (labResult.resultData || labResult.results) === "object" ? (
-        <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 40 }}>
+        <table className="lab-print-table" style={{ width: "100%", borderCollapse: "collapse", marginBottom: 40 }}>
           <thead>
             <tr style={{ background: "#f9fafb" }}>
               <th style={{ padding: "10px 12px", textAlign: "left", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 700 }}>Parameter</th>
