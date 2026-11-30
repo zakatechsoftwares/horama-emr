@@ -51,19 +51,28 @@ export async function generateReceiptNumber(): Promise<string> {
   return `REC-${year}-${String(lastReceiptSeq).padStart(6, "0")}`;
 }
 
+// Lab result numbers: LAB-<year>-<seq>, seq zero-padded to 4 digits (it simply
+// grows past 9999). The starting point is the highest existing seq for the year,
+// read numerically — sorting the strings would put LAB-2026-9999 above
+// LAB-2026-10000 and hand out duplicates once a year passes 9,999 results.
+// Initialisation is shared through one promise so concurrent first calls can't
+// both read the same max, and the counter restarts when the year changes.
+let labResultYear = 0;
 let lastLabResultSeq = 0;
+let labResultInit: Promise<void> | null = null;
 export async function generateLabResultNumber(): Promise<string> {
   const year = new Date().getFullYear();
-  if (lastLabResultSeq === 0) {
-    const last = await prisma.investigation.findFirst({
-      where: { labResultNo: { startsWith: `LAB-${year}-` } },
-      orderBy: { labResultNo: 'desc' }
-    });
-    if (last && last.labResultNo) {
-      const parts = last.labResultNo.split("-");
-      if (parts.length === 3) lastLabResultSeq = parseInt(parts[2], 10) || 0;
-    }
+  if (labResultYear !== year) {
+    labResultYear = year;
+    labResultInit = (async () => {
+      const rows = await prisma.$queryRaw<{ max: number | null }[]>`
+        SELECT max(split_part("labResultNo", '-', 3)::int) AS max
+        FROM investigations
+        WHERE "labResultNo" ~ ${`^LAB-${year}-[0-9]+$`}`;
+      lastLabResultSeq = Number(rows[0]?.max ?? 0);
+    })();
   }
+  await labResultInit;
   lastLabResultSeq++;
   return `LAB-${year}-${String(lastLabResultSeq).padStart(4, "0")}`;
 }

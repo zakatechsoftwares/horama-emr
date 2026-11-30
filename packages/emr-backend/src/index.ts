@@ -48,6 +48,7 @@ import implantRoutes from "./controllers/implantController";
 import { startStockAlertCron } from "./services/stockAlertService";
 import { startImplantStockAlertCron } from "./services/implantStockAlertService";
 import { startDraftCleanupCron } from "./services/draftCleanupService";
+import { backfillLabResultNumbers } from "./services/labResultNumberBackfill";
 import { startAppointmentRemindersCron } from "./services/appointmentReminderService";
 import { startGmailListener } from "./services/gmailListener";
 
@@ -172,6 +173,7 @@ app.use(errorHandler);
 startStockAlertCron();
 startImplantStockAlertCron();
 startDraftCleanupCron();
+backfillLabResultNumbers().catch((err) => console.error("[lab-result-numbers] Backfill failed:", err));
 startAppointmentRemindersCron();
 startGmailListener();
 startVolusonDicomServer(11112);
