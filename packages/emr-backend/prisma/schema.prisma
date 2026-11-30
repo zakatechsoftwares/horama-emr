@@ -2773,3 +2773,18 @@ model VolusonScan {
   @@index([receivedAt])
   @@map("voluson_scans")
 }
+
+// One printed multi-result lab report. Its id is what the report's QR code links to
+// (/verify/LAB_REPORT/<id>), so whoever holds the paper can confirm which results it
+// was printed with — one short id per printout, instead of cramming every result's id
+// into a QR code too dense to scan.
+model LabReportPrint {
+  id               String   @id @default(uuid())
+  patientId        String
+  investigationIds String[]
+  printedById      String?
+  createdAt        DateTime @default(now())
+
+  @@index([patientId])
+  @@map("lab_report_prints")
+}
