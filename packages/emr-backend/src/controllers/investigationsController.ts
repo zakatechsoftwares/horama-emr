@@ -760,7 +760,9 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
   const inv = await prisma.investigation.findUnique({
     where: { id: req.params.id as string },
     include: {
-      service: { select: { id: true, name: true, resultTemplate: true } },
+      // labDiscipline: the printed lab report groups results by discipline
+      // (PrintableLabReportBatch); without it every result printed as "Unclassified".
+      service: { select: { id: true, name: true, resultTemplate: true, labDiscipline: true } },
       encounter: {
         include: {
           patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true } },
