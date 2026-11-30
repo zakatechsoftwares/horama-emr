@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { api } from "@/lib/api";
@@ -8,8 +8,7 @@ import { DebtBadge } from "@/components/DebtBadge";
 import { format } from "date-fns";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
-import { useReactToPrint } from "react-to-print";
-import { PrintableLabReportBatch } from "@/components/print/PrintableLabReportBatch";
+import { useLabResultsPrint } from "@/hooks/useLabResultsPrint";
 import toast from "react-hot-toast";
 import Link from "next/link";
 import { useSessionState } from "@/hooks/useSessionState";
@@ -18,6 +17,7 @@ import { groupByPatientAndDate } from "@/lib/groupByPatientAndDate";
 interface Investigation {
   id: string;
   status: string;
+  labResultNo?: string | null;
   urgency: string;
   notes: string | null;
   result: string | null;
@@ -103,43 +103,24 @@ export default function LaboratoryPage() {
 
   const urgencyColor = { STAT: "badge-red", URGENT: "badge-amber", ROUTINE: "badge-slate" };
 
-  // Per-patient category-grouped print: fetch full result detail (including resultData,
-  // which this queue's list query deliberately omits to stay lightweight) only when a
-  // print is actually requested, then print once the batch component has rendered it.
-  const printRef = useRef<HTMLDivElement>(null);
-  const [printData, setPrintData] = useState<{ patient: any; investigations: any[] } | null>(null);
-  const [printingPatientId, setPrintingPatientId] = useState<string | null>(null);
-  const handlePrint = useReactToPrint({
-    contentRef: printRef,
-    documentTitle: printData ? `LabReport-${printData.patient.hospitalNumber}` : "LabReport",
-  });
-
-  useEffect(() => {
-    // Deliberately not clearing printData after calling handlePrint(): react-to-print
-    // needs the hidden content to stay mounted while it captures/renders the print job,
-    // so it's left in place (harmless, display:none) until the next print request
-    // overwrites it with a different patient's data.
-    if (printData) handlePrint();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [printData]);
-
-  const handlePrintPatient = async (group: any) => {
-    const completed = group.investigations.filter((inv: Investigation) => inv.status === "COMPLETED");
-    if (completed.length === 0) {
+  // Printing: lab staff tick the completed results they want and print them together
+  // as one report (max 2 pages — see useLabResultsPrint). Nothing ticked in a row means
+  // "print all of this row's completed results".
+  const { printResults, printingKey, printElement } = useLabResultsPrint();
+  const [selectedForPrint, setSelectedForPrint] = useState<string[]>([]);
+  const togglePrintSelection = (id: string) =>
+    setSelectedForPrint((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const completedIds = (group: any) =>
+    group.investigations.filter((inv: Investigation) => inv.status === "COMPLETED").map((inv: Investigation) => inv.id);
+  const selectedIn = (group: any) => completedIds(group).filter((id: string) => selectedForPrint.includes(id));
+  const handlePrintGroup = (group: any) => {
+    const chosen = selectedIn(group);
+    const ids = chosen.length > 0 ? chosen : completedIds(group);
+    if (ids.length === 0) {
       toast.error("No completed results to print for this patient.");
       return;
     }
-    setPrintingPatientId(group.key);
-    try {
-      const full = await Promise.all(
-        completed.map((inv: Investigation) => api.get(`/investigations/${inv.id}`).then((r) => r.data))
-      );
-      setPrintData({ patient: group.patient, investigations: full });
-    } catch {
-      toast.error("Failed to load results for printing.");
-    } finally {
-      setPrintingPatientId(null);
-    }
+    printResults(group.key, group.patient, ids);
   };
 
   // One row per patient per order date, newest order date first (see
@@ -170,11 +151,7 @@ export default function LaboratoryPage() {
     <>
       <TopBar title="Laboratory Queue" subtitle="Manage test requests and results" />
 
-      {printData && (
-        <div style={{ display: "none" }}>
-          <PrintableLabReportBatch ref={printRef} patient={printData.patient} investigations={printData.investigations} />
-        </div>
-      )}
+      {printElement}
 
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
@@ -279,10 +256,15 @@ export default function LaboratoryPage() {
                           {activeTab === "completed" && (
                             <button
                               className="btn btn-secondary btn-sm"
-                              disabled={printingPatientId === group.key}
-                              onClick={() => handlePrintPatient(group)}
+                              disabled={printingKey === group.key}
+                              onClick={() => handlePrintGroup(group)}
+                              title="Prints the ticked results together (max 2 pages); prints all completed results in this row if none are ticked"
                             >
-                              {printingPatientId === group.key ? "Loading..." : "🖨️ Print Results"}
+                              {printingKey === group.key
+                                ? "Preparing..."
+                                : selectedIn(group).length > 0
+                                  ? `🖨️ Print Selected (${selectedIn(group).length})`
+                                  : "🖨️ Print All"}
                             </button>
                           )}
                         </td>
@@ -294,6 +276,23 @@ export default function LaboratoryPage() {
                               <div className="overflow-x-auto"><table className="emr-table" style={{ background: "var(--bg-primary)", borderRadius: "8px", overflow: "hidden" }}>
                                 <thead>
                                   <tr>
+                                    <th style={{ width: 36 }}>
+                                      {completedIds(group).length > 0 && (
+                                        <input
+                                          type="checkbox"
+                                          aria-label="Select all completed results in this row for printing"
+                                          title="Select all completed results for printing"
+                                          checked={selectedIn(group).length === completedIds(group).length}
+                                          onChange={(e) => {
+                                            const ids = completedIds(group);
+                                            setSelectedForPrint((prev) => e.target.checked
+                                              ? Array.from(new Set([...prev, ...ids]))
+                                              : prev.filter((x) => !ids.includes(x)));
+                                          }}
+                                        />
+                                      )}
+                                    </th>
+                                    <th>Lab No</th>
                                     <th>Specific Test</th>
                                     <th>Status</th>
                                     <th>Notes</th>
@@ -303,6 +302,17 @@ export default function LaboratoryPage() {
                                 <tbody>
                                   {group.investigations.map((inv: Investigation) => (
                                     <tr key={inv.id}>
+                                      <td>
+                                        {inv.status === "COMPLETED" && (
+                                          <input
+                                            type="checkbox"
+                                            aria-label={`Select ${inv.service.name} for printing`}
+                                            checked={selectedForPrint.includes(inv.id)}
+                                            onChange={() => togglePrintSelection(inv.id)}
+                                          />
+                                        )}
+                                      </td>
+                                      <td style={{ color: "var(--text-muted)", fontSize: "0.85rem", whiteSpace: "nowrap" }}>{inv.labResultNo || "—"}</td>
                                       <td style={{ fontWeight: 500 }}>
                                         {inv.service.name}
                                         {inv.isDisputed && <span className="badge badge-red" style={{ marginLeft: "8px" }}>Disputed</span>}

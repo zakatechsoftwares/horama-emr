@@ -43,6 +43,7 @@ import handoversRoutes from "./controllers/handoversController";
 import incidentsRoutes from "./controllers/incidentsController";
 import { startStockAlertCron } from "./services/stockAlertService";
 import { startDraftCleanupCron } from "./services/draftCleanupService";
+import { backfillLabResultNumbers } from "./services/labResultNumberBackfill";
 import { startAppointmentRemindersCron } from "./services/appointmentReminderService";
 import { startGmailListener } from "./services/gmailListener";
 
@@ -169,6 +170,7 @@ app.use(errorHandler);
 // ── Cron Jobs ────────────────────────────────────────────────────────────────
 startStockAlertCron();
 startDraftCleanupCron();
+backfillLabResultNumbers().catch((err) => console.error("[lab-result-numbers] Backfill failed:", err));
 startAppointmentRemindersCron();
 startGmailListener();
 startVolusonDicomServer(11112);
