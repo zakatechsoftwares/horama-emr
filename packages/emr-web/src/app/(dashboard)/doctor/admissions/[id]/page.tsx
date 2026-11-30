@@ -16,6 +16,7 @@ import { LoadingDoseScheduleEntry, QuantityPreview } from "@/components/LoadingD
 import { OperationNoteForm } from "@/components/theater/OperationNoteForm";
 import { getTheaterCases } from "@/lib/api/theater";
 import { ClinicalDetailsField, clinicalDetailsOf, withClinicalDetails, missingClinicalDetails } from "@/components/ClinicalDetailsField";
+import { SpecimenTypeSelect, missingSpecimenType } from "@/components/SpecimenTypeSelect";
 
 const THEATRE_STATUS_BADGE: Record<string, string> = {
   SCHEDULED: "badge-slate", READY: "badge-teal", CHECKED_IN: "badge-amber", IN_PROGRESS: "badge-amber",
@@ -137,7 +138,7 @@ export default function DoctorWardRoundPage() {
   const [savedOpNoteId, setSavedOpNoteId] = useState<string | null>(null);
 
   // Investigation orders
-  const [invOrders, setInvOrders] = useState<{ serviceId: string; serviceName: string; urgency: string; clinicalDetails?: string }[]>([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
+  const [invOrders, setInvOrders] = useState<{ serviceId: string; serviceName: string; urgency: string; clinicalDetails?: string; specimenType?: string }[]>([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
   const [services, setServices] = useState<{ id: string; name: string; category: string; price: any; code?: string | null; }[]>([]);
 
   useEffect(() => {
@@ -476,7 +477,7 @@ export default function DoctorWardRoundPage() {
         procedures: selectedProcedures,
         clinicalSummary: "Differentials: " + differentials.map(d => d.diagnosis).filter(Boolean).join(", "),
         draftPrescriptions: validRx,
-        draftInvestigations: validInv.map((o) => ({ serviceId: o.serviceId, serviceName: o.serviceName, urgency: o.urgency, clinicalDetails: o.clinicalDetails }))
+        draftInvestigations: validInv.map((o) => ({ serviceId: o.serviceId, serviceName: o.serviceName, urgency: o.urgency, clinicalDetails: o.clinicalDetails, specimenType: o.specimenType }))
       });
 
       router.push("/doctor/inpatients");
@@ -488,12 +489,15 @@ export default function DoctorWardRoundPage() {
     }
   };
 
+  const isLabService = (serviceId: string) => services.find((s) => s.id === serviceId)?.category === "LABORATORY";
+
   const submitRound = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!admission?.encounterId) return toast.error("Admission is missing encounterId");
     if (!reviewType) return toast.error("Select a review type");
     // Clinical details are required on every test request (the server enforces it too).
     if (missingClinicalDetails(invOrders)) return toast.error("Please enter the clinical details for the laboratory — required whenever tests are requested.");
+    if (missingSpecimenType(invOrders, isLabService)) return toast.error("Please select the specimen type for every laboratory test.");
 
     setSaving(true);
     try {
@@ -549,7 +553,7 @@ export default function DoctorWardRoundPage() {
       // 3. Submit Investigations to Draft
       const validInv = invOrders.filter((o) => o.serviceId);
       if (validInv.length > 0) {
-        await api.post("/investigations", { encounterId: wardRoundEncounterId, patientId: admission.patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency, clinicalDetails: o.clinicalDetails })) });
+        await api.post("/investigations", { encounterId: wardRoundEncounterId, patientId: admission.patientId, orders: validInv.map((o) => ({ serviceId: o.serviceId, urgency: o.urgency, clinicalDetails: o.clinicalDetails, specimenType: o.specimenType })) });
       }
 
       // 4. Finalize Submission (Generates invoice, broadcasts to queues)
@@ -898,7 +902,7 @@ export default function DoctorWardRoundPage() {
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", marginBottom: 12 }}>
                         <thead>
                           <tr>
-                            {["Test / Investigation", "Urgency", ""].map((h) => (
+                            {["Test / Investigation", "Specimen", "Urgency", ""].map((h) => (
                               <th key={h} style={{ padding: "8px 10px", textAlign: "left", fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>{h}</th>
                             ))}
                           </tr>
@@ -909,13 +913,23 @@ export default function DoctorWardRoundPage() {
                               <td style={{ padding: "6px 8px" }}>
                                 <SearchableSelect className="form-control" value={inv.serviceId} onChange={(e) => {
                                   const svc = services.find((s) => s.id === e.target.value);
-                                  setInvOrders((p) => p.map((x, j) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "" } : x));
+                                  setInvOrders((p) => p.map((x, j) => j === i ? { ...x, serviceId: e.target.value, serviceName: svc?.name || "", specimenType: "" } : x));
                                 }}>
                                   <option value="">Select investigation...</option>
                                   {services.filter((s) => s.category === "LABORATORY" || s.category === "RADIOLOGY" || s.category === "ULTRASOUND").map((s) => (
                                     <option key={s.id} value={s.id} disabled={invOrders.some((x, idx) => idx !== i && x.serviceId === s.id)}>{s.name} {s.price ? `— ₦${Number(s.price).toLocaleString()}` : ""}</option>
                                   ))}
                                 </SearchableSelect>
+                              </td>
+                              <td style={{ padding: "6px 8px", width: 210 }}>
+                                {inv.serviceId && isLabService(inv.serviceId) ? (
+                                  <SpecimenTypeSelect
+                                    value={inv.specimenType || ""}
+                                    onChange={(v) => setInvOrders((p) => p.map((x, j) => j === i ? { ...x, specimenType: v } : x))}
+                                  />
+                                ) : (
+                                  <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{inv.serviceId ? "n/a (imaging)" : "—"}</span>
+                                )}
                               </td>
                               <td style={{ padding: "6px 8px", width: 160 }}>
                                 <SearchableSelect className="form-control" value={inv.urgency} onChange={(e) => setInvOrders((p) => p.map((x, j) => j === i ? { ...x, urgency: e.target.value } : x))}>

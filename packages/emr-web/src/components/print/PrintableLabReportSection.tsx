@@ -28,10 +28,6 @@ export function ReportHeader({
   const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
   const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 800 000 0000";
   const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@samplespecialisthospital.com";
-  // Laboratory identification (Admin → Settings): lab name, address, licence number.
-  const labName = settings?.LAB_NAME || "Medical Laboratory";
-  const hospitalAddress = settings?.HOSPITAL_ADDRESS || "";
-  const labLicense = settings?.LAB_LICENSE_NO || "";
 
   return (
     <div className="lab-print-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "2px solid #000", paddingBottom: 20, marginBottom: 30 }}>
@@ -41,9 +37,6 @@ export function ReportHeader({
           <h1 style={{ margin: 0, fontSize: "1.8rem", fontWeight: 800, color: "#111" }}>{hospitalName}</h1>
           <p style={{ margin: "4px 0 0", fontSize: "0.9rem", color: "#555" }}>{hospitalTagline}</p>
           <p style={{ margin: "2px 0 0", fontSize: "0.85rem", color: "#555" }}>Email: {hospitalEmail} | Tel: {hospitalPhone}</p>
-          <p className="lab-print-labid" style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "#111", fontWeight: 600 }}>
-            {labName}{hospitalAddress ? `, ${hospitalAddress}` : ""}{labLicense ? ` · Licence No: ${labLicense}` : ""}
-          </p>
         </div>
       </div>
       <div style={{ textAlign: "right" }}>

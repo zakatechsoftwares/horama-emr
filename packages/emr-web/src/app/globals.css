@@ -745,7 +745,6 @@ div[style*="overflowX"] .emr-table thead th,
 .lab-print-compact .lab-print-freetext { padding: 6px 8px !important; margin-bottom: 4px !important; font-size: 10.5px !important; }
 .lab-print-compact .lab-print-meta { margin-bottom: 4px !important; font-size: 10px !important; line-height: 1.35 !important; }
 .lab-print-compact .lab-print-comment { margin: 2px 0 4px !important; font-size: 10.5px !important; }
-.lab-print-compact .lab-print-labid { font-size: 10.5px !important; margin-top: 2px !important; }
 .lab-print-compact .lab-print-critical { padding: 3px 8px !important; margin-bottom: 6px !important; font-size: 11px !important; }
 .lab-print-compact .lab-print-authorized { margin: 0 0 4px !important; font-size: 10px !important; }
 .lab-print-compact .lab-print-signature > div > div:first-child { height: 26px !important; }
