@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { calculatePrescriptionQuantity, FREQUENCY_OPTIONS, expandLoadingDoseRegimens, LoadingDoseRegimen } from "@/lib/prescriptionUtils";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { LoadingDoseScheduleEntry, QuantityPreview } from "@/components/LoadingDoseScheduleEntry";
+import { ClinicalDetailsField, clinicalDetailsOf, withClinicalDetails } from "@/components/ClinicalDetailsField";
 
 export function ConsultationOrders({
   rxLines, setRxLines,
@@ -67,6 +68,11 @@ export function ConsultationOrders({
       <div className="glass" style={{ padding: "20px 24px" }}>
         <h3 className="section-title" style={{ marginBottom: "16px" }}>Investigation Orders (Lab / Imaging)</h3>
         <div style={{ overflowX: "auto" }}>
+          <ClinicalDetailsField
+            value={clinicalDetailsOf(invOrders)}
+            required={invOrders.some((o: any) => o.serviceId)}
+            onChange={(text) => setInvOrders((p: any) => withClinicalDetails(p, text))}
+          />
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", marginBottom: 12 }}>
             <thead>
               <tr>
@@ -104,7 +110,7 @@ export function ConsultationOrders({
             </tbody>
           </table>
         </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInvOrders((p: any) => [...p, { serviceId: "", serviceName: "", urgency: "ROUTINE" }])}>+ Add Test</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInvOrders((p: any) => [...p, { serviceId: "", serviceName: "", urgency: "ROUTINE", clinicalDetails: clinicalDetailsOf(p) }])}>+ Add Test</button>
       </div>
 
       {/* 2. Drug Prescriptions */}

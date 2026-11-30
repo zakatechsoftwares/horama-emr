@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { api } from "@/lib/api";
 import { PrintableLabReportBatch } from "@/components/print/PrintableLabReportBatch";
 import { layoutForPrint, PAGE_WIDTH_PX, PRINT_PAGE_STYLE } from "@/lib/printLayout";
+import { usePrintSettings } from "@/hooks/usePrintSettings";
 
 export const MAX_PRINT_PAGES = 2;
 // Below this the text is too small to read reliably; the user is asked to print
@@ -26,6 +27,9 @@ export function useLabResultsPrint() {
   const [scale, setScale] = useState<number | null>(null);
   const [printingKey, setPrintingKey] = useState<string | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const { ready: settingsReady } = usePrintSettings();
+  const settingsReadyRef = useRef(settingsReady);
+  settingsReadyRef.current = settingsReady;
 
   const handlePrint = useReactToPrint({
     contentRef,
@@ -89,8 +93,8 @@ export function useLabResultsPrint() {
     const started = Date.now();
     const tick = () => {
       if (cancelled) return;
-      const qrPending = !!contentRef.current?.querySelector("[data-qr-pending]") && Date.now() - started < 3000;
-      if (qrPending) {
+      const waiting = (!!contentRef.current?.querySelector("[data-qr-pending]") || !settingsReadyRef.current) && Date.now() - started < 3000;
+      if (waiting) {
         requestAnimationFrame(tick);
         return;
       }
