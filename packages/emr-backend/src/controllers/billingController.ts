@@ -3,7 +3,7 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, authorizeFinanceApprover, AuthRequest } from "../middleware/authMiddleware";
 import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
-import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter, advanceVisitAfterPayment } from "../services/invoiceService";
+import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter, advanceVisitAfterPayment, returnInvoiceReduction } from "../services/invoiceService";
 
 const router = Router();
 router.use(authenticate);
@@ -267,9 +267,18 @@ router.patch(
       updateData.amount = parsedAmount;
     }
 
-    const request = await prisma.discountRequest.update({
-      where: { id: (req.params.id as string) },
+    // Approve only a request that is still pending, and claim it atomically: approving
+    // the same request twice (double click, two approvers) used to add the discount
+    // to the invoice twice.
+    const claimed = await prisma.discountRequest.updateMany({
+      where: { id: req.params.id as string, status: "PENDING" },
       data: updateData,
+    });
+    if (claimed.count === 0) {
+      return res.status(409).json({ error: "This discount request has already been decided." });
+    }
+    const request = await prisma.discountRequest.findUniqueOrThrow({
+      where: { id: req.params.id as string },
       include: { invoice: true },
     });
 
@@ -283,6 +292,15 @@ router.patch(
       where: { id: invoice.id },
       data: { discount: newDiscount, netAmount: newNet, balanceDue: newBalance },
     });
+
+    // Already paid more than the discounted total, or charged to a family/corporate
+    // pool: give the difference back (patient wallet / family account / pool).
+    if (invoice.paymentType !== "INSURANCE") {
+      await returnInvoiceReduction(invoice.id, Number(invoice.netAmount), newNet, {
+        processedById: req.user!.id,
+        reason: "Discount",
+      });
+    }
 
     if (invoice.paymentType === "INSURANCE") {
       await recalculateInsuranceInvoice(invoice.id);
@@ -298,10 +316,15 @@ router.patch(
   authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { reviewNotes } = req.body;
-    const request = await prisma.discountRequest.update({
-      where: { id: (req.params.id as string) },
+    // A request already approved (and applied to the invoice) can't be flipped to rejected.
+    const claimed = await prisma.discountRequest.updateMany({
+      where: { id: req.params.id as string, status: "PENDING" },
       data: { status: "REJECTED", approvedById: req.user!.id, reviewedAt: new Date(), reviewNotes },
     });
+    if (claimed.count === 0) {
+      return res.status(409).json({ error: "This discount request has already been decided." });
+    }
+    const request = await prisma.discountRequest.findUniqueOrThrow({ where: { id: req.params.id as string } });
     return res.json(request);
   }
 );
@@ -383,9 +406,16 @@ router.patch(
   authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { reviewNotes } = req.body;
-    const request = await prisma.exemptionRequest.update({
-      where: { id: (req.params.id as string) },
+    // Only a pending request, claimed atomically (see the discount approval above).
+    const claimed = await prisma.exemptionRequest.updateMany({
+      where: { id: req.params.id as string, status: "PENDING" },
       data: { status: "APPROVED", approvedById: req.user!.id, reviewedAt: new Date(), reviewNotes },
+    });
+    if (claimed.count === 0) {
+      return res.status(409).json({ error: "This exemption request has already been decided." });
+    }
+    const request = await prisma.exemptionRequest.findUniqueOrThrow({
+      where: { id: req.params.id as string },
       include: { invoice: true },
     });
 
@@ -400,6 +430,15 @@ router.patch(
         discount: invoice.totalAmount // 100% discount effectively
       },
     });
+
+    // Anything already paid on a now-waived invoice goes back to the patient (wallet /
+    // family account), and a family/corporate pool gets its charge back.
+    if (invoice.paymentType !== "INSURANCE") {
+      await returnInvoiceReduction(invoice.id, Number(invoice.netAmount), 0, {
+        processedById: req.user!.id,
+        reason: "Waiver",
+      });
+    }
 
     if (invoice.encounterId) {
       await broadcastClearedServicesForEncounter(invoice.encounterId);
@@ -416,10 +455,15 @@ router.patch(
   authorize(UserRole.PROPRIETOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { reviewNotes } = req.body;
-    const request = await prisma.exemptionRequest.update({
-      where: { id: (req.params.id as string) },
+    // A request already approved (and applied to the invoice) can't be flipped to rejected.
+    const claimed = await prisma.exemptionRequest.updateMany({
+      where: { id: req.params.id as string, status: "PENDING" },
       data: { status: "REJECTED", approvedById: req.user!.id, reviewedAt: new Date(), reviewNotes },
     });
+    if (claimed.count === 0) {
+      return res.status(409).json({ error: "This exemption request has already been decided." });
+    }
+    const request = await prisma.exemptionRequest.findUniqueOrThrow({ where: { id: req.params.id as string } });
     return res.json(request);
   }
 );

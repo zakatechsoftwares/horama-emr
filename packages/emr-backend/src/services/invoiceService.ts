@@ -939,3 +939,92 @@ export async function recalculateInsuranceInvoice(invoiceId: string): Promise<vo
   }
 }
 
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Overpayment guards
+// ─────────────────────────────────────────────────────────────────────────────
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const naira = (n: number) => `₦${n.toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
+
+/**
+ * Refuses a cashier payment (any method) larger than what the invoice still owes.
+ * Extra money must not land on an invoice — it can't be spent from there and the
+ * patient silently loses it (an audit found many such cases, incl. payments typed
+ * onto empty ₦0 invoices). If the patient is paying in advance, the cashier records
+ * only the amount owed and puts the rest in the patient's wallet / family account.
+ * Insurance invoices are left to their own recalculation rules. Returns the error
+ * message to show, or null when the amount is fine.
+ */
+export async function overpaymentError(invoiceId: string, amount: number): Promise<string | null> {
+  const inv = await prisma.invoice.findUnique({
+    where: { id: invoiceId },
+    include: { patient: { select: { paymentType: true, familyProfileId: true } } },
+  });
+  if (!inv || inv.paymentType === "INSURANCE") return null;
+  const paid = Number(inv.paidAmount);
+  // Lenient: the largest of the stored balance and the two ways of recomputing it,
+  // so a stale stored figure can never block a genuine payment.
+  const owed = round2(Math.max(0, Number(inv.balanceDue), Number(inv.netAmount) - paid, Number(inv.totalAmount) - Number(inv.discount) - paid));
+  if (amount <= owed + 0.005) return null;
+  const extra =
+    inv.patient.paymentType === "OUT_OF_POCKET"
+      ? `If the patient is paying in advance, put the extra in their wallet with "Deposit to wallet" (Patient Wallets).`
+      : inv.patient.familyProfileId
+        ? `If the patient is paying in advance, deposit the extra into their family account.`
+        : `Record only the amount owed.`;
+  return owed <= 0
+    ? `Nothing is owed on this invoice, so no payment can be recorded on it. ${extra}`
+    : `Amount is more than the balance due on this invoice (${naira(owed)}). Record at most ${naira(owed)}. ${extra}`;
+}
+
+/**
+ * Call after a discount or waiver lowers an invoice's net amount, with the net amount
+ * before and after. Whatever is no longer owed goes back where it belongs instead of
+ * being left as an overpayment on the invoice:
+ * - FAMILY_DEFERRED / CORPORATE_DEFERRED: the reduction is credited back to the
+ *   family's / organization's pooled account (it was charged there in full);
+ * - otherwise (out-of-pocket, family account, ...): anything already paid above the
+ *   new net amount is credited to the patient's wallet — or to the family account for
+ *   a FAMILY_ACCOUNT invoice — and the invoice's paid amount is brought down to match.
+ * Insurance invoices are untouched. Returns the amount credited (0 if none).
+ */
+export async function returnInvoiceReduction(
+  invoiceId: string,
+  oldNet: number,
+  newNet: number,
+  opts: { processedById: string | null; reason: string }
+): Promise<number> {
+  const inv = await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { patient: true } });
+  if (inv.paymentType === "INSURANCE") return 0;
+  const paid = Number(inv.paidAmount);
+  const notes = `${opts.reason} on invoice ${inv.invoiceNo}`;
+
+  if (inv.paymentType === "FAMILY_DEFERRED" || inv.paymentType === "CORPORATE_DEFERRED") {
+    const reduction = round2(Math.max(0, oldNet - newNet));
+    if (reduction > 0) {
+      await creditDeferredAccount({ ...inv.patient, paymentType: inv.paymentType }, reduction, { invoiceId, processedById: opts.processedById, notes });
+    }
+    if (paid > newNet) await prisma.invoice.update({ where: { id: invoiceId }, data: { paidAmount: newNet } });
+    return reduction;
+  }
+
+  const excess = round2(paid - newNet);
+  if (excess <= 0) return 0;
+  const toFamily = inv.paymentType === "FAMILY_ACCOUNT" && !!inv.patient.familyProfileId;
+  await prisma.$transaction(async (tx) => {
+    await tx.invoice.update({ where: { id: invoiceId }, data: { paidAmount: newNet } });
+    if (toFamily) {
+      await tx.familyProfile.update({ where: { id: inv.patient.familyProfileId! }, data: { accountBalance: { increment: excess } } });
+      await tx.familyTransaction.create({
+        data: { familyProfileId: inv.patient.familyProfileId!, amount: excess, type: "DEPOSIT", reference: invoiceId, notes, processedById: opts.processedById },
+      });
+    } else {
+      await tx.patient.update({ where: { id: inv.patientId }, data: { walletBalance: { increment: excess } } });
+      await tx.patientWalletTransaction.create({
+        data: { patientId: inv.patientId, amount: excess, type: "DEPOSIT", reference: invoiceId, notes, processedById: opts.processedById },
+      });
+    }
+  });
+  return excess;
+}

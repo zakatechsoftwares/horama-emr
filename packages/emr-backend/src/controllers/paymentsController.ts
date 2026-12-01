@@ -22,7 +22,14 @@ import {
   creditInvoicePayment,
   creditDeferredAccount,
   advanceVisitAfterPayment,
+  overpaymentError,
 } from "../services/invoiceService";
+
+// Invoices with a cashier payment currently being recorded — a second request for the
+// same invoice while the first is still running (a double-clicked "Record Payment")
+// is refused instead of recording the payment twice. The backend runs as a single
+// process, so an in-memory set is enough.
+const paymentsInFlight = new Set<string>();
 
 const router = Router();
 
@@ -274,6 +281,21 @@ router.post(
   "/",
   authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
+    const lockKey = typeof req.body?.invoiceId === "string" ? req.body.invoiceId : null;
+    if (lockKey && paymentsInFlight.has(lockKey)) {
+      return res.status(409).json({ error: "A payment for this invoice is already being recorded. Wait for it to finish, then check the invoice before trying again." });
+    }
+    if (lockKey) paymentsInFlight.add(lockKey);
+    try {
+      return await recordCashierPayment(req, res);
+    } finally {
+      if (lockKey) paymentsInFlight.delete(lockKey);
+    }
+  },
+);
+
+// Body of POST /api/payments (wrapped above so two copies can't run for one invoice).
+async function recordCashierPayment(req: AuthRequest, res: Response) {
     let { invoiceId, amount, method, reference, notes } = req.body;
     if (!invoiceId || amount === undefined || amount === null || !method) {
       return res
@@ -290,17 +312,27 @@ router.post(
       include: { patient: true, partPaymentRequest: true },
     });
 
-    // Money taken from a stored balance (patient wallet / family account) can't be more
-    // than the invoice still owes — the excess would leave the wallet but count for
-    // nothing (the invoice just shows "Total Paid" above "Net Payable"), so the patient
-    // silently loses it. Cash/POS/transfer are left as they are.
-    if ((method === "PATIENT_WALLET" || method === "FAMILY_ACCOUNT") && invoice.paymentType !== "INSURANCE") {
-      const owed = Math.round(Number(invoice.balanceDue) * 100) / 100;
-      if (parseFloat(amount) > owed + 0.005) {
-        return res.status(400).json({
-          error: `Amount is more than the balance due on this invoice (₦${owed.toLocaleString("en-NG", { minimumFractionDigits: 2 })}). Deduct at most the balance due — the rest stays in the ${method === "PATIENT_WALLET" ? "wallet" : "family account"}.`,
-        });
-      }
+    // No payment above what the invoice still owes — extra money goes to the wallet /
+    // family account as a deposit instead (see overpaymentError).
+    const overpay = await overpaymentError(invoiceId, parseFloat(amount));
+    if (overpay) return res.status(400).json({ error: overpay });
+
+    // The same payment submitted twice (double click, or a retry after a slow
+    // response): refuse an identical payment from the same cashier on the same invoice
+    // within the last 30 seconds.
+    const duplicate = await prisma.payment.findFirst({
+      where: {
+        invoiceId,
+        method,
+        amount: parseFloat(amount),
+        processedById: req.user!.id,
+        paidAt: { gte: new Date(Date.now() - 30_000) },
+      },
+    });
+    if (duplicate) {
+      return res.status(409).json({
+        error: `This payment was already recorded a moment ago (receipt ${duplicate.receiptNo}). If the patient really paid this amount again, wait 30 seconds and record it again.`,
+      });
     }
 
     const receiptNo = await generateReceiptNumber();
@@ -540,8 +572,7 @@ router.post(
     );
 
     return res.status(201).json({ payment, receiptNo });
-  },
-);
+}
 
 // GET /api/payments — full payment log with filters (Proprietor / Accountant)
 router.get(
@@ -719,6 +750,11 @@ router.post(
       return res
         .status(400)
         .json({ error: "invoiceId and amount are required" });
+    {
+      // Never ask the patient for more than the invoice owes (see overpaymentError).
+      const overpay = await overpaymentError(invoiceId, parseFloat(amount));
+      if (overpay) return res.status(400).json({ error: overpay });
+    }
 
     const invoice = await prisma.invoice.findUniqueOrThrow({
       where: { id: invoiceId },
@@ -746,6 +782,11 @@ router.post(
       return res
         .status(400)
         .json({ error: "invoiceId and amount are required" });
+    {
+      // Never ask the patient for more than the invoice owes (see overpaymentError).
+      const overpay = await overpaymentError(invoiceId, parseFloat(amount));
+      if (overpay) return res.status(400).json({ error: overpay });
+    }
 
     // Note: Terminal selection could come from req.body if we add it to the UI
     const transactionRef = `REF-${Date.now()}`;
@@ -777,6 +818,11 @@ router.post(
       return res
         .status(400)
         .json({ error: "invoiceId, amount, and phone are required" });
+    {
+      // Never ask the patient for more than the invoice owes (see overpaymentError).
+      const overpay = await overpaymentError(invoiceId, parseFloat(amount));
+      if (overpay) return res.status(400).json({ error: overpay });
+    }
 
     const invoice = await prisma.invoice.findUniqueOrThrow({
       where: { id: invoiceId },
@@ -859,6 +905,11 @@ router.post(
       return res
         .status(400)
         .json({ error: "invoiceId and amount are required" });
+    {
+      // Never ask the patient for more than the invoice owes (see overpaymentError).
+      const overpay = await overpaymentError(invoiceId, parseFloat(amount));
+      if (overpay) return res.status(400).json({ error: overpay });
+    }
 
     const invoice = await prisma.invoice.findUniqueOrThrow({
       where: { id: invoiceId },
