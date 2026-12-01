@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
+import { InvoiceBreakdown, toLedgerRows } from "@/components/InvoiceLedger";
 
 interface WalletPatient {
   id: string;
@@ -35,6 +36,7 @@ export function PatientWalletsPage() {
   const qc = useQueryClient();
   const { user } = useAuthStore();
   const [search, setSearch] = useState("");
+  const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [selected, setSelected] = useState<WalletPatient | null>(null);
   const [amount, setAmount] = useState("");
   const [reference, setReference] = useState("");
@@ -363,18 +365,39 @@ export function PatientWalletsPage() {
               <div className="overflow-x-auto"><table className="emr-table">
                 <thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Reference</th><th>Notes</th><th>By</th></tr></thead>
                 <tbody>
-                  {transactions.map((t) => (
-                    <tr key={t.id}>
-                      <td style={{ whiteSpace: "nowrap", color: "var(--text-muted)" }}>{new Date(t.createdAt).toLocaleString("en-GB")}</td>
-                      <td><span className={`badge ${t.type === "DEPOSIT" ? "badge-green" : t.type === "REFUND" ? "badge-red" : "badge-amber"}`}>{t.type}</span></td>
-                      <td style={{ fontWeight: 700, color: t.type === "DEPOSIT" ? "var(--green-400)" : "var(--red-400)" }}>
-                        {t.type === "DEPOSIT" ? "+" : "-"}{fmt(t.amount)}
-                      </td>
-                      <td style={{ fontFamily: "monospace", fontSize: "0.8rem" }}>{t.reference || "—"}</td>
-                      <td style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>{t.notes || "—"}</td>
-                      <td style={{ fontSize: "0.85rem" }}>{t.processedBy ? `${t.processedBy.firstName} ${t.processedBy.lastName}` : "—"}</td>
-                    </tr>
-                  ))}
+                  {/* Every deduction against the same invoice is one row (see InvoiceLedger). */}
+                  {toLedgerRows(transactions).map((t) => {
+                    const expandable = !!t.invoiceId;
+                    const expanded = expandedRow === t.key;
+                    return (
+                      <Fragment key={t.key}>
+                        <tr
+                          className={expandable ? "hover-bg" : undefined}
+                          style={expandable ? { cursor: "pointer" } : undefined}
+                          onClick={expandable ? () => setExpandedRow(expanded ? null : t.key) : undefined}
+                        >
+                          <td style={{ whiteSpace: "nowrap", color: "var(--text-muted)" }}>{new Date(t.createdAt).toLocaleString("en-GB")}</td>
+                          <td><span className={`badge ${t.type === "DEPOSIT" ? "badge-green" : t.type === "REFUND" ? "badge-red" : "badge-amber"}`}>{t.type}</span></td>
+                          <td style={{ fontWeight: 700, color: t.type === "DEPOSIT" ? "var(--green-400)" : "var(--red-400)" }}>
+                            {t.type === "DEPOSIT" ? "+" : "-"}{fmt(t.amount)}
+                          </td>
+                          <td style={{ fontFamily: "monospace", fontSize: "0.8rem" }}>{t.invoiceId ? (t.notes || "").replace(/^Invoice /, "") : t.parts[0].reference || "—"}</td>
+                          <td style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                            {t.invoiceId ? "Payment for invoice" : t.notes || "—"}
+                            {expandable && <span style={{ marginLeft: 8, fontSize: "0.72rem", color: "var(--teal-400)" }}>{expanded ? "▲ hide breakdown" : "▼ view breakdown"}</span>}
+                          </td>
+                          <td style={{ fontSize: "0.85rem" }}>{t.processedBy === "System" ? "—" : t.processedBy}</td>
+                        </tr>
+                        {expanded && expandable && (
+                          <tr>
+                            <td colSpan={6} style={{ background: "rgba(255,255,255,0.02)" }}>
+                              <InvoiceBreakdown invoiceId={t.invoiceId as string} parts={t.parts} />
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table></div>
             )}
