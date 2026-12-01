@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -116,6 +116,57 @@ const obsExamSystems = {
   Obstetrics: ["Symphysiofundal height compatible with EGA", "Longitudinal lie", "Cephalic presentation", FHR_FINDING_LABEL]
 };
 
+// Checklist entries that describe a NORMAL finding — ticking them isn't a positive
+// finding, so they're left out of the clinical details sent to the laboratory.
+const NORMAL_EXAM_FINDINGS = new Set([
+  "Normal S1 S2", "Vesicular breath sounds", "Soft", "Non-tender",
+  "Alert & oriented", "Normal tone", "Normal power (5/5)", "Intact sensation", "Normal reflexes", "Cranial nerves intact",
+  "Normal ROM", "Normal vulva", "Normal vagina", "Cervical os closed", "Symmetrical", "No masses",
+  "Symphysiofundal height compatible with EGA", "Longitudinal lie", "Cephalic presentation",
+]);
+
+/**
+ * Default "clinical details for the laboratory": presenting complaints, positive
+ * findings from the systemic examination (general examination excluded) and the
+ * differential diagnoses of this encounter.
+ */
+function buildLabClinicalDetails(
+  complaints: { complaint: string; duration: string }[],
+  sysExams: Record<string, { label: string; present: boolean; details: string }[]>,
+  differentials: { diagnosis: string }[]
+): string {
+  const parts: string[] = [];
+  const pc = complaints
+    .filter((c) => c.complaint?.trim())
+    .map((c) => (c.duration?.trim() ? `${c.complaint.trim()} (${c.duration.trim()})` : c.complaint.trim()));
+  if (pc.length) parts.push(`Presenting complaints: ${pc.join(", ")}.`);
+
+  const exam: string[] = [];
+  for (const [system, findings] of Object.entries(sysExams || {})) {
+    const positive = (findings || [])
+      .filter((f) => f.present)
+      .filter((f) => {
+        if (f.label === FHR_FINDING_LABEL) {
+          const bpm = parseInt(f.details, 10);
+          return !isNaN(bpm) && (bpm < 110 || bpm > 160); // only an abnormal fetal heart rate
+        }
+        return !NORMAL_EXAM_FINDINGS.has(f.label);
+      })
+      .map((f) => {
+        const label = f.label === "Other finding" ? "" : f.label;
+        const details = f.details?.trim();
+        return label && details ? `${label} (${details})` : label || details;
+      })
+      .filter(Boolean);
+    if (positive.length) exam.push(`${system}: ${positive.join(", ")}`);
+  }
+  if (exam.length) parts.push(`Examination: ${exam.join("; ")}.`);
+
+  const ddx = differentials.map((d) => d.diagnosis?.trim()).filter(Boolean);
+  if (ddx.length) parts.push(`Differential diagnosis: ${ddx.join("; ")}.`);
+  return parts.join(" ");
+}
+
 export default function NewEncounterPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -223,6 +274,8 @@ export default function NewEncounterPage() {
   const [invOrders, setInvOrders] = useState<{ serviceName: string; serviceId: string; urgency: string; clinicalDetails?: string; specimenType?: string }[]>([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
   const [radOrders, setRadOrders] = useState<{ serviceName: string; serviceId: string; urgency: string; clinicalDetails?: string; specimenType?: string }[]>([{ serviceName: "", serviceId: "", urgency: "ROUTINE" }]);
   const [services, setServices] = useState<{ id: string; name: string; category: string; price: any; code?: string | null; }[]>([]);
+  // Clinical details follow the notes (buildLabClinicalDetails) until the doctor edits them.
+  const [clinicalDetailsEdited, setClinicalDetailsEdited] = useState(false);
 
   // Investigations sent to the lab immediately via "Order Now" — real orders already
   // in the lab's queue, separate from invOrders (which stay editable drafts until
@@ -417,6 +470,9 @@ export default function NewEncounterPage() {
                 }));
               if (mergedInvestigations.length > 0) {
                 setInvOrders(mergedInvestigations);
+                // Saved text is kept as the doctor's own (it may have been edited);
+                // "Refresh from notes" rebuilds it.
+                if (mergedInvestigations.some((o: any) => o.clinicalDetails)) setClinicalDetailsEdited(true);
               }
             }
 
@@ -588,6 +644,7 @@ export default function NewEncounterPage() {
       managementPlanList,
       rxLines,
       invOrders,
+      clinicalDetailsEdited,
       radOrders,
       selectedProcedures,
       admissionWardId
@@ -637,6 +694,7 @@ export default function NewEncounterPage() {
     if (data.managementPlanList) setManagementPlanList(data.managementPlanList);
     if (data.rxLines) setRxLines(data.rxLines);
     if (data.invOrders) setInvOrders(data.invOrders);
+    if (typeof data.clinicalDetailsEdited === "boolean") setClinicalDetailsEdited(data.clinicalDetailsEdited);
     if (data.radOrders) setRadOrders(data.radOrders);
     if (data.selectedProcedures) setSelectedProcedures(data.selectedProcedures);
     if (data.admissionWardId !== undefined) setAdmissionWardId(data.admissionWardId);
@@ -656,6 +714,20 @@ export default function NewEncounterPage() {
   // the doctor moves on to the next patient in queue, then comes back to this draft
   // once the result is in.
   const isLabService = (serviceId: string) => services.find((s) => s.id === serviceId)?.category === "LABORATORY";
+
+  // Pre-fill the clinical details from the notes, and keep them in step while the
+  // doctor hasn't edited them.
+  const autoClinicalDetails = useMemo(
+    () => buildLabClinicalDetails(complaints, sysExams, differentials),
+    [complaints, sysExams, differentials]
+  );
+  useEffect(() => {
+    if (clinicalDetailsEdited) return;
+    const apply = <T extends { clinicalDetails?: string }>(list: T[]) =>
+      list.every((o) => (o.clinicalDetails || "") === autoClinicalDetails) ? list : withClinicalDetails(list, autoClinicalDetails);
+    setInvOrders(apply);
+    setRadOrders(apply);
+  }, [autoClinicalDetails, clinicalDetailsEdited]);
 
   const handleQuickOrder = async (index: number) => {
     const order = invOrders[index];
@@ -1661,9 +1733,16 @@ export default function NewEncounterPage() {
                 <ClinicalDetailsField
                   value={clinicalDetailsOf(invOrders, radOrders)}
                   required={invOrders.some((o) => o.serviceId) || radOrders.some((o) => o.serviceId)}
+                  autoFilled={!clinicalDetailsEdited}
                   onChange={(text) => {
+                    setClinicalDetailsEdited(true);
                     setInvOrders((p) => withClinicalDetails(p, text));
                     setRadOrders((p) => withClinicalDetails(p, text));
+                  }}
+                  onRefresh={() => {
+                    setClinicalDetailsEdited(false);
+                    setInvOrders((p) => withClinicalDetails(p, autoClinicalDetails));
+                    setRadOrders((p) => withClinicalDetails(p, autoClinicalDetails));
                   }}
                 />
                 <div style={{ overflowX: "auto" }}>
