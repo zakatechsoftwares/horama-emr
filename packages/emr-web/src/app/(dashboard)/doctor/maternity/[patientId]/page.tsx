@@ -13,6 +13,7 @@ import { submitAncEncounter } from "./lib/ancBilling";
 import { useAuthStore } from "@/store/authStore";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 import toast from "react-hot-toast";
+import { gestationalAgeDays, formatGestationalAge, formatCalendarDate } from "@/lib/pregnancy";
 
 export default function MaternityPatientBinder() {
   const { patientId } = useParams();
@@ -369,8 +370,16 @@ export default function MaternityPatientBinder() {
             <button className="btn btn-secondary btn-sm" style={{ marginBottom: 10 }} onClick={() => setShowHistoryModal(true)}>
               📖 View Medical History
             </button>
-            <div style={{ fontSize: "1.8rem", fontWeight: 700, color: "var(--teal-400)" }}>{activeBookingMeta.egaAtBooking || "—"}</div>
-            <div style={{ color: "var(--text-muted)" }}>EDD: {activeBookingMeta.edd ? new Date(activeBookingMeta.edd).toLocaleDateString() : "—"}</div>
+            {/* Today's gestational age from the LMP (it was the age at booking, which
+                stayed frozen however far the pregnancy had progressed). */}
+            <div style={{ fontSize: "1.8rem", fontWeight: 700, color: "var(--teal-400)" }}>
+              {activeBookingMeta.lmp ? formatGestationalAge(gestationalAgeDays(activeBookingMeta.lmp)) : activeBookingMeta.egaAtBooking || "—"}
+            </div>
+            <div style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>
+              {activeBookingMeta.lmp ? "Gestational age today" : "Gestational age at booking"}
+              {activeBookingMeta.lmp && activeBookingMeta.egaAtBooking ? ` · at booking: ${activeBookingMeta.egaAtBooking}` : ""}
+            </div>
+            <div style={{ color: "var(--text-muted)" }}>EDD: {formatCalendarDate(activeBookingMeta.edd)}</div>
           </div>
         </div>
 
