@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { format } from "date-fns";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import { matchesSearch } from "@/lib/search";
 
 interface Drug {
   id: string;
@@ -283,7 +284,7 @@ export default function PharmacyProcurementPage() {
                   <input type="text" className="emr-input" value={drugSearch} onChange={e => setDrugSearch(e.target.value)} placeholder="Type to search..." />
                   {drugSearch && !selectedDrug && (
                     <div style={{ position: "absolute", background: "var(--bg-card)", border: "1px solid var(--border-color)", width: "300px", maxHeight: "200px", overflowY: "auto", zIndex: 10 }}>
-                      {drugs.filter(d => d.genericName.toLowerCase().includes(drugSearch.toLowerCase())).map(d => (
+                      {drugs.filter(d => matchesSearch(drugSearch, d.genericName)).map(d => (
                         <div key={d.id} style={{ padding: "8px 12px", cursor: "pointer", borderBottom: "1px solid var(--border-color)" }} onClick={() => { setSelectedDrug(d); setDrugSearch(d.genericName); }}>
                           {d.genericName} {d.strength ? `(${d.strength})` : ""}
                         </div>

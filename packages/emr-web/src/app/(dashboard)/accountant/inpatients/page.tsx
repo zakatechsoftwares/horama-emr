@@ -9,6 +9,7 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 export default function AccountantInpatientsPage() {
   const router = useRouter();
@@ -62,8 +63,7 @@ export default function AccountantInpatientsPage() {
   });
 
   const filteredGroupedPatients = groupedPatients.filter((p: any) => {
-    const fullName = `${p.patient.firstName} ${p.patient.lastName}`.toLowerCase();
-    return fullName.includes(searchTerm.toLowerCase());
+    return matchesSearch(searchTerm, p.patient.firstName, p.patient.lastName, p.patient.hospitalNumber);
   });
 
   const fmt = (n: number) => `₦${Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;

@@ -9,6 +9,7 @@ import { NotificationType, getPacksNeeded } from "@emr/shared";
 import Link from "next/link";
 import { format } from "date-fns";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface Prescription {
   id: string;
@@ -96,10 +97,7 @@ export default function PharmacyPage() {
   useWebSocket({ [NotificationType.PRESCRIPTION_READY]: () => refetch() });
 
   const filtered = prescriptions.filter((rx) => {
-    const q = search.toLowerCase();
-    if (!q) return true;
-    const fullName = `${rx.encounter.patient.firstName} ${rx.encounter.patient.lastName}`.toLowerCase();
-    return fullName.includes(q) || rx.encounter.patient.hospitalNumber.toLowerCase().includes(q);
+    return matchesSearch(search, rx.encounter.patient.firstName, rx.encounter.patient.lastName, rx.encounter.patient.hospitalNumber);
   }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const handleDispenseAll = async (rxId: string) => {

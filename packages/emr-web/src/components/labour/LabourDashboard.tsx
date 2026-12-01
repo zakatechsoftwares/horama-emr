@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import AdmitLabourPatientModal from "./AdmitLabourPatientModal";
+import { matchesSearch } from "@/lib/search";
 
 export default function LabourDashboard() {
   const { user } = useAuthStore();
@@ -65,12 +66,7 @@ export default function LabourDashboard() {
             />
           </div>
           {(() => {
-            const q = searchQuery.toLowerCase();
-            const filtered = records.filter(r =>
-              !q ||
-              r.name?.toLowerCase().includes(q) ||
-              r.patient?.hospitalNumber?.toLowerCase().includes(q)
-            );
+            const filtered = records.filter(r => matchesSearch(searchQuery, r.name, r.patient?.hospitalNumber));
             if (filtered.length === 0) {
               return (
                 <div style={{ padding: "40px", textAlign: "center", color: "var(--text-muted)" }}>

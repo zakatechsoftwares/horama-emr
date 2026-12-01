@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { RecordMortalityModal } from "./RecordMortalityModal";
+import { matchesSearch } from "@/lib/search";
 
 export default function MortalityArchivePage() {
   const [showModal, setShowModal] = useState(false);
@@ -20,11 +21,7 @@ export default function MortalityArchivePage() {
   const [submitting, setSubmitting] = useState(false);
 
   const filtered = mortalities.filter((record: any) => {
-    const q = searchQuery.toLowerCase();
-    const name = `${record.patient?.firstName || ""} ${record.patient?.lastName || ""}`.toLowerCase();
-    const hn = (record.patient?.hospitalNumber || "").toLowerCase();
-    const cause = (record.primaryCause || "").toLowerCase();
-    return !q || name.includes(q) || hn.includes(q) || cause.includes(q);
+    return matchesSearch(searchQuery, record.patient?.firstName, record.patient?.lastName, record.patient?.hospitalNumber, record.primaryCause);
   });
 
   const handleApplyDeathCert = async (e: React.FormEvent) => {
