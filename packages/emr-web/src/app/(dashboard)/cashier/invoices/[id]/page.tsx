@@ -317,6 +317,10 @@ export default function InvoicePage() {
 
   const isWaived = inv.status === "WAIVED";
   const isHMO = inv.paymentType === "INSURANCE";
+  // Wallet / family-account deductions are capped at the balance due (the server rejects more).
+  const storedBalanceOverpay =
+    (payMethod === "PATIENT_WALLET" || payMethod === "FAMILY_ACCOUNT") && !isHMO &&
+    parseFloat(payAmount || "0") > Number(inv.balanceDue) + 0.005;
   const isDeferred = (inv.paymentType === "FAMILY_DEFERRED" || inv.paymentType === "CORPORATE_DEFERRED");
 
   const liveNetAmount = Number(inv.totalAmount) - Number(inv.discount || 0);
@@ -562,7 +566,15 @@ export default function InvoicePage() {
                       <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." />
                     </div>
                   )}
-                  <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
+                  {storedBalanceOverpay && (
+                    <div style={{ marginBottom: 10, fontSize: "0.78rem", color: "var(--red-400)" }}>
+                      ⚠️ More than the balance due ({fmt(inv.balanceDue)}). Only the balance due can be deducted — the rest stays in the {payMethod === "PATIENT_WALLET" ? "wallet" : "family account"}.{" "}
+                      <button type="button" onClick={() => setPayAmount(String(inv.balanceDue))} style={{ background: "none", border: "none", padding: 0, color: "var(--teal-400)", cursor: "pointer", fontSize: "0.78rem", fontWeight: 600 }}>
+                        Use {fmt(inv.balanceDue)}
+                      </button>
+                    </div>
+                  )}
+                  <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || storedBalanceOverpay || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
                     {processing ? "Processing..." : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
                   </button>
                 </form>
