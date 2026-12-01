@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { ConsultationOrders } from "./ConsultationOrders";
+import { buildAncBookingClinicalDetails } from "@/lib/labClinicalDetails";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { FetalHeartSoundsField } from "@/components/FetalHeartSoundsField";
 
@@ -343,6 +344,7 @@ export function Tab2Assessment({ primaryAssessment, setPrimaryAssessment, patien
           <ConsultationOrders 
             rxLines={primaryAssessment.rxLines || []} 
             setRxLines={(lines: any) => handlePAChange("rxLines", typeof lines === "function" ? lines(primaryAssessment.rxLines || []) : lines)}
+            autoClinicalDetails={buildAncBookingClinicalDetails(primaryAssessment)}
             invOrders={primaryAssessment.invOrders || []} 
             setInvOrders={(lines: any) => handlePAChange("invOrders", typeof lines === "function" ? lines(primaryAssessment.invOrders || []) : lines)}
             selectedProcedures={primaryAssessment.selectedProcedures || []} 

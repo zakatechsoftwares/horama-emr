@@ -13,8 +13,29 @@ export function ConsultationOrders({
   rxLines, setRxLines,
   invOrders, setInvOrders,
   selectedProcedures, setSelectedProcedures,
-  admissionWardId, setAdmissionWardId
+  admissionWardId, setAdmissionWardId,
+  // Default clinical details built from this tab's notes (lib/labClinicalDetails).
+  autoClinicalDetails,
 }: any) {
+  // The clinical details follow autoClinicalDetails until the doctor edits them.
+  // Edited = the saved text differs from what the notes would give (works across
+  // re-opening the tab or a draft without storing a separate flag).
+  const [clinicalDetailsEdited, setClinicalDetailsEdited] = useState<boolean>(() => {
+    const current = clinicalDetailsOf(invOrders || []);
+    return !!current && autoClinicalDetails !== undefined && current !== autoClinicalDetails;
+  });
+  // With no test rows left (e.g. the visit was saved and the form reset), there's
+  // nothing of the doctor's to keep — follow the notes again.
+  useEffect(() => {
+    if (clinicalDetailsEdited && (invOrders || []).length === 0) setClinicalDetailsEdited(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [(invOrders || []).length]);
+  useEffect(() => {
+    if (autoClinicalDetails === undefined || clinicalDetailsEdited) return;
+    if ((invOrders || []).every((o: any) => (o.clinicalDetails || "") === autoClinicalDetails)) return;
+    setInvOrders((p: any) => withClinicalDetails(p, autoClinicalDetails));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoClinicalDetails, clinicalDetailsEdited, (invOrders || []).length]);
 
   const [services, setServices] = useState<any[]>([]);
   const [pharmacyDrugs, setPharmacyDrugs] = useState<any[]>([]);
@@ -70,9 +91,17 @@ export function ConsultationOrders({
         <h3 className="section-title" style={{ marginBottom: "16px" }}>Investigation Orders (Lab / Imaging)</h3>
         <div style={{ overflowX: "auto" }}>
           <ClinicalDetailsField
-            value={clinicalDetailsOf(invOrders)}
+            value={clinicalDetailsOf(invOrders) || (clinicalDetailsEdited ? "" : autoClinicalDetails || "")}
             required={invOrders.some((o: any) => o.serviceId)}
-            onChange={(text) => setInvOrders((p: any) => withClinicalDetails(p, text))}
+            autoFilled={!clinicalDetailsEdited}
+            onChange={(text) => {
+              setClinicalDetailsEdited(true);
+              setInvOrders((p: any) => withClinicalDetails(p, text));
+            }}
+            onRefresh={autoClinicalDetails === undefined ? undefined : () => {
+              setClinicalDetailsEdited(false);
+              setInvOrders((p: any) => withClinicalDetails(p, autoClinicalDetails));
+            }}
           />
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", marginBottom: 12 }}>
             <thead>

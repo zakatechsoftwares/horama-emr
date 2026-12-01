@@ -13,6 +13,7 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { LoadingDoseScheduleEntry, QuantityPreview } from "@/components/LoadingDoseScheduleEntry";
 import { ClinicalDetailsField, clinicalDetailsOf, withClinicalDetails, missingClinicalDetails } from "@/components/ClinicalDetailsField";
 import { SpecimenTypeSelect, missingSpecimenType } from "@/components/SpecimenTypeSelect";
+import { buildLabClinicalDetails } from "@/lib/labClinicalDetails";
 
 // ── Checkbox Pill helper ─────────────────────────────────────────────────────
 function CheckPill({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -115,57 +116,6 @@ const FHR_FINDING_LABEL = "Fetal heart rate heard";
 const obsExamSystems = {
   Obstetrics: ["Symphysiofundal height compatible with EGA", "Longitudinal lie", "Cephalic presentation", FHR_FINDING_LABEL]
 };
-
-// Checklist entries that describe a NORMAL finding — ticking them isn't a positive
-// finding, so they're left out of the clinical details sent to the laboratory.
-const NORMAL_EXAM_FINDINGS = new Set([
-  "Normal S1 S2", "Vesicular breath sounds", "Soft", "Non-tender",
-  "Alert & oriented", "Normal tone", "Normal power (5/5)", "Intact sensation", "Normal reflexes", "Cranial nerves intact",
-  "Normal ROM", "Normal vulva", "Normal vagina", "Cervical os closed", "Symmetrical", "No masses",
-  "Symphysiofundal height compatible with EGA", "Longitudinal lie", "Cephalic presentation",
-]);
-
-/**
- * Default "clinical details for the laboratory": presenting complaints, positive
- * findings from the systemic examination (general examination excluded) and the
- * differential diagnoses of this encounter.
- */
-function buildLabClinicalDetails(
-  complaints: { complaint: string; duration: string }[],
-  sysExams: Record<string, { label: string; present: boolean; details: string }[]>,
-  differentials: { diagnosis: string }[]
-): string {
-  const parts: string[] = [];
-  const pc = complaints
-    .filter((c) => c.complaint?.trim())
-    .map((c) => (c.duration?.trim() ? `${c.complaint.trim()} (${c.duration.trim()})` : c.complaint.trim()));
-  if (pc.length) parts.push(`Presenting complaints: ${pc.join(", ")}.`);
-
-  const exam: string[] = [];
-  for (const [system, findings] of Object.entries(sysExams || {})) {
-    const positive = (findings || [])
-      .filter((f) => f.present)
-      .filter((f) => {
-        if (f.label === FHR_FINDING_LABEL) {
-          const bpm = parseInt(f.details, 10);
-          return !isNaN(bpm) && (bpm < 110 || bpm > 160); // only an abnormal fetal heart rate
-        }
-        return !NORMAL_EXAM_FINDINGS.has(f.label);
-      })
-      .map((f) => {
-        const label = f.label === "Other finding" ? "" : f.label;
-        const details = f.details?.trim();
-        return label && details ? `${label} (${details})` : label || details;
-      })
-      .filter(Boolean);
-    if (positive.length) exam.push(`${system}: ${positive.join(", ")}`);
-  }
-  if (exam.length) parts.push(`Examination: ${exam.join("; ")}.`);
-
-  const ddx = differentials.map((d) => d.diagnosis?.trim()).filter(Boolean);
-  if (ddx.length) parts.push(`Differential diagnosis: ${ddx.join("; ")}.`);
-  return parts.join(" ");
-}
 
 export default function NewEncounterPage() {
   const router = useRouter();
