@@ -2,6 +2,7 @@
 
 import React, { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { matchesSearch } from "@/lib/search";
 
 interface Option {
   value: string;
@@ -65,9 +66,9 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
     const searchRef = useRef<HTMLInputElement>(null);
 
     const filtered = useMemo(() => {
-      const q = query.trim().toLowerCase();
-      if (!q) return options;
-      return options.filter((o) => o.label.toLowerCase().includes(q));
+      if (!query.trim()) return options;
+      // Every typed word must appear in the option (any order), e.g. "blood full".
+      return options.filter((o) => matchesSearch(query, o.label));
     }, [options, query]);
 
     const setTriggerRef = (el: HTMLButtonElement | null) => {

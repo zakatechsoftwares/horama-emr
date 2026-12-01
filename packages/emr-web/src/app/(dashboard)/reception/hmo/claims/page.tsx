@@ -8,6 +8,7 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/authStore";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { matchesSearch } from "@/lib/search";
 
 interface ClaimLine {
   invoiceLineId?: string;
@@ -54,8 +55,7 @@ export default function ReceptionClaimsPage() {
   });
 
   const claims = rawClaims.filter(c => {
-    const q = searchClaim.toLowerCase();
-    return !q || c.insurerName?.toLowerCase().includes(q) || c.status?.toLowerCase().includes(q);
+    return matchesSearch(searchClaim, c.insurerName, c.status);
   });
 
   const { data: companies = [] } = useQuery<HmoCompany[]>({

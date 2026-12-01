@@ -12,6 +12,7 @@ import { VolusonIntegrationModal } from "@/components/radiology/VolusonIntegrati
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface Investigation {
   id: string;
@@ -61,10 +62,7 @@ export default function RadiologyQueuePage() {
   };
 
   displayQueue = displayQueue.filter((inv) => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    const name = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`.toLowerCase();
-    return name.includes(q) || inv.encounter.patient.hospitalNumber.toLowerCase().includes(q) || inv.service.name.toLowerCase().includes(q);
+    return matchesSearch(searchQuery, inv.encounter.patient.firstName, inv.encounter.patient.lastName, inv.encounter.patient.hospitalNumber, inv.service.name);
   });
 
   return (

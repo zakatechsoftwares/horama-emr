@@ -9,6 +9,7 @@ import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
 import { LatestDiagnosis, LatestPlan, type LatestDiagnosisData, type LatestPlanData } from "@/components/LatestDiagnosis";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface Admission {
   id: string;
@@ -83,10 +84,7 @@ export default function AdmissionsPage() {
 
   const filterAdmissions = (list: Admission[]) => {
     return list.filter(adm => {
-      if (!searchQuery) return true;
-      const q = searchQuery.toLowerCase();
-      const name = `${adm.patient.firstName} ${adm.patient.lastName}`.toLowerCase();
-      return name.includes(q) || adm.patient.hospitalNumber.toLowerCase().includes(q) || adm.ward?.name.toLowerCase().includes(q);
+      return matchesSearch(searchQuery, adm.patient.firstName, adm.patient.lastName, adm.patient.hospitalNumber, adm.ward?.name);
     });
   };
 

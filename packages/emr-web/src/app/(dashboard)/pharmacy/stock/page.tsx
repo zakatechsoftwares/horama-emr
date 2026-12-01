@@ -9,6 +9,7 @@ import { useAuthStore } from "@/store/authStore";
 import { UserRole } from "@emr/shared";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { matchesSearch } from "@/lib/search";
 
 interface Drug {
   id: string;
@@ -296,8 +297,7 @@ export default function PharmacyStockPage() {
     if (hideInactive && !d.isActive) return false;
     if (categoryFilter !== "ALL" && d.category !== categoryFilter) return false;
     if (search) {
-      const q = search.toLowerCase();
-      return d.genericName.toLowerCase().includes(q) || (d.brandName?.toLowerCase().includes(q) ?? false);
+      return matchesSearch(search, d.genericName, d.brandName);
     }
     return true;
   });

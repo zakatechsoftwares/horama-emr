@@ -7,6 +7,7 @@ import { useAuthStore } from "@/store/authStore";
 import { CommentsModal } from "@/components/CommentsModal";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { matchesSearch } from "@/lib/search";
 
 interface Requisition {
   id: string;
@@ -235,12 +236,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
       return false;
     }
     if (searchTerm) {
-      const q = searchTerm.toLowerCase();
-      const requesterName = `${req.requestedBy.firstName} ${req.requestedBy.lastName}`.toLowerCase();
-      const matchesSearch = req.itemDescription.toLowerCase().includes(q) ||
-        req.department.toLowerCase().includes(q) ||
-        requesterName.includes(q);
-      if (!matchesSearch) return false;
+      if (!matchesSearch(searchTerm, req.itemDescription, req.department, req.requestedBy.firstName, req.requestedBy.lastName)) return false;
     }
     if (filterStatus !== "ALL" && req.status !== filterStatus) return false;
     if (filterDept !== "ALL" && req.department !== filterDept) return false;

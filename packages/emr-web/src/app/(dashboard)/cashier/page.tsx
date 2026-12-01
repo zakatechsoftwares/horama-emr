@@ -12,6 +12,7 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface Invoice {
   id: string;
@@ -189,10 +190,7 @@ export default function CashierPage() {
   const [rechargingPatient, setRechargingPatient] = useState<Invoice["patient"] | null>(null);
 
   const filteredInvoices = invoices.filter(inv => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    const name = `${inv.patient.firstName} ${inv.patient.lastName}`.toLowerCase();
-    return name.includes(q) || inv.invoiceNo.toLowerCase().includes(q) || inv.patient.hospitalNumber.toLowerCase().includes(q);
+    return matchesSearch(searchQuery, inv.patient.firstName, inv.patient.lastName, inv.invoiceNo, inv.patient.hospitalNumber);
   });
 
   const pendingInvoices = filteredInvoices.filter(inv => !inv.isClearedToQueue && !inv.isClearedForInpatient);

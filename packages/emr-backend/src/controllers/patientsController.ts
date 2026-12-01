@@ -6,6 +6,7 @@ import { generateHospitalNumber } from "../services/numberService";
 import { UserRole, NotificationType } from "@emr/shared";
 import { notifyRoles } from "../lib/notify";
 import { getPatientDebts } from "../lib/patientDebt";
+import { searchWhere } from "../lib/search";
 
 const router = Router();
 router.use(authenticate);
@@ -77,14 +78,16 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     };
   }
 
-  if (q) {
-    where.OR = [
-      { firstName: { contains: q, mode: "insensitive" as const } },
-      { lastName: { contains: q, mode: "insensitive" as const } },
-      { hospitalNumber: { contains: q, mode: "insensitive" as const } },
-      { phone: { contains: q } },
-    ];
-  }
+  // Each word of the search must match some field (see lib/search). Collected in
+  // where.AND, which the clinicalOnly filter below adds to rather than replaces.
+  where.AND = [
+    ...(searchWhere(q, (w) => [
+      { firstName: { contains: w, mode: "insensitive" as const } },
+      { lastName: { contains: w, mode: "insensitive" as const } },
+      { hospitalNumber: { contains: w, mode: "insensitive" as const } },
+      { phone: { contains: w } },
+    ]).AND || []),
+  ];
 
   if (clinicalOnly === "true") {
     const startOfDay = new Date(new Date().toDateString());
@@ -92,6 +95,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     endOfDay.setDate(endOfDay.getDate() + 1);
 
     where.AND = [
+      ...where.AND,
       {
         OR: [
           {

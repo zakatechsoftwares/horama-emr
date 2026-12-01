@@ -9,6 +9,7 @@ import { TransfusionRequestDto, BloodUnitDto } from "@emr/shared";
 import { getTransfusionRequests, createTransfusionRequest, cancelTransfusionRequest, authorizeTransfusionRequest, getBloodUnits } from "@/lib/api/bloodTransfusion";
 import { bloodGroupLabel, bloodComponentLabel, REQUEST_STATUS_BADGE, BLOOD_UNIT_STATUS_BADGE, billingStatus } from "@/lib/bloodLabels";
 import toast from "react-hot-toast";
+import { matchesSearch } from "@/lib/search";
 
 const BLOOD_GROUPS = ["A_POSITIVE", "A_NEGATIVE", "B_POSITIVE", "B_NEGATIVE", "AB_POSITIVE", "AB_NEGATIVE", "O_POSITIVE", "O_NEGATIVE"];
 const BLOOD_COMPONENTS = ["WHOLE_BLOOD", "PACKED_RED_CELLS", "FRESH_FROZEN_PLASMA", "PLATELETS", "CRYOPRECIPITATE"];
@@ -342,8 +343,7 @@ function NewRequestModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
   });
   const filteredPickable = pickable.filter((p) => {
     if (!search) return true;
-    const q = search.toLowerCase();
-    return `${p.firstName} ${p.lastName}`.toLowerCase().includes(q) || p.hospitalNumber.toLowerCase().includes(q);
+    return matchesSearch(search, p.firstName, p.lastName, p.hospitalNumber);
   });
 
   const { data: servicesData } = useQuery({

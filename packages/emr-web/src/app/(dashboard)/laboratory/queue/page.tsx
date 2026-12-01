@@ -13,6 +13,7 @@ import toast from "react-hot-toast";
 import Link from "next/link";
 import { useSessionState } from "@/hooks/useSessionState";
 import { groupByPatientAndDate } from "@/lib/groupByPatientAndDate";
+import { matchesSearch } from "@/lib/search";
 
 interface Investigation {
   id: string;
@@ -138,10 +139,7 @@ export default function LaboratoryPage() {
       investigations: g.items,
     }))
     .filter((group) => {
-      if (!searchQuery) return true;
-      const q = searchQuery.toLowerCase();
-      const name = `${group.patient.firstName} ${group.patient.lastName}`.toLowerCase();
-      return name.includes(q) || group.patient.hospitalNumber.toLowerCase().includes(q);
+      return matchesSearch(searchQuery, group.patient.firstName, group.patient.lastName, group.patient.hospitalNumber);
     })
     // Urgent requests first (STAT, then URGENT, by each group's highest urgency);
     // within the same urgency, newest order date first. sort() is stable, so the

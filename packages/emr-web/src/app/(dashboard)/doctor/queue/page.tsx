@@ -15,6 +15,7 @@ import { MedicalReportModal } from "../certificates/components/MedicalReportModa
 import { DeathCertificateModal } from "../certificates/components/DeathCertificateModal";
 import { callPatient } from "@/lib/callPatient";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface Visit {
   id: string;
@@ -77,18 +78,14 @@ export default function DoctorQueuePage() {
     const isWaiting = v.status === "WAITING_DOCTOR" || (v.status === "WITH_DOCTOR" && (!v.encounter || v.encounter.status === "DRAFT"));
     if (!isWaiting) return false;
     if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      const name = `${v.patient.firstName} ${v.patient.lastName}`.toLowerCase();
-      return name.includes(q) || v.patient.hospitalNumber.toLowerCase().includes(q);
+      return matchesSearch(searchQuery, v.patient.firstName, v.patient.lastName, v.patient.hospitalNumber);
     }
     return true;
   });
 
   const filteredRecent = recentEncounters.filter((enc: any) => {
     if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    const name = `${enc.patient.firstName} ${enc.patient.lastName}`.toLowerCase();
-    return name.includes(q) || enc.patient.hospitalNumber.toLowerCase().includes(q);
+    return matchesSearch(searchQuery, enc.patient.firstName, enc.patient.lastName, enc.patient.hospitalNumber);
   });
 
   const calcAge = (dob: string | null) => {
