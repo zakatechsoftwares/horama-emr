@@ -29,6 +29,61 @@ interface FamilyTransaction {
   processedBy?: { firstName: string; lastName: string } | null;
 }
 
+// One row of the Transaction History table. Deposits stay one row each; every
+// DEDUCTION against the same invoice is merged into a single row (a deferred
+// patient's invoice is deducted item by item as services are ordered, so one
+// invoice can have many deductions — listing each one, all opening the same
+// invoice breakdown, made the amounts look as if they didn't add up).
+interface LedgerRow {
+  key: string;
+  type: FamilyTransaction["type"];
+  amount: number;
+  createdAt: string;
+  notes: string | null;
+  invoiceId: string | null;
+  processedBy: string;
+  parts: FamilyTransaction[]; // the individual deductions, oldest first
+}
+
+const staffName = (t: FamilyTransaction) => (t.processedBy ? `${t.processedBy.firstName} ${t.processedBy.lastName}` : "System");
+
+function toLedgerRows(transactions: FamilyTransaction[]): LedgerRow[] {
+  const rows: LedgerRow[] = [];
+  const byInvoice = new Map<string, LedgerRow>();
+  // transactions arrive newest first, so each invoice's row takes the position
+  // (and date) of its most recent deduction.
+  for (const t of transactions) {
+    if (t.type === "DEDUCTION" && t.reference) {
+      const existing = byInvoice.get(t.reference);
+      if (existing) {
+        existing.amount += Number(t.amount);
+        existing.parts.unshift(t);
+        continue;
+      }
+      const invoiceNo = (t.notes || "").match(/INV-[\w-]+/)?.[0];
+      const row: LedgerRow = {
+        key: `inv-${t.reference}`,
+        type: "DEDUCTION",
+        amount: Number(t.amount),
+        createdAt: t.createdAt,
+        notes: invoiceNo ? `Invoice ${invoiceNo}` : t.notes,
+        invoiceId: t.reference,
+        processedBy: "",
+        parts: [t],
+      };
+      byInvoice.set(t.reference, row);
+      rows.push(row);
+      continue;
+    }
+    rows.push({ key: t.id, type: t.type, amount: Number(t.amount), createdAt: t.createdAt, notes: t.notes, invoiceId: null, processedBy: staffName(t), parts: [t] });
+  }
+  for (const row of byInvoice.values()) {
+    const names = Array.from(new Set(row.parts.map(staffName)));
+    row.processedBy = names.join(", ");
+  }
+  return rows;
+}
+
 function fmt(n: number) {
   return `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 }
@@ -36,7 +91,7 @@ function fmt(n: number) {
 // A DEDUCTION transaction's reference is the invoiceId it paid down — fetch and show
 // that invoice's actual line items on demand, so "how debt is incurred" isn't just a
 // one-line note ("Payment for invoice INV-..."), it's the real service/drug breakdown.
-function InvoiceBreakdown({ invoiceId }: { invoiceId: string }) {
+function InvoiceBreakdown({ invoiceId, parts = [] }: { invoiceId: string; parts?: FamilyTransaction[] }) {
   const { data: invoice, isLoading, isError } = useQuery({
     queryKey: ["invoice-breakdown", invoiceId],
     queryFn: () => api.get(`/billing/invoices/${invoiceId}`).then((r) => r.data),
@@ -66,6 +121,20 @@ function InvoiceBreakdown({ invoiceId }: { invoiceId: string }) {
         ))}
         {(invoice.lines || []).length === 0 && (
           <tr><td colSpan={4} style={{ textAlign: "center", color: "var(--text-muted)", padding: "12px 0" }}>No line items on this invoice.</td></tr>
+        )}
+        {(invoice.lines || []).length > 0 && (
+          <tr>
+            <td colSpan={3} style={{ textAlign: "right", fontWeight: 700 }}>Invoice total</td>
+            <td style={{ textAlign: "right", fontWeight: 700 }}>{fmt((invoice.lines || []).reduce((s: number, l: any) => s + Number(l.totalPrice), 0))}</td>
+          </tr>
+        )}
+        {parts.length > 1 && (
+          <tr>
+            <td colSpan={4} style={{ fontSize: "0.75rem", color: "var(--text-muted)", paddingTop: 10 }}>
+              Deducted in {parts.length} parts as the items were ordered:{" "}
+              {parts.map((p) => `${new Date(p.createdAt).toLocaleString("en-GB")} — ${fmt(Number(p.amount))}`).join(" · ")}
+            </td>
+          </tr>
         )}
       </tbody>
     </table>
@@ -164,7 +233,7 @@ export function FamilyDetailPage({ backHref }: { backHref: string }) {
 
   // A DEDUCTION's reference is an invoiceId (see familyController/paymentsController) —
   // a DEPOSIT's reference is a payment gateway transactionRef, which isn't invoice-shaped.
-  const isExpandable = (t: FamilyTransaction) => t.type === "DEDUCTION" && !!t.reference;
+  const ledger = toLedgerRows(transactions);
 
   return (
     <>
@@ -211,7 +280,7 @@ export function FamilyDetailPage({ backHref }: { backHref: string }) {
                 {[
                   { id: "OVERVIEW", label: "📊 Overview" },
                   { id: "MEMBERS", label: "👨‍👩‍👧‍👦 Family Members", count: family.patients?.length ?? 0 },
-                  { id: "TRANSACTIONS", label: "📜 Transaction History", count: transactions.length },
+                  { id: "TRANSACTIONS", label: "📜 Transaction History", count: ledger.length },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -308,18 +377,20 @@ export function FamilyDetailPage({ backHref }: { backHref: string }) {
                       {isLoading && (
                         <tr><td colSpan={6} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>Loading transactions…</td></tr>
                       )}
-                      {!isLoading && transactions.length === 0 && (
+                      {!isLoading && ledger.length === 0 && (
                         <tr><td colSpan={6} style={{ textAlign: "center", padding: "48px 0", color: "var(--text-muted)" }}>No transactions recorded for this account yet.</td></tr>
                       )}
-                      {transactions.map((t) => {
-                        const expandable = isExpandable(t);
-                        const expanded = expandedId === t.id;
+                      {ledger.map((t) => {
+                        // A deduction row's invoiceId is the invoice it was spent on (see
+                        // toLedgerRows); a DEPOSIT's reference is a payment ref, not an invoice.
+                        const expandable = !!t.invoiceId;
+                        const expanded = expandedId === t.key;
                         return (
-                          <Fragment key={t.id}>
+                          <Fragment key={t.key}>
                             <tr
                               className={expandable ? "hover-bg" : undefined}
                               style={expandable ? { cursor: "pointer" } : undefined}
-                              onClick={expandable ? () => setExpandedId(expanded ? null : t.id) : undefined}
+                              onClick={expandable ? () => setExpandedId(expanded ? null : t.key) : undefined}
                             >
                               <td style={{ whiteSpace: "nowrap" }}>{new Date(t.createdAt).toLocaleString("en-GB")}</td>
                               <td>
@@ -332,16 +403,16 @@ export function FamilyDetailPage({ backHref }: { backHref: string }) {
                                 {t.notes || "—"}
                                 {expandable && <span style={{ marginLeft: 8, fontSize: "0.72rem", color: "var(--teal-400)" }}>{expanded ? "▲ hide breakdown" : "▼ view breakdown"}</span>}
                               </td>
-                              <td style={{ color: "var(--text-muted)" }}>{t.processedBy ? `${t.processedBy.firstName} ${t.processedBy.lastName}` : "System"}</td>
+                              <td style={{ color: "var(--text-muted)" }}>{t.processedBy}</td>
                               <td>
-                                {expandable && <PrintInvoiceButton invoiceId={t.reference as string} />}
-                                {t.type === "DEPOSIT" && family && <PrintDepositReceiptButton transaction={t} family={family} />}
+                                {expandable && <PrintInvoiceButton invoiceId={t.invoiceId as string} />}
+                                {t.type === "DEPOSIT" && family && <PrintDepositReceiptButton transaction={t.parts[0]} family={family} />}
                               </td>
                             </tr>
                             {expanded && expandable && (
                               <tr>
                                 <td colSpan={6} style={{ background: "rgba(255,255,255,0.02)" }}>
-                                  <InvoiceBreakdown invoiceId={t.reference as string} />
+                                  <InvoiceBreakdown invoiceId={t.invoiceId as string} parts={t.parts} />
                                 </td>
                               </tr>
                             )}
