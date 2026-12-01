@@ -290,6 +290,19 @@ router.post(
       include: { patient: true, partPaymentRequest: true },
     });
 
+    // Money taken from a stored balance (patient wallet / family account) can't be more
+    // than the invoice still owes — the excess would leave the wallet but count for
+    // nothing (the invoice just shows "Total Paid" above "Net Payable"), so the patient
+    // silently loses it. Cash/POS/transfer are left as they are.
+    if ((method === "PATIENT_WALLET" || method === "FAMILY_ACCOUNT") && invoice.paymentType !== "INSURANCE") {
+      const owed = Math.round(Number(invoice.balanceDue) * 100) / 100;
+      if (parseFloat(amount) > owed + 0.005) {
+        return res.status(400).json({
+          error: `Amount is more than the balance due on this invoice (₦${owed.toLocaleString("en-NG", { minimumFractionDigits: 2 })}). Deduct at most the balance due — the rest stays in the ${method === "PATIENT_WALLET" ? "wallet" : "family account"}.`,
+        });
+      }
+    }
+
     const receiptNo = await generateReceiptNumber();
 
     // Handle Family Account Deduction
