@@ -4,6 +4,7 @@ import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { ConsultationOrders } from "./ConsultationOrders";
+import { buildAncFollowupClinicalDetails } from "@/lib/labClinicalDetails";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { FetalHeartSoundsField } from "@/components/FetalHeartSoundsField";
@@ -355,6 +356,7 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
             <ConsultationOrders 
               rxLines={formData.rxLines} 
               setRxLines={(val: any) => setFormData({...formData, rxLines: typeof val === "function" ? val(formData.rxLines) : val})}
+              autoClinicalDetails={buildAncFollowupClinicalDetails(formData)}
               invOrders={formData.invOrders} 
               setInvOrders={(val: any) => setFormData({...formData, invOrders: typeof val === "function" ? val(formData.invOrders) : val})}
               selectedProcedures={formData.selectedProcedures} 
