@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -37,6 +37,14 @@ export function PatientWalletsPage() {
   const { user } = useAuthStore();
   const [search, setSearch] = useState("");
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
+  // Opened from an invoice's "Deposit to wallet" link (?q=<hospital number>): start
+  // with that patient searched for.
+  useEffect(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get("q");
+      if (q) setSearch(q);
+    } catch {}
+  }, []);
   const [selected, setSelected] = useState<WalletPatient | null>(null);
   const [amount, setAmount] = useState("");
   const [reference, setReference] = useState("");
