@@ -8,6 +8,7 @@ import { useAuthStore } from "@/store/authStore";
 import { Calendar, Plus, Clock, ChevronLeft, ChevronRight, Lock, Eye, Edit3, Trash2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { matchesSearch } from "@/lib/search";
 
 const SHIFT_COLUMNS = [
   { id: "MORNING", label: "Morning Shift", icon: "🌅", colorClass: "badge-cyan" },
@@ -252,8 +253,7 @@ export default function StaffDutyRosterPage() {
     rosterEntries.forEach((r: any) => {
       // Filter by Search Query
       if (searchStaff) {
-        const name = `${r.user?.firstName || ""} ${r.user?.lastName || ""}`.toLowerCase();
-        if (!name.includes(searchStaff.toLowerCase()) && !(r.user?.staffId || "").toLowerCase().includes(searchStaff.toLowerCase())) {
+        if (!matchesSearch(searchStaff, r.user?.firstName, r.user?.lastName, r.user?.staffId)) {
           return;
         }
       }

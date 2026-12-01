@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
+import { matchesSearch } from "@/lib/search";
 
 interface Antibiotic {
   id: string;
@@ -26,7 +27,7 @@ export default function AntibioticsPage() {
     queryFn: () => api.get("/investigations/antibiotics").then((res) => res.data),
   });
 
-  const filtered = antibiotics.filter((a) => a.name.toLowerCase().includes(searchQuery.toLowerCase()));
+  const filtered = antibiotics.filter((a) => matchesSearch(searchQuery, a.name));
 
   const closeModal = () => {
     setShowModal(false);

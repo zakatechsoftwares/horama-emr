@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 import Link from "next/link";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface Patient {
   id: string;
@@ -62,12 +63,7 @@ export default function BookNewAncPatientPage() {
   const availablePatients = rawPatients.filter((p) => {
     if (p.gender !== "FEMALE") return false;
     if (bookedPatientIds.has(p.id)) return false;
-    if (!q) return true;
-    return (
-      `${p.firstName} ${p.lastName}`.toLowerCase().includes(q) ||
-      p.hospitalNumber.toLowerCase().includes(q) ||
-      (p.phone || "").toLowerCase().includes(q)
-    );
+    return matchesSearch(q, p.firstName, p.lastName, p.hospitalNumber, p.phone);
   });
 
   const calcAge = (dob: string | null) => {

@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import { LatestDiagnosis, LatestPlan, type LatestDiagnosisData, type LatestPlanData } from "@/components/LatestDiagnosis";
+import { matchesSearch } from "@/lib/search";
 
 interface Admission {
   patient: { firstName: string; lastName: string; hospitalNumber: string };
@@ -97,15 +98,8 @@ export default function WardBoardPage() {
                   ) : (
                     ward.beds
                       .filter(bed => {
-                        if (!searchQuery) return true;
-                        const q = searchQuery.toLowerCase();
-                        if (bed.bedNo.toLowerCase().includes(q)) return true;
                         const adm = bed.admissions?.[0];
-                        if (adm) {
-                          const name = `${adm.patient.firstName} ${adm.patient.lastName}`.toLowerCase();
-                          if (name.includes(q)) return true;
-                        }
-                        return false;
+                        return matchesSearch(searchQuery, bed.bedNo, adm?.patient.firstName, adm?.patient.lastName, adm?.patient.hospitalNumber);
                       })
                       .map(bed => {
                       const isActive = bed.status === "OCCUPIED" && bed.admissions.length > 0;

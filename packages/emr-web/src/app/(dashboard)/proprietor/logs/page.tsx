@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { matchesSearch } from "@/lib/search";
 
 interface AuditLog {
   id: string;
@@ -32,10 +33,7 @@ export default function SessionLogsPage() {
     if (filterAction && log.action !== filterAction) return false;
     if (filterRole && log.user?.role !== filterRole) return false;
     if (search) {
-      const term = search.toLowerCase();
-      const userName = `${log.user?.firstName} ${log.user?.lastName}`.toLowerCase();
-      const staffId = log.user?.staffId?.toLowerCase() || "";
-      if (!userName.includes(term) && !staffId.includes(term)) return false;
+      if (!matchesSearch(search, log.user?.firstName, log.user?.lastName, log.user?.staffId)) return false;
     }
     const logDate = new Date(log.createdAt);
 

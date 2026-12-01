@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { Eye, X, Baby, User, Activity } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { matchesSearch } from "@/lib/search";
 
 export default function DeliveriesArchivePage() {
   const { data, isLoading } = useQuery({
@@ -24,10 +25,7 @@ export default function DeliveriesArchivePage() {
   const OUTCOMES = Array.from(new Set(deliveries.map((d: any) => d.babyOutcome))).filter(Boolean) as string[];
 
   const filtered = deliveries.filter((record: any) => {
-    const q = searchQuery.toLowerCase();
-    const name = `${record.labourRecord?.patient?.firstName || ""} ${record.labourRecord?.patient?.lastName || ""}`.toLowerCase();
-    const hn = (record.labourRecord?.patient?.hospitalNumber || "").toLowerCase();
-    const matchSearch = !q || name.includes(q) || hn.includes(q);
+    const matchSearch = matchesSearch(searchQuery, record.labourRecord?.patient?.firstName, record.labourRecord?.patient?.lastName, record.labourRecord?.patient?.hospitalNumber);
     const matchMode = !filterMode || record.modeOfDelivery === filterMode;
     const matchOutcome = !filterOutcome || record.babyOutcome === filterOutcome;
     return matchSearch && matchMode && matchOutcome;

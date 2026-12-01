@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface FamilyProfile {
   id: string;
@@ -173,7 +174,7 @@ export default function FamilyProfilesPage() {
                 </tr>
               </thead>
               <tbody>
-                {families.filter(f => !searchQuery || f.familyName.toLowerCase().includes(searchQuery.toLowerCase()) || f.contactPhone?.includes(searchQuery) || f.contactEmail?.toLowerCase().includes(searchQuery.toLowerCase())).length === 0 && (
+                {families.filter(f => matchesSearch(searchQuery, f.familyName, f.contactPhone, f.contactEmail)).length === 0 && (
                   <tr>
                     <td colSpan={7} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>
                       {families.length === 0 ? "No family profiles registered yet. Add one to get started." : "No accounts match your search."}
@@ -181,7 +182,7 @@ export default function FamilyProfilesPage() {
                   </tr>
                 )}
                 {families
-                  .filter(f => !searchQuery || f.familyName.toLowerCase().includes(searchQuery.toLowerCase()) || f.contactPhone?.includes(searchQuery) || f.contactEmail?.toLowerCase().includes(searchQuery.toLowerCase()))
+                  .filter(f => matchesSearch(searchQuery, f.familyName, f.contactPhone, f.contactEmail))
                   .map((f) => {
                     const balance = Number(f.accountBalance);
                     const owed = balance < 0 ? Math.abs(balance) : 0;

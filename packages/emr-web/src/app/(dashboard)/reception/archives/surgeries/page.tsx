@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
+import { matchesSearch } from "@/lib/search";
 
 export default function SurgeriesArchivePage() {
   const { data, isLoading } = useQuery({
@@ -15,11 +16,7 @@ export default function SurgeriesArchivePage() {
   const [searchQuery, setSearchQuery] = useState("");
 
   const filtered = surgeries.filter((record: any) => {
-    const q = searchQuery.toLowerCase();
-    const name = `${record.patient?.firstName || ""} ${record.patient?.lastName || ""}`.toLowerCase();
-    const hn = (record.patient?.hospitalNumber || "").toLowerCase();
-    const proc = (record.procedure || "").toLowerCase();
-    return !q || name.includes(q) || hn.includes(q) || proc.includes(q);
+    return matchesSearch(searchQuery, record.patient?.firstName, record.patient?.lastName, record.patient?.hospitalNumber, record.procedure);
   });
 
   return (
