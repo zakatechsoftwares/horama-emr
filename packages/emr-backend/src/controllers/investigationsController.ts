@@ -13,6 +13,7 @@ import { investigationToFhirDiagnosticReport } from "../services/fhirMcsMapper";
 import { advanceVisitAfterClinicalWork } from "../services/visitProgressService";
 import { statusAfterCharge } from "../lib/invoiceStatus";
 import { CLINICAL_DETAILS_REQUIRED, SPECIMEN_TYPE_REQUIRED } from "../lib/clinicalDetails";
+import { searchWhere } from "../lib/search";
 
 const router = Router();
 router.use(authenticate);
@@ -610,14 +611,12 @@ router.get("/archive", async (req: AuthRequest, res: Response) => {
 
   if (search) {
     whereClause.encounter = {
-      patient: {
-        OR: [
-          { firstName: { contains: search, mode: "insensitive" } },
-          { lastName: { contains: search, mode: "insensitive" } },
-          { hospitalNumber: { contains: search, mode: "insensitive" } },
-          { phone: { contains: search } }
-        ]
-      }
+      patient: searchWhere(search, (w) => [
+        { firstName: { contains: w, mode: "insensitive" } },
+        { lastName: { contains: w, mode: "insensitive" } },
+        { hospitalNumber: { contains: w, mode: "insensitive" } },
+        { phone: { contains: w } },
+      ]),
     };
   }
 

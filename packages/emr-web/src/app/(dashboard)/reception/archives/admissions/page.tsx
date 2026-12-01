@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { ApplyMedicalReportModal } from "@/components/ApplyMedicalReportModal";
+import { matchesSearch } from "@/lib/search";
 
 export default function AdmissionsArchivePage() {
   const { data, isLoading } = useQuery({
@@ -21,10 +22,7 @@ export default function AdmissionsArchivePage() {
   const WARDS = Array.from(new Set(admissions.map((a: any) => a.ward?.name).filter(Boolean))) as string[];
 
   const filtered = admissions.filter((record: any) => {
-    const q = searchQuery.toLowerCase();
-    const name = `${record.patient?.firstName || ""} ${record.patient?.lastName || ""}`.toLowerCase();
-    const hn = (record.patient?.hospitalNumber || "").toLowerCase();
-    const matchSearch = !q || name.includes(q) || hn.includes(q);
+    const matchSearch = matchesSearch(searchQuery, record.patient?.firstName, record.patient?.lastName, record.patient?.hospitalNumber);
     const matchWard = !filterWard || record.ward?.name === filterWard;
     return matchSearch && matchWard;
   });

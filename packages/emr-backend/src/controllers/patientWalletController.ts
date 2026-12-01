@@ -2,6 +2,7 @@ import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
+import { searchWhere } from "../lib/search";
 
 const router = Router();
 router.use(authenticate);
@@ -14,11 +15,11 @@ router.get("/search", async (req: AuthRequest, res: Response) => {
   const patients = await prisma.patient.findMany({
     where: {
       paymentType: "OUT_OF_POCKET",
-      OR: [
-        { firstName: { contains: q, mode: "insensitive" } },
-        { lastName: { contains: q, mode: "insensitive" } },
-        { hospitalNumber: { contains: q, mode: "insensitive" } },
-      ],
+      ...searchWhere(q, (w) => [
+        { firstName: { contains: w, mode: "insensitive" as const } },
+        { lastName: { contains: w, mode: "insensitive" as const } },
+        { hospitalNumber: { contains: w, mode: "insensitive" as const } },
+      ]),
     },
     select: { id: true, firstName: true, lastName: true, hospitalNumber: true, walletBalance: true, phone: true, email: true },
     take: 20,

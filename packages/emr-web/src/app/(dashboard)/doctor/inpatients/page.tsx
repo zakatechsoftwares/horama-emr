@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface Admission {
   id: string;
@@ -33,9 +34,7 @@ export default function DoctorInpatientsPage() {
 
   const filteredAdmissions = admissions.filter((adm) => {
     if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    const name = `${adm.patient.firstName} ${adm.patient.lastName}`.toLowerCase();
-    return name.includes(q) || adm.patient.hospitalNumber.toLowerCase().includes(q) || adm.bed?.ward.name.toLowerCase().includes(q);
+    return matchesSearch(searchQuery, adm.patient.firstName, adm.patient.lastName, adm.patient.hospitalNumber, adm.bed?.ward.name);
   });
 
   return (

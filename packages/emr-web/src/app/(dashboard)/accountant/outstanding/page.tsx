@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface Invoice {
   id: string;
@@ -38,10 +39,8 @@ export default function AccountantOutstandingPage() {
   // Filter invoices to only those with a balance due, and optionally apply search
   const invoices: Invoice[] = data?.data || [];
   const outstanding = invoices.filter(inv =>
-    Number(inv.balanceDue) > 0 && 
-    ((inv.patient.firstName + ' ' + inv.patient.lastName).toLowerCase().includes(search.toLowerCase()) || 
-     inv.patient.hospitalNumber.toLowerCase().includes(search.toLowerCase()) ||
-     inv.invoiceNo.toLowerCase().includes(search.toLowerCase()))
+    Number(inv.balanceDue) > 0 &&
+    matchesSearch(search, inv.patient.firstName, inv.patient.lastName, inv.patient.hospitalNumber, inv.invoiceNo)
   );
 
   const totalOutstandingAmount = outstanding.reduce((sum, inv) => sum + Number(inv.balanceDue), 0);

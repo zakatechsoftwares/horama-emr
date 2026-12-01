@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { matchesSearch } from "@/lib/search";
 
 export default function AccountantWorkersSettings() {
   const queryClient = useQueryClient();
@@ -18,8 +19,8 @@ export default function AccountantWorkersSettings() {
   });
 
   const filteredWorkers = (workers || []).filter((w: any) => {
-    const matchName = (w.firstName + " " + w.lastName).toLowerCase().includes(searchName.toLowerCase());
-    const matchRole = w.role.toLowerCase().includes(searchRole.toLowerCase());
+    const matchName = matchesSearch(searchName, w.firstName, w.lastName);
+    const matchRole = matchesSearch(searchRole, w.role, w.role?.replace(/_/g, " "));
     return matchName && matchRole;
   });
 

@@ -11,6 +11,7 @@ import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface FamilyProfile {
   id: string;
@@ -72,15 +73,9 @@ export function FamilyAccountsPage() {
     if (filter === "DEFERRED" && !f.creditLimit) return false;
     if (filter === "DEPOSIT" && f.creditLimit) return false;
 
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    const matchesFamily =
-      f.familyName.toLowerCase().includes(q) ||
-      (f.contactPhone || "").toLowerCase().includes(q) ||
-      (f.contactEmail || "").toLowerCase().includes(q);
-    const matchesMember = f.patients?.some(
-      (p) => `${p.firstName} ${p.lastName}`.toLowerCase().includes(q) || p.hospitalNumber.toLowerCase().includes(q)
-    );
+    if (!search.trim()) return true;
+    const matchesFamily = matchesSearch(search, f.familyName, f.contactPhone, f.contactEmail);
+    const matchesMember = f.patients?.some((p) => matchesSearch(search, p.firstName, p.lastName, p.hospitalNumber));
     return matchesFamily || matchesMember;
   });
 

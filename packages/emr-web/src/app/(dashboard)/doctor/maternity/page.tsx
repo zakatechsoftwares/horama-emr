@@ -9,6 +9,7 @@ import { useAuthStore } from "@/store/authStore";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { bloodGroupLabel } from "@/lib/bloodLabels";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface BookingWithPatient extends AncBookingDto {
   patient: {
@@ -73,13 +74,7 @@ export default function MaternityDashboardPage() {
 
       // 4. Search Query (Name, ANC No, Hospital No, Phone)
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const fullName = `${b.patient.firstName} ${b.patient.lastName}`.toLowerCase();
-        const ancNo = (b.ancNumber || "").toLowerCase();
-        const hospNo = (b.patient.hospitalNumber || "").toLowerCase();
-        const phone = (b.patient.phone || "").toLowerCase();
-
-        return fullName.includes(q) || ancNo.includes(q) || hospNo.includes(q) || phone.includes(q);
+        return matchesSearch(searchQuery, b.patient.firstName, b.patient.lastName, b.ancNumber, b.patient.hospitalNumber, b.patient.phone);
       }
 
       return true;

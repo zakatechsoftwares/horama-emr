@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { matchesSearch } from "@/lib/search";
 
 interface UserData {
   id: string;
@@ -66,9 +67,7 @@ export function StaffAuthManager() {
             </tr>
           </thead>
           <tbody>
-            {eligibleUsers.filter(u => 
-              `${u.firstName} ${u.lastName} ${u.role} ${u.staffId}`.toLowerCase().includes(searchQuery.toLowerCase())
-            ).map(user => (
+            {eligibleUsers.filter(u => matchesSearch(searchQuery, u.firstName, u.lastName, u.role, u.role?.replace(/_/g, " "), u.staffId)).map(user => (
               <tr key={user.id}>
                 <td style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{user.staffId}</td>
                 <td style={{ fontWeight: 600 }}>{user.firstName} {user.lastName}</td>
@@ -93,9 +92,7 @@ export function StaffAuthManager() {
                 </td>
               </tr>
             ))}
-            {eligibleUsers.filter(u => 
-              `${u.firstName} ${u.lastName} ${u.role} ${u.staffId}`.toLowerCase().includes(searchQuery.toLowerCase())
-            ).length === 0 && (
+            {eligibleUsers.filter(u => matchesSearch(searchQuery, u.firstName, u.lastName, u.role, u.role?.replace(/_/g, " "), u.staffId)).length === 0 && (
               <tr>
                 <td colSpan={4} style={{ textAlign: "center", color: "var(--text-muted)", padding: 20 }}>
                   No staff found matching your search.
