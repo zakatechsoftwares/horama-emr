@@ -111,12 +111,17 @@ export default function InvoicePage() {
   const fmt = (n: number) =>
     `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
 
+  // Set synchronously, so a double click can't send the payment twice before
+  // `processing` re-renders the button as disabled.
+  const payingRef = useRef(false);
   const handlePay = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!payAmount || parseFloat(payAmount) <= 0) {
       setPayError("Enter a valid amount");
       return;
     }
+    if (payingRef.current) return;
+    payingRef.current = true;
     setProcessing(true);
     setPayError("");
     setTransferData(null);
@@ -147,6 +152,7 @@ export default function InvoicePage() {
     } catch (err: any) {
       setPayError(err.response?.data?.error || "Payment failed");
     } finally {
+      payingRef.current = false;
       setProcessing(false);
     }
   };
@@ -313,16 +319,17 @@ export default function InvoicePage() {
 
   const isWaived = inv.status === "WAIVED";
   const isHMO = inv.paymentType === "INSURANCE";
-  // Wallet / family-account deductions are capped at the balance due (the server rejects more).
-  const storedBalanceOverpay =
-    (payMethod === "PATIENT_WALLET" || payMethod === "FAMILY_ACCOUNT") && !isHMO &&
-    parseFloat(payAmount || "0") > Number(inv.balanceDue) + 0.005;
   const isDeferred = (inv.paymentType === "FAMILY_DEFERRED" || inv.paymentType === "CORPORATE_DEFERRED");
 
   const liveNetAmount = Number(inv.totalAmount) - Number(inv.discount || 0);
   const coveredByHMO = isHMO ? inv.lines.filter((l: any) => l.hmoAuthorization?.status === "AUTHORIZED").reduce((s: number, l: any) => s + Number(l.totalPrice), 0) : 0;
   const patientTotal = Math.max(0, liveNetAmount - coveredByHMO);
   const displayBalance = Math.max(0, patientTotal - Number(inv.paidAmount));
+  // No payment above what's owed, by any method (the server refuses it too) — money
+  // paid in advance goes into the patient's wallet / family account instead.
+  const overpay = !isHMO && parseFloat(payAmount || "0") > displayBalance + 0.005;
+  const isOutOfPocket = inv.patient.paymentType === "OUT_OF_POCKET";
+  const walletHref = `/accountant/patient-wallets?q=${encodeURIComponent(inv.patient.hospitalNumber)}`;
   const isPaid = inv.status === "PAID" && displayBalance <= 0;
   const statusColor: Record<string, string> = {
     ISSUED: "badge-amber", PARTIAL: "badge-teal", PAID: "badge-green", WAIVED: "badge-slate",
@@ -506,7 +513,7 @@ export default function InvoicePage() {
             )}
 
             {/* Main payment form */}
-            {!isPaid && !isWaived && !isReadOnlyRole && (Number(inv.balanceDue) > 0 || !isHMO) ? (
+            {!isPaid && !isWaived && !isReadOnlyRole && (isHMO ? Number(inv.balanceDue) > 0 : displayBalance > 0) ? (
               <div className="glass animate-fade-up" style={{ padding: 24 }}>
                 <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 20 }}>
                   {inv.isClearedToQueue || inv.isClearedForInpatient ? "Collect Deferred Balance" : "Process Payment"}
@@ -561,15 +568,21 @@ export default function InvoicePage() {
                       <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." />
                     </div>
                   )}
-                  {storedBalanceOverpay && (
-                    <div style={{ marginBottom: 10, fontSize: "0.78rem", color: "var(--red-400)" }}>
-                      ⚠️ More than the balance due ({fmt(inv.balanceDue)}). Only the balance due can be deducted — the rest stays in the {payMethod === "PATIENT_WALLET" ? "wallet" : "family account"}.{" "}
-                      <button type="button" onClick={() => setPayAmount(String(inv.balanceDue))} style={{ background: "none", border: "none", padding: 0, color: "var(--teal-400)", cursor: "pointer", fontSize: "0.78rem", fontWeight: 600 }}>
-                        Use {fmt(inv.balanceDue)}
-                      </button>
+                  {overpay && (
+                    <div style={{ marginBottom: 10, fontSize: "0.78rem", color: "var(--red-400)", lineHeight: 1.5 }}>
+                      ⚠️ More than the balance due ({fmt(displayBalance)}). Record only{" "}
+                      <button type="button" onClick={() => setPayAmount(String(Math.round(displayBalance * 100) / 100))} style={{ background: "none", border: "none", padding: 0, color: "var(--teal-400)", cursor: "pointer", fontSize: "0.78rem", fontWeight: 600 }}>
+                        {fmt(displayBalance)}
+                      </button>{" "}
+                      on this invoice.{" "}
+                      {isOutOfPocket ? (
+                        <>If the patient is paying extra in advance, put it in their wallet with <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a>.</>
+                      ) : inv.patient.familyProfile ? (
+                        <>If the patient is paying extra in advance, deposit it into their family account.</>
+                      ) : null}
                     </div>
                   )}
-                  <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || storedBalanceOverpay || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
+                  <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || overpay || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
                     {processing ? "Processing..." : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
                   </button>
                 </form>
@@ -595,6 +608,15 @@ export default function InvoicePage() {
               <div className="glass animate-fade-up" style={{ padding: 24, textAlign: "center" }}>
                 <div style={{ fontSize: "2.5rem", marginBottom: 12 }}>✅</div>
                 <div style={{ fontWeight: 700, color: "var(--green-400)" }}>Invoice Fully Paid</div>
+              </div>
+            ) : !isWaived && !isHMO && displayBalance <= 0 ? (
+              // Nothing owed (e.g. a ₦0 invoice): no payment can be recorded here.
+              <div className="glass animate-fade-up" style={{ padding: 24, textAlign: "center" }}>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>Nothing to pay on this invoice</div>
+                <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                  The balance due is {fmt(0)}. To take money in advance, use{" "}
+                  {isOutOfPocket ? <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a> : "the patient's wallet / family account"}.
+                </div>
               </div>
             ) : isWaived ? (
               <div className="glass animate-fade-up" style={{ padding: 24, textAlign: "center" }}>
