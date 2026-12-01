@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { eddFromLmp, formatCalendarDate } from "@/lib/pregnancy";
 
 const PMH_FIELDS = [
   { key: "hypertension", label: "Hypertension", detailKey: "hypertensionDetails" },
@@ -88,12 +89,8 @@ export function Tab1Booking({
     ? `${ancPkgService.name} (₦${Number(ancPkgService.price).toLocaleString()} — covers booking + next 8 follow-up fees)`
     : "All-Inclusive Package (covers booking + next 8 follow-up fees)";
 
-  const calcEDD = (lmpDate: string) => {
-    if (!lmpDate) return "";
-    const date = new Date(lmpDate);
-    date.setDate(date.getDate() + 280);
-    return date.toLocaleDateString("en-GB");
-  };
+  // Same rule and calendar-day handling as the server (lib/pregnancy).
+  const calcEDD = (lmpDate: string) => (lmpDate ? formatCalendarDate(eddFromLmp(lmpDate)) : "");
   
   const [expandedSection, setExpandedSection] = useState({
     indexPregnancy: false,

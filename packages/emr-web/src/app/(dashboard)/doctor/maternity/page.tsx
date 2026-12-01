@@ -10,6 +10,7 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { bloodGroupLabel } from "@/lib/bloodLabels";
 import { useSessionState } from "@/hooks/useSessionState";
 import { matchesSearch } from "@/lib/search";
+import { gestationalAgeDays, dayNumber, formatCalendarDate } from "@/lib/pregnancy";
 
 interface BookingWithPatient extends AncBookingDto {
   patient: {
@@ -35,20 +36,12 @@ export default function MaternityDashboardPage() {
     queryFn: () => api.get("/maternity/bookings/active").then((r) => r.data),
   });
 
+  // Completed weeks today, counted in whole calendar days (lib/pregnancy) — rounding
+  // the raw time difference added a day from midday onwards, which could put a woman
+  // at 13+6 weeks into the 2nd trimester for the afternoon.
   const getEgaWeeks = (b: BookingWithPatient) => {
-    if (b.edd) {
-      const eddDate = new Date(b.edd);
-      const today = new Date();
-      const diffDays = Math.round((eddDate.getTime() - today.getTime()) / (1000 * 3600 * 24));
-      const totalDays = 280 - diffDays;
-      return Math.max(0, Math.floor(totalDays / 7));
-    }
-    if (b.lmp) {
-      const lmpDate = new Date(b.lmp);
-      const today = new Date();
-      const diffDays = Math.round((today.getTime() - lmpDate.getTime()) / (1000 * 3600 * 24));
-      return Math.max(0, Math.floor(diffDays / 7));
-    }
+    if (b.lmp) return Math.max(0, Math.floor(gestationalAgeDays(b.lmp) / 7));
+    if (b.edd) return Math.max(0, Math.floor((280 - (dayNumber(b.edd) - dayNumber(new Date()))) / 7));
     return null;
   };
 
@@ -259,7 +252,7 @@ export default function MaternityDashboardPage() {
                           {currentWeeks !== null ? `${currentWeeks} wks` : b.egaAtBooking || "—"}
                         </div>
                         <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
-                          EDD: {b.edd ? new Date(b.edd).toLocaleDateString() : "—"}
+                          EDD: {formatCalendarDate(b.edd)}
                         </div>
                       </td>
                       <td>

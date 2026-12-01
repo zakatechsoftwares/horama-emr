@@ -233,7 +233,10 @@ router.put("/bookings/:id", async (req, res) => {
       const parsedLmp = parseDate(lmp);
       data.lmp = parsedLmp;
       data.edd = parsedLmp ? calculateEDD(parsedLmp) : null;
-      data.egaAtBooking = parsedLmp ? calculateEGA(parsedLmp) : null;
+      // "EGA at booking" is the gestational age ON THE BOOKING DATE — not today's,
+      // which is what it became when an LMP was corrected weeks after booking.
+      const existing = await prisma.ancBooking.findUnique({ where: { id: req.params.id }, select: { bookingDate: true } });
+      data.egaAtBooking = parsedLmp ? calculateEGA(parsedLmp, existing?.bookingDate ?? new Date()) : null;
     }
 
     const booking = await prisma.ancBooking.update({
