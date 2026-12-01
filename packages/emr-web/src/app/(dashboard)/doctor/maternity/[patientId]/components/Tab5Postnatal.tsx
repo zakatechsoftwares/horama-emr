@@ -1,5 +1,6 @@
 "use client";
 import { ConsultationOrders } from "./ConsultationOrders";
+import { buildPostnatalClinicalDetails } from "@/lib/labClinicalDetails";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
 export function Tab5Postnatal({ pelvicAssessment, setPelvicAssessment, patientId, onSaveDraft, isReadOnly, onSave, saving }: any) {
@@ -57,6 +58,7 @@ export function Tab5Postnatal({ pelvicAssessment, setPelvicAssessment, patientId
         <ConsultationOrders 
           rxLines={pelvicAssessment.rxLines || []} 
           setRxLines={(lines: any) => handlePAChange("rxLines", typeof lines === "function" ? lines(pelvicAssessment.rxLines || []) : lines)}
+          autoClinicalDetails={buildPostnatalClinicalDetails(pelvicAssessment)}
           invOrders={pelvicAssessment.invOrders || []} 
           setInvOrders={(lines: any) => handlePAChange("invOrders", typeof lines === "function" ? lines(pelvicAssessment.invOrders || []) : lines)}
           selectedProcedures={pelvicAssessment.selectedProcedures || []} 

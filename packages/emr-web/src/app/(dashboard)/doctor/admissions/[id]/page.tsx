@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -17,6 +17,7 @@ import { OperationNoteForm } from "@/components/theater/OperationNoteForm";
 import { getTheaterCases } from "@/lib/api/theater";
 import { ClinicalDetailsField, clinicalDetailsOf, withClinicalDetails, missingClinicalDetails } from "@/components/ClinicalDetailsField";
 import { SpecimenTypeSelect, missingSpecimenType } from "@/components/SpecimenTypeSelect";
+import { buildLabClinicalDetails } from "@/lib/labClinicalDetails";
 
 const THEATRE_STATUS_BADGE: Record<string, string> = {
   SCHEDULED: "badge-slate", READY: "badge-teal", CHECKED_IN: "badge-amber", IN_PROGRESS: "badge-amber",
@@ -140,6 +141,8 @@ export default function DoctorWardRoundPage() {
   // Investigation orders
   const [invOrders, setInvOrders] = useState<{ serviceId: string; serviceName: string; urgency: string; clinicalDetails?: string; specimenType?: string }[]>([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
   const [services, setServices] = useState<{ id: string; name: string; category: string; price: any; code?: string | null; }[]>([]);
+  // Clinical details follow the ward round notes (buildLabClinicalDetails) until edited.
+  const [clinicalDetailsEdited, setClinicalDetailsEdited] = useState(false);
 
   useEffect(() => {
     if (services.length > 0 && reviewType) {
@@ -378,6 +381,8 @@ export default function DoctorWardRoundPage() {
         }
         if (draft.draftInvestigations) {
           setInvOrders(draft.draftInvestigations);
+          // Saved text is kept as the doctor's own; "Refresh from notes" rebuilds it.
+          if (draft.draftInvestigations.some((o: any) => o.clinicalDetails)) setClinicalDetailsEdited(true);
         }
       });
     }
@@ -491,6 +496,24 @@ export default function DoctorWardRoundPage() {
 
   const isLabService = (serviceId: string) => services.find((s) => s.id === serviceId)?.category === "LABORATORY";
 
+  // Pre-fill the clinical details from this ward round's complaints, positive
+  // examination findings (each system's "Others" text included; general examination
+  // left out) and differentials — kept in step until the doctor edits them.
+  const autoClinicalDetails = useMemo(() => {
+    const exams: Record<string, { label: string; present: boolean; details: string }[]> = {};
+    for (const sys of Object.keys(sysExams)) {
+      const other = examOther[sys]?.trim();
+      exams[sys] = other ? [...sysExams[sys], { label: "Others", present: true, details: other }] : sysExams[sys];
+    }
+    return buildLabClinicalDetails(complaints, exams, differentials);
+  }, [complaints, sysExams, examOther, differentials]);
+  useEffect(() => {
+    if (clinicalDetailsEdited) return;
+    setInvOrders((list) =>
+      list.every((o) => (o.clinicalDetails || "") === autoClinicalDetails) ? list : withClinicalDetails(list, autoClinicalDetails)
+    );
+  }, [autoClinicalDetails, clinicalDetailsEdited]);
+
   const submitRound = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!admission?.encounterId) return toast.error("Admission is missing encounterId");
@@ -573,6 +596,7 @@ export default function DoctorWardRoundPage() {
       setRxLines([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }]);
       setLoadingDoseRegimens([]);
       setInvOrders([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
+      setClinicalDetailsEdited(false);
       setSelectedProcedures([]);
       setCurrentProcId("");
       setNoteTab(0);
@@ -896,7 +920,15 @@ export default function DoctorWardRoundPage() {
                     <ClinicalDetailsField
                       value={clinicalDetailsOf(invOrders)}
                       required={invOrders.some((o) => o.serviceId)}
-                      onChange={(text) => setInvOrders((p) => withClinicalDetails(p, text))}
+                      autoFilled={!clinicalDetailsEdited}
+                      onChange={(text) => {
+                        setClinicalDetailsEdited(true);
+                        setInvOrders((p) => withClinicalDetails(p, text));
+                      }}
+                      onRefresh={() => {
+                        setClinicalDetailsEdited(false);
+                        setInvOrders((p) => withClinicalDetails(p, autoClinicalDetails));
+                      }}
                     />
                     <div style={{ overflowX: "auto" }}>
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", marginBottom: 12 }}>
