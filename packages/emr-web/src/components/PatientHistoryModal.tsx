@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { bloodGroupLabel } from "@/lib/bloodLabels";
 import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology/RadiologyImageViewer";
 import { ScanImage } from "@/components/ScanImage";
+import { formatCalendarDate } from "@/lib/pregnancy";
 
 const statusBadge = (status: string) => {
   const colors: any = {
@@ -368,7 +369,7 @@ const AncRecordDetail = ({ booking }: { booking: any }) => {
         </div>
         <div>
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase" }}>LMP / EDD</div>
-          <div style={{ fontWeight: 600 }}>{booking.lmp ? new Date(booking.lmp).toLocaleDateString("en-GB") : "—"} / {booking.edd ? new Date(booking.edd).toLocaleDateString("en-GB") : "—"}</div>
+          <div style={{ fontWeight: 600 }}>{formatCalendarDate(booking.lmp)} / {formatCalendarDate(booking.edd)}</div>
         </div>
         <div>
           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Status</div>

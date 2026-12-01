@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { FetalHeartSoundsField } from "@/components/FetalHeartSoundsField";
 import { submitAncEncounter } from "../lib/ancBilling";
+import { hospitalToday, formatCalendarDate } from "@/lib/pregnancy";
 
 export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, patientId: string, isReadOnly?: boolean }) {
   const queryClient = useQueryClient();
@@ -23,7 +24,7 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
   const latestVitals = activeVisitWithVitals?.vitalSigns || patientVisits[0]?.vitalSigns || null;
 
   const [formData, setFormData] = useState({
-    visitDate: new Date().toISOString().split("T")[0],
+    visitDate: hospitalToday(),
     gaScanWeeks: "",
     gaScanDays: "",
     fundalHeightCm: "",
@@ -116,7 +117,7 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
       toast.success("Visit and orders recorded successfully");
       // Reset form
       setFormData({
-        visitDate: new Date().toISOString().split("T")[0],
+        visitDate: hospitalToday(),
         gaScanWeeks: "",
         gaScanDays: "",
         fundalHeightCm: "",
@@ -408,7 +409,7 @@ export function Tab3Visits({ booking, patientId, isReadOnly }: { booking: any, p
               )}
               {visits.map((v: any) => (
                 <tr key={v.id}>
-                  <td>{new Date(v.visitDate).toLocaleDateString()}</td>
+                  <td>{formatCalendarDate(v.visitDate)}</td>
                   <td>{v.gestationalAgeDays ? `${Math.floor(v.gestationalAgeDays/7)}w ${v.gestationalAgeDays%7}d` : "—"}</td>
                   <td>{v.gestationalAgeByScanDays ? `${Math.floor(v.gestationalAgeByScanDays/7)}w ${v.gestationalAgeByScanDays%7}d` : "—"}</td>
                   <td>{v.fundalHeightCm || "—"} cm</td>
