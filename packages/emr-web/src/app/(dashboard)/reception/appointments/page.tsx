@@ -8,6 +8,7 @@ import { format, parse, startOfWeek, getDay } from "date-fns";
 import { enUS } from "date-fns/locale/en-US";
 import toast from "react-hot-toast";
 import "react-big-calendar/lib/css/react-big-calendar.css";
+import { matchesSearch } from "@/lib/search";
 
 const locales = {
   "en-US": enUS,
@@ -55,9 +56,7 @@ export default function ReceptionAppointmentsPage() {
   const events = useMemo(() => {
     return appointments
       .filter((appt: any) => {
-        if (!searchQuery) return true;
-        const q = searchQuery.toLowerCase();
-        return appt.patient?.firstName?.toLowerCase().includes(q) || appt.patient?.lastName?.toLowerCase().includes(q) || appt.doctor?.lastName?.toLowerCase().includes(q);
+        return matchesSearch(searchQuery, appt.patient?.firstName, appt.patient?.lastName, appt.doctor?.firstName, appt.doctor?.lastName);
       })
       .map((appt: any) => {
         const start = new Date(appt.date);

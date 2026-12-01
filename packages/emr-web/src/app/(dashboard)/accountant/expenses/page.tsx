@@ -8,6 +8,7 @@ import { CommentsModal } from "@/components/CommentsModal";
 import toast from "react-hot-toast";
 import WalletBalance from "@/components/WalletBalance";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { matchesSearch } from "@/lib/search";
 
 export default function ExpensesPage() {
   const { user } = useAuthStore();
@@ -81,11 +82,7 @@ export default function ExpensesPage() {
       if (!match) return false;
     }
     if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      if (!exp.description?.toLowerCase().includes(query) && 
-          !exp.category?.toLowerCase().includes(query) && 
-          !(exp.recordedBy?.firstName || "").toLowerCase().includes(query) &&
-          !(exp.recordedBy?.lastName || "").toLowerCase().includes(query)) {
+      if (!matchesSearch(searchQuery, exp.description, exp.category, exp.recordedBy?.firstName, exp.recordedBy?.lastName)) {
         return false;
       }
     }

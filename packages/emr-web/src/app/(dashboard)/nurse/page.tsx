@@ -12,6 +12,7 @@ import { NursePrescribeModal } from "@/components/NursePrescribeModal";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface Visit {
   id: string;
@@ -78,10 +79,7 @@ export default function NursePage() {
   useWebSocket({ [NotificationType.QUEUE_UPDATE]: () => refetch() });
 
   const filteredVisits = visits.filter(v => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    const name = `${v.patient.firstName} ${v.patient.lastName}`.toLowerCase();
-    return name.includes(q) || v.patient.hospitalNumber.toLowerCase().includes(q);
+    return matchesSearch(searchQuery, v.patient.firstName, v.patient.lastName, v.patient.hospitalNumber);
   });
 
   // Only show patients that are still in the nurse's domain:

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
+import { matchesSearch } from "@/lib/search";
 
 interface DiscountRequest {
   id: string;
@@ -39,11 +40,7 @@ export default function DiscountLogPage() {
   });
 
   const filteredDiscounts = discounts.filter((d: any) => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    return d.invoice?.patient?.firstName?.toLowerCase().includes(q) ||
-           d.invoice?.patient?.lastName?.toLowerCase().includes(q) ||
-           d.invoice?.invoiceNo?.toLowerCase().includes(q);
+    return matchesSearch(searchQuery, d.invoice?.patient?.firstName, d.invoice?.patient?.lastName, d.invoice?.invoiceNo);
   });
 
   const pending   = filteredDiscounts.filter(d => d.status === "PENDING").length;

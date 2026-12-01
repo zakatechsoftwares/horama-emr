@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { matchesSearch } from "@/lib/search";
 
 interface DeviceLine {
   id: string;
@@ -121,12 +122,8 @@ export default function ParenteralAdministrationPage() {
       if (end && created >= end.getTime()) return false;
     }
     if (search) {
-      const q = search.trim().toLowerCase();
       const patient = line.prescription.encounter.patient;
-      const patientName = `${patient.firstName} ${patient.lastName}`.toLowerCase();
-      const hospitalNumber = patient.hospitalNumber.toLowerCase();
-      const drugName = line.drugName.toLowerCase();
-      if (!patientName.includes(q) && !hospitalNumber.includes(q) && !drugName.includes(q)) return false;
+      if (!matchesSearch(search, patient.firstName, patient.lastName, patient.hospitalNumber, line.drugName)) return false;
     }
     return true;
   });

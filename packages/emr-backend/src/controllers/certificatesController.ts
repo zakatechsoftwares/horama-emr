@@ -18,6 +18,7 @@ import { generateInvoiceNumber } from "../services/numberService";
 import { notifyRoles } from "../lib/notify";
 import { NotificationType } from "@emr/shared";
 import { chargeDeferredAccount, autoDeductFamilyAccountBalance, withBillingPaymentType } from "../services/invoiceService";
+import { searchWhere } from "../lib/search";
 
 // POST /api/certificates/apply-report
 router.post(
@@ -296,14 +297,12 @@ router.get(
 
       const where: any = {};
       if (patientId) where.patientId = patientId;
-      if (q) {
-        where.OR = [
-          { certificateNo: { contains: q, mode: "insensitive" } },
-          { patient: { firstName: { contains: q, mode: "insensitive" } } },
-          { patient: { lastName: { contains: q, mode: "insensitive" } } },
-          { patient: { hospitalNumber: { contains: q, mode: "insensitive" } } },
-        ];
-      }
+      Object.assign(where, searchWhere(q, (w) => [
+        { certificateNo: { contains: w, mode: "insensitive" } },
+        { patient: { firstName: { contains: w, mode: "insensitive" } } },
+        { patient: { lastName: { contains: w, mode: "insensitive" } } },
+        { patient: { hospitalNumber: { contains: w, mode: "insensitive" } } },
+      ]));
 
       const reports = await db.medicalReport.findMany({
         where,
@@ -407,14 +406,12 @@ router.get(
       const { q } = req.query as Record<string, string>;
 
       const where: any = {};
-      if (q) {
-        where.OR = [
-          { certificateNo: { contains: q, mode: "insensitive" } },
-          { childName: { contains: q, mode: "insensitive" } },
-          { motherName: { contains: q, mode: "insensitive" } },
-          { fatherName: { contains: q, mode: "insensitive" } },
-        ];
-      }
+      Object.assign(where, searchWhere(q, (w) => [
+        { certificateNo: { contains: w, mode: "insensitive" } },
+        { childName: { contains: w, mode: "insensitive" } },
+        { motherName: { contains: w, mode: "insensitive" } },
+        { fatherName: { contains: w, mode: "insensitive" } },
+      ]));
 
       const certs = await db.birthCertificate.findMany({
         where,
@@ -512,14 +509,12 @@ router.get(
       const { q } = req.query as Record<string, string>;
 
       const where: any = {};
-      if (q) {
-        where.OR = [
-          { certificateNo: { contains: q, mode: "insensitive" } },
-          { patient: { firstName: { contains: q, mode: "insensitive" } } },
-          { patient: { lastName: { contains: q, mode: "insensitive" } } },
-          { patient: { hospitalNumber: { contains: q, mode: "insensitive" } } },
-        ];
-      }
+      Object.assign(where, searchWhere(q, (w) => [
+        { certificateNo: { contains: w, mode: "insensitive" } },
+        { patient: { firstName: { contains: w, mode: "insensitive" } } },
+        { patient: { lastName: { contains: w, mode: "insensitive" } } },
+        { patient: { hospitalNumber: { contains: w, mode: "insensitive" } } },
+      ]));
 
       const certs = await db.deathCertificate.findMany({
         where,

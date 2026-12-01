@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import toast from "react-hot-toast";
+import { matchesSearch } from "@/lib/search";
 
 interface Service {
   id: string;
@@ -35,8 +36,7 @@ export default function AdminServicesPage() {
   const filtered = services.filter((s) => {
     if (filterCat !== "ALL" && s.category !== filterCat) return false;
     if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      return s.name.toLowerCase().includes(q) || s.code?.toLowerCase().includes(q);
+      return matchesSearch(searchQuery, s.name, s.code);
     }
     return true;
   });

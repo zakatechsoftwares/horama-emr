@@ -7,6 +7,7 @@ import { CommentsModal } from "@/components/CommentsModal";
 import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { matchesSearch } from "@/lib/search";
 
 interface Requisition {
   id: string;
@@ -92,10 +93,7 @@ export default function ProprietorRequisitionsPage() {
 
   // Free-text search applies client-side on top of the server-filtered (department/status/priority) list
   const displayedRequisitions = requisitions.filter(r => {
-    if (!searchTerm) return true;
-    const q = searchTerm.toLowerCase();
-    const requesterName = `${r.requestedBy.firstName} ${r.requestedBy.lastName}`.toLowerCase();
-    return r.itemDescription.toLowerCase().includes(q) || r.department.toLowerCase().includes(q) || requesterName.includes(q);
+    return matchesSearch(searchTerm, r.itemDescription, r.department, r.requestedBy.firstName, r.requestedBy.lastName);
   });
 
   const pendingCount = displayedRequisitions.filter(r => r.status === "PENDING" || r.status === "REVIEWED").length;
