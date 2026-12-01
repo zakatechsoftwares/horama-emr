@@ -57,8 +57,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   useEffect(() => restoreScrollIfReturning(), [pathname, user]);
 
   useEffect(() => {
+    // Inputs that don't bring up an on-screen keyboard. Scrolling these on focus moved
+    // them out from under the pointer mid-click (e.g. ticking a checkbox in the lab
+    // Results Archive scrolled the page instead of ticking the box).
+    const NO_KEYBOARD_TYPES = new Set(["checkbox", "radio", "button", "submit", "reset", "range", "color", "file", "image", "hidden"]);
     const handleFocus = (e: FocusEvent) => {
       const target = e.target as HTMLElement;
+      if (target instanceof HTMLInputElement && NO_KEYBOARD_TYPES.has(target.type)) return;
       if (
         target &&
         (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")
