@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/authStore";
 import { bloodGroupLabel } from "@/lib/bloodLabels";
 import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology/RadiologyImageViewer";
+import { matchesSearch } from "@/lib/search";
 
 interface Investigation {
   id: string;
@@ -92,11 +93,7 @@ export default function DoctorResultsPage() {
     if (user?.id && !isMyOrder) return false;
 
     if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    const name = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`.toLowerCase();
-    const hospitalNumber = inv.encounter.patient.hospitalNumber.toLowerCase();
-    const serviceName = inv.service.name.toLowerCase();
-    return name.includes(q) || hospitalNumber.includes(q) || serviceName.includes(q);
+    return matchesSearch(searchQuery, inv.encounter.patient.firstName, inv.encounter.patient.lastName, inv.encounter.patient.hospitalNumber, inv.service.name);
   });
 
   // Cluster results by patient, then order clusters by each patient's most

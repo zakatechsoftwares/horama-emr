@@ -7,6 +7,7 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { formatExponents } from "@/lib/labFormat";
 import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
+import { matchesSearch } from "@/lib/search";
 
 interface NamedRange {
   label: string;
@@ -228,7 +229,7 @@ export default function LabParametersPage() {
     () =>
       parameters
         .filter((p) => !attachedIds.has(p.id))
-        .filter((p) => p.name.toLowerCase().includes(paramFilter.toLowerCase())),
+        .filter((p) => matchesSearch(paramFilter, p.name)),
     [parameters, attachedIds, paramFilter]
   );
 

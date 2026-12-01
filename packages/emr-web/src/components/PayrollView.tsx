@@ -9,6 +9,7 @@ import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
 import WalletBalance from "@/components/WalletBalance";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { matchesSearch } from "@/lib/search";
 
 export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
   const { user } = useAuthStore();
@@ -73,12 +74,7 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
     if (p.monthYear !== selectedMonth) return false;
     if (statusFilter !== "ALL" && p.status !== statusFilter) return false;
     if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      const match = 
-        p.user?.firstName?.toLowerCase().includes(q) ||
-        p.user?.lastName?.toLowerCase().includes(q) ||
-        p.user?.role?.toLowerCase().replace(/_/g, ' ').includes(q);
-      if (!match) return false;
+      if (!matchesSearch(searchQuery, p.user?.firstName, p.user?.lastName, p.user?.role?.replace(/_/g, " "))) return false;
     }
     return true;
   });

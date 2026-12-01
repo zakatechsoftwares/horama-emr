@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import Link from "next/link";
 import { TopBar } from "@/components/TopBar";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface DischargedAdmission {
   id: string;
@@ -33,10 +34,7 @@ export function DischargeSummariesPage() {
 
   const filtered = admissions
     .filter((adm) => {
-      if (!searchQuery.trim()) return true;
-      const q = searchQuery.toLowerCase().trim();
-      const name = `${adm.patient.firstName} ${adm.patient.lastName}`.toLowerCase();
-      return name.includes(q) || adm.patient.hospitalNumber.toLowerCase().includes(q);
+      return matchesSearch(searchQuery, adm.patient.firstName, adm.patient.lastName, adm.patient.hospitalNumber);
     })
     .sort((a, b) => new Date(b.dischargeDate || b.admissionDate).getTime() - new Date(a.dischargeDate || a.admissionDate).getTime());
 

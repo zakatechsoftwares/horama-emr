@@ -10,6 +10,7 @@ import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { useSessionState } from "@/hooks/useSessionState";
+import { matchesSearch } from "@/lib/search";
 
 interface Invoice {
   id: string;
@@ -100,11 +101,7 @@ export default function HmoDashboard() {
 
   const filteredInvoices = invoices.filter((inv) => {
     if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      const name = `${inv.patient.firstName} ${inv.patient.lastName}`.toLowerCase();
-      if (!name.includes(q) &&
-          !inv.patient.hospitalNumber.toLowerCase().includes(q) &&
-          !inv.invoiceNo.toLowerCase().includes(q)) {
+      if (!matchesSearch(searchQuery, inv.patient.firstName, inv.patient.lastName, inv.patient.hospitalNumber, inv.invoiceNo)) {
         return false;
       }
     }

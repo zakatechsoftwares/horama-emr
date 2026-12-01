@@ -8,6 +8,7 @@ import { toast } from "react-hot-toast";
 import { useAuthStore } from "@/store/authStore";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { HandoverViewModal } from "@/components/HandoverViewModal";
+import { matchesSearch } from "@/lib/search";
 
 const SHIFTS = ["Morning", "Afternoon", "Night"];
 
@@ -103,12 +104,7 @@ export default function StaffHandoversPage() {
   const allDepartments: string[] = Array.from(new Set(handovers.map((h: any) => h.department).filter(Boolean))) as string[];
 
   const filteredHandovers = handovers.filter((h: any) => {
-    const q = searchQuery.toLowerCase();
-    const staffName = `${h.submittedBy?.firstName || ""} ${h.submittedBy?.lastName || ""} ${h.takenOverBy?.firstName || ""} ${h.takenOverBy?.lastName || ""}`.toLowerCase();
-    const dept = (h.department || "").toLowerCase();
-    const notes = (h.notes || "").toLowerCase();
-
-    const matchSearch = !q || staffName.includes(q) || dept.includes(q) || notes.includes(q);
+    const matchSearch = matchesSearch(searchQuery, h.submittedBy?.firstName, h.submittedBy?.lastName, h.takenOverBy?.firstName, h.takenOverBy?.lastName, h.department, h.notes);
     const matchDept = !filterDept || h.department === filterDept;
     const matchShift = !filterShift || h.shift === filterShift;
     const matchStatus = !filterStatus || (filterStatus === "PENDING" ? !h.takenOverById : !!h.takenOverById);

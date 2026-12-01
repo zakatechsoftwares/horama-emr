@@ -9,6 +9,7 @@ import {
 import { generateReceiptNumber } from "../services/numberService";
 import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
+import { searchWhere } from "../lib/search";
 import {
   generatePaymentLink,
   handleWebhookCallback,
@@ -583,13 +584,11 @@ router.get(
     if (patient) {
       where.invoice = {
         ...where.invoice,
-        patient: {
-          OR: [
-            { firstName: { contains: patient, mode: "insensitive" } },
-            { lastName: { contains: patient, mode: "insensitive" } },
-            { hospitalNumber: { contains: patient, mode: "insensitive" } },
-          ],
-        },
+        patient: searchWhere(patient, (w) => [
+          { firstName: { contains: w, mode: "insensitive" } },
+          { lastName: { contains: w, mode: "insensitive" } },
+          { hospitalNumber: { contains: w, mode: "insensitive" } },
+        ]),
       };
     }
 

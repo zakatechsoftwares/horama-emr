@@ -7,6 +7,7 @@ import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
 import { KeyRound, X, UserPlus } from "lucide-react";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { matchesSearch } from "@/lib/search";
 
 interface User {
   id: string;
@@ -55,12 +56,9 @@ export default function ProprietorUsersPage() {
   });
 
   const filteredUsers = users.filter((u) => {
-    const full = `${u.firstName} ${u.lastName}`.toLowerCase();
-    const matchesSearch = full.includes(searchQuery.toLowerCase()) || 
-                          u.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          u.staffId.toLowerCase().includes(searchQuery.toLowerCase());
+    const searchOk = matchesSearch(searchQuery, u.firstName, u.lastName, u.email, u.staffId);
     const matchesRole = !filterRole || u.role === filterRole;
-    return matchesSearch && matchesRole;
+    return searchOk && matchesRole;
   });
 
   const openCreate = () => {

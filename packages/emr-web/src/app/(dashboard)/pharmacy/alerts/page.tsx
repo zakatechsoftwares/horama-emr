@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { matchesSearch } from "@/lib/search";
 
 interface StockAlert {
   id: string;
@@ -39,8 +40,7 @@ export default function PharmacyAlertsPage() {
     return alerts.filter((alert) => {
       if (typeFilter !== "ALL" && alert.alertType !== typeFilter) return false;
       if (term) {
-        const haystack = `${alert.drugItem.genericName} ${alert.drugItem.form} ${alert.message}`.toLowerCase();
-        if (!haystack.includes(term)) return false;
+        if (!matchesSearch(term, alert.drugItem.genericName, alert.drugItem.form, alert.message)) return false;
       }
       return true;
     });
