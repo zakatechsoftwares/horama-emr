@@ -491,6 +491,11 @@ model PrescriptionLine {
   // "12h", "Daily") for display/ordering. Not a relation: siblings, not parent/child.
   regimenGroupId  String?
   regimenStep     String?
+  // Children: the weight the dose was based on, the resulting mg/kg, and the doctor's
+  // reason when the dose is outside the drug's paediatric limits.
+  weightKgUsed       Float?
+  doseMgPerKg        Float?
+  doseOverrideReason String?
   dispenses       Dispense[]
   administrations MedicationAdministration[]
   drugItem        DrugItem?                  @relation(fields: [drugItemId], references: [id])
@@ -658,6 +663,10 @@ model DrugItem {
   category          String?
   isActive          Boolean            @default(true)
   requiresLoadingDose Boolean          @default(false)
+  // Children (under 16): usual dose per kg per administration and the maximum single
+  // dose — used to suggest and check weight-based doses (see @emr/shared checkPaediatricDose).
+  paedDoseMgPerKg   Float?
+  paedMaxDoseMg     Float?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   invoiceLines      InvoiceLine[]
