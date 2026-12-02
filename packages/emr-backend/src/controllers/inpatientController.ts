@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { UserRole, NotificationType, getPacksNeeded } from "@emr/shared";
+import { UserRole, NotificationType, getPacksNeeded, isPaediatric, calculatePews } from "@emr/shared";
 import { notifyRoles } from "../lib/notify";
 import { hasBeenChargedConsultationRecently } from "../services/invoiceService";
 import { statusAfterCharge } from "../lib/invoiceStatus";
@@ -39,8 +39,34 @@ router.post(
     const {
       temperature, bloodPressureSystolic, bloodPressureDiastolic,
       pulseRate, respiratoryRate, spo2, painScore, gcs, bloodGlucose,
-      oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes
+      oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes, pews
     } = req.body;
+
+    // Children (under 16): an entry with heart or breathing rate is a set of
+    // observations, so the PEWS observations are required and the score is worked out
+    // here. A score of 5+ (urgent review) alerts the doctors. Entries with only fluid
+    // balance / bowels / notes don't need PEWS.
+    const admission = await prisma.admission.findUnique({
+      where: { id: admissionId },
+      select: { admittedById: true, patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true } }, ward: { select: { name: true } }, bed: { select: { bedNo: true } } },
+    });
+    if (!admission) return res.status(404).json({ error: "Admission not found" });
+    let pewsData: any = undefined;
+    let pewsScore: number | undefined = undefined;
+    const isObsSet = (pulseRate != null && pulseRate !== "") || (respiratoryRate != null && respiratoryRate !== "");
+    if (isPaediatric(admission.patient.dob) && isObsSet) {
+      const result = calculatePews(pews || {}, { pulseRate, respiratoryRate }, admission.patient.dob);
+      if (!result.complete) {
+        return res.status(400).json({ error: "Complete the PEWS observations (behaviour, skin colour, capillary refill, breathing effort, oxygen) for this child" });
+      }
+      pewsData = {
+        behaviour: pews.behaviour, skinColour: pews.skinColour, capillaryRefill: pews.capillaryRefill,
+        respiratoryEffort: pews.respiratoryEffort, oxygen: pews.oxygen,
+        scores: { behaviour: result.behaviour, cardiovascular: result.cardiovascular, respiratory: result.respiratory },
+        level: result.level,
+      };
+      pewsScore = result.total;
+    }
 
     const vitals = await prisma.inpatientVitals.create({
       data: {
@@ -48,12 +74,26 @@ router.post(
         recordedById: req.user!.id,
         temperature, bloodPressureSystolic, bloodPressureDiastolic,
         pulseRate, respiratoryRate, spo2, painScore, gcs, bloodGlucose,
-        oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes
+        oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes,
+        ...(pewsData !== undefined ? { pews: pewsData, pewsScore } : {}),
       },
       include: {
         recordedBy: { select: { firstName: true, lastName: true } }
       }
     });
+
+    if (pewsScore != null && pewsScore >= 5) {
+      const p = admission.patient;
+      const where = [admission.ward?.name, admission.bed ? `bed ${admission.bed.bedNo}` : null].filter(Boolean).join(", ");
+      const title = `URGENT: PEWS ${pewsScore} — ${p.firstName} ${p.lastName}`;
+      const message = `${p.firstName} ${p.lastName} (${p.hospitalNumber})${where ? `, ${where}` : ""} has a Paediatric Early Warning Score of ${pewsScore}/9. Urgent medical review needed.`;
+      const payload = { admissionId, pewsScore, type: "PEWS_ALERT" };
+      try {
+        await notifyRoles([UserRole.DOCTOR], NotificationType.GENERAL, title, message, payload);
+      } catch (err) {
+        console.error("PEWS alert failed:", err);
+      }
+    }
 
     return res.status(201).json(vitals);
   }
