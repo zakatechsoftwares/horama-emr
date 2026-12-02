@@ -323,6 +323,12 @@ model LabReferenceRange {
   labParameterId String
   label          String
   rangeText      String
+  // Optional: who the range applies to — age band [minAgeDays, maxAgeDays) and sex
+  // ("MALE"/"FEMALE"). A range with any of these is picked automatically for a
+  // matching patient (children's ranges); ranges without them work as before.
+  minAgeDays     Int?
+  maxAgeDays     Int?
+  sex            String?
   order          Int          @default(0)
   labParameter   LabParameter @relation(fields: [labParameterId], references: [id], onDelete: Cascade)
 

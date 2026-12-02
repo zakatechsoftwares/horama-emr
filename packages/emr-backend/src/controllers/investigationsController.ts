@@ -15,6 +15,19 @@ import { statusAfterCharge } from "../lib/invoiceStatus";
 import { CLINICAL_DETAILS_REQUIRED, SPECIMEN_TYPE_REQUIRED } from "../lib/clinicalDetails";
 import { searchWhere } from "../lib/search";
 
+// A lab reference range from the parameter form. Age bounds are in days
+// (maxAgeDays exclusive); sex is "MALE" / "FEMALE" or empty for both.
+type RangeInput = { label: string; rangeText: string; minAgeDays?: number | string | null; maxAgeDays?: number | string | null; sex?: string | null };
+const optInt = (v: unknown) => (v === undefined || v === null || v === "" || isNaN(Number(v)) ? null : Math.max(0, Math.round(Number(v))));
+const rangeRow = (r: RangeInput, i: number) => ({
+  label: r.label,
+  rangeText: r.rangeText,
+  order: i,
+  minAgeDays: optInt(r.minAgeDays),
+  maxAgeDays: optInt(r.maxAgeDays),
+  sex: r.sex === "MALE" || r.sex === "FEMALE" ? r.sex : null,
+});
+
 const router = Router();
 router.use(authenticate);
 
@@ -44,7 +57,7 @@ router.get("/parameters", async (req: AuthRequest, res: Response) => {
 });
 
 router.post("/parameters", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { name, unit, refRange, referenceRanges, criticalLow, criticalHigh } = req.body as { name: string; unit?: string; refRange?: string; referenceRanges?: { label: string; rangeText: string }[]; criticalLow?: number | string | null; criticalHigh?: number | string | null };
+  const { name, unit, refRange, referenceRanges, criticalLow, criticalHigh } = req.body as { name: string; unit?: string; refRange?: string; referenceRanges?: RangeInput[]; criticalLow?: number | string | null; criticalHigh?: number | string | null };
   if (!name) return res.status(400).json({ error: "Name is required" });
 
   try {
@@ -53,7 +66,7 @@ router.post("/parameters", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), as
         name, unit, refRange,
         criticalLow: toLimit(criticalLow), criticalHigh: toLimit(criticalHigh),
         referenceRanges: Array.isArray(referenceRanges) && referenceRanges.length > 0
-          ? { create: referenceRanges.map((r, i) => ({ label: r.label, rangeText: r.rangeText, order: i })) }
+          ? { create: referenceRanges.map((r, i) => rangeRow(r, i)) }
           : undefined,
       },
       include: { referenceRanges: { orderBy: { order: "asc" } } },
@@ -68,7 +81,7 @@ router.post("/parameters", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), as
 });
 
 router.patch("/parameters/:id", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
-  const { name, unit, refRange, referenceRanges, criticalLow, criticalHigh } = req.body as { name?: string; unit?: string; refRange?: string; referenceRanges?: { label: string; rangeText: string }[]; criticalLow?: number | string | null; criticalHigh?: number | string | null };
+  const { name, unit, refRange, referenceRanges, criticalLow, criticalHigh } = req.body as { name?: string; unit?: string; refRange?: string; referenceRanges?: RangeInput[]; criticalLow?: number | string | null; criticalHigh?: number | string | null };
   try {
     const param = await prisma.labParameter.update({
       where: { id: req.params.id as string },
@@ -81,7 +94,7 @@ router.patch("/parameters/:id", authorize(UserRole.LAB_SCIENTIST, UserRole.ADMIN
         ...(referenceRanges !== undefined && {
           referenceRanges: {
             deleteMany: {},
-            create: referenceRanges.map((r, i) => ({ label: r.label, rangeText: r.rangeText, order: i })),
+            create: referenceRanges.map((r, i) => rangeRow(r, i)),
           },
         }),
       },
