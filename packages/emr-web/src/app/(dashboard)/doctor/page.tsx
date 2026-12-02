@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
-import { NotificationType } from "@emr/shared";
+import { NotificationType, formatAge } from "@emr/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
@@ -18,7 +18,7 @@ interface Visit {
   id: string;
   queueNumber: number;
   status: string;
-  patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; gender: string };
+  patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; dobEstimated?: boolean; gender: string };
   vitalSigns: any;
   type?: string;
   notes?: string | null;
@@ -91,10 +91,7 @@ export default function DoctorPage() {
     [NotificationType.RESULT_AVAILABLE]: () => refetchResults(),
   });
 
-  const calcAge = (dob: string | null) => {
-    if (!dob) return "—";
-    return `${new Date().getFullYear() - new Date(dob).getFullYear()}y`;
-  };
+  const calcAge = (dob: string | null, estimated?: boolean) => formatAge(dob, { estimated });
 
   const vitalColor = (v: any) => {
     if (!v) return "var(--text-muted)";
@@ -150,7 +147,7 @@ export default function DoctorPage() {
                     <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 700, fontSize: "1rem" }}>{v.patient.firstName} {v.patient.lastName}</div>
                       <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 2 }}>
-                        {v.patient.hospitalNumber} • {calcAge(v.patient.dob)} • {v.patient.gender || "—"}
+                        {v.patient.hospitalNumber} • {calcAge(v.patient.dob, v.patient.dobEstimated)} • {v.patient.gender || "—"}
                       </div>
                       {v.vitalSigns && (
                         <div style={{ marginTop: 6, display: "flex", gap: 12, fontSize: "0.78rem" }}>

@@ -6,7 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { DebtBadge } from "@/components/DebtBadge";
 import { useAuthStore } from "@/store/authStore";
 import { useWebSocket } from "@/hooks/useWebSocket";
-import { NotificationType } from "@emr/shared";
+import { NotificationType, formatAge } from "@emr/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -23,7 +23,7 @@ interface Visit {
   status: string;
   visitDate: string;
   vitalSigns: any;
-  patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; phone: string; gender: string | null };
+  patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; dobEstimated?: boolean; phone: string; gender: string | null };
   type?: string;
   notes?: string | null;
   encounter?: { id: string; status: string; doctorId: string; type: string };
@@ -88,11 +88,7 @@ export default function DoctorQueuePage() {
     return matchesSearch(searchQuery, enc.patient.firstName, enc.patient.lastName, enc.patient.hospitalNumber);
   });
 
-  const calcAge = (dob: string | null) => {
-    if (!dob) return "—";
-    const y = new Date().getFullYear() - new Date(dob).getFullYear();
-    return `${y}y`;
-  };
+  const calcAge = (dob: string | null, estimated?: boolean) => formatAge(dob, { estimated });
 
   const startConsultation = async (visitId: string, patientId: string) => {
     try {
@@ -167,7 +163,7 @@ export default function DoctorQueuePage() {
                       <div>
                         <div style={{ fontWeight: 700, fontSize: "1.05rem" }}>{v.patient.firstName} {v.patient.lastName}<DebtBadge patientId={v.patient.id} /></div>
                         <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: 2 }}>
-                          {v.patient.hospitalNumber} • {v.patient.gender} • {calcAge(v.patient.dob)}
+                          {v.patient.hospitalNumber} • {v.patient.gender} • {calcAge(v.patient.dob, v.patient.dobEstimated)}
                         </div>
                       </div>
                     </div>

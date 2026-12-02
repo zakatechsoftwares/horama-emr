@@ -72,7 +72,7 @@ router.get("/:id/beds", async (req, res: Response) => {
     include: {
       admissions: {
         where: { status: "ACTIVE" },
-        include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true } } },
+        include: { patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, dobEstimated: true } } },
       },
     },
     orderBy: { bedNo: "asc" },

@@ -538,7 +538,7 @@ router.get(
     const admission = await prisma.admission.findUnique({
       where: { id: req.params.id as string },
       include: {
-        patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, gender: true, paymentType: true, phone: true } },
+        patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, dobEstimated: true, gender: true, paymentType: true, phone: true } },
         ward: true,
         bed: { include: { ward: true } },
         admittedBy: { select: { firstName: true, lastName: true } },

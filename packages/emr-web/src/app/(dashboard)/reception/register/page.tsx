@@ -1,4 +1,5 @@
 "use client";
+import { DobField } from "@/components/DobField";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -42,7 +43,7 @@ export default function RegisterPatientPage() {
   const [createdPatient, setCreatedPatient] = useState<{id: string; firstName: string; lastName: string} | null>(null);
   
   const [form, setForm] = useState({
-    firstName: "", lastName: "", dob: "", gender: "", phone: "", address: "", city: "", state: "", email: "",
+    firstName: "", lastName: "", dob: "", dobEstimated: false, gender: "", phone: "", address: "", city: "", state: "", email: "",
     legacyHospitalNumber: "",
     nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
     paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", corporateIdNumber: "", insurancePolicyNo: "", creditLimit: "",
@@ -80,6 +81,11 @@ export default function RegisterPatientPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    if (!form.dob) {
+      setError(form.dobEstimated ? "Enter the patient's estimated age (years and/or months)." : "Date of birth is required. If the exact date isn't known, tick \"Exact date not known\" and enter an estimated age.");
+      return;
+    }
     
     if (form.paymentType === "INSURANCE" && !form.hmoCompanyId) {
       setError("Please select an HMO Company for Insurance patients.");
@@ -163,7 +169,11 @@ export default function RegisterPatientPage() {
                 <input className="form-control" value={form.lastName} onChange={set("lastName")} placeholder="e.g. Bello" required />
               </Field>
               <Field label="Date of Birth *">
-                <input type="date" className="form-control" value={form.dob} onChange={set("dob")} min="1900-01-01" max={new Date().toISOString().split("T")[0]} required />
+                <DobField
+                  dob={form.dob}
+                  estimated={form.dobEstimated}
+                  onChange={(dob, dobEstimated) => setForm((prev) => ({ ...prev, dob, dobEstimated }))}
+                />
               </Field>
               <Field label="Gender *">
                 <SearchableSelect className="form-control" value={form.gender} onChange={set("gender")} required>

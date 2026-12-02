@@ -308,7 +308,7 @@ router.get(
         where,
         orderBy: { createdAt: "desc" },
         include: {
-          patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, gender: true, phone: true } },
+          patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, dobEstimated: true, gender: true, phone: true } },
           doctor: { select: { id: true, firstName: true, lastName: true } },
         },
       });
@@ -520,7 +520,7 @@ router.get(
         where,
         orderBy: { createdAt: "desc" },
         include: {
-          patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, gender: true } },
+          patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, dobEstimated: true, gender: true } },
           certifyingDoctor: { select: { id: true, firstName: true, lastName: true } },
         },
       });

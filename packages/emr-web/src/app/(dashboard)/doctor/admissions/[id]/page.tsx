@@ -1,4 +1,5 @@
 "use client";
+import { formatAge } from "@emr/shared";
 import { useState, useEffect, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -646,7 +647,7 @@ export default function DoctorWardRoundPage() {
                 👤 {admission.patient.firstName} {admission.patient.lastName}
               </div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
-                {admission.patient.hospitalNumber} • {admission.patient.gender} • {admission.patient.dob ? `${new Date().getFullYear() - new Date(admission.patient.dob).getFullYear()}y` : "—"}
+                {admission.patient.hospitalNumber} • {admission.patient.gender} • {formatAge(admission.patient.dob, { estimated: admission.patient.dobEstimated })}
               </div>
             </div>
           )}

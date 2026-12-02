@@ -60,7 +60,7 @@ export async function advanceVisitAfterPayment(invoiceId: string): Promise<void>
       where: { id: visit.id },
       data: { status: "WAITING_TRIAGE" },
       include: {
-        patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true } },
+        patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, dobEstimated: true } },
       },
     });
 

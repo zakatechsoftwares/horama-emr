@@ -92,7 +92,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     orderBy: [{ queueNumber: "desc" }, { createdAt: "desc" }],
     include: {
       patient: {
-        select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, gender: true, phone: true, paymentType: true },
+        select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, dobEstimated: true, gender: true, phone: true, paymentType: true },
       },
       vitalSigns: true,
       doctor: { select: { id: true, firstName: true, lastName: true } },
@@ -145,7 +145,7 @@ router.post(
             status: status || "WITH_DOCTOR",
           },
           include: {
-            patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true } },
+            patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, dobEstimated: true } },
             doctor: { select: { id: true, firstName: true, lastName: true } },
           },
         });
@@ -227,7 +227,7 @@ router.post(
         notes,
       },
       include: {
-        patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true } },
+        patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, dobEstimated: true } },
         doctor: { select: { id: true, firstName: true, lastName: true } },
       },
     });
