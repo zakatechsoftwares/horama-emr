@@ -308,6 +308,9 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
         const baby = await prisma.patient.create({
           data: {
             hospitalNumber: `BABY-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            // Born here: the date of birth is the delivery time (starts the baby's
+            // immunisation schedule and paediatric age-based care).
+            dob: restDeliveryData.deliveryDatetime ? new Date(restDeliveryData.deliveryDatetime) : new Date(),
             firstName: "Baby of",
             lastName: motherLastName || "Unknown",
             gender: restDeliveryData.babySex === "Male" ? "MALE" : restDeliveryData.babySex === "Female" ? "FEMALE" : "OTHER",

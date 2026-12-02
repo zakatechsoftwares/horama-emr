@@ -20,8 +20,15 @@ function isValidDob(dob: string): boolean {
   const parsed = new Date(dob);
   if (isNaN(parsed.getTime())) return false;
   const year = parsed.getUTCFullYear();
-  return year >= 1900 && year <= new Date().getUTCFullYear();
+  // Not in the future (a day of slack for time zones).
+  return year >= 1900 && parsed.getTime() <= Date.now() + 24 * 60 * 60 * 1000;
 }
+
+// Date of birth is required for every patient: whether a patient is a child (under
+// 16 — paediatric consultation, weight-based dosing, age-based vital-sign ranges)
+// depends on it. When the exact date isn't known, reception enters an estimated age
+// and the record is flagged dobEstimated.
+const DOB_REQUIRED = "Date of birth is required. If the exact date isn't known, enter the patient's estimated age instead.";
 
 // A FamilyProfile's own creditLimit is the single source of truth for whether it's a
 // DEFERRED (credit, balance allowed to go negative up to the limit) or DEPOSIT (strict
@@ -127,7 +134,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
         hospitalNumber: true,
         firstName: true,
         lastName: true,
-        dob: true,
+        dob: true, dobEstimated: true,
         gender: true,
         bloodGroup: true,
         phone: true,
@@ -228,7 +235,8 @@ router.post(
       } = req.body;
 
       if (!firstName || !lastName || !phone) return res.status(400).json({ error: "Patient first name, last name, and phone number are required" });
-      if (dob && !isValidDob(dob)) return res.status(400).json({ error: "Please enter a valid date of birth" });
+      if (!dob) return res.status(400).json({ error: DOB_REQUIRED });
+      if (!isValidDob(dob)) return res.status(400).json({ error: "Please enter a valid date of birth" });
 
       const existingPhone = await prisma.patient.findFirst({ where: { phone } });
       if (existingPhone) {
@@ -244,7 +252,8 @@ router.post(
           legacyHospitalNumber: legacyHospitalNumber || null,
           firstName,
           lastName,
-          dob: dob ? new Date(dob) : null,
+          dob: new Date(dob),
+          dobEstimated: req.body.dobEstimated === true,
           gender: gender || null,
           phone,
           address,
@@ -308,14 +317,16 @@ router.patch(
         return res.status(400).json({ error: `Phone number ${phone} is already registered to ${existingPhone.firstName} ${existingPhone.lastName} (${existingPhone.hospitalNumber}).` });
       }
     }
-    if (dob && !isValidDob(dob)) return res.status(400).json({ error: "Please enter a valid date of birth" });
+    if (!dob) return res.status(400).json({ error: DOB_REQUIRED });
+    if (!isValidDob(dob)) return res.status(400).json({ error: "Please enter a valid date of birth" });
 
     const resolvedPaymentType = await resolveFamilyPaymentType(paymentType, familyProfileId);
 
     const patient = await prisma.patient.update({
       where: { id: (req.params.id as string) },
       data: {
-        firstName, lastName, dob: dob ? new Date(dob) : null, gender: gender || null, phone,
+        firstName, lastName, dob: new Date(dob), gender: gender || null, phone,
+        ...(typeof req.body.dobEstimated === "boolean" ? { dobEstimated: req.body.dobEstimated } : {}),
         address, city, state, email,
         legacyHospitalNumber: legacyHospitalNumber !== undefined ? (legacyHospitalNumber || null) : undefined,
         nextOfKinFirstName, nextOfKinLastName, nextOfKinPhone, nextOfKinRelationship,

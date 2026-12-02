@@ -1,4 +1,5 @@
 "use client";
+import { formatAge } from "@emr/shared";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -42,15 +43,7 @@ export default function PatientProfilePage() {
     );
   }
 
-  const calcAge = (dob: string | null) => {
-    if (!dob) return "Unknown";
-    const birth = new Date(dob);
-    const now = new Date();
-    const years = now.getFullYear() - birth.getFullYear();
-    const months = now.getMonth() - birth.getMonth();
-    if (months < 0) return `${years - 1} years`;
-    return `${years} years`;
-  };
+  const calcAge = (dob: string | null, estimated?: boolean) => formatAge(dob, { estimated });
 
   const fmt = (n: number) => `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
   const statusColor: Record<string, string> = { PAID: "badge-green", PARTIAL: "badge-teal", ISSUED: "badge-amber" };
@@ -68,7 +61,7 @@ export default function PatientProfilePage() {
     <>
       <TopBar
         title={(patient.firstName + ' ' + patient.lastName)}
-        subtitle={`${patient.hospitalNumber} · ${calcAge(patient.dob)} · ${patient.gender || "—"}`}
+        subtitle={`${patient.hospitalNumber} · ${calcAge(patient.dob, patient.dobEstimated)} · ${patient.gender || "—"}`}
       />
       <div className="page-content">
         <DebtBanner patientId={patient.id} />
@@ -147,7 +140,7 @@ export default function PatientProfilePage() {
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {[
                 ["Date of Birth", patient.dob ? new Date(patient.dob).toLocaleDateString("en-GB") : "Not recorded"],
-                ["Age", calcAge(patient.dob)],
+                ["Age", calcAge(patient.dob, patient.dobEstimated)],
                 ["Gender", patient.gender || "Not recorded"],
                 ["Phone", patient.phone || "Not recorded"],
                 ["Email", patient.email || "Not recorded"],
