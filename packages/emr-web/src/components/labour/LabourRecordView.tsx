@@ -145,6 +145,16 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
                 <div><strong style={{ color: "var(--text-muted)" }}>Baby Outcome:</strong><br />{outcome.babyOutcome}</div>
                 <div><strong style={{ color: "var(--text-muted)" }}>Perineum:</strong><br />{outcome.perineum || "N/A"}</div>
               </div>
+              {outcome.babyPatientId && (
+                <div style={{ marginTop: "12px", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: "0.8rem" }}>
+                  {user?.role === "DOCTOR" && (
+                    <a className="btn btn-secondary btn-sm" href={`/doctor/encounter/new?patientId=${outcome.babyPatientId}`}>
+                      👶 Assess baby / admit to SCBU
+                    </a>
+                  )}
+                  <span style={{ color: "var(--text-muted)" }}>The baby has their own record — a newborn consultation can admit them to the SCBU ward, where the newborn chart is kept.</span>
+                </div>
+              )}
               {(outcome.complications || outcome.notes) && (
                 <div style={{ marginTop: "16px", paddingTop: "16px", borderTop: "1px solid var(--border-color)", fontSize: "0.875rem" }}>
                   {outcome.complications && <div style={{ marginBottom: "8px" }}><strong style={{ color: "var(--red-400)" }}>Complications:</strong> {outcome.complications}</div>}
