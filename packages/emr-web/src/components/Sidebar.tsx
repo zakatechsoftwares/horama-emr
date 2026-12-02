@@ -55,6 +55,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Stock Management", href: "/pharmacy/stock", icon: "📦" },
     { label: "Stock Alerts", href: "/pharmacy/alerts", icon: "⚠️" },
     { label: "Requisitions", href: "/pharmacy/requisitions", icon: "🛒" },
+    { label: "Children's Dosing", href: "/pharmacy/paediatric-dosing", icon: "🧒" },
     { label: "Analytics", href: "/pharmacy/dashboard", icon: "📊" },
   ],
   [UserRole.PHARMACY_TECH]: [
