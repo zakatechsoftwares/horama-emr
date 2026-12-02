@@ -13,6 +13,20 @@ router.use(authenticate);
 
 const CLINICAL = [UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN] as const;
 
+// Vaccines are given and recorded by nurses (at vitals / the Immunisations page);
+// doctors only see the record. A record can be corrected or removed for 24 hours
+// after it was entered — after that it is permanent.
+const EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+const editableUntil = (createdAt: Date) => new Date(createdAt.getTime() + EDIT_WINDOW_MS);
+async function editableRecord(id: string) {
+  const rec = await prisma.immunization.findUnique({ where: { id } });
+  if (!rec) return { error: { status: 404, message: "Record not found" }, rec: null } as const;
+  if (Date.now() > editableUntil(rec.createdAt).getTime()) {
+    return { error: { status: 403, message: "Immunisation records can only be changed within 24 hours of being recorded. This record is now permanent." }, rec: null } as const;
+  }
+  return { error: null, rec } as const;
+}
+
 // Express 4 doesn't pass rejected async handlers to the error middleware (the request
 // would hang), so each handler here goes through this wrapper.
 const safe = (fn: (req: AuthRequest, res: Response) => Promise<unknown>) => async (req: AuthRequest, res: Response) => {
@@ -42,11 +56,15 @@ router.get("/patient/:patientId", authorize(...CLINICAL, UserRole.RECEPTIONIST),
     include: { givenBy: { select: { firstName: true, lastName: true } } },
   });
   const schedule = immunisationSchedule(patient.dob, patient.gender, records.map((r) => ({ code: r.code, givenAt: r.givenAt })));
-  return res.json({ patient, schedule, records });
+  return res.json({
+    patient,
+    schedule,
+    records: records.map((r) => ({ ...r, editableUntil: editableUntil(r.createdAt), editable: Date.now() <= editableUntil(r.createdAt).getTime() })),
+  });
 }));
 
 // POST /api/immunizations/patient/:patientId — record a dose
-router.post("/patient/:patientId", authorize(...CLINICAL), safe(async (req: AuthRequest, res: Response) => {
+router.post("/patient/:patientId", authorize(UserRole.NURSE), safe(async (req: AuthRequest, res: Response) => {
   const patientId = req.params.patientId as string;
   const { code, givenAt, batchNo, site, notes, givenElsewhere } = req.body || {};
   const entry = NPI_SCHEDULE.find((d) => d.code === code);
@@ -74,9 +92,33 @@ router.post("/patient/:patientId", authorize(...CLINICAL), safe(async (req: Auth
   return res.status(201).json(record);
 }));
 
-// DELETE /api/immunizations/:id — remove a record entered by mistake
-router.delete("/:id", authorize(...CLINICAL), safe(async (req: AuthRequest, res: Response) => {
-  await prisma.immunization.delete({ where: { id: req.params.id as string } });
+// PATCH /api/immunizations/:id — correct a record (within 24 hours of recording)
+router.patch("/:id", authorize(UserRole.NURSE), safe(async (req: AuthRequest, res: Response) => {
+  const found = await editableRecord(req.params.id as string);
+  if (found.error) return res.status(found.error.status).json({ error: found.error.message });
+  const { givenAt, batchNo, site, notes, givenElsewhere } = req.body || {};
+  const data: Record<string, unknown> = {};
+  if (givenAt !== undefined) {
+    const when = new Date(givenAt);
+    if (isNaN(when.getTime()) || when.getTime() > Date.now() + EDIT_WINDOW_MS) return res.status(400).json({ error: "Enter a valid date given (not in the future)" });
+    data.givenAt = when;
+  }
+  const elsewhere = givenElsewhere !== undefined ? !!givenElsewhere : found.rec.givenElsewhere;
+  const batch = batchNo !== undefined ? (typeof batchNo === "string" ? batchNo.trim() : "") : found.rec.batchNo || "";
+  if (!elsewhere && !batch) return res.status(400).json({ error: "Enter the vaccine batch number" });
+  if (batchNo !== undefined) data.batchNo = batch || null;
+  if (givenElsewhere !== undefined) data.givenElsewhere = elsewhere;
+  if (site !== undefined) data.site = typeof site === "string" && site.trim() ? site.trim() : null;
+  if (notes !== undefined) data.notes = typeof notes === "string" && notes.trim() ? notes.trim() : null;
+  const updated = await prisma.immunization.update({ where: { id: found.rec.id }, data });
+  return res.json(updated);
+}));
+
+// DELETE /api/immunizations/:id — remove a record entered by mistake (within 24 hours)
+router.delete("/:id", authorize(UserRole.NURSE), safe(async (req: AuthRequest, res: Response) => {
+  const found = await editableRecord(req.params.id as string);
+  if (found.error) return res.status(found.error.status).json({ error: found.error.message });
+  await prisma.immunization.delete({ where: { id: found.rec.id } });
   return res.json({ ok: true });
 }));
 
@@ -111,7 +153,7 @@ router.get("/due", authorize(...CLINICAL, UserRole.RECEPTIONIST), safe(async (re
 }));
 
 // POST /api/immunizations/patient/:patientId/remind — WhatsApp the parent the doses due
-router.post("/patient/:patientId/remind", authorize(...CLINICAL, UserRole.RECEPTIONIST), safe(async (req: AuthRequest, res: Response) => {
+router.post("/patient/:patientId/remind", authorize(UserRole.NURSE, UserRole.RECEPTIONIST), safe(async (req: AuthRequest, res: Response) => {
   const patient = await prisma.patient.findUnique({
     where: { id: req.params.patientId as string },
     select: { ...patientSelect, immunizations: { select: { code: true, givenAt: true } } },
