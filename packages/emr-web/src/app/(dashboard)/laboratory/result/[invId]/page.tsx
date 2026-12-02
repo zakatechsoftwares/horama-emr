@@ -14,7 +14,7 @@ import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { formatExponents } from "@/lib/labFormat";
 import { bloodGroupLabel } from "@/lib/bloodLabels";
-import { computeFlag, isCritical, FLAG_LABEL, type LabFlag } from "@/lib/labFlags";
+import { computeFlag, isCritical, FLAG_LABEL, type LabFlag, rangesForPatient, ageInDays } from "@/lib/labFlags";
 import { SPECIMEN_TYPES } from "@/components/SpecimenTypeSelect";
 
 // <input type="datetime-local"> value for a Date, in local time.
@@ -24,7 +24,7 @@ const toLocalInput = (d: Date) => {
 };
 
 
-interface NamedRange { label: string; rangeText: string }
+interface NamedRange { label: string; rangeText: string; minAgeDays?: number | null; maxAgeDays?: number | null; sex?: string | null }
 
 interface McsSensitivityRow { antibioticId: string; antibioticName: string; result: "S" | "I" | "R" }
 interface McsCulturedOrganism { organism: string; colonyCount: string }
@@ -156,12 +156,15 @@ export default function LabResultPage() {
         }
       } else if (testParams.length > 0) {
         setUseStructured(true);
+        // Children (and sex-specific) ranges: keep only the one that applies to this patient.
+        const pt = inv?.encounter?.patient;
+        const ageDays = ageInDays(pt?.dob, inv.specimenCollectedAt || new Date());
         setParameters(testParams.map((p) => ({
           name: p.name,
           value: "",
           unit: p.unit || "",
           refRange: p.refRange || "",
-          referenceRanges: p.referenceRanges || [],
+          referenceRanges: rangesForPatient(p.referenceRanges, pt?.gender, ageDays),
           criticalLow: p.criticalLow ?? null,
           criticalHigh: p.criticalHigh ?? null,
         })));
@@ -204,7 +207,7 @@ export default function LabResultPage() {
       if (!parameters.some((p) => p.name === field.label)) {
         setParameters((prev) => [
           ...prev,
-          { name: field.label, value: "", unit: field.unit, refRange: field.refRange, referenceRanges: field.referenceRanges, criticalLow: field.criticalLow, criticalHigh: field.criticalHigh },
+          { name: field.label, value: "", unit: field.unit, refRange: field.refRange, referenceRanges: rangesForPatient(field.referenceRanges, inv?.encounter?.patient?.gender, ageInDays(inv?.encounter?.patient?.dob, inv?.specimenCollectedAt || new Date())), criticalLow: field.criticalLow, criticalHigh: field.criticalHigh },
         ]);
       }
     }
