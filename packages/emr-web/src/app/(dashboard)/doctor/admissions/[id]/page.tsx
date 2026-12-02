@@ -1,5 +1,6 @@
 "use client";
-import { formatAge } from "@emr/shared";
+import { PaediatricDoseHint, PaediatricWeightBar, paediatricDoseInfo } from "@/components/PaediatricDosing";
+import { formatAge, isPaediatric } from "@emr/shared";
 import { useState, useEffect, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -116,8 +117,11 @@ export default function DoctorWardRoundPage() {
   const [vitalsFrequency, setVitalsFrequency] = useState<string>("");
 
   // Drug prescription state
-  const [rxLines, setRxLines] = useState([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }]);
+  const [rxLines, setRxLines] = useState([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral", mgPerKg: "", overrideReason: "" }]);
   const [pharmacyDrugs, setPharmacyDrugs] = useState<any[]>([]);
+  // Children (under 16): weight used for dosing (latest recorded weight, editable).
+  const [dosingWeight, setDosingWeight] = useState("");
+  const [latestWeight, setLatestWeight] = useState<number | null>(null);
   const [loadingDoseRegimens, setLoadingDoseRegimens] = useState<LoadingDoseRegimen[]>([]);
 
   const updateRxLine = (index: number, fields: Partial<typeof rxLines[0]>) => {
@@ -177,6 +181,19 @@ export default function DoctorWardRoundPage() {
     queryKey: ["admission", admissionId],
     queryFn: () => api.get(`/inpatient/admissions/${admissionId}`).then(r => r.data),
   });
+
+  // Latest recorded weight (triage vitals) — the starting point for a child's dosing weight.
+  useEffect(() => {
+    const pid = admission?.patientId;
+    if (!pid || !isPaediatric(admission?.patient?.dob)) return;
+    api.get(`/vitals/patient/${pid}/latest`).then((r) => {
+      const w = r.data?.weight;
+      if (w != null) {
+        setLatestWeight(w);
+        setDosingWeight((cur) => cur || String(w));
+      }
+    }).catch(() => {});
+  }, [admission?.patientId, admission?.patient?.dob]);
 
   // Wards list, for the Transfer Ward action below
   const { data: wards = [] } = useQuery<{ id: string; name: string }[]>({
@@ -533,6 +550,13 @@ export default function DoctorWardRoundPage() {
     if (e) e.preventDefault();
     if (!admission?.encounterId) return toast.error("Admission is missing encounterId");
     if (!reviewType) return toast.error("Select a review type");
+    if (isPaediatric(admission?.patient?.dob)) {
+      const prescribed = rxLines.filter((l) => l.drugItemId && l.doseQty);
+      if (prescribed.length > 0 && !(parseFloat(dosingWeight) > 0)) return toast.error("Enter the child's weight (kg) used for dosing in the prescriptions section.");
+      const weightKg = parseFloat(dosingWeight);
+      const flagged = prescribed.find((l) => paediatricDoseInfo(l, pharmacyDrugs.find((d) => d.id === l.drugItemId), weightKg).warnings.length > 0 && !l.overrideReason?.trim());
+      if (flagged) return toast.error(`${flagged.drugName}: dose outside the usual range for this child's weight — correct it or give a reason.`);
+    }
     // Clinical details are required on every test request (the server enforces it too).
     if (missingClinicalDetails(invOrders)) return toast.error("Please enter the clinical details for the laboratory — required whenever tests are requested.");
     if (missingSpecimenType(invOrders, isLabService)) return toast.error("Please select the specimen type for every laboratory test.");
@@ -580,7 +604,10 @@ export default function DoctorWardRoundPage() {
         frequency: l.frequency,
         duration: `${l.durationQty} ${l.durationUnit}`.trim(),
         quantity: l.quantity,
-        route: l.route
+        route: l.route,
+        ...(isPaediatric(admission?.patient?.dob)
+          ? { weightKgUsed: parseFloat(dosingWeight) > 0 ? parseFloat(dosingWeight) : undefined, doseOverrideReason: l.overrideReason?.trim() || undefined }
+          : {}),
       }));
       const regimenLines = expandLoadingDoseRegimens(loadingDoseRegimens, pharmacyDrugs);
       const allRxLines = [...mappedRx, ...regimenLines];
@@ -608,7 +635,7 @@ export default function DoctorWardRoundPage() {
       setProblemList([{ problem: "" }]);
       setDifferentials([{ diagnosis: "" }]);
       setManagementPlanList([{ plan: "" }]);
-      setRxLines([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }]);
+      setRxLines([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral", mgPerKg: "", overrideReason: "" }]);
       setLoadingDoseRegimens([]);
       setInvOrders([{ serviceId: "", serviceName: "", urgency: "ROUTINE" }]);
       setClinicalDetailsEdited(false);
@@ -1031,6 +1058,9 @@ export default function DoctorWardRoundPage() {
                   </Section>
 
                   <Section title="Drug Prescriptions" icon="💊">
+                    {isPaediatric(admission?.patient?.dob) && (
+                      <PaediatricWeightBar value={dosingWeight} onChange={setDosingWeight} vitalsWeight={latestWeight} />
+                    )}
                     <div style={{ overflowX: "auto" }}>
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
                         <thead>
@@ -1114,6 +1144,14 @@ export default function DoctorWardRoundPage() {
                                     ))}
                                   </SearchableSelect>
                                 </div>
+                                {isPaediatric(admission?.patient?.dob) && line.drugItemId && (
+                                  <PaediatricDoseHint
+                                    line={line}
+                                    drug={pharmacyDrugs.find((d) => d.id === line.drugItemId)}
+                                    weightKg={parseFloat(dosingWeight) > 0 ? parseFloat(dosingWeight) : null}
+                                    onChange={(fields) => updateRxLine(i, fields)}
+                                  />
+                                )}
                               </td>
                               <td style={{ padding: "6px 8px" }}>
                                 <SearchableSelect className="form-control" value={line.frequency} onChange={(e) => updateRxLine(i, { frequency: e.target.value })}>
@@ -1152,7 +1190,7 @@ export default function DoctorWardRoundPage() {
                         </tbody>
                       </table>
                     </div>
-                    <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setRxLines((p) => [...p, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }])}>+ Add Drug</button>
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setRxLines((p) => [...p, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral", mgPerKg: "", overrideReason: "" }])}>+ Add Drug</button>
                     {loadingDoseRegimens.map((regimen, i) => (
                       <LoadingDoseScheduleEntry
                         key={regimen.regimenGroupId}
