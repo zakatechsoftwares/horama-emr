@@ -1,4 +1,5 @@
 import prisma from "../lib/prisma";
+import { contentHash, externaliseImageUrl } from "../lib/inlineImages";
 import { Prisma } from "@prisma/client";
 import { spawn, ChildProcess } from "child_process";
 import path from "path";
@@ -170,9 +171,13 @@ async function attachImageToInvestigationRecord(
   const existingData: any = inv.resultData || {};
   const existingImages = Array.isArray(existingData.images) ? existingData.images : [];
 
+  // Kept out of resultData when inline (lib/inlineImages); contentHash still lets
+  // unassignVolusonScan find this entry for the feed's scan.
+  const stored = await externaliseImageUrl(investigationId, image.fileUrl, image.isDicom ? "application/dicom" : "image/png");
   const newImageEntry = {
     id: `voluson_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
-    url: image.fileUrl,
+    url: stored.url,
+    ...(stored.contentHash ? { contentHash: stored.contentHash } : {}),
     name: image.filename,
     caption: image.caption,
     mimeType: image.isDicom ? "application/dicom" : "image/png",
@@ -353,13 +358,14 @@ export async function unassignVolusonScan(scanId: string): Promise<VolusonDicomS
   const inv = await prisma.investigation.findUniqueOrThrow({ where: { id: investigationId } });
   const existingData: any = inv.resultData || {};
   const existingImages = Array.isArray(existingData.images) ? existingData.images : [];
+  const scanHash = scan.fileUrl.startsWith("data:") ? contentHash(scan.fileUrl) : null;
 
   await prisma.investigation.update({
     where: { id: investigationId },
     data: {
       resultData: {
         ...existingData,
-        images: existingImages.filter((img: any) => img.url !== scan.fileUrl),
+        images: existingImages.filter((img: any) => img.url !== scan.fileUrl && !(img.contentHash && img.contentHash === scanHash)),
       },
     },
   });
