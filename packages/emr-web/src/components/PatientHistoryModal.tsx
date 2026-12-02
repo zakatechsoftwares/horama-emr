@@ -1,4 +1,5 @@
 "use client";
+import { paediatricHistorySummary } from "@/lib/paediatrics";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -709,6 +710,9 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                   <DataSection title="Allergy History" data={selectedEncounter.allergyHistory} />
                   <DataSection title="Family History" data={selectedEncounter.familyHistory} />
                   <DataSection title="Social History" data={selectedEncounter.socialHistory} />
+                  {selectedEncounter.paediatricHistory && (
+                    <DataSection title="Paediatric History" data={paediatricHistorySummary(selectedEncounter.paediatricHistory)} fullWidth />
+                  )}
                   <DataSection title="OB/GYN History" data={selectedEncounter.obstetricsGynHistory} fullWidth />
                 </div>
 

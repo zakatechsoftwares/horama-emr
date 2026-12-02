@@ -3,7 +3,7 @@ import { PaymentType } from "@prisma/client";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, authorizeFinanceApprover, AuthRequest } from "../middleware/authMiddleware";
 import { generateHospitalNumber } from "../services/numberService";
-import { UserRole, NotificationType } from "@emr/shared";
+import { UserRole, NotificationType, isPaediatric } from "@emr/shared";
 import { notifyRoles } from "../lib/notify";
 import { getPatientDebts } from "../lib/patientDebt";
 import { searchWhere } from "../lib/search";
@@ -28,6 +28,21 @@ function isValidDob(dob: string): boolean {
 // 16 — paediatric consultation, weight-based dosing, age-based vital-sign ranges)
 // depends on it. When the exact date isn't known, reception enters an estimated age
 // and the record is flagged dobEstimated.
+// Children (under 16) need a parent/guardian: name, phone and relationship (kept in
+// the next-of-kin fields), optionally linked to the guardian's own patient record.
+async function guardianError(body: any, dob: string, selfId?: string): Promise<string | null> {
+  if (!isPaediatric(dob)) return null;
+  if (!body.nextOfKinFirstName?.trim() || !body.nextOfKinPhone?.trim() || !body.nextOfKinRelationship?.trim()) {
+    return "For a child under 16, enter the parent/guardian's name, phone number and relationship.";
+  }
+  if (body.guardianPatientId) {
+    if (body.guardianPatientId === selfId) return "A patient can't be their own guardian.";
+    const g = await prisma.patient.findUnique({ where: { id: body.guardianPatientId }, select: { id: true } });
+    if (!g) return "The linked parent/guardian record was not found.";
+  }
+  return null;
+}
+
 const DOB_REQUIRED = "Date of birth is required. If the exact date isn't known, enter the patient's estimated age instead.";
 
 // A FamilyProfile's own creditLimit is the single source of truth for whether it's a
@@ -202,6 +217,8 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
       hmoCompany: true,
       familyProfile: true,
       corporateOrganization: true,
+      guardian: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, phone: true } },
+      wards: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, dob: true, dobEstimated: true } },
       visits: {
         orderBy: { visitDate: "desc" },
         take: 10,
@@ -263,6 +280,8 @@ router.post(
       if (!firstName || !lastName || !phone) return res.status(400).json({ error: "Patient first name, last name, and phone number are required" });
       if (!dob) return res.status(400).json({ error: DOB_REQUIRED });
       if (!isValidDob(dob)) return res.status(400).json({ error: "Please enter a valid date of birth" });
+      const gErr = await guardianError(req.body, dob);
+      if (gErr) return res.status(400).json({ error: gErr });
 
       const existingPhone = await prisma.patient.findFirst({ where: { phone } });
       if (existingPhone) {
@@ -280,6 +299,7 @@ router.post(
           lastName,
           dob: new Date(dob),
           dobEstimated: req.body.dobEstimated === true,
+          guardianPatientId: req.body.guardianPatientId || null,
           gender: gender || null,
           phone,
           address,
@@ -345,6 +365,8 @@ router.patch(
     }
     if (!dob) return res.status(400).json({ error: DOB_REQUIRED });
     if (!isValidDob(dob)) return res.status(400).json({ error: "Please enter a valid date of birth" });
+    const gErr = await guardianError(req.body, dob, req.params.id as string);
+    if (gErr) return res.status(400).json({ error: gErr });
 
     const resolvedPaymentType = await resolveFamilyPaymentType(paymentType, familyProfileId);
 
@@ -353,6 +375,7 @@ router.patch(
       data: {
         firstName, lastName, dob: new Date(dob), gender: gender || null, phone,
         ...(typeof req.body.dobEstimated === "boolean" ? { dobEstimated: req.body.dobEstimated } : {}),
+        ...(req.body.guardianPatientId !== undefined ? { guardianPatientId: req.body.guardianPatientId || null } : {}),
         address, city, state, email,
         legacyHospitalNumber: legacyHospitalNumber !== undefined ? (legacyHospitalNumber || null) : undefined,
         nextOfKinFirstName, nextOfKinLastName, nextOfKinPhone, nextOfKinRelationship,
