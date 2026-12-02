@@ -1,4 +1,5 @@
 "use client";
+import { FluidCalculator } from "@/components/FluidCalculator";
 import { pewsColor } from "@/components/PewsFields";
 import { PaediatricDoseHint, PaediatricWeightBar, paediatricDoseInfo } from "@/components/PaediatricDosing";
 import { formatAge, isPaediatric } from "@emr/shared";
@@ -882,6 +883,18 @@ export default function DoctorWardRoundPage() {
                     ))}
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDifferentials((p) => [...p, { diagnosis: "" }])}>+ Add Differential</button>
                   </Section>
+                  {isPaediatric(admission?.patient?.dob) && (
+                    <Section title="IV Fluids Calculator (child)" icon="💧">
+                      <FluidCalculator
+                        dob={admission?.patient?.dob}
+                        defaultWeightKg={parseFloat(dosingWeight) || latestWeight || null}
+                        onAddToPlan={(text) => setManagementPlanList((prev) => {
+                          const filled = prev.filter((x) => x.plan.trim());
+                          return [...filled, { plan: text }];
+                        })}
+                      />
+                    </Section>
+                  )}
                   <Section title="Management Plan" icon="📋">
                     <div style={{ marginBottom: 16, background: "rgba(0,0,0,0.1)", padding: 14, borderRadius: 8, border: "1px solid var(--border-color)" }}>
                       <label className="form-label" style={{ fontWeight: 600, color: "var(--teal-400)", marginBottom: 6 }}>
