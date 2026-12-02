@@ -2,7 +2,7 @@ import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { notifyRoles } from "../lib/notify";
-import { NotificationType, UserRole, NURSE_PRESCRIBABLE_DRUG_CATEGORIES } from "@emr/shared";
+import { NotificationType, UserRole, NURSE_PRESCRIBABLE_DRUG_CATEGORIES, checkPaediatricDose, doseToMg, isPaediatric } from "@emr/shared";
 
 const router = Router();
 router.use(authenticate);
@@ -76,6 +76,39 @@ router.post(
       }
     }
 
+    // Children (under 16): every catalog drug dosed in mg is checked against the
+    // child's weight and the drug's paediatric limits. A dose outside them needs the
+    // doctor's reason; the weight used and mg/kg are stored for the pharmacist.
+    const paedInfo = new Map<number, { weightKgUsed: number | null; doseMgPerKg: number | null; doseOverrideReason: string | null }>();
+    const patientRow = await prisma.patient.findUnique({ where: { id: patientId }, select: { dob: true } });
+    if (isPaediatric(patientRow?.dob)) {
+      const latestVitals = await prisma.vitalSigns.findFirst({
+        where: { visit: { patientId }, weight: { not: null } },
+        orderBy: { recordedAt: "desc" },
+        select: { weight: true },
+      });
+      const drugIds = lines.map((l: any) => l.drugItemId).filter(Boolean);
+      const drugs = await prisma.drugItem.findMany({
+        where: { id: { in: drugIds } },
+        select: { id: true, genericName: true, strength: true, paedDoseMgPerKg: true, paedMaxDoseMg: true },
+      });
+      const byId = new Map(drugs.map((d) => [d.id, d]));
+      for (let idx = 0; idx < lines.length; idx++) {
+        const l = lines[idx];
+        const drug = l.drugItemId ? byId.get(l.drugItemId) : undefined;
+        const weightKg = Number(l.weightKgUsed) > 0 ? Number(l.weightKgUsed) : latestVitals?.weight ?? null;
+        const doseMg = doseToMg(l.dose, drug?.strength);
+        const check = checkPaediatricDose({ doseMg, weightKg, usualMgPerKg: drug?.paedDoseMgPerKg, maxDoseMg: drug?.paedMaxDoseMg });
+        const reason = typeof l.doseOverrideReason === "string" && l.doseOverrideReason.trim() ? l.doseOverrideReason.trim() : null;
+        if (check.warnings.length > 0 && !reason) {
+          return res.status(400).json({
+            error: `${l.drugName || drug?.genericName || "Drug"} ${l.dose} for this child (${weightKg ?? "?"} kg): ${check.warnings.join("; ")}. Correct the dose or give a reason.`,
+          });
+        }
+        paedInfo.set(idx, { weightKgUsed: doseMg != null ? weightKg : null, doseMgPerKg: check.mgPerKg, doseOverrideReason: check.warnings.length ? reason : null });
+      }
+    }
+
     const prescription = await prisma.prescription.create({
       data: {
         encounterId,
@@ -83,7 +116,8 @@ router.post(
         doctorId: req.user!.id,
         notes,
         lines: {
-          create: lines.map((l: any) => ({
+          create: lines.map((l: any, idx: number) => ({
+            ...(paedInfo.get(idx) ?? {}),
             drugItemId: l.drugItemId || null,
             drugName: l.drugName,
             dose: l.dose,

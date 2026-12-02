@@ -27,6 +27,8 @@ interface Drug {
   category: string | null;
   isActive: boolean;
   requiresLoadingDose: boolean;
+  paedDoseMgPerKg?: number | null;
+  paedMaxDoseMg?: number | null;
   shopStock?: { quantity: number };
   storeStock?: { quantity: number };
   strengthValue?: string;
@@ -79,7 +81,7 @@ export default function PharmacyStockPage() {
   const [editItem, setEditItem] = useState<any>(null);
 
   // Form states
-  const [drugForm, setDrugForm] = useState({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "", baseUnit: "tablet", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "", requiresLoadingDose: false });
+  const [drugForm, setDrugForm] = useState({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "", baseUnit: "tablet", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "", requiresLoadingDose: false, paedDoseMgPerKg: "", paedMaxDoseMg: "" });
   const [receiveForm, setReceiveForm] = useState({ 
     quantity: "", batchNumber: "", expiryDate: "", unitCost: "", supplier: "", supplierBankCode: "", supplierAccountNumber: ""
   });
@@ -357,7 +359,7 @@ export default function PharmacyStockPage() {
       });
       qc.invalidateQueries({ queryKey: ["pharmacy-drugs-all"] });
       setShowAddDrug(false);
-      setDrugForm({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "", baseUnit: "tablet", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "", requiresLoadingDose: false });
+      setDrugForm({ sku: "", genericName: "", brandName: "", manufacturer: "", form: "TABLET", strengthValue: "", strengthUnit: "mg", strengthPerVolume: "", unit: "", baseUnit: "tablet", conversionFactor: "", minimumStock: "10", sellingPrice: "", category: "", requiresLoadingDose: false, paedDoseMgPerKg: "", paedMaxDoseMg: "" });
     } catch (err: any) { setActionError(err.response?.data?.error || "Failed to add drug"); }
     finally { setActionLoading(false); }
   };
@@ -387,6 +389,8 @@ export default function PharmacyStockPage() {
         category: editDrug.category || null,
         isActive: editDrug.isActive,
         requiresLoadingDose: editDrug.requiresLoadingDose,
+        paedDoseMgPerKg: editDrug.paedDoseMgPerKg ?? null,
+        paedMaxDoseMg: editDrug.paedMaxDoseMg ?? null,
       });
 
       toast.success("Drug details updated successfully!");
@@ -595,6 +599,17 @@ export default function PharmacyStockPage() {
                       <span style={{ fontSize: "0.875rem" }}>Requires loading-dose schedule (e.g. artesunate: 0h, 12h, 24h then OD)</span>
                     </label>
                   </div>
+                  <div style={{ gridColumn: "span 2", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, padding: 12, borderRadius: "var(--radius-md)", border: "1px dashed var(--border-color)" }}>
+                    <div style={{ gridColumn: "span 2", fontSize: "0.78rem", color: "var(--text-muted)" }}>🧒 <strong>Children&apos;s dosing</strong> (optional) — used to suggest and check doses for patients under 16.</div>
+                    <div>
+                      <label className="form-label">Usual dose (mg/kg per dose)</label>
+                      <input type="number" step="any" min={0} className="form-control" value={drugForm.paedDoseMgPerKg} onChange={(e) => setDrugForm((p) => ({ ...p, paedDoseMgPerKg: e.target.value }))} placeholder="e.g. 15" />
+                    </div>
+                    <div>
+                      <label className="form-label">Maximum single dose (mg)</label>
+                      <input type="number" step="any" min={0} className="form-control" value={drugForm.paedMaxDoseMg} onChange={(e) => setDrugForm((p) => ({ ...p, paedMaxDoseMg: e.target.value }))} placeholder="e.g. 1000" />
+                    </div>
+                  </div>
                 </div>
                 <div style={{ display: "flex", gap: 10 }}>
                   <button type="submit" className="btn btn-primary" disabled={actionLoading}>{actionLoading ? "Adding..." : "✅ Add Drug"}</button>
@@ -686,6 +701,17 @@ export default function PharmacyStockPage() {
                       <input type="checkbox" checked={editDrug.requiresLoadingDose} onChange={(e) => setEditDrug((p) => p ? { ...p, requiresLoadingDose: e.target.checked } : p)} />
                       <span style={{ fontSize: "0.875rem" }}>Requires loading-dose schedule (e.g. artesunate: 0h, 12h, 24h then OD)</span>
                     </label>
+                  </div>
+                  <div style={{ gridColumn: "span 2", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, padding: 12, borderRadius: "var(--radius-md)", border: "1px dashed var(--border-color)" }}>
+                    <div style={{ gridColumn: "span 2", fontSize: "0.78rem", color: "var(--text-muted)" }}>🧒 <strong>Children&apos;s dosing</strong> (optional) — used to suggest and check doses for patients under 16.</div>
+                    <div>
+                      <label className="form-label">Usual dose (mg/kg per dose)</label>
+                      <input type="number" step="any" min={0} className="form-control" value={editDrug.paedDoseMgPerKg ?? ""} onChange={(e) => setEditDrug((p) => p ? { ...p, paedDoseMgPerKg: e.target.value === "" ? null : Number(e.target.value) } : p)} placeholder="e.g. 15" />
+                    </div>
+                    <div>
+                      <label className="form-label">Maximum single dose (mg)</label>
+                      <input type="number" step="any" min={0} className="form-control" value={editDrug.paedMaxDoseMg ?? ""} onChange={(e) => setEditDrug((p) => p ? { ...p, paedMaxDoseMg: e.target.value === "" ? null : Number(e.target.value) } : p)} placeholder="e.g. 1000" />
+                    </div>
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 10 }}>

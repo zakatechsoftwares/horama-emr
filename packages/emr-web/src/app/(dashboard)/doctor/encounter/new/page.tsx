@@ -1,5 +1,6 @@
 "use client";
-import { formatAge, vitalFlags, vitalRangesForAge, muacStatus } from "@emr/shared";
+import { PaediatricDoseHint, PaediatricWeightBar, paediatricDoseInfo } from "@/components/PaediatricDosing";
+import { formatAge, vitalFlags, vitalRangesForAge, muacStatus, isPaediatric } from "@emr/shared";
 import { useState, useEffect, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -212,9 +213,15 @@ export default function NewEncounterPage() {
   const [vitalsFrequency, setVitalsFrequency] = useState<string>("");
 
   // Drug prescription state
-  const [rxLines, setRxLines] = useState([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }]);
+  const [rxLines, setRxLines] = useState([{ drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral", mgPerKg: "", overrideReason: "" }]);
   const [pharmacyDrugs, setPharmacyDrugs] = useState<any[]>([]);
+  // Children (under 16): the weight doses are based on — today's vitals weight,
+  // editable — and each line's dose checked against the drug's paediatric limits.
+  const [dosingWeight, setDosingWeight] = useState("");
   const [loadingDoseRegimens, setLoadingDoseRegimens] = useState<LoadingDoseRegimen[]>([]);
+
+  const paedDoseInfo = (line: typeof rxLines[0]) =>
+    paediatricDoseInfo(line, pharmacyDrugs.find((d) => d.id === line.drugItemId), parseFloat(dosingWeight) > 0 ? parseFloat(dosingWeight) : null);
 
   const updateRxLine = (index: number, fields: Partial<typeof rxLines[0]>) => {
     setRxLines((prev) =>
@@ -304,6 +311,7 @@ export default function NewEncounterPage() {
         const match = (visitId ? vList.find((v: any) => v.id === visitId) : null) || vList[0];
         if (match?.vitalSigns) {
           setCurrentVitals(match.vitalSigns);
+          if (match.vitalSigns.weight != null) setDosingWeight((w) => w || String(match.vitalSigns.weight));
         }
       });
       api.post("/encounters", { patientId, visitId, consultationType, consultationPlace }).then((r) => {
@@ -411,7 +419,9 @@ export default function NewEncounterPage() {
                   durationQty,
                   durationUnit,
                   quantity: l.quantity || 1,
-                  route: l.route || "oral"
+                  route: l.route || "oral",
+                  mgPerKg: "",
+                  overrideReason: l.doseOverrideReason || "",
                 };
               }));
               if (lines.length > 0) {
@@ -752,7 +762,10 @@ export default function NewEncounterPage() {
         frequency: l.frequency,
         duration: `${l.durationQty} ${l.durationUnit}`.trim(),
         quantity: l.quantity,
-        route: l.route
+        route: l.route,
+        ...(isPaediatric(patient?.dob)
+          ? { weightKgUsed: parseFloat(dosingWeight) > 0 ? parseFloat(dosingWeight) : undefined, doseOverrideReason: l.overrideReason?.trim() || undefined }
+          : {}),
       }));
       const regimenLines = expandLoadingDoseRegimens(loadingDoseRegimens, pharmacyDrugs);
       await api.post("/prescriptions", { encounterId, patientId, lines: [...mappedRx, ...regimenLines] });
@@ -783,6 +796,24 @@ export default function NewEncounterPage() {
   };
 
   const handleSubmit = async () => {
+    // Children: doses need a weight, and any dose outside the drug's paediatric
+    // limits needs a reason (the server checks the same).
+    if (isPaediatric(patient?.dob)) {
+      const prescribed = rxLines.filter((l) => l.drugItemId && l.doseQty);
+      if (prescribed.length > 0 && !(parseFloat(dosingWeight) > 0)) {
+        const msg = "Enter the child's weight (kg) used for dosing in the prescriptions section.";
+        setError(msg);
+        toast.error(msg);
+        return;
+      }
+      const flagged = prescribed.find((l) => paedDoseInfo(l).warnings.length > 0 && !l.overrideReason?.trim());
+      if (flagged) {
+        const msg = `${flagged.drugName}: ${paedDoseInfo(flagged).warnings.join("; ")}. Correct the dose or give a reason.`;
+        setError(msg);
+        toast.error(msg);
+        return;
+      }
+    }
     if (consultationTypeRequired && !consultationType) {
       const msg = "Please select a Consultation Type before submitting.";
       setError(msg);
@@ -843,7 +874,10 @@ export default function NewEncounterPage() {
         frequency: l.frequency,
         duration: `${l.durationQty} ${l.durationUnit}`.trim(),
         quantity: l.quantity,
-        route: l.route
+        route: l.route,
+        ...(isPaediatric(patient?.dob)
+          ? { weightKgUsed: parseFloat(dosingWeight) > 0 ? parseFloat(dosingWeight) : undefined, doseOverrideReason: l.overrideReason?.trim() || undefined }
+          : {}),
       }));
       const regimenLines = expandLoadingDoseRegimens(loadingDoseRegimens, pharmacyDrugs);
       await api.post("/prescriptions", { encounterId, patientId, lines: [...mappedRx, ...regimenLines] });
@@ -1900,6 +1934,9 @@ export default function NewEncounterPage() {
               </Section> */}
 
               <Section title="Drug Prescriptions" icon="💊">
+                {isPaediatric(patient?.dob) && (
+                  <PaediatricWeightBar value={dosingWeight} onChange={setDosingWeight} vitalsWeight={currentVitals?.weight ?? null} />
+                )}
                 <div style={{ overflowX: "auto" }}>
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
                     <thead>
@@ -1985,6 +2022,14 @@ export default function NewEncounterPage() {
                                 ))}
                               </SearchableSelect>
                             </div>
+                            {isPaediatric(patient?.dob) && line.drugItemId && (
+                              <PaediatricDoseHint
+                                line={line}
+                                drug={pharmacyDrugs.find((d) => d.id === line.drugItemId)}
+                                weightKg={parseFloat(dosingWeight) > 0 ? parseFloat(dosingWeight) : null}
+                                onChange={(fields) => updateRxLine(i, fields)}
+                              />
+                            )}
                           </td>
                           <td style={{ padding: "6px 8px" }}>
                             <SearchableSelect className="form-control" value={line.frequency} onChange={(e) => updateRxLine(i, { frequency: e.target.value })}>
@@ -2023,7 +2068,7 @@ export default function NewEncounterPage() {
                     </tbody>
                   </table>
                 </div>
-                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setRxLines((p) => [...p, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral" }])}>+ Add Drug</button>
+                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setRxLines((p) => [...p, { drugItemId: "", drugName: "", doseQty: "", doseUnit: "mg", frequency: "", durationQty: "", durationUnit: "days", quantity: 1, route: "oral", mgPerKg: "", overrideReason: "" }])}>+ Add Drug</button>
                 {loadingDoseRegimens.map((regimen, i) => (
                   <LoadingDoseScheduleEntry
                     key={regimen.regimenGroupId}

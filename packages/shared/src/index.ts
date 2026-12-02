@@ -1049,3 +1049,79 @@ export function calculatePews(
   const complete = [behaviour, colour, crt, effort, o2].every((x) => x !== undefined);
   return { behaviour: b, cardiovascular, respiratory, total, level, advice, complete };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Weight-based (paediatric) dosing
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** "250mg/5ml" → { mg: 250, perMl: 5 }; "500 mg" → { mg: 500 }; "1 g" → { mg: 1000 }. */
+export function parseStrengthMg(strength: string | null | undefined): { mg: number; perMl?: number } | null {
+  if (!strength) return null;
+  const m = strength.toLowerCase().replace(/\s+/g, "").match(/^(\d+(?:\.\d+)?)(mg|g|mcg|microgram)(?:\/(\d+(?:\.\d+)?)?ml)?/);
+  if (!m) return null;
+  const amount = parseFloat(m[1]);
+  const mg = m[2] === "g" ? amount * 1000 : m[2] === "mcg" || m[2] === "microgram" ? amount / 1000 : amount;
+  const hasPerMl = /\/(\d+(?:\.\d+)?)?ml/.test(strength.toLowerCase().replace(/\s+/g, ""));
+  return hasPerMl ? { mg, perMl: m[3] ? parseFloat(m[3]) : 1 } : { mg };
+}
+
+/**
+ * A prescribed dose in mg, when it can be worked out: "500 mg", "1 g", "250 mcg";
+ * "5 ml" of a "250mg/5ml" liquid; "2 tablets" of a "500mg" tablet. Null otherwise.
+ */
+export function doseToMg(dose: string | null | undefined, strength?: string | null): number | null {
+  const d = (dose || "").toLowerCase().trim();
+  const m = d.match(/^(\d+(?:\.\d+)?)\s*([a-z]+)?/);
+  if (!m) return null;
+  const qty = parseFloat(m[1]);
+  const unit = m[2] || "";
+  if (unit === "mg") return qty;
+  if (unit === "g") return qty * 1000;
+  if (unit === "mcg" || unit === "microgram" || unit === "micrograms") return qty / 1000;
+  const s = parseStrengthMg(strength);
+  if (!s) return null;
+  if (unit === "ml" && s.perMl) return (qty * s.mg) / s.perMl;
+  if (/^(tab|tablet|tablets|tabs|cap|capsule|capsules|caps|sachet|sachets|suppositor)/.test(unit) && !s.perMl) return qty * s.mg;
+  return null;
+}
+
+/** The volume (ml) of a liquid that contains `mg`, when the strength is per ml. */
+export function mgToMl(mg: number, strength: string | null | undefined): number | null {
+  const s = parseStrengthMg(strength);
+  if (!s?.perMl || s.mg <= 0) return null;
+  return (mg * s.perMl) / s.mg;
+}
+
+/** Rounds a calculated dose to something measurable: 0.5 ml for oral liquids, 0.1 ml otherwise; whole mg. */
+export function roundDose(value: number, unit: "mg" | "ml", oralLiquid = true): number {
+  if (unit === "ml") return oralLiquid ? Math.round(value * 2) / 2 : Math.round(value * 10) / 10;
+  return value >= 10 ? Math.round(value) : Math.round(value * 10) / 10;
+}
+
+export interface PaediatricDoseCheck {
+  mgPerKg: number | null;
+  /** Reasons the dose needs the doctor's confirmation (empty when fine). */
+  warnings: string[];
+}
+
+/**
+ * Checks a child's dose against the drug's paediatric limits: above the maximum
+ * single dose, or more than 25% above / less than half of the usual mg/kg dose.
+ */
+export function checkPaediatricDose(p: {
+  doseMg: number | null;
+  weightKg: number | null;
+  usualMgPerKg?: number | null;
+  maxDoseMg?: number | null;
+}): PaediatricDoseCheck {
+  const warnings: string[] = [];
+  const mgPerKg = p.doseMg != null && p.weightKg ? Math.round((p.doseMg / p.weightKg) * 100) / 100 : null;
+  if (p.doseMg != null && p.maxDoseMg && p.doseMg > p.maxDoseMg + 1e-9) {
+    warnings.push(`Above the maximum single dose (${p.maxDoseMg} mg)`);
+  }
+  if (mgPerKg != null && p.usualMgPerKg) {
+    if (mgPerKg > p.usualMgPerKg * 1.25) warnings.push(`${mgPerKg} mg/kg is more than the usual ${p.usualMgPerKg} mg/kg`);
+    else if (mgPerKg < p.usualMgPerKg * 0.5) warnings.push(`${mgPerKg} mg/kg is less than half the usual ${p.usualMgPerKg} mg/kg`);
+  }
+  return { mgPerKg, warnings };
+}

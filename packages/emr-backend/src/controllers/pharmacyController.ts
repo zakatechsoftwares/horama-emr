@@ -6,6 +6,13 @@ import { NEAR_EXPIRY_DAYS } from "../services/stockAlertService";
 import { advanceVisitAfterClinicalWork } from "../services/visitProgressService";
 import { statusAfterCharge } from "../lib/invoiceStatus";
 
+// Optional positive number from a form field ("" / null / invalid → null).
+const optFloat = (v: unknown): number | null => {
+  if (v === undefined || v === null || v === "") return null;
+  const n = parseFloat(String(v));
+  return isNaN(n) || n <= 0 ? null : n;
+};
+
 const router = Router();
 router.use(authenticate);
 
@@ -136,6 +143,8 @@ router.post("/drugs", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async (req
         sellingPrice: sellingPrice !== undefined && sellingPrice !== null && sellingPrice !== "" ? parseFloat(sellingPrice) : null,
         category: category || null,
         requiresLoadingDose: !!requiresLoadingDose,
+        paedDoseMgPerKg: optFloat(req.body.paedDoseMgPerKg),
+        paedMaxDoseMg: optFloat(req.body.paedMaxDoseMg),
         isActive: false, // New drugs remain inactive until stock is received via receipt/inventory
       },
     });
@@ -198,6 +207,8 @@ router.patch("/drugs/:id", authorize(UserRole.PHARMACIST, UserRole.ADMIN), async
         ...(category !== undefined && { category }),
         ...(isActive !== undefined && { isActive }),
         ...(requiresLoadingDose !== undefined && { requiresLoadingDose }),
+        ...(req.body.paedDoseMgPerKg !== undefined && { paedDoseMgPerKg: optFloat(req.body.paedDoseMgPerKg) }),
+        ...(req.body.paedMaxDoseMg !== undefined && { paedMaxDoseMg: optFloat(req.body.paedMaxDoseMg) }),
       },
       include: { shopStock: true, storeStock: true },
     });

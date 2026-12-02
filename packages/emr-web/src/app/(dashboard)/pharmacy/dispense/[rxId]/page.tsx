@@ -13,6 +13,9 @@ interface PrescriptionLine {
   id: string;
   drugName: string;
   dose: string;
+  weightKgUsed?: number | null;
+  doseMgPerKg?: number | null;
+  doseOverrideReason?: string | null;
   frequency: string;
   duration: string;
   quantity: number;
@@ -317,6 +320,14 @@ export default function DispensePage() {
             <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
               {line.dose} · {line.frequency} · {line.duration} · {line.route}
             </div>
+            {(line.weightKgUsed != null || line.doseOverrideReason) && (
+              <div style={{ fontSize: "0.78rem", marginTop: 4, color: line.doseOverrideReason ? "var(--amber-400)" : "var(--teal-400)" }}>
+                🧒 Child dose
+                {line.weightKgUsed != null && <> · weight {line.weightKgUsed} kg</>}
+                {line.doseMgPerKg != null && <> · {line.doseMgPerKg} mg/kg</>}
+                {line.doseOverrideReason && <> · ⚠️ outside usual range — doctor&apos;s reason: &ldquo;{line.doseOverrideReason}&rdquo;</>}
+              </div>
+            )}
 
 
             <div style={{ display: "flex", gap: 16, marginTop: 8, fontSize: "0.82rem" }}>
