@@ -131,6 +131,11 @@ export default function NurseChartingPage() {
           <button className={`btn ${activeTab === "plan" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("plan")}>
             Doctor&apos;s Plan
           </button>
+          {childDob && (Date.now() - new Date(childDob).getTime()) / 86400000 < 90 && (
+            <a className="btn btn-secondary" href={`/nurse/scbu/${admissionId}`} style={{ borderColor: "var(--teal-400)" }}>
+              🍼 Newborn chart
+            </a>
+          )}
         </div>
 
         {/* Doctor's latest diagnosis and management plan, so the nurse charting

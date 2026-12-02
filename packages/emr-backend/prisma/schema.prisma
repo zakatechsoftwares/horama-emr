@@ -120,6 +120,8 @@ model User {
   anaesthesiaObservationsRecorded  AnaesthesiaObservation[] @relation("anaesthesiaObservationRecordedBy")
   anaesthesiaEventsRecorded        AnaesthesiaEvent[]   @relation("anaesthesiaEventRecordedBy")
   immunizationsGiven               Immunization[]       @relation("immunizationsGiven")
+  neonatalObsRecorded              NeonatalObservation[] @relation("neonatalObsRecordedBy")
+  bilirubinRecorded                BilirubinMeasurement[] @relation("bilirubinRecordedBy")
 
   fractureRecordsRecorded    FractureRecord[]     @relation("fractureRecordRecordedBy")
   physioSessionsAsTherapist  PhysioSession[]      @relation("physioSessionTherapist")
@@ -156,6 +158,8 @@ model Patient {
   // A child's parent/guardian when they are also registered here (e.g. a baby born
   // here → the mother). The guardian's name/phone are also kept in the next-of-kin fields.
   guardianPatientId     String?
+  // Newborns: gestation at birth (weeks, e.g. 36.4 = 36+3) — used for jaundice thresholds.
+  gestationAtBirthWeeks Float?
   guardian              Patient?           @relation("patientGuardian", fields: [guardianPatientId], references: [id])
   wards                 Patient[]          @relation("patientGuardian")
   gender                Gender?
@@ -209,6 +213,7 @@ model Patient {
   medicalReports        MedicalReport[]            @relation("patientMedicalReports")
   birthCertificates     BirthCertificate[]         @relation("motherBirthCertificates")
   immunizations         Immunization[]             @relation("patientImmunizations")
+  bilirubinMeasurements BilirubinMeasurement[]     @relation("patientBilirubin")
   deathCertificates     DeathCertificate[]         @relation("patientDeathCertificates")
 
   transfusionRequests   TransfusionRequest[]
@@ -626,6 +631,7 @@ model Admission {
   ward               Ward?             @relation(fields: [wardId], references: [id])
   progressNotes      Encounter[]       @relation("AdmissionEncounters")
   inpatientVitals    InpatientVitals[]
+  neonatalObservations NeonatalObservation[] @relation("admissionNeonatalObs")
   operationNotes     OperationNote[]   @relation("AdmissionOperationNotes")
 
   labourRecords      LabourRecord[]
@@ -2862,4 +2868,53 @@ model Immunization {
   @@unique([patientId, code])
   @@index([patientId])
   @@map("immunizations")
+}
+
+// Newborn (SCBU / NICU) chart: observations, feeds and output for an admitted baby.
+model NeonatalObservation {
+  id              String    @id @default(uuid())
+  admissionId     String
+  recordedById    String
+  recordedAt      DateTime  @default(now())
+  temperature     Float?
+  heartRate       Int?
+  respiratoryRate Int?
+  spo2            Float?
+  oxygen          String?   // "Room air", "Nasal 0.5 L/min", "CPAP"…
+  bloodGlucose    Float?    // mmol/L
+  weightG         Int?      // daily weight, grams
+  feedType        String?   // Breast, EBM, Formula, NG/OG tube, Cup, IV only
+  feedVolumeMl    Float?
+  ivFluidMl       Float?
+  vomitAspirate   String?
+  urine           Boolean?
+  stool           String?
+  jaundice        String?   // None, Face, Chest, Abdomen, Legs, Palms & soles
+  apnoea          Boolean?
+  phototherapy    Boolean?
+  cotOrIncubator  String?
+  notes           String?
+  admission       Admission @relation("admissionNeonatalObs", fields: [admissionId], references: [id])
+  recordedBy      User      @relation("neonatalObsRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([admissionId, recordedAt])
+  @@map("neonatal_observations")
+}
+
+// Serum / transcutaneous bilirubin for a newborn, plotted against NICE thresholds.
+model BilirubinMeasurement {
+  id           String    @id @default(uuid())
+  patientId    String
+  admissionId  String?
+  recordedById String
+  measuredAt   DateTime
+  valueUmolL   Float
+  method       String    @default("SERUM") // SERUM or TRANSCUTANEOUS
+  notes        String?
+  createdAt    DateTime  @default(now())
+  patient      Patient   @relation("patientBilirubin", fields: [patientId], references: [id])
+  recordedBy   User      @relation("bilirubinRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([patientId, measuredAt])
+  @@map("bilirubin_measurements")
 }

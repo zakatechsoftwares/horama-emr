@@ -33,6 +33,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Blood Transfusion", href: "/nurse/blood-transfusion", icon: "🩸" },
     { label: "IV/IM Administration", href: "/nurse/parenteral", icon: "💉" },
     { label: "Immunisations", href: "/nurse/immunisations", icon: "🧒" },
+    { label: "SCBU (Newborns)", href: "/nurse/scbu", icon: "🍼" },
     { label: "Requisitions", href: "/nurse/requisitions", icon: "🛒" },
   ],
   [UserRole.DOCTOR]: [
@@ -47,6 +48,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: "Discharge Summaries", href: "/doctor/discharge-summaries", icon: "📄" },
     { label: "Theater", href: "/doctor/theater", icon: "🔪" },
     { label: "Blood Transfusion", href: "/doctor/blood-transfusion", icon: "🩸" },
+    { label: "SCBU (Newborns)", href: "/doctor/scbu", icon: "🍼" },
   ],
   [UserRole.PHARMACIST]: [
     { label: "Dashboard & Queue", href: "/pharmacy", icon: "🏠" },
