@@ -14,7 +14,7 @@ router.get("/patient/:patientId", async (req: AuthRequest, res: Response) => {
       orderBy: { createdAt: "desc" },
       include: {
         createdBy: { select: { firstName: true, lastName: true } },
-        patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, gender: true } },
+        patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, dobEstimated: true, gender: true } },
       },
     });
     return res.json(consents);
@@ -47,7 +47,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
       where: { id: req.params.id as string },
       include: {
         createdBy: { select: { firstName: true, lastName: true } },
-        patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, gender: true } },
+        patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, dobEstimated: true, gender: true } },
       },
     });
     return res.json(consent);
@@ -109,7 +109,7 @@ router.post(
         },
         include: {
           createdBy: { select: { firstName: true, lastName: true } },
-          patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, gender: true } },
+          patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, dobEstimated: true, gender: true } },
         },
       });
 

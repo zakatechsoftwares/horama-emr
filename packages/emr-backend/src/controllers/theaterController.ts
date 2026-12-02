@@ -9,7 +9,7 @@ const router = Router();
 router.use(authenticate);
 
 const CASE_INCLUDE = {
-  patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, gender: true } },
+  patient: { select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, dobEstimated: true, gender: true } },
   theaterRoom: { select: { id: true, name: true } },
   surgeon: { select: { id: true, firstName: true, lastName: true } },
   anaesthetist: { select: { id: true, firstName: true, lastName: true } },

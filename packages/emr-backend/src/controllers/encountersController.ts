@@ -48,7 +48,7 @@ router.get("/recent/doctor", async (req: AuthRequest, res: Response) => {
     orderBy: { submittedAt: "desc" },
     include: {
       patient: {
-        select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, gender: true }
+        select: { id: true, hospitalNumber: true, firstName: true, lastName: true, dob: true, dobEstimated: true, gender: true }
       }
     }
   });

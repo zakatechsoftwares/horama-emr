@@ -16,7 +16,7 @@ const bloodUnitInclude = {
 };
 
 const requestInclude = {
-  patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true, bloodGroup: true } },
+  patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true, dobEstimated: true, bloodGroup: true } },
   requestedBy: { select: { firstName: true, lastName: true } },
   authorizedBy: { select: { firstName: true, lastName: true } },
   service: { select: { id: true, name: true, price: true } },
