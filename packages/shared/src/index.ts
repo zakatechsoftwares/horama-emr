@@ -859,3 +859,193 @@ export function dobFromEstimatedAge(years: number, months = 0, on: string | Date
   d.setUTCDate(Math.min(n.d, lastDay));
   return d.toISOString().slice(0, 10);
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Vital-sign normal ranges by age, and the Paediatric Early Warning Score (PEWS)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// Normal resting ranges follow the APLS (Advanced Paediatric Life Support) table.
+// They are screening guides — the flags draw the nurse's and doctor's eye, they
+// don't replace clinical judgement.
+
+export interface VitalRange { min: number; max: number }
+export interface VitalRanges {
+  label: string;
+  heartRate: VitalRange;
+  respiratoryRate: VitalRange;
+  systolicBp: VitalRange;
+  temperature: VitalRange;
+  /** SpO₂ at or above this is normal. */
+  spo2Min: number;
+}
+
+const TEMP_RANGE: VitalRange = { min: 36.0, max: 37.5 };
+
+/** Normal ranges for the patient's age (adult ranges from 16, or when age is unknown). */
+export function vitalRangesForAge(dob: string | Date | null | undefined, on: string | Date = new Date()): VitalRanges {
+  const a = ageParts(dob, on);
+  const row = (label: string, hr: [number, number], rr: [number, number], sbp: [number, number]): VitalRanges => ({
+    label,
+    heartRate: { min: hr[0], max: hr[1] },
+    respiratoryRate: { min: rr[0], max: rr[1] },
+    systolicBp: { min: sbp[0], max: sbp[1] },
+    temperature: TEMP_RANGE,
+    spo2Min: 94,
+  });
+  if (!a || a.years >= PAEDIATRIC_AGE_LIMIT_YEARS) return { ...row("Adult", [60, 100], [12, 20], [90, 140]), spo2Min: 95 };
+  if (a.totalDays <= 28) return row("Newborn", [110, 160], [40, 60], [60, 80]);
+  if (a.totalMonths < 12) return row("Under 1 year", [110, 160], [30, 40], [70, 90]);
+  if (a.years < 2) return row("1–2 years", [100, 150], [25, 35], [80, 95]);
+  if (a.years < 5) return row("2–5 years", [95, 140], [25, 30], [80, 100]);
+  if (a.years < 12) return row("5–12 years", [80, 120], [20, 25], [90, 110]);
+  return row("12–15 years", [60, 100], [15, 20], [100, 120]);
+}
+
+export type VitalFlag = "LOW" | "HIGH";
+export interface VitalsForFlags {
+  temperature?: number | null;
+  pulseRate?: number | null;
+  respiratoryRate?: number | null;
+  bloodPressureSystolic?: number | null;
+  spo2?: number | null;
+  muac?: number | null;
+}
+
+/** Which readings fall outside the normal range for the patient's age. */
+export function vitalFlags(v: VitalsForFlags | null | undefined, dob: string | Date | null | undefined, on: string | Date = new Date()): Partial<Record<keyof VitalsForFlags, VitalFlag>> {
+  const out: Partial<Record<keyof VitalsForFlags, VitalFlag>> = {};
+  if (!v) return out;
+  const r = vitalRangesForAge(dob, on);
+  const check = (key: keyof VitalsForFlags, range: VitalRange) => {
+    const x = v[key];
+    if (x == null || isNaN(Number(x))) return;
+    if (Number(x) < range.min) out[key] = "LOW";
+    else if (Number(x) > range.max) out[key] = "HIGH";
+  };
+  check("temperature", r.temperature);
+  check("pulseRate", r.heartRate);
+  check("respiratoryRate", r.respiratoryRate);
+  check("bloodPressureSystolic", r.systolicBp);
+  if (v.spo2 != null && Number(v.spo2) < r.spo2Min) out.spo2 = "LOW";
+  // MUAC (6–59 months): < 11.5 cm severe, 11.5–12.4 moderate acute malnutrition.
+  if (v.muac != null && Number(v.muac) < 12.5) out.muac = "LOW";
+  return out;
+}
+
+/** MUAC classification for children 6–59 months (WHO). */
+export function muacStatus(muacCm: number | null | undefined): { level: "SAM" | "MAM" | "NORMAL"; label: string } | null {
+  if (muacCm == null || isNaN(Number(muacCm))) return null;
+  const m = Number(muacCm);
+  if (m < 11.5) return { level: "SAM", label: "Severe acute malnutrition (MUAC < 11.5 cm)" };
+  if (m < 12.5) return { level: "MAM", label: "Moderate acute malnutrition (MUAC 11.5–12.4 cm)" };
+  return { level: "NORMAL", label: "Normal (MUAC ≥ 12.5 cm)" };
+}
+
+// ── PEWS (Brighton Paediatric Early Warning Score) ───────────────────────────
+
+export interface PewsOption { value: string; label: string; score: number }
+
+export const PEWS_OPTIONS = {
+  behaviour: [
+    { value: "PLAYING", label: "Playing / appropriate", score: 0 },
+    { value: "SLEEPING", label: "Sleeping", score: 1 },
+    { value: "IRRITABLE", label: "Irritable", score: 2 },
+    { value: "LETHARGIC", label: "Lethargic / confused / reduced response to pain", score: 3 },
+  ],
+  skinColour: [
+    { value: "PINK", label: "Pink", score: 0 },
+    { value: "PALE", label: "Pale", score: 1 },
+    { value: "GREY", label: "Grey", score: 2 },
+    { value: "MOTTLED", label: "Grey and mottled", score: 3 },
+  ],
+  capillaryRefill: [
+    { value: "1-2", label: "1–2 seconds", score: 0 },
+    { value: "3", label: "3 seconds", score: 1 },
+    { value: "4", label: "4 seconds", score: 2 },
+    { value: "5+", label: "5 seconds or more", score: 3 },
+  ],
+  respiratoryEffort: [
+    { value: "NORMAL", label: "Normal, no recession", score: 0 },
+    { value: "ACCESSORY", label: "Using accessory muscles", score: 1 },
+    { value: "RECESSION", label: "Recession / tracheal tug", score: 2 },
+    { value: "GRUNTING", label: "Sternal recession, tug or grunting", score: 3 },
+  ],
+  oxygen: [
+    { value: "NONE", label: "Room air", score: 0 },
+    { value: "LOW", label: "≥ 30% / 4 L/min", score: 1 },
+    { value: "MEDIUM", label: "≥ 40% / 6 L/min", score: 2 },
+    { value: "HIGH", label: "≥ 50% / 8 L/min", score: 3 },
+  ],
+} satisfies Record<string, PewsOption[]>;
+
+export interface PewsInput {
+  behaviour?: string | null;
+  skinColour?: string | null;
+  capillaryRefill?: string | null;
+  respiratoryEffort?: string | null;
+  oxygen?: string | null;
+}
+
+export interface PewsResult {
+  behaviour: number;
+  cardiovascular: number;
+  respiratory: number;
+  total: number;
+  level: "ROUTINE" | "WATCH" | "INFORM_DOCTOR" | "URGENT";
+  advice: string;
+  /** True when every observation needed for a score was entered. */
+  complete: boolean;
+}
+
+const optScore = (list: PewsOption[], v?: string | null) => list.find((o) => o.value === v)?.score;
+
+/**
+ * Brighton PEWS from the nurse's observations plus the heart and breathing rates
+ * (compared with the normal range for the child's age):
+ * - cardiovascular: worst of skin colour, capillary refill, and heart rate
+ *   (≥ 20 above normal = 2; ≥ 30 above normal or below normal = 3);
+ * - respiratory: worst of effort, oxygen need, and breathing rate
+ *   (> 10 above normal = 1; > 20 above = 2; ≥ 5 below normal = 3).
+ * Total 0–9: 0–2 routine, 3 watch closely, 4 inform the doctor, 5+ urgent review.
+ */
+export function calculatePews(
+  input: PewsInput,
+  vitals: { pulseRate?: number | null; respiratoryRate?: number | null },
+  dob: string | Date | null | undefined,
+  on: string | Date = new Date()
+): PewsResult {
+  const r = vitalRangesForAge(dob, on);
+  const behaviour = optScore(PEWS_OPTIONS.behaviour, input.behaviour);
+  const colour = optScore(PEWS_OPTIONS.skinColour, input.skinColour);
+  const crt = optScore(PEWS_OPTIONS.capillaryRefill, input.capillaryRefill);
+  const effort = optScore(PEWS_OPTIONS.respiratoryEffort, input.respiratoryEffort);
+  const o2 = optScore(PEWS_OPTIONS.oxygen, input.oxygen);
+
+  let hrScore = 0;
+  const hr = vitals.pulseRate;
+  if (hr != null) {
+    if (hr < r.heartRate.min || hr >= r.heartRate.max + 30) hrScore = 3;
+    else if (hr >= r.heartRate.max + 20) hrScore = 2;
+  }
+  let rrScore = 0;
+  const rr = vitals.respiratoryRate;
+  if (rr != null) {
+    if (rr <= r.respiratoryRate.min - 5) rrScore = 3;
+    else if (rr > r.respiratoryRate.max + 20) rrScore = 2;
+    else if (rr > r.respiratoryRate.max + 10) rrScore = 1;
+  }
+
+  const cardiovascular = Math.max(colour ?? 0, crt ?? 0, hrScore);
+  const respiratory = Math.max(effort ?? 0, o2 ?? 0, rrScore);
+  const b = behaviour ?? 0;
+  const total = b + cardiovascular + respiratory;
+  const level: PewsResult["level"] = total >= 5 ? "URGENT" : total === 4 ? "INFORM_DOCTOR" : total === 3 ? "WATCH" : "ROUTINE";
+  const advice = {
+    ROUTINE: "Routine observations.",
+    WATCH: "Increase observations; inform the nurse in charge.",
+    INFORM_DOCTOR: "Inform the doctor; repeat observations within 1 hour.",
+    URGENT: "Urgent medical review now.",
+  }[level];
+  const complete = [behaviour, colour, crt, effort, o2].every((x) => x !== undefined);
+  return { behaviour: b, cardiovascular, respiratory, total, level, advice, complete };
+}

@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { UserRole } from "@emr/shared";
+import { UserRole, ageParts, calculatePews, isPaediatric } from "@emr/shared";
 
 const router = Router();
 router.use(authenticate);
@@ -17,6 +17,7 @@ router.post(
       pulseRate, respiratoryRate, spo2, weight, height,
       painScore, gcs, bloodGlucose, notes,
       urinalysis, urinalysisProtein, urinalysisGlucose,
+      headCircumference, muac, pews,
     } = req.body;
 
     if (!visitId) return res.status(400).json({ error: "visitId required" });
@@ -28,6 +29,37 @@ router.post(
     ) {
       return res.status(400).json({ error: "Temperature, Weight, and Height are mandatory fields" });
     }
+
+    // Children (under 16): the PEWS observations are required, and head
+    // circumference under 2 years; the PEWS total is worked out here, not trusted
+    // from the browser.
+    const visitRow = await prisma.visit.findUnique({ where: { id: visitId }, select: { patient: { select: { dob: true } } } });
+    const dob = visitRow?.patient?.dob ?? null;
+    let pewsData: any = undefined;
+    let pewsScore: number | null | undefined = undefined;
+    if (isPaediatric(dob)) {
+      const age = ageParts(dob)!;
+      if (age.totalMonths < 24 && (headCircumference === undefined || headCircumference === null || headCircumference === "")) {
+        return res.status(400).json({ error: "Head circumference is required for children under 2 years" });
+      }
+      const result = calculatePews(pews || {}, { pulseRate, respiratoryRate }, dob);
+      if (!result.complete) {
+        return res.status(400).json({ error: "Complete the PEWS observations (behaviour, skin colour, capillary refill, breathing effort, oxygen) for this child" });
+      }
+      pewsData = {
+        behaviour: pews.behaviour, skinColour: pews.skinColour, capillaryRefill: pews.capillaryRefill,
+        respiratoryEffort: pews.respiratoryEffort, oxygen: pews.oxygen,
+        scores: { behaviour: result.behaviour, cardiovascular: result.cardiovascular, respiratory: result.respiratory },
+        level: result.level,
+      };
+      pewsScore = result.total;
+    }
+    const num = (v: any) => (v === undefined || v === null || v === "" || isNaN(Number(v)) ? null : Number(v));
+    const paediatricFields = {
+      headCircumference: num(headCircumference),
+      muac: num(muac),
+      ...(pewsData !== undefined ? { pews: pewsData, pewsScore } : {}),
+    };
 
     // Auto-calculate BMI
     const bmi = weight && height ? +(weight / (height / 100) ** 2).toFixed(1) : null;
@@ -45,6 +77,7 @@ router.post(
         pulseRate, respiratoryRate, spo2, weight, height, bmi,
         painScore, gcs, bloodGlucose, notes: notesStr,
         urinalysis: urinalysisStr, urinalysisProtein: urinalysisProteinStr, urinalysisGlucose: urinalysisGlucoseStr,
+        ...paediatricFields,
         recordedById: req.user!.id,
       },
       create: {
@@ -54,6 +87,7 @@ router.post(
         pulseRate, respiratoryRate, spo2, weight, height, bmi,
         painScore, gcs, bloodGlucose, notes: notesStr,
         urinalysis: urinalysisStr, urinalysisProtein: urinalysisProteinStr, urinalysisGlucose: urinalysisGlucoseStr,
+        ...paediatricFields,
       },
     });
 
