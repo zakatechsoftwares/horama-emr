@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import { externaliseImageUrl, isInlineImageRef, resolveImageUrl } from "../lib/inlineImages";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { notifyRoles, notifyUser, rolesForInvestigationCategories } from "../lib/notify";
@@ -1222,6 +1223,24 @@ router.get("/drive-file/:fileId", async (req: AuthRequest, res: Response) => {
 });
 
 // POST /api/investigations/:id/upload-image — Upload DICOM / Scan Image
+// GET /api/investigations/:id/inline-image/:imageId — a scan image kept in the
+// investigation_images table (see lib/inlineImages), as bytes.
+router.get("/:id/inline-image/:imageId", async (req: AuthRequest, res: Response) => {
+  try {
+    const row = await prisma.investigationImage.findUnique({ where: { id: req.params.imageId as string } });
+    if (!row || row.investigationId !== req.params.id) return res.status(404).json({ error: "Image not found" });
+    const m = row.dataUri.match(/^data:([^;,]+)?(;base64)?,(.*)$/s);
+    if (!m) return res.status(422).json({ error: "Stored image is not readable" });
+    const buf = m[2] ? Buffer.from(m[3], "base64") : Buffer.from(decodeURIComponent(m[3]), "utf8");
+    res.setHeader("Content-Type", row.mimeType || m[1] || "application/octet-stream");
+    res.setHeader("Cache-Control", "private, max-age=86400");
+    return res.send(buf);
+  } catch (err) {
+    console.error("inline-image error:", err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 router.post(
   "/:id/upload-image",
   authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTIST, UserRole.LAB_TECHNICIAN, UserRole.DOCTOR, UserRole.ADMIN),
@@ -1245,6 +1264,9 @@ router.post(
         console.warn("Drive upload fallback to data URI:", e.message);
         imageUrl = base64Data.startsWith("data:") ? base64Data : `data:${mimeType || "image/png"};base64,${base64Data}`;
       }
+      // Never keep the image inline in resultData (see lib/inlineImages).
+      const stored = await externaliseImageUrl(invId, imageUrl, mimeType);
+      imageUrl = stored.url;
 
       const isDicom = nameToUse.toLowerCase().endsWith(".dcm") || (mimeType || "").toLowerCase().includes("dicom");
 
@@ -1296,6 +1318,8 @@ router.delete(
       const existingImages = Array.isArray(existingData.images) ? existingData.images : [];
 
       const removedImage = existingImages.find((img: any) => img.id === imageId);
+      // The Voluson feed needs the real image data back, not the inline-image reference.
+      if (removedImage && isInlineImageRef(removedImage.url)) removedImage.url = await resolveImageUrl(removedImage.url);
       const filteredImages = existingImages.filter((img: any) => img.id !== imageId);
       const updatedResultData = {
         ...existingData,

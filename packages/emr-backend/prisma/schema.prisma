@@ -2758,3 +2758,21 @@ model BilirubinMeasurement {
   @@index([patientId, measuredAt])
   @@map("bilirubin_measurements")
 }
+
+// Scan images that couldn't go to Google Drive, kept here instead of inline in
+// Investigation.resultData (where one scan's base64 images reached 26 MB and every
+// list that included it ran the server out of memory). resultData.images[].url
+// holds "inline-image://<investigationId>/<id>"; GET /api/investigations/:id/
+// inline-image/:imageId serves the bytes. No foreign key, so deleting a draft
+// investigation is never blocked by its images.
+model InvestigationImage {
+  id              String   @id
+  investigationId String
+  mimeType        String?
+  dataUri         String
+  contentHash     String?  // md5 of dataUri — lets the Voluson feed match a scan to its image
+  createdAt       DateTime @default(now())
+
+  @@index([investigationId])
+  @@map("investigation_images")
+}
