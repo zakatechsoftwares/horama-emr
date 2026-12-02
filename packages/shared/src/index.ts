@@ -1127,3 +1127,95 @@ export function checkPaediatricDose(p: {
   }
   return { mgPerKg, warnings };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Immunisation — Nigerian National Programme on Immunization (NPI) routine schedule
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// Due dates are counted from the date of birth. `ageDays` is the recommended age;
+// a dose given late is still recorded against the same entry. Keep this in step
+// with the current NPHCDA schedule (states adding new vaccines, e.g. malaria or
+// HPV, can extend the list here).
+
+export interface VaccineDose {
+  /** Stable code stored on each immunisation record. */
+  code: string;
+  vaccine: string;
+  dose: string;
+  /** Recommended age, in days from birth. */
+  ageDays: number;
+  /** Label for the visit the dose belongs to ("Birth", "6 weeks", ...). */
+  visit: string;
+  route?: string;
+  /** Not given after this age (days), e.g. rotavirus; omitted when there's no limit. */
+  maxAgeDays?: number;
+  /** Only for girls (HPV). */
+  femaleOnly?: boolean;
+}
+
+const WK = 7, MO = 30.4375;
+
+export const NPI_SCHEDULE: VaccineDose[] = [
+  { code: "BCG", vaccine: "BCG", dose: "single", ageDays: 0, visit: "Birth", route: "Intradermal, left upper arm" },
+  { code: "OPV0", vaccine: "OPV", dose: "0 (birth)", ageDays: 0, visit: "Birth", route: "Oral", maxAgeDays: 14 },
+  { code: "HEPB0", vaccine: "Hepatitis B", dose: "birth dose", ageDays: 0, visit: "Birth", route: "IM, thigh", maxAgeDays: 14 },
+  { code: "OPV1", vaccine: "OPV", dose: "1", ageDays: 6 * WK, visit: "6 weeks", route: "Oral" },
+  { code: "PENTA1", vaccine: "Pentavalent (DTP-HepB-Hib)", dose: "1", ageDays: 6 * WK, visit: "6 weeks", route: "IM, left thigh" },
+  { code: "PCV1", vaccine: "Pneumococcal (PCV)", dose: "1", ageDays: 6 * WK, visit: "6 weeks", route: "IM, right thigh" },
+  { code: "ROTA1", vaccine: "Rotavirus", dose: "1", ageDays: 6 * WK, visit: "6 weeks", route: "Oral", maxAgeDays: 24 * MO },
+  { code: "OPV2", vaccine: "OPV", dose: "2", ageDays: 10 * WK, visit: "10 weeks", route: "Oral" },
+  { code: "PENTA2", vaccine: "Pentavalent (DTP-HepB-Hib)", dose: "2", ageDays: 10 * WK, visit: "10 weeks", route: "IM, left thigh" },
+  { code: "PCV2", vaccine: "Pneumococcal (PCV)", dose: "2", ageDays: 10 * WK, visit: "10 weeks", route: "IM, right thigh" },
+  { code: "ROTA2", vaccine: "Rotavirus", dose: "2", ageDays: 10 * WK, visit: "10 weeks", route: "Oral", maxAgeDays: 24 * MO },
+  { code: "OPV3", vaccine: "OPV", dose: "3", ageDays: 14 * WK, visit: "14 weeks", route: "Oral" },
+  { code: "PENTA3", vaccine: "Pentavalent (DTP-HepB-Hib)", dose: "3", ageDays: 14 * WK, visit: "14 weeks", route: "IM, left thigh" },
+  { code: "PCV3", vaccine: "Pneumococcal (PCV)", dose: "3", ageDays: 14 * WK, visit: "14 weeks", route: "IM, right thigh" },
+  { code: "ROTA3", vaccine: "Rotavirus", dose: "3", ageDays: 14 * WK, visit: "14 weeks", route: "Oral", maxAgeDays: 24 * MO },
+  { code: "IPV1", vaccine: "IPV (fractional)", dose: "1", ageDays: 14 * WK, visit: "14 weeks", route: "Intradermal, right upper arm" },
+  { code: "VITA1", vaccine: "Vitamin A", dose: "1", ageDays: 6 * MO, visit: "6 months", route: "Oral" },
+  { code: "MCV1", vaccine: "Measles", dose: "1", ageDays: 9 * MO, visit: "9 months", route: "Subcutaneous, left upper arm" },
+  { code: "YF", vaccine: "Yellow fever", dose: "single", ageDays: 9 * MO, visit: "9 months", route: "Subcutaneous, right upper arm" },
+  { code: "MENA", vaccine: "Meningitis A (MenAfriVac)", dose: "single", ageDays: 9 * MO, visit: "9 months", route: "IM, left thigh" },
+  { code: "IPV2", vaccine: "IPV (fractional)", dose: "2", ageDays: 9 * MO, visit: "9 months", route: "Intradermal, right upper arm" },
+  { code: "VITA2", vaccine: "Vitamin A", dose: "2", ageDays: 12 * MO, visit: "12 months", route: "Oral" },
+  { code: "MCV2", vaccine: "Measles", dose: "2", ageDays: 15 * MO, visit: "15 months", route: "Subcutaneous, left upper arm" },
+  { code: "HPV", vaccine: "HPV", dose: "single", ageDays: 9 * 365.25, visit: "9–14 years (girls)", route: "IM, upper arm", maxAgeDays: 15 * 365.25, femaleOnly: true },
+];
+
+export type VaccineStatus = "GIVEN" | "OVERDUE" | "DUE" | "UPCOMING" | "MISSED_WINDOW";
+
+export interface ImmunisationEntry extends VaccineDose {
+  dueDate: string; // yyyy-mm-dd
+  status: VaccineStatus;
+  givenAt?: string | null;
+}
+
+/**
+ * The child's schedule with each dose's due date and status: GIVEN (recorded),
+ * DUE (due date today or within the past 2 weeks), OVERDUE (more than 2 weeks
+ * late), UPCOMING, or MISSED_WINDOW (past its age limit, e.g. rotavirus after 24
+ * months). Girls-only doses are left out for boys.
+ */
+export function immunisationSchedule(
+  dob: string | Date | null | undefined,
+  gender: string | null | undefined,
+  given: { code: string; givenAt: string | Date }[],
+  on: string | Date = new Date()
+): ImmunisationEntry[] {
+  const birth = hospitalDate(dob ?? on);
+  const today = hospitalDate(on).dayNo;
+  const ageDays = dob ? today - birth.dayNo : 0;
+  const givenBy = new Map(given.map((g) => [g.code, g.givenAt]));
+  return NPI_SCHEDULE.filter((d) => !d.femaleOnly || gender === "FEMALE").map((d) => {
+    const dueDay = birth.dayNo + Math.round(d.ageDays);
+    const dueDate = new Date(dueDay * DAY_MS).toISOString().slice(0, 10);
+    const g = givenBy.get(d.code);
+    let status: VaccineStatus;
+    if (g) status = "GIVEN";
+    else if (d.maxAgeDays != null && ageDays > d.maxAgeDays) status = "MISSED_WINDOW";
+    else if (today < dueDay) status = "UPCOMING";
+    else if (today - dueDay > 14) status = "OVERDUE";
+    else status = "DUE";
+    return { ...d, dueDate, status, givenAt: g ? new Date(g).toISOString() : null };
+  });
+}
