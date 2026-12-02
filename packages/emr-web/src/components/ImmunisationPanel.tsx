@@ -1,10 +1,11 @@
 "use client";
 /**
  * A child's immunisation record against the Nigerian NPI schedule: each dose with
- * its due date and status (given / due / overdue / upcoming / missed window),
- * recording a dose (batch number required when given here; "given elsewhere" for
- * doses copied from the child's card), a WhatsApp reminder to the parent, and a
- * printable immunisation card.
+ * its due date and status (given / due / overdue / upcoming / missed window).
+ * Nurses (canRecord) record doses — batch number required when given here, "given
+ * elsewhere" for doses copied from the child's card — and can correct or remove a
+ * record for 24 hours after entering it; after that it is permanent. Doctors see the
+ * record read-only. Also: WhatsApp reminder to the parent (nurses), printable card.
  */
 import { Fragment, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,7 +14,11 @@ import toast from "react-hot-toast";
 import { api } from "@/lib/api";
 import { formatAge, type ImmunisationEntry, type VaccineStatus } from "@emr/shared";
 
-interface ImmRecord { id: string; code: string; givenAt: string; batchNo: string | null; site: string | null; givenElsewhere: boolean; givenBy?: { firstName: string; lastName: string } | null }
+interface ImmRecord {
+  id: string; code: string; givenAt: string; batchNo: string | null; site: string | null; notes?: string | null; givenElsewhere: boolean;
+  createdAt: string; editable: boolean; editableUntil: string;
+  givenBy?: { firstName: string; lastName: string } | null;
+}
 interface ImmData {
   patient: { id: string; firstName: string; lastName: string; hospitalNumber: string; dob: string | null; dobEstimated: boolean; gender: string | null; phone: string | null; nextOfKinFirstName: string | null; nextOfKinLastName: string | null; nextOfKinPhone: string | null };
   schedule: ImmunisationEntry[];
@@ -31,7 +36,7 @@ const STATUS: Record<VaccineStatus, { label: string; color: string; icon: string
 const ukDate = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("en-GB", { timeZone: "UTC" }) : "—");
 const todayIso = () => new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 10);
 
-export function ImmunisationPanel({ patientId, canRecord = true }: { patientId: string; canRecord?: boolean }) {
+export function ImmunisationPanel({ patientId, canRecord = false }: { patientId: string; canRecord?: boolean }) {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery<ImmData>({
     queryKey: ["immunisations", patientId],
@@ -39,6 +44,8 @@ export function ImmunisationPanel({ patientId, canRecord = true }: { patientId: 
     enabled: !!patientId,
   });
   const [open, setOpen] = useState<string | null>(null);
+  // When set, the open form corrects this existing record instead of adding one.
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({ givenAt: todayIso(), batchNo: "", site: "", notes: "", givenElsewhere: false });
   const [saving, setSaving] = useState(false);
   const [reminding, setReminding] = useState(false);
@@ -56,9 +63,15 @@ export function ImmunisationPanel({ patientId, canRecord = true }: { patientId: 
     if (!form.givenElsewhere && !form.batchNo.trim()) return toast.error("Enter the vaccine batch number");
     setSaving(true);
     try {
-      await api.post(`/immunizations/patient/${patientId}`, { code, ...form });
-      toast.success("Vaccine recorded");
+      if (editingId) {
+        await api.patch(`/immunizations/${editingId}`, form);
+        toast.success("Vaccine record corrected");
+      } else {
+        await api.post(`/immunizations/patient/${patientId}`, { code, ...form });
+        toast.success("Vaccine recorded");
+      }
       setOpen(null);
+      setEditingId(null);
       setForm({ givenAt: todayIso(), batchNo: "", site: "", notes: "", givenElsewhere: false });
       qc.invalidateQueries({ queryKey: ["immunisations", patientId] });
       qc.invalidateQueries({ queryKey: ["immunisations-due"] });
@@ -69,8 +82,15 @@ export function ImmunisationPanel({ patientId, canRecord = true }: { patientId: 
     }
   };
 
+  const startEdit = (rec: ImmRecord) => {
+    setEditingId(rec.id);
+    setOpen(rec.code);
+    setForm({ givenAt: new Date(rec.givenAt).toISOString().slice(0, 10), batchNo: rec.batchNo || "", site: rec.site || "", notes: rec.notes || "", givenElsewhere: rec.givenElsewhere });
+  };
+  const until = (rec: ImmRecord) => new Date(rec.editableUntil).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+
   const remove = async (rec: ImmRecord) => {
-    if (!confirm("Remove this vaccine record? Only do this if it was entered by mistake.")) return;
+    if (!confirm("Remove this vaccine record? Only do this if it was entered by mistake (possible within 24 hours of recording).")) return;
     try {
       await api.delete(`/immunizations/${rec.id}`);
       qc.invalidateQueries({ queryKey: ["immunisations", patientId] });
@@ -108,6 +128,11 @@ export function ImmunisationPanel({ patientId, canRecord = true }: { patientId: 
         </div>
       </div>
 
+      {!canRecord && (
+        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: 8 }}>
+          Read-only — vaccines are given and recorded by the nurses (at vitals or on the Immunisations page).
+        </div>
+      )}
       <div style={{ overflowX: "auto" }}>
         <table className="emr-table" style={{ fontSize: "0.8rem" }}>
           <thead>
@@ -128,15 +153,27 @@ export function ImmunisationPanel({ patientId, canRecord = true }: { patientId: 
                       {rec ? (
                         <>
                           {ukDate(rec.givenAt)}{rec.batchNo ? ` · batch ${rec.batchNo}` : ""}{rec.givenElsewhere ? " · given elsewhere" : ""}
+                          {rec.givenBy && <span style={{ color: "var(--text-muted)" }}> · recorded by {rec.givenBy.firstName} {rec.givenBy.lastName}</span>}
                         </>
                       ) : "—"}
                     </td>
                     {canRecord && (
                       <td style={{ whiteSpace: "nowrap" }}>
                         {rec ? (
-                          <button type="button" onClick={() => remove(rec)} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "0.72rem" }} title="Remove (entered by mistake)">✕</button>
+                          rec.editable ? (
+                            <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                              {open === e.code ? (
+                                <button type="button" className="btn btn-secondary btn-sm" style={{ padding: "2px 8px", fontSize: "0.72rem" }} onClick={() => { setOpen(null); setEditingId(null); }}>Cancel</button>
+                              ) : (
+                                <button type="button" className="btn btn-secondary btn-sm" style={{ padding: "2px 8px", fontSize: "0.72rem" }} onClick={() => startEdit(rec)} title={`Editable until ${until(rec)}`}>Edit</button>
+                              )}
+                              <button type="button" onClick={() => remove(rec)} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: "0.72rem" }} title={`Remove (entered by mistake) — possible until ${until(rec)}`}>✕</button>
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }} title="Records can only be changed within 24 hours of being recorded">🔒 permanent</span>
+                          )
                         ) : e.status !== "UPCOMING" || open === e.code ? (
-                          <button type="button" className="btn btn-secondary btn-sm" style={{ padding: "2px 8px", fontSize: "0.72rem" }} onClick={() => setOpen(open === e.code ? null : e.code)}>
+                          <button type="button" className="btn btn-secondary btn-sm" style={{ padding: "2px 8px", fontSize: "0.72rem" }} onClick={() => { setEditingId(null); setForm({ givenAt: todayIso(), batchNo: "", site: "", notes: "", givenElsewhere: false }); setOpen(open === e.code ? null : e.code); }}>
                             {open === e.code ? "Cancel" : "Record"}
                           </button>
                         ) : null}
@@ -164,7 +201,7 @@ export function ImmunisationPanel({ patientId, canRecord = true }: { patientId: 
                             Given elsewhere (from the child&apos;s card)
                           </label>
                           <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => save(e.code)}>
-                            {saving ? "Saving…" : `Save ${e.vaccine} (${e.dose})`}
+                            {saving ? "Saving…" : editingId ? `Save correction` : `Save ${e.vaccine} (${e.dose})`}
                           </button>
                         </div>
                       </td>
