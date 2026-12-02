@@ -1,4 +1,5 @@
 "use client";
+import { childRangeTemplate, daysToAge, ageToDays } from "@/lib/childLabRanges";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -12,6 +13,10 @@ import { matchesSearch } from "@/lib/search";
 interface NamedRange {
   label: string;
   rangeText: string;
+  // Who the range applies to (optional): age band [minAgeDays, maxAgeDays) and sex.
+  minAgeDays?: number | null;
+  maxAgeDays?: number | null;
+  sex?: string | null;
 }
 
 interface LabParameter {
@@ -44,6 +49,25 @@ const LAB_DISCIPLINE_LABELS: Record<string, string> = {
 type ParamFormData = { name: string; unit: string; refRange: string; referenceRanges: NamedRange[]; criticalLow: string; criticalHigh: string };
 
 const EMPTY_FORM: ParamFormData = { name: "", unit: "", refRange: "", referenceRanges: [], criticalLow: "", criticalHigh: "" };
+
+
+/** Age bound edited as a number + unit, stored in days. */
+function AgeBoundInput({ days, onChange }: { days: number | null; onChange: (d: number | null) => void }) {
+  const init = daysToAge(days);
+  const [value, setValue] = useState(init.value);
+  const [unit, setUnit] = useState<"days" | "months" | "years">(init.unit);
+  const push = (v: string, u: typeof unit) => { setValue(v); setUnit(u); onChange(ageToDays(v, u)); };
+  return (
+    <span style={{ display: "inline-flex", gap: 4 }}>
+      <input type="number" min={0} step="any" className="form-control" style={{ width: 70, padding: "2px 6px" }} value={value} onChange={(e) => push(e.target.value, unit)} />
+      <select className="form-control" style={{ width: 90, padding: "2px 6px" }} value={unit} onChange={(e) => push(value, e.target.value as typeof unit)}>
+        <option value="days">days</option>
+        <option value="months">months</option>
+        <option value="years">years</option>
+      </select>
+    </span>
+  );
+}
 
 export default function LabParametersPage() {
   const qc = useQueryClient();
@@ -502,40 +526,63 @@ function ParameterModal({
             <div>
               <label className="form-label">Named Reference Ranges <span style={{ color: "var(--text-muted)", fontWeight: 400, textTransform: "none" }}>(optional — e.g. Male/Female/Child)</span></label>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {formData.referenceRanges.map((r, i) => (
-                  <div key={i} style={{ display: "flex", gap: 6 }}>
-                    <input
-                      className="form-control"
-                      placeholder="Label (e.g. Male)"
-                      value={r.label}
-                      onChange={(e) => setFormData({ ...formData, referenceRanges: formData.referenceRanges.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })}
-                      style={{ flex: "0 1 120px" }}
-                    />
-                    <input
-                      className="form-control"
-                      placeholder="Range (e.g. 13.5 - 17.5 g/dL)"
-                      value={r.rangeText}
-                      onChange={(e) => setFormData({ ...formData, referenceRanges: formData.referenceRanges.map((x, j) => (j === i ? { ...x, rangeText: e.target.value } : x)) })}
-                      style={{ flex: 1 }}
-                    />
+                {formData.referenceRanges.map((r, i) => {
+                  const upd = (f: Partial<NamedRange>) => setFormData({ ...formData, referenceRanges: formData.referenceRanges.map((x, j) => (j === i ? { ...x, ...f } : x)) });
+                  return (
+                    <div key={i} style={{ display: "flex", flexDirection: "column", gap: 4, padding: 8, borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <input className="form-control" placeholder="Label (e.g. Male, 2–6 years)" value={r.label} onChange={(e) => upd({ label: e.target.value })} style={{ flex: "0 1 170px" }} />
+                        <input className="form-control" placeholder="Range (e.g. 13.5 - 17.5)" value={r.rangeText} onChange={(e) => upd({ rangeText: e.target.value })} style={{ flex: 1 }} />
+                        <button type="button" className="btn btn-danger btn-sm" onClick={() => setFormData({ ...formData, referenceRanges: formData.referenceRanges.filter((_, j) => j !== i) })}>✕</button>
+                      </div>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                        <span>Applies to</span>
+                        <select className="form-control" style={{ width: 110, padding: "2px 6px" }} value={r.sex || ""} onChange={(e) => upd({ sex: e.target.value || null })}>
+                          <option value="">both sexes</option>
+                          <option value="MALE">males</option>
+                          <option value="FEMALE">females</option>
+                        </select>
+                        <span>aged from</span>
+                        <AgeBoundInput days={r.minAgeDays ?? null} onChange={(d) => upd({ minAgeDays: d })} />
+                        <span>up to (not incl.)</span>
+                        <AgeBoundInput days={r.maxAgeDays ?? null} onChange={(d) => upd({ maxAgeDays: d })} />
+                        <span>— leave blank for any age</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setFormData({ ...formData, referenceRanges: [...formData.referenceRanges, { label: "", rangeText: "" }] })}
+                >
+                  + Add Named Range
+                </button>
+                {(() => {
+                  const t = childRangeTemplate(formData.name);
+                  if (!t) return null;
+                  const unitOk = !formData.unit || t.unitHint.test(formData.unit);
+                  return (
                     <button
                       type="button"
-                      className="btn btn-danger btn-sm"
-                      onClick={() => setFormData({ ...formData, referenceRanges: formData.referenceRanges.filter((_, j) => j !== i) })}
+                      className="btn btn-secondary btn-sm"
+                      title="Harriet Lane Handbook children's ranges — check against your analyser before saving"
+                      onClick={() => {
+                        if (!unitOk && !confirm(`These children's ranges are in ${t.unitLabel}, but this parameter's unit is "${formData.unit}". Add them anyway?`)) return;
+                        const existing = new Set(formData.referenceRanges.map((x) => x.label));
+                        setFormData({ ...formData, referenceRanges: [...formData.referenceRanges, ...t.ranges.filter((x) => !existing.has(x.label))] });
+                      }}
                     >
-                      ✕
+                      🧒 Add children&apos;s ranges ({t.unitLabel})
                     </button>
-                  </div>
-                ))}
+                  );
+                })()}
               </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ marginTop: 8 }}
-                onClick={() => setFormData({ ...formData, referenceRanges: [...formData.referenceRanges, { label: "", rangeText: "" }] })}
-              >
-                + Add Named Range
-              </button>
+              <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 4 }}>
+                When ranges are marked with an age band or sex, the result form picks the one that fits the patient (e.g. a 3-year-old gets the 2–6 years range) and prints only that one. Children&apos;s ranges added here are a starting point (Harriet Lane Handbook) — check them against your analyser before saving.
+              </div>
             </div>
             <div>
               <label className="form-label">Critical Limits <span style={{ color: "var(--text-muted)", fontWeight: 400, textTransform: "none" }}>(optional — results beyond these are flagged CRITICAL and the doctor is alerted)</span></label>
