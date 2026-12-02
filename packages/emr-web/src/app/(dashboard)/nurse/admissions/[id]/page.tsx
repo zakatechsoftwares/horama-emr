@@ -7,6 +7,8 @@ import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
 import { LatestDiagnosis, LatestPlan } from "@/components/LatestDiagnosis";
 import { FetalHeartSoundsField } from "@/components/FetalHeartSoundsField";
+import { PewsFields, emptyPews, pewsColor, type PewsValue } from "@/components/PewsFields";
+import { AGE_BAND_LABELS, ageBand, calculatePews, formatAge, isPaediatric, vitalFlags, vitalRangesForAge } from "@emr/shared";
 
 export default function NurseChartingPage() {
   const params = useParams();
@@ -23,6 +25,7 @@ export default function NurseChartingPage() {
     oralFluid: "", ivFluid: "", urineOutput: "", drainOutput: "", bowels: "", fetalHeartRate: "", notes: ""
   });
   const [savingVitals, setSavingVitals] = useState(false);
+  const [pews, setPews] = useState<PewsValue>(emptyPews());
 
   // Fetch admission
   const { data: admission } = useQuery({
@@ -42,8 +45,28 @@ export default function NurseChartingPage() {
     queryFn: () => api.get(`/inpatient/admissions/${admissionId}/prescriptions`).then(r => r.data),
   });
 
+  // Children (under 16): ranges for their age, and PEWS whenever heart or breathing rate is charted.
+  const childDob = admission?.patient?.dob ?? null;
+  const isChild = isPaediatric(childDob);
+  const ranges = vitalRangesForAge(childDob);
+  const num = (v: string) => (v === "" || isNaN(Number(v)) ? null : Number(v));
+  const flags = vitalFlags({ temperature: num(vForm.temperature), pulseRate: num(vForm.pulseRate), respiratoryRate: num(vForm.respiratoryRate), bloodPressureSystolic: num(vForm.bloodPressureSystolic), spo2: num(vForm.spo2) }, childDob);
+  const needsPews = isChild && (vForm.pulseRate !== "" || vForm.respiratoryRate !== "");
+  const pewsResult = calculatePews(pews, { pulseRate: num(vForm.pulseRate), respiratoryRate: num(vForm.respiratoryRate) }, childDob);
+  const hint = (k: keyof typeof flags, r: { min: number; max: number }) =>
+    isChild || flags[k] ? (
+      <div style={{ fontSize: "0.68rem", marginTop: 2, color: flags[k] ? "var(--red-400)" : "var(--text-muted)", fontWeight: flags[k] ? 600 : 400 }}>
+        {flags[k] === "HIGH" ? "↑ " : flags[k] === "LOW" ? "↓ " : ""}normal {r.min}–{r.max}
+      </div>
+    ) : null;
+  const flagStyle = (k: keyof typeof flags) => (flags[k] ? { borderColor: "var(--red-400)" } : undefined);
+
   const submitVitals = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (needsPews && !pewsResult.complete) {
+      toast.error("Complete all the PEWS observations for this child before saving.");
+      return;
+    }
     setSavingVitals(true);
     try {
       const payload: any = {};
@@ -51,15 +74,20 @@ export default function NurseChartingPage() {
       for (const [k, v] of Object.entries(vForm)) {
         if (v !== "") payload[k] = stringFields.includes(k) ? v : Number(v);
       }
-      await api.post(`/inpatient/admissions/${admissionId}/vitals`, payload);
+      if (needsPews) payload.pews = pews;
+      const saved = await api.post(`/inpatient/admissions/${admissionId}/vitals`, payload);
+      if (saved.data?.pewsScore != null && saved.data.pewsScore >= 5) {
+        toast.error(`PEWS ${saved.data.pewsScore}: urgent medical review — the doctors have been alerted.`, { duration: 8000 });
+      }
+      setPews(emptyPews());
       refetchVitals();
       setVForm({
         temperature: "", bloodPressureSystolic: "", bloodPressureDiastolic: "",
         pulseRate: "", respiratoryRate: "", spo2: "", painScore: "", gcs: "", bloodGlucose: "",
         oralFluid: "", ivFluid: "", urineOutput: "", drainOutput: "", bowels: "", fetalHeartRate: "", notes: ""
       });
-    } catch (err) {
-      toast.error("Failed to save vitals");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Failed to save vitals");
     } finally {
       setSavingVitals(false);
     }
@@ -129,19 +157,35 @@ export default function NurseChartingPage() {
             <div className="max-lg:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "350px 1fr", gap: 24 }}>
             <div className="glass animate-fade-up" style={{ padding: 20, display: "flex", flexDirection: "column" }}>
               <h3 style={{ margin: "0 0 16px 0", fontSize: "1.1rem" }}>Record New Entry</h3>
+              {isChild && ageBand(childDob) && (
+                <div style={{ marginBottom: 12, padding: "8px 12px", borderRadius: "var(--radius-md)", background: "rgba(56,189,248,0.08)", border: "1px solid rgba(56,189,248,0.25)", fontSize: "0.78rem" }}>
+                  🧒 <strong>Child — {formatAge(childDob, { estimated: admission.patient?.dobEstimated })}</strong> ({AGE_BAND_LABELS[ageBand(childDob)!]}). Normal ranges for this age are shown; PEWS 5+ alerts the doctors.
+                </div>
+              )}
               <form id="vitals-form" onSubmit={submitVitals} style={{ display: "flex", flexDirection: "column", gap: 12, flex: 1 }}>
                 <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                  <div><label className="form-label">Temp (°C)</label><input type="number" step="0.1" className="form-control" value={vForm.temperature} onChange={e => setVForm(p => ({...p, temperature: e.target.value}))} /></div>
-                  <div><label className="form-label">Pulse (bpm)</label><input type="number" className="form-control" value={vForm.pulseRate} onChange={e => setVForm(p => ({...p, pulseRate: e.target.value}))} /></div>
-                  <div><label className="form-label">Resp Rate</label><input type="number" className="form-control" value={vForm.respiratoryRate} onChange={e => setVForm(p => ({...p, respiratoryRate: e.target.value}))} /></div>
-                  <div><label className="form-label">SpO2 (%)</label><input type="number" className="form-control" value={vForm.spo2} onChange={e => setVForm(p => ({...p, spo2: e.target.value}))} /></div>
-                  <div><label className="form-label">BP Systolic</label><input type="number" className="form-control" value={vForm.bloodPressureSystolic} onChange={e => setVForm(p => ({...p, bloodPressureSystolic: e.target.value}))} /></div>
+                  <div><label className="form-label">Temp (°C)</label><input type="number" step="0.1" className="form-control" style={flagStyle("temperature")} value={vForm.temperature} onChange={e => setVForm(p => ({...p, temperature: e.target.value}))} />{flags.temperature && hint("temperature", ranges.temperature)}</div>
+                  <div><label className="form-label">Pulse (bpm)</label><input type="number" className="form-control" style={flagStyle("pulseRate")} value={vForm.pulseRate} onChange={e => setVForm(p => ({...p, pulseRate: e.target.value}))} />{hint("pulseRate", ranges.heartRate)}</div>
+                  <div><label className="form-label">Resp Rate</label><input type="number" className="form-control" style={flagStyle("respiratoryRate")} value={vForm.respiratoryRate} onChange={e => setVForm(p => ({...p, respiratoryRate: e.target.value}))} />{hint("respiratoryRate", ranges.respiratoryRate)}</div>
+                  <div><label className="form-label">SpO2 (%)</label><input type="number" className="form-control" style={flagStyle("spo2")} value={vForm.spo2} onChange={e => setVForm(p => ({...p, spo2: e.target.value}))} />{flags.spo2 && <div style={{ fontSize: "0.68rem", marginTop: 2, color: "var(--red-400)", fontWeight: 600 }}>↓ normal ≥ {ranges.spo2Min}</div>}</div>
+                  <div><label className="form-label">BP Systolic</label><input type="number" className="form-control" style={flagStyle("bloodPressureSystolic")} value={vForm.bloodPressureSystolic} onChange={e => setVForm(p => ({...p, bloodPressureSystolic: e.target.value}))} />{hint("bloodPressureSystolic", ranges.systolicBp)}</div>
                   <div><label className="form-label">BP Diastolic</label><input type="number" className="form-control" value={vForm.bloodPressureDiastolic} onChange={e => setVForm(p => ({...p, bloodPressureDiastolic: e.target.value}))} /></div>
                   <div><label className="form-label">Pain (0-10)</label><input type="number" className="form-control" value={vForm.painScore} onChange={e => setVForm(p => ({...p, painScore: e.target.value}))} /></div>
                   <div><label className="form-label">GCS (3-15)</label><input type="number" className="form-control" value={vForm.gcs} onChange={e => setVForm(p => ({...p, gcs: e.target.value}))} /></div>
                 </div>
 
-                {admission.patient?.gender === "FEMALE" && (
+                {isChild && (
+                  <div>
+                    <h4 style={{ margin: "6px 0 4px 0", borderBottom: "1px solid var(--border-color)", paddingBottom: 5 }}>🧒 PEWS</h4>
+                    {needsPews ? (
+                      <PewsFields value={pews} onChange={setPews} result={pewsResult} />
+                    ) : (
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Enter heart or breathing rate to score PEWS (required for a set of observations).</div>
+                    )}
+                  </div>
+                )}
+
+                {admission.patient?.gender === "FEMALE" && !isChild && (
                   <FetalHeartSoundsField value={vForm.fetalHeartRate} onChange={(v) => setVForm((p) => ({ ...p, fetalHeartRate: v }))} />
                 )}
 
@@ -201,6 +245,7 @@ export default function NurseChartingPage() {
                           <td>{v.bloodPressureSystolic ? `${v.bloodPressureSystolic}/${v.bloodPressureDiastolic}` : "-"}</td>
                           <td>
                             <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                              {v.pewsScore != null && <span style={{ fontWeight: 700, color: pewsColor(v.pewsScore) }}>PEWS: {v.pewsScore}/9{v.pewsScore >= 5 ? " ⚠️" : ""}<br/></span>}
                               {v.painScore !== null && <span>Pain: {v.painScore}/10<br/></span>}
                               {v.gcs !== null && <span>GCS: {v.gcs}/15<br/></span>}
                               {v.bloodGlucose !== null && <span>Gluc: {v.bloodGlucose}<br/></span>}

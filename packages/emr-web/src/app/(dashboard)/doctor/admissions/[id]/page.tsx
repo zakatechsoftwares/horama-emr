@@ -1,4 +1,5 @@
 "use client";
+import { pewsColor } from "@/components/PewsFields";
 import { PaediatricDoseHint, PaediatricWeightBar, paediatricDoseInfo } from "@/components/PaediatricDosing";
 import { formatAge, isPaediatric } from "@emr/shared";
 import { useState, useEffect, useMemo } from "react";
@@ -1366,6 +1367,7 @@ export default function DoctorWardRoundPage() {
                         <td>{v.bloodPressureSystolic ? `${v.bloodPressureSystolic}/${v.bloodPressureDiastolic}` : "-"}</td>
                         <td>
                           <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                            {v.pewsScore != null && <span style={{ fontWeight: 700, color: pewsColor(v.pewsScore) }}>PEWS: {v.pewsScore}/9{v.pewsScore >= 5 ? " ⚠️ urgent review" : ""}<br/></span>}
                             {v.painScore !== null && <span>Pain: {v.painScore}/10<br/></span>}
                             {v.gcs !== null && <span>GCS: {v.gcs}/15<br/></span>}
                             {v.bloodGlucose !== null && <span>Gluc: {v.bloodGlucose}<br/></span>}

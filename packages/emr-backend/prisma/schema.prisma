@@ -1071,6 +1071,9 @@ model InpatientVitals {
   // (140 bpm)") -- an admitted obstetric patient's ward vitals chart needs the same
   // field, not a separate one, so FetalHeartSoundsField can be reused as-is.
   fetalHeartRate         String?
+  // Children (under 16): PEWS observations and total, as on triage vitals.
+  pews                   Json?
+  pewsScore              Int?
   notes                  String?
   recordedAt             DateTime  @default(now())
   admission              Admission @relation(fields: [admissionId], references: [id])
