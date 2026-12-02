@@ -98,7 +98,7 @@ export default function NurseImmunisationsPage() {
                   {openId === r.patient.id && (
                     <tr>
                       <td colSpan={5} style={{ background: "rgba(255,255,255,0.02)" }}>
-                        <ImmunisationPanel patientId={r.patient.id} />
+                        <ImmunisationPanel patientId={r.patient.id} canRecord />
                         <div style={{ textAlign: "right", marginTop: 8 }}>
                           <button type="button" className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh list</button>
                         </div>

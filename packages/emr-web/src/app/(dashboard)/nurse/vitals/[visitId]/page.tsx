@@ -1,4 +1,5 @@
 "use client";
+import { ImmunisationPanel } from "@/components/ImmunisationPanel";
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -330,6 +331,18 @@ export default function RecordVitalsPage() {
             </div>
           </div>
         </form>
+
+        {/* Immunisations — children under 16: the nurse checks and records vaccines at
+            this visit (saved straight away, separate from the vitals). */}
+        {isChild && visit?.patientId && (
+          <div className="glass animate-fade-up" style={{ padding: 28, maxWidth: 800, marginTop: 20 }}>
+            <h4 style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--teal-400)", margin: "0 0 4px" }}>💉 Immunisations (NPI schedule)</h4>
+            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: 12 }}>
+              Check the child&apos;s card: record vaccines given today (batch number required) and any given elsewhere. Each record saves immediately and can be corrected for 24 hours; after that it is permanent.
+            </div>
+            <ImmunisationPanel patientId={visit.patientId} canRecord />
+          </div>
+        )}
       </div>
       
       {showPrescribe && visit && (

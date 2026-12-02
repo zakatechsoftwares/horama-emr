@@ -462,7 +462,7 @@ export default function DoctorPatientProfilePage() {
         )}
         {isPaediatric(patient.dob) && (
           <div className="glass animate-fade-up" style={{ marginTop: 16, padding: 20 }}>
-            <div className="section-title" style={{ marginBottom: 12 }}>💉 Immunisations (NPI)</div>
+            <div className="section-title" style={{ marginBottom: 12 }}>💉 Immunisations (recorded by nurses)</div>
             <ImmunisationPanel patientId={patient.id} />
           </div>
         )}
