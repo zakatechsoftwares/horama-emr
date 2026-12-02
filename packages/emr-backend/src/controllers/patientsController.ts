@@ -169,6 +169,32 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 });
 
 // GET /api/patients/:id — full profile
+// GET /api/patients/:id/growth — a child's measurements over time for the WHO growth
+// charts: every triage vitals record with a weight, length/height or head
+// circumference, plus the birth weight when the baby was delivered here.
+router.get("/:id/growth", async (req: AuthRequest, res: Response) => {
+  const patientId = req.params.id as string;
+  const patient = await prisma.patient.findUnique({
+    where: { id: patientId },
+    select: { id: true, dob: true, dobEstimated: true, gender: true, bornInDeliveries: { select: { babyBirthWeightG: true, deliveryDatetime: true } } },
+  });
+  if (!patient) return res.status(404).json({ error: "Patient not found" });
+  const vitals = await prisma.vitalSigns.findMany({
+    where: { visit: { patientId }, OR: [{ weight: { not: null } }, { height: { not: null } }, { headCircumference: { not: null } }] },
+    orderBy: { recordedAt: "asc" },
+    select: { recordedAt: true, weight: true, height: true, headCircumference: true, muac: true },
+  });
+  const points: { date: Date; weight: number | null; height: number | null; headCircumference: number | null; muac: number | null; source: string }[] = [];
+  const birth = patient.bornInDeliveries.find((d) => d.babyBirthWeightG != null);
+  if (birth) {
+    points.push({ date: birth.deliveryDatetime, weight: Number(birth.babyBirthWeightG) / 1000, height: null, headCircumference: null, muac: null, source: "Birth" });
+  }
+  for (const v of vitals) {
+    points.push({ date: v.recordedAt, weight: v.weight, height: v.height, headCircumference: v.headCircumference, muac: v.muac, source: "Clinic" });
+  }
+  return res.json({ dob: patient.dob, dobEstimated: patient.dobEstimated, gender: patient.gender, points });
+});
+
 router.get("/:id", async (req: AuthRequest, res: Response) => {
   const patient = await prisma.patient.findUnique({
     where: { id: (req.params.id as string) },

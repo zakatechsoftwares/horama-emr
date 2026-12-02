@@ -1,4 +1,5 @@
 "use client";
+import { GrowthCharts } from "@/components/GrowthCharts";
 import { PaediatricDoseHint, PaediatricWeightBar, paediatricDoseInfo } from "@/components/PaediatricDosing";
 import { formatAge, vitalFlags, vitalRangesForAge, muacStatus, isPaediatric } from "@emr/shared";
 import { useState, useEffect, useMemo } from "react";
@@ -1088,6 +1089,18 @@ export default function NewEncounterPage() {
           </div>
           );
         })()}
+
+        {/* WHO growth charts — children under 16 */}
+        {patient?.id && isPaediatric(patient?.dob) && (
+          <details className="glass" style={{ padding: "14px 20px", marginBottom: 24, borderLeft: "4px solid var(--teal-500)" }}>
+            <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: "0.85rem", color: "var(--teal-400)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+              📈 Growth charts (WHO)
+            </summary>
+            <div style={{ marginTop: 12 }}>
+              <GrowthCharts patientId={patient.id} />
+            </div>
+          </details>
+        )}
 
         {showRestoreBanner && cachedDraftData && (
           <div className="glass" style={{ padding: "14px 20px", marginBottom: 24, borderLeft: "4px solid var(--amber-500)", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", background: "rgba(245,158,11,0.06)" }}>
