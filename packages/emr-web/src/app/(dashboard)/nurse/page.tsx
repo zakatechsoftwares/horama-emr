@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { DebtBadge } from "@/components/DebtBadge";
 import { useWebSocket } from "@/hooks/useWebSocket";
-import { NotificationType } from "@emr/shared";
+import { NotificationType, formatAge } from "@emr/shared";
 import Link from "next/link";
 import { format } from "date-fns";
 import { NursePrescribeModal } from "@/components/NursePrescribeModal";
@@ -21,7 +21,7 @@ interface Visit {
   visitDate: string;
   type?: string;
   vitalSigns: any;
-  patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; phone: string };
+  patient: { id: string; hospitalNumber: string; firstName: string; lastName: string; dob: string | null; dobEstimated?: boolean; phone: string };
   doctor?: { id: string; firstName?: string; lastName?: string; name?: string };
   doctorId?: string | null;
 }
@@ -92,11 +92,7 @@ export default function NursePage() {
   const triageQueue = activeNurseVisits.filter((v) => v.status === "WAITING_TRIAGE" && !v.vitalSigns);
   const vitalsRecorded = activeNurseVisits.filter((v) => v.vitalSigns && v.status === "WAITING_DOCTOR");
 
-  const calcAge = (dob: string | null) => {
-    if (!dob) return "—";
-    const y = new Date().getFullYear() - new Date(dob).getFullYear();
-    return `${y}y`;
-  };
+  const calcAge = (dob: string | null, estimated?: boolean) => formatAge(dob, { estimated });
 
   const getVitalsOverdueInfo = (v: Visit) => {
     const plan = (v as any).encounter?.managementPlan || "";
@@ -202,7 +198,7 @@ export default function NursePage() {
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 600 }}>{v.patient.firstName} {v.patient.lastName}<DebtBadge patientId={v.patient.id} /></div>
                   <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
-                    {v.patient.hospitalNumber} • {calcAge(v.patient.dob)} • {v.patient.phone}
+                    {v.patient.hospitalNumber} • {calcAge(v.patient.dob, v.patient.dobEstimated)} • {v.patient.phone}
                   </div>
                   <div style={{ fontSize: "0.75rem", color: "var(--teal-400)", marginTop: 4 }}>
                     🕒 Arrived: {format(new Date(v.visitDate), "PPP p")}

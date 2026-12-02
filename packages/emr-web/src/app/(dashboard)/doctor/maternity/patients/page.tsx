@@ -1,4 +1,5 @@
 "use client";
+import { formatAge } from "@emr/shared";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -13,7 +14,7 @@ interface Patient {
   hospitalNumber: string;
   firstName: string;
   lastName: string;
-  dob: string | null;
+  dob: string | null; dobEstimated?: boolean;
   gender: string | null;
   phone: string | null;
   createdAt: string;
@@ -66,11 +67,7 @@ export default function BookNewAncPatientPage() {
     return matchesSearch(q, p.firstName, p.lastName, p.hospitalNumber, p.phone);
   });
 
-  const calcAge = (dob: string | null) => {
-    if (!dob) return "—";
-    const y = new Date().getFullYear() - new Date(dob).getFullYear();
-    return `${y}y`;
-  };
+  const calcAge = (dob: string | null, estimated?: boolean) => formatAge(dob, { estimated });
 
   return (
     <>
@@ -148,7 +145,7 @@ export default function BookNewAncPatientPage() {
                       {p.firstName} {p.lastName}
                     </td>
                     <td>
-                      {p.gender || "—"} • {calcAge(p.dob)}
+                      {p.gender || "—"} • {calcAge(p.dob, p.dobEstimated)}
                     </td>
                     <td>{p.phone || "—"}</td>
                     <td style={{ textAlign: "right" }}>
