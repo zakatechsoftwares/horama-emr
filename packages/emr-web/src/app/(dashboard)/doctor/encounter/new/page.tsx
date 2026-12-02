@@ -1165,7 +1165,7 @@ export default function NewEncounterPage() {
         {patient?.id && isPaediatric(patient?.dob) && (
           <details className="glass" style={{ padding: "14px 20px", marginBottom: 24, borderLeft: "4px solid var(--teal-500)" }}>
             <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: "0.85rem", color: "var(--teal-400)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-              💉 Immunisations (NPI)
+              💉 Immunisations (recorded by nurses)
             </summary>
             <div style={{ marginTop: 12 }}>
               <ImmunisationPanel patientId={patient.id} />
