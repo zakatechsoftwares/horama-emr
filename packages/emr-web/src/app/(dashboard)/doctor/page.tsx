@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useWebSocket } from "@/hooks/useWebSocket";
-import { NotificationType, formatAge } from "@emr/shared";
+import { NotificationType, formatAge, vitalFlags } from "@emr/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
@@ -93,9 +93,11 @@ export default function DoctorPage() {
 
   const calcAge = (dob: string | null, estimated?: boolean) => formatAge(dob, { estimated });
 
-  const vitalColor = (v: any) => {
+  // Red when any reading is outside the normal range for the patient's age.
+  const vitalColor = (v: any, dob?: string | null) => {
     if (!v) return "var(--text-muted)";
-    if (v.bloodPressureSystolic > 160 || v.pulseRate > 100 || v.spo2 < 95) return "var(--red-400)";
+    const f = vitalFlags(v, dob);
+    if (f.bloodPressureSystolic || f.pulseRate || f.spo2) return "var(--red-400)";
     return "var(--green-400)";
   };
 
@@ -151,14 +153,19 @@ export default function DoctorPage() {
                       </div>
                       {v.vitalSigns && (
                         <div style={{ marginTop: 6, display: "flex", gap: 12, fontSize: "0.78rem" }}>
-                          <span style={{ color: vitalColor(v.vitalSigns) }}>
+                          <span style={{ color: vitalColor(v.vitalSigns, v.patient.dob) }}>
                             ❤️ {v.vitalSigns.bloodPressureSystolic}/{v.vitalSigns.bloodPressureDiastolic}
                           </span>
-                          <span style={{ color: vitalColor(v.vitalSigns) }}>
+                          <span style={{ color: vitalColor(v.vitalSigns, v.patient.dob) }}>
                             💓 {v.vitalSigns.pulseRate} bpm
                           </span>
                           <span>🌡️ {v.vitalSigns.temperature}°C</span>
-                          <span style={{ color: v.vitalSigns.spo2 < 95 ? "var(--red-400)" : "inherit" }}>
+                          {v.vitalSigns.pewsScore != null && (
+                            <span style={{ fontWeight: 700, color: v.vitalSigns.pewsScore >= 5 ? "var(--red-400)" : v.vitalSigns.pewsScore >= 3 ? "var(--amber-400)" : "var(--green-400)" }}>
+                              PEWS {v.vitalSigns.pewsScore}
+                            </span>
+                          )}
+                          <span style={{ color: vitalFlags(v.vitalSigns, v.patient.dob).spo2 ? "var(--red-400)" : "inherit" }}>
                             O₂ {v.vitalSigns.spo2}%
                           </span>
                           {v.vitalSigns.painScore > 0 && (
