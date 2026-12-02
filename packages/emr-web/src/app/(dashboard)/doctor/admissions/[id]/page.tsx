@@ -663,6 +663,9 @@ export default function DoctorWardRoundPage() {
               </div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
                 {admission.patient.hospitalNumber} • {admission.patient.gender} • {formatAge(admission.patient.dob, { estimated: admission.patient.dobEstimated })}
+                {admission.patient.dob && (Date.now() - new Date(admission.patient.dob).getTime()) / 86400000 < 90 && (
+                  <a href={`/doctor/scbu/${admissionId}`} className="btn btn-secondary btn-sm" style={{ marginLeft: 10 }}>🍼 Newborn chart</a>
+                )}
               </div>
             </div>
           )}

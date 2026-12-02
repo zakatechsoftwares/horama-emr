@@ -1298,3 +1298,81 @@ export function whoPlanC(weightKg: number, ageMonths: number) {
     second: { ml: second, hours: secondHours, mlPerHour: Math.round(second / secondHours) },
   };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Newborn (SCBU) — jaundice thresholds and newborn alerts
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// Bilirubin treatment thresholds follow NICE CG98 (neonatal jaundice):
+// - 38 weeks or more: the published phototherapy / exchange tables by age in hours;
+// - under 38 weeks: phototherapy rises from 40 µmol/L at birth to (gestation × 10 − 100)
+//   at 72 h, exchange from 80 µmol/L to (gestation × 10) at 72 h, flat afterwards.
+// Values in µmol/L (1 mg/dL = 17.1 µmol/L).
+
+export const BILIRUBIN_MGDL_TO_UMOL = 17.1;
+
+const TERM_PHOTO: [number, number][] = [[0, 100], [6, 125], [12, 150], [18, 175], [24, 200], [30, 212], [36, 225], [42, 237], [48, 250], [54, 262], [60, 275], [66, 287], [72, 300], [78, 312], [84, 325], [90, 337], [96, 350]];
+const TERM_EXCHANGE: [number, number][] = [[0, 100], [6, 150], [12, 200], [18, 250], [24, 300], [30, 350], [36, 400], [42, 450]];
+
+const interp = (table: [number, number][], h: number) => {
+  if (h <= table[0][0]) return table[0][1];
+  for (let i = 1; i < table.length; i++) {
+    if (h <= table[i][0]) {
+      const [h0, v0] = table[i - 1], [h1, v1] = table[i];
+      return v0 + ((v1 - v0) * (h - h0)) / (h1 - h0);
+    }
+  }
+  return table[table.length - 1][1];
+};
+
+/** Phototherapy and exchange-transfusion thresholds (µmol/L) at an age in hours. */
+export function bilirubinThresholds(ageHours: number, gestationWeeks: number | null | undefined): { phototherapy: number; exchange: number } {
+  const ga = gestationWeeks && gestationWeeks > 0 ? Math.floor(gestationWeeks) : 40;
+  const h = Math.max(0, ageHours);
+  if (ga >= 38) return { phototherapy: Math.round(interp(TERM_PHOTO, h)), exchange: Math.round(interp(TERM_EXCHANGE, h)) };
+  const f = Math.min(h, 72) / 72;
+  const photoEnd = ga * 10 - 100, exEnd = ga * 10;
+  return { phototherapy: Math.round(40 + (photoEnd - 40) * f), exchange: Math.round(80 + (exEnd - 80) * f) };
+}
+
+export type BilirubinLevel = "BELOW" | "NEAR_PHOTOTHERAPY" | "PHOTOTHERAPY" | "EXCHANGE";
+
+/** Where a bilirubin value sits: below, within 50 µmol/L of the phototherapy line, above it, or at/above exchange. */
+export function bilirubinLevel(umolL: number, ageHours: number, gestationWeeks: number | null | undefined): BilirubinLevel {
+  const t = bilirubinThresholds(ageHours, gestationWeeks);
+  if (umolL >= t.exchange) return "EXCHANGE";
+  if (umolL >= t.phototherapy) return "PHOTOTHERAPY";
+  if (umolL >= t.phototherapy - 50) return "NEAR_PHOTOTHERAPY";
+  return "BELOW";
+}
+
+/** Newborn observation alerts (term-baby thresholds). */
+export function newbornAlerts(o: { temperature?: number | null; heartRate?: number | null; respiratoryRate?: number | null; spo2?: number | null; bloodGlucose?: number | null; apnoea?: boolean | null }): { level: "URGENT" | "WARNING"; text: string }[] {
+  const out: { level: "URGENT" | "WARNING"; text: string }[] = [];
+  const t = o.temperature;
+  if (t != null) {
+    if (t < 36.0) out.push({ level: "URGENT", text: `Hypothermia (${t} °C)` });
+    else if (t < 36.5) out.push({ level: "WARNING", text: `Cold (${t} °C)` });
+    else if (t > 37.5) out.push({ level: t >= 38 ? "URGENT" : "WARNING", text: `Fever (${t} °C)` });
+  }
+  if (o.heartRate != null) {
+    if (o.heartRate < 100) out.push({ level: "URGENT", text: `Bradycardia (${o.heartRate}/min)` });
+    else if (o.heartRate > 180) out.push({ level: "URGENT", text: `Tachycardia (${o.heartRate}/min)` });
+    else if (o.heartRate > 160) out.push({ level: "WARNING", text: `Fast heart rate (${o.heartRate}/min)` });
+  }
+  if (o.respiratoryRate != null) {
+    if (o.respiratoryRate > 60) out.push({ level: o.respiratoryRate > 70 ? "URGENT" : "WARNING", text: `Fast breathing (${o.respiratoryRate}/min)` });
+    else if (o.respiratoryRate < 30) out.push({ level: "URGENT", text: `Slow breathing (${o.respiratoryRate}/min)` });
+  }
+  if (o.spo2 != null && o.spo2 < 92) out.push({ level: o.spo2 < 90 ? "URGENT" : "WARNING", text: `Low SpO₂ (${o.spo2}%)` });
+  if (o.bloodGlucose != null) {
+    if (o.bloodGlucose < 2.0) out.push({ level: "URGENT", text: `Hypoglycaemia (${o.bloodGlucose} mmol/L)` });
+    else if (o.bloodGlucose < 2.6) out.push({ level: "WARNING", text: `Low glucose (${o.bloodGlucose} mmol/L)` });
+  }
+  if (o.apnoea) out.push({ level: "URGENT", text: "Apnoea episode" });
+  return out;
+}
+
+/** Weight change since birth, % (negative = loss); a loss over 10% needs review. */
+export const weightChangePercent = (birthWeightG: number, currentWeightG: number) =>
+  Math.round(((currentWeightG - birthWeightG) / birthWeightG) * 1000) / 10;
