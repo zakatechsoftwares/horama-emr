@@ -1219,3 +1219,82 @@ export function immunisationSchedule(
     return { ...d, dueDate, status, givenAt: g ? new Date(g).toISOString() : null };
   });
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Children's IV fluids
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// Calculation aids only — the prescriber chooses the fluid and checks the plan
+// (e.g. restrict to 2/3 maintenance in meningitis, raised ICP or SIADH risk).
+
+/** Holliday–Segar maintenance: 100 ml/kg/day for the first 10 kg, 50 for the next 10, 20 above. */
+export function hollidaySegarMlPerDay(weightKg: number): number {
+  if (!(weightKg > 0)) return 0;
+  const first = Math.min(weightKg, 10) * 100;
+  const second = Math.min(Math.max(weightKg - 10, 0), 10) * 50;
+  const rest = Math.max(weightKg - 20, 0) * 20;
+  return first + second + rest;
+}
+
+/**
+ * Term newborn maintenance by day of life (day 1 = first 24 h): 60, 80, 100, 120,
+ * then 150 ml/kg/day from day 5 (WHO / NICE NG29 starting volumes).
+ */
+export function neonatalMlPerKgPerDay(dayOfLife: number): number {
+  if (dayOfLife <= 1) return 60;
+  if (dayOfLife === 2) return 80;
+  if (dayOfLife === 3) return 100;
+  if (dayOfLife === 4) return 120;
+  return 150;
+}
+
+export interface FluidPlan {
+  method: "NEONATAL" | "HOLLIDAY_SEGAR";
+  mlPerDay: number;
+  mlPerHour: number;
+  /** ml/kg/day actually used (neonatal) or equivalent (Holliday–Segar). */
+  mlPerKgPerDay: number;
+  /** Maintenance capped at the adult volume (2500 ml/day). */
+  capped: boolean;
+}
+
+/** Maintenance fluids for a child: newborn (≤ 28 days) by day of life, otherwise Holliday–Segar. */
+export function maintenanceFluids(weightKg: number, ageDays: number | null, percent = 100, mlPerKgOverride?: number | null): FluidPlan {
+  let method: FluidPlan["method"] = "HOLLIDAY_SEGAR";
+  let mlPerDay: number;
+  if (mlPerKgOverride && mlPerKgOverride > 0) {
+    method = ageDays != null && ageDays <= 28 ? "NEONATAL" : "HOLLIDAY_SEGAR";
+    mlPerDay = mlPerKgOverride * weightKg;
+  } else if (ageDays != null && ageDays <= 28) {
+    method = "NEONATAL";
+    mlPerDay = neonatalMlPerKgPerDay(ageDays + 1) * weightKg;
+  } else {
+    mlPerDay = hollidaySegarMlPerDay(weightKg);
+  }
+  mlPerDay = (mlPerDay * percent) / 100;
+  const capped = mlPerDay > 2500;
+  if (capped) mlPerDay = 2500;
+  const round = (x: number) => Math.round(x * 10) / 10;
+  return { method, mlPerDay: Math.round(mlPerDay), mlPerHour: round(mlPerDay / 24), mlPerKgPerDay: round(mlPerDay / weightKg), capped };
+}
+
+/** Deficit replacement: % dehydration × weight (kg) × 10 = ml. */
+export const deficitMl = (weightKg: number, percentDehydration: number) => Math.round(weightKg * percentDehydration * 10);
+
+/** Drops per minute for a rate in ml/h and a giving set's drop factor (drops/ml: 20 standard, 60 burette). */
+export const dropsPerMinute = (mlPerHour: number, dropFactor: number) => Math.round((mlPerHour * dropFactor) / 60);
+
+/**
+ * WHO Plan C for severe dehydration: 100 ml/kg Ringer's lactate (or normal saline) —
+ * 30 ml/kg then 70 ml/kg, over 1 h + 5 h for infants under 12 months, 30 min +
+ * 2½ h from 12 months.
+ */
+export function whoPlanC(weightKg: number, ageMonths: number) {
+  const infant = ageMonths < 12;
+  const first = Math.round(30 * weightKg), second = Math.round(70 * weightKg);
+  const firstHours = infant ? 1 : 0.5, secondHours = infant ? 5 : 2.5;
+  return {
+    first: { ml: first, hours: firstHours, mlPerHour: Math.round(first / firstHours) },
+    second: { ml: second, hours: secondHours, mlPerHour: Math.round(second / secondHours) },
+  };
+}
