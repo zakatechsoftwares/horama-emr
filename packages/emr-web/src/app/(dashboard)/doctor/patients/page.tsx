@@ -11,7 +11,7 @@ import toast from "react-hot-toast";
 import { format } from "date-fns";
 
 import { useWebSocket } from "@/hooks/useWebSocket";
-import { NotificationType } from "@emr/shared";
+import { NotificationType, formatAge } from "@emr/shared";
 import { useSessionState } from "@/hooks/useSessionState";
 
 interface Patient { id: string; hospitalNumber: string; firstName: string; lastName: string;
@@ -112,12 +112,7 @@ export default function DoctorPatientsPage() {
                   <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No patients found.</td></tr>
                 )}
                 {patients.map((p) => {
-                  let ageStr = "Unknown";
-                  if (p.dob) {
-                    const diff = Date.now() - new Date(p.dob).getTime();
-                    const age = new Date(diff).getUTCFullYear() - 1970;
-                    ageStr = `${age} yrs`;
-                  }
+                  const ageStr = formatAge(p.dob, { estimated: (p as any).dobEstimated });
 
                   const activeVisit = activeVisits.find((v: any) => 
                     v.patient?.id === p.id && 

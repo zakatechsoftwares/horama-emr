@@ -1,4 +1,5 @@
 "use client";
+import { formatAge } from "@emr/shared";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -107,7 +108,7 @@ export default function DischargeSummaryDocumentPage() {
               <tr>
                 <td style={{ padding: "6px 0" }}><strong>Age/Gender:</strong></td>
                 <td style={{ padding: "6px 0" }}>
-                  {admission.patient?.dob ? (new Date().getFullYear() - new Date(admission.patient.dob).getFullYear()) + " yrs / " : ""}
+                  {admission.patient?.dob ? formatAge(admission.patient.dob, { estimated: admission.patient.dobEstimated }) + " / " : ""}
                   {admission.patient?.gender}
                 </td>
                 <td style={{ padding: "6px 0" }}><strong>Payment Type:</strong></td>

@@ -665,7 +665,7 @@ router.get("/archive", async (req: AuthRequest, res: Response) => {
       service: true,
       encounter: {
         include: {
-          patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, phone: true, gender: true, dob: true } },
+          patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, phone: true, gender: true, dob: true, dobEstimated: true } },
           doctor: { select: { firstName: true, lastName: true } }
         }
       }
@@ -743,7 +743,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
       service: true,
       encounter: {
         include: {
-          patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true } },
+          patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true, dobEstimated: true } },
           doctor: { select: { firstName: true, lastName: true } },
           invoice: {
             include: { 
@@ -830,7 +830,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
       service: { select: { id: true, name: true, resultTemplate: true, labDiscipline: true, category: true } },
       encounter: {
         include: {
-          patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true } },
+          patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true, dobEstimated: true } },
           doctor: { select: { firstName: true, lastName: true } },
         },
       },

@@ -1,4 +1,5 @@
 "use client";
+import { formatAge } from "@emr/shared";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -11,7 +12,7 @@ import { useDebtors } from "@/hooks/useDebtors";
 import { useSessionState } from "@/hooks/useSessionState";
 
 interface Patient { id: string; hospitalNumber: string; firstName: string; lastName: string;
-  dob: string | null;
+  dob: string | null; dobEstimated?: boolean;
   gender: string | null;
   phone: string | null;
   paymentType: string;
@@ -54,11 +55,7 @@ export default function PatientSearchPage() {
   const patients: Patient[] = data?.data || [];
   const total: number = data?.total || 0;
 
-  const calcAge = (dob: string | null) => {
-    if (!dob) return "—";
-    const y = new Date().getFullYear() - new Date(dob).getFullYear();
-    return `${y}y`;
-  };
+  const calcAge = (dob: string | null, estimated?: boolean) => formatAge(dob, { estimated });
 
   const payBadge: Record<string, string> = {
     OUT_OF_POCKET: "badge-slate",
@@ -152,7 +149,7 @@ export default function PatientSearchPage() {
                         </span>
                       )}
                     </td>
-                    <td>{calcAge(p.dob)}</td>
+                    <td>{calcAge(p.dob, p.dobEstimated)}</td>
                     <td style={{ color: "var(--text-muted)" }}>{p.gender || "—"}</td>
                     <td style={{ color: "var(--text-muted)" }}>{p.phone || "—"}</td>
                     <td>

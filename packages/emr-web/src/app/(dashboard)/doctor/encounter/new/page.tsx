@@ -1,4 +1,5 @@
 "use client";
+import { formatAge } from "@emr/shared";
 import { useState, useEffect, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -912,7 +913,7 @@ export default function NewEncounterPage() {
                 👤 {patient.firstName} {patient.lastName}
               </div>
               <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 2 }}>
-                {patient.hospitalNumber} • {patient.gender} • {patient.dob ? `${new Date().getFullYear() - new Date(patient.dob).getFullYear()}y` : "—"}
+                {patient.hospitalNumber} • {patient.gender} • {formatAge(patient.dob, { estimated: patient.dobEstimated })}
               </div>
             </div>
             {patient.phone && (

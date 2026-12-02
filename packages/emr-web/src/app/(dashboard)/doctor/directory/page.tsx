@@ -1,4 +1,5 @@
 "use client";
+import { formatAge } from "@emr/shared";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -98,12 +99,7 @@ export default function DoctorDirectoryPage() {
                   <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No patients found.</td></tr>
                 )}
                 {patients.map((p) => {
-                  let ageStr = "Unknown";
-                  if (p.dob) {
-                    const diff = Date.now() - new Date(p.dob).getTime();
-                    const age = new Date(diff).getUTCFullYear() - 1970;
-                    ageStr = `${age} yrs`;
-                  }
+                  const ageStr = formatAge(p.dob, { estimated: (p as any).dobEstimated });
                   
                   const activeVisitId = p.visits?.[0]?.id;
                   const lastSubmittedAt = p.encounters?.[0]?.submittedAt;
