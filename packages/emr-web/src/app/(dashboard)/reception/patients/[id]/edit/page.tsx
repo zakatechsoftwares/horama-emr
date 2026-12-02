@@ -1,4 +1,5 @@
 "use client";
+import { GuardianFields } from "@/components/GuardianFields";
 import { DobField } from "@/components/DobField";
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
@@ -42,7 +43,7 @@ export default function EditPatientPage() {
   const [form, setForm] = useState({
     firstName: "", lastName: "", dob: "", dobEstimated: false, gender: "", phone: "", address: "", city: "", state: "", email: "",
     legacyHospitalNumber: "",
-    nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
+    nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "", guardianPatientId: "",
     paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", corporateIdNumber: "", insurancePolicyNo: "", hospitalNumber: "",
     corporateRelationship: "", corporateStaffName: "", corporateCostCenter: "",
   });
@@ -85,6 +86,7 @@ export default function EditPatientPage() {
         nextOfKinLastName: patient.nextOfKinLastName || "",
         nextOfKinPhone: patient.nextOfKinPhone || "",
         nextOfKinRelationship: patient.nextOfKinRelationship || "",
+        guardianPatientId: patient.guardianPatientId || "",
         paymentType: patient.paymentType || "OUT_OF_POCKET",
         hmoCompanyId: patient.hmoCompanyId || "",
         familyProfileId: patient.familyProfileId || "",
@@ -216,21 +218,12 @@ export default function EditPatientPage() {
               </Field>
             </div>
 
-            <SectionTitle>Next of Kin</SectionTitle>
-            <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
-              <Field label="First Name">
-                <input className="form-control" value={form.nextOfKinFirstName} onChange={set("nextOfKinFirstName")} placeholder="First name" />
-              </Field>
-              <Field label="Last Name">
-                <input className="form-control" value={form.nextOfKinLastName} onChange={set("nextOfKinLastName")} placeholder="Last name" />
-              </Field>
-              <Field label="Phone Number">
-                <input type="tel" className="form-control" value={form.nextOfKinPhone} onChange={set("nextOfKinPhone")} placeholder="08012345678" />
-              </Field>
-              <Field label="Relationship">
-                <input className="form-control" value={form.nextOfKinRelationship} onChange={set("nextOfKinRelationship")} placeholder="e.g. Spouse, Parent" />
-              </Field>
-            </div>
+            <GuardianFields
+              form={form}
+              onChange={(fields) => setForm((prev) => ({ ...prev, ...fields }))}
+              linkedGuardian={patient?.guardian ?? null}
+              selfId={patient?.id}
+            />
 
             <SectionTitle>Payment Profile</SectionTitle>
             

@@ -1,5 +1,5 @@
 "use client";
-import { formatAge } from "@emr/shared";
+import { formatAge, isPaediatric } from "@emr/shared";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -158,7 +158,13 @@ export default function PatientProfilePage() {
           {/* Next of Kin & Insurance */}
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             <div className="glass animate-fade-up" style={{ padding: 24 }}>
-              <div className="section-title" style={{ marginBottom: 16 }}>Next of Kin</div>
+              <div className="section-title" style={{ marginBottom: 16 }}>{isPaediatric(patient.dob) ? "Parent / Guardian" : "Next of Kin"}</div>
+              {patient.guardian && (
+                <div style={{ fontSize: "0.8rem", marginBottom: 8 }}>
+                  🔗 Linked record: <strong>{patient.guardian.firstName} {patient.guardian.lastName}</strong>{" "}
+                  <span style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{patient.guardian.hospitalNumber}</span>
+                </div>
+              )}
               {[
                 ["Name", patient.nextOfKinFirstName],
                 ["Phone", patient.nextOfKinPhone],
