@@ -1,0 +1,1 @@
+ALTER TABLE "patients" ADD COLUMN "dobEstimated" BOOLEAN NOT NULL DEFAULT false;

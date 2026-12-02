@@ -756,3 +756,106 @@ export interface TransfusionRequestDto {
   createdAt: string;
   updatedAt: string;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Paediatrics — who counts as a child, and how age is shown
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// Every patient under PAEDIATRIC_AGE_LIMIT_YEARS is a paediatric patient: their
+// consultation opens in the paediatric layout (the doctor can switch to adult),
+// and weight-based dosing / age-based vital-sign ranges apply. Ages are counted in
+// calendar days in the hospital's time zone (West Africa Time, UTC+1), the same
+// convention as the antenatal gestational-age calculations.
+
+export const PAEDIATRIC_AGE_LIMIT_YEARS = 16;
+
+export type AgeBand = "NEONATE" | "INFANT" | "CHILD" | "ADOLESCENT" | "ADULT";
+
+export const AGE_BAND_LABELS: Record<AgeBand, string> = {
+  NEONATE: "Newborn (0–28 days)",
+  INFANT: "Infant (1–12 months)",
+  CHILD: "Child (1–12 years)",
+  ADOLESCENT: "Adolescent (13–15 years)",
+  ADULT: "Adult",
+};
+
+const HOSPITAL_UTC_OFFSET_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Calendar date (y, m, d) of a moment in the hospital's time zone. */
+function hospitalDate(d: string | Date): { y: number; m: number; d: number; dayNo: number } {
+  const t = new Date(d).getTime() + HOSPITAL_UTC_OFFSET_MS;
+  const x = new Date(t);
+  return { y: x.getUTCFullYear(), m: x.getUTCMonth(), d: x.getUTCDate(), dayNo: Math.floor(t / DAY_MS) };
+}
+
+export interface AgeParts {
+  /** Completed years / months (months = total completed months) / days since birth. */
+  years: number;
+  totalMonths: number;
+  /** Months left over after whole years (0–11). */
+  months: number;
+  totalDays: number;
+}
+
+/** Exact age on a date (default today); null when there is no date of birth or it is in the future. */
+export function ageParts(dob: string | Date | null | undefined, on: string | Date = new Date()): AgeParts | null {
+  if (!dob) return null;
+  const b = hospitalDate(dob);
+  const n = hospitalDate(on);
+  if (isNaN(b.dayNo) || isNaN(n.dayNo)) return null;
+  const totalDays = n.dayNo - b.dayNo;
+  if (totalDays < 0) return null;
+  let totalMonths = (n.y - b.y) * 12 + (n.m - b.m);
+  if (n.d < b.d) totalMonths -= 1;
+  totalMonths = Math.max(0, totalMonths);
+  return { years: Math.floor(totalMonths / 12), months: totalMonths % 12, totalMonths, totalDays };
+}
+
+/** Age band on a date; null when the date of birth is unknown. */
+export function ageBand(dob: string | Date | null | undefined, on: string | Date = new Date()): AgeBand | null {
+  const a = ageParts(dob, on);
+  if (!a) return null;
+  if (a.totalDays <= 28) return "NEONATE";
+  if (a.totalMonths < 12) return "INFANT";
+  if (a.years < 13) return "CHILD";
+  if (a.years < PAEDIATRIC_AGE_LIMIT_YEARS) return "ADOLESCENT";
+  return "ADULT";
+}
+
+/** True for a patient under PAEDIATRIC_AGE_LIMIT_YEARS (false when the date of birth is unknown). */
+export function isPaediatric(dob: string | Date | null | undefined, on: string | Date = new Date()): boolean {
+  const b = ageBand(dob, on);
+  return !!b && b !== "ADULT";
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/**
+ * Age as clinicians write it: "9 days" (under 4 weeks), "5 weeks" (under 3 months),
+ * "7 months" (under 2 years: "1 yr 3 mths"), "4 yrs 2 mths" (under 6), then "12 yrs".
+ * Prefixed "~" when the date of birth is an estimate. "—" when unknown.
+ */
+export function formatAge(dob: string | Date | null | undefined, opts: { estimated?: boolean; on?: string | Date } = {}): string {
+  const a = ageParts(dob, opts.on ?? new Date());
+  if (!a) return "—";
+  let s: string;
+  if (a.totalDays < 28) s = plural(a.totalDays, "day");
+  else if (a.totalMonths < 3) s = plural(Math.floor(a.totalDays / 7), "week");
+  else if (a.totalMonths < 12) s = plural(a.totalMonths, "month");
+  else if (a.years < 6) s = a.months ? `${a.years} yr${a.years === 1 ? "" : "s"} ${a.months} mth${a.months === 1 ? "" : "s"}` : `${a.years} yr${a.years === 1 ? "" : "s"}`;
+  else s = `${a.years} yrs`;
+  return opts.estimated ? `~${s}` : s;
+}
+
+/**
+ * Date of birth for an estimated age ("about 4 years 6 months"), as yyyy-mm-dd:
+ * today's date in the hospital's time zone, that many years and months back.
+ */
+export function dobFromEstimatedAge(years: number, months = 0, on: string | Date = new Date()): string {
+  const n = hospitalDate(on);
+  const d = new Date(Date.UTC(n.y - years, n.m - months, 1));
+  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(n.d, lastDay));
+  return d.toISOString().slice(0, 10);
+}

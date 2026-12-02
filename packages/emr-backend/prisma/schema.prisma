@@ -149,6 +149,9 @@ model Patient {
   firstName             String
   lastName              String
   dob                   DateTime?
+  // True when the date of birth was worked out from an estimated age ("about 4 years")
+  // because the exact date isn't known — ages are then shown as "~4 yrs".
+  dobEstimated          Boolean            @default(false)
   gender                Gender?
   bloodGroup            BloodGroup?
   phone                 String?

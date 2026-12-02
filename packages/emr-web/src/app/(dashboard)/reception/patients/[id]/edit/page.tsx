@@ -1,4 +1,5 @@
 "use client";
+import { DobField } from "@/components/DobField";
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -39,7 +40,7 @@ export default function EditPatientPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState({
-    firstName: "", lastName: "", dob: "", gender: "", phone: "", address: "", city: "", state: "", email: "",
+    firstName: "", lastName: "", dob: "", dobEstimated: false, gender: "", phone: "", address: "", city: "", state: "", email: "",
     legacyHospitalNumber: "",
     nextOfKinFirstName: "", nextOfKinLastName: "", nextOfKinPhone: "", nextOfKinRelationship: "",
     paymentType: "OUT_OF_POCKET", hmoCompanyId: "", familyProfileId: "", corporateOrganizationId: "", corporateIdNumber: "", insurancePolicyNo: "", hospitalNumber: ""
@@ -71,6 +72,7 @@ export default function EditPatientPage() {
         firstName: patient.firstName || "",
         lastName: patient.lastName || "",
         dob: patient.dob ? new Date(patient.dob).toISOString().split('T')[0] : "",
+        dobEstimated: !!patient.dobEstimated,
         gender: patient.gender || "",
         phone: patient.phone || "",
         address: patient.address || "",
@@ -99,6 +101,11 @@ export default function EditPatientPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    if (!form.dob) {
+      setError(form.dobEstimated ? "Enter the patient's estimated age (years and/or months)." : "Date of birth is required. If the exact date isn't known, tick \"Exact date not known\" and enter an estimated age.");
+      return;
+    }
 
     if (form.paymentType === "INSURANCE" && !form.hmoCompanyId) {
       setError("Please select an HMO Company for Insurance patients.");
@@ -173,8 +180,12 @@ export default function EditPatientPage() {
               <Field label="Last Name *">
                 <input className="form-control" value={form.lastName} onChange={set("lastName")} placeholder="e.g. Bello" required />
               </Field>
-              <Field label="Date of Birth">
-                <input type="date" className="form-control" value={form.dob} onChange={set("dob")} min="1900-01-01" max={new Date().toISOString().split("T")[0]} />
+              <Field label="Date of Birth *">
+                <DobField
+                  dob={form.dob}
+                  estimated={form.dobEstimated}
+                  onChange={(dob, dobEstimated) => setForm((prev) => ({ ...prev, dob, dobEstimated }))}
+                />
               </Field>
               <Field label="Phone Number">
                 <input type="tel" className="form-control" value={form.phone} onChange={set("phone")} placeholder="08012345678" />
