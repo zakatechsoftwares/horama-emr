@@ -1,15 +1,16 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { fetchScanBuffer, getDriveFileId } from "@/lib/driveFile";
+import { fetchScanBuffer, getDriveFileId, isInlineImageRef } from "@/lib/driveFile";
 
 type ScanImageProps = React.ImgHTMLAttributes<HTMLImageElement> & { src: string; mimeType?: string };
 
 // Drop-in <img> for stored scan/attachment images: Drive-hosted ones can't be
-// used as an <img src> directly (their URL is an HTML viewer page), so those are
+// used as an <img src> directly (their URL is an HTML viewer page), and images kept
+// in the database ("inline-image://…") are only loaded when shown — both are
 // fetched through the API and shown from a blob URL; everything else renders as-is.
 export function ScanImage({ src, mimeType, ...rest }: ScanImageProps) {
-  const isDrive = !!getDriveFileId(src);
+  const isDrive = !!getDriveFileId(src) || isInlineImageRef(src);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
 
   useEffect(() => {
