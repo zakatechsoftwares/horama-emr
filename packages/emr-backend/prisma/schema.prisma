@@ -284,6 +284,11 @@ model VitalSigns {
   urinalysisProtein      String?
   urinalysisGlucose      String?
   notes                  String?
+  // Paediatric (under 16) — see @emr/shared vitalRangesForAge / calculatePews.
+  headCircumference      Float?   // cm, required under 2 years
+  muac                   Float?   // mid-upper-arm circumference, cm (6–59 months)
+  pews                   Json?    // nurse's PEWS observations { behaviour, skinColour, capillaryRefill, respiratoryEffort, oxygen }
+  pewsScore              Int?     // Brighton PEWS total (0–9), worked out on the server
   recordedAt             DateTime @default(now())
   recordedBy             User     @relation(fields: [recordedById], references: [id])
   visit                  Visit    @relation(fields: [visitId], references: [id])
