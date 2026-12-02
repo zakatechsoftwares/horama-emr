@@ -70,3 +70,43 @@ export function computeFlag(
   if (r.high !== undefined && v > r.high) return "HIGH";
   return "";
 }
+
+/** A reference range that may say who it applies to (age band in days, sex). */
+export interface ScopedRange {
+  label: string;
+  rangeText: string;
+  minAgeDays?: number | null;
+  maxAgeDays?: number | null;
+  sex?: string | null;
+}
+
+const isScoped = (r: ScopedRange) => r.minAgeDays != null || r.maxAgeDays != null || !!r.sex;
+
+/**
+ * The ranges to show for this patient. When a parameter has ranges marked with an
+ * age band and/or sex (e.g. children's ranges), the one matching the patient is
+ * picked — age-and-sex over age-only over sex-only — and the others are dropped;
+ * if none matches, the unmarked ranges (the usual adult ones) are kept. Parameters
+ * with no marked ranges are unchanged. Lab staff can still edit the result's ranges.
+ */
+export function rangesForPatient<T extends ScopedRange>(ranges: T[] | undefined, gender: string | null | undefined, ageDays: number | null): T[] {
+  const list = ranges || [];
+  if (!list.some(isScoped)) return list;
+  const g = (gender || "").toUpperCase();
+  const fits = (r: T) =>
+    isScoped(r) &&
+    (r.sex ? r.sex === g : true) &&
+    (r.minAgeDays != null ? ageDays != null && ageDays >= r.minAgeDays : true) &&
+    (r.maxAgeDays != null ? ageDays != null && ageDays < r.maxAgeDays : true);
+  const score = (r: T) => (r.sex ? 1 : 0) + (r.minAgeDays != null || r.maxAgeDays != null ? 2 : 0);
+  const matches = list.filter(fits).sort((a, b) => score(b) - score(a));
+  if (matches.length > 0) return [matches[0]];
+  return list.filter((r) => !isScoped(r));
+}
+
+/** Age in completed days on a date (null when the date of birth is unknown). */
+export function ageInDays(dob: string | Date | null | undefined, on: string | Date = new Date()): number | null {
+  if (!dob) return null;
+  const d = Math.floor((new Date(on).getTime() - new Date(dob).getTime()) / 86400000);
+  return isNaN(d) || d < 0 ? null : d;
+}
