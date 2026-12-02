@@ -119,6 +119,7 @@ model User {
   anaesthesiaRecordsCreated        AnaesthesiaRecord[]  @relation("anaesthesiaRecordCreatedBy")
   anaesthesiaObservationsRecorded  AnaesthesiaObservation[] @relation("anaesthesiaObservationRecordedBy")
   anaesthesiaEventsRecorded        AnaesthesiaEvent[]   @relation("anaesthesiaEventRecordedBy")
+  immunizationsGiven               Immunization[]       @relation("immunizationsGiven")
 
   fractureRecordsRecorded    FractureRecord[]     @relation("fractureRecordRecordedBy")
   physioSessionsAsTherapist  PhysioSession[]      @relation("physioSessionTherapist")
@@ -202,6 +203,7 @@ model Patient {
   mortalityRecord       MortalityRecord?
   medicalReports        MedicalReport[]            @relation("patientMedicalReports")
   birthCertificates     BirthCertificate[]         @relation("motherBirthCertificates")
+  immunizations         Immunization[]             @relation("patientImmunizations")
   deathCertificates     DeathCertificate[]         @relation("patientDeathCertificates")
 
   transfusionRequests   TransfusionRequest[]
@@ -2819,4 +2821,27 @@ model LabReportPrint {
 
   @@index([patientId])
   @@map("lab_report_prints")
+}
+
+// A vaccine dose given to a patient (Nigerian NPI schedule — @emr/shared NPI_SCHEDULE).
+// One record per schedule entry per patient.
+model Immunization {
+  id             String   @id @default(uuid())
+  patientId      String
+  code           String   // NPI_SCHEDULE code, e.g. "PENTA1"
+  vaccine        String
+  dose           String
+  givenAt        DateTime
+  batchNo        String?
+  site           String?
+  notes          String?
+  givenElsewhere Boolean  @default(false) // recorded from the child's card (given at another facility)
+  givenById      String?
+  createdAt      DateTime @default(now())
+  patient        Patient  @relation("patientImmunizations", fields: [patientId], references: [id])
+  givenBy        User?    @relation("immunizationsGiven", fields: [givenById], references: [id])
+
+  @@unique([patientId, code])
+  @@index([patientId])
+  @@map("immunizations")
 }

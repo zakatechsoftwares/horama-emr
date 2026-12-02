@@ -1,5 +1,6 @@
 "use client";
 import { GrowthCharts } from "@/components/GrowthCharts";
+import { ImmunisationPanel } from "@/components/ImmunisationPanel";
 import { PaediatricDoseHint, PaediatricWeightBar, paediatricDoseInfo } from "@/components/PaediatricDosing";
 import { formatAge, vitalFlags, vitalRangesForAge, muacStatus, isPaediatric } from "@emr/shared";
 import { useState, useEffect, useMemo } from "react";
@@ -1115,6 +1116,16 @@ export default function NewEncounterPage() {
             </summary>
             <div style={{ marginTop: 12 }}>
               <GrowthCharts patientId={patient.id} />
+            </div>
+          </details>
+        )}
+        {patient?.id && isPaediatric(patient?.dob) && (
+          <details className="glass" style={{ padding: "14px 20px", marginBottom: 24, borderLeft: "4px solid var(--teal-500)" }}>
+            <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: "0.85rem", color: "var(--teal-400)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+              💉 Immunisations (NPI)
+            </summary>
+            <div style={{ marginTop: 12 }}>
+              <ImmunisationPanel patientId={patient.id} />
             </div>
           </details>
         )}

@@ -1,6 +1,7 @@
 "use client";
 import { formatAge, isPaediatric } from "@emr/shared";
 import { GrowthCharts } from "@/components/GrowthCharts";
+import { ImmunisationPanel } from "@/components/ImmunisationPanel";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -451,6 +452,12 @@ export default function DoctorPatientProfilePage() {
           <div className="glass animate-fade-up" style={{ marginTop: 16, padding: 20 }}>
             <div className="section-title" style={{ marginBottom: 12 }}>📈 Growth charts (WHO)</div>
             <GrowthCharts patientId={patient.id} />
+          </div>
+        )}
+        {isPaediatric(patient.dob) && (
+          <div className="glass animate-fade-up" style={{ marginTop: 16, padding: 20 }}>
+            <div className="section-title" style={{ marginBottom: 12 }}>💉 Immunisations (NPI)</div>
+            <ImmunisationPanel patientId={patient.id} />
           </div>
         )}
         {/* Consents */}
