@@ -1,4 +1,5 @@
 "use client";
+import { FluidCalculator } from "@/components/FluidCalculator";
 import { PaediatricHistorySection } from "@/components/PaediatricHistorySection";
 import { emptyPaediatricHistory, type PaediatricHistory } from "@/lib/paediatrics";
 import { GrowthCharts } from "@/components/GrowthCharts";
@@ -1731,6 +1732,18 @@ export default function NewEncounterPage() {
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDifferentials((p) => [...p, { diagnosis: "" }])}>+ Add Differential</button>
               </Section>
 
+              {isPaediatric(patient?.dob) && (
+                <Section title="IV Fluids Calculator (child)" icon="💧">
+                  <FluidCalculator
+                    dob={patient?.dob}
+                    defaultWeightKg={parseFloat(dosingWeight) || currentVitals?.weight || null}
+                    onAddToPlan={(text) => setManagementPlanList((prev) => {
+                      const filled = prev.filter((x) => x.plan.trim());
+                      return [...filled, { plan: text }];
+                    })}
+                  />
+                </Section>
+              )}
               <Section title="Management Plan" icon="📋">
                 <div style={{ marginBottom: 16, background: "rgba(0,0,0,0.1)", padding: 14, borderRadius: 8, border: "1px solid var(--border-color)" }}>
                   <label className="form-label" style={{ fontWeight: 600, color: "var(--teal-400)", marginBottom: 6 }}>
