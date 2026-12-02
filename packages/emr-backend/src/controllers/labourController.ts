@@ -299,6 +299,11 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
     // the form sends the same serviceId on every baby's entry, so bill it once.
     const serviceId = deliveries.find((d: any) => d.serviceId)?.serviceId;
 
+    // The mother becomes each baby's parent/guardian (linked record + next of kin).
+    const mother = patientId
+      ? await prisma.patient.findUnique({ where: { id: patientId }, select: { id: true, firstName: true, lastName: true, phone: true } })
+      : null;
+
     for (const deliveryData of deliveries) {
       const { serviceId: _serviceId, ...restDeliveryData } = deliveryData;
       
@@ -311,6 +316,16 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
             // Born here: the date of birth is the delivery time (starts the baby's
             // immunisation schedule and paediatric age-based care).
             dob: restDeliveryData.deliveryDatetime ? new Date(restDeliveryData.deliveryDatetime) : new Date(),
+            ...(mother
+              ? {
+                  guardianPatientId: mother.id,
+                  nextOfKinFirstName: mother.firstName,
+                  nextOfKinLastName: mother.lastName,
+                  nextOfKinPhone: mother.phone,
+                  nextOfKinRelationship: "Mother",
+                  phone: mother.phone,
+                }
+              : {}),
             firstName: "Baby of",
             lastName: motherLastName || "Unknown",
             gender: restDeliveryData.babySex === "Male" ? "MALE" : restDeliveryData.babySex === "Female" ? "FEMALE" : "OTHER",

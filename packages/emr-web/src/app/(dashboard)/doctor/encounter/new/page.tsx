@@ -1,4 +1,6 @@
 "use client";
+import { PaediatricHistorySection } from "@/components/PaediatricHistorySection";
+import { emptyPaediatricHistory, type PaediatricHistory } from "@/lib/paediatrics";
 import { GrowthCharts } from "@/components/GrowthCharts";
 import { ImmunisationPanel } from "@/components/ImmunisationPanel";
 import { PaediatricDoseHint, PaediatricWeightBar, paediatricDoseInfo } from "@/components/PaediatricDosing";
@@ -146,6 +148,10 @@ export default function NewEncounterPage() {
   const [consultationPlace, setConsultationPlace] = useState("CLINIC");
   const [historySource, setHistorySource] = useState("Patient");
   const [isObstetric, setIsObstetric] = useState(false);
+  // Children (under 16) get the paediatric layout by default; the doctor can switch
+  // to the adult layout (e.g. for an adolescent). "" until the patient is known.
+  const [consultationLayout, setConsultationLayout] = useState<"" | "PAEDIATRIC" | "ADULT">("");
+  const [paedHistory, setPaedHistory] = useState<PaediatricHistory>(emptyPaediatricHistory());
   const [complaints, setComplaints] = useState([{ complaint: "", duration: "" }]);
   const [hpc, setHpc] = useState("");
   const [ros, setRos] = useState<Record<string, string[]>>({});
@@ -311,6 +317,8 @@ export default function NewEncounterPage() {
             if (data.consultationPlace) setConsultationPlace(data.consultationPlace);
             if (data.historySource) setHistorySource(data.historySource);
             if (data.isObstetric !== undefined) setIsObstetric(data.isObstetric);
+            if (data.consultationLayout === "PAEDIATRIC" || data.consultationLayout === "ADULT") setConsultationLayout(data.consultationLayout);
+            if (data.paediatricHistory) setPaedHistory({ ...emptyPaediatricHistory(), ...data.paediatricHistory });
 
             if (data.presentingComplaints) setComplaints(data.presentingComplaints);
             if (data.historyOfPresentingComplaint) setHpc(data.historyOfPresentingComplaint);
@@ -466,6 +474,11 @@ export default function NewEncounterPage() {
   }, [patient, isObstetric]);
 
   const isFemale = patient?.gender === "FEMALE";
+  const isChildPatient = isPaediatric(patient?.dob);
+  useEffect(() => {
+    if (patient && !consultationLayout) setConsultationLayout(isPaediatric(patient.dob) ? "PAEDIATRIC" : "ADULT");
+  }, [patient, consultationLayout]);
+  const paediatricLayout = isChildPatient && consultationLayout === "PAEDIATRIC";
 
   const toggleRos = (system: string, item: string) => {
     setRos((prev) => {
@@ -491,6 +504,8 @@ export default function NewEncounterPage() {
 
     await api.patch(`/encounters/${encounterId}`, {
       consultationType, consultationPlace, historySource, isObstetric,
+      consultationLayout: consultationLayout || null,
+      paediatricHistory: paediatricLayout ? paedHistory : null,
       presentingComplaints: complaints,
       historyOfPresentingComplaint: hpc,
       reviewOfSystems: { ...ros, _otherBySystem: rosOther },
@@ -581,6 +596,8 @@ export default function NewEncounterPage() {
       consultationPlace,
       historySource,
       isObstetric,
+      consultationLayout,
+      paedHistory,
       complaints,
       hpc,
       ros,
@@ -615,7 +632,7 @@ export default function NewEncounterPage() {
 
     localStorage.setItem(`emr_draft_encounter_${patientId}_${visitId}`, JSON.stringify(backup));
   }, [
-    patientId, visitId, consultationType, consultationPlace, historySource, isObstetric,
+    patientId, visitId, consultationType, consultationPlace, historySource, isObstetric, consultationLayout, paedHistory,
     complaints, hpc, ros, functionalImpact, recentEvents, obsStatus, indexPregnancy,
     obsRiskFactors, pastPregComps, pastDeliveries, pastMiscarriages, gynHistory,
     pastConditions, otherMedicalConditions, pastProcedures, medications, allergies, familyHistory, socialHistory,
@@ -631,6 +648,8 @@ export default function NewEncounterPage() {
     if (data.consultationPlace) setConsultationPlace(data.consultationPlace);
     if (data.historySource) setHistorySource(data.historySource);
     if (data.isObstetric !== undefined) setIsObstetric(data.isObstetric);
+    if (data.consultationLayout) setConsultationLayout(data.consultationLayout);
+    if (data.paedHistory) setPaedHistory({ ...emptyPaediatricHistory(), ...data.paedHistory });
     if (data.complaints) setComplaints(data.complaints);
     if (data.hpc !== undefined) setHpc(data.hpc);
     if (data.ros) setRos(data.ros);
@@ -907,9 +926,11 @@ export default function NewEncounterPage() {
     }
   };
 
-  const tabs = ["Encounter Info", "Complaints & HPC", "Review of Systems", "OB/GYN History", "Past History", "Examination", "Assessment & Plan"];
-  // Hide OB/GYN tab if not female
-  const visibleTabs = tabs.filter(t => t !== "OB/GYN History" || isFemale);
+  // "Paediatric History" is index 7 (rendering is keyed by index) but shown after Review of Systems.
+  const tabs = ["Encounter Info", "Complaints & HPC", "Review of Systems", "OB/GYN History", "Past History", "Examination", "Assessment & Plan", "Paediatric History"];
+  const tabOrder = ["Encounter Info", "Complaints & HPC", "Review of Systems", "Paediatric History", "OB/GYN History", "Past History", "Examination", "Assessment & Plan"];
+  // OB/GYN only for female patients in the adult layout; Paediatric History only in the paediatric layout.
+  const visibleTabs = tabOrder.filter(t => (t !== "OB/GYN History" || (isFemale && !paediatricLayout)) && (t !== "Paediatric History" || paediatricLayout));
 
   const currentVisibleIdx = visibleTabs.indexOf(tabs[activeTab]);
   const isFirstTab = currentVisibleIdx === 0;
@@ -969,6 +990,27 @@ export default function NewEncounterPage() {
                 📖 View Medical History
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Paediatric / adult layout switch — children only */}
+        {isChildPatient && consultationLayout && (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 16, padding: "10px 16px", borderRadius: "var(--radius-md)", background: "rgba(56,189,248,0.08)", border: "1px solid rgba(56,189,248,0.25)", fontSize: "0.85rem" }}>
+            <span>
+              🧒 <strong>{formatAge(patient?.dob, { estimated: patient?.dobEstimated })} — {consultationLayout === "PAEDIATRIC" ? "paediatric consultation layout" : "adult consultation layout"}</strong>
+              <span style={{ color: "var(--text-muted)" }}> · weight-based dosing and child vital-sign ranges apply either way</span>
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                const next = consultationLayout === "PAEDIATRIC" ? "ADULT" : "PAEDIATRIC";
+                setConsultationLayout(next);
+                if ((next === "ADULT" && tabs[activeTab] === "Paediatric History") || (next === "PAEDIATRIC" && tabs[activeTab] === "OB/GYN History")) setActiveTab(0);
+              }}
+            >
+              {consultationLayout === "PAEDIATRIC" ? "Switch to adult layout" : "Switch to paediatric layout"}
+            </button>
           </div>
         )}
 
@@ -1304,7 +1346,13 @@ export default function NewEncounterPage() {
           )}
 
           {/* Tab 3 — OB/GYN History */}
-          {activeTab === 3 && isFemale && (
+          {activeTab === 7 && paediatricLayout && (
+            <Section title="Paediatric History" icon="🧒">
+              <PaediatricHistorySection value={paedHistory} onChange={setPaedHistory} dob={patient?.dob} />
+            </Section>
+          )}
+
+          {activeTab === 3 && isFemale && !paediatricLayout && (
             <>
               <Section title="Obstetrics Status" icon="🤰">
                 <div style={{ display: "flex", gap: 16, marginBottom: 16 }}>

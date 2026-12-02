@@ -146,6 +146,11 @@ model Patient {
   // True when the date of birth was worked out from an estimated age ("about 4 years")
   // because the exact date isn't known — ages are then shown as "~4 yrs".
   dobEstimated          Boolean            @default(false)
+  // A child's parent/guardian when they are also registered here (e.g. a baby born
+  // here → the mother). The guardian's name/phone are also kept in the next-of-kin fields.
+  guardianPatientId     String?
+  guardian              Patient?           @relation("patientGuardian", fields: [guardianPatientId], references: [id])
+  wards                 Patient[]          @relation("patientGuardian")
   gender                Gender?
   bloodGroup            BloodGroup?
   phone                 String?
@@ -365,6 +370,10 @@ model Encounter {
   status                       EncounterStatus   @default(DRAFT)
   consultationPlace            ConsultationPlace @default(CLINIC)
   consultationType             String?
+  // Children (under 16): "PAEDIATRIC" layout by default, "ADULT" when the doctor
+  // switches; paediatricHistory holds birth, feeding, development and school history.
+  consultationLayout           String?
+  paediatricHistory            Json?
   referringClinic              String?
   historySource                String?
   isObstetric                  Boolean           @default(false)
