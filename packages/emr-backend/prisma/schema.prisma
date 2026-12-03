@@ -1029,6 +1029,7 @@ model Notification {
   user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRead, createdAt])
+  @@index([createdAt])
   @@map("notifications")
 }
 
