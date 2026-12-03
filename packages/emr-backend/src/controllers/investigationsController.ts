@@ -742,7 +742,11 @@ router.get("/", (req: AuthRequest, res: Response, next: NextFunction) => (async 
   else if (category) serviceFilter.category = category;
   if (labDiscipline) serviceFilter.labDiscipline = labDiscipline;
 
+  // ?recentDays=30 keeps a working queue to recent orders ("Show older" in the UI drops it).
+  const recentDays = parseInt(String(req.query.recentDays ?? ""), 10);
+  const recentFilter = recentDays > 0 ? { createdAt: { gte: new Date(Date.now() - recentDays * 86_400_000) } } : {};
   const listWhere: any = {
+    ...recentFilter,
       ...(statusFilter ? { status: statusFilter as any } : (status ? { status: status as any } : { status: "PENDING" })),
       patientId: patientId || undefined,
       ...(orderedById ? {
