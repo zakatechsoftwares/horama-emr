@@ -71,7 +71,7 @@ export default function DoctorPage() {
 
   const { data: pendingResults = [], refetch: refetchResults } = useQuery<Investigation[]>({
     queryKey: ["pending-results", user?.id],
-    queryFn: () => api.get(`/investigations?status=COMPLETED&orderedById=${user?.id}`).then((r) => r.data.slice(0, 10)),
+    queryFn: () => api.get(`/investigations?status=COMPLETED&orderedById=${user?.id}&limit=10`).then((r) => r.data.slice(0, 10)),
     refetchInterval: 30_000,
     enabled: !!user,
   });

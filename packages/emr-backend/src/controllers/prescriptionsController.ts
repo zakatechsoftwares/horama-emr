@@ -1,4 +1,5 @@
-import { Router, Response } from "express";
+import { Router, Response, NextFunction } from "express";
+import { searchWhere } from "../lib/search";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { notifyRoles } from "../lib/notify";
@@ -172,31 +173,49 @@ router.post(
 );
 
 // GET /api/prescriptions — pharmacy queue (pending)
-router.get("/", async (req: AuthRequest, res: Response) => {
-  const { status, patientId } = req.query as Record<string, string>;
+router.get("/", (req: AuthRequest, res: Response, next: NextFunction) => (async () => {
+  const { status, patientId, q } = req.query as Record<string, string>;
+  // Paging: ?page=1&limit=50 returns { data, total, page, limit } (newest first —
+  // used for the ever-growing DISPENSED list); without it, the whole list as before.
+  const page = req.query.page ? Math.max(1, parseInt(String(req.query.page), 10) || 1) : null;
+  const limit = page ? Math.min(200, Math.max(1, parseInt(String(req.query.limit), 10) || 50)) : null;
 
-  const prescriptions = await prisma.prescription.findMany({
-    where: {
-      status: (status as any) || "PENDING",
-      patientId: patientId || undefined,
-    },
-    orderBy: { createdAt: "asc" },
+  const listWhere: any = {
+    status: (status as any) || "PENDING",
+    patientId: patientId || undefined,
+    // Same rows the loop below drops, excluded in the query so paged totals match.
+    encounter: { status: { not: "DRAFT" } },
+    lines: { some: { parentLineId: null } },
+    ...searchWhere(q, (w) => [
+      { encounter: { patient: { firstName: { contains: w, mode: "insensitive" as const } } } },
+      { encounter: { patient: { lastName: { contains: w, mode: "insensitive" as const } } } },
+      { encounter: { patient: { hospitalNumber: { contains: w, mode: "insensitive" as const } } } },
+    ]),
+  };
+  const [prescriptions, total] = await Promise.all([prisma.prescription.findMany({
+    where: listWhere,
+    orderBy: { createdAt: page ? "desc" : "asc" },
+    ...(limit ? { take: limit, skip: (page! - 1) * limit } : {}),
     include: {
       lines: { include: { drugItem: true, deviceLines: { include: { drugItem: true, dispenses: true } } } },
+      // Only what the queue and the payment checks need — not the whole consultation
+      // record or every invoice field.
       encounter: {
-        include: {
+        select: {
+          id: true, status: true, type: true, visitId: true, admissionId: true,
           patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, paymentType: true } },
           invoice: {
-            include: {
-              lines: { include: { hmoAuthorization: true } },
-              partPaymentRequest: true
-            }
-          }
+            select: {
+              id: true, paymentType: true, status: true, isClearedToQueue: true, isClearedForInpatient: true,
+              lines: { select: { serviceId: true, drugItemId: true, description: true, approvalStatus: true, hmoAuthorization: { select: { status: true } } } },
+              partPaymentRequest: true,
+            },
+          },
         },
       },
       doctor: { select: { firstName: true, lastName: true } },
     },
-  });
+  }), page ? prisma.prescription.count({ where: listWhere }) : Promise.resolve(0)]);
 
   const filteredPrescriptions: any[] = [];
   for (const prescription of prescriptions) {
@@ -280,8 +299,9 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     return { ...rest, encounter: encounterRest };
   });
 
+  if (page) return res.json({ data: final, total, page, limit, totalPages: Math.max(1, Math.ceil(total / (limit || 50))) });
   return res.json(final);
-});
+})().catch(next));
 
 // GET /api/prescriptions/parenteral-queue — outpatient IV/IM lines dispensed and ready
 // for a nurse to administer. Admitted patients are excluded — they use the existing

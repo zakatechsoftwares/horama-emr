@@ -1,6 +1,6 @@
 "use client";
+import { usePagedList, loadMoreLabel } from "@/hooks/usePagedList";
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import toast from "react-hot-toast";
@@ -36,15 +36,15 @@ export default function DoctorResultsPage() {
   const [submittingDispute, setSubmittingDispute] = useState(false);
   const [viewerState, setViewerState] = useState<{ images: RadiologyImageItem[]; index: number; title: string; patientName: string } | null>(null);
 
-  const { data: investigations = [], isLoading, refetch } = useQuery<Investigation[]>({
-    queryKey: ["doctor-results", user?.id],
-    queryFn: () => {
-      if (!user?.id) return [];
-      return api.get(`/investigations?status=COMPLETED,PARTIAL&orderedById=${user.id}`).then((r) => r.data);
-    },
+  // Paged (50 at a time, newest first); the search box searches on the server.
+  const results = usePagedList<Investigation>({
+    key: ["doctor-results", user?.id],
+    url: `/investigations?status=COMPLETED,PARTIAL&orderedById=${user?.id}`,
+    search: searchQuery,
     enabled: !!user?.id,
     refetchInterval: 30_000,
   });
+  const { items: investigations, isLoading, refetch } = results;
 
   // Track which results were already on screen the last time this doctor
   // viewed this page, so results that arrived since then can be flagged as
@@ -359,6 +359,13 @@ export default function DoctorResultsPage() {
               </tbody>
             </table>
           </div>
+          {results.hasMore && (
+            <div style={{ textAlign: "center", padding: 16 }}>
+              <button className="btn btn-secondary btn-sm" disabled={results.loadingMore} onClick={() => results.loadMore()}>
+                {results.loadingMore ? "Loading…" : loadMoreLabel(results.items.length, results.total)}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
