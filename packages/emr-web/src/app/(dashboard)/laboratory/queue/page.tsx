@@ -1,4 +1,5 @@
 "use client";
+import { usePagedList, loadMoreLabel } from "@/hooks/usePagedList";
 import React, { useState, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
@@ -63,11 +64,24 @@ export default function LaboratoryPage() {
   const disputedQuery = activeTab === "disputed" ? "&isDisputed=true" : "";
   const disciplineQuery = activeDiscipline !== "ALL" && activeDiscipline !== "UNCLASSIFIED" ? `&labDiscipline=${activeDiscipline}` : "";
 
-  const { data: rawQueue = [], refetch } = useQuery<Investigation[]>({
+  // Completed results grow forever, so that tab is paged (50 at a time, searched on
+  // the server); the working queues (pending / partial / disputed) stay whole.
+  const isCompletedTab = activeTab === "completed";
+  const { data: openQueue = [], refetch: refetchOpen } = useQuery<Investigation[]>({
     queryKey: ["lab-queue", activeTab, activeDiscipline],
     queryFn: () => api.get(`/investigations?status=${statusQuery}&category=LABORATORY${disputedQuery}${disciplineQuery}`).then((r) => r.data),
     refetchInterval: 20_000,
+    enabled: !isCompletedTab,
   });
+  const completed = usePagedList<Investigation>({
+    key: ["lab-queue", "completed", activeDiscipline],
+    url: `/investigations?status=COMPLETED&category=LABORATORY${disciplineQuery}`,
+    search: searchQuery,
+    enabled: isCompletedTab,
+    refetchInterval: 60_000,
+  });
+  const rawQueue = isCompletedTab ? completed.items : openQueue;
+  const refetch = () => (isCompletedTab ? completed.refetch() : refetchOpen());
 
   // "Unclassified" has no server-side param (no service has labDiscipline=null filterable
   // the same way) — filter client-side against the already-small LABORATORY result set,
@@ -346,6 +360,13 @@ export default function LaboratoryPage() {
               </tbody>
             </table>
           </div>
+          {isCompletedTab && completed.hasMore && (
+            <div style={{ textAlign: "center", padding: 16 }}>
+              <button className="btn btn-secondary btn-sm" disabled={completed.loadingMore} onClick={() => completed.loadMore()}>
+                {completed.loadingMore ? "Loading…" : loadMoreLabel(completed.items.length, completed.total)}
+              </button>
+            </div>
+          )}
       </div>
     </>
   );
