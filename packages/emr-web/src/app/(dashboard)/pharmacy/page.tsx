@@ -1,4 +1,5 @@
 "use client";
+import { ShowOlderToggle, recentDaysParam } from "@/components/ShowOlderToggle";
 import { usePagedList, loadMoreLabel } from "@/hooks/usePagedList";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -80,9 +81,10 @@ export default function PharmacyPage() {
   // Dispensed prescriptions grow forever, so that tab is paged (newest first,
   // searched on the server); the pending / partial queues stay whole.
   const isDispensedTab = activeStatus === "DISPENSED";
+  const [showOlder, setShowOlder] = useSessionState("showOlder", false);
   const { data: openPrescriptions = [], refetch: refetchOpen } = useQuery<Prescription[]>({
-    queryKey: ["pharmacy-queue", activeStatus],
-    queryFn: () => api.get(`/prescriptions?status=${activeStatus}`).then((r) => r.data),
+    queryKey: ["pharmacy-queue", activeStatus, showOlder],
+    queryFn: () => api.get(`/prescriptions?status=${activeStatus}${recentDaysParam(showOlder)}`).then((r) => r.data),
     refetchInterval: 15_000,
     enabled: !isDispensedTab,
   });
@@ -187,6 +189,8 @@ export default function PharmacyPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+
+            {!isDispensedTab && <ShowOlderToggle checked={showOlder} onChange={setShowOlder} />}
 
             <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
           </div>

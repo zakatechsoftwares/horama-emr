@@ -180,7 +180,11 @@ router.get("/", (req: AuthRequest, res: Response, next: NextFunction) => (async 
   const page = req.query.page ? Math.max(1, parseInt(String(req.query.page), 10) || 1) : null;
   const limit = page ? Math.min(200, Math.max(1, parseInt(String(req.query.limit), 10) || 50)) : null;
 
+  // ?recentDays=30 keeps a working queue to recent orders ("Show older" in the UI drops it).
+  const recentDays = parseInt(String(req.query.recentDays ?? ""), 10);
+  const recentFilter = recentDays > 0 ? { createdAt: { gte: new Date(Date.now() - recentDays * 86_400_000) } } : {};
   const listWhere: any = {
+    ...recentFilter,
     status: (status as any) || "PENDING",
     patientId: patientId || undefined,
     // Same rows the loop below drops, excluded in the query so paged totals match.
