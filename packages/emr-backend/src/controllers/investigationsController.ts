@@ -1,4 +1,4 @@
-import { Router, Response } from "express";
+import { Router, Response, NextFunction } from "express";
 import { externaliseImageUrl, isInlineImageRef, resolveImageUrl } from "../lib/inlineImages";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
@@ -723,8 +723,13 @@ router.post("/report-prints", async (req: AuthRequest, res: Response) => {
 });
 
 // GET /api/investigations — queue
-router.get("/", async (req: AuthRequest, res: Response) => {
-  const { status, patientId, category, isDisputed, orderedById, labDiscipline } = req.query as Record<string, string>;
+router.get("/", (req: AuthRequest, res: Response, next: NextFunction) => (async () => {
+  const { status, patientId, category, isDisputed, orderedById, labDiscipline, q } = req.query as Record<string, string>;
+  // Paging: ?page=1&limit=50 returns { data, total, page, limit }; ?limit=N alone
+  // returns the first N as before (array). Without either, the whole list (array)
+  // — fine for the PENDING queues, which stay short.
+  const page = req.query.page ? Math.max(1, parseInt(String(req.query.page), 10) || 1) : null;
+  const limit = req.query.limit ? Math.min(200, Math.max(1, parseInt(String(req.query.limit), 10) || 50)) : page ? 50 : null;
 
   const statusFilter = status ? (status.includes(",") ? { in: status.split(",") } : status) : undefined;
 
@@ -737,8 +742,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
   else if (category) serviceFilter.category = category;
   if (labDiscipline) serviceFilter.labDiscipline = labDiscipline;
 
-  const investigations = await prisma.investigation.findMany({
-    where: {
+  const listWhere: any = {
       ...(statusFilter ? { status: statusFilter as any } : (status ? { status: status as any } : { status: "PENDING" })),
       patientId: patientId || undefined,
       ...(orderedById ? {
@@ -749,27 +753,42 @@ router.get("/", async (req: AuthRequest, res: Response) => {
       } : {}),
       ...(Object.keys(serviceFilter).length > 0 ? { service: serviceFilter } : {}),
       ...(isDisputed === "true" ? { isDisputed: true } : {}),
-    },
+      // Uncommitted draft rows are dropped below anyway; excluding them here keeps paged totals honest.
+      NOT: { encounter: { status: "DRAFT" }, committedEarly: false },
+      ...searchWhere(q, (w) => [
+        { encounter: { patient: { firstName: { contains: w, mode: "insensitive" as const } } } },
+        { encounter: { patient: { lastName: { contains: w, mode: "insensitive" as const } } } },
+        { encounter: { patient: { hospitalNumber: { contains: w, mode: "insensitive" as const } } } },
+        { service: { name: { contains: w, mode: "insensitive" as const } } },
+        { labResultNo: { contains: w, mode: "insensitive" as const } },
+      ]),
+  };
+  const [investigations, total] = await Promise.all([prisma.investigation.findMany({
+    where: listWhere,
+    ...(limit ? { take: limit, skip: page ? (page - 1) * limit : 0 } : {}),
     orderBy: (status?.includes("COMPLETED") || status?.includes("PARTIAL"))
       ? [{ resultedAt: "desc" }, { createdAt: "desc" }]
       : [{ urgency: "asc" }, { createdAt: "asc" }],
     include: {
       service: true,
+      // Only what the screens and the payment checks below need — not the whole
+      // consultation record or every invoice field (lists used to be huge).
       encounter: {
-        include: {
+        select: {
+          id: true, status: true, type: true, visitId: true, doctorId: true, admissionId: true,
           patient: { select: { id: true, firstName: true, lastName: true, hospitalNumber: true, gender: true, dob: true, dobEstimated: true } },
           doctor: { select: { firstName: true, lastName: true } },
           invoice: {
-            include: { 
-              lines: { include: { hmoAuthorization: true } },
-              partPaymentRequest: true
-            }
-          }
+            select: {
+              id: true, paymentType: true, status: true, isClearedToQueue: true, isClearedForInpatient: true, balanceDue: true, paidAmount: true, netAmount: true,
+              lines: { select: { serviceId: true, drugItemId: true, description: true, approvalStatus: true, hmoAuthorization: { select: { status: true } } } },
+              partPaymentRequest: true,
+            },
+          },
         },
-        // NOTE: using include (not select) so `status` is always returned on the encounter
       },
     },
-  });
+  }), page ? prisma.investigation.count({ where: listWhere }) : Promise.resolve(0)]);
 
   const filtered = await Promise.all(investigations.map(async (inv) => {
     // Ordinary draft rows are just disposable placeholders until the encounter is
@@ -831,8 +850,9 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     return acc;
   }, [] as any[]);
 
+  if (page) return res.json({ data: final, total, page, limit, totalPages: Math.max(1, Math.ceil(total / (limit || 50))) });
   return res.json(final);
-});
+})().catch(next));
 
 // GET /api/investigations/:id — fetch single investigation detail
 router.get("/:id", async (req: AuthRequest, res: Response) => {
