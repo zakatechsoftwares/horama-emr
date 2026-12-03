@@ -1,4 +1,5 @@
 "use client";
+import { ShowOlderToggle, recentDaysParam } from "@/components/ShowOlderToggle";
 import { usePagedList, loadMoreLabel } from "@/hooks/usePagedList";
 import React, { useState, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -67,9 +68,10 @@ export default function LaboratoryPage() {
   // Completed results grow forever, so that tab is paged (50 at a time, searched on
   // the server); the working queues (pending / partial / disputed) stay whole.
   const isCompletedTab = activeTab === "completed";
+  const [showOlder, setShowOlder] = useSessionState("showOlder", false);
   const { data: openQueue = [], refetch: refetchOpen } = useQuery<Investigation[]>({
-    queryKey: ["lab-queue", activeTab, activeDiscipline],
-    queryFn: () => api.get(`/investigations?status=${statusQuery}&category=LABORATORY${disputedQuery}${disciplineQuery}`).then((r) => r.data),
+    queryKey: ["lab-queue", activeTab, activeDiscipline, showOlder],
+    queryFn: () => api.get(`/investigations?status=${statusQuery}&category=LABORATORY${disputedQuery}${disciplineQuery}${recentDaysParam(showOlder)}`).then((r) => r.data),
     refetchInterval: 20_000,
     enabled: !isCompletedTab,
   });
@@ -229,6 +231,7 @@ export default function LaboratoryPage() {
                 onChange={(e) => setSearchQuery(e.target.value)} 
                 style={{ width: 250 }}
               />
+              {!isCompletedTab && <ShowOlderToggle checked={showOlder} onChange={setShowOlder} />}
               <button className="btn btn-secondary btn-sm" onClick={() => refetch()}>↻ Refresh</button>
             </div>
           </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { ShowOlderToggle, recentDaysParam } from "@/components/ShowOlderToggle";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -30,20 +31,18 @@ export default function RadiologyQueuePage() {
   const [searchQuery, setSearchQuery] = useSessionState("searchQuery", "");
   const [showVolusonModal, setShowVolusonModal] = useState(false);
 
+  const [showOlder, setShowOlder] = useSessionState("showOlder", false);
   const { data: queue = [], isLoading, refetch } = useQuery<Investigation[]>({
-    queryKey: ["radiology-queue"],
-    queryFn: () => api.get("/investigations?status=PENDING&category=RADIOLOGY").then((r) => r.data),
+    queryKey: ["radiology-queue", showOlder],
+    queryFn: () => api.get(`/investigations?status=PENDING&category=RADIOLOGY${recentDaysParam(showOlder)}`).then((r) => r.data),
     refetchInterval: 20_000,
   });
 
   useWebSocket({ [NotificationType.INVESTIGATION_ORDERED]: () => refetch() });
 
-  // Orders older than a week are stale requests that would otherwise pile up in
-  // this queue forever — they still exist as PENDING investigations, just no
-  // longer shown here (see /nurse/admissions for the same convention).
-  const oneWeekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  // Orders older than 30 days (QUEUE_RECENT_DAYS) are left out by the server unless "Show older" is ticked.
   const urgencyOrder: Record<string, number> = { STAT: 0, URGENT: 1, ROUTINE: 2 };
-  let displayQueue = queue.filter((inv) => new Date(inv.createdAt).getTime() >= oneWeekAgo).sort((a, b) => {
+  let displayQueue = [...queue].sort((a, b) => {
     const urgencyDiff = (urgencyOrder[a.urgency] ?? 2) - (urgencyOrder[b.urgency] ?? 2);
     if (urgencyDiff !== 0) return urgencyDiff;
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -112,6 +111,7 @@ export default function RadiologyQueuePage() {
                 onChange={(e) => setSearchQuery(e.target.value)} 
                 style={{ width: 220, fontSize: "0.85rem" }}
               />
+              <ShowOlderToggle checked={showOlder} onChange={setShowOlder} />
             </div>
           </div>
 
