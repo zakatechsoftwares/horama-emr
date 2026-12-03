@@ -1,4 +1,5 @@
 "use client";
+import { usePagedList, loadMoreLabel } from "@/hooks/usePagedList";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -76,11 +77,24 @@ export default function PharmacyPage() {
   const [dispensingAll, setDispensingAll] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
 
-  const { data: prescriptions = [], refetch } = useQuery<Prescription[]>({
+  // Dispensed prescriptions grow forever, so that tab is paged (newest first,
+  // searched on the server); the pending / partial queues stay whole.
+  const isDispensedTab = activeStatus === "DISPENSED";
+  const { data: openPrescriptions = [], refetch: refetchOpen } = useQuery<Prescription[]>({
     queryKey: ["pharmacy-queue", activeStatus],
     queryFn: () => api.get(`/prescriptions?status=${activeStatus}`).then((r) => r.data),
     refetchInterval: 15_000,
+    enabled: !isDispensedTab,
   });
+  const dispensed = usePagedList<Prescription>({
+    key: ["pharmacy-queue", "DISPENSED"],
+    url: `/prescriptions?status=DISPENSED`,
+    search,
+    enabled: isDispensedTab,
+    refetchInterval: 60_000,
+  });
+  const prescriptions = isDispensedTab ? dispensed.items : openPrescriptions;
+  const refetch = () => (isDispensedTab ? dispensed.refetch() : refetchOpen());
 
   const { data: alerts = [] } = useQuery({
     queryKey: ["stock-alerts"],
@@ -161,7 +175,7 @@ export default function PharmacyPage() {
             <div style={{ flex: 1 }}>
               <div className="section-title">Prescription Queue</div>
               <div className="section-subtitle">
-                {filtered.length} {activeStatus.toLowerCase()} prescription{filtered.length !== 1 ? "s" : ""}
+                {isDispensedTab ? dispensed.total : filtered.length} {activeStatus.toLowerCase()} prescription{(isDispensedTab ? dispensed.total : filtered.length) !== 1 ? "s" : ""}
               </div>
             </div>
 
@@ -306,6 +320,13 @@ export default function PharmacyPage() {
                 </div>
               </div>
             )))}
+          {isDispensedTab && dispensed.hasMore && (
+            <div style={{ textAlign: "center", padding: 16 }}>
+              <button className="btn btn-secondary btn-sm" disabled={dispensed.loadingMore} onClick={() => dispensed.loadMore()}>
+                {dispensed.loadingMore ? "Loading…" : loadMoreLabel(dispensed.items.length, dispensed.total)}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </>
