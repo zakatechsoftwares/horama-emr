@@ -39,7 +39,6 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   [UserRole.DOCTOR]: [
     { label: "Dashboard", href: "/doctor", icon: "🏠" },
     { label: "My Queue", href: "/doctor/queue", icon: "👤" },
-    { label: "Fracture Charting", href: "/doctor/fractures", icon: "🦴" },
     { label: "Certificates & Reports", href: "/doctor/certificates", icon: "📜" },
     { label: "Patient Directory", href: "/doctor/directory", icon: "📖" },
     { label: "Pending Results", href: "/doctor/results", icon: "🧪" },
