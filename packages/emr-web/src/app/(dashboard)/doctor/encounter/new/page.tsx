@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { getEncounterFractures, getPatientFractures } from "@/lib/api/fractures";
 import { FractureChartForm } from "@/components/fractures/FractureChartForm";
+import { FractureFollowUp } from "@/components/fractures/FractureFollowUp";
 import { TopBar } from "@/components/TopBar";
 import { DebtBanner } from "@/components/DebtBadge";
 import { useAuthStore } from "@/store/authStore";
@@ -1686,15 +1687,15 @@ export default function NewEncounterPage() {
                   <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 12 }}>No fractures charted on this note.</div>
                 )}
                 {noteFractures.map((f) => (
-                  <div key={f.id} style={{ padding: "10px 12px", border: "1px solid var(--border-color)", borderRadius: 6, marginBottom: 8 }}>
-                    <strong>{f.anatomicalSite}</strong> — {f.fractureType}
-                    <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginLeft: 8 }}>
-                      {f.isOpen ? "· Open " : ""}{f.isDisplaced ? "· Displaced " : ""}· {f.managementType === "SURGICAL" ? "Surgical" : "Conservative"}
-                    </span>
-                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>
-                      Injured {new Date(f.injuryDateTime).toLocaleString()} · Healing: {f.healingStatus || "not yet recorded"}
-                    </div>
-                  </div>
+                  <FractureFollowUp
+                    key={f.id}
+                    record={f}
+                    canEdit={user?.role === "DOCTOR"}
+                    onUpdated={() => {
+                      queryClient.invalidateQueries({ queryKey: ["encounter-fractures", encounterId] });
+                      queryClient.invalidateQueries({ queryKey: ["patient-fractures", patient?.id] });
+                    }}
+                  />
                 ))}
 
                 {user?.role === "DOCTOR" && encounterId && !showFractureForm && (
@@ -1719,9 +1720,15 @@ export default function NewEncounterPage() {
                   <div style={{ marginTop: 16 }}>
                     <div style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: 8 }}>Prior fractures for this patient</div>
                     {priorFractures.map((f) => (
-                      <div key={f.id} style={{ fontSize: "0.85rem", padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-                        {f.anatomicalSite} — {f.fractureType} · {new Date(f.injuryDateTime).toLocaleDateString()} · Healing: {f.healingStatus || "not yet recorded"}
-                      </div>
+                      <FractureFollowUp
+                        key={f.id}
+                        record={f}
+                        canEdit={user?.role === "DOCTOR"}
+                        onUpdated={() => {
+                          queryClient.invalidateQueries({ queryKey: ["encounter-fractures", encounterId] });
+                          queryClient.invalidateQueries({ queryKey: ["patient-fractures", patient?.id] });
+                        }}
+                      />
                     ))}
                   </div>
                 )}

@@ -16,6 +16,7 @@ import { ScanImage } from "@/components/ScanImage";
 import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology/RadiologyImageViewer";
 import { getPatientFractures } from "@/lib/api/fractures";
 import { FractureChartForm } from "@/components/fractures/FractureChartForm";
+import { FractureFollowUp } from "@/components/fractures/FractureFollowUp";
 
 export default function DoctorPatientProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -244,14 +245,16 @@ export default function DoctorPatientProfilePage() {
                         {encFractures.length > 0 && (
                           <div style={{ marginBottom: 8 }}>
                             <strong style={{ fontSize: "0.8rem", textTransform: "uppercase", color: "var(--text-secondary)" }}>🦴 Fractures charted:</strong>
-                            {encFractures.map((f: any) => (
-                              <div key={f.id} style={{ fontSize: "0.88rem", marginTop: 4 }}>
-                                {f.anatomicalSite} — {f.fractureType}
-                                <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginLeft: 8 }}>
-                                  {f.managementType === "SURGICAL" ? "Surgical" : "Conservative"} · Healing: {f.healingStatus || "not yet recorded"}
-                                </span>
-                              </div>
-                            ))}
+                            <div style={{ marginTop: 4 }}>
+                              {encFractures.map((f: any) => (
+                                <FractureFollowUp
+                                  key={f.id}
+                                  record={f}
+                                  canEdit={user?.role === "DOCTOR"}
+                                  onUpdated={() => queryClient.invalidateQueries({ queryKey: ["patient-fractures", id] })}
+                                />
+                              ))}
+                            </div>
                           </div>
                         )}
 

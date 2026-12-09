@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import { getPatientFractures } from "@/lib/api/fractures";
 import { FractureChartForm } from "@/components/fractures/FractureChartForm";
+import { FractureFollowUp } from "@/components/fractures/FractureFollowUp";
 import { TopBar } from "@/components/TopBar";
 import { PatientHistoryModal } from "@/components/PatientHistoryModal";
 import { calculatePrescriptionQuantity, splitDose, splitDuration, FREQUENCY_OPTIONS, expandLoadingDoseRegimens, LoadingDoseRegimen } from "@/lib/prescriptionUtils";
@@ -863,15 +864,12 @@ export default function DoctorWardRoundPage() {
                       <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: 12 }}>No fractures charted on this progress note.</div>
                     )}
                     {admissionFractures.map((f: any) => (
-                      <div key={f.id} style={{ padding: "10px 12px", border: "1px solid var(--border-color)", borderRadius: 6, marginBottom: 8 }}>
-                        <strong>{f.anatomicalSite}</strong> — {f.fractureType}
-                        <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginLeft: 8 }}>
-                          {f.isOpen ? "· Open " : ""}{f.isDisplaced ? "· Displaced " : ""}· {f.managementType === "SURGICAL" ? "Surgical" : "Conservative"}
-                        </span>
-                        <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 4 }}>
-                          Injured {new Date(f.injuryDateTime).toLocaleString()} · Healing: {f.healingStatus || "not yet recorded"}
-                        </div>
-                      </div>
+                      <FractureFollowUp
+                        key={f.id}
+                        record={f}
+                        canEdit={user?.role === "DOCTOR"}
+                        onUpdated={() => queryClient.invalidateQueries({ queryKey: ["patient-fractures", admission?.patientId] })}
+                      />
                     ))}
 
                     {user?.role === "DOCTOR" && !showFractureForm && (

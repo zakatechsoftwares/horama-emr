@@ -11,8 +11,9 @@ interface FractureChartFormProps {
   onCancel?: () => void;
 }
 
-// The fracture fields, shared by the standalone Fracture Charting modal, the consultation
-// note's Examination tab, and the ward round / progress note. Saves immediately via POST /api/fractures.
+// The fracture fields, shared by the consultation note's Examination tab, the ward
+// round / progress note, and a patient's past-notes timeline. Saves immediately via
+// POST /api/fractures — always scoped to an encounter or admission, never standalone.
 export function FractureChartForm({ patientId, encounterId, admissionId, onSaved, onCancel }: FractureChartFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
