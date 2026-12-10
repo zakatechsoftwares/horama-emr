@@ -193,9 +193,13 @@ if (specialistModulesEnabled()) startImplantStockAlertCron();
 startDraftCleanupCron();
 startNotificationCleanupCron();
 backfillLabResultNumbers().catch((err) => console.error("[lab-result-numbers] Backfill failed:", err));
-startAppointmentRemindersCron();
-startGmailListener();
-startVolusonDicomServer(11112);
+if (process.env.STAGING_MODE === "true") {
+  console.log("[staging] External reminder, Gmail and DICOM listeners disabled");
+} else {
+  startAppointmentRemindersCron();
+  startGmailListener();
+  startVolusonDicomServer(11112);
+}
 
 // ── Start ────────────────────────────────────────────────────────────────────
 server.listen(Number(PORT), "0.0.0.0", () => {

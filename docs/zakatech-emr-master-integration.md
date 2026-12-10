@@ -28,3 +28,6 @@ Four controllers and the implant stock alert service are ported from client-al-b
 
 ## Phase 3–4 — frontend wiring and audit checkpoint
 Specialist pages, components and workflow connections have been staged. See [branch audit](zakatech-emr-branch-audit.md) for verified direct comparisons, remaining audit limits and release gates. Backend activation now requires explicit single-tenant mode. No production release is authorized by this checkpoint.
+
+## Staging build safety
+The separate Railway staging project uses a dedicated new PostgreSQL database, no production credentials and STAGING_MODE=true. This disables appointment reminder, Gmail and DICOM listeners, and blocks outbound WhatsApp sends and uploads at the service level. Do not configure live payment, email, storage or scanner credentials. No public app domains until access controls and synthetic-only test users have been reviewed. Dockerfile.web accepts the specialist feature flag at build time. Verify migration and compilation logs before runtime testing.
