@@ -1,0 +1,35 @@
+name: Integration baseline and security review
+on:
+  push:
+    branches: ["integration/super-main"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Inventory historical migration SQL
+        run: node packages/emr-backend/scripts/audit-legacy-migrations.cjs
+      - name: Generate and verify frozen baseline SQL
+        run: |
+          mkdir -p audit-output
+          npx --no-install prisma migrate diff --from-empty --to-schema-datamodel packages/emr-backend/prisma/baseline-v1/schema.prisma --script > audit-output/baseline-v1.sql
+          echo "85db1ed9073a1149efe1f01e11ebb31d33c3e1e9a197f2b02f86974e021a34f5  audit-output/baseline-v1.sql" | sha256sum -c -
+      - name: Dependency advisory inventory
+        run: node packages/emr-backend/scripts/audit-dependencies.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-baseline-and-security-review
+          path: audit-output/
+          retention-days: 14

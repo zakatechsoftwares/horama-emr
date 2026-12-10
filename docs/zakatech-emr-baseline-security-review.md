@@ -1,0 +1,7 @@
+# Integration baseline and security audit
+
+Baseline test deployment b50e30de-9e0f-41fb-9689-dc6a833909fd returned SUCCESS. Runtime verified 103 application tables, repeated migrate deploy, checksum integrity and zero Prisma-detectable schema drift. Generated migration SHA256: 85db1ed9073a1149efe1f01e11ebb31d33c3e1e9a197f2b02f86974e021a34f5. API smoke tests passed again.
+
+A branch-scoped read-only CI job generates the baseline SQL artifact, checks that it matches the staging checksum, scans legacy migration SQL for objects and data transformations needing manual review, and retrieves structured npm audit reports for both full and production dependency graphs. No live DB connections, secrets, deployment steps or dependency upgrades are used. A successful audit job is not evidence that dependencies are secure: findings must be reviewed, fixed and retested. The SQL scan is a heuristic inventory, not a parser or proof of equivalence. Prioritize runtime critical/high vulnerabilities and review proposed semver changes; do not run npm audit fix --force against the live product. Once reviewed, commit the immutable SQL to the separate baseline lineage and verify on a new isolated schema.
+
+Keep all existing deployment branches and historical migration files unchanged. Production upgrade planning, protected browser access, full clinical workflow tests and multi-tenant authorization remain outstanding.
