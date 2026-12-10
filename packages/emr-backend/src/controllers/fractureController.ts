@@ -9,7 +9,7 @@ router.use(authenticate);
 const RECORDED_BY_SELECT = { select: { id: true, firstName: true, lastName: true } } as const;
 
 // GET /api/fractures/patient/:patientId
-router.get("/patient/:patientId", async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get("/patient/:patientId", authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.PHYSIOTHERAPIST), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const records = await prisma.fractureRecord.findMany({
       where: { patientId: req.params.patientId as string },
@@ -23,7 +23,7 @@ router.get("/patient/:patientId", async (req: AuthRequest, res: Response, next: 
 });
 
 // GET /api/fractures/encounter/:encounterId — fractures charted on one consultation note
-router.get("/encounter/:encounterId", async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get("/encounter/:encounterId", authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.PHYSIOTHERAPIST), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const records = await prisma.fractureRecord.findMany({
       where: { encounterId: req.params.encounterId as string },
@@ -37,7 +37,7 @@ router.get("/encounter/:encounterId", async (req: AuthRequest, res: Response, ne
 });
 
 // GET /api/fractures/:id
-router.get("/:id", async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get("/:id", authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.PHYSIOTHERAPIST), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const record = await prisma.fractureRecord.findUnique({
       where: { id: req.params.id as string },

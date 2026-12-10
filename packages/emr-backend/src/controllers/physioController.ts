@@ -11,7 +11,7 @@ const SESSION_INCLUDE = {
 } as const;
 
 // GET /api/physio/patient/:patientId
-router.get("/patient/:patientId", async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get("/patient/:patientId", authorize(UserRole.DOCTOR, UserRole.PHYSIOTHERAPIST), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const sessions = await prisma.physioSession.findMany({
       where: { patientId: req.params.patientId as string },
@@ -25,7 +25,7 @@ router.get("/patient/:patientId", async (req: AuthRequest, res: Response, next: 
 });
 
 // GET /api/physio/upcoming — follow-ups due today, for the physiotherapist's queue
-router.get("/upcoming", async (_req: AuthRequest, res: Response, next: NextFunction) => {
+router.get("/upcoming", authorize(UserRole.DOCTOR, UserRole.PHYSIOTHERAPIST), async (_req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);

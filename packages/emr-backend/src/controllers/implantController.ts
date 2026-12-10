@@ -9,7 +9,7 @@ router.use(authenticate);
 // ── Catalog ──────────────────────────────────────────────────────────────────
 
 // GET /api/implants/items
-router.get("/items", async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get("/items", authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const { activeOnly } = req.query as Record<string, string>;
     const items = await prisma.implantItem.findMany({
@@ -59,7 +59,7 @@ router.patch("/items/:id", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async
 // ── Stock & receiving ────────────────────────────────────────────────────────
 
 // GET /api/implants/stock
-router.get("/stock", async (_req: AuthRequest, res: Response, next: NextFunction) => {
+router.get("/stock", authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN, UserRole.PROPRIETOR), async (_req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const items = await prisma.implantItem.findMany({
       where: { isActive: true },
@@ -158,7 +158,7 @@ router.post("/usage", authorize(UserRole.DOCTOR, UserRole.NURSE), async (req: Au
 });
 
 // GET /api/implants/usage/case/:theaterCaseId
-router.get("/usage/case/:theaterCaseId", async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get("/usage/case/:theaterCaseId", authorize(UserRole.DOCTOR, UserRole.NURSE), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const usage = await prisma.implantUsageRecord.findMany({
       where: { theaterCaseId: req.params.theaterCaseId as string },
@@ -172,7 +172,7 @@ router.get("/usage/case/:theaterCaseId", async (req: AuthRequest, res: Response,
 });
 
 // GET /api/implants/usage/patient/:patientId
-router.get("/usage/patient/:patientId", async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get("/usage/patient/:patientId", authorize(UserRole.DOCTOR, UserRole.NURSE), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const usage = await prisma.implantUsageRecord.findMany({
       where: { patientId: req.params.patientId as string },
@@ -188,7 +188,7 @@ router.get("/usage/patient/:patientId", async (req: AuthRequest, res: Response, 
 // ── Alerts ───────────────────────────────────────────────────────────────────
 
 // GET /api/implants/alerts
-router.get("/alerts", async (_req: AuthRequest, res: Response, next: NextFunction) => {
+router.get("/alerts", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (_req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const alerts = await prisma.implantStockAlert.findMany({
       where: { resolvedAt: null },

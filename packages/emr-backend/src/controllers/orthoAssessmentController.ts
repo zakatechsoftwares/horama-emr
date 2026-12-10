@@ -7,7 +7,7 @@ const router = Router();
 router.use(authenticate);
 
 // GET /api/ortho-assessments/:encounterId
-router.get("/:encounterId", async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.get("/:encounterId", authorize(UserRole.DOCTOR, UserRole.PHYSIOTHERAPIST), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const assessment = await prisma.orthoAssessment.findUnique({
       where: { encounterId: req.params.encounterId as string },
