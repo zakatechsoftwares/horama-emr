@@ -31,3 +31,6 @@ Specialist pages, components and workflow connections have been staged. See [bra
 
 ## Staging build safety
 The separate Railway staging project uses a dedicated new PostgreSQL database, no production credentials and STAGING_MODE=true. This disables appointment reminder, Gmail and DICOM listeners, and blocks outbound WhatsApp sends and uploads at the service level. Do not configure live payment, email, storage or scanner credentials. No public app domains until access controls and synthetic-only test users have been reviewed. Dockerfile.web accepts the specialist feature flag at build time. Verify migration and compilation logs before runtime testing.
+
+## Staging migration checkpoint
+Fresh migration replay failed. See [staging migration runbook](zakatech-emr-staging-migration-runbook.md). A guarded staging-only schema bootstrap permits functional testing independently of migration repair, but migration validation remains a release blocker.
