@@ -1,4 +1,5 @@
 "use client";
+import { specialistModulesEnabled } from "@/lib/specialistModules";
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -14,8 +15,10 @@ interface NavItem {
 }
 
 const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
-  // Navigation is intentionally empty until the physiotherapy dashboard is integrated.
-  [UserRole.PHYSIOTHERAPIST]: [],
+  [UserRole.PHYSIOTHERAPIST]: specialistModulesEnabled ? [
+    { label: "Dashboard / Queue", href: "/physiotherapist", icon: "🏠" },
+    { label: "Sessions", href: "/physiotherapist/sessions", icon: "🏃" },
+  ] : [],
   [UserRole.RECEPTIONIST]: [
     { label: "Dashboard", href: "/reception", icon: "🏠" },
     { label: "Register Patient", href: "/reception/register", icon: "➕" },
@@ -173,6 +176,9 @@ export function Sidebar() {
 
   if (!user) return null;
   let navItems = user ? [...NAV_BY_ROLE[user.role]] : [];
+  if (specialistModulesEnabled && (user.role === UserRole.ADMIN || user.role === UserRole.PROPRIETOR)) {
+    navItems.push({ label: "Implants", href: "/admin/implants", icon: "🔩" });
+  }
 
   // Hide Requisitions tab for non-head staff
   if (!user.isHeadOfCadre && user.role !== UserRole.ADMIN && user.role !== UserRole.PROPRIETOR) {

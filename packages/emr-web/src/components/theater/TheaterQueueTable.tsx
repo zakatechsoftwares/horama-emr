@@ -1,3 +1,5 @@
+import { specialistModulesEnabled } from "@/lib/specialistModules";
+import { ImplantUsagePanel } from "./ImplantUsagePanel";
 import React, { useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
@@ -185,6 +187,9 @@ export function TheaterQueueTable({ cases, onUpdate }: { cases: TheaterCase[]; o
                                 </div>
                               )}
                               <TheaterChecklistPanel theaterCase={c} onUpdate={onUpdate} />
+                              {specialistModulesEnabled && c.status === "IN_PROGRESS" && (user?.role === "DOCTOR" || user?.role === "NURSE") && (
+                                <ImplantUsagePanel theaterCase={c} onUpdate={onUpdate} />
+                              )}
                               {c.status !== "READY" && (
                                 <AnaesthesiaRecordPanel theaterCase={c} onUpdate={onUpdate} />
                               )}
