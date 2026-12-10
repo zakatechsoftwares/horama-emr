@@ -117,6 +117,15 @@ import rosterRoutes from "./controllers/rosterController";
 import volusonRoutes from "./controllers/volusonController";
 import bloodTransfusionRoutes from "./controllers/bloodTransfusionController";
 import verifyRoutes from "./controllers/verifyController";
+import fractureRoutes from "./controllers/fractureController";
+import orthoAssessmentRoutes from "./controllers/orthoAssessmentController";
+import physioRoutes from "./controllers/physioController";
+import implantRoutes from "./controllers/implantController";
+import { startImplantStockAlertCron } from "./services/implantStockAlertService";
+
+// Opt-in for isolated single-tenant integration tests only. The shared-database
+// SaaS deployment must not enable these routes before tenant isolation is implemented.
+const specialistModulesEnabled = process.env.ENABLE_SPECIALIST_MODULES === "true" && process.env.DEPLOYMENT_MODE !== "MULTI_TENANT";
 import { startVolusonDicomServer } from "./services/volusonDicomService";
 
 // ── API Routes ───────────────────────────────────────────────────────────────
@@ -165,6 +174,12 @@ app.use("/api/certificates", certificatesRoutes);
 app.use("/api/roster", rosterRoutes);
 app.use("/api/voluson", volusonRoutes);
 app.use("/api/blood-transfusion", bloodTransfusionRoutes);
+if (specialistModulesEnabled) {
+  app.use("/api/fractures", fractureRoutes);
+  app.use("/api/ortho-assessments", orthoAssessmentRoutes);
+  app.use("/api/physio", physioRoutes);
+  app.use("/api/implants", implantRoutes);
+}
 // Public, unauthenticated — anyone holding a printed document scans its QR to
 // confirm it matches a genuine hospital record. Deliberately not behind `authenticate`.
 app.use("/api/verify", verifyRoutes);
@@ -174,6 +189,7 @@ app.use(errorHandler);
 
 // ── Cron Jobs ────────────────────────────────────────────────────────────────
 startStockAlertCron();
+if (specialistModulesEnabled) startImplantStockAlertCron();
 startDraftCleanupCron();
 startNotificationCleanupCron();
 backfillLabResultNumbers().catch((err) => console.error("[lab-result-numbers] Backfill failed:", err));

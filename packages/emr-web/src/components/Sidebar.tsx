@@ -14,6 +14,8 @@ interface NavItem {
 }
 
 const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
+  // Navigation is intentionally empty until the physiotherapy dashboard is integrated.
+  [UserRole.PHYSIOTHERAPIST]: [],
   [UserRole.RECEPTIONIST]: [
     { label: "Dashboard", href: "/reception", icon: "🏠" },
     { label: "Register Patient", href: "/reception/register", icon: "➕" },
@@ -144,6 +146,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
 };
 
 const ROLE_LABEL: Record<UserRole, string> = {
+  [UserRole.PHYSIOTHERAPIST]: "Physiotherapist",
   [UserRole.ADMIN]: "Administrator",
   [UserRole.DOCTOR]: "Doctor",
   [UserRole.NURSE]: "Nurse",
