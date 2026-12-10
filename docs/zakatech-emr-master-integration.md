@@ -25,3 +25,6 @@ Selectively add the eight orthopaedic/physiotherapy/implant models, enum and rev
 
 ## Phase 2A — staged specialist backend
 Four controllers and the implant stock alert service are ported from client-al-barka. Shared UserRole includes PHYSIOTHERAPIST; sidebar role mapping is a placeholder until the UI is integrated. The routes and alert cron are disabled by default and blocked when DEPLOYMENT_MODE=MULTI_TENANT. For isolated single-tenant integration testing only, set ENABLE_SPECIALIST_MODULES=true and DEPLOYMENT_MODE=SINGLE_TENANT after applying migrations to a disposable database. No production settings should be changed. The flag is not a security boundary or a replacement for tenant-aware authorization. Before release: review all read/write permissions, role mappings, clinical record integrity, stock concurrency, socket delivery, migration compatibility, and run full backend/frontend builds and tests. No tests have been executed by this commit.
+
+## Phase 3–4 — frontend wiring and audit checkpoint
+Specialist pages, components and workflow connections have been staged. See [branch audit](zakatech-emr-branch-audit.md) for verified direct comparisons, remaining audit limits and release gates. Backend activation now requires explicit single-tenant mode. No production release is authorized by this checkpoint.

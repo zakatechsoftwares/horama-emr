@@ -125,7 +125,7 @@ import { startImplantStockAlertCron } from "./services/implantStockAlertService"
 
 // Opt-in for isolated single-tenant integration tests only. The shared-database
 // SaaS deployment must not enable these routes before tenant isolation is implemented.
-const specialistModulesEnabled = process.env.ENABLE_SPECIALIST_MODULES === "true" && process.env.DEPLOYMENT_MODE !== "MULTI_TENANT";
+import { specialistModulesEnabled } from "./lib/specialistModules";
 import { startVolusonDicomServer } from "./services/volusonDicomService";
 
 // ── API Routes ───────────────────────────────────────────────────────────────
@@ -174,7 +174,7 @@ app.use("/api/certificates", certificatesRoutes);
 app.use("/api/roster", rosterRoutes);
 app.use("/api/voluson", volusonRoutes);
 app.use("/api/blood-transfusion", bloodTransfusionRoutes);
-if (specialistModulesEnabled) {
+if (specialistModulesEnabled()) {
   app.use("/api/fractures", fractureRoutes);
   app.use("/api/ortho-assessments", orthoAssessmentRoutes);
   app.use("/api/physio", physioRoutes);
@@ -189,7 +189,7 @@ app.use(errorHandler);
 
 // ── Cron Jobs ────────────────────────────────────────────────────────────────
 startStockAlertCron();
-if (specialistModulesEnabled) startImplantStockAlertCron();
+if (specialistModulesEnabled()) startImplantStockAlertCron();
 startDraftCleanupCron();
 startNotificationCleanupCron();
 backfillLabResultNumbers().catch((err) => console.error("[lab-result-numbers] Backfill failed:", err));

@@ -1,3 +1,4 @@
+import { specialistModulesEnabled } from "../lib/specialistModules";
 import { Router, Response } from "express";
 import bcrypt from "bcryptjs";
 import prisma from "../lib/prisma";
@@ -25,6 +26,9 @@ router.get("/", async (req: AuthRequest, res: Response) => {
 router.post("/", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
   try {
     const { firstName, lastName, email, password, role, phone, isHeadOfCadre } = req.body;
+    if (role === UserRole.PHYSIOTHERAPIST && !specialistModulesEnabled()) {
+      return res.status(403).json({ error: "Physiotherapy module is not enabled" });
+    }
     if (!firstName || !lastName || !email || !password || !role) {
       return res.status(400).json({ error: "firstName, lastName, email, password and role are required" });
     }
@@ -69,6 +73,7 @@ router.post("/", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: Aut
       [UserRole.PROPRIETOR]: "OWN",
       [UserRole.LAB_TECHNICIAN]: "LAB",
       [UserRole.RADIOLOGIST]: "RAD",
+      [UserRole.PHYSIOTHERAPIST]: "PHY",
       [UserRole.PHARMACY_TECH]: "PHT",
       [UserRole.LAB_SCIENTIST]: "LBS",
     };
@@ -137,6 +142,9 @@ router.post("/", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: Aut
 router.patch("/:id", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
   try {
     const { firstName, lastName, phone, isActive, isHeadOfCadre, role } = req.body;
+    if (role === UserRole.PHYSIOTHERAPIST && !specialistModulesEnabled()) {
+      return res.status(403).json({ error: "Physiotherapy module is not enabled" });
+    }
 
     // Only an existing Proprietor can promote someone TO Proprietor — checked against
     // the role actually being requested, not the target's current role, so an Admin
