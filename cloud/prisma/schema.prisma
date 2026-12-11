@@ -1,4 +1,4 @@
-// Deliberately restricted read projection of the actual 103-table candidate.
+// Deliberately restricted registration/read projection of the actual 103-table candidate.
 // Never use this projection with prisma migrate, db push, or db pull.
 // The generated SQL baseline and reviewed follow-up SQL own the database schema.
 generator client {
@@ -15,6 +15,8 @@ model Patient {
   hospitalNumber String
   firstName String
   lastName String
+  registeredById String?
+  updatedAt DateTime @updatedAt
   @@unique([hospitalId, id])
   @@unique([hospitalId, hospitalNumber])
   @@map("patients")
