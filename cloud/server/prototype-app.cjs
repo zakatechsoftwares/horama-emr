@@ -1,5 +1,6 @@
 // Isolated HTTP test harness, not the production application or a public service.
 const express=require("express");
+const {installClinicalPilot}=require("./clinical-pilot.cjs");
 const {createTenantContext,CloudError}=require("./tenant-context.cjs");
 function createPrototypeApp(db,options){
  const context=createTenantContext(db,options),app=express();
@@ -7,7 +8,7 @@ function createPrototypeApp(db,options){
  const route=(policy,handler)=>async(req,res)=>{
   try {
    const result=await context.run({authorization:req.headers.authorization,hospitalId:req.headers["x-hospital-id"],...policy},(tx,scope)=>handler(tx,scope,req));
-   res.json(result);
+   res.status(policy.status||200).json(result);
   }catch(e){
    if(e instanceof CloudError)return res.status(e.status).json({error:e.message});
    // Do not leak SQL or credentials.
@@ -24,6 +25,7 @@ function createPrototypeApp(db,options){
   await tx.$executeRaw`INSERT INTO cloud_core.hospital_settings(hospital_id,setting_key,setting_value) VALUES (${scope.hospitalId}::uuid,${key},${value}) ON CONFLICT(hospital_id,setting_key) DO UPDATE SET setting_value=excluded.setting_value`;
   return {ok:true};
  }));
+ installClinicalPilot(app,route);
  return app;
 }
 module.exports={createPrototypeApp};

@@ -43,6 +43,7 @@ jobs:
           set -eu
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/001_foundation.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/002_sessions.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/003_clinical_pilot.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/fixtures.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -c "CREATE ROLE zak_ci_runtime LOGIN IN ROLE zak_cloud_runtime NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD 'ci-runtime-disposable-only';"
       - name: Verify row-level isolation as actual restricted login
@@ -62,3 +63,9 @@ jobs:
         run: node cloud/tests/tenant-context.cjs
       - name: Check model ownership inventory covers exact current schema
         run: node cloud/tests/model-inventory.cjs
+      - name: Test clinical pilot over loopback HTTP and restricted SQL
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          CLOUD_CI_RUNTIME_URL: postgresql://zak_ci_runtime:ci-runtime-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?connection_limit=2
+          CLOUD_CI_CONTROL_URL: postgresql://zak_ci_control:ci-control-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?connection_limit=1
+        run: node cloud/tests/clinical-pilot.cjs
