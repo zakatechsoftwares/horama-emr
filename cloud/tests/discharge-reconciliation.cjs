@@ -1,0 +1,56 @@
+const assert=require("node:assert/strict"),{randomBytes,randomUUID}=require("node:crypto"),jwt=require("jsonwebtoken");
+const {PrismaClient}=require("../prisma/generated"),{createFrontDesk}=require("../server/front-desk.cjs"),{createRegistrationBilling}=require("../server/registration-billing.cjs"),{ISSUER,AUDIENCE}=require("../server/tenant-context.cjs");
+const runtime=new URL(process.env.CLOUD_PRISMA_URL||"");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.CLOUD_DISPOSABLE_CI!=="true"||runtime.hostname!=="127.0.0.1"||runtime.port!=="5432"||runtime.pathname!=="/zakatech_cloud_ci"||runtime.username!=="zak_ci_runtime"||runtime.searchParams.get("schema")!=="cloud_emr")throw Error("Disposable Cloud CI only");
+const db=new PrismaClient({datasourceUrl:runtime.toString()}),secret=randomBytes(48).toString("hex"),desk=createFrontDesk(db,{secret}),billing=createRegistrationBilling(db,{secret});
+const A="10000000-0000-4000-8000-000000000001",B="10000000-0000-4000-8000-000000000002";
+function actor(n,hospitalId){const sub="20000000-0000-4000-8000-0000000000"+n,jti="30000000-0000-4000-8000-0000000000"+n;return {hospitalId,sub,jti,authorization:"Bearer "+jwt.sign({sub,jti},secret,{algorithm:"HS256",issuer:ISSUER,audience:AUDIENCE,expiresIn:600})};}
+async function direct(a,fn){return db.$transaction(async tx=>{await tx.$queryRaw`SELECT set_config('zakatech.hospital_id',${a.hospitalId},true),set_config('zakatech.identity_id',${a.sub},true),set_config('zakatech.session_id',${a.jti},true)`;return fn(tx);});}
+const {createClinicalWorkflow}=require("../server/clinical-workflow.cjs"),clinical=createClinicalWorkflow(db,{secret});
+const {createDraftOrders}=require("../server/draft-orders.cjs"),orders=createDraftOrders(db,{secret});
+const {createConsultationBilling}=require("../server/consultation-billing.cjs"),consult=createConsultationBilling(db,{secret});
+const {createLabWorkflow}=require("../server/lab-workflow.cjs"),lab=createLabWorkflow(db,{secret});
+const {createPharmacy}=require("../server/pharmacy-workflow.cjs"),pharm=createPharmacy(db,{secret});
+const {createOutpatientCompletion}=require("../server/outpatient-completion.cjs"),close=createOutpatientCompletion(db,{secret});
+const {createInpatient}=require("../server/inpatient.cjs"),ward=createInpatient(db,{secret});
+const {createWardRounds}=require("../server/ward-rounds.cjs"),rounds=createWardRounds(db,{secret});
+const {createInpatientMedication}=require("../server/inpatient-medication.cjs"),ip=createInpatientMedication(db,{secret});
+const {createMAR}=require("../server/mar.cjs"),mar=createMAR(db,{secret});
+const {createInpatientLifecycle}=require("../server/inpatient-lifecycle.cjs"),life=createInpatientLifecycle(db,{secret});
+const {createDischargeReconciliation}=require("../server/discharge-reconciliation.cjs"),reconcile=createDischargeReconciliation(db,{secret});
+async function main(){
+ const na=actor(90,A),nb=actor(91,B),receiving=actor(95,A),da=actor(92,A),docB=actor(93,B),other=actor(94,A);
+ const aa=(await ward.list(receiving)).filter(x=>x.status==="ACTIVE"),bb=(await ward.list(nb)).filter(x=>x.status==="ACTIVE");
+ assert.equal(aa.length,1);assert.equal(bb.length,1);
+ const a=aa[0],b=bb[0],la=(await mar.read(da,a.id))[0],lb=(await mar.read(docB,b.id))[0];
+ assert.equal(la.doses.length,2);assert.equal(lb.doses.length,1);
+ const dis={finalDiagnosis:"Fictional diagnosis",summary:"Synthetic summary and follow-up advice",plans:[{lineId:la.lineId,disposition:"END_INPATIENT_COURSE",note:"Fictional clinical decision after review of missed dose"}]};
+ await assert.rejects(()=>reconcile.request(receiving,a.id,dis),e=>e.status===403);
+ await assert.rejects(()=>reconcile.request(other,a.id,dis),e=>e.status===404);
+ await assert.rejects(()=>reconcile.request(docB,a.id,dis),e=>e.status===404);
+ await assert.rejects(()=>reconcile.request(da,a.id,{...dis,plans:[{...dis.plans[0],lineId:lb.lineId}]}),e=>e.status===400);
+ await assert.rejects(()=>reconcile.request(da,a.id,{...dis,plans:[{...dis.plans[0],disposition:"CONTINUE"}]}),e=>e.status===400);
+ await assert.rejects(()=>reconcile.request(da,a.id,dis),e=>e.status===409);
+ for(const supply of la.supply.filter(x=>!x.received))await mar.receive(receiving,supply.id);
+ const race=await Promise.allSettled([reconcile.request(da,a.id,dis),reconcile.request(da,a.id,dis)]);
+ assert.equal(race.filter(x=>x.status==="fulfilled").length,1);assert.equal(race.find(x=>x.status==="rejected").reason.status,409);
+ const res=race.find(x=>x.status==="fulfilled").value;
+ assert.equal(res.status,"PENDING_MEDICATION_CUSTODY");assert.equal(res.medications[0].givenUnits,1);assert.equal(res.medications[0].remainingUnits,1);assert.equal(res.medications[0].missedDoses,1);
+ await assert.rejects(()=>life.checkout(receiving,a.id,{departureAndBedReady:true}),e=>e.status===409);
+ const counts=res.medications.flatMap(m=>m.batches.map(s=>({dispenseId:s.dispenseId,remainingUnits:s.remainingUnits})));
+ const custody={counts,note:"Fictional physical count and unused supply custody documented; not returned to saleable stock"};
+ await assert.rejects(()=>reconcile.custody(na,a.id,custody),e=>e.status===404);
+ await assert.rejects(()=>reconcile.custody(da,a.id,custody),e=>e.status===403);
+ await assert.rejects(()=>reconcile.custody(receiving,a.id,{...custody,counts:counts.map((c,i)=>i===0?{...c,remainingUnits:c.remainingUnits+1}:c)}),e=>e.status===409);
+ assert.equal((await reconcile.custody(receiving,a.id,custody)).status,"PENDING_CHECKOUT");
+ assert.equal((await life.checkout(receiving,a.id,{departureAndBedReady:true})).status,"DISCHARGED");
+ const report=await life.summary(da,a.id);assert.equal(report.medicationReconciliation[0].remainingUnits,1);assert.ok(report.custodyConfirmedAt);
+ await assert.rejects(()=>life.summary(docB,a.id),e=>e.status===404);
+ for(const supply of lb.supply.filter(x=>!x.received))await mar.receive(nb,supply.id);
+ const rb=await reconcile.request(docB,b.id,{...dis,plans:[{lineId:lb.lineId,disposition:"END_INPATIENT_COURSE",note:"Fictional clinical decision after refused dose"}]});
+ assert.equal(rb.medications[0].givenUnits,0);assert.equal(rb.medications[0].refusedDoses,1);
+ await reconcile.custody(nb,b.id,{counts:rb.medications.flatMap(m=>m.batches.map(s=>({dispenseId:s.dispenseId,remainingUnits:s.remainingUnits}))),note:"Synthetic physical custody confirmation"});
+ assert.equal((await life.checkout(nb,b.id,{departureAndBedReady:true})).status,"DISCHARGED");
+ console.log("[cloud-discharge-reconcile] PASS completed-course review, full receipts, exact batch counts, duplicate prevention, no payment gate and ward isolation");
+}
+main().catch(e=>{console.error("[cloud-discharge-reconcile] FAIL:",e.stack);process.exitCode=1;}).finally(()=>db.$disconnect());
