@@ -1,0 +1,28 @@
+name: Integration branch difference review
+on:
+  push:
+    branches: ["integration/super-main"]
+    paths:
+      - ".github/workflows/integration-branch-review.yml"
+      - "packages/emr-backend/scripts/review-branch-differences.cjs"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node packages/emr-backend/scripts/review-branch-differences.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: branch-difference-review
+          path: audit-output/
+          retention-days: 14
