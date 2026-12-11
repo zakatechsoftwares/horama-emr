@@ -396,6 +396,10 @@ jobs:
         env:
           PGPASSWORD: ci-disposable-only
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/030_theatre_consent.sql
+      - name: Install theatre documentation rehearsal phases 31–35
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/031_035_theatre_rehearsal.sql
       - name: Test theatre scheduling and assigned anaesthetist preop
         env:
           CLOUD_DISPOSABLE_CI: "true"
@@ -409,6 +413,10 @@ jobs:
         env:
           PGPASSWORD: ci-disposable-only
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/theatre-consent-audit.sql
+      - name: Verify theatre rehearsal stage isolation and quote
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/theatre-rehearsal-audit.sql
       - name: Test outpatient tenant isolation
         env:
           CLOUD_DISPOSABLE_CI: "true"
