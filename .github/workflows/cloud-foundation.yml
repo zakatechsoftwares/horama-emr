@@ -176,6 +176,7 @@ jobs:
           PGPASSWORD: ci-disposable-only
         run: |
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/011_consultation_billing.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/012_billing_boundary_fix.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/consultation-billing-fixtures.sql
       - name: Test consultation submission and cashier clearance
         env:
@@ -186,6 +187,21 @@ jobs:
         env:
           PGPASSWORD: ci-disposable-only
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/consultation-billing-audit.sql
+      - name: Install actual-schema lab workflow candidate
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/013_lab_workflow.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/lab-workflow-fixtures.sql
+      - name: Test paid lab worklist, collection and independent verification
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          CLOUD_PRISMA_URL: postgresql://zak_ci_runtime:ci-runtime-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr&connection_limit=2
+        run: node cloud/tests/lab-workflow.cjs
+      - name: Verify persisted lab result audit and paid linkage
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/lab-workflow-audit.sql
       - name: Test outpatient tenant isolation
         env:
           CLOUD_DISPOSABLE_CI: "true"
