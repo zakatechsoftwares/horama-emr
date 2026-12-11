@@ -3,13 +3,14 @@ BEGIN;
 SET LOCAL ROLE zak_cloud_owner;
 CREATE TABLE cloud_emr.cloud_ward_moves (
  hospital_id uuid NOT NULL, id text NOT NULL, admission_id text NOT NULL, source_ward text NOT NULL, source_bed text NOT NULL, target_ward text NOT NULL, target_bed text,
- requested_by text NOT NULL, reason text NOT NULL CHECK(length(trim(reason)) BETWEEN 1 AND 2000), requested_at timestamptz NOT NULL DEFAULT now(),
+ requested_by text NOT NULL, admitting_doctor text NOT NULL, reason text NOT NULL CHECK(length(trim(reason)) BETWEEN 1 AND 2000), requested_at timestamptz NOT NULL DEFAULT now(),
  completed_by text, completed_at timestamptz,
  PRIMARY KEY(hospital_id,id),
  FOREIGN KEY(hospital_id,admission_id) REFERENCES cloud_emr.admissions(hospital_id,id) ON DELETE RESTRICT,
  FOREIGN KEY(hospital_id,source_bed,source_ward) REFERENCES cloud_emr.beds(hospital_id,id,"wardId") ON DELETE RESTRICT,
  FOREIGN KEY(hospital_id,target_ward) REFERENCES cloud_emr.wards(hospital_id,id) ON DELETE RESTRICT,
  FOREIGN KEY(hospital_id,target_bed,target_ward) REFERENCES cloud_emr.beds(hospital_id,id,"wardId") ON DELETE RESTRICT,
+ FOREIGN KEY(hospital_id,admitting_doctor) REFERENCES cloud_emr.users(hospital_id,id) ON DELETE RESTRICT,
  FOREIGN KEY(hospital_id,requested_by) REFERENCES cloud_emr.users(hospital_id,id) ON DELETE RESTRICT,
  FOREIGN KEY(hospital_id,completed_by) REFERENCES cloud_emr.users(hospital_id,id) ON DELETE RESTRICT,
  CHECK((completed_at IS NULL AND completed_by IS NULL AND target_bed IS NULL) OR (completed_at IS NOT NULL AND completed_by IS NOT NULL AND target_bed IS NOT NULL AND target_bed<>source_bed))
@@ -18,7 +19,7 @@ CREATE UNIQUE INDEX cloud_move_pending ON cloud_emr.cloud_ward_moves(hospital_id
 ALTER TABLE cloud_emr.cloud_ward_moves ENABLE ROW LEVEL SECURITY;
 ALTER TABLE cloud_emr.cloud_ward_moves FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON cloud_emr.cloud_ward_moves FROM PUBLIC,zak_cloud_runtime,zak_cloud_control;
-CREATE POLICY move_read ON cloud_emr.cloud_ward_moves FOR SELECT TO zak_cloud_owner USING(hospital_id=cloud_core.context_hospital() AND (requested_by=cloud_core.clinical_actor('DOCTOR') OR cloud_core.assigned_ward(source_ward) OR cloud_core.assigned_ward(target_ward)));
+CREATE POLICY move_read ON cloud_emr.cloud_ward_moves FOR SELECT TO zak_cloud_owner USING(hospital_id=cloud_core.context_hospital() AND (admitting_doctor=cloud_core.clinical_actor('DOCTOR') OR requested_by=cloud_core.clinical_actor('DOCTOR') OR cloud_core.assigned_ward(source_ward) OR cloud_core.assigned_ward(target_ward)));
 CREATE POLICY move_insert ON cloud_emr.cloud_ward_moves FOR INSERT TO zak_cloud_owner WITH CHECK(hospital_id=cloud_core.context_hospital() AND completed_at IS NULL AND (requested_by=cloud_core.clinical_actor('DOCTOR') OR (source_ward=target_ward AND requested_by=cloud_core.clinical_actor('NURSE') AND cloud_core.assigned_ward(source_ward))));
 CREATE POLICY move_complete ON cloud_emr.cloud_ward_moves FOR UPDATE TO zak_cloud_owner USING(hospital_id=cloud_core.context_hospital() AND completed_at IS NULL AND cloud_core.assigned_ward(target_ward)) WITH CHECK(hospital_id=cloud_core.context_hospital() AND completed_at IS NOT NULL AND completed_by=cloud_core.clinical_actor('NURSE') AND cloud_core.assigned_ward(target_ward));
 CREATE POLICY move_admission_read ON cloud_emr.admissions FOR SELECT TO zak_cloud_owner USING(hospital_id=cloud_core.context_hospital() AND status='ACTIVE' AND EXISTS(SELECT 1 FROM cloud_emr.cloud_ward_moves m WHERE m.hospital_id=admissions.hospital_id AND m.admission_id=admissions.id AND m.completed_at IS NULL AND cloud_core.assigned_ward(m.target_ward)));
@@ -44,7 +45,7 @@ BEGIN
  IF a.cloud_discharge_requested_at IS NOT NULL THEN RAISE EXCEPTION 'Discharge already requested' USING ERRCODE='23505'; END IF;
  PERFORM 1 FROM cloud_emr.wards WHERE hospital_id=tenant AND id=p_ward;
  IF NOT FOUND THEN RAISE EXCEPTION 'Destination ward not found' USING ERRCODE='P0002'; END IF;
- INSERT INTO cloud_emr.cloud_ward_moves(hospital_id,id,admission_id,source_ward,source_bed,target_ward,requested_by,reason) VALUES(tenant,mid,a.id,a."wardId",a."bedId",p_ward,coalesce(doc,nurse),p_reason);
+ INSERT INTO cloud_emr.cloud_ward_moves(hospital_id,id,admission_id,source_ward,source_bed,target_ward,requested_by,admitting_doctor,reason) VALUES(tenant,mid,a.id,a."wardId",a."bedId",p_ward,coalesce(doc,nurse),a."admittedById",p_reason);
  INSERT INTO cloud_emr.audit_logs(hospital_id,id,"userId",action,entity,"entityId") VALUES(tenant,gen_random_uuid()::text,coalesce(doc,nurse),'WARD_MOVE_REQUESTED','Admission',a.id);
  RETURN jsonb_build_object('id',mid,'admissionId',a.id,'status','PENDING','sourceBedId',a."bedId");
 END $$;
@@ -59,10 +60,11 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION cloud_emr.pending_ward_moves() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cloud_emr.pending_ward_moves() TO zak_cloud_runtime;
-CREATE FUNCTION cloud_emr.complete_ward_move(p_move text,p_bed text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_emr,cloud_core AS $$
+CREATE FUNCTION cloud_emr.complete_ward_move(p_move text,p_bed text,p_confirmed boolean) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_emr,cloud_core AS $$
 DECLARE tenant uuid:=cloud_core.context_hospital(); nurse text:=cloud_core.clinical_actor('NURSE'); m cloud_emr.cloud_ward_moves%ROWTYPE; n int;
 BEGIN
  IF nurse IS NULL THEN RAISE EXCEPTION 'Unauthorized nurse' USING ERRCODE='42501'; END IF;
+ IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'Handover and bed readiness confirmation required' USING ERRCODE='22023'; END IF;
  SELECT * INTO m FROM cloud_emr.cloud_ward_moves WHERE hospital_id=tenant AND id=p_move AND completed_at IS NULL AND cloud_core.assigned_ward(target_ward);
  IF NOT FOUND THEN RAISE EXCEPTION 'Pending transfer not found' USING ERRCODE='P0002'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended(tenant::text||':admission:'||m.admission_id,0));
@@ -80,8 +82,8 @@ BEGIN
  INSERT INTO cloud_emr.audit_logs(hospital_id,id,"userId",action,entity,"entityId") VALUES(tenant,gen_random_uuid()::text,nurse,'WARD_MOVE_COMPLETED','Admission',m.admission_id);
  RETURN jsonb_build_object('id',p_move,'admissionId',m.admission_id,'status','COMPLETED','wardId',m.target_ward,'bedId',p_bed);
 END $$;
-REVOKE ALL ON FUNCTION cloud_emr.complete_ward_move(text,text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION cloud_emr.complete_ward_move(text,text) TO zak_cloud_runtime;
+REVOKE ALL ON FUNCTION cloud_emr.complete_ward_move(text,text,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cloud_emr.complete_ward_move(text,text,boolean) TO zak_cloud_runtime;
 CREATE FUNCTION cloud_emr.request_discharge(p_admission text,p_diagnosis text,p_summary text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_emr,cloud_core AS $$
 DECLARE tenant uuid:=cloud_core.context_hospital(); doc text:=cloud_core.clinical_actor('DOCTOR'); n int;
 BEGIN

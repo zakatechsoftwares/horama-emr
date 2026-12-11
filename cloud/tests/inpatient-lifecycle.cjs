@@ -50,6 +50,7 @@ async function main(){
  assert.ok((await mar.read(receiving,medicated.id)).length);
  const same=await life.requestMove(na,plain.id,{wardId:"ward-a",reason:"Fictional bed change"});
  await assert.rejects(()=>life.requestDischarge(da,plain.id,dis),e=>e.status===409);
+ await assert.rejects(()=>direct(na,tx=>tx.$queryRaw`SELECT cloud_emr.complete_ward_move(${same.id},${medicated.bedId},false) AS result`),e=>e.code==="P2010"&&String(e.meta?.code)==="22023");
  await life.completeMove(na,same.id,{bedId:medicated.bedId,handoverConfirmed:true});
  await assert.rejects(()=>life.checkout(na,plain.id,{departureAndBedReady:true}),e=>e.status===404);
  await assert.rejects(()=>life.requestDischarge(na,plain.id,dis),e=>e.status===403);
@@ -71,4 +72,4 @@ async function main(){
  await assert.rejects(()=>ward.vitals(na,plain.id,{systolic:120,diastolic:80,pulse:72,respiratoryRate:16,temperature:36.8,spo2:98,note:"Synthetic"}),e=>e.status===404);
  console.log("[cloud-inpatient-lifecycle] PASS atomic ward/bed moves, receiving nurse scope, MAR continuity, uncomplicated discharge and bed release");
 }
-main().catch(e=>{console.error("[cloud-inpatient-lifecycle] FAIL:",e.message);process.exitCode=1;}).finally(()=>db.$disconnect());
+main().catch(e=>{console.error("[cloud-inpatient-lifecycle] FAIL:",e.stack);process.exitCode=1;}).finally(()=>db.$disconnect());
