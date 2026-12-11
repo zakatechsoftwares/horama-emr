@@ -1,0 +1,2 @@
+# Phases 062–063
+061 CI passed (48856969194). Append-only fracture follow-up linked to separate editable same-patient encounter, original assigned doctor only. Native physiotherapy sessions under explicit doctor referral and assigned active therapist; actual time, nullable 0–10 pain score, progress and exercises. No inferred scores or recommendations, no unrestricted access, no financial gate. Referral cancellation, amendment, therapist reassignment, inpatient care, multidisciplinary access, billing and UI remain pending. CI pending, isolated branch only.
