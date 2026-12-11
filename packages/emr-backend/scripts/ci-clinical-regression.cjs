@@ -34,7 +34,7 @@ async function login(role) {
   return {id:u.id,token:r.accessToken};
 }
 async function main(){
-  child=spawn(process.execPath,["dist/index.js"],{env:{...process.env,PORT:String(port),JWT_SECRET:randomBytes(48).toString("hex"),JWT_REFRESH_SECRET:randomBytes(48).toString("hex")},stdio:["ignore","inherit","inherit"]});
+  child=spawn(process.execPath,["dist/index.js"],{env:{...process.env,PORT:String(port),DICOM_AE_TITLE:"CI_EMR",DICOM_PORT:"11113",JWT_SECRET:randomBytes(48).toString("hex"),JWT_REFRESH_SECRET:randomBytes(48).toString("hex")},stdio:["ignore","inherit","inherit"]});
   let ready=false;
   for(let i=0;i<40;i++){try{await request("/health",200);ready=true;break;}catch{} await new Promise(r=>setTimeout(r,500));}
   assert.ok(ready,"API not ready");
@@ -194,6 +194,11 @@ async function main(){
   assert.equal(observation.observation.labourRecordId,labour.id);
   await request("/api/labour/records/"+labour.id,200,doc.token);
   console.log("[core] PASS labour admission, gender and role checks, observation and retrieval");
+  const config=await request("/api/voluson/config",200,doc.token);
+  assert.equal(config.aeTitle,"CI_EMR");
+  assert.equal(config.port,11113);
+  await request("/api/voluson/config",401);
+  console.log("[core] PASS configured DICOM identity and anonymous denial");
   console.log("[clinical] PASS "+checks+" HTTP status assertions and record integrity checks");
 }
 main().catch(e=>{console.error("[clinical] FAIL:",e.message);process.exitCode=1;}).finally(async()=>{if(child)child.kill("SIGTERM");await prisma.$disconnect();});

@@ -49,6 +49,9 @@ jobs:
           echo "85db1ed9073a1149efe1f01e11ebb31d33c3e1e9a197f2b02f86974e021a34f5  $sql" | sha256sum -c -
           npx --no-install prisma migrate deploy --schema packages/emr-backend/prisma/baseline-v1/schema.prisma
       - run: npm run build --workspace=packages/emr-backend
+      - name: Integration configuration contracts
+        working-directory: packages/emr-backend
+        run: node scripts/ci-integration-config.cjs
       - name: Core, specialist and maternity API regression tests
         working-directory: packages/emr-backend
         run: node scripts/ci-clinical-regression.cjs

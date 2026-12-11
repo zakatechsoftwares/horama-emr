@@ -198,7 +198,7 @@ if (process.env.STAGING_MODE === "true") {
 } else {
   startAppointmentRemindersCron();
   startGmailListener();
-  startVolusonDicomServer(11112);
+  startVolusonDicomServer();
 }
 
 // ── Start ────────────────────────────────────────────────────────────────────

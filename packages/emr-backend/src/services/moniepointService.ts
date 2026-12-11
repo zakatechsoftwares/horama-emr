@@ -1,3 +1,4 @@
+import { assertExternalPaymentsAllowed, moniepointAccountName, moniepointWalletAccount } from "../lib/integrationConfig";
 import prisma from '../lib/prisma';
 
 const getApiKeyAndSecret = () => {
@@ -11,6 +12,7 @@ const getApiKeyAndSecret = () => {
 };
 
 export const getAccessToken = async () => {
+  assertExternalPaymentsAllowed();
 
   const { apiKey, secretKey } = getApiKeyAndSecret();
   const basicAuth = Buffer.from(`${apiKey}:${secretKey}`).toString("base64");
@@ -183,6 +185,7 @@ export const generateDynamicAccount = async (invoiceId: string | null, amount: n
     throw new Error("MONIEPOINT_CONTRACT_CODE is not configured. Please retrieve it from your Monnify/Moniepoint Dashboard (Settings > API Keys & Webhooks) and add it to your .env file to generate dynamic transfer accounts.");
   }
 
+  const requestedAccountName = moniepointAccountName(customerName);
   const transactionRef = `MNP-DVA-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
 
   console.log(`[Moniepoint API] Generating Dynamic Account for ${customerName} (Ref: ${transactionRef})`);
@@ -195,7 +198,7 @@ export const generateDynamicAccount = async (invoiceId: string | null, amount: n
     },
     body: JSON.stringify({
       accountReference: transactionRef,
-      accountName: `Horama - ${customerName}`,
+      accountName: requestedAccountName,
       currencyCode: "NGN",
       contractCode,
       customerEmail: `customer-${transactionRef.toLowerCase()}@example.com`,
@@ -221,8 +224,9 @@ export const generateDynamicAccount = async (invoiceId: string | null, amount: n
 
   const primaryAccount = accounts[0];
   const bankName = primaryAccount.bankName || "Moniepoint MFB";
-  const accountName = primaryAccount.accountName || `Horama - ${customerName}`;
-  const accountNumber = primaryAccount.accountNumber || "8000000000";
+  const accountName = primaryAccount.accountName || requestedAccountName;
+  const accountNumber = primaryAccount.accountNumber;
+  if (typeof accountNumber !== "string" || !/^\d{10}$/.test(accountNumber)) throw new Error("Provider did not return a valid virtual account number");
 
   const transaction = await prisma.moniepointTransaction.create({
     data: {
@@ -277,7 +281,7 @@ export const handleWebhookCallback = async (transactionRef: string, status: "PAI
 export const disburseFunds = async (amount: number, bankCode: string, accountNumber: string, narration: string, reference: string) => {
 
   const { accessToken, baseUrl } = await getAccessToken();
-  const sourceAccountNumber = process.env.MONIEPOINT_WALLET_ACCOUNT || "1234567890"; // Wallet to debit
+  const sourceAccountNumber = moniepointWalletAccount();
 
   // If bankCode is actually a Bank Name, map it to NIP code
   let resolvedBankCode = bankCode;
@@ -373,11 +377,7 @@ export const validateAccount = async (bankName: string, accountNumber: string) =
 
 export const getWalletBalance = async () => {
   const { accessToken, baseUrl } = await getAccessToken();
-  const sourceAccountNumber = process.env.MONIEPOINT_WALLET_ACCOUNT || "1234567890";
-  
-  if (sourceAccountNumber === "1234567890") {
-    throw new Error("MONIEPOINT_WALLET_ACCOUNT is not configured in your .env file. Please add your Moniepoint account number to view the wallet balance.");
-  }
+  const sourceAccountNumber = moniepointWalletAccount();
 
   const response = await fetch(`${baseUrl}/api/v2/disbursements/wallet-balance?accountNumber=${sourceAccountNumber}`, {
     headers: {
