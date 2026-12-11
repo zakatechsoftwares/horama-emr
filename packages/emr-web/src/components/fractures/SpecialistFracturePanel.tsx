@@ -5,8 +5,8 @@ import { getPatientFractures } from "@/lib/api/fractures";
 import { FractureChartForm } from "./FractureChartForm";
 import { FractureFollowUp } from "./FractureFollowUp";
 
-export function SpecialistFracturePanel({ patientId, encounterId, admissionId, canChart = false }: {
-  patientId: string; encounterId?: string; admissionId?: string; canChart?: boolean;
+export function SpecialistFracturePanel({ patientId, encounterId, admissionId, canChart = false, showPrior = true }: {
+  patientId: string; encounterId?: string; admissionId?: string; canChart?: boolean; showPrior?: boolean;
 }) {
   const [showForm, setShowForm] = useState(false);
   const { data: records = [], isLoading, isError, refetch } = useQuery({
@@ -25,7 +25,7 @@ export function SpecialistFracturePanel({ patientId, encounterId, admissionId, c
     {editable && !showForm && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowForm(true)}>+ Chart fracture</button>}
     {editable && showForm && <FractureChartForm patientId={patientId} encounterId={encounterId} admissionId={admissionId}
       onSaved={() => { setShowForm(false); void refetch(); }} onCancel={() => setShowForm(false)} />}
-    {prior.length > 0 && <div style={{ marginTop: 16 }}><strong>Prior fractures</strong>
+    {showPrior && prior.length > 0 && <div style={{ marginTop: 16 }}><strong>Prior fractures</strong>
       {prior.map(record => <FractureFollowUp key={record.id} record={record} canEdit={false} onUpdated={() => void refetch()} />)}
     </div>}
   </div>;

@@ -212,7 +212,7 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
               <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
                 {config?.listenerActive
-                  ? <>Auto-polling GE Voluson DICOM C-STORE network receiver on port <b>11112</b>...</>
+                  ? <>Auto-polling GE Voluson DICOM C-STORE network receiver on port <b>{config?.port ?? "Not available"}</b>...</>
                   : "Network DICOM receiver offline."}
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -423,9 +423,9 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
               <div style={{ padding: 12, background: "var(--bg-card)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>Target AE Title</div>
-                  <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "#38bdf8" }}>{config?.aeTitle || "HORAMA_EMR"}</div>
+                  <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "#38bdf8" }}>{config?.aeTitle || "Not available"}</div>
                 </div>
-                <button className="btn btn-secondary btn-sm" onClick={() => handleCopy(config?.aeTitle || "HORAMA_EMR", "AE Title")}>
+                <button className="btn btn-secondary btn-sm" disabled={!config?.aeTitle} onClick={() => { if(config?.aeTitle) handleCopy(config.aeTitle, "AE Title"); }}>
                   <Copy size={12} />
                 </button>
               </div>
@@ -436,11 +436,11 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
                   {config?.relayRequired ? (
                     <div style={{ fontWeight: 600, fontSize: "0.82rem", color: "var(--text-muted)", fontStyle: "italic" }}>Use the relay PC&apos;s own IP (see note above)</div>
                   ) : (
-                    <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "#10b981" }}>{config?.ipAddress || "192.168.1.100"}</div>
+                    <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "#10b981" }}>{config?.ipAddress || "Not available"}</div>
                   )}
                 </div>
                 {!config?.relayRequired && (
-                  <button className="btn btn-secondary btn-sm" onClick={() => handleCopy(config?.ipAddress || "192.168.1.100", "IP Address")}>
+                  <button className="btn btn-secondary btn-sm" disabled={!config?.ipAddress} onClick={() => { if(config?.ipAddress) handleCopy(config.ipAddress, "IP Address"); }}>
                     <Copy size={12} />
                   </button>
                 )}
@@ -449,9 +449,9 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
               <div style={{ padding: 12, background: "var(--bg-card)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                   <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>DICOM TCP Port</div>
-                  <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "#f59e0b" }}>{config?.port || 11112}</div>
+                  <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "#f59e0b" }}>{config?.port ?? "Not available"}</div>
                 </div>
-                <button className="btn btn-secondary btn-sm" onClick={() => handleCopy(String(config?.port || 11112), "Port")}>
+                <button className="btn btn-secondary btn-sm" disabled={!config?.port} onClick={() => { if(config?.port) handleCopy(String(config.port), "Port"); }}>
                   <Copy size={12} />
                 </button>
               </div>
@@ -483,8 +483,8 @@ export function VolusonIntegrationModal({ onClose, onScanSelected }: VolusonInte
               <li>Navigate to <b>System Setup → Connectivity → DICOM Configuration</b>.</li>
               <li>Click <b>Add New Service</b> and select <b>DICOM Store</b>.</li>
               <li>
-                Enter <b>Service Name</b>: <code>HORAMA_EMR</code>, <b>AE Title</b>: <code>HORAMA_EMR</code>,{" "}
-                <b>IP Address</b>: <code>{config?.relayRequired ? "<relay PC's IP — see note above>" : (config?.ipAddress || "192.168.1.100")}</code>, and <b>Port</b>: <code>11112</code>.
+                Enter <b>Service Name</b>: <code>{config?.aeTitle || "Not available"}</code>, <b>AE Title</b>: <code>{config?.aeTitle || "Not available"}</code>,{" "}
+                <b>IP Address</b>: <code>{config?.relayRequired ? "<relay PC's IP — see note above>" : (config?.ipAddress || "Not available")}</code>, and <b>Port</b>: <code>{config?.port ?? "Not available"}</code>.
               </li>
               <li>Press <b>Verify / Echo Test</b> to confirm successful network handshake.</li>
               <li>Save settings. Now pressing <b>End Exam</b> or <b>Save DICOM</b> on the scanner will auto-transmit DICOM scans to the EMR.</li>

@@ -342,6 +342,12 @@ export default function DoctorPatientProfilePage() {
                     </div>
                   )}
 
+                  {specialistModulesEnabled && useAuthRoleForSpecialist && (
+                    <details style={{ marginTop: 12 }}>
+                      <summary>Fracture records for this consultation</summary>
+                      <SpecialistFracturePanel patientId={patient.id} encounterId={enc.id} showPrior={false} canChart={enc.status !== "LOCKED"} />
+                    </details>
+                  )}
                   {enc.managementPlan && (
                     <div style={{ marginTop: 12 }}>
                       <strong style={{ fontSize: "0.8rem", textTransform: "uppercase", color: "var(--text-secondary)" }}>Management Plan:</strong>

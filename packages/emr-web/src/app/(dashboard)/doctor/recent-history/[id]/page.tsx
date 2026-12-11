@@ -13,6 +13,7 @@ import { specialistModulesEnabled } from "@/lib/specialistModules";
 import { useAuthStore } from "@/store/authStore";
 import { OrthoAssessmentHistory } from "@/components/ortho/OrthoAssessmentHistory";
 import { PhysioHistoryPanel } from "@/components/physio/PhysioHistoryPanel";
+import { SpecialistFracturePanel } from "@/components/fractures/SpecialistFracturePanel";
 
 export default function DoctorRecentPatientHistoryPage() {
   const { id } = useParams<{ id: string }>();
@@ -289,6 +290,7 @@ export default function DoctorRecentPatientHistoryPage() {
                   {canViewSpecialist && <div style={{ marginTop: 12 }}>
                     <button type="button" className="btn btn-secondary btn-sm" aria-expanded={expandedOrtho === enc.id} onClick={() => setExpandedOrtho(expandedOrtho === enc.id ? null : enc.id)}>Orthopaedic assessment</button>
                     {expandedOrtho === enc.id && <OrthoAssessmentHistory encounterId={enc.id} />}
+                    <details style={{ marginTop: 12 }}><summary>Fracture records for this consultation</summary><SpecialistFracturePanel patientId={id} encounterId={enc.id} showPrior={false} /></details>
                   </div>}
                 </div>
               ))}
