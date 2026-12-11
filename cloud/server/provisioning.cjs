@@ -20,6 +20,9 @@ function createProvisioning(db,{secret,tenantSecret}){
  function kobo(v){if(typeof v!=="string"||!/^\d{1,12}$/.test(v))throw new CloudError(400,"Exact integer kobo required");return v;}
  function date(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)throw new CloudError(400,"Valid calendar date required");return v;}
  return Object.freeze({
+  overview(header,after=null,limit=50){const p=authenticate(header);if(!Number.isInteger(limit)||limit<1||limit>50)throw new CloudError(400,"Invalid page size");return run(()=>db.$queryRaw`SELECT cloud_core.platform_hospital_overview(${p.sub}::uuid,${p.jti}::uuid,${after===null?null:field(after,63)}::text,${limit}::int) AS result`);},
+  metrics(header){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.platform_subscription_metrics(${p.sub}::uuid,${p.jti}::uuid) AS result`);},
+  acknowledgeOffboarding(header,h,r,n){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.acknowledge_hospital_offboarding(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${field(r,250)},${field(n,2000)}) AS result`);},
   invoice(header,h,start,req){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.issue_subscription_invoice(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${date(start)}::date,${uuid(req)}::uuid) AS result`);},
   receipt(header,h,i,amount,bank,review,req){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.attest_subscription_receipt(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${kobo(amount)}::bigint,${field(bank,250)},${field(review,250)},${uuid(req)}::uuid) AS result`);},
   subscription(header,h){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.read_subscription_status(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid) AS result`);},
