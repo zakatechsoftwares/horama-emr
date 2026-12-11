@@ -73,6 +73,27 @@ async function main(){
  await assert.rejects(()=>ana.timeOut(receiving,blocked,out),e=>e.status===409);
  v=await theatre.read(da,blocked);assert.equal(v.case.status,"CHECKED_IN");assert.equal(v.case.timeOutConfirmedAt,null);
  await assert.rejects(()=>direct(da,tx=>tx.$executeRaw`UPDATE cloud_emr.theater_cases SET status='COMPLETED' WHERE id=${id}`),e=>e.code==="P2010"&&String(e.meta?.code)==="42501");
+ const {createNativeAnaestheticLog}=require("../server/theatre-anaesthetic-log.cjs"),log=createNativeAnaestheticLog(db,{secret});
+ const obs={systolic:110,diastolic:70,map:83,pulse:80,spo2:98,etco2:35,respiratoryRate:16,temperature:36.8,fio2:40,notes:"Fictional observation, not clinical advice"};
+ const at=()=>new Date().toISOString(),request=randomUUID();
+ await assert.rejects(()=>log.observe(da,id,obs,at(),randomUUID()),e=>e.status===404);
+ await assert.rejects(()=>log.observe(docB,id,obs,at(),randomUUID()),e=>e.status===403);
+ await assert.rejects(()=>log.observe(an,id,{...obs,spo2:101},at(),randomUUID()),e=>e.status===400);
+ await assert.rejects(()=>log.observe(an,id,obs,"2000-01-01T00:00:00Z",randomUUID()),e=>e.status===400);
+ await assert.rejects(()=>log.observe(an,id,obs,new Date(Date.now()+3600000).toISOString(),randomUUID()),e=>e.status===400);
+ // Consent was withdrawn on both cases; documentation must remain available.
+ const o=await log.observe(an,id,obs,at(),request);assert.equal(o.phase,"INTRAOP");
+ await assert.rejects(()=>log.observe(an,id,obs,at(),request),e=>e.status===409);
+ await log.observe(an,blocked,{spo2:0,notes:"Synthetic zero measurement; no auto interpretation"},at(),randomUUID());
+ const eventReq=randomUUID();
+ await log.event(an,id,{type:"MEDICATION",description:"Synthetic medication documentation",doseOrVolume:"Fictional recorded value"},at(),eventReq);
+ await assert.rejects(()=>log.event(an,id,{type:"NOTE",description:"Duplicate"},at(),eventReq),e=>e.status===409);
+ await log.event(an,blocked,{type:"COMPLICATION",description:"Synthetic event following withdrawal"},at(),randomUUID());
+ const report=await log.read(an,id);assert.equal(report.observations.length,1);assert.equal(report.observations[0].meanArterialPressure,83);assert.equal(report.events.length,1);
+ const other=await log.read(an,blocked);assert.equal(other.observations[0].spo2,0);assert.equal(other.observations[0].systolicBp,null);assert.equal(other.events.length,1);
+ await assert.rejects(()=>log.read(da,id),e=>e.status===404);
+ await assert.rejects(()=>direct(an,tx=>tx.$executeRaw`DELETE FROM cloud_emr.anaesthesia_events WHERE id=${report.events[0].id}`),e=>e.code==="P2010"&&String(e.meta?.code)==="42501");
+ console.log("[cloud-native-anaesthetic-log] PASS native observations and events, withdrawal-safe documentation, timestamps and isolation");
  console.log("[cloud-native-anaesthesia] PASS actual record transitions, separate time-out, consent withdrawal and tenant isolation");
 }
 main().catch(e=>{console.error("[cloud-native-anaesthesia] FAIL:",e.stack);process.exitCode=1;}).finally(()=>db.$disconnect());

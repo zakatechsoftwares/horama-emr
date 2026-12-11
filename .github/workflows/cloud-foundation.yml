@@ -446,6 +446,10 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/038_native_anaesthesia_timeout.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/theatre-anaesthesia-native-fixtures.sql
+      - name: Install native intraoperative observation and event candidate
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/039_native_anaesthetic_log.sql
       - name: Test native anaesthesia start and time-out
         env:
           CLOUD_DISPOSABLE_CI: "true"
@@ -455,6 +459,10 @@ jobs:
         env:
           PGPASSWORD: ci-disposable-only
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/theatre-anaesthesia-native-audit.sql
+      - name: Verify native intraoperative observation and event audit
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/theatre-anaesthetic-log-audit.sql
       - name: Test outpatient tenant isolation
         env:
           CLOUD_DISPOSABLE_CI: "true"
