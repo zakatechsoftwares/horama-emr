@@ -375,6 +375,10 @@ jobs:
         env:
           PGPASSWORD: ci-disposable-only
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/labour-audit.sql
+      - name: Verify LCG shadow evaluation audit
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/lcg-shadow-audit.sql
       - name: Install newborn linkage and maternal postnatal candidate
         env:
           PGPASSWORD: ci-disposable-only
