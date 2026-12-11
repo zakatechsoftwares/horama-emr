@@ -672,6 +672,19 @@ jobs:
         env:
           PGPASSWORD: ci-disposable-only
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/hmo-ledger-audit.sql
+      - name: Install native orthopaedic candidate
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/061_native_orthopaedics.sql
+      - name: Test native fracture and orthopaedic assessment
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          CLOUD_PRISMA_URL: postgresql://zak_ci_runtime:ci-runtime-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr&connection_limit=2
+        run: node cloud/tests/orthopaedics.cjs
+      - name: Verify native orthopaedic audit
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/orthopaedics-audit.sql
       - name: Test outpatient tenant isolation
         env:
           CLOUD_DISPOSABLE_CI: "true"
