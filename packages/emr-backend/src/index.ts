@@ -51,6 +51,10 @@ import { startAppointmentRemindersCron } from "./services/appointmentReminderSer
 import { startGmailListener } from "./services/gmailListener";
 
 dotenv.config();
+// Refuse explicitly unsupported deployment modes until tenant isolation is implemented.
+if (process.env.DEPLOYMENT_MODE && process.env.DEPLOYMENT_MODE !== "SINGLE_TENANT") {
+  throw new Error("Unsupported DEPLOYMENT_MODE: only SINGLE_TENANT is currently implemented");
+}
 
 // Express 4 route handlers here are plain `async (req, res) => {...}` with no
 // try/catch and no async-error wrapper, so a rejected promise (e.g. a Prisma

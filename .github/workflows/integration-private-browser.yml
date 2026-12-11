@@ -3,6 +3,7 @@ on:
   push:
     branches: ["integration/super-main"]
     paths:
+      - "docs/zakatech-emr-release-gate.md"
       - ".github/workflows/integration-private-browser.yml"
       - "packages/emr-backend/scripts/ci-browser-smoke.cjs"
       - "packages/emr-web/**"

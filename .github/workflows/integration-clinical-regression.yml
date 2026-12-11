@@ -3,6 +3,7 @@ on:
   push:
     branches: ["integration/super-main"]
     paths:
+      - "docs/zakatech-emr-release-gate.md"
       - ".github/workflows/integration-clinical-regression.yml"
       - "packages/emr-backend/**"
       - "packages/shared/**"

@@ -53,7 +53,7 @@ RUN ln -sf ../prisma/build/index.js node_modules/.bin/prisma && ./node_modules/.
 
 WORKDIR /app/packages/emr-backend
 EXPOSE 4001
-CMD ["sh", "-c", "npx --no-install prisma migrate deploy && npm run start"]
+CMD ["sh", "-ec", "node scripts/verify-database-startup.cjs; exec node dist/index.js"]
 
 # Railway Cache Bust: Triggering rebuild for Gmail API - Attempt 2 
  
