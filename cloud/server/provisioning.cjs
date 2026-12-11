@@ -18,7 +18,11 @@ function createProvisioning(db,{secret,tenantSecret}){
  function json(v){if(!v||typeof v!=="object"||Array.isArray(v))throw new CloudError(400,"Object required");const s=JSON.stringify(v);if(s.length>12000)throw new CloudError(400,"Request too large");return s;}
  function rev(v){if(!Number.isInteger(v)||v<0||v>999999)throw new CloudError(400,"Valid revision required");return v;}
  function kobo(v){if(typeof v!=="string"||!/^\d{1,12}$/.test(v))throw new CloudError(400,"Exact integer kobo required");return v;}
+ function date(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)throw new CloudError(400,"Valid calendar date required");return v;}
  return Object.freeze({
+  invoice(header,h,start,req){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.issue_subscription_invoice(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${date(start)}::date,${uuid(req)}::uuid) AS result`);},
+  receipt(header,h,i,amount,bank,review,req){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.attest_subscription_receipt(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${kobo(amount)}::bigint,${field(bank,250)},${field(review,250)},${uuid(req)}::uuid) AS result`);},
+  subscription(header,h){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.read_subscription_status(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid) AS result`);},
   link(header,h,i,d,r){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.link_onboarded_staff(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${json(d)}::jsonb,${uuid(r)}::uuid) AS result`);},
   activate(header,h,r){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.activate_onboarded_hospital(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${field(r,250)}) AS result`);},
   deactivate(header,h,i,r,req){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.deactivate_onboarded_staff(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${field(r,250)},${uuid(req)}::uuid) AS result`);},
