@@ -4,7 +4,7 @@ on:
     branches: ["integration/super-main"]
     paths:
       - ".github/workflows/integration-websocket-candidate.yml"
-      - "packages/emr-backend/scripts/ci-websocket-compatibility.cjs"
+      - "packages/emr-backend/scripts/ci-native-websocket.cjs"
   workflow_dispatch:
 permissions:
   contents: read
@@ -54,8 +54,17 @@ jobs:
             echo "Socket.IO source references exist; refusing removal"
             exit 1
           fi
-          npm pkg delete dependencies.socket.io 'devDependencies.@types/socket.io' --workspace=packages/emr-backend
-          npm pkg delete dependencies.socket.io-client 'devDependencies.@types/socket.io-client' --workspace=packages/emr-web
+          node <<'JS'
+          const fs = require("node:fs");
+          for (const [workspace,name] of [["emr-backend","socket.io"],["emr-web","socket.io-client"]]) {
+            const file = "packages/"+workspace+"/package.json";
+            const p = JSON.parse(fs.readFileSync(file,"utf8"));
+            if(typeof p.dependencies[name]!=="string") throw Error("Unexpected manifest: "+name);
+            delete p.dependencies[name];
+            delete p.devDependencies["@types/"+name];
+            fs.writeFileSync(file,JSON.stringify(p,null,2)+"\n");
+          }
+          JS
           npm install --package-lock-only --ignore-scripts --save-exact --workspace=packages/emr-backend ws@8.23.2
           cp packages/emr-backend/package.json audit-output/backend.package.json
           cp packages/emr-web/package.json audit-output/frontend.package.json
