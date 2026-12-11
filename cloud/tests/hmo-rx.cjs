@@ -1,0 +1,50 @@
+const assert=require("node:assert/strict"),{randomBytes,randomUUID}=require("node:crypto"),jwt=require("jsonwebtoken");
+const {PrismaClient}=require("../prisma/generated"),{createFrontDesk}=require("../server/front-desk.cjs"),{createRegistrationBilling}=require("../server/registration-billing.cjs"),{ISSUER,AUDIENCE}=require("../server/tenant-context.cjs");
+const runtime=new URL(process.env.CLOUD_PRISMA_URL||"");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.CLOUD_DISPOSABLE_CI!=="true"||runtime.hostname!=="127.0.0.1"||runtime.port!=="5432"||runtime.pathname!=="/zakatech_cloud_ci"||runtime.username!=="zak_ci_runtime"||runtime.searchParams.get("schema")!=="cloud_emr")throw Error("Disposable Cloud CI only");
+const db=new PrismaClient({datasourceUrl:runtime.toString()}),secret=randomBytes(48).toString("hex"),desk=createFrontDesk(db,{secret}),billing=createRegistrationBilling(db,{secret});
+const A="10000000-0000-4000-8000-000000000001",B="10000000-0000-4000-8000-000000000002";
+function actor(n,hospitalId){const sub="20000000-0000-4000-8000-0000000000"+n,jti="30000000-0000-4000-8000-0000000000"+n;return {hospitalId,sub,jti,authorization:"Bearer "+jwt.sign({sub,jti},secret,{algorithm:"HS256",issuer:ISSUER,audience:AUDIENCE,expiresIn:600})};}
+async function direct(a,fn){return db.$transaction(async tx=>{await tx.$queryRaw`SELECT set_config('zakatech.hospital_id',${a.hospitalId},true),set_config('zakatech.identity_id',${a.sub},true),set_config('zakatech.session_id',${a.jti},true)`;return fn(tx);});}
+const {createHmoConfiguration}=require("../server/hmo-configuration.cjs"),hmo=createHmoConfiguration(db,{secret});
+const {createHmoEligibility}=require("../server/hmo-eligibility.cjs"),elig=createHmoEligibility(db,{secret});
+const {createHmoTariffs}=require("../server/hmo-tariffs.cjs"),tariff=createHmoTariffs(db,{secret});
+const {createHmoClaims}=require("../server/hmo-claims.cjs"),claims=createHmoClaims(db,{secret});
+const {createHmoConsultation}=require("../server/hmo-consultation.cjs"),insured=createHmoConsultation(db,{secret});
+const {createClinicalWorkflow}=require("../server/clinical-workflow.cjs"),clinical=createClinicalWorkflow(db,{secret});
+const {createDraftOrders}=require("../server/draft-orders.cjs"),orders=createDraftOrders(db,{secret});
+const {createConsultationBilling}=require("../server/consultation-billing.cjs"),consult=createConsultationBilling(db,{secret});
+const {createHmoLab}=require("../server/hmo-lab.cjs"),insuredLab=createHmoLab(db,{secret});
+const {createLabWorkflow}=require("../server/lab-workflow.cjs"),lab=createLabWorkflow(db,{secret});
+const {createHmoRx}=require("../server/hmo-rx.cjs"),rx=createHmoRx(db,{secret});
+const {createPharmacy}=require("../server/pharmacy-workflow.cjs"),pharm=createPharmacy(db,{secret});
+async function main(){
+ const admin=actor(96,A),adminB=actor(82,B),staff=actor(81,A),doc=actor(92,A),nurse=actor(90,A),cash=actor(86,A),pharmacist=actor(61,A),foreign=actor(64,B);
+ const plan=(await hmo.list(admin)).plans[0],date=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+ await rx.map(admin,"drug-a","hmo-drug-service-a");
+ const p=await desk.register(staff,{firstName:"Fictional",lastName:"InsuredMedication"});
+ const e=await elig.enrol(staff,p.id,plan.id,{membershipNo:"SYN-57",memberSuffix:"",relationship:"PRINCIPAL",principalId:null,validFrom:date(-2),validUntil:date(30)});
+ await elig.verify(staff,e.id,{decision:"VERIFIED",source:"MANUAL",reference:"SYN-57-V",notes:"Synthetic",validUntil:date(5)});
+ await tariff.configure(admin,plan.id,"hmo-drug-service-a",{effectiveFrom:date(-1),effectiveUntil:date(15),gross:"300.00",covered:"240.00",copay:"60.00",authorizationRequired:true,contractReference:"SYN-57-T"});
+ const a=await elig.request(staff,e.id,"hmo-drug-service-a","Synthetic",randomUUID());await elig.decision(admin,a.id,{decision:"APPROVED",reference:"SYN-57-A",notes:"Synthetic",expiresAt:new Date(Date.now()+86400000).toISOString()});
+ const v=await desk.checkIn(staff,{patientId:p.id,registrationServiceId:"free-a"});await clinical.triage(nurse,v.id,{systolic:120,diastolic:80,pulse:72,respiratoryRate:16,temperature:36.8,spo2:98});
+ const enc=(await clinical.start(doc,v.id)).encounterId;await clinical.save(doc,enc,{history:"Synthetic",plan:"Synthetic"});
+ const order=await orders.prescribe(doc,enc,{lines:[{drugItemId:"drug-a",dose:"Synthetic",frequency:"Synthetic",duration:"Synthetic",route:"Synthetic",quantity:1}],requestId:randomUUID()});
+ const released=await rx.release(doc,enc,order.id,"consult-a","Synthetic");assert.equal(released.status,"WAITING_PHARMACY");
+ await assert.rejects(()=>rx.complete(doc,enc,"Synthetic"),x=>x.status===409);
+ assert.ok((await pharm.list(pharmacist)).some(x=>x.id===released.lineId));
+ const req=randomUUID(),disp={lotId:"hmo-lot-a",quantity:1,requestId:req};
+ await assert.rejects(()=>pharm.dispense(foreign,released.lineId,disp),x=>x.status===404);
+ await assert.rejects(()=>pharm.dispense(pharmacist,released.lineId,{...disp,quantity:2}),x=>x.status===409);
+ await pharm.dispense(pharmacist,released.lineId,disp);assert.equal((await pharm.dispense(pharmacist,released.lineId,disp)).replayed,true);
+ await rx.complete(doc,enc,"Synthetic completion");
+ await assert.rejects(()=>rx.issue(adminB,released.lineId,e.id,a.id,true),x=>x.status===404);
+ const i=await rx.issue(admin,released.lineId,e.id,a.id,true);assert.equal(i.covered,"240.00");
+ await assert.rejects(()=>rx.issue(admin,released.lineId,e.id,a.id,true),x=>x.status===409);
+ await rx.copay(cash,i.invoiceId,"60.00",randomUUID());
+ const c=await claims.draft(admin,i.invoiceId,e.id,"Synthetic","Synthetic");assert.equal(c.amount,"240.00");
+ await claims.stage(admin,c.id,"SUBMITTED","SYN-57-S","Synthetic");await claims.stage(admin,c.id,"APPROVED","SYN-57-APP","Synthetic","240.00");
+ await claims.settle(cash,c.id,"240.00","SYN-57-BANK","Synthetic",randomUUID());assert.equal((await claims.read(staff,c.id)).status,"PAID");
+ console.log("[cloud-hmo-rx] PASS dispense, mapped tariff, claim and reconciliation");
+}
+main().catch(e=>{console.error("[cloud-hmo-rx] FAIL:",e.stack);process.exitCode=1;}).finally(()=>db.$disconnect());

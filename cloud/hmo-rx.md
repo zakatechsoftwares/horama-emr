@@ -1,0 +1,2 @@
+# 057 insured pharmacy candidate
+056 CI passed. One prescription line, one unit, explicit dedicated contractual service mapping, native dispense and stock ledger, exact post-dispense billing and HMO claim. Not a general quantity tariff or mixed-order pathway. Clinical release requires mapped medication in this narrow candidate; no insurer approval/payment gate. No production changes. CI pending. Other medications, multi-unit, inpatient and mixed orders need further integration. No external insurer calls.
