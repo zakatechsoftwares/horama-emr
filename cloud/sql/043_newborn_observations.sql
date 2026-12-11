@@ -2,7 +2,7 @@
 -- Separate from native admission-based NeonatalObservation (SCBU).
 BEGIN;
 SET LOCAL ROLE zak_cloud_owner;
-CREATE FUNCTION cloud_core.newborn_obs_text(p jsonb,k text,m integer) RETURNS boolean LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path=pg_catalog AS $ SELECT coalesce(jsonb_typeof(p->k)='string' AND length(trim(p->>k)) BETWEEN 1 AND m,false) $;
+CREATE FUNCTION cloud_core.newborn_obs_text(p jsonb,k text,m integer) RETURNS boolean LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path=pg_catalog AS $$ SELECT coalesce(jsonb_typeof(p->k)='string' AND length(trim(p->>k)) BETWEEN 1 AND m,false) $$;
 REVOKE ALL ON FUNCTION cloud_core.newborn_obs_text(jsonb,text,integer) FROM PUBLIC;
 ALTER TABLE cloud_emr.labour_delivery_outcome ADD UNIQUE(hospital_id,id,"babyPatientId");
 CREATE TABLE cloud_emr.cloud_newborn_observations(
