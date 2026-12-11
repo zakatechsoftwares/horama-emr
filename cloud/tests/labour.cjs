@@ -1,0 +1,77 @@
+const assert=require("node:assert/strict"),{randomBytes,randomUUID}=require("node:crypto"),jwt=require("jsonwebtoken");
+const {PrismaClient}=require("../prisma/generated"),{createFrontDesk}=require("../server/front-desk.cjs"),{createRegistrationBilling}=require("../server/registration-billing.cjs"),{ISSUER,AUDIENCE}=require("../server/tenant-context.cjs");
+const runtime=new URL(process.env.CLOUD_PRISMA_URL||"");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.CLOUD_DISPOSABLE_CI!=="true"||runtime.hostname!=="127.0.0.1"||runtime.port!=="5432"||runtime.pathname!=="/zakatech_cloud_ci"||runtime.username!=="zak_ci_runtime"||runtime.searchParams.get("schema")!=="cloud_emr")throw Error("Disposable Cloud CI only");
+const db=new PrismaClient({datasourceUrl:runtime.toString()}),secret=randomBytes(48).toString("hex"),desk=createFrontDesk(db,{secret}),billing=createRegistrationBilling(db,{secret});
+const A="10000000-0000-4000-8000-000000000001",B="10000000-0000-4000-8000-000000000002";
+function actor(n,hospitalId){const sub="20000000-0000-4000-8000-0000000000"+n,jti="30000000-0000-4000-8000-0000000000"+n;return {hospitalId,sub,jti,authorization:"Bearer "+jwt.sign({sub,jti},secret,{algorithm:"HS256",issuer:ISSUER,audience:AUDIENCE,expiresIn:600})};}
+async function direct(a,fn){return db.$transaction(async tx=>{await tx.$queryRaw`SELECT set_config('zakatech.hospital_id',${a.hospitalId},true),set_config('zakatech.identity_id',${a.sub},true),set_config('zakatech.session_id',${a.jti},true)`;return fn(tx);});}
+const {createClinicalWorkflow}=require("../server/clinical-workflow.cjs"),clinical=createClinicalWorkflow(db,{secret});
+const {createDraftOrders}=require("../server/draft-orders.cjs"),orders=createDraftOrders(db,{secret});
+const {createConsultationBilling}=require("../server/consultation-billing.cjs"),consult=createConsultationBilling(db,{secret});
+const {createLabWorkflow}=require("../server/lab-workflow.cjs"),lab=createLabWorkflow(db,{secret});
+const {createPharmacy}=require("../server/pharmacy-workflow.cjs"),pharm=createPharmacy(db,{secret});
+const {createOutpatientCompletion}=require("../server/outpatient-completion.cjs"),close=createOutpatientCompletion(db,{secret});
+const {createInpatient}=require("../server/inpatient.cjs"),ward=createInpatient(db,{secret});
+const {createWardRounds}=require("../server/ward-rounds.cjs"),rounds=createWardRounds(db,{secret});
+const {createInpatientMedication}=require("../server/inpatient-medication.cjs"),ip=createInpatientMedication(db,{secret});
+const {createMAR}=require("../server/mar.cjs"),mar=createMAR(db,{secret});
+const {createInpatientLifecycle}=require("../server/inpatient-lifecycle.cjs"),life=createInpatientLifecycle(db,{secret});
+const {createDischargeReconciliation}=require("../server/discharge-reconciliation.cjs"),reconcile=createDischargeReconciliation(db,{secret});
+const {createANC}=require("../server/anc.cjs"),anc=createANC(db,{secret});
+const {createAncAssessment}=require("../server/anc-assessment.cjs"),assessment=createAncAssessment(db,{secret});
+const {createAncExtras}=require("../server/anc-extras.cjs"),extra=createAncExtras(db,{secret});
+const {createLabour}=require("../server/labour.cjs"),labour=createLabour(db,{secret});
+async function main(){
+ const a=actor(81,A),b=actor(82,B),na=actor(90,A),nb=actor(91,B),da=actor(92,A),docB=actor(93,B),other=actor(94,A),cash=actor(86,A);
+ async function setup(reg,nurse,doc,free,wardId,bedId,count){
+  const p=await desk.register(reg,{firstName:"Fictional",lastName:"Labour",gender:"FEMALE"}),v=await desk.checkIn(reg,{patientId:p.id,registrationServiceId:free});
+  await clinical.triage(nurse,v.id,{systolic:120,diastolic:80,pulse:72,respiratoryRate:16,temperature:36.8,spo2:98});
+  const e=(await clinical.start(doc,v.id)).encounterId;
+  await clinical.save(doc,e,{history:"Fictional maternity history",plan:"Synthetic plan"});
+  const bk=await anc.book(doc,e,{gravida:1,para:0,miscarriages:0,livingChildren:0});
+  await assessment.record(doc,bk.id,{medicalHistory:{},previousPregnancies:[],primaryAssessment:{noOfFetuses:count,managementPlan:"Fictional assessment"}});
+  const adm=await ward.request(doc,e,{wardId,diagnosis:"Fictional labour admission"});
+  await ward.allocate(nurse,adm.admissionId,{bedId});
+  return {bookingId:bk.id,admissionId:adm.admissionId,count};
+ }
+ const x=await setup(a,na,da,"free-a","maternity-a","maternity-bed-a",2),y=await setup(b,nb,docB,"free-b","maternity-b","maternity-bed-b",1);
+ const now=Date.now(),iso=delta=>new Date(now+delta).toISOString();
+ const start={bookingId:x.bookingId,onsetAt:iso(-7200000),activeAt:iso(-3600000),onsetType:"Synthetic",parity:"0",riskFactors:"Fictional",fetusCount:2};
+ await assert.rejects(()=>labour.start(na,x.admissionId,start),e=>e.status===403);
+ await assert.rejects(()=>labour.start(other,x.admissionId,start),e=>e.status===404);
+ await assert.rejects(()=>labour.start(da,x.admissionId,{...start,bookingId:y.bookingId}),e=>e.status===404);
+ await assert.rejects(()=>labour.start(da,x.admissionId,{...start,fetusCount:1}),e=>e.status===400);
+ const race=await Promise.allSettled([labour.start(da,x.admissionId,start),labour.start(da,x.admissionId,start)]);
+ assert.equal(race.filter(v=>v.status==="fulfilled").length,1);assert.equal(race.find(v=>v.status==="rejected").reason.status,409);
+ const ra=race.find(v=>v.status==="fulfilled").value,rb=await labour.start(docB,y.admissionId,{...start,bookingId:y.bookingId,fetusCount:1});
+ const obs={observationAt:iso(-1800000),findings:{cervicalDilatationCm:6,systolicBp:120,diastolicBp:80,temperatureC:37,stage:"ACTIVE_FIRST"},fetuses:[{fetusNumber:1,fhrBaseline:140},{fetusNumber:2,fhrBaseline:null}],requestId:randomUUID()};
+ await assert.rejects(()=>labour.observe(nb,ra.id,obs),e=>e.status===404);
+ await assert.rejects(()=>labour.observe(other,ra.id,obs),e=>e.status===404);
+ await assert.rejects(()=>labour.observe(cash,ra.id,obs),e=>e.status===403);
+ await assert.rejects(()=>labour.observe(na,ra.id,{...obs,findings:{...obs.findings,cervicalDilatationCm:11}}),e=>e.status===400);
+ await assert.rejects(()=>labour.observe(na,ra.id,{...obs,fetuses:[obs.fetuses[0]]}),e=>e.status===400);
+ await assert.rejects(()=>labour.observe(na,ra.id,{...obs,findings:{...obs.findings,fhrBaseline:140}}),e=>e.status===400);
+ const first=await labour.observe(na,ra.id,obs);assert.equal(first.alertsEvaluated,false);assert.equal(first.hourNumber,0);
+ await assert.rejects(()=>labour.observe(na,ra.id,obs),e=>e.status===409);
+ await labour.observe(nb,rb.id,{...obs,fetuses:null,findings:{fhrBaseline:138,stage:"ACTIVE_FIRST"}});
+ await assert.rejects(()=>life.requestDischarge(da,x.admissionId,{finalDiagnosis:"Synthetic",summary:"Synthetic"}),e=>e.status===409);
+ const baby={deliveryDatetime:iso(-600000),modeOfDelivery:"Fictional mode",babyOutcome:"Fictional outcome",babyBirthWeightG:2500,babyApgar1Min:8,babyApgar5Min:9,babyResuscitation:false};
+ const babies=[{...baby,babyNumber:1},{...baby,babyNumber:2,deliveryDatetime:iso(-540000),babyBirthWeightG:2800,babyApgar1Min:null}];
+ await assert.rejects(()=>labour.deliver(na,ra.id,babies),e=>e.status===403);
+ await assert.rejects(()=>labour.deliver(docB,ra.id,babies),e=>e.status===404);
+ await assert.rejects(()=>labour.deliver(da,ra.id,[babies[0]]),e=>e.status===400);
+ await assert.rejects(()=>labour.deliver(da,ra.id,[babies[0],{...babies[1],babyApgar5Min:11}]),e=>e.status===400);
+ assert.equal((await labour.read(da,ra.id)).deliveries.length,0);
+ const dr=await Promise.allSettled([labour.deliver(da,ra.id,babies),labour.deliver(da,ra.id,babies)]);
+ assert.equal(dr.filter(v=>v.status==="fulfilled").length,1);assert.equal(dr.find(v=>v.status==="rejected").reason.status,404);
+ await labour.deliver(docB,rb.id,[{...baby,babyNumber:1}]);
+ assert.equal((await anc.read(da,x.bookingId)).booking.status,"DELIVERED");
+ const view=await labour.read(na,ra.id);assert.equal(view.record.status,"DELIVERED");assert.equal(view.deliveries.length,2);assert.equal(view.deliveries[1].babyBirthWeightG,2800);assert.equal(view.observations[0].cloud_fetal_findings[1].fhrBaseline,null);
+ assert.ok((await ward.list(na)).some(r=>r.id===x.admissionId&&r.status==="ACTIVE"));
+ await assert.rejects(()=>labour.observe(na,ra.id,{...obs,requestId:randomUUID()}),e=>e.status===404);
+ await assert.rejects(()=>labour.read(nb,ra.id),e=>e.status===404);
+ await assert.rejects(()=>direct(da,tx=>tx.$executeRaw`UPDATE cloud_emr.labour_records SET status='ACTIVE' WHERE id=${ra.id}`),e=>e.code==="P2010"&&String(e.meta?.code)==="42501");
+ console.log("[cloud-labour] PASS maternity linkage, ward observation, distinct fetal findings, delivery atomicity and hospital isolation");
+}
+main().catch(e=>{console.error("[cloud-labour] FAIL:",e.stack);process.exitCode=1;}).finally(()=>db.$disconnect());
