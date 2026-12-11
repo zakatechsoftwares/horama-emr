@@ -12,7 +12,7 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
       postgres:
@@ -38,6 +38,8 @@ jobs:
       NEXT_PUBLIC_WS_URL: ws://localhost:4001/ws
       NEXT_PUBLIC_ENABLE_SPECIALIST_MODULES: "true"
       NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_HOSPITAL_NAME: Zakatech CI Hospital
+      NEXT_PUBLIC_EMR_EDITION: ENTERPRISE
     steps:
       - uses: actions/checkout@v4
         with:

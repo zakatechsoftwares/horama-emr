@@ -35,6 +35,8 @@ async function fresh(){
 }
 async function signIn(page,user,path){
  await page.goto(base+"/login");
+ await page.getByRole("heading",{name:"Zakatech CI Hospital",exact:true}).waitFor({timeout:15000});
+ await page.getByText("Zakatech EMR Enterprise · Complete Hospital Management System",{exact:true}).waitFor({timeout:15000});
  await page.getByLabel("Email Address").fill(user.email);
  await page.getByLabel("Password",{exact:true}).fill(user.password);
  await page.getByRole("button",{name:"Sign In",exact:true}).click();

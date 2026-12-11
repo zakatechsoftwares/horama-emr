@@ -1,23 +1,14 @@
 import type { Metadata, Viewport } from "next";
+import { branding } from "@/lib/branding";
 import "./globals.css";
 import { Providers } from "./providers";
 import { Toaster } from "react-hot-toast";
 
 export const metadata: Metadata = {
-  title: { default: "Horama Specialist Hospital EMR", template: "%s | Horama Specialist Hospital" },
-  description: "Comprehensive hospital EMR system for managing patients, clinical notes, pharmacy, and billing for Horama Specialist Hospital.",
-  icons: {
-    icon: "/logo.jpg",
-    shortcut: "/logo.jpg",
-    apple: "/logo.jpg",
-  },
-  // Search Console URL-prefix verification for the Railway subdomain — needed
-  // to add it as an Authorized domain on the Google OAuth consent screen
-  // (DNS-based domain verification isn't possible since Railway, not us,
-  // controls up.railway.app's DNS).
-  verification: {
-    google: "7Gu41jCdT-AfVFUrqcbm219wH88otxfqP3-rmYKauJo",
-  },
+  title: { default: branding.hospital === branding.product ? branding.edition : branding.hospital + " | " + branding.edition, template: "%s | " + branding.hospital },
+  description: branding.description,
+  icons: { icon: branding.logo, shortcut: branding.logo, apple: branding.logo },
+  ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
 };
 
 export const viewport: Viewport = {

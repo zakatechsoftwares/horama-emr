@@ -1,0 +1,48 @@
+name: Promote verified offline catalogue isolation (one time)
+on:
+  push:
+    branches: ["integration/super-main"]
+    paths: [".github/workflows/integration-promote-catalogue.yml"]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  promote:
+    if: github.repository == 'zakatechsoftwares/horama-emr' && github.ref == 'refs/heads/integration/super-main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+      - name: Verify initial revision
+        run: |
+          test "$(git rev-parse HEAD^)" = "b03fb576b298ffdfd6fda96dae04726d8b8c45b5"
+          test "$(git hash-object package-lock.json)" = "3f39313fe4bd168fd1b95ec8ed8fe7bfbe57c80b"
+          test "$(git ls-remote origin refs/heads/integration/super-main | cut -f1)" = "$(git rev-parse HEAD)"
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-catalogue-isolation-candidate
+          run-id: 48743367919
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/verified-catalogue
+      - name: Promote exact tested files
+        run: |
+          cd "$RUNNER_TEMP/verified-catalogue"
+          sha256sum -c <<'SUMS'
+          c270d2dc8580a0f4820f7a6e54443db150292be33cf688cbca536e6a184e5c90  package-lock.candidate.json
+          494dc01b42dffbfc728144528b31118504a215ff7605a86e861a3d1336cb702e  backend.package.json
+          a6fae7c20201c862af2418429036fb293357871e9c85d0d4ba904cc9a09acc4b  frontend.package.json
+          SUMS
+          cd "$GITHUB_WORKSPACE"
+          cmp packages/emr-web/package.json "$RUNNER_TEMP/verified-catalogue/frontend.package.json"
+          cp "$RUNNER_TEMP/verified-catalogue/package-lock.candidate.json" package-lock.json
+          cp "$RUNNER_TEMP/verified-catalogue/backend.package.json" packages/emr-backend/package.json
+          test "$(git hash-object package-lock.json)" = "154f5fc4e33e19462dd09ded43d3a848b1fb7fc9"
+          git add -- package-lock.json packages/emr-backend/package.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Keep XLSX catalogue tools out of production runtime"
+          git push origin HEAD:refs/heads/integration/super-main
+          git rev-parse HEAD
