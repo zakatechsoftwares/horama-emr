@@ -1,5 +1,6 @@
 "use client";
 
+import { branding, documentHospitalName } from "@/lib/branding";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
@@ -42,7 +43,7 @@ export default function VerifyPage() {
   return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
       <div className="glass" style={{ width: "100%", maxWidth: 460, padding: 32, borderRadius: 16, textAlign: "center" }}>
-        <img src="/logo.jpg" alt="Hospital Logo" width={64} height={64} style={{ objectFit: "contain", borderRadius: 8, marginBottom: 16 }} />
+        <img src={branding.logo} alt="Hospital Logo" width={64} height={64} style={{ objectFit: "contain", borderRadius: 8, marginBottom: 16 }} />
 
         {isLoading && (
           <div style={{ color: "var(--text-muted)", padding: "24px 0" }}>Checking document…</div>

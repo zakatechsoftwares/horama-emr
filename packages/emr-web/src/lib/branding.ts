@@ -11,3 +11,8 @@ export const branding = {
   edition: requestedEdition === "CLOUD" ? "Zakatech EMR Cloud" : requestedEdition === "ENTERPRISE" ? "Zakatech EMR Enterprise" : "Zakatech EMR",
   description: "Complete Hospital Management System",
 };
+
+// Never substitute a fictitious facility address or identity on clinical documents.
+export function documentHospitalName(value?: string, forForm = false): string {
+  return value?.trim() || configuredName || (forForm ? "" : "Hospital name not configured");
+}
