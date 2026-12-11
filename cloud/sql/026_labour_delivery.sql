@@ -38,10 +38,10 @@ CREATE POLICY labour_audit ON cloud_emr.audit_logs FOR INSERT TO zak_cloud_owner
 -- Admission INSERT originally uses a subquery against encounters. Encounters also read
 -- admission context. Isolate this check as a non-inlined, invoker function, preserving
 -- the same actor and patient predicates under FORCE RLS.
-CREATE FUNCTION cloud_emr.admission_source_is_draft(p_enc text,p_patient text,p_doc text) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,cloud_emr,cloud_core AS $
+CREATE FUNCTION cloud_emr.admission_source_is_draft(p_enc text,p_patient text,p_doc text) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,cloud_emr,cloud_core AS $$
 BEGIN
  RETURN EXISTS(SELECT 1 FROM cloud_emr.encounters e WHERE e.hospital_id=cloud_core.context_hospital() AND e.id=p_enc AND e."patientId"=p_patient AND e."doctorId"=p_doc AND e.status='DRAFT');
-END $;
+END $$;
 REVOKE ALL ON FUNCTION cloud_emr.admission_source_is_draft(text,text,text) FROM PUBLIC;
 ALTER POLICY admission_owner_insert ON cloud_emr.admissions WITH CHECK(hospital_id=cloud_core.context_hospital() AND "admittedById"=cloud_core.clinical_actor('DOCTOR') AND status='PENDING_BED_ASSIGNMENT' AND "bedId" IS NULL AND "wardId" IS NOT NULL AND cloud_emr.admission_source_is_draft("encounterId","patientId","admittedById"));
 CREATE FUNCTION cloud_emr.guard_active_labour_admission() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_emr,cloud_core AS $$
