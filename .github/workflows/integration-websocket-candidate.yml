@@ -46,7 +46,7 @@ jobs:
       - name: Inventory spreadsheet and socket usage
         run: |
           mkdir -p audit-output
-          git grep -n -E 'socket\\.io(-client)?|from ["\x27]xlsx|require\\(["\x27]xlsx|XLSX\\.' -- packages ':!*.lock' ':!*.json' > audit-output/dependency-usage.txt || test $? -eq 1
+          git grep -n -E 'socket[.]io(-client)?|xlsx|XLSX[.]' -- packages ':!*.lock' ':!*.json' > audit-output/dependency-usage.txt || test $? -eq 1
           cat audit-output/dependency-usage.txt
       - name: Generate compatible WebSocket patch candidate
         run: |
