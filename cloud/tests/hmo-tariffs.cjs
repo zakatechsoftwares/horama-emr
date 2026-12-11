@@ -27,6 +27,11 @@ async function main(){
  assert.equal((await tariff.quote(staff,e.id,"surgery-a")).gross,"1000.00");
  await assert.rejects(()=>tariff.quote(adminB,e.id,"surgery-b"),e=>e.status===404);
  await assert.rejects(()=>tariff.quote(doc,e.id,"surgery-a"),e=>e.status===403);
+ // Prepare distinct attested authorizations for subsequent synthetic invoice fixtures.
+ for(const label of ["SYN-CLAIM-1","SYN-CLAIM-2"]){
+  const a=await elig.request(staff,e.id,"surgery-a","Synthetic service request",randomUUID());
+  await elig.decision(adminA,a.id,{decision:"APPROVED",reference:label,notes:"Synthetic approval",expiresAt:new Date(Date.now()+86400000).toISOString()});
+ }
  console.log("[cloud-hmo-tariff] PASS tariff versions, exact NGN split, plan authorization default and tenant isolation");
 }
 main().catch(e=>{console.error("[cloud-hmo-tariff] FAIL:",e.stack);process.exitCode=1;}).finally(()=>db.$disconnect());
