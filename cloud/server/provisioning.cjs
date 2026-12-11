@@ -1,5 +1,6 @@
 // Separate platform operator service; never mount on the tenant API.
 const jwt=require("jsonwebtoken");
+const {randomBytes,createHash}=require("node:crypto");
 const {CloudError}=require("./tenant-context.cjs");
 const ISSUER="zakatech-cloud-platform",AUDIENCE="zakatech-cloud-provisioning";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,6 +21,8 @@ function createProvisioning(db,{secret,tenantSecret}){
  function kobo(v){if(typeof v!=="string"||!/^\d{1,12}$/.test(v))throw new CloudError(400,"Exact integer kobo required");return v;}
  function date(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)throw new CloudError(400,"Valid calendar date required");return v;}
  return Object.freeze({
+  invite(header,h,i,issuer,reference){const p=authenticate(header),token=randomBytes(32).toString("base64url"),hash=createHash("sha256").update(token).digest("hex");
+   return run(async()=>{const rows=await db.$queryRaw`SELECT cloud_core.issue_staff_invitation(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${field(issuer,250)},${hash},${field(reference,250)}) AS result`;return [{result:{...rows[0].result,invitationToken:token}}];});},
   overview(header,after=null,limit=50){const p=authenticate(header);if(!Number.isInteger(limit)||limit<1||limit>50)throw new CloudError(400,"Invalid page size");return run(()=>db.$queryRaw`SELECT cloud_core.platform_hospital_overview(${p.sub}::uuid,${p.jti}::uuid,${after===null?null:field(after,63)}::text,${limit}::int) AS result`);},
   metrics(header){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.platform_subscription_metrics(${p.sub}::uuid,${p.jti}::uuid) AS result`);},
   acknowledgeOffboarding(header,h,r,n){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.acknowledge_hospital_offboarding(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${field(r,250)},${field(n,2000)}) AS result`);},
