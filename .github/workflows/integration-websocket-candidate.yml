@@ -1,4 +1,4 @@
-name: Integration WebSocket security candidate
+name: Integration unused Socket.IO removal candidate
 on:
   push:
     branches: ["integration/super-main"]
@@ -48,20 +48,27 @@ jobs:
           mkdir -p audit-output
           git grep -n -E 'socket[.]io(-client)?|xlsx|XLSX[.]' -- packages ':!*.lock' ':!*.json' > audit-output/dependency-usage.txt || test $? -eq 1
           cat audit-output/dependency-usage.txt
-      - name: Generate compatible WebSocket patch candidate
+      - name: Generate unused dependency removal candidate
         run: |
-          npm pkg set 'overrides.ws=8.23.2'
-          npm install --package-lock-only --ignore-scripts
-          git diff -- package.json package-lock.json > audit-output/candidate.patch
+          if git grep -n -E 'socket[.]io(-client)?' -- packages/emr-backend/src packages/emr-web/src; then
+            echo "Socket.IO source references exist; refusing removal"
+            exit 1
+          fi
+          npm pkg delete dependencies.socket.io 'devDependencies.@types/socket.io' --workspace=packages/emr-backend
+          npm pkg delete dependencies.socket.io-client 'devDependencies.@types/socket.io-client' --workspace=packages/emr-web
+          npm install --package-lock-only --ignore-scripts --save-exact --workspace=packages/emr-backend ws@8.23.2
+          cp packages/emr-backend/package.json audit-output/backend.package.json
+          cp packages/emr-web/package.json audit-output/frontend.package.json
+          git diff -- package.json package-lock.json packages/*/package.json > audit-output/candidate.patch
           cp package.json audit-output/root.package.json
           cp package-lock.json audit-output/package-lock.candidate.json
-          sha256sum audit-output/root.package.json audit-output/package-lock.candidate.json > audit-output/checksums.txt
+          sha256sum audit-output/*.json > audit-output/checksums.txt
       - run: npm ci
       - name: Audit WebSocket candidate
         run: node packages/emr-backend/scripts/audit-dependencies.cjs
       - name: Verify WebSocket contracts
         working-directory: packages/emr-backend
-        run: node scripts/ci-library-compatibility.cjs
+        run: node scripts/ci-native-websocket.cjs
       - name: Apply frozen baseline on empty CI PostgreSQL
         run: |
           sql=packages/emr-backend/prisma/baseline-v1/migrations/20261210000000_baseline_v1/migration.sql
@@ -75,6 +82,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: websocket-upgrade-candidate
+          name: unused-socket-removal-candidate
           path: audit-output/
           retention-days: 14
