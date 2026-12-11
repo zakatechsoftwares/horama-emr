@@ -1,0 +1,54 @@
+name: Integration exact Docker image validation
+on:
+  push:
+    branches: ["integration/super-main"]
+    paths:
+      - "docs/zakatech-emr-release-gate.md"
+      - "Dockerfile.backend"
+      - "Dockerfile.web"
+      - "package-lock.json"
+      - "packages/*/package.json"
+      - ".github/workflows/integration-docker-validation.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build exact locked images
+        run: |
+          docker build -f Dockerfile.backend -t emr-backend-ci .
+          docker build -f Dockerfile.web -t emr-web-ci --build-arg NEXT_PUBLIC_API_URL=http://localhost:4001 --build-arg NEXT_PUBLIC_WS_URL=ws://localhost:4001/ws --build-arg NEXT_PUBLIC_ENABLE_SPECIALIST_MODULES=true .
+      - name: Check image runtimes and private startup
+        run: |
+          set -eu
+          docker run --rm --entrypoint node emr-backend-ci --version
+          docker run --rm --entrypoint node emr-web-ci --version
+          docker run --rm --entrypoint npx emr-backend-ci --no-install prisma --version
+          docker network create emr-ci
+          trap 'docker rm -f emr-db-ci emr-api-ci emr-ui-ci >/dev/null 2>&1 || true; docker network rm emr-ci >/dev/null 2>&1 || true' EXIT
+          docker run -d --name emr-db-ci --network emr-ci -e POSTGRES_USER=ci -e POSTGRES_PASSWORD=ci-disposable-only -e POSTGRES_DB=emr_ci postgres:18
+          for i in $(seq 1 40); do docker exec emr-db-ci pg_isready -U ci -d emr_ci && break; sleep 1; done
+          docker exec emr-db-ci pg_isready -U ci -d emr_ci
+          # Verify that unsafe or unspecified startup is refused.
+          if docker run --rm --entrypoint node emr-backend-ci scripts/verify-database-startup.cjs; then echo "Missing startup mode accepted"; exit 1; fi
+          docker exec emr-db-ci createdb -U ci legacy_ci
+          docker exec emr-db-ci psql -U ci -d legacy_ci -v ON_ERROR_STOP=1 -c "CREATE TABLE sentinel (id integer PRIMARY KEY); INSERT INTO sentinel VALUES (1);"
+          if docker run --rm --network emr-ci -e DATABASE_URL=postgresql://ci:ci-disposable-only@emr-db-ci:5432/legacy_ci?schema=public -e DATABASE_STARTUP_MODE=BASELINE_V1 -e DEPLOYMENT_MODE=SINGLE_TENANT --entrypoint node emr-backend-ci scripts/verify-database-startup.cjs; then echo "Legacy schema accepted unexpectedly"; exit 1; fi
+          test "$(docker exec emr-db-ci psql -U ci -d legacy_ci -tA -c 'SELECT count(*) FROM sentinel')" = 1
+          test "$(docker exec emr-db-ci psql -U ci -d legacy_ci -tA -c "SELECT count(*) FROM pg_tables WHERE schemaname='public'")" = 1
+          echo "[docker] PASS legacy schema protected from baseline installation"
+          docker run -d --name emr-api-ci --network emr-ci -p 127.0.0.1:4001:4001 -e DATABASE_URL=postgresql://ci:ci-disposable-only@emr-db-ci:5432/emr_ci?schema=public -e DATABASE_STARTUP_MODE=BASELINE_V1 -e STAGING_MODE=true -e DEPLOYMENT_MODE=SINGLE_TENANT -e ENABLE_SPECIALIST_MODULES=true -e JWT_SECRET="$(openssl rand -hex 48)" -e JWT_REFRESH_SECRET="$(openssl rand -hex 48)" emr-backend-ci
+          docker run -d --name emr-ui-ci --network emr-ci -p 127.0.0.1:3000:3000 emr-web-ci
+          for i in $(seq 1 60); do if curl -fsS http://127.0.0.1:4001/health >/dev/null && curl -fsS http://127.0.0.1:3000/login >/dev/null; then break; fi; sleep 1; done
+          curl -fsS http://127.0.0.1:4001/health
+          curl -fsS http://127.0.0.1:3000/login >/dev/null
+          docker run --rm --network emr-ci -e DATABASE_URL=postgresql://ci:ci-disposable-only@emr-db-ci:5432/emr_ci?schema=public -e DATABASE_STARTUP_MODE=BASELINE_V1 -e DEPLOYMENT_MODE=SINGLE_TENANT --entrypoint node emr-backend-ci scripts/verify-database-startup.cjs
+          docker run --rm --network emr-ci -e DATABASE_URL=postgresql://ci:ci-disposable-only@emr-db-ci:5432/emr_ci?schema=public -e DATABASE_STARTUP_MODE=VERIFIED_EXISTING -e DEPLOYMENT_MODE=SINGLE_TENANT --entrypoint node emr-backend-ci scripts/verify-database-startup.cjs
+          docker run --rm --entrypoint node emr-backend-ci -e 'try{require.resolve("xlsx");process.exitCode=1}catch(e){if(e.code!=="MODULE_NOT_FOUND")throw e;}'
+          echo "[docker] PASS: locked Node 22 images, guarded baseline startup/repeat, read-only existing schema verification, XLSX exclusion, API health and login route"

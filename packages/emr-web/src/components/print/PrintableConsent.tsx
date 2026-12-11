@@ -1,4 +1,5 @@
 "use client";
+import { branding, documentHospitalName } from "@/lib/branding";
 import React, { forwardRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -17,7 +18,7 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
     queryFn: () => api.get("/settings").then((r) => r.data),
   });
 
-  const hospitalName = settings?.HOSPITAL_NAME || "Horama Specialist Hospital";
+  const hospitalName = documentHospitalName(settings?.HOSPITAL_NAME);
   const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
   const hospitalPhone = settings?.HOSPITAL_PHONE || "";
   const hospitalEmail = settings?.HOSPITAL_EMAIL || "";
@@ -57,7 +58,7 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
       >
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <img
-            src="/logo.jpg"
+            src={branding.logo}
             alt="Logo"
             width={70}
             height={70}

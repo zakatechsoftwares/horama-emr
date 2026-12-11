@@ -1,5 +1,6 @@
 "use client";
 
+import { branding, documentHospitalName } from "@/lib/branding";
 import React, { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -24,11 +25,11 @@ export const SettingsManager = () => {
     if (settings) {
       setForm((prev) => ({
         ...prev,
-        HOSPITAL_NAME: settings.HOSPITAL_NAME || "Horama Specialist Hospital",
+        HOSPITAL_NAME: documentHospitalName(settings.HOSPITAL_NAME, true),
         HOSPITAL_TAGLINE: settings.HOSPITAL_TAGLINE || "Excellence in Healthcare",
-        HOSPITAL_PHONE: settings.HOSPITAL_PHONE || "+234 800 000 0000",
-        HOSPITAL_EMAIL: settings.HOSPITAL_EMAIL || "contact@horamahospital.com",
-        HOSPITAL_ADDRESS: settings.HOSPITAL_ADDRESS || "123 Hospital Road, City",
+        HOSPITAL_PHONE: settings.HOSPITAL_PHONE || "",
+        HOSPITAL_EMAIL: settings.HOSPITAL_EMAIL || "",
+        HOSPITAL_ADDRESS: settings.HOSPITAL_ADDRESS || "",
       }));
     }
   }, [settings]);

@@ -355,6 +355,15 @@ router.post(
     }
     if (!encounterId) return res.status(400).json({ error: "No encounter found for this patient — an encounter is required to book theater" });
 
+    const linkedEncounter = await prisma.encounter.findUnique({ where: { id: encounterId }, select: { patientId: true } });
+    if (!linkedEncounter || linkedEncounter.patientId !== patientId) {
+      return res.status(400).json({ error: "The encounter must belong to this patient" });
+    }
+    if (admissionId) {
+      const linkedAdmission = await prisma.admission.findUnique({ where: { id: admissionId }, select: { patientId: true } });
+      if (!linkedAdmission || linkedAdmission.patientId !== patientId) return res.status(400).json({ error: "The admission must belong to this patient" });
+    }
+
     // A labour-ward caesarean has no surgical order yet, so the one chosen here is
     // added to the encounter and billed onto its invoice before the check below.
     let autoOrderedServiceId: string | null = null;
@@ -556,10 +565,15 @@ router.patch("/cases/:id/clear", async (req: AuthRequest, res: Response) => {
 });
 
 // PATCH /api/theater/cases/:id/checklist — WHO Surgical Safety Checklist phase
-router.patch("/cases/:id/checklist", async (req: AuthRequest, res: Response) => {
+router.patch("/cases/:id/checklist", authorize(UserRole.DOCTOR, UserRole.NURSE), async (req: AuthRequest, res: Response) => {
   const { phase, data } = req.body;
   const confirmedById = req.user!.id;
   const confirmedAt = new Date();
+  const requiredStatus: Record<string, string> = { signIn: "READY", timeOut: "CHECKED_IN", signOut: "IN_PROGRESS" };
+  if (!Object.prototype.hasOwnProperty.call(requiredStatus, phase)) return res.status(400).json({ error: "Invalid checklist phase" });
+  const currentCase = await prisma.theaterCase.findUnique({ where: { id: req.params.id as string }, select: { status: true } });
+  if (!currentCase) return res.status(404).json({ error: "Theater case not found" });
+  if (currentCase.status !== requiredStatus[phase]) return res.status(400).json({ error: "Complete checklist phases in order" });
 
   // Informed consent is a hard gate at Sign In (before induction of anaesthesia) —
   // not just the checklist's manual checkbox item, which nothing previously verified

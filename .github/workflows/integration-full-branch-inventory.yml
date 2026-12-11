@@ -1,0 +1,42 @@
+name: Integration complete branch source inventory
+on:
+  push:
+    branches: ["integration/super-main"]
+    paths:
+      - ".github/workflows/integration-full-branch-inventory.yml"
+      - "docs/zakatech-emr-release-gate.md"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare exact branch snapshots (paths and status only)
+        run: |
+          set -eu
+          mkdir -p audit-output
+          git rev-parse HEAD > audit-output/integration-head.txt
+          printf 'branch\tcommit\tbranch_only\tmodified\tintegration_only\n' > audit-output/summary.tsv
+          for branch in main sample client-horama client-al-ameen client-al-barka ccr-e5e7acdc-vptrpn claude/github-actions-setup-ut9e48; do
+            ref="refs/remotes/origin/$branch"
+            sha=$(git rev-parse --verify "$ref")
+            name=$(printf '%s' "$branch" | tr '/' '_')
+            out="audit-output/$name.tsv"
+            git diff --no-renames --name-status HEAD "$sha" -- packages > "$out"
+            added=$(awk '$1=="A"{n++}END{print n+0}' "$out")
+            modified=$(awk '$1=="M"{n++}END{print n+0}' "$out")
+            removed=$(awk '$1=="D"{n++}END{print n+0}' "$out")
+            printf '%s\t%s\t%s\t%s\t%s\n' "$branch" "$sha" "$added" "$modified" "$removed" >> audit-output/summary.tsv
+          done
+          cat audit-output/summary.tsv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: complete-branch-source-inventory
+          path: audit-output/
+          retention-days: 14

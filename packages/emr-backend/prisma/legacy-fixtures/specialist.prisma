@@ -1,0 +1,2939 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                      String                     @id @default(uuid())
+  staffId                 String                     @unique
+  email                   String                     @unique
+  passwordHash            String
+  firstName               String
+  lastName                String
+  role                    UserRole
+  phone                   String?
+  transactionPin          String?
+  paymentOtp              String?
+  paymentOtpExpiry        DateTime?
+  isActive                Boolean                    @default(true)
+  canApproveFinance       Boolean                    @default(false)
+  isHeadOfCadre           Boolean                    @default(false)
+  createdAt               DateTime                   @default(now())
+  updatedAt               DateTime                   @updatedAt
+  admissionsCreated       Admission[]
+  auditLogs               AuditLog[]
+  discountApprovals       DiscountRequest[]          @relation("discountApprover")
+  discountRequests        DiscountRequest[]          @relation("discountRequester")
+  dispenses               Dispense[]
+  encountersCreated       Encounter[]                @relation("encounterCreatedBy")
+  encountersAsDoctor      Encounter[]                @relation("doctorEncounters")
+  exemptionApprovals      ExemptionRequest[]         @relation("exemptionApprover")
+  exemptionRequests       ExemptionRequest[]         @relation("exemptionRequester")
+  familyTransactions      FamilyTransaction[]
+  corporateTransactions   CorporateTransaction[]
+  inpatientVitalsRecorded InpatientVitals[]
+  investigationsOrdered   Investigation[]            @relation("investigationDoctor")
+  investigationResults    Investigation[]            @relation("investigationTech")
+  medicationsAdministered MedicationAdministration[]
+  notifications           Notification[]
+  partPaymentApprovals    PartPaymentRequest[]       @relation("partPaymentApprover")
+  partPaymentRequests     PartPaymentRequest[]       @relation("partPaymentRequester")
+  patientsRegistered      Patient[]
+  paymentsProcessed       Payment[]
+  prescriptionsOrdered    Prescription[]             @relation("prescriptionDoctor")
+  requisitionsRequested   PurchaseRequisition[]      @relation("requisitionRequester")
+  requisitionsReviewed    PurchaseRequisition[]      @relation("requisitionReviewer")
+  receiptsVerified        PurchaseRequisition[]      @relation("requisitionReceiptVerifier")
+  refreshTokens           RefreshToken[]
+  stockReceipts           StockReceipt[]
+  stockDisposals          StockDisposal[]
+  stockTransfers          StockTransfer[]
+  visitsAssigned          Visit[]                    @relation("visitDoctor")
+  visitsTriage            Visit[]                    @relation("visitNurse")
+  visitsCheckedIn         Visit[]                    @relation("visitCheckedInBy")
+  invoicesCleared         Invoice[]                  @relation("invoiceClearedBy")
+  vitalsRecorded          VitalSigns[]
+  wardClearancesApproved  WardClearanceRequest[]     @relation("wardClearanceApprover")
+  wardClearancesRequested WardClearanceRequest[]     @relation("wardClearanceRequester")
+  operationNotesCreated   OperationNote[]            @relation("opNoteCreatedBy")
+  periOperativeNotes      OperationNote[]            @relation("periOpNurse")
+  operationNoteImagesUploaded OperationNoteImage[]   @relation("operationNoteImageUploadedBy")
+  appointments            Appointment[]              @relation("doctorAppointments")
+  supplierPurchaseOrders  SupplierPurchaseOrder[]    @relation("poCreatedBy")
+
+  labourRecordsCreated    LabourRecord[]             @relation("labourCreatedBy")
+  labourRecordsAttended   LabourRecord[]             @relation("labourMidwife")
+  labourRecordsAsDoctor   LabourRecord[]             @relation("labourDoctor")
+  labourObservations      LabourObservation[]        @relation("observationRecordedBy")
+  labourAlertsActioned    LabourAlertLog[]           @relation("alertActionedBy")
+  deliveriesRecorded      LabourDeliveryOutcome[]    @relation("deliveredBy")
+  
+  expensesRecorded        Expense[]                  @relation("expenseRecordedBy")
+  expensesApproved        Expense[]                  @relation("expenseApprovedBy")
+  payrolls                Payroll[]                  @relation("payrollUser")
+  payrollsApproved        Payroll[]                  @relation("payrollApprovedBy")
+  
+  baseSalary              Decimal?                   @default(0) @db.Decimal(12, 2)
+  bankCode                String?
+  bankAccountNumber       String?
+  expenseComments         ExpenseComment[]
+  requisitionComments     RequisitionComment[]
+  consentsCreated         ProcedureConsent[]         @relation("consentCreatedBy")
+  mortalityRecordsRecorded MortalityRecord[]
+
+  handoverNotesSubmitted  HandoverNote[]             @relation("handoverSubmittedBy")
+  handoverNotesTaken      HandoverNote[]             @relation("handoverTakenBy")
+  incidentReports         IncidentReport[]           @relation("incidentReportedBy")
+  incidentResponses       IncidentResponse[]         @relation("incidentRespondedBy")
+  medicalReports          MedicalReport[]            @relation("doctorMedicalReports")
+  birthCertificates       BirthCertificate[]         @relation("attendingDoctorBirthCerts")
+  deathCertificates       DeathCertificate[]         @relation("certifyingDoctorDeathCerts")
+  rostersAssigned         DutyRoster[]               @relation("rosterAssignedUser")
+  rostersCreated          DutyRoster[]               @relation("rosterCreatedBy")
+  rostersUpdated          DutyRoster[]               @relation("rosterUpdatedBy")
+
+  bloodUnitsReceived      BloodUnit[]                @relation("bloodUnitReceivedBy")
+  transfusionRequestsOrdered TransfusionRequest[]     @relation("transfusionRequestedBy")
+  transfusionRequestsAuthorized TransfusionRequest[]  @relation("transfusionAuthorizedBy")
+  crossMatchesPerformed   BloodCrossMatch[]           @relation("crossMatchPerformedBy")
+  transfusionsAdministered TransfusionRecord[]        @relation("transfusionAdministeredBy")
+  transfusionsWitnessed   TransfusionRecord[]         @relation("transfusionWitnessedBy")
+  patientDocumentsUploaded PatientDocument[]          @relation("patientDocumentUploadedBy")
+
+  theaterCasesCreated     TheaterCase[]              @relation("theaterCaseCreatedBy")
+  theaterCasesAsSurgeon   TheaterCase[]              @relation("theaterCaseSurgeon")
+  theaterCasesAsAnaesthetist TheaterCase[]            @relation("theaterCaseAnaesthetist")
+  theaterCasesAsScrubNurse TheaterCase[]              @relation("theaterCaseScrubNurse")
+  theaterCasesAsCirculatingNurse TheaterCase[]        @relation("theaterCaseCirculatingNurse")
+  theaterSignInsConfirmed TheaterCase[]               @relation("theaterSignIn")
+  theaterTimeOutsConfirmed TheaterCase[]              @relation("theaterTimeOut")
+  theaterSignOutsConfirmed TheaterCase[]              @relation("theaterSignOut")
+  patientWalletTransactionsProcessed PatientWalletTransaction[]
+
+  anaesthesiaRecordsAsAnaesthetist AnaesthesiaRecord[]  @relation("anaesthesiaRecordAnaesthetist")
+  anaesthesiaRecordsCreated        AnaesthesiaRecord[]  @relation("anaesthesiaRecordCreatedBy")
+  anaesthesiaObservationsRecorded  AnaesthesiaObservation[] @relation("anaesthesiaObservationRecordedBy")
+  anaesthesiaEventsRecorded        AnaesthesiaEvent[]   @relation("anaesthesiaEventRecordedBy")
+  immunizationsGiven               Immunization[]       @relation("immunizationsGiven")
+  neonatalObsRecorded              NeonatalObservation[] @relation("neonatalObsRecordedBy")
+  bilirubinRecorded                BilirubinMeasurement[] @relation("bilirubinRecordedBy")
+
+  fractureRecordsRecorded    FractureRecord[]     @relation("fractureRecordRecordedBy")
+  physioSessionsAsTherapist  PhysioSession[]      @relation("physioSessionTherapist")
+  physioSessionsCreated      PhysioSession[]      @relation("physioSessionCreatedBy")
+  orthoAssessmentsRecorded   OrthoAssessment[]     @relation("orthoAssessmentRecordedBy")
+  implantReceiptsReceived    ImplantReceipt[]      @relation("implantReceiptReceivedBy")
+  implantUsageRecordsLogged  ImplantUsageRecord[]  @relation("implantUsageRecordedBy")
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model Patient {
+  id                    String             @id @default(uuid())
+  hospitalNumber        String             @unique
+  legacyHospitalNumber  String?
+  firstName             String
+  lastName              String
+  dob                   DateTime?
+  // True when the date of birth was worked out from an estimated age ("about 4 years")
+  // because the exact date isn't known — ages are then shown as "~4 yrs".
+  dobEstimated          Boolean            @default(false)
+  // A child's parent/guardian when they are also registered here (e.g. a baby born
+  // here → the mother). The guardian's name/phone are also kept in the next-of-kin fields.
+  guardianPatientId     String?
+  // Newborns: gestation at birth (weeks, e.g. 36.4 = 36+3) — used for jaundice thresholds.
+  gestationAtBirthWeeks Float?
+  guardian              Patient?           @relation("patientGuardian", fields: [guardianPatientId], references: [id])
+  wards                 Patient[]          @relation("patientGuardian")
+  gender                Gender?
+  bloodGroup            BloodGroup?
+  phone                 String?
+  address               String?
+  city                  String?
+  state                 String?
+  email                 String?
+  nextOfKinFirstName    String?
+  nextOfKinLastName     String?
+  nextOfKinPhone        String?
+  nextOfKinRelationship String?
+  paymentType           PaymentType        @default(OUT_OF_POCKET)
+  hmoCompanyId          String?
+  familyProfileId       String?
+  corporateOrganizationId String?
+  corporateIdNumber      String?
+  insurancePolicyNo     String?
+  creditLimit           Decimal?           @db.Decimal(12, 2)
+  // NOT USED for FAMILY_DEFERRED or CORPORATE_DEFERRED — those patients have no
+  // individual balance ("no personal wallet"); their spending pools onto their
+  // FamilyProfile.accountBalance / CorporateOrganization.accountBalance instead,
+  // shared across every patient linked to that family/organization. This field is
+  // kept only for schema stability and any future payment type that needs a real
+  // per-patient running balance; it is never written to by current billing logic.
+  outstandingBalance    Decimal            @default(0) @db.Decimal(12, 2)
+  walletBalance         Decimal            @default(0) @db.Decimal(12, 2)
+  registeredById        String?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  familyApprovalStatus  ApprovalStatus?
+  admissions            Admission[]
+  encounters            Encounter[]
+  appointments          Appointment[]
+  hmoAuthorizations     HmoAuthorization[]
+  invoices              Invoice[]
+  operationNotes        OperationNote[]
+  familyProfile         FamilyProfile?     @relation(fields: [familyProfileId], references: [id])
+  corporateOrganization CorporateOrganization? @relation(fields: [corporateOrganizationId], references: [id])
+  hmoCompany            HmoCompany?        @relation(fields: [hmoCompanyId], references: [id])
+  registeredBy          User?              @relation(fields: [registeredById], references: [id])
+  visits                Visit[]
+  ancBookings           AncBooking[]
+
+  labourRecords         LabourRecord[]             @relation("patientLabourRecords")
+  bornInDeliveries      LabourDeliveryOutcome[]    @relation("babyDeliveryRecord")
+  debtReminders         DebtReminderLog[]          @relation("patientDebtReminders")
+  procedureConsents     ProcedureConsent[]
+  mortalityRecord       MortalityRecord?
+  medicalReports        MedicalReport[]            @relation("patientMedicalReports")
+  birthCertificates     BirthCertificate[]         @relation("motherBirthCertificates")
+  immunizations         Immunization[]             @relation("patientImmunizations")
+  bilirubinMeasurements BilirubinMeasurement[]     @relation("patientBilirubin")
+  deathCertificates     DeathCertificate[]         @relation("patientDeathCertificates")
+
+  transfusionRequests   TransfusionRequest[]
+  documents             PatientDocument[]
+  theaterCases          TheaterCase[]
+  walletTransactions    PatientWalletTransaction[]
+  moniepointTransactions MoniepointTransaction[]
+  anaesthesiaRecords    AnaesthesiaRecord[]
+
+  fractureRecords       FractureRecord[]
+  physioSessions        PhysioSession[]
+  implantUsageRecords   ImplantUsageRecord[]
+
+  @@map("patients")
+}
+
+// Scanned/uploaded documents attached to a patient's record that don't fit any
+// other structured model — the primary use case is digitizing a hard-copy
+// legacy paper chart when a patient first registers under this system.
+model PatientDocument {
+  id           String   @id @default(uuid())
+  patientId    String
+  patient      Patient  @relation(fields: [patientId], references: [id])
+  title        String
+  notes        String?
+  fileUrl      String
+  mimeType     String
+  uploadedById String
+  uploadedBy   User     @relation("patientDocumentUploadedBy", fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@map("patient_documents")
+}
+
+model Visit {
+  id             String        @id @default(uuid())
+  patientId      String
+  doctorId       String?
+  nurseId        String?
+  status         VisitStatus   @default(WAITING_TRIAGE)
+  type           EncounterType @default(OUTPATIENT)
+  queueNumber    Int
+  visitDate      DateTime      @default(now())
+  checkedOutAt   DateTime?
+  notes          String?
+  // Whoever created this Visit record (almost always the front-desk Records Clerk) —
+  // set unconditionally regardless of caller role, purely an audit/KPI field distinct
+  // from doctorId/nurseId (which only self-assign when a doctor/nurse creates the visit).
+  checkedInById  String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  encounter      Encounter?
+  invoice        Invoice?
+  doctor         User?         @relation("visitDoctor", fields: [doctorId], references: [id])
+  nurse          User?         @relation("visitNurse", fields: [nurseId], references: [id])
+  checkedInBy    User?         @relation("visitCheckedInBy", fields: [checkedInById], references: [id])
+  patient        Patient       @relation(fields: [patientId], references: [id])
+  vitalSigns     VitalSigns?
+
+  @@map("visits")
+}
+
+model VitalSigns {
+  id                     String   @id @default(uuid())
+  visitId                String   @unique
+  recordedById           String
+  temperature            Float?
+  bloodPressureSystolic  Int?
+  bloodPressureDiastolic Int?
+  pulseRate              Int?
+  respiratoryRate        Int?
+  spo2                   Float?
+  weight                 Float?
+  height                 Float?
+  bmi                    Float?
+  painScore              Int?
+  gcs                    Int?
+  bloodGlucose           Float?
+  urinalysis             String?
+  urinalysisProtein      String?
+  urinalysisGlucose      String?
+  notes                  String?
+  // Paediatric (under 16) — see @emr/shared vitalRangesForAge / calculatePews.
+  headCircumference      Float?   // cm, required under 2 years
+  muac                   Float?   // mid-upper-arm circumference, cm (6–59 months)
+  pews                   Json?    // nurse's PEWS observations { behaviour, skinColour, capillaryRefill, respiratoryEffort, oxygen }
+  pewsScore              Int?     // Brighton PEWS total (0–9), worked out on the server
+  recordedAt             DateTime @default(now())
+  recordedBy             User     @relation(fields: [recordedById], references: [id])
+  visit                  Visit    @relation(fields: [visitId], references: [id])
+
+  @@map("vital_signs")
+}
+
+model LabParameter {
+  id              String               @id @default(uuid())
+  name            String               @unique
+  unit            String?
+  refRange        String?
+  // Critical (panic) limits: a numeric result below criticalLow or above criticalHigh
+  // is flagged CRITICAL on the report and alerts the requesting doctor.
+  criticalLow     Float?
+  criticalHigh    Float?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  services        ServiceLabParameter[]
+  referenceRanges LabReferenceRange[]
+
+  @@map("lab_parameters")
+}
+
+// Named reference ranges for a parameter (e.g. "Male", "Female", "Child") — additive to
+// the legacy single refRange string above, which stays as the default/fallback range for
+// parameters that don't need to vary by demographic.
+model LabReferenceRange {
+  id             String       @id @default(uuid())
+  labParameterId String
+  label          String
+  rangeText      String
+  // Optional: who the range applies to — age band [minAgeDays, maxAgeDays) and sex
+  // ("MALE"/"FEMALE"). A range with any of these is picked automatically for a
+  // matching patient (children's ranges); ranges without them work as before.
+  minAgeDays     Int?
+  maxAgeDays     Int?
+  sex            String?
+  order          Int          @default(0)
+  labParameter   LabParameter @relation(fields: [labParameterId], references: [id], onDelete: Cascade)
+
+  @@map("lab_reference_ranges")
+}
+
+// Standalone, lab-scientist-curated antibiotic panel for MCS (Microscopy, Culture &
+// Sensitivity) sensitivity tables — deliberately independent of the pharmacy's DrugItem
+// catalog, since sensitivity testing includes indicator antibiotics the hospital may not
+// stock or dispense.
+model Antibiotic {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  class     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("antibiotics")
+}
+
+// Links a LABORATORY-category Service (a specific test, e.g. "Full Blood Count") to the
+// LabParameters a lab scientist has chosen as that test's result fields (e.g. WBC, RBC, Hb),
+// so result entry can present the right structured fields for that test instead of a
+// hardcoded, name-matched template or a fully manual per-parameter pick.
+model ServiceLabParameter {
+  id             String       @id @default(uuid())
+  serviceId      String
+  labParameterId String
+  order          Int          @default(0)
+  createdAt      DateTime     @default(now())
+  service        Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  labParameter   LabParameter @relation(fields: [labParameterId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, labParameterId])
+  @@map("service_lab_parameters")
+}
+
+model Encounter {
+  id                           String            @id @default(uuid())
+  patientId                    String
+  visitId                      String?           @unique
+  doctorId                     String?
+  createdById                  String?
+  type                         EncounterType     @default(OUTPATIENT)
+  status                       EncounterStatus   @default(DRAFT)
+  consultationPlace            ConsultationPlace @default(CLINIC)
+  consultationType             String?
+  // Children (under 16): "PAEDIATRIC" layout by default, "ADULT" when the doctor
+  // switches; paediatricHistory holds birth, feeding, development and school history.
+  consultationLayout           String?
+  paediatricHistory            Json?
+  referringClinic              String?
+  historySource                String?
+  isObstetric                  Boolean           @default(false)
+  gravida                      Int?
+  para                         Int?
+  abortions                    Int?
+  livingChildren               Int?
+  currentPregnancyStatus       String?
+  lmp                          DateTime?
+  gestationalAge               String?
+  edd                          DateTime?
+  bookingStatus                String?
+  antenatalAttendance          String?
+  ultrasoundFindings           String?
+  fetalMovements               String?
+  rhStatus                     String?
+  presentingComplaints         Json?
+  historyOfPresentingComplaint String?
+  reducedOralIntake            Boolean?
+  ableToAmbulate               Boolean?
+  ableForADL                   Boolean?
+  missingWorkSchool            Boolean?
+  bedBound                     Boolean?
+  recentHospitalVisit          String?
+  selfMedication               String?
+  herbalMedications            String?
+  recentProcedures             String?
+  trauma                       String?
+  sickContacts                 String?
+  travelHistory                String?
+  exposureHistory              String?
+  reviewOfSystems              Json?
+  pastMedicalHistory           Json?
+  pastSurgicalHistory          Json?
+  medicationHistory            Json?
+  allergyHistory               Json?
+  familyHistory                Json?
+  socialHistory                Json?
+  immunizationHistory          Json?
+  obstetricsGynHistory         Json?
+  generalExamination           Json?
+  cardiovascularExam           Json?
+  respiratoryExam              Json?
+  abdominalExam                Json?
+  neurologicalExam             Json?
+  musculoskeletalExam          Json?
+  skinExam                     Json?
+  psychiatricExam              Json?
+  obGynExam                    Json?
+  initialInvestigations        Json?
+  problemList                  Json?
+  differentialDiagnoses        Json?
+  managementPlan               String?
+  submittedAt                  DateTime?
+  lockedAt                     DateTime?
+  createdAt                    DateTime          @default(now())
+  updatedAt                    DateTime          @updatedAt
+  procedures                   Json?
+  admissionId                  String?
+  consultant                   String?
+  fluidBalance                 String?
+  intervalEvents               String?
+  ancServiceId                 String?
+  ancBundleCovered             Boolean           @default(false)
+  // True for any encounter created through the ANC billing path (booking/follow-up/
+  // postnatal), even when resolveAncBilling ends up finding no fee due (e.g. an
+  // All-Inclusive follow-up before the 8-visit threshold, or a misconfigured ANC
+  // service). Lets invoice generation skip the generic consultation-fee fallback
+  // entirely for these — that fallback exists for ordinary walk-in encounters and
+  // has no concept of ANC billing, so without this flag it silently charged a random
+  // "new patient consultation" fee on every ANC visit instead of the intended one.
+  isAncVisit                   Boolean           @default(false)
+  ancService                   Service?          @relation("EncounterAncService", fields: [ancServiceId], references: [id])
+  admission                    Admission?        @relation("AdmissionEncounters", fields: [admissionId], references: [id])
+  createdBy                    User?             @relation("encounterCreatedBy", fields: [createdById], references: [id])
+  doctor                       User?             @relation("doctorEncounters", fields: [doctorId], references: [id])
+  patient                      Patient           @relation(fields: [patientId], references: [id])
+  visit                        Visit?            @relation(fields: [visitId], references: [id])
+  investigations               Investigation[]
+  invoice                      Invoice?
+  prescriptions                Prescription[]
+  operationNote                OperationNote?     @relation("EncounterOperationNote")
+  procedureConsents            ProcedureConsent[]
+  transfusionRequests          TransfusionRequest[]
+  theaterCases                 TheaterCase[]
+
+  fractureRecords              FractureRecord[]
+  physioSessions               PhysioSession[]
+  orthoAssessment              OrthoAssessment?
+
+  @@map("encounters")
+}
+
+model Prescription {
+  id          String             @id @default(uuid())
+  encounterId String
+  patientId   String
+  doctorId    String?
+  status      PrescriptionStatus @default(PENDING)
+  notes       String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  lines       PrescriptionLine[]
+  doctor      User?              @relation("prescriptionDoctor", fields: [doctorId], references: [id])
+  encounter   Encounter          @relation(fields: [encounterId], references: [id])
+
+  @@map("prescriptions")
+}
+
+model PrescriptionLine {
+  id              String                     @id @default(uuid())
+  prescriptionId  String
+  drugItemId      String?
+  drugName        String
+  dose            String
+  frequency       String
+  duration        String
+  quantity        Int
+  route           String
+  notes           String?
+  dispensedQty    Int                        @default(0)
+  status          PrescriptionStatus         @default(PENDING)
+  // Tags a line as a device/consumable (syringe, needle, cannula, etc.) attached by the
+  // pharmacist to a specific IV/IM drug line for the nurse's administration — not a
+  // separately billed prescription item, just a normal dispensable line scoped to its parent.
+  parentLineId    String?
+  // Groups the several PrescriptionLines that make up one irregular loading-dose
+  // regimen (e.g. artesunate at 0h/12h/24h then daily) — each administration time
+  // is its own ordinary line, sharing this id, tagged with regimenStep (e.g. "0h",
+  // "12h", "Daily") for display/ordering. Not a relation: siblings, not parent/child.
+  regimenGroupId  String?
+  regimenStep     String?
+  // Children: the weight the dose was based on, the resulting mg/kg, and the doctor's
+  // reason when the dose is outside the drug's paediatric limits.
+  weightKgUsed       Float?
+  doseMgPerKg        Float?
+  doseOverrideReason String?
+  dispenses       Dispense[]
+  administrations MedicationAdministration[]
+  drugItem        DrugItem?                  @relation(fields: [drugItemId], references: [id])
+  prescription    Prescription               @relation(fields: [prescriptionId], references: [id])
+  parent          PrescriptionLine?          @relation("LineDevices", fields: [parentLineId], references: [id])
+  deviceLines     PrescriptionLine[]         @relation("LineDevices")
+
+  @@map("prescription_lines")
+}
+
+model Investigation {
+  id          String              @id @default(uuid())
+  encounterId String
+  patientId   String
+  serviceId   String
+  orderedById String?
+  techId      String?
+  status      InvestigationStatus @default(PENDING)
+  urgency     String              @default("ROUTINE")
+  notes       String?
+  result      String?
+  resultData  Json?
+  resultedAt  DateTime?
+  // Assigned once, the first time a result is saved for this investigation (see
+  // generateLabResultNumber) — persists unchanged through reruns/disputes.
+  labResultNo String?  @unique
+  isDisputed          Boolean  @default(false)
+  disputeReason       String?
+  disputeReply        String?
+  reviewRequested     Boolean  @default(false)
+  reviewedByScientist Boolean  @default(false)
+  activityLogs        Json?
+  // Ordered mid-consultation via "Order Now" while the encounter is still DRAFT —
+  // real and lab-visible immediately, unlike ordinary draft rows which are disposable
+  // (wiped and replaced on every Save Draft) until the encounter is submitted.
+  committedEarly Boolean @default(false)
+  // Report content required for lab reports (ISO 15189-style). Clinical details are
+  // entered by the requesting doctor; the rest by lab staff when entering the result.
+  clinicalDetails     String?
+  specimenType        String?
+  specimenSource      String?
+  specimenCollectedAt DateTime?
+  analyticalMethod    String?
+  // Interpretative comment from the lab (distinct from the one-line result summary).
+  interpretation      String?
+  // True when any parameter is flagged critical (beyond its critical limits).
+  hasCriticalResult   Boolean  @default(false)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  encounter   Encounter           @relation(fields: [encounterId], references: [id])
+  orderedBy   User?               @relation("investigationDoctor", fields: [orderedById], references: [id])
+  service     Service             @relation(fields: [serviceId], references: [id])
+  tech        User?               @relation("investigationTech", fields: [techId], references: [id])
+  fractureRecords FractureRecord[]
+
+  @@map("investigations")
+}
+
+model Ward {
+  id          String      @id @default(uuid())
+  name        String      @unique
+  description String?
+  serviceId   String?
+  admissions  Admission[]
+  beds        Bed[]
+  service     Service?    @relation(fields: [serviceId], references: [id])
+
+  @@map("wards")
+}
+
+model Bed {
+  id         String      @id @default(uuid())
+  bedNo      String
+  wardId     String
+  status     BedStatus   @default(AVAILABLE)
+  admissions Admission[]
+  ward       Ward        @relation(fields: [wardId], references: [id])
+
+  @@unique([wardId, bedNo])
+  @@map("beds")
+}
+
+model Admission {
+  id                 String            @id @default(uuid())
+  patientId          String
+  encounterId        String
+  wardId             String?
+  bedId              String?
+  admittedById       String?
+  status             AdmissionStatus   @default(PENDING_PAYMENT)
+  admissionDate      DateTime          @default(now())
+  dischargeDate      DateTime?
+  dischargeSummary   String?
+  admissionDiagnosis String?
+  finalDiagnosis     String?
+  admissionType      String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  admittedBy         User?             @relation(fields: [admittedById], references: [id])
+  bed                Bed?              @relation(fields: [bedId], references: [id])
+  patient            Patient           @relation(fields: [patientId], references: [id])
+  ward               Ward?             @relation(fields: [wardId], references: [id])
+  progressNotes      Encounter[]       @relation("AdmissionEncounters")
+  inpatientVitals    InpatientVitals[]
+  neonatalObservations NeonatalObservation[] @relation("admissionNeonatalObs")
+  operationNotes     OperationNote[]   @relation("AdmissionOperationNotes")
+
+  labourRecords      LabourRecord[]
+  procedureConsents  ProcedureConsent[]
+  transfusionRequests TransfusionRequest[]
+  theaterCases       TheaterCase[]
+
+  fractureRecords    FractureRecord[]
+  physioSessions     PhysioSession[]
+
+  @@map("admissions")
+}
+
+model Service {
+  id             String          @id @default(uuid())
+  name           String          @unique
+  code           String?         @unique
+  category       ServiceCategory
+  price          Decimal         @db.Decimal(12, 2)
+  isActive       Boolean         @default(true)
+  description    String?
+  // Explicit result-entry-mode flag (e.g. "MCS") — null means the existing auto-detect
+  // chain (per-test ServiceLabParameter mapping, then a keyword-matched hardcoded
+  // template, then free text) still applies. Added instead of keyword-matching the
+  // service name for MCS, since names like "URINE M/C/S" would otherwise collide with
+  // the existing "urine" substring check for the plain Urinalysis template.
+  resultTemplate String?
+  // Which lab bench/department performs this test — null means unclassified (existing
+  // services default here; classified over time by the head lab scientist rather than
+  // all at once). Only meaningful for LABORATORY/INVESTIGATION category services.
+  labDiscipline  LabDiscipline?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  investigations Investigation[]
+  invoiceLines   InvoiceLine[]
+  Ward           Ward[]
+  transfusionRequests TransfusionRequest[]
+  labParameters  ServiceLabParameter[]
+  ancEncounters  Encounter[]     @relation("EncounterAncService")
+
+  @@map("services")
+}
+
+enum LabDiscipline {
+  HAEMATOLOGY
+  IMMUNOLOGY
+  CHEMICAL_PATHOLOGY
+  MICROBIOLOGY
+  HISTOPATHOLOGY
+}
+
+model DrugItem {
+  id                String             @id @default(uuid())
+  sku               String?            @unique
+  genericName       String
+  brandName         String?
+  manufacturer      String?
+  form              DrugForm
+  strength          String?
+  unit              String
+  baseUnit          String?
+  conversionFactor  Float?
+  minimumStock      Int                @default(10)
+  sellingPrice      Decimal?           @db.Decimal(12, 2)
+  category          String?
+  isActive          Boolean            @default(true)
+  requiresLoadingDose Boolean          @default(false)
+  // Children (under 16): usual dose per kg per administration and the maximum single
+  // dose — used to suggest and check weight-based doses (see @emr/shared checkPaediatricDose).
+  paedDoseMgPerKg   Float?
+  paedMaxDoseMg     Float?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  invoiceLines      InvoiceLine[]
+  prescriptionLines PrescriptionLine[]
+  shopStock         ShopStock?
+  stockAlerts       StockAlert[]
+  stockDisposals    StockDisposal[]
+  StockReceipt      StockReceipt[]
+  StockTransfer     StockTransfer[]
+  storeStock        StoreStock?
+  supplierPurchaseOrderLines SupplierPurchaseOrderLine[]
+
+  @@map("drug_items")
+}
+
+model StoreStock {
+  id         String   @id @default(uuid())
+  drugItemId String   @unique
+  quantity   Int      @default(0)
+  updatedAt  DateTime @updatedAt
+  drugItem   DrugItem @relation(fields: [drugItemId], references: [id])
+
+  @@map("store_stock")
+}
+
+model ShopStock {
+  id         String   @id @default(uuid())
+  drugItemId String   @unique
+  quantity   Int      @default(0)
+  updatedAt  DateTime @updatedAt
+  drugItem   DrugItem @relation(fields: [drugItemId], references: [id])
+
+  @@map("shop_stock")
+}
+
+model StockReceipt {
+  id           String    @id @default(uuid())
+  drugItemId   String
+  quantity     Int
+  batchNumber  String?
+  expiryDate   DateTime?
+  unitCost     Decimal?  @db.Decimal(12, 2)
+  supplier     String?
+  receivedById String?
+  notes        String?
+  receivedAt   DateTime  @default(now())
+  drugItem     DrugItem  @relation(fields: [drugItemId], references: [id])
+  receivedBy   User?     @relation(fields: [receivedById], references: [id])
+
+  @@map("stock_receipts")
+}
+
+model StockTransfer {
+  id              String   @id @default(uuid())
+  drugItemId      String
+  quantity        Int
+  transferredById String?
+  notes           String?
+  transferredAt   DateTime @default(now())
+  drugItem        DrugItem @relation(fields: [drugItemId], references: [id])
+  transferredBy   User?    @relation(fields: [transferredById], references: [id])
+
+  @@map("stock_transfers")
+}
+
+model Dispense {
+  id                 String           @id @default(uuid())
+  prescriptionLineId String
+  dispensedById      String?
+  quantity           Int
+  batchNumber        String?
+  expiryDate         DateTime?
+  notes              String?
+  dispensedAt        DateTime         @default(now())
+  dispensedBy        User?            @relation(fields: [dispensedById], references: [id])
+  prescriptionLine   PrescriptionLine @relation(fields: [prescriptionLineId], references: [id])
+
+  @@map("dispenses")
+}
+
+model StockAlert {
+  id         String         @id @default(uuid())
+  drugItemId String
+  alertType  StockAlertType
+  message    String
+  isRead     Boolean        @default(false)
+  resolvedAt DateTime?
+  createdAt  DateTime       @default(now())
+  drugItem   DrugItem       @relation(fields: [drugItemId], references: [id])
+
+  @@map("stock_alerts")
+}
+
+// Audit record for expired/near-expiry stock removed from the store — deliberately
+// separate from the "Edit Store Record & Batches" batch editor (temporary, slated for
+// removal) so this history survives independently of that UI.
+model StockDisposal {
+  id             String    @id @default(uuid())
+  drugItemId     String
+  stockReceiptId String?
+  batchNumber    String?
+  expiryDate     DateTime?
+  quantity       Int
+  reason         String
+  disposedById   String
+  disposedAt     DateTime  @default(now())
+  drugItem       DrugItem  @relation(fields: [drugItemId], references: [id])
+  disposedBy     User      @relation(fields: [disposedById], references: [id])
+
+  @@map("stock_disposals")
+}
+
+model Invoice {
+  id                     String                  @id @default(uuid())
+  invoiceNo              String                  @unique
+  patientId              String
+  encounterId            String?                 @unique
+  status                 InvoiceStatus           @default(DRAFT)
+  totalAmount            Decimal                 @default(0) @db.Decimal(12, 2)
+  paidAmount             Decimal                 @default(0) @db.Decimal(12, 2)
+  discount               Decimal                 @default(0) @db.Decimal(12, 2)
+  netAmount              Decimal                 @default(0) @db.Decimal(12, 2)
+  balanceDue             Decimal                 @default(0) @db.Decimal(12, 2)
+  paymentType            PaymentType
+  notes                  String?
+  issuedAt               DateTime?
+  paidAt                 DateTime?
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  isClearedForInpatient  Boolean                 @default(false)
+  isClearedToQueue       Boolean                 @default(false)
+  // True whenever a charge has been appended to this invoice (a second "Order Now"
+  // test, a pharmacy device, etc.) since it was last cleared, and that charge hasn't
+  // itself been paid off yet. isClearedToQueue is deliberately monotonic (never reset)
+  // so an already-visible/in-progress investigation is never hidden from its queue by
+  // a later unpaid addition — this flag is the orthogonal signal the cashier's worklist
+  // needs to know fresh, uncollected balance exists despite isClearedToQueue staying true.
+  hasUnclearedAddition   Boolean                 @default(false)
+  // false only for an invoice created early by a quick-ordered investigation (see
+  // investigationsController.ts "Order Now") — generateInvoiceForEncounter() still
+  // needs to run its full pass (consultation fee, remaining lines) once the encounter
+  // is actually submitted. Existing invoices predate this and were always complete.
+  fullyGenerated         Boolean                 @default(true)
+  // Set only for a new-patient registration fee invoice created directly against a
+  // Visit with no Encounter (see POST /visits' registrationServiceId branch) — lets
+  // POST /payments find and advance that Visit out of WAITING_PAYMENT once this
+  // invoice is fully paid, the same way invoice.encounterId drives other post-payment
+  // transitions above.
+  visitId                String?                 @unique
+  // Who performed the HMO/Corporate clearance (POST /hmo/invoices/:id/approve, shared
+  // by both desks) and when — separate from updatedAt, which unrelated changes also
+  // touch, so this can be filtered on precisely for staff-performance KPIs.
+  clearedById            String?
+  clearedAt              DateTime?
+  clearedBy              User?                   @relation("invoiceClearedBy", fields: [clearedById], references: [id])
+  discountRequest        DiscountRequest?
+  exemptionRequest       ExemptionRequest?
+  insuranceClaim         InsuranceClaim?
+  lines                  InvoiceLine[]
+  emailLogs              HmoEmailLog[]
+  encounter              Encounter?              @relation(fields: [encounterId], references: [id])
+  visit                  Visit?                  @relation(fields: [visitId], references: [id])
+  patient                Patient                 @relation(fields: [patientId], references: [id])
+  moniepointTransactions MoniepointTransaction[]
+  partPaymentRequest     PartPaymentRequest?
+  payments               Payment[]
+  wardClearanceRequest   WardClearanceRequest?
+  debtReminders          DebtReminderLog[]       @relation("invoiceDebtReminders")
+
+  @@map("invoices")
+}
+
+model DebtReminderLog {
+  id        String   @id @default(uuid())
+  invoiceId String
+  patientId String
+  method    String   
+  status    String   
+  message   String
+  sentAt    DateTime @default(now())
+  
+  invoice   Invoice  @relation("invoiceDebtReminders", fields: [invoiceId], references: [id])
+  patient   Patient  @relation("patientDebtReminders", fields: [patientId], references: [id])
+
+  @@map("debt_reminder_logs")
+}
+
+model InvoiceLine {
+  id                 String            @id @default(uuid())
+  invoiceId          String
+  serviceId          String?
+  drugItemId         String?
+  hmoAuthorizationId String?
+  description        String
+  quantity           Int               @default(1)
+  unitPrice          Decimal           @db.Decimal(12, 2)
+  totalPrice         Decimal           @db.Decimal(12, 2)
+  approvalStatus     ApprovalStatus    @default(PENDING)
+  authCode           String?
+  authorizedDays     Int?
+  drugItem           DrugItem?         @relation(fields: [drugItemId], references: [id])
+  hmoAuthorization   HmoAuthorization? @relation(fields: [hmoAuthorizationId], references: [id])
+  invoice            Invoice           @relation(fields: [invoiceId], references: [id])
+  service            Service?          @relation(fields: [serviceId], references: [id])
+  transfusionRequest TransfusionRequest?
+  monthlyClaimLine   InsuranceClaimLine?
+
+  @@map("invoice_lines")
+}
+
+model Payment {
+  id            String        @id @default(uuid())
+  invoiceId     String
+  processedById String?
+  amount        Decimal       @db.Decimal(12, 2)
+  method        PaymentMethod
+  receiptNo     String        @unique
+  reference     String?
+  notes         String?
+  paidAt        DateTime      @default(now())
+  createdAt     DateTime      @default(now())
+  invoice       Invoice       @relation(fields: [invoiceId], references: [id])
+  processedBy   User?         @relation(fields: [processedById], references: [id])
+
+  @@map("payments")
+}
+
+model DiscountRequest {
+  id            String         @id @default(uuid())
+  invoiceId     String         @unique
+  requestedById String?
+  approvedById  String?
+  amount        Decimal        @db.Decimal(12, 2)
+  reason        String
+  status        ApprovalStatus @default(PENDING)
+  reviewedAt    DateTime?
+  reviewNotes   String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  approvedBy    User?          @relation("discountApprover", fields: [approvedById], references: [id])
+  invoice       Invoice        @relation(fields: [invoiceId], references: [id])
+  requestedBy   User?          @relation("discountRequester", fields: [requestedById], references: [id])
+
+  @@map("discount_requests")
+}
+
+model PartPaymentRequest {
+  id            String         @id @default(uuid())
+  invoiceId     String         @unique
+  requestedById String?
+  approvedById  String?
+  amountNow     Decimal        @db.Decimal(12, 2)
+  reason        String
+  status        ApprovalStatus @default(PENDING)
+  reviewedAt    DateTime?
+  reviewNotes   String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  approvedBy    User?          @relation("partPaymentApprover", fields: [approvedById], references: [id])
+  invoice       Invoice        @relation(fields: [invoiceId], references: [id])
+  requestedBy   User?          @relation("partPaymentRequester", fields: [requestedById], references: [id])
+
+  @@map("part_payment_requests")
+}
+
+model WardClearanceRequest {
+  id            String         @id @default(uuid())
+  invoiceId     String         @unique
+  requestedById String?
+  approvedById  String?
+  reason        String
+  status        ApprovalStatus @default(PENDING)
+  reviewedAt    DateTime?
+  reviewNotes   String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  approvedBy    User?          @relation("wardClearanceApprover", fields: [approvedById], references: [id])
+  invoice       Invoice        @relation(fields: [invoiceId], references: [id])
+  requestedBy   User?          @relation("wardClearanceRequester", fields: [requestedById], references: [id])
+
+  @@map("ward_clearance_requests")
+}
+
+model InsuranceClaim {
+  id                 String               @id @default(uuid())
+  invoiceId          String?              @unique
+  insurerName        String
+  hmoCompanyId       String?
+  monthlyClaimPeriod String?
+  claimLines         Json?
+  authCode           String?
+  claimAmount        Decimal              @db.Decimal(12, 2)
+  amountReceived     Decimal?             @db.Decimal(12, 2)
+  status             InsuranceClaimStatus @default(DRAFT)
+  submittedAt        DateTime?
+  acknowledgedAt     DateTime?
+  approvedAt         DateTime?
+  paidAt             DateTime?
+  rejectionReason    String?
+  notes              String?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  invoice            Invoice?             @relation(fields: [invoiceId], references: [id])
+  lines              InsuranceClaimLine[]
+
+  @@map("insurance_claims")
+}
+
+// One row per InvoiceLine ever pulled into a monthly HMO claim. The unique
+// constraint on invoiceLineId is what actually prevents the same billed
+// service from being claimed twice — claimLines on InsuranceClaim is just a
+// point-in-time JSON snapshot (amount/description as claimed) and was never
+// enough on its own to stop two concurrent claim drafts from both grabbing
+// the same still-unclaimed line. Deleting a DRAFT claim cascades here,
+// which is what actually releases its lines back to "unclaimed".
+model InsuranceClaimLine {
+  id            String          @id @default(uuid())
+  claimId       String
+  invoiceLineId String?         @unique
+  createdAt     DateTime        @default(now())
+  claim         InsuranceClaim  @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  invoiceLine   InvoiceLine?    @relation(fields: [invoiceLineId], references: [id])
+
+  @@map("insurance_claim_lines")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  payload   Json?
+  isRead    Boolean          @default(false)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  before    Json?
+  after     Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
+}
+
+model InpatientVitals {
+  id                     String    @id @default(uuid())
+  admissionId            String
+  recordedById           String
+  temperature            Float?
+  bloodPressureSystolic  Int?
+  bloodPressureDiastolic Int?
+  pulseRate              Int?
+  respiratoryRate        Int?
+  spo2                   Float?
+  painScore              Int?
+  gcs                    Int?
+  bloodGlucose           Float?
+  oralFluid              Int?
+  ivFluid                Int?
+  urineOutput            Int?
+  drainOutput            Int?
+  bowels                 String?
+  // Same encoding as AncFollowupVisit.fetalHeartSounds (e.g. "Heard and regular
+  // (140 bpm)") -- an admitted obstetric patient's ward vitals chart needs the same
+  // field, not a separate one, so FetalHeartSoundsField can be reused as-is.
+  fetalHeartRate         String?
+  // Children (under 16): PEWS observations and total, as on triage vitals.
+  pews                   Json?
+  pewsScore              Int?
+  notes                  String?
+  recordedAt             DateTime  @default(now())
+  admission              Admission @relation(fields: [admissionId], references: [id])
+  recordedBy             User      @relation(fields: [recordedById], references: [id])
+
+  @@map("inpatient_vitals")
+}
+
+model MedicationAdministration {
+  id                 String               @id @default(uuid())
+  prescriptionLineId String
+  administeredById   String
+  status             AdministrationStatus @default(GIVEN)
+  notes              String?
+  administeredAt     DateTime             @default(now())
+  administeredBy     User                 @relation(fields: [administeredById], references: [id])
+  prescriptionLine   PrescriptionLine     @relation(fields: [prescriptionLineId], references: [id])
+
+  @@map("medication_administrations")
+}
+
+model HmoCompany {
+  id             String             @id @default(uuid())
+  name           String             @unique
+  whatsappNumber String?
+  contactEmail   String?
+  isActive       Boolean            @default(true)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  authorizations HmoAuthorization[]
+  patients       Patient[]
+
+  @@map("hmo_companies")
+}
+
+model FamilyProfile {
+  id                     String                  @id @default(uuid())
+  familyName             String
+  contactPhone           String?
+  contactEmail           String?
+  creditLimit            Decimal?                @db.Decimal(12, 2)
+  createdAt              DateTime                @default(now())
+  accountBalance         Decimal                 @default(0) @db.Decimal(12, 2)
+  transactions           FamilyTransaction[]
+  moniepointTransactions MoniepointTransaction[]
+  patients               Patient[]
+
+  @@map("family_profiles")
+}
+
+model FamilyTransaction {
+  id              String          @id @default(uuid())
+  familyProfileId String
+  amount          Decimal         @db.Decimal(12, 2)
+  type            TransactionType
+  reference       String?
+  notes           String?
+  processedById   String?
+  createdAt       DateTime        @default(now())
+  familyProfile   FamilyProfile   @relation(fields: [familyProfileId], references: [id])
+  processedBy     User?           @relation(fields: [processedById], references: [id])
+
+  @@map("family_transactions")
+}
+
+// A per-patient pre-paid balance for OUT_OF_POCKET patients — an individual
+// analogue of FamilyProfile.accountBalance/FamilyTransaction, but scoped to
+// one patient rather than a family group. Selectable as a Payment.method
+// (PATIENT_WALLET) alongside cash/POS/transfer, not a mandatory/automatic
+// deduction — patients can still pay normally if the wallet is empty/short.
+model PatientWalletTransaction {
+  id            String          @id @default(uuid())
+  patientId     String
+  amount        Decimal         @db.Decimal(12, 2)
+  type          TransactionType
+  reference     String?
+  notes         String?
+  processedById String?
+  createdAt     DateTime        @default(now())
+  patient       Patient         @relation(fields: [patientId], references: [id])
+  processedBy   User?           @relation(fields: [processedById], references: [id])
+
+  @@map("patient_wallet_transactions")
+}
+
+model CorporateOrganization {
+  id                     String                  @id @default(uuid())
+  name                   String                  @unique
+  contactPhone           String?
+  contactEmail           String?
+  creditLimit            Decimal?                @db.Decimal(12, 2)
+  isActive               Boolean                 @default(true)
+    createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  // Pooled balance for this organization's CORPORATE_DEFERRED patients — mirrors
+  // FamilyProfile.accountBalance. Negative = organization owes the hospital.
+  // Patients on this payment type don't carry their own outstandingBalance; every
+  // charge/payment across every patient linked to this org moves this one number.
+  accountBalance         Decimal                 @default(0) @db.Decimal(12, 2)
+  patients               Patient[]
+  transactions           CorporateTransaction[]
+
+  @@map("corporate_organizations")
+}
+
+model CorporateTransaction {
+  id                     String                  @id @default(uuid())
+  corporateOrganizationId String
+  amount                 Decimal                 @db.Decimal(12, 2)
+  type                   TransactionType
+  reference              String?
+  notes                  String?
+  processedById          String?
+  createdAt              DateTime                @default(now())
+  corporateOrganization  CorporateOrganization   @relation(fields: [corporateOrganizationId], references: [id])
+  processedBy            User?                   @relation(fields: [processedById], references: [id])
+
+  @@map("corporate_transactions")
+}
+
+model HmoAuthorization {
+  id               String        @id @default(uuid())
+  patientId        String
+  hmoCompanyId     String
+  membershipNo     String
+  status           String        @default("PENDING")
+  rawMessage       String?
+  verificationCode String?
+  serviceId        String?
+  authorizedAt     DateTime?
+  expiresAt        DateTime?
+  revokedAt        DateTime?
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  hmoCompany       HmoCompany    @relation(fields: [hmoCompanyId], references: [id])
+  patient          Patient       @relation(fields: [patientId], references: [id])
+  invoiceLines     InvoiceLine[]
+
+  @@map("hmo_authorizations")
+}
+
+model ExemptionRequest {
+  id            String         @id @default(uuid())
+  invoiceId     String         @unique
+  requestedById String?
+  approvedById  String?
+  reason        String
+  status        ApprovalStatus @default(PENDING)
+  reviewedAt    DateTime?
+  reviewNotes   String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  approvedBy    User?          @relation("exemptionApprover", fields: [approvedById], references: [id])
+  invoice       Invoice        @relation(fields: [invoiceId], references: [id])
+  requestedBy   User?          @relation("exemptionRequester", fields: [requestedById], references: [id])
+
+  @@map("exemption_requests")
+}
+
+model PurchaseRequisition {
+  id              String         @id @default(uuid())
+  requestedById   String
+  department      String
+  itemDescription String
+  quantity        Int
+  estimatedCost   Decimal?       @db.Decimal(12, 2)
+  reason          String?
+  status          ApprovalStatus @default(PENDING)
+  requestedAt     DateTime       @default(now())
+  reviewedById    String?
+  reviewedAt      DateTime?
+  reviewNotes     String?
+  deliveredAt     DateTime?
+  priority        String         @default("NORMAL")
+  adminBankName   String?
+  adminAccountNumber String?
+  adminAccountName   String?
+  dedicatedAccountId String?
+  
+  receiptFileUrl      String?
+  receiptUploadedAt   DateTime?
+  receiptVerifiedAt   DateTime?
+  receiptVerifiedById String?
+  
+  expenseId           String?        @unique
+  expense             Expense?       @relation(fields: [expenseId], references: [id])
+  
+  dedicatedAccount DedicatedAccount? @relation(fields: [dedicatedAccountId], references: [id])
+  requestedBy     User           @relation("requisitionRequester", fields: [requestedById], references: [id])
+  reviewedBy      User?          @relation("requisitionReviewer", fields: [reviewedById], references: [id])
+  receiptVerifiedBy User?        @relation("requisitionReceiptVerifier", fields: [receiptVerifiedById], references: [id])
+  comments        RequisitionComment[]
+
+  @@map("purchase_requisitions")
+}
+
+model DedicatedAccount {
+  id            String   @id @default(uuid())
+  bankName      String
+  accountName   String
+  accountNumber String
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  requisitions  PurchaseRequisition[]
+
+  @@map("dedicated_accounts")
+}
+
+model MoniepointTransaction {
+  id              String         @id @default(uuid())
+  invoiceId       String?
+  amount          Decimal        @db.Decimal(12, 2)
+  transactionRef  String         @unique
+  paymentUrl      String?
+  status          String         @default("PENDING")
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  familyProfileId String?
+  patientId       String?
+  familyProfile   FamilyProfile? @relation(fields: [familyProfileId], references: [id])
+  patient         Patient?       @relation(fields: [patientId], references: [id])
+  invoice         Invoice?       @relation(fields: [invoiceId], references: [id])
+
+  @@map("moniepoint_transactions")
+}
+
+enum TransactionType {
+  DEPOSIT
+  DEDUCTION
+  // Cash handed back to the patient from their wallet balance — distinct from
+  // DEDUCTION (which means the balance was spent on an invoice) so transaction
+  // history can tell the two apart at a glance.
+  REFUND
+}
+
+enum UserRole {
+  ADMIN
+  DOCTOR
+  NURSE
+  PHARMACIST
+  PHARMACY_TECH
+  RECEPTIONIST
+  CASHIER
+  ACCOUNTANT
+  PROPRIETOR
+  LAB_TECHNICIAN
+  LAB_SCIENTIST
+  RADIOLOGIST
+  PHYSIOTHERAPIST
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum PaymentType {
+  OUT_OF_POCKET
+  INSURANCE
+  FAMILY_DEFERRED
+  FAMILY_ACCOUNT
+  CORPORATE_DEFERRED
+}
+
+enum VisitStatus {
+  WAITING_TRIAGE
+  WAITING_DOCTOR
+  WITH_DOCTOR
+  WAITING_RESULTS
+  WAITING_PHARMACY
+  WAITING_PAYMENT
+  COMPLETED
+  CANCELLED
+}
+
+enum EncounterType {
+  OUTPATIENT
+  INPATIENT
+  EMERGENCY
+  DIRECT_LAB
+  // Administrative visit types (no clinical encounter) — a receptionist applies on
+  // a patient's behalf, the request lands in the doctor's queue to actually write
+  // the certificate/report. Shared with Visit.type, hence living on this enum.
+  MEDICAL_REPORT
+  DEATH_CERTIFICATE
+}
+
+enum EncounterStatus {
+  DRAFT
+  SUBMITTED
+  LOCKED
+}
+
+enum ConsultationPlace {
+  CLINIC
+  EMERGENCY
+  INPATIENT_WARD
+}
+
+enum PrescriptionStatus {
+  PENDING
+  DISPENSED
+  PARTIAL
+  CANCELLED
+}
+
+enum InvestigationStatus {
+  PENDING
+  IN_PROGRESS
+  PARTIAL
+  COMPLETED
+  CANCELLED
+}
+
+enum AdmissionStatus {
+  PENDING_PAYMENT
+  PENDING_BED_ASSIGNMENT
+  ACTIVE
+  DISCHARGED
+}
+
+enum BedStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIAL
+  PAID
+  WAIVED
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  POS
+  INSURANCE
+  PAYMENT_LINK
+  FAMILY_ACCOUNT
+  PATIENT_WALLET
+}
+
+enum ApprovalStatus {
+  PENDING
+  REVIEWED
+  APPROVED
+  REJECTED
+  DELIVERY_ACKNOWLEDGED
+  RECEIPTS_VERIFIED
+  RECEIPTS_REJECTED
+}
+
+enum InsuranceClaimStatus {
+  DRAFT
+  SUBMITTED
+  ACKNOWLEDGED
+  APPROVED
+  REJECTED
+  PAID
+}
+
+enum DrugForm {
+  TABLET
+  CAPSULE
+  SYRUP
+  SUSPENSION
+  INJECTION
+  IV_FLUID
+  CREAM
+  OINTMENT
+  DROPS
+  INHALER
+  SUPPOSITORY
+  SACHET
+  PATCH
+  CONSUMABLE
+  OTHER
+}
+
+enum StockAlertType {
+  CRITICALLY_LOW
+  NEAR_EXPIRY
+  FAST_MOVING
+  SLOW_MOVING
+  EXPIRED
+}
+
+enum AdministrationStatus {
+  GIVEN
+  MISSED
+  REFUSED
+}
+
+enum ServiceCategory {
+  CONSULTATION
+  PROCEDURE
+  SURGICAL_PROCEDURE
+  LABOUR
+  ULTRASOUND
+  AMENITY_WARD
+  ANC
+  INVESTIGATION
+  NURSING
+  WARD
+  OTHER
+  RADIOLOGY
+  LABORATORY
+  BLOOD_BANK
+}
+
+enum NotificationType {
+  QUEUE_UPDATE
+  PRESCRIPTION_READY
+  INVESTIGATION_ORDERED
+  RESULT_AVAILABLE
+  INVOICE_GENERATED
+  PAYMENT_RECEIVED
+  STOCK_ALERT
+  APPROVAL_REQUEST
+  CREDIT_LIMIT_ALERT
+  GENERAL
+  PURCHASE_REQUISITION
+  LABOUR_UPDATE
+  THEATER_UPDATE
+}
+
+model OperationNote {
+  id                   String     @id @default(uuid())
+  patientId            String
+  admissionId          String?
+  encounterId          String?    @unique
+  
+  surgeon              String
+  anaesthetist         String?
+  assistant            String?
+  periOperativeNurseId String?
+  
+  preOpDiagnosis       String
+  postOpDiagnosis      String
+  procedure            String
+  anaesthesiaType      String?
+  findings             String
+  procedureDetails     String
+  specimenSample       String?
+  estimatedBloodLossMl Float?
+  
+  createdById          String
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  patient              Patient    @relation(fields: [patientId], references: [id])
+  admission            Admission? @relation("AdmissionOperationNotes", fields: [admissionId], references: [id])
+  encounter            Encounter? @relation("EncounterOperationNote", fields: [encounterId], references: [id])
+  createdBy            User       @relation("opNoteCreatedBy", fields: [createdById], references: [id])
+  periOperativeNurse   User?      @relation("periOpNurse", fields: [periOperativeNurseId], references: [id])
+  theaterCase          TheaterCase? @relation("TheaterCaseOperationNote")
+  images               OperationNoteImage[]
+
+  @@map("operation_notes")
+}
+
+model OperationNoteImage {
+  id              String        @id @default(uuid())
+  operationNoteId String
+  fileUrl         String
+  mimeType        String
+  caption         String?
+  uploadedById    String
+  createdAt       DateTime      @default(now())
+
+  operationNote   OperationNote @relation(fields: [operationNoteId], references: [id], onDelete: Cascade)
+  uploadedBy      User          @relation("operationNoteImageUploadedBy", fields: [uploadedById], references: [id])
+
+  @@map("operation_note_images")
+}
+
+model TheaterRoom {
+  id          String        @id @default(uuid())
+  name        String        @unique
+  description String?
+  isActive    Boolean       @default(true)
+  cases       TheaterCase[]
+
+  @@map("theater_rooms")
+}
+
+enum TheaterCaseStatus {
+  SCHEDULED
+  READY
+  CHECKED_IN
+  IN_PROGRESS
+  RECOVERY
+  COMPLETED
+  CANCELLED
+}
+
+model TheaterCase {
+  id                   String            @id @default(uuid())
+  patientId            String
+  encounterId          String
+  admissionId          String?
+  theaterRoomId        String?
+
+  procedureName        String
+  priority             String            @default("ELECTIVE") // ELECTIVE, EMERGENCY
+
+  scheduledStart        DateTime
+  scheduledEnd          DateTime?
+  status                 TheaterCaseStatus @default(SCHEDULED)
+  cancelReason           String?
+
+  surgeonId             String
+  anaesthetistId        String?
+  scrubNurseId          String?
+  circulatingNurseId    String?
+
+  // WHO Surgical Safety Checklist — embedded Json per phase, following the same
+  // "Json? shape documented in code, not schema-enforced" convention already used
+  // for Investigation.resultData and LabourObservation.alertsTriggered.
+  signInData             Json?
+  signInConfirmedById    String?
+  signInConfirmedAt      DateTime?
+  timeOutData            Json?
+  timeOutConfirmedById   String?
+  timeOutConfirmedAt     DateTime?
+  signOutData            Json?
+  signOutConfirmedById   String?
+  signOutConfirmedAt     DateTime?
+
+  operationNoteId       String?           @unique
+
+  createdById           String
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  patient               Patient           @relation(fields: [patientId], references: [id])
+  encounter             Encounter         @relation(fields: [encounterId], references: [id])
+  admission             Admission?        @relation(fields: [admissionId], references: [id])
+  theaterRoom           TheaterRoom?      @relation(fields: [theaterRoomId], references: [id])
+  surgeon               User              @relation("theaterCaseSurgeon", fields: [surgeonId], references: [id])
+  anaesthetist          User?             @relation("theaterCaseAnaesthetist", fields: [anaesthetistId], references: [id])
+  scrubNurse            User?             @relation("theaterCaseScrubNurse", fields: [scrubNurseId], references: [id])
+  circulatingNurse      User?             @relation("theaterCaseCirculatingNurse", fields: [circulatingNurseId], references: [id])
+  signInConfirmedBy     User?             @relation("theaterSignIn", fields: [signInConfirmedById], references: [id])
+  timeOutConfirmedBy    User?             @relation("theaterTimeOut", fields: [timeOutConfirmedById], references: [id])
+  signOutConfirmedBy    User?             @relation("theaterSignOut", fields: [signOutConfirmedById], references: [id])
+  createdBy             User              @relation("theaterCaseCreatedBy", fields: [createdById], references: [id])
+  operationNote         OperationNote?    @relation("TheaterCaseOperationNote", fields: [operationNoteId], references: [id])
+  anaesthesiaRecord     AnaesthesiaRecord?
+  implantUsageRecords   ImplantUsageRecord[]
+
+  @@map("theater_cases")
+}
+
+// Intraoperative anaesthetic monitoring record — the standard anaesthesia chart
+// kept alongside (not inside) the WHO checklist and the post-op OperationNote:
+// one-time technique/airway/timing fields here, plus two append-only child logs
+// (AnaesthesiaObservation for periodic vitals, AnaesthesiaEvent for drugs/fluids/
+// blood products/complications) so the record reads as a genuine audit trail —
+// entries are never edited or deleted once charted, only added to.
+model AnaesthesiaRecord {
+  id                   String    @id @default(uuid())
+  theaterCaseId        String    @unique
+  patientId            String
+  anaesthetistId       String?
+
+  asaGrade             String?   // I, II, III, IV, V (optionally suffixed E for emergency)
+  anaesthesiaTechnique String[]  @default([]) // GENERAL, SPINAL, EPIDURAL, REGIONAL_BLOCK, LOCAL, SEDATION — more than one selectable directly, so no separate COMBINED value is needed
+  airwayDevice         String?   // ETT, LMA, Face Mask, Nasal Cannula, None, ...
+  airwayDetails        String?   // e.g. tube size, Cormack-Lehane grade
+  monitorsUsed         String[]  @default([]) // ECG, SpO2, NIBP, EtCO2, Temperature, ...
+  positioning          String?
+  preOpAssessmentNotes String?   @db.Text
+
+  anaesthesiaStartTime DateTime?
+  inductionTime        DateTime?
+  procedureStartTime   DateTime?
+  procedureEndTime     DateTime?
+  reversalTime         DateTime?
+  extubationTime       DateTime?
+  anaesthesiaEndTime   DateTime?
+
+  totalFluidsMl        Int?
+  totalBloodLossMl     Int?
+  urineOutputMl        Int?
+  complications        String?   @db.Text
+  postOpInstructions   String?   @db.Text
+
+  status               String    @default("IN_PROGRESS") // IN_PROGRESS, COMPLETED
+  createdById          String
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  theaterCase          TheaterCase @relation(fields: [theaterCaseId], references: [id])
+  patient              Patient     @relation(fields: [patientId], references: [id])
+  anaesthetist         User?       @relation("anaesthesiaRecordAnaesthetist", fields: [anaesthetistId], references: [id])
+  createdBy            User        @relation("anaesthesiaRecordCreatedBy", fields: [createdById], references: [id])
+
+  observations         AnaesthesiaObservation[]
+  events               AnaesthesiaEvent[]
+
+  @@map("anaesthesia_records")
+}
+
+model AnaesthesiaObservation {
+  id                   String    @id @default(uuid())
+  anaesthesiaRecordId  String
+  observationTime      DateTime  @default(now())
+  recordedById         String
+
+  systolicBp           Int?
+  diastolicBp          Int?
+  meanArterialPressure Int?
+  pulseBpm             Int?
+  spo2                 Float?
+  etco2                Float?
+  respiratoryRate      Int?
+  temperatureC         Decimal?  @db.Decimal(4, 1)
+  fio2Percent          Float?
+  notes                String?   @db.Text
+
+  createdAt            DateTime  @default(now())
+
+  anaesthesiaRecord    AnaesthesiaRecord @relation(fields: [anaesthesiaRecordId], references: [id], onDelete: Cascade)
+  recordedBy           User              @relation("anaesthesiaObservationRecordedBy", fields: [recordedById], references: [id])
+
+  @@map("anaesthesia_observations")
+}
+
+model AnaesthesiaEvent {
+  id                   String               @id @default(uuid())
+  anaesthesiaRecordId  String
+  eventTime            DateTime             @default(now())
+  // Plain string, not a Postgres enum: the frontend offers MEDICATION, FLUID,
+  // BLOOD_PRODUCT, COMPLICATION, NOTE as suggested defaults but also lets the user
+  // type an arbitrary custom category (e.g. "Repositioning", "Tourniquet Applied") —
+  // an enum would require a migration every time a new category comes up.
+  type                 String
+  description          String               // drug name / fluid type / complication description
+  doseOrVolume         String?              // e.g. "50mg IV", "500ml", "1 unit"
+  recordedById         String
+
+  createdAt            DateTime             @default(now())
+
+  anaesthesiaRecord    AnaesthesiaRecord @relation(fields: [anaesthesiaRecordId], references: [id], onDelete: Cascade)
+  recordedBy           User              @relation("anaesthesiaEventRecordedBy", fields: [recordedById], references: [id])
+
+  @@map("anaesthesia_events")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Orthopaedic modules — fracture charting, physiotherapy, exam form, implants
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum FractureManagementType {
+  CONSERVATIVE
+  SURGICAL
+}
+
+model FractureRecord {
+  id                String                 @id @default(uuid())
+  patientId         String
+  encounterId       String?
+  admissionId       String?
+  investigationId   String?
+
+  anatomicalSite    String
+  fractureType      String
+  isOpen            Boolean                @default(false)
+  isDisplaced       Boolean                @default(false)
+  mechanismOfInjury String?
+  injuryDateTime    DateTime
+
+  managementType    FractureManagementType
+  treatmentPlan     String?
+  // Plain string, not an enum — e.g. UNITED / DELAYED_UNION / NON_UNION / IN_PROGRESS —
+  // so new healing-status wording doesn't need a migration, same rationale as
+  // AnaesthesiaEvent.type.
+  healingStatus     String?
+  healingNotes      String?
+
+  recordedById      String
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  patient           Patient                @relation(fields: [patientId], references: [id])
+  encounter         Encounter?             @relation(fields: [encounterId], references: [id])
+  admission         Admission?             @relation(fields: [admissionId], references: [id])
+  investigation     Investigation?         @relation(fields: [investigationId], references: [id])
+  recordedBy        User                   @relation("fractureRecordRecordedBy", fields: [recordedById], references: [id])
+
+  @@map("fracture_records")
+}
+
+model PhysioSession {
+  id                  String    @id @default(uuid())
+  patientId           String
+  admissionId         String?
+  encounterId         String?
+
+  sessionDate         DateTime  @default(now())
+  therapistId         String
+  exercisesPrescribed String
+  painScore           Int?
+  mobilityScore       Int?
+  progressNotes       String?
+  nextFollowUpDate    DateTime?
+
+  createdById         String
+  createdAt           DateTime  @default(now())
+
+  patient             Patient    @relation(fields: [patientId], references: [id])
+  admission           Admission? @relation(fields: [admissionId], references: [id])
+  encounter           Encounter? @relation(fields: [encounterId], references: [id])
+  therapist           User       @relation("physioSessionTherapist", fields: [therapistId], references: [id])
+  createdBy           User       @relation("physioSessionCreatedBy", fields: [createdById], references: [id])
+
+  @@map("physio_sessions")
+}
+
+model OrthoAssessment {
+  id                     String    @id @default(uuid())
+  encounterId            String    @unique
+  recordedById           String
+
+  // Array of { joint, movement, degrees, side? } — Json rather than a fixed set of
+  // columns so new joints/movements don't need a migration, same convention as
+  // TheaterCase.signInData.
+  rangeOfMotionData      Json?
+  gaitDescription        String?
+  jointStabilityFindings String?
+  specialTestsPerformed  String?
+  findingsNotes          String?
+
+  recordedAt             DateTime  @default(now())
+
+  encounter              Encounter @relation(fields: [encounterId], references: [id])
+  recordedBy             User      @relation("orthoAssessmentRecordedBy", fields: [recordedById], references: [id])
+
+  @@map("ortho_assessments")
+}
+
+model ImplantItem {
+  id           String   @id @default(uuid())
+  sku          String?  @unique
+  name         String
+  category     String?
+  manufacturer String?
+  unit         String
+  minimumStock Int      @default(5)
+  sellingPrice Decimal? @db.Decimal(12, 2)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  stock        ImplantStock?
+  receipts     ImplantReceipt[]
+  usageRecords ImplantUsageRecord[]
+  alerts       ImplantStockAlert[]
+
+  @@map("implant_items")
+}
+
+model ImplantStock {
+  id            String      @id @default(uuid())
+  implantItemId String      @unique
+  quantity      Int         @default(0)
+  updatedAt     DateTime    @updatedAt
+  implantItem   ImplantItem @relation(fields: [implantItemId], references: [id])
+
+  @@map("implant_stock")
+}
+
+model ImplantReceipt {
+  id            String      @id @default(uuid())
+  implantItemId String
+  quantity      Int
+  batchNumber   String?
+  expiryDate    DateTime?
+  unitCost      Decimal?    @db.Decimal(12, 2)
+  supplier      String?
+  receivedById  String?
+  notes         String?
+  receivedAt    DateTime    @default(now())
+  implantItem   ImplantItem @relation(fields: [implantItemId], references: [id])
+  receivedBy    User?       @relation("implantReceiptReceivedBy", fields: [receivedById], references: [id])
+
+  @@map("implant_receipts")
+}
+
+model ImplantUsageRecord {
+  id            String      @id @default(uuid())
+  implantItemId String
+  theaterCaseId String
+  patientId     String
+  quantity      Int         @default(1)
+  lotNumber     String?
+  serialNumber  String?
+  size          String?
+  notes         String?
+  recordedById  String
+  createdAt     DateTime    @default(now())
+
+  implantItem   ImplantItem @relation(fields: [implantItemId], references: [id])
+  theaterCase   TheaterCase @relation(fields: [theaterCaseId], references: [id])
+  patient       Patient     @relation(fields: [patientId], references: [id])
+  recordedBy    User        @relation("implantUsageRecordedBy", fields: [recordedById], references: [id])
+
+  @@map("implant_usage_records")
+}
+
+model ImplantStockAlert {
+  id            String      @id @default(uuid())
+  implantItemId String
+  alertType     String      // CRITICALLY_LOW
+  message       String
+  isRead        Boolean     @default(false)
+  resolvedAt    DateTime?
+  createdAt     DateTime    @default(now())
+  implantItem   ImplantItem @relation(fields: [implantItemId], references: [id])
+
+  @@map("implant_stock_alerts")
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+model Appointment {
+  id        String            @id @default(uuid())
+  patientId String
+  doctorId  String?
+  date      DateTime
+  status    AppointmentStatus @default(PENDING)
+  reason    String
+  notes     String?
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id])
+  doctor  User?   @relation("doctorAppointments", fields: [doctorId], references: [id])
+
+  @@map("appointments")
+}
+
+model SupplierPurchaseOrder {
+  id              String         @id @default(uuid())
+  supplierName    String
+  status          ApprovalStatus @default(PENDING) // We can reuse ApprovalStatus (PENDING, APPROVED, REJECTED) or create a new enum, let's just use string to be safe since we need DRAFT, SENT, DELIVERED
+  poStatus        String         @default("DRAFT")
+  expectedDelivery DateTime?
+  totalAmount     Decimal        @default(0) @db.Decimal(12, 2)
+  notes           String?
+  createdById     String
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  lines           SupplierPurchaseOrderLine[]
+  createdBy       User           @relation("poCreatedBy", fields: [createdById], references: [id])
+
+  @@map("supplier_purchase_orders")
+}
+
+model SupplierPurchaseOrderLine {
+  id                      String                @id @default(uuid())
+  supplierPurchaseOrderId String
+  drugItemId              String
+  quantity                Int
+  unitCost                Decimal               @db.Decimal(12, 2)
+  totalCost               Decimal               @db.Decimal(12, 2)
+
+  purchaseOrder           SupplierPurchaseOrder @relation(fields: [supplierPurchaseOrderId], references: [id])
+  drugItem                DrugItem              @relation(fields: [drugItemId], references: [id])
+
+  @@map("supplier_purchase_order_lines")
+}
+
+model AncBooking {
+  id                 String    @id @default(uuid())
+  patientId          String
+  bookingDate        DateTime  @default(now())
+  ancNumber          String    @unique // e.g. ANC/2026/0001
+  consultant         String?
+  husbandName        String?
+  husbandOccupation  String?
+  husbandAddress     String?
+  husbandPhone       String?
+  gravida            Int       @default(1)
+  para               Int       @default(0)
+  miscarriages       Int       @default(0)
+  livingChildren     Int       @default(0)
+  lmp                DateTime?
+  edd                DateTime?
+  egaAtBooking       String?   // e.g. "28 weeks 3 days"
+  status             String    @default("ACTIVE") // ACTIVE, DELIVERED, DISCHARGED
+  bookingOfficerId   String?
+  billingPlan        AncBillingPlan @default(PAY_AS_YOU_GO)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  patient            Patient   @relation(fields: [patientId], references: [id])
+  
+  medicalHistory     AncMedicalHistory?
+  previousPregnancies AncPreviousPregnancy[]
+  primaryAssessment  AncPrimaryAssessment?
+  followupVisits     AncFollowupVisit[]
+  pelvicAssessment   AncPelvicAssessment?
+
+  labourRecords      LabourRecord[]
+
+  @@map("anc_bookings")
+}
+
+enum AncBillingPlan {
+  PAY_AS_YOU_GO
+  ALL_INCLUSIVE
+}
+
+model AncMedicalHistory {
+  id                       String     @id @default(uuid())
+  bookingId                String     @unique
+  hypertension             Boolean    @default(false)
+  hypertensionDetails      String?
+  chestDisease             Boolean    @default(false)
+  chestDiseaseDetails      String?
+  kidneyDisease            Boolean    @default(false)
+  kidneyDiseaseDetails     String?
+  bloodTransfusion         Boolean    @default(false)
+  bloodTransfusionDetails  String?
+  diabetesMellitus         Boolean    @default(false)
+  diabetesMellitusDetails  String?
+  otherPastHistory         String?
+  
+  fhMultiplePregnancy      Boolean    @default(false)
+  fhMultipleRelation       String?
+  fhDiabetes               Boolean    @default(false)
+  fhDiabetesRelation       String?
+  fhHypertension           Boolean    @default(false)
+  fhHypertensionRelation   String?
+  fhHeartDisease           Boolean    @default(false)
+  fhHeartRelation          String?
+  fhSickleCell             Boolean    @default(false)
+  fhSickleCellRelation     String?
+  fhOther                  String?
+  fhOtherRelation          String?
+
+  booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("anc_medical_history")
+}
+
+model AncPreviousPregnancy {
+  id                       String     @id @default(uuid())
+  bookingId                String
+  orderNumber              Int
+  outcomeType              String?    // LIVE_BIRTH (default/legacy null), MISCARRIAGE, ECTOPIC_PREGNANCY, MOLAR_PREGNANCY, OTHER
+  dateOfBirth              DateTime?
+  durationOfPregnancy      String?
+  pregnancyLabourPuerperium String?
+  modeOfDelivery           String?
+  placeOfBirth             String?
+  birthWeight              String?
+  sex                      String?
+  statusOfChild            String?    // Alive, Stillbirth Early, Neonatal death, etc.
+  managementDetails        String?    // free-text management/complications, non-live-birth outcomes only
+
+  booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("anc_previous_pregnancies")
+}
+
+model AncPrimaryAssessment {
+  id                       String     @id @default(uuid())
+  bookingId                String     @unique
+  assessmentDate           DateTime   @default(now())
+  bleeding                 String?
+  vaginalDischarge         String?
+  urinarySymptoms          String?
+  fever                    String?
+  drainageOfLiquor         String?
+  reducedFetalMovement     String?
+  otherComplaints          String?
+  
+  generalCondition         String?
+  pallor                   String?
+  jaundice                 String?
+  pedalOedema              String?
+  pedalOedemaDetails       String?
+  
+  pulse                    String?
+  bp                       String?
+  temperature              String?
+  respiratoryRate          String?
+  heightCm                 Float?
+  weightKg                 Float?
+  bmi                      Float?
+
+  abdomen                  String?
+  fundalHeightCm           Float?
+  noOfFetuses              Int?       @default(1)
+  lie                      String?
+  presentation             String?
+  presentationOther        String?
+  position                 String?
+  descent                  String?
+  fetalHeartSounds         String?
+  liver                    String?
+  spleen                   String?
+  kidneys                  String?
+
+  vaginalExamination       String?
+  otherAbnormalities       String?
+
+  riskAssessmentStatus     String?
+  riskAssessmentComments   String?
+  assessedById             String?
+  billingEncounterId       String?
+
+  booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("anc_primary_assessments")
+}
+
+model AncFollowupVisit {
+  id                       String     @id @default(uuid())
+  bookingId                String
+  visitDate                DateTime   @default(now())
+  visitNumber              Int
+  gestationalAgeDays       Int?       // e.g., 198 days (28 weeks 2 days)
+  gestationalAgeByScanDays Int?       // Overrides GA from LMP for clinical decisions
+  fundalHeightCm           Float?
+  lie                      String?
+  presentationPosition     String?
+  presentationOther        String?
+  descent                  String?
+  fetalHeartSounds         String?
+  bpMmhg                   String?
+  weightKg                 Float?
+  oedema                   String?
+  urineProtein             String?
+  urineSugar               String?
+  pcv                      String?
+  remarks                  String?
+  nextAppointmentDate      DateTime?
+  seenById                 String?
+  signature                String?
+
+  booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("anc_followup_visits")
+}
+
+model AncPelvicAssessment {
+  id                       String     @id @default(uuid())
+  bookingId                String     @unique
+  assessmentDate           DateTime   @default(now())
+  promontory               String?
+  sacrum                   String?
+  sideWalls                String?
+  ischialSpines            String?
+  subPubicAngle            String?
+  coccyx                   String?
+  interTuberousDiameter    String?
+  softTissues              String?
+  overallAssessment        String?
+  instruction              String?
+  assessedByName           String?
+  assessedByRank           String?
+
+  postnatalDate            DateTime?
+  postnatalBp              String?
+  postnatalComplaints      String?
+  postnatalAbdomen         String?
+  postnatalVaginalExam     String?
+  postnatalPapSmear        String?
+  postnatalFamilyPlanning  String?
+  conditionOfMother        String?
+  postnatalRemarks         String?
+
+  babySex                  String?
+  babyWeight               Float?
+  babyGeneralAssessment    String?
+  babyImmunization         String?
+  feeding                  String?
+  conditionOfBaby          String?
+  postnatalBillingEncounterId String?
+
+  booking                  AncBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("anc_pelvic_assessments")
+}
+
+model LabourRecord {
+  id                        String       @id @default(uuid())
+  patientId                 String
+  ancBookingId              String?
+  admissionId               String?
+  name                      String       @db.VarChar(200)
+  parity                    String       @db.VarChar(20)
+  labourOnsetTime           DateTime
+  labourOnsetType           String       @db.VarChar(50)
+  activeLabourDiagnosisTime DateTime
+  romDate                   DateTime?    @db.Date
+  romTime                   DateTime?    @db.Time
+  romType                   String?      @db.VarChar(50)
+  riskFactors               String?      @db.Text
+  guideNumber               Int          @default(1)
+  status                    String       @default("ACTIVE") // ACTIVE, DELIVERED, TRANSFERRED, ABANDONED
+  deliveryTime              DateTime?
+  createdById               String
+  attendingMidwifeId        String?
+  attendingDoctorId         String?
+  wardBed                   String?      @db.VarChar(50)
+  previousWardId            String?
+  previousBedId             String?
+  createdAt                 DateTime     @default(now())
+  updatedAt                 DateTime     @updatedAt
+
+  patient                   Patient      @relation("patientLabourRecords", fields: [patientId], references: [id])
+  ancBooking                AncBooking?  @relation(fields: [ancBookingId], references: [id])
+  admission                 Admission?   @relation(fields: [admissionId], references: [id])
+  createdBy                 User         @relation("labourCreatedBy", fields: [createdById], references: [id])
+  attendingMidwife          User?        @relation("labourMidwife", fields: [attendingMidwifeId], references: [id])
+  attendingDoctor           User?        @relation("labourDoctor", fields: [attendingDoctorId], references: [id])
+
+  observations              LabourObservation[]
+  deliveryOutcomes          LabourDeliveryOutcome[]
+  alertLogs                 LabourAlertLog[]
+
+  @@map("labour_records")
+}
+
+model LabourObservation {
+  id                       String       @id @default(uuid())
+  labourRecordId           String
+  observationTime          DateTime
+  hourNumber               Int
+  recordedById             String
+  initials                 String       @db.VarChar(10)
+  
+  // LABOUR PROGRESS
+  cervicalDilatationCm     Int?
+  stage                    String?      @db.VarChar(20) // ACTIVE_FIRST, SECOND, THIRD
+  pushingBegun             Boolean?
+  fetalDescent             Int?
+
+  // FETAL WELLBEING
+  fhrBaseline              Int?
+  fhrDeceleration          String?      @db.VarChar(20) // None, E, L, V
+  amnioticFluid            String?      @db.VarChar(20) // I, C, M, B
+  fetalPosition            String?      @db.VarChar(20) // A, P, T
+  caput                    String?      @db.VarChar(20) // None, +, ++, +++
+  moulding                 String?      @db.VarChar(20) // None, +, ++, +++
+
+  // CONTRACTIONS
+  contractionsPer10Min     Int?
+  contractionDurationSec   Int?
+
+  // MATERNAL VITALS
+  pulseBpm                 Int?
+  systolicBp               Int?
+  diastolicBp              Int?
+  temperatureC             Decimal?     @db.Decimal(4, 1)
+  urineProtein             String?      @db.VarChar(20) // None, +, ++, +++
+  urineAcetone             String?      @db.VarChar(20) // None, +, ++, +++
+
+  // MEDICATION
+  oxytocinUnitsPerLitre    Int?
+  oxytocinDropsPerMin      Int?
+  medicine                 String?      @db.Text
+  ivFluids                 String?      @db.Text
+
+  // SHARED DECISION-MAKING
+  birthCompanion           String?      @db.VarChar(10) // Y, N, D, U
+  painRelief               String?      @db.VarChar(10) // Y, N, D, U
+  oralFluids               String?      @db.VarChar(10) // Y, N, D, U
+  posture                  String?      @db.VarChar(20) // SP, MO, other
+
+  // ALERTS
+  alertsTriggered          Json?
+  alertActioned            Boolean      @default(false)
+  alertActionNotes         String?      @db.Text
+  alertActionedById        String?
+  alertActionedAt          DateTime?
+
+  labourRecord             LabourRecord @relation(fields: [labourRecordId], references: [id], onDelete: Cascade)
+  recordedBy               User         @relation("observationRecordedBy", fields: [recordedById], references: [id])
+  alertLogs                LabourAlertLog[]
+
+  @@map("labour_observations")
+}
+
+model LabourDeliveryOutcome {
+  id                       String       @id @default(uuid())
+  labourRecordId           String
+  deliveryDatetime         DateTime
+  modeOfDelivery           String       @db.VarChar(100)
+  indication               String?      @db.Text
+  deliveredById            String
+  secondStageDurationMin   Int?
+  thirdStageManagement     String?      @db.Text
+  placentaDeliveryTime     DateTime?
+  bloodLossMl              Int?
+  perineum                 String?      @db.Text
+  complications            String?      @db.Text
+  
+  babyPatientId            String?      @unique
+  babyBirthWeightG         Decimal?     @db.Decimal(6, 2)
+  babySex                  String?      @db.VarChar(10)
+  babyApgar1Min            Int?
+  babyApgar5Min            Int?
+  babyApgar10Min           Int?
+  babyResuscitation        Boolean?
+  babyOutcome              String       @db.VarChar(100)
+  
+  immediatePostnatalBp     String?      @db.VarChar(20)
+  immediatePostnatalPulse  Int?
+  notes                    String?      @db.Text
+
+  labourRecord             LabourRecord @relation(fields: [labourRecordId], references: [id], onDelete: Cascade)
+  deliveredBy              User         @relation("deliveredBy", fields: [deliveredById], references: [id])
+  babyPatient              Patient?     @relation("babyDeliveryRecord", fields: [babyPatientId], references: [id])
+
+  @@map("labour_delivery_outcome")
+}
+
+model LabourAlertLog {
+  id                       String       @id @default(uuid())
+  labourRecordId           String
+  observationId            String
+  alertCode                String       @db.VarChar(50)
+  alertDescription         String       @db.Text
+  parameter                String       @db.VarChar(100)
+  observedValue            String       @db.VarChar(50)
+  alertThreshold           String       @db.VarChar(100)
+  triggeredAt              DateTime     @default(now())
+  
+  acknowledgedById         String?
+  acknowledgedAt           DateTime?
+  actionTaken              String?      @db.Text
+  escalatedToDoctor        Boolean      @default(false)
+
+  labourRecord             LabourRecord @relation(fields: [labourRecordId], references: [id], onDelete: Cascade)
+  observation              LabourObservation @relation(fields: [observationId], references: [id], onDelete: Cascade)
+  acknowledgedBy           User?        @relation("alertActionedBy", fields: [acknowledgedById], references: [id])
+
+  @@map("labour_alerts_log")
+}
+
+model HmoEmailLog {
+  id          String   @id @default(uuid())
+  invoiceId   String
+  type        String   // "SENT" or "RECEIVED"
+  subject     String
+  body        String   @db.Text
+  createdAt   DateTime @default(now())
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id])
+
+  @@map("hmo_email_logs")
+}
+
+enum ExpenseStatus {
+  DRAFT
+  APPROVED
+  PAID
+  CANCELLED
+}
+
+enum PayrollStatus {
+  DRAFT
+  APPROVED
+  PAID
+  CANCELLED
+}
+
+model Expense {
+  id             String        @id @default(uuid())
+  amount         Decimal       @db.Decimal(12, 2)
+  category       String
+  description    String        @db.Text
+  date           DateTime      @default(now())
+  status         ExpenseStatus @default(DRAFT)
+  
+  supplierBankCode      String?
+  supplierAccountNumber String?
+  
+  recordedById   String
+  approvedById   String?
+  
+  recordedBy     User          @relation("expenseRecordedBy", fields: [recordedById], references: [id])
+  approvedBy     User?         @relation("expenseApprovedBy", fields: [approvedById], references: [id])
+  purchaseRequisition PurchaseRequisition?
+  comments       ExpenseComment[]
+
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@map("expenses")
+}
+
+model Payroll {
+  id             String        @id @default(uuid())
+  userId         String
+  monthYear      String        // e.g. "2026-07"
+  
+  baseSalary     Decimal       @db.Decimal(12, 2)
+  bonuses        Decimal       @default(0) @db.Decimal(12, 2)
+  deductions     Decimal       @default(0) @db.Decimal(12, 2)
+  tax            Decimal       @default(0) @db.Decimal(12, 2)
+  netPay         Decimal       @db.Decimal(12, 2)
+  
+  status         PayrollStatus @default(DRAFT)
+  approvedById   String?
+  
+  user           User          @relation("payrollUser", fields: [userId], references: [id])
+  approvedBy     User?         @relation("payrollApprovedBy", fields: [approvedById], references: [id])
+
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([userId, monthYear])
+  @@map("payrolls")
+}
+
+model ExpenseComment {
+  id              String   @id @default(uuid())
+  expenseId       String
+  userId          String
+  comment         String
+  createdAt       DateTime @default(now())
+  expense         Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user            User     @relation(fields: [userId], references: [id])
+
+  @@map("expense_comments")
+}
+
+model RequisitionComment {
+  id              String               @id @default(uuid())
+  requisitionId   String
+  userId          String
+  comment         String
+  createdAt       DateTime             @default(now())
+  requisition     PurchaseRequisition  @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+  user            User                 @relation(fields: [userId], references: [id])
+
+  @@map("requisition_comments")
+}
+
+model AppSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum ConsentCaptureMethod {
+  DIGITAL_SIGNATURE
+  BIOMETRIC_THUMB
+  UNSIGNED
+}
+
+model ProcedureConsent {
+  id                    String               @id @default(uuid())
+  patientId             String
+  admissionId           String?
+  encounterId           String?
+
+  procedureName         String
+  procedureDetails      String
+  anaesthesiaTypes      String[]             @default([])
+  risksAndComplications String
+  alternatives          String?
+
+  patientName           String
+  relationship          String?
+  witnessName           String?
+
+  consentGiven          Boolean              @default(false)
+  consentDate           DateTime             @default(now())
+
+  captureMethod         ConsentCaptureMethod @default(UNSIGNED)
+  signatureImage        String?              @db.Text
+  thumbprintImage       String?              @db.Text
+  witnessSignatureImage String?              @db.Text
+
+  createdById           String
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  patient   Patient    @relation(fields: [patientId], references: [id])
+  admission Admission? @relation(fields: [admissionId], references: [id])
+  encounter Encounter? @relation(fields: [encounterId], references: [id])
+  createdBy User       @relation("consentCreatedBy", fields: [createdById], references: [id])
+
+  @@map("procedure_consents")
+}
+
+model MortalityRecord {
+  id             String   @id @default(uuid())
+  patientId      String   @unique
+  dateOfDeath    DateTime
+  timeOfDeath    String?
+  primaryCause   String
+  secondaryCause String?
+  notes          String?  @db.Text
+  recordedById   String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  patient        Patient  @relation(fields: [patientId], references: [id])
+  recordedBy     User     @relation(fields: [recordedById], references: [id])
+
+  @@map("mortality_records")
+}
+
+model HandoverNote {
+  id              String   @id @default(uuid())
+  shift           String   @db.VarChar(50)
+  department      String   @db.VarChar(100)
+  notes           String   @db.Text
+  submittedById   String
+  submittedBy     User     @relation("handoverSubmittedBy", fields: [submittedById], references: [id])
+  takenOverById   String?
+  takenOverBy     User?    @relation("handoverTakenBy", fields: [takenOverById], references: [id])
+  takeOverNotes   String?  @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("handover_notes")
+}
+
+model IncidentReport {
+  id              String             @id @default(uuid())
+  title           String             @db.VarChar(255)
+  description     String             @db.Text
+  department      String             @db.VarChar(100)
+  severity        String             @db.VarChar(50)
+  status          String             @default("OPEN") @db.VarChar(50)
+  reportedById    String
+  reportedBy      User               @relation("incidentReportedBy", fields: [reportedById], references: [id])
+  responses       IncidentResponse[]
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@map("incident_reports")
+}
+
+model IncidentResponse {
+  id              String         @id @default(uuid())
+  incidentId      String
+  incident        IncidentReport @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  response        String         @db.Text
+  respondedById   String
+  respondedBy     User           @relation("incidentRespondedBy", fields: [respondedById], references: [id])
+  createdAt       DateTime       @default(now())
+
+  @@map("incident_responses")
+}
+
+model MedicalReport {
+  id                String   @id @default(uuid())
+  certificateNo    String   @unique
+  patientId         String
+  patient           Patient  @relation("patientMedicalReports", fields: [patientId], references: [id])
+  doctorId          String
+  doctor            User     @relation("doctorMedicalReports", fields: [doctorId], references: [id])
+  reportType        String   @default("GENERAL") // GENERAL, FITNESS, SICK_LEAVE, INSURANCE, MEDICO_LEGAL
+  clinicalSummary   String   @db.Text
+  diagnosis         String?  @db.Text
+  recommendations   String?  @db.Text
+  sickLeaveDays     Int?
+  startDate         DateTime?
+  endDate           DateTime?
+  status            String   @default("ISSUED") // DRAFT, PENDING_PAYMENT, PAID, ISSUED
+  paymentStatus     String   @default("PENDING_PAYMENT") // PENDING_PAYMENT, PAID
+  billId            String?
+  visitId           String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("medical_reports")
+}
+
+model BirthCertificate {
+  id                String   @id @default(uuid())
+  certificateNo    String   @unique
+  motherPatientId   String?
+  motherPatient     Patient? @relation("motherBirthCertificates", fields: [motherPatientId], references: [id])
+  childName         String
+  dateOfBirth       DateTime
+  timeOfBirth       String?
+  sex               String
+  birthWeightKg     Float?
+  fatherName        String?
+  motherName        String
+  deliveryMode      String?
+  placeOfBirth      String   @default("Main Hospital Ward")
+  attendingDoctorId String?
+  attendingDoctor   User?    @relation("attendingDoctorBirthCerts", fields: [attendingDoctorId], references: [id])
+  issuedById        String
+  status            String   @default("ISSUED")
+  paymentStatus     String   @default("PAID")
+  billId            String?
+  visitId           String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("birth_certificates")
+}
+
+model DeathCertificate {
+  id                 String   @id @default(uuid())
+  certificateNo     String   @unique
+  patientId          String
+  patient            Patient  @relation("patientDeathCertificates", fields: [patientId], references: [id])
+  dateOfDeath        DateTime
+  timeOfDeath        String?
+  immediateCause     String   @db.Text
+  antecedentCauses   String?  @db.Text
+  underlyingCauses   String?  @db.Text
+  mannerOfDeath      String   @default("NATURAL") // NATURAL, ACCIDENTAL, PENDING, OTHER
+  certifyingDoctorId String
+  certifyingDoctor   User     @relation("certifyingDoctorDeathCerts", fields: [certifyingDoctorId], references: [id])
+  issuedById         String
+  status             String   @default("ISSUED")
+  paymentStatus      String   @default("PAID")
+  billId             String?
+  visitId            String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map("death_certificates")
+}
+
+model DutyRoster {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation("rosterAssignedUser", fields: [userId], references: [id])
+  shift         String   @db.VarChar(50)
+  shiftHours    String?  @db.VarChar(100)
+  department    String   @db.VarChar(100)
+  date          DateTime @db.Date
+  createdById   String
+  createdBy     User     @relation("rosterCreatedBy", fields: [createdById], references: [id])
+  updatedById   String?
+  updatedBy     User?    @relation("rosterUpdatedBy", fields: [updatedById], references: [id])
+  remarks       String?  @db.VarChar(255)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@map("duty_rosters")
+}
+
+// ─── Blood Transfusion ──────────────────────────────────────────────────────
+
+enum BloodGroup {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+}
+
+enum BloodComponent {
+  WHOLE_BLOOD
+  PACKED_RED_CELLS
+  FRESH_FROZEN_PLASMA
+  PLATELETS
+  CRYOPRECIPITATE
+}
+
+enum BloodUnitStatus {
+  AVAILABLE
+  RESERVED
+  ISSUED
+  TRANSFUSED
+  EXPIRED
+  DISCARDED
+}
+
+enum TransfusionRequestStatus {
+  PENDING
+  CROSSMATCH_PENDING
+  CROSSMATCH_COMPLETE
+  AWAITING_AUTHORIZATION
+  READY
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum CrossMatchResult {
+  PENDING
+  COMPATIBLE
+  INCOMPATIBLE
+}
+
+enum TransfusionReactionSeverity {
+  NONE
+  MILD
+  MODERATE
+  SEVERE
+}
+
+model BloodUnit {
+  id                 String           @id @default(uuid())
+  unitNumber         String           @unique
+  bloodGroup         BloodGroup
+  component          BloodComponent
+  volumeMl           Int?
+  source             String?
+  collectionDate     DateTime?
+  expiryDate         DateTime
+  status             BloodUnitStatus  @default(AVAILABLE)
+  screeningConfirmed Boolean          @default(true)
+  receivedById       String?
+  receivedAt         DateTime         @default(now())
+  notes              String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  receivedBy         User?              @relation("bloodUnitReceivedBy", fields: [receivedById], references: [id])
+  crossMatches       BloodCrossMatch[]
+  transfusionRecord  TransfusionRecord?
+
+  @@map("blood_units")
+}
+
+model TransfusionRequest {
+  id                 String                    @id @default(uuid())
+  patientId          String
+  encounterId        String?
+  admissionId        String?
+  requestedById      String?
+  serviceId          String?
+  invoiceLineId      String?                   @unique
+  bloodGroup         BloodGroup?
+  component          BloodComponent
+  unitsRequested     Int                       @default(1)
+  urgency            String                    @default("ROUTINE")
+  indication         String
+  status             TransfusionRequestStatus  @default(PENDING)
+  authorizedById     String?
+  authorizedAt       DateTime?
+  authorizationNotes String?
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+
+  patient            Patient                   @relation(fields: [patientId], references: [id])
+  encounter          Encounter?                @relation(fields: [encounterId], references: [id])
+  admission          Admission?                @relation(fields: [admissionId], references: [id])
+  requestedBy        User?                     @relation("transfusionRequestedBy", fields: [requestedById], references: [id])
+  authorizedBy       User?                     @relation("transfusionAuthorizedBy", fields: [authorizedById], references: [id])
+  service            Service?                  @relation(fields: [serviceId], references: [id])
+  invoiceLine        InvoiceLine?              @relation(fields: [invoiceLineId], references: [id])
+  crossMatches       BloodCrossMatch[]
+  transfusionRecords TransfusionRecord[]
+
+  @@map("transfusion_requests")
+}
+
+model BloodCrossMatch {
+  id                String            @id @default(uuid())
+  requestId         String
+  bloodUnitId       String
+  performedById     String?
+  result            CrossMatchResult  @default(PENDING)
+  sampleCollectedAt DateTime?
+  resultAt          DateTime?
+  notes             String?
+  createdAt         DateTime          @default(now())
+
+  request           TransfusionRequest @relation(fields: [requestId], references: [id])
+  bloodUnit         BloodUnit          @relation(fields: [bloodUnitId], references: [id])
+  performedBy       User?              @relation("crossMatchPerformedBy", fields: [performedById], references: [id])
+
+  @@map("blood_cross_matches")
+}
+
+model TransfusionRecord {
+  id                   String                        @id @default(uuid())
+  requestId            String
+  bloodUnitId          String                        @unique
+  administeredById     String?
+  startedAt            DateTime?
+  completedAt          DateTime?
+  preTransfusionVitals Json?
+  monitoringVitals     Json?
+  reactionOccurred     Boolean                       @default(false)
+  reactionSeverity     TransfusionReactionSeverity   @default(NONE)
+  reactionDetails      String?
+  actionTaken          String?
+  status               String                        @default("PENDING")
+  notes                String?
+  witnessedById          String?
+  witnessedAt            DateTime?
+  patientIdConfirmed     Boolean                       @default(false)
+  unitNumberConfirmed    Boolean                       @default(false)
+  compatibilityConfirmed Boolean                       @default(false)
+  createdAt            DateTime                      @default(now())
+  updatedAt            DateTime                      @updatedAt
+
+  request              TransfusionRequest @relation(fields: [requestId], references: [id])
+  bloodUnit            BloodUnit          @relation(fields: [bloodUnitId], references: [id])
+  administeredBy       User?              @relation("transfusionAdministeredBy", fields: [administeredById], references: [id])
+  witnessedBy            User?            @relation("transfusionWitnessedBy", fields: [witnessedById], references: [id])
+
+  @@map("transfusion_records")
+}
+
+// A scan received from the GE Voluson (network listener, local relay, or manual
+// import). Persisted so the Live Scanner Feeds list survives redeploys instead of
+// living only in server memory.
+model VolusonScan {
+  id                     String   @id @default(uuid())
+  patientHospitalNumber  String?
+  patientName            String?
+  accessionNumber        String?
+  modality               String   @default("US")
+  filename               String
+  fileUrl                String
+  isDicom                Boolean  @default(false)
+  biometrics             Json?
+  matchedInvestigationId String?
+  receivedAt             DateTime @default(now())
+
+  @@index([receivedAt])
+  @@map("voluson_scans")
+}
+
+// One printed multi-result lab report. Its id is what the report's QR code links to
+// (/verify/LAB_REPORT/<id>), so whoever holds the paper can confirm which results it
+// was printed with — one short id per printout, instead of cramming every result's id
+// into a QR code too dense to scan.
+model LabReportPrint {
+  id               String   @id @default(uuid())
+  patientId        String
+  investigationIds String[]
+  printedById      String?
+  createdAt        DateTime @default(now())
+
+  @@index([patientId])
+  @@map("lab_report_prints")
+}
+
+// A vaccine dose given to a patient (Nigerian NPI schedule — @emr/shared NPI_SCHEDULE).
+// One record per schedule entry per patient.
+model Immunization {
+  id             String   @id @default(uuid())
+  patientId      String
+  code           String   // NPI_SCHEDULE code, e.g. "PENTA1"
+  vaccine        String
+  dose           String
+  givenAt        DateTime
+  batchNo        String?
+  site           String?
+  notes          String?
+  givenElsewhere Boolean  @default(false) // recorded from the child's card (given at another facility)
+  givenById      String?
+  createdAt      DateTime @default(now())
+  patient        Patient  @relation("patientImmunizations", fields: [patientId], references: [id])
+  givenBy        User?    @relation("immunizationsGiven", fields: [givenById], references: [id])
+
+  @@unique([patientId, code])
+  @@index([patientId])
+  @@map("immunizations")
+}
+
+// Newborn (SCBU / NICU) chart: observations, feeds and output for an admitted baby.
+model NeonatalObservation {
+  id              String    @id @default(uuid())
+  admissionId     String
+  recordedById    String
+  recordedAt      DateTime  @default(now())
+  temperature     Float?
+  heartRate       Int?
+  respiratoryRate Int?
+  spo2            Float?
+  oxygen          String?   // "Room air", "Nasal 0.5 L/min", "CPAP"…
+  bloodGlucose    Float?    // mmol/L
+  weightG         Int?      // daily weight, grams
+  feedType        String?   // Breast, EBM, Formula, NG/OG tube, Cup, IV only
+  feedVolumeMl    Float?
+  ivFluidMl       Float?
+  vomitAspirate   String?
+  urine           Boolean?
+  stool           String?
+  jaundice        String?   // None, Face, Chest, Abdomen, Legs, Palms & soles
+  apnoea          Boolean?
+  phototherapy    Boolean?
+  cotOrIncubator  String?
+  notes           String?
+  admission       Admission @relation("admissionNeonatalObs", fields: [admissionId], references: [id])
+  recordedBy      User      @relation("neonatalObsRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([admissionId, recordedAt])
+  @@map("neonatal_observations")
+}
+
+// Serum / transcutaneous bilirubin for a newborn, plotted against NICE thresholds.
+model BilirubinMeasurement {
+  id           String    @id @default(uuid())
+  patientId    String
+  admissionId  String?
+  recordedById String
+  measuredAt   DateTime
+  valueUmolL   Float
+  method       String    @default("SERUM") // SERUM or TRANSCUTANEOUS
+  notes        String?
+  createdAt    DateTime  @default(now())
+  patient      Patient   @relation("patientBilirubin", fields: [patientId], references: [id])
+  recordedBy   User      @relation("bilirubinRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([patientId, measuredAt])
+  @@map("bilirubin_measurements")
+}
+
+// Scan images that couldn't go to Google Drive, kept here instead of inline in
+// Investigation.resultData (where one scan's base64 images reached 26 MB and every
+// list that included it ran the server out of memory). resultData.images[].url
+// holds "inline-image://<investigationId>/<id>"; GET /api/investigations/:id/
+// inline-image/:imageId serves the bytes. No foreign key, so deleting a draft
+// investigation is never blocked by its images.
+model InvestigationImage {
+  id              String   @id
+  investigationId String
+  mimeType        String?
+  dataUri         String
+  contentHash     String?  // md5 of dataUri — lets the Voluson feed match a scan to its image
+  createdAt       DateTime @default(now())
+
+  @@index([investigationId])
+  @@map("investigation_images")
+}

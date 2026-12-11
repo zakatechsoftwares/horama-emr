@@ -1,3 +1,4 @@
+import { getHospitalName, mailDisplayName } from "../lib/hospitalIdentity";
 import { google } from "googleapis";
 
 export const sendEmail = async (to: string, subject: string, text: string, html?: string) => {
@@ -24,7 +25,7 @@ export const sendEmail = async (to: string, subject: string, text: string, html?
     
     // Use HTML if provided, otherwise plain text
     const messageParts = [
-      `From: "Horama EMR" <${fromAddress}>`,
+      `From: ${mailDisplayName(await getHospitalName())} <${fromAddress}>`,
       `To: ${to}`,
       `Subject: ${utf8Subject}`,
       html ? "Content-Type: text/html; charset=utf-8" : "Content-Type: text/plain; charset=utf-8",

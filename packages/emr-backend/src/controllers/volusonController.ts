@@ -1,3 +1,4 @@
+import { dicomConfig } from "../lib/integrationConfig";
 import { Router, Response } from "express";
 import { AuthRequest, authenticate, authorize } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
@@ -49,8 +50,7 @@ router.get("/config", async (req: AuthRequest, res: Response) => {
   const localIp = getLocalNetworkIp();
   const listenerActive = isDicomListenerActive();
   res.json({
-    aeTitle: "HORAMA_EMR",
-    port: 11112,
+    ...dicomConfig(),
     // Not a usable destination for the scanner when running in the cloud —
     // included only for diagnostics, never meant to be copied into the
     // scanner's console in that case.

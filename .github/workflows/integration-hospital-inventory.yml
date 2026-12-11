@@ -1,0 +1,26 @@
+name: Integration hospital-specific configuration inventory
+on:
+  push:
+    branches: ["integration/super-main"]
+    paths: [".github/workflows/integration-hospital-inventory.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inventory paths without publishing sensitive configuration values
+        run: |
+          mkdir -p audit-output
+          git grep -liE 'horama|al[- ]ameen|al[- ]barka|/logo[.]jpg' -- packages/emr-web/src packages/emr-backend/src packages/shared/src > audit-output/hospital-specific-paths.txt || test $? -eq 1
+          git grep -liE 'HOSPITAL_(NAME|ADDRESS|PHONE|EMAIL|LOGO)|GOOGLE_SITE_VERIFICATION' -- packages/emr-web/src packages/emr-backend/src packages/shared/src > audit-output/configured-hospital-paths.txt || test $? -eq 1
+          cat audit-output/*-paths.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hospital-config-inventory
+          path: audit-output/
+          retention-days: 14

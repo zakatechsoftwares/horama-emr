@@ -34,6 +34,7 @@ const getWhatsAppConfig = () => {
  * Upload base64 media to Meta Graph API and return the media ID.
  */
 export const uploadMediaToWhatsApp = async (base64Data: string, mimeType: string, filename: string): Promise<string> => {
+  if (process.env.STAGING_MODE === "true") throw new Error("External WhatsApp delivery disabled in staging");
   const { apiUrl, token, phoneId } = getWhatsAppConfig();
   
   // If we're mocking, don't actually upload
@@ -67,6 +68,7 @@ export const uploadMediaToWhatsApp = async (base64Data: string, mimeType: string
 };
 
 export const sendWhatsappMessage = async (phoneNumber: string, messageBody: string) => {
+  if (process.env.STAGING_MODE === "true") throw new Error("External WhatsApp delivery disabled in staging");
   const rawNumber = phoneNumber || "";
   if (!rawNumber) throw new Error("WhatsApp number is not provided");
   
@@ -118,6 +120,7 @@ export const sendWhatsappMessage = async (phoneNumber: string, messageBody: stri
 };
 
 export const sendWhatsappDocument = async (phoneNumber: string, base64Pdf: string, fileName: string, caption?: string) => {
+  if (process.env.STAGING_MODE === "true") throw new Error("External WhatsApp delivery disabled in staging");
   const rawNumber = phoneNumber || "";
   if (!rawNumber) throw new Error("WhatsApp number is not provided");
   
@@ -165,6 +168,7 @@ export const sendHmoAuthorizationRequest = async (
   customMessage?: string,
   policyNo?: string | null
 ) => {
+  if (process.env.STAGING_MODE === "true") throw new Error("External WhatsApp delivery disabled in staging");
   const hmo = await prisma.hmoCompany.findUnique({ where: { id: hmoCompanyId } });
   if (!hmo) throw new Error("HMO not found");
 

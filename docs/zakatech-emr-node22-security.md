@@ -1,0 +1,7 @@
+# Node 22 and remaining security candidates
+
+Promotion run 48728289166 succeeded. Readback verified commit 82c7c8429884e9cf466def186eb53718192568e9, exact candidate lockfile blob 49c22b4f8ee55e436d9e40741a8c06b9c707a03f. Removed one-time write-enabled promotion workflow. Next 16, DICOM and mail updates are committed. Existing Railway staging is healthy at the older verified revision; new Docker images are not yet validated/deployed.
+
+Update both Dockerfiles to Node 22, copy all monorepo manifests, use npm ci rather than npm install and supply the pinned Prisma CLI from the builder to avoid runtime fetching. The CI image job builds both images and tests new baseline migration and API/login startup on an ephemeral PostgreSQL container. Legacy backend CMD remains migrate deploy, with --no-install; staging retains its guarded custom start command. No production rollout.
+
+Remaining high findings: ws, engine.io-client, socket.io-client and xlsx. Existing engine.io server and adapter lock ws 8.23.2; client pins ~8.21.0 and shares ws 8.21.3. Test a root npm override to 8.23.2 in disposable CI only, with local native WebSocket and Socket.IO checks, full API suite, frontend build and npm audit. Override crosses engine.io-client minor range; review compatibility before adoption. Inventory actual XLSX and Socket.IO imports with git grep; no unverified spreadsheet replacement. Do not expose staging publicly while unresolved. Existing hospital deployments untouched.

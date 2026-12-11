@@ -9,12 +9,20 @@ import { TopBar } from "@/components/TopBar";
 import { DebtBadge, DebtBanner } from "@/components/DebtBadge";
 import ConsentHistoryPanel from "@/components/consent/ConsentHistoryPanel";
 import { PatientHistoryModal, resolveConsultationTypeLabel } from "@/components/PatientHistoryModal";
+import { specialistModulesEnabled } from "@/lib/specialistModules";
+import { useAuthStore } from "@/store/authStore";
+import { OrthoAssessmentHistory } from "@/components/ortho/OrthoAssessmentHistory";
+import { PhysioHistoryPanel } from "@/components/physio/PhysioHistoryPanel";
+import { SpecialistFracturePanel } from "@/components/fractures/SpecialistFracturePanel";
 
 export default function DoctorRecentPatientHistoryPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const goBack = useGoBack();
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [expandedOrtho, setExpandedOrtho] = useState<string | null>(null);
+  const role = useAuthStore((s) => s.user?.role);
+  const canViewSpecialist = specialistModulesEnabled && role === "DOCTOR";
 
   const { data: patient, isLoading } = useQuery({
     queryKey: ["patient-recent-history", id],
@@ -279,6 +287,11 @@ export default function DoctorRecentPatientHistoryPage() {
                       <div style={{ fontSize: "0.9rem", marginTop: 4 }}>{enc.managementPlan}</div>
                     </div>
                   )}
+                  {canViewSpecialist && <div style={{ marginTop: 12 }}>
+                    <button type="button" className="btn btn-secondary btn-sm" aria-expanded={expandedOrtho === enc.id} onClick={() => setExpandedOrtho(expandedOrtho === enc.id ? null : enc.id)}>Orthopaedic assessment</button>
+                    {expandedOrtho === enc.id && <OrthoAssessmentHistory encounterId={enc.id} />}
+                    <details style={{ marginTop: 12 }}><summary>Fracture records for this consultation</summary><SpecialistFracturePanel patientId={id} encounterId={enc.id} showPrior={false} /></details>
+                  </div>}
                 </div>
               ))}
               {patient.encounters?.filter((e: any) => e.status !== "DRAFT").length === 0 && (
@@ -287,6 +300,11 @@ export default function DoctorRecentPatientHistoryPage() {
             </div>
           </div>
         )}
+
+        {canViewSpecialist && <div className="glass animate-fade-up" style={{ marginTop: 20, padding: 24 }}>
+          <div className="section-title">Physiotherapy history</div>
+          <PhysioHistoryPanel patientId={id} />
+        </div>}
 
         {/* Recent Visits */}
         {patient.visits?.length > 0 && (

@@ -11,7 +11,7 @@ import { chargeDeferredAccount, autoDeductFamilyAccountBalance, withBillingPayme
 const router = Router();
 
 // 1. Admit patient to Labour Ward (Create record)
-router.post("/records", authenticate, async (req: Request, res: Response) => {
+router.post("/records", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE), async (req: Request, res: Response) => {
   try {
     const data = req.body;
     const user = (req as any).user;
@@ -192,7 +192,7 @@ router.put("/records/:labourId", authenticate, async (req: Request, res: Respons
 });
 
 // 5. Add new observation
-router.post("/records/:labourId/observations", authenticate, async (req: Request, res: Response) => {
+router.post("/records/:labourId/observations", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE), async (req: Request, res: Response) => {
   try {
     const user = (req as any).user;
     const labourId = req.params.labourId;

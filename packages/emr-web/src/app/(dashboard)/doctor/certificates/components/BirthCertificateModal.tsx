@@ -24,7 +24,7 @@ export function BirthCertificateModal({ initialMother, onClose, onSuccess }: Bir
     motherName: "",
     fatherName: "",
     deliveryMode: "SVD",
-    placeOfBirth: "Horama Specialist Hospital Ward",
+    placeOfBirth: "",
   });
 
   const [submitting, setSubmitting] = useState(false);
@@ -57,6 +57,10 @@ export function BirthCertificateModal({ initialMother, onClose, onSuccess }: Bir
       return;
     }
 
+    if (!formData.placeOfBirth.trim()) {
+      toast.error("Actual place of birth is required");
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await api.post("/certificates/birth-certificates", {

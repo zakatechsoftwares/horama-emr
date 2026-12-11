@@ -1,4 +1,5 @@
 "use client";
+import { specialistModulesEnabled } from "@/lib/specialistModules";
 import { useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
@@ -91,11 +92,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     );
   }
 
+  const isPhysioPath = pathname === "/physiotherapist" || pathname.startsWith("/physiotherapist/");
+  const isImplantPath = pathname === "/admin/implants" || pathname.startsWith("/admin/implants/");
+  const specialistDenied = (isPhysioPath && (!specialistModulesEnabled || user.role !== UserRole.PHYSIOTHERAPIST)) ||
+    (isImplantPath && (!specialistModulesEnabled || ![UserRole.ADMIN, UserRole.PROPRIETOR].includes(user.role)));
+
   return (
     <div className={`dashboard-layout ${isSidebarOpen ? "sidebar-open" : ""}`}>
       <Sidebar />
       <div className="main-area">
-        {children}
+        {specialistDenied ? <div className="page-content" role="alert">This module is unavailable or you do not have permission to access it.</div> : children}
       </div>
     </div>
   );

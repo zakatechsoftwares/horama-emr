@@ -1,4 +1,7 @@
 "use client";
+import { specialistModulesEnabled } from "@/lib/specialistModules";
+import { SpecialistFracturePanel } from "@/components/fractures/SpecialistFracturePanel";
+import { useAuthStore } from "@/store/authStore";
 import { FluidCalculator } from "@/components/FluidCalculator";
 import { pewsColor } from "@/components/PewsFields";
 import { PaediatricDoseHint, PaediatricWeightBar, paediatricDoseInfo } from "@/components/PaediatricDosing";
@@ -79,6 +82,7 @@ export default function DoctorWardRoundPage() {
   const params = useParams();
   const router = useRouter();
   const admissionId = params.id as string;
+  const { user } = useAuthStore();
 
   const [activeTab, setActiveTab] = useState("round");
   const [noteTab, setNoteTab] = useState(0); // Sub-tabs for the progress note
@@ -822,6 +826,11 @@ export default function DoctorWardRoundPage() {
               {/* Tab 2: Examination */}
               {noteTab === 2 && (
                 <>
+                  {specialistModulesEnabled && user?.role === "DOCTOR" && admission?.patientId && (
+                    <Section title="Fractures / Injuries" icon="🦴">
+                      <SpecialistFracturePanel key={admissionId} patientId={admission.patientId} admissionId={admissionId} canChart />
+                    </Section>
+                  )}
                   <Section title="General Examination" icon="🩺">
                     <div className="checkbox-group" style={{ marginBottom: 16 }}>
                       {[["conscious", "Conscious"], ["alert", "Alert"], ["oriented", "Oriented to T/P/P"], ["pallor", "Pallor"], ["jaundice", "Jaundice"], ["cyanosis", "Cyanosis"], ["clubbing", "Clubbing"], ["pedalEdema", "Pedal Oedema"], ["lymphadenopathy", "Lymphadenopathy"]].map(([k, l]) => (

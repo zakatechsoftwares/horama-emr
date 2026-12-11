@@ -1,3 +1,4 @@
+import { getHospitalName } from "../lib/hospitalIdentity";
 import { Router, Request, Response } from "express";
 import prisma from "../lib/prisma";
 
@@ -22,8 +23,7 @@ router.get("/:type/:id", async (req: Request, res: Response) => {
   }
 
   try {
-    const hospitalSetting = await prisma.appSetting.findUnique({ where: { key: "HOSPITAL_NAME" } });
-    const hospitalName = hospitalSetting?.value || "Horama Specialist Hospital";
+    const hospitalName = await getHospitalName();
 
     if (type === "MEDICAL_REPORT") {
       const doc = await prisma.medicalReport.findUnique({

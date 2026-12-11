@@ -1,0 +1,16 @@
+const assert=require("node:assert/strict");
+const {dicomConfig,moniepointAccountName,moniepointWalletAccount,assertExternalPaymentsAllowed}=require("../dist/lib/integrationConfig.js");
+assert.deepEqual(dicomConfig({}),{aeTitle:"ZAKATECH_EMR",port:11112});
+assert.deepEqual(dicomConfig({DICOM_AE_TITLE:"HORAMA_EMR",DICOM_PORT:"11113"}),{aeTitle:"HORAMA_EMR",port:11113});
+assert.throws(()=>dicomConfig({DICOM_AE_TITLE:"X".repeat(17)}));
+assert.throws(()=>dicomConfig({DICOM_PORT:"70000"}));
+assert.throws(()=>dicomConfig({DICOM_PORT:"11112;bad"}));
+assert.equal(moniepointAccountName("Synthetic patient",{MONIEPOINT_ACCOUNT_NAME_PREFIX:"Synthetic Hospital"}),"Synthetic Hospital - Synthetic patient");
+assert.throws(()=>moniepointAccountName("Synthetic",{}));
+assert.throws(()=>moniepointWalletAccount({}));
+assert.throws(()=>moniepointWalletAccount({MONIEPOINT_WALLET_ACCOUNT:"1234567890"}));
+assert.equal(moniepointWalletAccount({MONIEPOINT_WALLET_ACCOUNT:"0123456789"}),"0123456789");
+assert.throws(()=>assertExternalPaymentsAllowed({STAGING_MODE:"true"}));
+assert.throws(()=>assertExternalPaymentsAllowed({EMR_DISPOSABLE_CI:"true"}));
+assert.doesNotThrow(()=>assertExternalPaymentsAllowed({}));
+console.log("[integration-config] PASS DICOM and payment identity configuration, invalid input and staging payment block");

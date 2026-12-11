@@ -24,7 +24,10 @@ export async function runDraftCleanup() {
         status: "DRAFT",
         createdAt: { lt: cutOff },
         invoice: null,
-        investigations: { none: { committedEarly: true } },
+        investigations: { none: { OR: [{ committedEarly: true }, { fractureRecords: { some: {} } }] } },
+        fractureRecords: { none: {} },
+        physioSessions: { none: {} },
+        orthoAssessment: null,
       },
       select: { id: true }
     });
@@ -46,6 +49,9 @@ export async function runDraftCleanup() {
           { procedureConsents: { some: {} } },
           { transfusionRequests: { some: {} } },
           { theaterCases: { some: {} } },
+          { fractureRecords: { some: {} } },
+          { physioSessions: { some: {} } },
+          { neonatalObservations: { some: {} } },
         ],
       },
       select: { encounterId: true },

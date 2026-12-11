@@ -1,4 +1,6 @@
 "use client";
+import { branding } from "@/lib/branding";
+import { specialistModulesEnabled } from "@/lib/specialistModules";
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -14,6 +16,10 @@ interface NavItem {
 }
 
 const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
+  [UserRole.PHYSIOTHERAPIST]: specialistModulesEnabled ? [
+    { label: "Dashboard / Queue", href: "/physiotherapist", icon: "🏠" },
+    { label: "Sessions", href: "/physiotherapist/sessions", icon: "🏃" },
+  ] : [],
   [UserRole.RECEPTIONIST]: [
     { label: "Dashboard", href: "/reception", icon: "🏠" },
     { label: "Register Patient", href: "/reception/register", icon: "➕" },
@@ -144,6 +150,7 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
 };
 
 const ROLE_LABEL: Record<UserRole, string> = {
+  [UserRole.PHYSIOTHERAPIST]: "Physiotherapist",
   [UserRole.ADMIN]: "Administrator",
   [UserRole.DOCTOR]: "Doctor",
   [UserRole.NURSE]: "Nurse",
@@ -170,6 +177,9 @@ export function Sidebar() {
 
   if (!user) return null;
   let navItems = user ? [...NAV_BY_ROLE[user.role]] : [];
+  if (specialistModulesEnabled && (user.role === UserRole.ADMIN || user.role === UserRole.PROPRIETOR)) {
+    navItems.push({ label: "Implants", href: "/admin/implants", icon: "🔩" });
+  }
 
   // Hide Requisitions tab for non-head staff
   if (!user.isHeadOfCadre && user.role !== UserRole.ADMIN && user.role !== UserRole.PROPRIETOR) {
@@ -219,13 +229,13 @@ export function Sidebar() {
 
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <img 
-            src="/logo.jpg" 
-            alt="Horama Specialist Hospital Logo" 
+            src={branding.logo} 
+            alt={branding.hospital + " logo"} 
             style={{ width: 48, height: 48, borderRadius: 8, objectFit: "cover" }} 
           />
           <div>
-            <div style={{ fontWeight: 800, fontSize: "1rem", letterSpacing: "-0.02em", lineHeight: 1.2 }}>Horama Specialist Hospital</div>
-            <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: 2 }}>Medical Records System</div>
+            <div style={{ fontWeight: 800, fontSize: "1rem", letterSpacing: "-0.02em", lineHeight: 1.2 }}>{branding.hospital}</div>
+            <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: 2 }}>{branding.edition}</div>
           </div>
         </div>
       </div>

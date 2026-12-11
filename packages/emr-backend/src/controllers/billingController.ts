@@ -1,3 +1,4 @@
+import { getHospitalName, mailDisplayName } from "../lib/hospitalIdentity";
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, authorizeFinanceApprover, AuthRequest } from "../middleware/authMiddleware";
@@ -817,7 +818,7 @@ router.post("/invoices/:id/remind", authorize(UserRole.ACCOUNTANT, UserRole.PROP
     const { patient } = invoice;
     const balance = Number(invoice.balanceDue).toLocaleString("en-NG", { minimumFractionDigits: 2 });
     
-    const message = `Hello ${patient.firstName},\n\nThis is a friendly reminder from Horama Specialist Hospital regarding your outstanding balance of ₦${balance} for Invoice #${invoice.invoiceNo}. Please arrange payment at your earliest convenience.\n\nThank you for choosing Horama.`;
+    const message = `Hello ${patient.firstName},\n\nThis is a friendly reminder from ${await getHospitalName()} regarding your outstanding balance of ₦${balance} for Invoice #${invoice.invoiceNo}. Please arrange payment at your earliest convenience.\n\nThank you for choosing ${await getHospitalName()}.`;
 
     const results: any = { whatsapp: false, email: false };
 
@@ -849,7 +850,7 @@ router.post("/invoices/:id/remind", authorize(UserRole.ACCOUNTANT, UserRole.PROP
             },
           });
           await transporter.sendMail({
-            from: `"Horama Billing" <${process.env.SMTP_USER}>`,
+            from: `${mailDisplayName(await getHospitalName())} <${process.env.SMTP_USER}>`,
             to: patient.email,
             subject: `Outstanding Balance Reminder - Invoice #${invoice.invoiceNo}`,
             text: message,

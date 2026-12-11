@@ -1,0 +1,77 @@
+name: Integration XLSX replacement candidate
+on:
+  push:
+    branches: ["integration/super-main"]
+    paths:
+      - ".github/workflows/integration-catalogue-candidate.yml"
+      - "packages/emr-backend/scripts/catalogue-reader.candidate.ts"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  combined:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-disposable-only
+          POSTGRES_DB: emr_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d emr_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci-disposable-only@127.0.0.1:5432/emr_ci?schema=public
+      STAGING_MODE: "true"
+      DEPLOYMENT_MODE: SINGLE_TENANT
+      ENABLE_SPECIALIST_MODULES: "true"
+      EMR_DISPOSABLE_CI: "true"
+      NEXT_PUBLIC_API_URL: http://localhost:4012
+      NEXT_PUBLIC_WS_URL: ws://localhost:4012/ws
+      NEXT_PUBLIC_ENABLE_SPECIALIST_MODULES: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Generate isolated spreadsheet replacement
+        run: |
+          mkdir -p audit-output
+          node packages/emr-backend/scripts/generate-catalogue-candidate.cjs
+          npm install --package-lock-only --ignore-scripts --save-exact --workspace=packages/emr-backend exceljs@4.4.0
+          git diff -- package-lock.json packages/emr-backend > audit-output/candidate.patch
+          cp package-lock.json audit-output/package-lock.candidate.json
+          cp packages/emr-backend/package.json audit-output/backend.package.json
+          cp packages/emr-backend/src/lib/catalogueReader.ts audit-output/catalogueReader.ts
+          sha256sum audit-output/* > audit-output/checksums.txt
+      - run: npm ci
+      - name: Audit spreadsheet candidate
+        run: node packages/emr-backend/scripts/audit-dependencies.cjs
+      - name: Verify spreadsheet parsing
+        working-directory: packages/emr-backend
+        run: npx --no-install ts-node scripts/ci-catalogue-candidate.ts
+      - name: Apply frozen baseline on empty CI PostgreSQL
+        run: |
+          sql=packages/emr-backend/prisma/baseline-v1/migrations/20261210000000_baseline_v1/migration.sql
+          echo "85db1ed9073a1149efe1f01e11ebb31d33c3e1e9a197f2b02f86974e021a34f5  $sql" | sha256sum -c -
+          npx --no-install prisma migrate deploy --schema packages/emr-backend/prisma/baseline-v1/schema.prisma
+      - run: npm run build --workspace=packages/emr-backend
+      - name: Core, specialist and maternity API regression tests
+        working-directory: packages/emr-backend
+        run: node scripts/ci-clinical-regression.cjs
+      - run: npm run build --workspace=packages/emr-web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xlsx-replacement-candidate
+          path: audit-output/
+          retention-days: 14

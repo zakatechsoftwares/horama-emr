@@ -1,0 +1,59 @@
+name: Integration legacy schema and data preservation
+on:
+  push:
+    branches: ["integration/super-main"]
+    paths:
+      - "docs/zakatech-emr-release-gate.md"
+      - ".github/workflows/integration-legacy-upgrade.yml"
+      - "packages/emr-backend/prisma/legacy-fixtures/**"
+      - "packages/emr-backend/scripts/legacy-ci-*"
+      - "packages/emr-backend/prisma/schema.prisma"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  legacy:
+    strategy:
+      fail-fast: false
+      matrix:
+        schema: [standard, specialist]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-disposable-only
+          POSTGRES_DB: emr_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d emr_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci-disposable-only@127.0.0.1:5432/emr_ci?schema=public
+      STAGING_MODE: "true"
+      DEPLOYMENT_MODE: SINGLE_TENANT
+      ENABLE_SPECIALIST_MODULES: "true"
+      EMR_DISPOSABLE_CI: "true"
+      LEGACY_SCHEMA_KIND: ${{ matrix.schema }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Verify schema upgrade and data preservation in isolated database
+        run: node packages/emr-backend/scripts/legacy-ci-upgrade.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: legacy-upgrade-${{ matrix.schema }}
+          path: audit-output/
+          retention-days: 14

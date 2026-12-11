@@ -1,0 +1,3 @@
+# Outbound hospital identity
+
+Backend document verification, appointment/lab reminders, finance OTPs, debt/payment messages and email sender labels now resolve hospital name from the existing appSetting key HOSPITAL_NAME, falling back to server HOSPITAL_NAME and then an explicit unconfigured label. Email display names are RFC 2047 encoded. Existing settings and external provider identifiers are unchanged; no real message sent. Build and regression verification pending. Single-hospital only; future Cloud requires tenant-scoped settings. DICOM AE title and Moniepoint account prefixes intentionally deferred because external devices and payment contracts may rely on them. Public QR verification privacy needs separate review. No production changes.

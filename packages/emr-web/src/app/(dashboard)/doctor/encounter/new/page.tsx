@@ -1,4 +1,7 @@
 "use client";
+import { specialistModulesEnabled } from "@/lib/specialistModules";
+import { SpecialistFracturePanel } from "@/components/fractures/SpecialistFracturePanel";
+import { OrthoAssessmentForm } from "@/components/ortho/OrthoAssessmentForm";
 import { FluidCalculator } from "@/components/FluidCalculator";
 import { PaediatricHistorySection } from "@/components/PaediatricHistorySection";
 import { emptyPaediatricHistory, type PaediatricHistory } from "@/lib/paediatrics";
@@ -1646,6 +1649,16 @@ export default function NewEncounterPage() {
           {/* Tab 5 — Examination */}
           {activeTab === 5 && (
             <>
+              {specialistModulesEnabled && user?.role === "DOCTOR" && patient?.id && encounterId && (
+                <>
+                  <Section title="Fractures / Injuries" icon="🦴">
+                    <SpecialistFracturePanel key={encounterId} patientId={patient.id} encounterId={encounterId} canChart />
+                  </Section>
+                  <Section title="Orthopaedic Assessment" icon="🦴">
+                    <OrthoAssessmentForm key={encounterId} encounterId={encounterId} />
+                  </Section>
+                </>
+              )}
               <Section title="General Examination" icon="🩺">
                 <div className="checkbox-group" style={{ marginBottom: 16 }}>
                   {[["conscious", "Conscious"], ["alert", "Alert"], ["oriented", "Oriented to T/P/P"], ["pallor", "Pallor"], ["jaundice", "Jaundice"], ["cyanosis", "Cyanosis"], ["clubbing", "Clubbing"], ["pedalEdema", "Pedal Oedema"], ["lymphadenopathy", "Lymphadenopathy"]].map(([k, l]) => (

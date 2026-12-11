@@ -60,9 +60,10 @@ router.post(
 
       const encounter = await prisma.encounter.findUnique({
         where: { id: encounterId },
-        select: { status: true }
+        select: { status: true, patientId: true }
       });
       if (!encounter) return res.status(404).json({ error: "Encounter not found" });
+      if (encounter.patientId !== patientId) return res.status(400).json({ error: "Encounter does not belong to patient" });
 
       if (encounter.status === "DRAFT") {
         const existing = await prisma.admission.findFirst({
@@ -72,7 +73,7 @@ router.post(
               select: {
                 inpatientVitals: true, progressNotes: true, operationNotes: true,
                 labourRecords: true, procedureConsents: true, transfusionRequests: true,
-                theaterCases: true,
+                theaterCases: true, fractureRecords: true, physioSessions: true, neonatalObservations: true,
               },
             },
           },

@@ -1,3 +1,4 @@
+import { getHospitalName, mailDisplayName } from "../lib/hospitalIdentity";
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
@@ -743,7 +744,7 @@ router.post("/invoices/:id/send-email", authenticate, async (req: AuthRequest, r
     // Construct raw email message (RFC 2822 format)
     const utf8Subject = `=?utf-8?B?${Buffer.from(mailSubject).toString("base64")}?=`;
     const messageParts = [
-      `From: "Horama Specialist Hospital" <${fromAddress}>`,
+      `From: ${mailDisplayName(await getHospitalName())} <${fromAddress}>`,
       `To: ${targetEmail}`,
       `Subject: ${utf8Subject}`,
       "Content-Type: text/plain; charset=utf-8",

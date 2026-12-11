@@ -1,4 +1,5 @@
 "use client";
+import { branding } from "@/lib/branding";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -18,6 +19,7 @@ const ROLE_HOME: Record<UserRole, string> = {
   [UserRole.LAB_TECHNICIAN]: "/laboratory",
   [UserRole.LAB_SCIENTIST]: "/laboratory",
   [UserRole.RADIOLOGIST]: "/radiology",
+  [UserRole.PHYSIOTHERAPIST]: "/physiotherapist",
   [UserRole.PHARMACY_TECH]: "/pharmacy",
 };
 
@@ -83,8 +85,8 @@ export default function LoginPage() {
         {/* Logo & Title */}
         <div style={{ textAlign: "center", marginBottom: 40 }}>
           <img 
-            src="/logo.jpg" 
-            alt="Horama Specialist Hospital Logo" 
+            src={branding.logo} 
+            alt={branding.hospital + " logo"} 
             style={{ 
               width: 80, height: 80, borderRadius: 16, 
               objectFit: "cover", margin: "0 auto 20px",
@@ -92,10 +94,10 @@ export default function LoginPage() {
             }} 
           />
           <h1 style={{ fontSize: "1.875rem", fontWeight: 800, margin: "0 0 8px", letterSpacing: "-0.03em" }}>
-            Horama Specialist Hospital
+            {branding.hospital}
           </h1>
           <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", margin: 0 }}>
-            Electronic Medical Records Portal
+            {branding.edition} · {branding.description}
           </p>
         </div>
 

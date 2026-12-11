@@ -1,4 +1,5 @@
 "use client";
+import { specialistModulesEnabled } from "@/lib/specialistModules";
 
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,7 +22,7 @@ interface User {
   isHeadOfCadre?: boolean;
 }
 
-const ROLES = ["ADMIN", "DOCTOR", "NURSE", "PHARMACIST", "PHARMACY_TECH", "LAB_SCIENTIST", "LAB_TECHNICIAN", "RECEPTIONIST", "CASHIER", "ACCOUNTANT", "PROPRIETOR"];
+const ROLES = ["ADMIN", "DOCTOR", "NURSE", "PHARMACIST", "PHARMACY_TECH", "LAB_SCIENTIST", "LAB_TECHNICIAN", "RECEPTIONIST", "CASHIER", "ACCOUNTANT", "PROPRIETOR", ...(specialistModulesEnabled ? ["PHYSIOTHERAPIST"] : [])];
 
 export default function ProprietorUsersPage() {
   const qc = useQueryClient();

@@ -1,4 +1,7 @@
 "use client";
+import { specialistModulesEnabled } from "@/lib/specialistModules";
+import { SpecialistFracturePanel } from "@/components/fractures/SpecialistFracturePanel";
+import { PhysioHistoryPanel } from "@/components/physio/PhysioHistoryPanel";
 import { formatAge, isPaediatric } from "@emr/shared";
 import { GrowthCharts } from "@/components/GrowthCharts";
 import { ImmunisationPanel } from "@/components/ImmunisationPanel";
@@ -18,6 +21,7 @@ import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology
 export default function DoctorPatientProfilePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const useAuthRoleForSpecialist = useAuthStore((state) => state.user?.role === "DOCTOR");
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [scanViewer, setScanViewer] = useState<{ images: RadiologyImageItem[]; index: number; title: string } | null>(null);
 
@@ -75,6 +79,14 @@ export default function DoctorPatientProfilePage() {
       />
       <div className="page-content">
         <DebtBanner patientId={patient.id} />
+        {specialistModulesEnabled && useAuthRoleForSpecialist && (
+          <div className="glass" style={{ padding: 16, marginBottom: 20 }}>
+            <h3>Fracture History</h3>
+            <SpecialistFracturePanel patientId={patient.id} />
+            <h3>Physiotherapy History</h3>
+            <PhysioHistoryPanel patientId={patient.id} />
+          </div>
+        )}
 
         {/* Header card */}
         <div className="glass animate-fade-up" style={{ padding: "24px 28px", marginBottom: 20, display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
@@ -330,6 +342,12 @@ export default function DoctorPatientProfilePage() {
                     </div>
                   )}
 
+                  {specialistModulesEnabled && useAuthRoleForSpecialist && (
+                    <details style={{ marginTop: 12 }}>
+                      <summary>Fracture records for this consultation</summary>
+                      <SpecialistFracturePanel patientId={patient.id} encounterId={enc.id} showPrior={false} canChart={enc.status !== "LOCKED"} />
+                    </details>
+                  )}
                   {enc.managementPlan && (
                     <div style={{ marginTop: 12 }}>
                       <strong style={{ fontSize: "0.8rem", textTransform: "uppercase", color: "var(--text-secondary)" }}>Management Plan:</strong>

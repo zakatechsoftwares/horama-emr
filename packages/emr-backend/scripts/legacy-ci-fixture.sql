@@ -1,0 +1,8 @@
+-- Synthetic fixture only. All IDs and values below are fictional.
+INSERT INTO "patients" ("id","hospitalNumber","firstName","lastName","updatedAt") VALUES ('legacy-ci-patient','LEGACY-CI-01','Synthetic','Legacy',now());
+INSERT INTO "encounters" ("id","patientId","status","managementPlan","updatedAt") VALUES ('legacy-ci-encounter','legacy-ci-patient','SUBMITTED','Synthetic plan',now());
+INSERT INTO "services" ("id","name","category","price","updatedAt") VALUES ('legacy-ci-service','Synthetic lab','LABORATORY',1250,now());
+INSERT INTO "invoices" ("id","invoiceNo","patientId","encounterId","paymentType","status","totalAmount","netAmount","balanceDue","updatedAt") VALUES ('legacy-ci-invoice','LEGACY-CI-INVOICE','legacy-ci-patient','legacy-ci-encounter','OUT_OF_POCKET','ISSUED',1250,1250,1250,now());
+INSERT INTO "invoice_lines" ("id","invoiceId","serviceId","description","unitPrice","totalPrice") VALUES ('legacy-ci-line','legacy-ci-invoice','legacy-ci-service','Synthetic test',1250,1250);
+INSERT INTO "insurance_claims" ("id","invoiceId","insurerName","claimAmount","claimLines","status","updatedAt") VALUES ('legacy-ci-claim','legacy-ci-invoice','Synthetic insurer',1250,'[{"invoiceLineId":"legacy-ci-line"},{"invoiceLineId":"absent-ci-line"}]'::jsonb,'SUBMITTED',now());
+INSERT INTO "investigations" ("id","encounterId","patientId","serviceId","resultData","updatedAt") VALUES ('legacy-ci-investigation','legacy-ci-encounter','legacy-ci-patient','legacy-ci-service','{"images":[{"url":"data:image/png;base64,c3ludGhldGlj","mimeType":"image/png"},{"url":"https://example.invalid/synthetic.png","mimeType":"image/png"}],"other":"preserve"}'::jsonb,now());

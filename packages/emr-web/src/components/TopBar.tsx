@@ -248,7 +248,7 @@ export function TopBar({ title, subtitle, showBack, backFallback }: TopBarProps)
     GENERAL: "ℹ️",
   };
 
-  const { toggleSidebar, openSidebar } = useUIStore();
+  const { isSidebarOpen, toggleSidebar, openSidebar } = useUIStore();
 
   const canHover = () =>
     typeof window !== "undefined" &&
@@ -259,6 +259,9 @@ export function TopBar({ title, subtitle, showBack, backFallback }: TopBarProps)
     <header className="top-bar">
       {/* Hamburger */}
       <button
+        type="button"
+        aria-label="Navigation menu"
+        aria-expanded={isSidebarOpen}
         onMouseEnter={() => { if (canHover()) openSidebar(); }}
         onClick={toggleSidebar}
         style={{

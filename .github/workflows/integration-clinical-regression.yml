@@ -1,0 +1,58 @@
+name: Integration clinical regression tests
+on:
+  push:
+    branches: ["integration/super-main"]
+    paths:
+      - "docs/zakatech-emr-release-gate.md"
+      - ".github/workflows/integration-clinical-regression.yml"
+      - "packages/emr-backend/**"
+      - "packages/shared/**"
+      - "package-lock.json"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  clinical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-disposable-only
+          POSTGRES_DB: emr_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d emr_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci-disposable-only@127.0.0.1:5432/emr_ci?schema=public
+      STAGING_MODE: "true"
+      DEPLOYMENT_MODE: SINGLE_TENANT
+      ENABLE_SPECIALIST_MODULES: "true"
+      EMR_DISPOSABLE_CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Apply frozen baseline on empty CI PostgreSQL
+        run: |
+          sql=packages/emr-backend/prisma/baseline-v1/migrations/20261210000000_baseline_v1/migration.sql
+          echo "85db1ed9073a1149efe1f01e11ebb31d33c3e1e9a197f2b02f86974e021a34f5  $sql" | sha256sum -c -
+          npx --no-install prisma migrate deploy --schema packages/emr-backend/prisma/baseline-v1/schema.prisma
+      - run: npm run build --workspace=packages/emr-backend
+      - name: Integration configuration contracts
+        working-directory: packages/emr-backend
+        run: node scripts/ci-integration-config.cjs
+      - name: Core, specialist and maternity API regression tests
+        working-directory: packages/emr-backend
+        run: node scripts/ci-clinical-regression.cjs

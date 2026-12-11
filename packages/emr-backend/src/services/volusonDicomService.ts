@@ -1,3 +1,4 @@
+import { dicomConfig } from "../lib/integrationConfig";
 import prisma from "../lib/prisma";
 import { contentHash, externaliseImageUrl } from "../lib/inlineImages";
 import { Prisma } from "@prisma/client";
@@ -528,7 +529,8 @@ async function handleIncomingDicomFile(filePath: string) {
  * installed — logs a clear warning and leaves the manual import path as the
  * only way to bring scans in, rather than crashing the backend.
  */
-export function startVolusonDicomServer(port: number = 11112) {
+export function startVolusonDicomServer() {
+  const { aeTitle, port } = dicomConfig();
   if (storescpProcess) return;
 
   try {
@@ -539,7 +541,7 @@ export function startVolusonDicomServer(port: number = 11112) {
   }
 
   const proc = spawn("storescp", [
-    "--aetitle", "HORAMA_EMR",
+    "--aetitle", aeTitle,
     "--output-directory", DICOM_INCOMING_DIR,
     "--promiscuous", // accept any standard Storage SOP class, not just DCMTK's default list
     String(port),
@@ -548,7 +550,7 @@ export function startVolusonDicomServer(port: number = 11112) {
 
   proc.on("spawn", () => {
     listenerActive = true;
-    console.log(`📡 [GE Voluson DICOM Listener] storescp listening on TCP port ${port} (AE Title: HORAMA_EMR)`);
+    console.log(`📡 [GE Voluson DICOM Listener] storescp listening on TCP port ${port} (AE Title: ${aeTitle})`);
 
     watcher = chokidar.watch(DICOM_INCOMING_DIR, {
       ignoreInitial: true,
