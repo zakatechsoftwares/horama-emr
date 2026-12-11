@@ -44,6 +44,24 @@ async function main(){
  await post.mother(da,x.id,now,finding);await post.mother(docB,y.id,now,finding);
  await assert.rejects(()=>post.mother(da,x.id,now,finding),e=>e.status===409);
  const v=await extra.read(da,va.record.ancBookingId);assert.equal(v.pelvic.assessmentDate,null);assert.equal(v.pelvic.postnatalManagementPlan,finding.postnatalManagementPlan);
+ const {createNewbornObservations}=require("../server/newborn-observations.cjs"),neo=createNewbornObservations(db,{secret});
+ const obs={temperature:36.8,heartRate:140,respiratoryRate:40,spo2:98,bloodGlucose:3.5,weightG:3100,feedType:"Fictional feed",urine:false,apnoea:false,notes:"Synthetic newborn observation"};
+ const at=()=>new Date().toISOString(),req=randomUUID();
+ await assert.rejects(()=>neo.record(docB,first.id,at(),obs,randomUUID()),e=>e.status===404);
+ await assert.rejects(()=>neo.record(other,first.id,at(),obs,randomUUID()),e=>e.status===404);
+ await assert.rejects(()=>neo.record(da,second.id,at(),obs,randomUUID()),e=>e.status===409);
+ await assert.rejects(()=>neo.record(da,first.id,"2000-01-01T00:00:00Z",obs,randomUUID()),e=>e.status===400);
+ await assert.rejects(()=>neo.record(da,first.id,at(),{...obs,spo2:101},randomUUID()),e=>e.status===400);
+ const n=await neo.record(da,first.id,at(),obs,req);
+ assert.equal(n.newbornId,race.find(v=>v.status==="fulfilled").value.patientId);
+ await assert.rejects(()=>neo.record(da,first.id,at(),obs,req),e=>e.status===409);
+ await neo.record(docB,b.id,at(),{spo2:0,apnoea:true,notes:"Synthetic record only"},randomUUID());
+ const av=await neo.read(da,first.id),bv=await neo.read(docB,b.id);
+ assert.equal(av.observations.length,1);assert.equal(av.observations[0].findings.urine,false);
+ assert.equal(bv.observations[0].findings.spo2,0);assert.equal(bv.observations[0].findings.temperature,undefined);
+ await assert.rejects(()=>neo.read(nb,first.id),e=>e.status===404);
+ await assert.rejects(()=>direct(da,tx=>tx.$executeRaw`DELETE FROM cloud_emr.cloud_newborn_observations WHERE id=${n.id}`),e=>e.code==="P2010"&&String(e.meta?.code)==="42501");
+ console.log("[cloud-newborn-observations] PASS exact newborn linkage, timestamps, missing values, audit and tenant isolation");
  console.log("[cloud-postnatal] PASS live-birth linkage, stillbirth rejection, postnatal documentation and tenant isolation");
 }
 async function postList(auth){return direct(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.delivered_labour_worklist() AS result`)[0].result);}
