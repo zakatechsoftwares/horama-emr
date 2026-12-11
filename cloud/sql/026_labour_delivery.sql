@@ -146,7 +146,7 @@ BEGIN
   last_born:=born; latest:=greatest(latest,born);
   FOR k IN SELECT unnest(ARRAY['babyApgar1Min','babyApgar5Min','babyApgar10Min','bloodLossMl','secondStageDurationMin','immediatePostnatalPulse']) LOOP
    IF item->>k IS NOT NULL THEN
-    IF jsonb_typeof(item->k)<>'number' OR (item->>k)::numeric<>trunc((item->>k)::numeric) OR (item->>k)::numeric NOT BETWEEN 0 AND CASE WHEN k LIKE 'babyApgar%' THEN 10 WHEN k='immediatePostnatalPulse' THEN 350 ELSE 100000 END THEN RAISE EXCEPTION 'Invalid outcome measurement' USING ERRCODE='22023'; END IF;
+    IF jsonb_typeof(item->k)<>'number' OR (item->>k)::numeric<>trunc((item->>k)::numeric) OR (item->>k)::numeric NOT BETWEEN 0 AND (CASE WHEN k LIKE 'babyApgar%' THEN 10 WHEN k='immediatePostnatalPulse' THEN 350 ELSE 100000 END) THEN RAISE EXCEPTION 'Invalid outcome measurement' USING ERRCODE='22023'; END IF;
    END IF;
   END LOOP;
   IF item->>'babyBirthWeightG' IS NOT NULL AND (jsonb_typeof(item->'babyBirthWeightG')<>'number' OR (item->>'babyBirthWeightG')::numeric NOT BETWEEN 0.01 AND 9999.99) THEN RAISE EXCEPTION 'Invalid birth weight' USING ERRCODE='22023'; END IF;
