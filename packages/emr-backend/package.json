@@ -31,8 +31,7 @@
     "node-cron": "^3.0.3",
     "nodemailer": "10.6.6",
     "uuid": "^11.1.0",
-    "ws": "8.23.2",
-    "xlsx": "^0.18.5"
+    "ws": "8.23.2"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -48,6 +47,7 @@
     "prisma": "^5.22.0",
     "ts-node": "^10.9.1",
     "ts-node-dev": "^2.0.0",
-    "typescript": "^5.3.3"
+    "typescript": "^5.3.3",
+    "xlsx": "^0.18.5"
   }
 }
