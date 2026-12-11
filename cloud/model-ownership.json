@@ -1,0 +1,3182 @@
+{
+  "source": "packages/emr-backend/prisma/schema.prisma",
+  "sourceRevision": "3fa0fe245f2f72837bebbda7f5c0ebd138d1b61e",
+  "policy": "All existing clinical models provisionally hospital-owned; no clinical migration performed. Relation and scalar ID candidates require semantic review. Global platform identities separate from legacy User staff records.",
+  "models": [
+    {
+      "model": "User",
+      "table": "users",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id                      String                     @id @default(uuid())",
+        "staffId                 String                     @unique",
+        "email                   String                     @unique"
+      ],
+      "scalarIdCandidates": [
+        "staffId"
+      ]
+    },
+    {
+      "model": "RefreshToken",
+      "table": "refresh_tokens",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "user",
+          "target": "User",
+          "fields": [
+            "userId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id        String   @id @default(uuid())",
+        "token     String   @unique"
+      ],
+      "scalarIdCandidates": [
+        "userId"
+      ]
+    },
+    {
+      "model": "Patient",
+      "table": "patients",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "guardian",
+          "target": "Patient",
+          "fields": [
+            "guardianPatientId"
+          ]
+        },
+        {
+          "relation": "familyProfile",
+          "target": "FamilyProfile",
+          "fields": [
+            "familyProfileId"
+          ]
+        },
+        {
+          "relation": "corporateOrganization",
+          "target": "CorporateOrganization",
+          "fields": [
+            "corporateOrganizationId"
+          ]
+        },
+        {
+          "relation": "hmoCompany",
+          "target": "HmoCompany",
+          "fields": [
+            "hmoCompanyId"
+          ]
+        },
+        {
+          "relation": "registeredBy",
+          "target": "User",
+          "fields": [
+            "registeredById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                    String             @id @default(uuid())",
+        "hospitalNumber        String             @unique"
+      ],
+      "scalarIdCandidates": [
+        "guardianPatientId",
+        "hmoCompanyId",
+        "familyProfileId",
+        "corporateOrganizationId",
+        "registeredById"
+      ]
+    },
+    {
+      "model": "PatientDocument",
+      "table": "patient_documents",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "uploadedBy",
+          "target": "User",
+          "fields": [
+            "uploadedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id           String   @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "uploadedById"
+      ]
+    },
+    {
+      "model": "Visit",
+      "table": "visits",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "doctor",
+          "target": "User",
+          "fields": [
+            "doctorId"
+          ]
+        },
+        {
+          "relation": "nurse",
+          "target": "User",
+          "fields": [
+            "nurseId"
+          ]
+        },
+        {
+          "relation": "checkedInBy",
+          "target": "User",
+          "fields": [
+            "checkedInById"
+          ]
+        },
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id             String        @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "doctorId",
+        "nurseId",
+        "checkedInById"
+      ]
+    },
+    {
+      "model": "VitalSigns",
+      "table": "vital_signs",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "recordedBy",
+          "target": "User",
+          "fields": [
+            "recordedById"
+          ]
+        },
+        {
+          "relation": "visit",
+          "target": "Visit",
+          "fields": [
+            "visitId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                     String   @id @default(uuid())",
+        "visitId                String   @unique"
+      ],
+      "scalarIdCandidates": [
+        "visitId",
+        "recordedById"
+      ]
+    },
+    {
+      "model": "LabParameter",
+      "table": "lab_parameters",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id              String               @id @default(uuid())",
+        "name            String               @unique"
+      ],
+      "scalarIdCandidates": []
+    },
+    {
+      "model": "LabReferenceRange",
+      "table": "lab_reference_ranges",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "labParameter",
+          "target": "LabParameter",
+          "fields": [
+            "labParameterId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id             String       @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "labParameterId"
+      ]
+    },
+    {
+      "model": "Antibiotic",
+      "table": "antibiotics",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id        String   @id @default(uuid())",
+        "name      String   @unique"
+      ],
+      "scalarIdCandidates": []
+    },
+    {
+      "model": "ServiceLabParameter",
+      "table": "service_lab_parameters",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "service",
+          "target": "Service",
+          "fields": [
+            "serviceId"
+          ]
+        },
+        {
+          "relation": "labParameter",
+          "target": "LabParameter",
+          "fields": [
+            "labParameterId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id             String       @id @default(uuid())",
+        "@@unique([serviceId, labParameterId])"
+      ],
+      "scalarIdCandidates": [
+        "serviceId",
+        "labParameterId"
+      ]
+    },
+    {
+      "model": "Encounter",
+      "table": "encounters",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "ancService",
+          "target": "Service",
+          "fields": [
+            "ancServiceId"
+          ]
+        },
+        {
+          "relation": "admission",
+          "target": "Admission",
+          "fields": [
+            "admissionId"
+          ]
+        },
+        {
+          "relation": "createdBy",
+          "target": "User",
+          "fields": [
+            "createdById"
+          ]
+        },
+        {
+          "relation": "doctor",
+          "target": "User",
+          "fields": [
+            "doctorId"
+          ]
+        },
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "visit",
+          "target": "Visit",
+          "fields": [
+            "visitId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                           String            @id @default(uuid())",
+        "visitId                      String?           @unique"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "visitId",
+        "doctorId",
+        "createdById",
+        "admissionId",
+        "ancServiceId"
+      ]
+    },
+    {
+      "model": "Prescription",
+      "table": "prescriptions",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "doctor",
+          "target": "User",
+          "fields": [
+            "doctorId"
+          ]
+        },
+        {
+          "relation": "encounter",
+          "target": "Encounter",
+          "fields": [
+            "encounterId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id          String             @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "encounterId",
+        "patientId",
+        "doctorId"
+      ]
+    },
+    {
+      "model": "PrescriptionLine",
+      "table": "prescription_lines",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "drugItem",
+          "target": "DrugItem",
+          "fields": [
+            "drugItemId"
+          ]
+        },
+        {
+          "relation": "prescription",
+          "target": "Prescription",
+          "fields": [
+            "prescriptionId"
+          ]
+        },
+        {
+          "relation": "parent",
+          "target": "PrescriptionLine",
+          "fields": [
+            "parentLineId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id              String                     @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "prescriptionId",
+        "drugItemId",
+        "parentLineId",
+        "regimenGroupId"
+      ]
+    },
+    {
+      "model": "Investigation",
+      "table": "investigations",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "encounter",
+          "target": "Encounter",
+          "fields": [
+            "encounterId"
+          ]
+        },
+        {
+          "relation": "orderedBy",
+          "target": "User",
+          "fields": [
+            "orderedById"
+          ]
+        },
+        {
+          "relation": "service",
+          "target": "Service",
+          "fields": [
+            "serviceId"
+          ]
+        },
+        {
+          "relation": "tech",
+          "target": "User",
+          "fields": [
+            "techId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id          String              @id @default(uuid())",
+        "labResultNo String?  @unique"
+      ],
+      "scalarIdCandidates": [
+        "encounterId",
+        "patientId",
+        "serviceId",
+        "orderedById",
+        "techId"
+      ]
+    },
+    {
+      "model": "Ward",
+      "table": "wards",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "service",
+          "target": "Service",
+          "fields": [
+            "serviceId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id          String      @id @default(uuid())",
+        "name        String      @unique"
+      ],
+      "scalarIdCandidates": [
+        "serviceId"
+      ]
+    },
+    {
+      "model": "Bed",
+      "table": "beds",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "ward",
+          "target": "Ward",
+          "fields": [
+            "wardId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id         String      @id @default(uuid())",
+        "@@unique([wardId, bedNo])"
+      ],
+      "scalarIdCandidates": [
+        "wardId"
+      ]
+    },
+    {
+      "model": "Admission",
+      "table": "admissions",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "admittedBy",
+          "target": "User",
+          "fields": [
+            "admittedById"
+          ]
+        },
+        {
+          "relation": "bed",
+          "target": "Bed",
+          "fields": [
+            "bedId"
+          ]
+        },
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "ward",
+          "target": "Ward",
+          "fields": [
+            "wardId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                 String            @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "encounterId",
+        "wardId",
+        "bedId",
+        "admittedById"
+      ]
+    },
+    {
+      "model": "Service",
+      "table": "services",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id             String          @id @default(uuid())",
+        "name           String          @unique",
+        "code           String?         @unique"
+      ],
+      "scalarIdCandidates": []
+    },
+    {
+      "model": "DrugItem",
+      "table": "drug_items",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id                String             @id @default(uuid())",
+        "sku               String?            @unique"
+      ],
+      "scalarIdCandidates": []
+    },
+    {
+      "model": "StoreStock",
+      "table": "store_stock",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "drugItem",
+          "target": "DrugItem",
+          "fields": [
+            "drugItemId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id         String   @id @default(uuid())",
+        "drugItemId String   @unique"
+      ],
+      "scalarIdCandidates": [
+        "drugItemId"
+      ]
+    },
+    {
+      "model": "ShopStock",
+      "table": "shop_stock",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "drugItem",
+          "target": "DrugItem",
+          "fields": [
+            "drugItemId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id         String   @id @default(uuid())",
+        "drugItemId String   @unique"
+      ],
+      "scalarIdCandidates": [
+        "drugItemId"
+      ]
+    },
+    {
+      "model": "StockReceipt",
+      "table": "stock_receipts",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "drugItem",
+          "target": "DrugItem",
+          "fields": [
+            "drugItemId"
+          ]
+        },
+        {
+          "relation": "receivedBy",
+          "target": "User",
+          "fields": [
+            "receivedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id           String    @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "drugItemId",
+        "receivedById"
+      ]
+    },
+    {
+      "model": "StockTransfer",
+      "table": "stock_transfers",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "drugItem",
+          "target": "DrugItem",
+          "fields": [
+            "drugItemId"
+          ]
+        },
+        {
+          "relation": "transferredBy",
+          "target": "User",
+          "fields": [
+            "transferredById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id              String   @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "drugItemId",
+        "transferredById"
+      ]
+    },
+    {
+      "model": "Dispense",
+      "table": "dispenses",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "dispensedBy",
+          "target": "User",
+          "fields": [
+            "dispensedById"
+          ]
+        },
+        {
+          "relation": "prescriptionLine",
+          "target": "PrescriptionLine",
+          "fields": [
+            "prescriptionLineId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                 String           @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "prescriptionLineId",
+        "dispensedById"
+      ]
+    },
+    {
+      "model": "StockAlert",
+      "table": "stock_alerts",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "drugItem",
+          "target": "DrugItem",
+          "fields": [
+            "drugItemId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id         String         @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "drugItemId"
+      ]
+    },
+    {
+      "model": "StockDisposal",
+      "table": "stock_disposals",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "drugItem",
+          "target": "DrugItem",
+          "fields": [
+            "drugItemId"
+          ]
+        },
+        {
+          "relation": "disposedBy",
+          "target": "User",
+          "fields": [
+            "disposedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id             String    @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "drugItemId",
+        "stockReceiptId",
+        "disposedById"
+      ]
+    },
+    {
+      "model": "Invoice",
+      "table": "invoices",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "clearedBy",
+          "target": "User",
+          "fields": [
+            "clearedById"
+          ]
+        },
+        {
+          "relation": "encounter",
+          "target": "Encounter",
+          "fields": [
+            "encounterId"
+          ]
+        },
+        {
+          "relation": "visit",
+          "target": "Visit",
+          "fields": [
+            "visitId"
+          ]
+        },
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                     String                  @id @default(uuid())",
+        "invoiceNo              String                  @unique",
+        "encounterId            String?                 @unique",
+        "visitId                String?                 @unique"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "encounterId",
+        "visitId",
+        "clearedById"
+      ]
+    },
+    {
+      "model": "DebtReminderLog",
+      "table": "debt_reminder_logs",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "invoice",
+          "target": "Invoice",
+          "fields": [
+            "invoiceId"
+          ]
+        },
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id        String   @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "invoiceId",
+        "patientId"
+      ]
+    },
+    {
+      "model": "InvoiceLine",
+      "table": "invoice_lines",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "drugItem",
+          "target": "DrugItem",
+          "fields": [
+            "drugItemId"
+          ]
+        },
+        {
+          "relation": "hmoAuthorization",
+          "target": "HmoAuthorization",
+          "fields": [
+            "hmoAuthorizationId"
+          ]
+        },
+        {
+          "relation": "invoice",
+          "target": "Invoice",
+          "fields": [
+            "invoiceId"
+          ]
+        },
+        {
+          "relation": "service",
+          "target": "Service",
+          "fields": [
+            "serviceId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                 String            @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "invoiceId",
+        "serviceId",
+        "drugItemId",
+        "hmoAuthorizationId"
+      ]
+    },
+    {
+      "model": "Payment",
+      "table": "payments",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "invoice",
+          "target": "Invoice",
+          "fields": [
+            "invoiceId"
+          ]
+        },
+        {
+          "relation": "processedBy",
+          "target": "User",
+          "fields": [
+            "processedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id            String        @id @default(uuid())",
+        "receiptNo     String        @unique"
+      ],
+      "scalarIdCandidates": [
+        "invoiceId",
+        "processedById"
+      ]
+    },
+    {
+      "model": "DiscountRequest",
+      "table": "discount_requests",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "approvedBy",
+          "target": "User",
+          "fields": [
+            "approvedById"
+          ]
+        },
+        {
+          "relation": "invoice",
+          "target": "Invoice",
+          "fields": [
+            "invoiceId"
+          ]
+        },
+        {
+          "relation": "requestedBy",
+          "target": "User",
+          "fields": [
+            "requestedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id            String         @id @default(uuid())",
+        "invoiceId     String         @unique"
+      ],
+      "scalarIdCandidates": [
+        "invoiceId",
+        "requestedById",
+        "approvedById"
+      ]
+    },
+    {
+      "model": "PartPaymentRequest",
+      "table": "part_payment_requests",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "approvedBy",
+          "target": "User",
+          "fields": [
+            "approvedById"
+          ]
+        },
+        {
+          "relation": "invoice",
+          "target": "Invoice",
+          "fields": [
+            "invoiceId"
+          ]
+        },
+        {
+          "relation": "requestedBy",
+          "target": "User",
+          "fields": [
+            "requestedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id            String         @id @default(uuid())",
+        "invoiceId     String         @unique"
+      ],
+      "scalarIdCandidates": [
+        "invoiceId",
+        "requestedById",
+        "approvedById"
+      ]
+    },
+    {
+      "model": "WardClearanceRequest",
+      "table": "ward_clearance_requests",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "approvedBy",
+          "target": "User",
+          "fields": [
+            "approvedById"
+          ]
+        },
+        {
+          "relation": "invoice",
+          "target": "Invoice",
+          "fields": [
+            "invoiceId"
+          ]
+        },
+        {
+          "relation": "requestedBy",
+          "target": "User",
+          "fields": [
+            "requestedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id            String         @id @default(uuid())",
+        "invoiceId     String         @unique"
+      ],
+      "scalarIdCandidates": [
+        "invoiceId",
+        "requestedById",
+        "approvedById"
+      ]
+    },
+    {
+      "model": "InsuranceClaim",
+      "table": "insurance_claims",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "invoice",
+          "target": "Invoice",
+          "fields": [
+            "invoiceId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                 String               @id @default(uuid())",
+        "invoiceId          String?              @unique"
+      ],
+      "scalarIdCandidates": [
+        "invoiceId",
+        "hmoCompanyId"
+      ]
+    },
+    {
+      "model": "InsuranceClaimLine",
+      "table": "insurance_claim_lines",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "claim",
+          "target": "InsuranceClaim",
+          "fields": [
+            "claimId"
+          ]
+        },
+        {
+          "relation": "invoiceLine",
+          "target": "InvoiceLine",
+          "fields": [
+            "invoiceLineId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id            String          @id @default(uuid())",
+        "invoiceLineId String?         @unique"
+      ],
+      "scalarIdCandidates": [
+        "claimId",
+        "invoiceLineId"
+      ]
+    },
+    {
+      "model": "Notification",
+      "table": "notifications",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "user",
+          "target": "User",
+          "fields": [
+            "userId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id        String           @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "userId"
+      ]
+    },
+    {
+      "model": "AuditLog",
+      "table": "audit_logs",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "user",
+          "target": "User",
+          "fields": [
+            "userId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id        String   @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "userId",
+        "entityId"
+      ]
+    },
+    {
+      "model": "InpatientVitals",
+      "table": "inpatient_vitals",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "admission",
+          "target": "Admission",
+          "fields": [
+            "admissionId"
+          ]
+        },
+        {
+          "relation": "recordedBy",
+          "target": "User",
+          "fields": [
+            "recordedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                     String    @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "admissionId",
+        "recordedById"
+      ]
+    },
+    {
+      "model": "MedicationAdministration",
+      "table": "medication_administrations",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "administeredBy",
+          "target": "User",
+          "fields": [
+            "administeredById"
+          ]
+        },
+        {
+          "relation": "prescriptionLine",
+          "target": "PrescriptionLine",
+          "fields": [
+            "prescriptionLineId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                 String               @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "prescriptionLineId",
+        "administeredById"
+      ]
+    },
+    {
+      "model": "HmoCompany",
+      "table": "hmo_companies",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id             String             @id @default(uuid())",
+        "name           String             @unique"
+      ],
+      "scalarIdCandidates": []
+    },
+    {
+      "model": "FamilyProfile",
+      "table": "family_profiles",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id                     String                  @id @default(uuid())"
+      ],
+      "scalarIdCandidates": []
+    },
+    {
+      "model": "FamilyTransaction",
+      "table": "family_transactions",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "familyProfile",
+          "target": "FamilyProfile",
+          "fields": [
+            "familyProfileId"
+          ]
+        },
+        {
+          "relation": "processedBy",
+          "target": "User",
+          "fields": [
+            "processedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id              String          @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "familyProfileId",
+        "processedById"
+      ]
+    },
+    {
+      "model": "PatientWalletTransaction",
+      "table": "patient_wallet_transactions",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "processedBy",
+          "target": "User",
+          "fields": [
+            "processedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id            String          @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "processedById"
+      ]
+    },
+    {
+      "model": "CorporateOrganization",
+      "table": "corporate_organizations",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id                     String                  @id @default(uuid())",
+        "name                   String                  @unique"
+      ],
+      "scalarIdCandidates": []
+    },
+    {
+      "model": "CorporateTransaction",
+      "table": "corporate_transactions",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "corporateOrganization",
+          "target": "CorporateOrganization",
+          "fields": [
+            "corporateOrganizationId"
+          ]
+        },
+        {
+          "relation": "processedBy",
+          "target": "User",
+          "fields": [
+            "processedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                     String                  @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "corporateOrganizationId",
+        "processedById"
+      ]
+    },
+    {
+      "model": "HmoAuthorization",
+      "table": "hmo_authorizations",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "hmoCompany",
+          "target": "HmoCompany",
+          "fields": [
+            "hmoCompanyId"
+          ]
+        },
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id               String        @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "hmoCompanyId",
+        "serviceId"
+      ]
+    },
+    {
+      "model": "ExemptionRequest",
+      "table": "exemption_requests",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "approvedBy",
+          "target": "User",
+          "fields": [
+            "approvedById"
+          ]
+        },
+        {
+          "relation": "invoice",
+          "target": "Invoice",
+          "fields": [
+            "invoiceId"
+          ]
+        },
+        {
+          "relation": "requestedBy",
+          "target": "User",
+          "fields": [
+            "requestedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id            String         @id @default(uuid())",
+        "invoiceId     String         @unique"
+      ],
+      "scalarIdCandidates": [
+        "invoiceId",
+        "requestedById",
+        "approvedById"
+      ]
+    },
+    {
+      "model": "PurchaseRequisition",
+      "table": "purchase_requisitions",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "expense",
+          "target": "Expense",
+          "fields": [
+            "expenseId"
+          ]
+        },
+        {
+          "relation": "dedicatedAccount",
+          "target": "DedicatedAccount",
+          "fields": [
+            "dedicatedAccountId"
+          ]
+        },
+        {
+          "relation": "requestedBy",
+          "target": "User",
+          "fields": [
+            "requestedById"
+          ]
+        },
+        {
+          "relation": "reviewedBy",
+          "target": "User",
+          "fields": [
+            "reviewedById"
+          ]
+        },
+        {
+          "relation": "receiptVerifiedBy",
+          "target": "User",
+          "fields": [
+            "receiptVerifiedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id              String         @id @default(uuid())",
+        "expenseId           String?        @unique"
+      ],
+      "scalarIdCandidates": [
+        "requestedById",
+        "reviewedById",
+        "dedicatedAccountId",
+        "receiptVerifiedById",
+        "expenseId"
+      ]
+    },
+    {
+      "model": "DedicatedAccount",
+      "table": "dedicated_accounts",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id            String   @id @default(uuid())"
+      ],
+      "scalarIdCandidates": []
+    },
+    {
+      "model": "MoniepointTransaction",
+      "table": "moniepoint_transactions",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "familyProfile",
+          "target": "FamilyProfile",
+          "fields": [
+            "familyProfileId"
+          ]
+        },
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "invoice",
+          "target": "Invoice",
+          "fields": [
+            "invoiceId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id              String         @id @default(uuid())",
+        "transactionRef  String         @unique"
+      ],
+      "scalarIdCandidates": [
+        "invoiceId",
+        "familyProfileId",
+        "patientId"
+      ]
+    },
+    {
+      "model": "OperationNote",
+      "table": "operation_notes",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "admission",
+          "target": "Admission",
+          "fields": [
+            "admissionId"
+          ]
+        },
+        {
+          "relation": "encounter",
+          "target": "Encounter",
+          "fields": [
+            "encounterId"
+          ]
+        },
+        {
+          "relation": "createdBy",
+          "target": "User",
+          "fields": [
+            "createdById"
+          ]
+        },
+        {
+          "relation": "periOperativeNurse",
+          "target": "User",
+          "fields": [
+            "periOperativeNurseId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                   String     @id @default(uuid())",
+        "encounterId          String?    @unique"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "admissionId",
+        "encounterId",
+        "periOperativeNurseId",
+        "createdById"
+      ]
+    },
+    {
+      "model": "OperationNoteImage",
+      "table": "operation_note_images",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "operationNote",
+          "target": "OperationNote",
+          "fields": [
+            "operationNoteId"
+          ]
+        },
+        {
+          "relation": "uploadedBy",
+          "target": "User",
+          "fields": [
+            "uploadedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id              String        @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "operationNoteId",
+        "uploadedById"
+      ]
+    },
+    {
+      "model": "TheaterRoom",
+      "table": "theater_rooms",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id          String        @id @default(uuid())",
+        "name        String        @unique"
+      ],
+      "scalarIdCandidates": []
+    },
+    {
+      "model": "TheaterCase",
+      "table": "theater_cases",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "encounter",
+          "target": "Encounter",
+          "fields": [
+            "encounterId"
+          ]
+        },
+        {
+          "relation": "admission",
+          "target": "Admission",
+          "fields": [
+            "admissionId"
+          ]
+        },
+        {
+          "relation": "theaterRoom",
+          "target": "TheaterRoom",
+          "fields": [
+            "theaterRoomId"
+          ]
+        },
+        {
+          "relation": "surgeon",
+          "target": "User",
+          "fields": [
+            "surgeonId"
+          ]
+        },
+        {
+          "relation": "anaesthetist",
+          "target": "User",
+          "fields": [
+            "anaesthetistId"
+          ]
+        },
+        {
+          "relation": "scrubNurse",
+          "target": "User",
+          "fields": [
+            "scrubNurseId"
+          ]
+        },
+        {
+          "relation": "circulatingNurse",
+          "target": "User",
+          "fields": [
+            "circulatingNurseId"
+          ]
+        },
+        {
+          "relation": "signInConfirmedBy",
+          "target": "User",
+          "fields": [
+            "signInConfirmedById"
+          ]
+        },
+        {
+          "relation": "timeOutConfirmedBy",
+          "target": "User",
+          "fields": [
+            "timeOutConfirmedById"
+          ]
+        },
+        {
+          "relation": "signOutConfirmedBy",
+          "target": "User",
+          "fields": [
+            "signOutConfirmedById"
+          ]
+        },
+        {
+          "relation": "createdBy",
+          "target": "User",
+          "fields": [
+            "createdById"
+          ]
+        },
+        {
+          "relation": "operationNote",
+          "target": "OperationNote",
+          "fields": [
+            "operationNoteId"
+          ]
+        },
+        {
+          "relation": "labourRecord",
+          "target": "LabourRecord",
+          "fields": [
+            "labourRecordId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                   String            @id @default(uuid())",
+        "operationNoteId       String?           @unique"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "encounterId",
+        "admissionId",
+        "theaterRoomId",
+        "surgeonId",
+        "anaesthetistId",
+        "scrubNurseId",
+        "circulatingNurseId",
+        "signInConfirmedById",
+        "timeOutConfirmedById",
+        "signOutConfirmedById",
+        "operationNoteId",
+        "createdById",
+        "labourRecordId",
+        "autoOrderedServiceId",
+        "billingInvoiceLineId"
+      ]
+    },
+    {
+      "model": "AnaesthesiaRecord",
+      "table": "anaesthesia_records",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "theaterCase",
+          "target": "TheaterCase",
+          "fields": [
+            "theaterCaseId"
+          ]
+        },
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "anaesthetist",
+          "target": "User",
+          "fields": [
+            "anaesthetistId"
+          ]
+        },
+        {
+          "relation": "createdBy",
+          "target": "User",
+          "fields": [
+            "createdById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                   String    @id @default(uuid())",
+        "theaterCaseId        String    @unique"
+      ],
+      "scalarIdCandidates": [
+        "theaterCaseId",
+        "patientId",
+        "anaesthetistId",
+        "createdById"
+      ]
+    },
+    {
+      "model": "AnaesthesiaObservation",
+      "table": "anaesthesia_observations",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "anaesthesiaRecord",
+          "target": "AnaesthesiaRecord",
+          "fields": [
+            "anaesthesiaRecordId"
+          ]
+        },
+        {
+          "relation": "recordedBy",
+          "target": "User",
+          "fields": [
+            "recordedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                   String    @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "anaesthesiaRecordId",
+        "recordedById"
+      ]
+    },
+    {
+      "model": "AnaesthesiaEvent",
+      "table": "anaesthesia_events",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "anaesthesiaRecord",
+          "target": "AnaesthesiaRecord",
+          "fields": [
+            "anaesthesiaRecordId"
+          ]
+        },
+        {
+          "relation": "recordedBy",
+          "target": "User",
+          "fields": [
+            "recordedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                   String               @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "anaesthesiaRecordId",
+        "recordedById"
+      ]
+    },
+    {
+      "model": "Appointment",
+      "table": "appointments",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "doctor",
+          "target": "User",
+          "fields": [
+            "doctorId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id        String            @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "doctorId"
+      ]
+    },
+    {
+      "model": "SupplierPurchaseOrder",
+      "table": "supplier_purchase_orders",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "createdBy",
+          "target": "User",
+          "fields": [
+            "createdById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id              String         @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "createdById"
+      ]
+    },
+    {
+      "model": "SupplierPurchaseOrderLine",
+      "table": "supplier_purchase_order_lines",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "purchaseOrder",
+          "target": "SupplierPurchaseOrder",
+          "fields": [
+            "supplierPurchaseOrderId"
+          ]
+        },
+        {
+          "relation": "drugItem",
+          "target": "DrugItem",
+          "fields": [
+            "drugItemId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                      String                @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "supplierPurchaseOrderId",
+        "drugItemId"
+      ]
+    },
+    {
+      "model": "AncBooking",
+      "table": "anc_bookings",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                 String    @id @default(uuid())",
+        "ancNumber          String    @unique // e.g. ANC/2026/0001"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "bookingOfficerId"
+      ]
+    },
+    {
+      "model": "AncMedicalHistory",
+      "table": "anc_medical_history",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "booking",
+          "target": "AncBooking",
+          "fields": [
+            "bookingId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                       String     @id @default(uuid())",
+        "bookingId                String     @unique"
+      ],
+      "scalarIdCandidates": [
+        "bookingId"
+      ]
+    },
+    {
+      "model": "AncPreviousPregnancy",
+      "table": "anc_previous_pregnancies",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "booking",
+          "target": "AncBooking",
+          "fields": [
+            "bookingId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                       String     @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "bookingId"
+      ]
+    },
+    {
+      "model": "AncPrimaryAssessment",
+      "table": "anc_primary_assessments",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "booking",
+          "target": "AncBooking",
+          "fields": [
+            "bookingId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                       String     @id @default(uuid())",
+        "bookingId                String     @unique"
+      ],
+      "scalarIdCandidates": [
+        "bookingId",
+        "assessedById",
+        "billingEncounterId"
+      ]
+    },
+    {
+      "model": "AncFollowupVisit",
+      "table": "anc_followup_visits",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "booking",
+          "target": "AncBooking",
+          "fields": [
+            "bookingId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                       String     @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "bookingId",
+        "seenById"
+      ]
+    },
+    {
+      "model": "AncPelvicAssessment",
+      "table": "anc_pelvic_assessments",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "booking",
+          "target": "AncBooking",
+          "fields": [
+            "bookingId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                       String     @id @default(uuid())",
+        "bookingId                String     @unique"
+      ],
+      "scalarIdCandidates": [
+        "bookingId",
+        "postnatalBillingEncounterId"
+      ]
+    },
+    {
+      "model": "LabourRecord",
+      "table": "labour_records",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "ancBooking",
+          "target": "AncBooking",
+          "fields": [
+            "ancBookingId"
+          ]
+        },
+        {
+          "relation": "admission",
+          "target": "Admission",
+          "fields": [
+            "admissionId"
+          ]
+        },
+        {
+          "relation": "createdBy",
+          "target": "User",
+          "fields": [
+            "createdById"
+          ]
+        },
+        {
+          "relation": "attendingMidwife",
+          "target": "User",
+          "fields": [
+            "attendingMidwifeId"
+          ]
+        },
+        {
+          "relation": "attendingDoctor",
+          "target": "User",
+          "fields": [
+            "attendingDoctorId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                        String       @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "ancBookingId",
+        "admissionId",
+        "createdById",
+        "attendingMidwifeId",
+        "attendingDoctorId",
+        "previousWardId",
+        "previousBedId"
+      ]
+    },
+    {
+      "model": "LabourObservation",
+      "table": "labour_observations",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "labourRecord",
+          "target": "LabourRecord",
+          "fields": [
+            "labourRecordId"
+          ]
+        },
+        {
+          "relation": "recordedBy",
+          "target": "User",
+          "fields": [
+            "recordedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                       String       @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "labourRecordId",
+        "recordedById",
+        "alertActionedById"
+      ]
+    },
+    {
+      "model": "LabourDeliveryOutcome",
+      "table": "labour_delivery_outcome",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "labourRecord",
+          "target": "LabourRecord",
+          "fields": [
+            "labourRecordId"
+          ]
+        },
+        {
+          "relation": "deliveredBy",
+          "target": "User",
+          "fields": [
+            "deliveredById"
+          ]
+        },
+        {
+          "relation": "babyPatient",
+          "target": "Patient",
+          "fields": [
+            "babyPatientId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                       String       @id @default(uuid())",
+        "babyPatientId            String?      @unique"
+      ],
+      "scalarIdCandidates": [
+        "labourRecordId",
+        "deliveredById",
+        "babyPatientId"
+      ]
+    },
+    {
+      "model": "LabourAlertLog",
+      "table": "labour_alerts_log",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "labourRecord",
+          "target": "LabourRecord",
+          "fields": [
+            "labourRecordId"
+          ]
+        },
+        {
+          "relation": "observation",
+          "target": "LabourObservation",
+          "fields": [
+            "observationId"
+          ]
+        },
+        {
+          "relation": "acknowledgedBy",
+          "target": "User",
+          "fields": [
+            "acknowledgedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                       String       @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "labourRecordId",
+        "observationId",
+        "acknowledgedById"
+      ]
+    },
+    {
+      "model": "HmoEmailLog",
+      "table": "hmo_email_logs",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "invoice",
+          "target": "Invoice",
+          "fields": [
+            "invoiceId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id          String   @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "invoiceId"
+      ]
+    },
+    {
+      "model": "Expense",
+      "table": "expenses",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "recordedBy",
+          "target": "User",
+          "fields": [
+            "recordedById"
+          ]
+        },
+        {
+          "relation": "approvedBy",
+          "target": "User",
+          "fields": [
+            "approvedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id             String        @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "recordedById",
+        "approvedById"
+      ]
+    },
+    {
+      "model": "Payroll",
+      "table": "payrolls",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "user",
+          "target": "User",
+          "fields": [
+            "userId"
+          ]
+        },
+        {
+          "relation": "approvedBy",
+          "target": "User",
+          "fields": [
+            "approvedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id             String        @id @default(uuid())",
+        "@@unique([userId, monthYear])"
+      ],
+      "scalarIdCandidates": [
+        "userId",
+        "approvedById"
+      ]
+    },
+    {
+      "model": "ExpenseComment",
+      "table": "expense_comments",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "expense",
+          "target": "Expense",
+          "fields": [
+            "expenseId"
+          ]
+        },
+        {
+          "relation": "user",
+          "target": "User",
+          "fields": [
+            "userId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id              String   @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "expenseId",
+        "userId"
+      ]
+    },
+    {
+      "model": "RequisitionComment",
+      "table": "requisition_comments",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "requisition",
+          "target": "PurchaseRequisition",
+          "fields": [
+            "requisitionId"
+          ]
+        },
+        {
+          "relation": "user",
+          "target": "User",
+          "fields": [
+            "userId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id              String               @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "requisitionId",
+        "userId"
+      ]
+    },
+    {
+      "model": "AppSetting",
+      "table": "AppSetting",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id        String   @id @default(uuid())",
+        "key       String   @unique"
+      ],
+      "scalarIdCandidates": []
+    },
+    {
+      "model": "ProcedureConsent",
+      "table": "procedure_consents",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "admission",
+          "target": "Admission",
+          "fields": [
+            "admissionId"
+          ]
+        },
+        {
+          "relation": "encounter",
+          "target": "Encounter",
+          "fields": [
+            "encounterId"
+          ]
+        },
+        {
+          "relation": "createdBy",
+          "target": "User",
+          "fields": [
+            "createdById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                    String               @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "admissionId",
+        "encounterId",
+        "createdById"
+      ]
+    },
+    {
+      "model": "MortalityRecord",
+      "table": "mortality_records",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "recordedBy",
+          "target": "User",
+          "fields": [
+            "recordedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id             String   @id @default(uuid())",
+        "patientId      String   @unique"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "recordedById"
+      ]
+    },
+    {
+      "model": "HandoverNote",
+      "table": "handover_notes",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "submittedBy",
+          "target": "User",
+          "fields": [
+            "submittedById"
+          ]
+        },
+        {
+          "relation": "takenOverBy",
+          "target": "User",
+          "fields": [
+            "takenOverById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id              String   @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "submittedById",
+        "takenOverById"
+      ]
+    },
+    {
+      "model": "IncidentReport",
+      "table": "incident_reports",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "reportedBy",
+          "target": "User",
+          "fields": [
+            "reportedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id              String             @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "reportedById"
+      ]
+    },
+    {
+      "model": "IncidentResponse",
+      "table": "incident_responses",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "incident",
+          "target": "IncidentReport",
+          "fields": [
+            "incidentId"
+          ]
+        },
+        {
+          "relation": "respondedBy",
+          "target": "User",
+          "fields": [
+            "respondedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id              String         @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "incidentId",
+        "respondedById"
+      ]
+    },
+    {
+      "model": "MedicalReport",
+      "table": "medical_reports",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "doctor",
+          "target": "User",
+          "fields": [
+            "doctorId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                String   @id @default(uuid())",
+        "certificateNo    String   @unique"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "doctorId",
+        "billId",
+        "visitId"
+      ]
+    },
+    {
+      "model": "BirthCertificate",
+      "table": "birth_certificates",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "motherPatient",
+          "target": "Patient",
+          "fields": [
+            "motherPatientId"
+          ]
+        },
+        {
+          "relation": "attendingDoctor",
+          "target": "User",
+          "fields": [
+            "attendingDoctorId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                String   @id @default(uuid())",
+        "certificateNo    String   @unique"
+      ],
+      "scalarIdCandidates": [
+        "motherPatientId",
+        "attendingDoctorId",
+        "issuedById",
+        "billId",
+        "visitId"
+      ]
+    },
+    {
+      "model": "DeathCertificate",
+      "table": "death_certificates",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "certifyingDoctor",
+          "target": "User",
+          "fields": [
+            "certifyingDoctorId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                 String   @id @default(uuid())",
+        "certificateNo     String   @unique"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "certifyingDoctorId",
+        "issuedById",
+        "billId",
+        "visitId"
+      ]
+    },
+    {
+      "model": "DutyRoster",
+      "table": "duty_rosters",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "user",
+          "target": "User",
+          "fields": [
+            "userId"
+          ]
+        },
+        {
+          "relation": "createdBy",
+          "target": "User",
+          "fields": [
+            "createdById"
+          ]
+        },
+        {
+          "relation": "updatedBy",
+          "target": "User",
+          "fields": [
+            "updatedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id            String   @id @default(uuid())",
+        "@@unique([userId, date])"
+      ],
+      "scalarIdCandidates": [
+        "userId",
+        "createdById",
+        "updatedById"
+      ]
+    },
+    {
+      "model": "BloodUnit",
+      "table": "blood_units",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "receivedBy",
+          "target": "User",
+          "fields": [
+            "receivedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                 String           @id @default(uuid())",
+        "unitNumber         String           @unique"
+      ],
+      "scalarIdCandidates": [
+        "receivedById"
+      ]
+    },
+    {
+      "model": "TransfusionRequest",
+      "table": "transfusion_requests",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "encounter",
+          "target": "Encounter",
+          "fields": [
+            "encounterId"
+          ]
+        },
+        {
+          "relation": "admission",
+          "target": "Admission",
+          "fields": [
+            "admissionId"
+          ]
+        },
+        {
+          "relation": "requestedBy",
+          "target": "User",
+          "fields": [
+            "requestedById"
+          ]
+        },
+        {
+          "relation": "authorizedBy",
+          "target": "User",
+          "fields": [
+            "authorizedById"
+          ]
+        },
+        {
+          "relation": "service",
+          "target": "Service",
+          "fields": [
+            "serviceId"
+          ]
+        },
+        {
+          "relation": "invoiceLine",
+          "target": "InvoiceLine",
+          "fields": [
+            "invoiceLineId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                 String                    @id @default(uuid())",
+        "invoiceLineId      String?                   @unique"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "encounterId",
+        "admissionId",
+        "requestedById",
+        "serviceId",
+        "invoiceLineId",
+        "authorizedById"
+      ]
+    },
+    {
+      "model": "BloodCrossMatch",
+      "table": "blood_cross_matches",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "request",
+          "target": "TransfusionRequest",
+          "fields": [
+            "requestId"
+          ]
+        },
+        {
+          "relation": "bloodUnit",
+          "target": "BloodUnit",
+          "fields": [
+            "bloodUnitId"
+          ]
+        },
+        {
+          "relation": "performedBy",
+          "target": "User",
+          "fields": [
+            "performedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                String            @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "requestId",
+        "bloodUnitId",
+        "performedById"
+      ]
+    },
+    {
+      "model": "TransfusionRecord",
+      "table": "transfusion_records",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "request",
+          "target": "TransfusionRequest",
+          "fields": [
+            "requestId"
+          ]
+        },
+        {
+          "relation": "bloodUnit",
+          "target": "BloodUnit",
+          "fields": [
+            "bloodUnitId"
+          ]
+        },
+        {
+          "relation": "administeredBy",
+          "target": "User",
+          "fields": [
+            "administeredById"
+          ]
+        },
+        {
+          "relation": "witnessedBy",
+          "target": "User",
+          "fields": [
+            "witnessedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                   String                        @id @default(uuid())",
+        "bloodUnitId          String                        @unique"
+      ],
+      "scalarIdCandidates": [
+        "requestId",
+        "bloodUnitId",
+        "administeredById",
+        "witnessedById"
+      ]
+    },
+    {
+      "model": "VolusonScan",
+      "table": "voluson_scans",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id                     String   @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "matchedInvestigationId"
+      ]
+    },
+    {
+      "model": "LabReportPrint",
+      "table": "lab_report_prints",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id               String   @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "printedById"
+      ]
+    },
+    {
+      "model": "Immunization",
+      "table": "immunizations",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "givenBy",
+          "target": "User",
+          "fields": [
+            "givenById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id             String   @id @default(uuid())",
+        "@@unique([patientId, code])"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "givenById"
+      ]
+    },
+    {
+      "model": "NeonatalObservation",
+      "table": "neonatal_observations",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "admission",
+          "target": "Admission",
+          "fields": [
+            "admissionId"
+          ]
+        },
+        {
+          "relation": "recordedBy",
+          "target": "User",
+          "fields": [
+            "recordedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id              String    @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "admissionId",
+        "recordedById"
+      ]
+    },
+    {
+      "model": "BilirubinMeasurement",
+      "table": "bilirubin_measurements",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "recordedBy",
+          "target": "User",
+          "fields": [
+            "recordedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id           String    @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "admissionId",
+        "recordedById"
+      ]
+    },
+    {
+      "model": "InvestigationImage",
+      "table": "investigation_images",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id              String   @id"
+      ],
+      "scalarIdCandidates": [
+        "investigationId"
+      ]
+    },
+    {
+      "model": "FractureRecord",
+      "table": "fracture_records",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "encounter",
+          "target": "Encounter",
+          "fields": [
+            "encounterId"
+          ]
+        },
+        {
+          "relation": "admission",
+          "target": "Admission",
+          "fields": [
+            "admissionId"
+          ]
+        },
+        {
+          "relation": "investigation",
+          "target": "Investigation",
+          "fields": [
+            "investigationId"
+          ]
+        },
+        {
+          "relation": "recordedBy",
+          "target": "User",
+          "fields": [
+            "recordedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                String                 @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "encounterId",
+        "admissionId",
+        "investigationId",
+        "recordedById"
+      ]
+    },
+    {
+      "model": "PhysioSession",
+      "table": "physio_sessions",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "admission",
+          "target": "Admission",
+          "fields": [
+            "admissionId"
+          ]
+        },
+        {
+          "relation": "encounter",
+          "target": "Encounter",
+          "fields": [
+            "encounterId"
+          ]
+        },
+        {
+          "relation": "therapist",
+          "target": "User",
+          "fields": [
+            "therapistId"
+          ]
+        },
+        {
+          "relation": "createdBy",
+          "target": "User",
+          "fields": [
+            "createdById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                  String    @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "patientId",
+        "admissionId",
+        "encounterId",
+        "therapistId",
+        "createdById"
+      ]
+    },
+    {
+      "model": "OrthoAssessment",
+      "table": "ortho_assessments",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "encounter",
+          "target": "Encounter",
+          "fields": [
+            "encounterId"
+          ]
+        },
+        {
+          "relation": "recordedBy",
+          "target": "User",
+          "fields": [
+            "recordedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id                     String    @id @default(uuid())",
+        "encounterId            String    @unique"
+      ],
+      "scalarIdCandidates": [
+        "encounterId",
+        "recordedById"
+      ]
+    },
+    {
+      "model": "ImplantItem",
+      "table": "implant_items",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [],
+      "uniqueDeclarations": [
+        "id           String   @id @default(uuid())",
+        "sku          String?  @unique"
+      ],
+      "scalarIdCandidates": []
+    },
+    {
+      "model": "ImplantStock",
+      "table": "implant_stock",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "implantItem",
+          "target": "ImplantItem",
+          "fields": [
+            "implantItemId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id            String      @id @default(uuid())",
+        "implantItemId String      @unique"
+      ],
+      "scalarIdCandidates": [
+        "implantItemId"
+      ]
+    },
+    {
+      "model": "ImplantReceipt",
+      "table": "implant_receipts",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "implantItem",
+          "target": "ImplantItem",
+          "fields": [
+            "implantItemId"
+          ]
+        },
+        {
+          "relation": "receivedBy",
+          "target": "User",
+          "fields": [
+            "receivedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id            String      @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "implantItemId",
+        "receivedById"
+      ]
+    },
+    {
+      "model": "ImplantUsageRecord",
+      "table": "implant_usage_records",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "implantItem",
+          "target": "ImplantItem",
+          "fields": [
+            "implantItemId"
+          ]
+        },
+        {
+          "relation": "theaterCase",
+          "target": "TheaterCase",
+          "fields": [
+            "theaterCaseId"
+          ]
+        },
+        {
+          "relation": "patient",
+          "target": "Patient",
+          "fields": [
+            "patientId"
+          ]
+        },
+        {
+          "relation": "recordedBy",
+          "target": "User",
+          "fields": [
+            "recordedById"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id            String      @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "implantItemId",
+        "theaterCaseId",
+        "patientId",
+        "recordedById"
+      ]
+    },
+    {
+      "model": "ImplantStockAlert",
+      "table": "implant_stock_alerts",
+      "ownership": "HOSPITAL",
+      "status": "UNMIGRATED",
+      "relationFields": [
+        {
+          "relation": "implantItem",
+          "target": "ImplantItem",
+          "fields": [
+            "implantItemId"
+          ]
+        }
+      ],
+      "uniqueDeclarations": [
+        "id            String      @id @default(uuid())"
+      ],
+      "scalarIdCandidates": [
+        "implantItemId"
+      ]
+    }
+  ]
+}
