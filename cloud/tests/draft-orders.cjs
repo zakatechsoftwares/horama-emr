@@ -1,0 +1,51 @@
+const assert=require("node:assert/strict"),{randomBytes,randomUUID}=require("node:crypto"),jwt=require("jsonwebtoken");
+const {PrismaClient}=require("../prisma/generated"),{createFrontDesk}=require("../server/front-desk.cjs"),{createRegistrationBilling}=require("../server/registration-billing.cjs"),{ISSUER,AUDIENCE}=require("../server/tenant-context.cjs");
+const runtime=new URL(process.env.CLOUD_PRISMA_URL||"");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.CLOUD_DISPOSABLE_CI!=="true"||runtime.hostname!=="127.0.0.1"||runtime.port!=="5432"||runtime.pathname!=="/zakatech_cloud_ci"||runtime.username!=="zak_ci_runtime"||runtime.searchParams.get("schema")!=="cloud_emr")throw Error("Disposable Cloud CI only");
+const db=new PrismaClient({datasourceUrl:runtime.toString()}),secret=randomBytes(48).toString("hex"),desk=createFrontDesk(db,{secret}),billing=createRegistrationBilling(db,{secret});
+const A="10000000-0000-4000-8000-000000000001",B="10000000-0000-4000-8000-000000000002";
+function actor(n,hospitalId){const sub="20000000-0000-4000-8000-0000000000"+n,jti="30000000-0000-4000-8000-0000000000"+n;return {hospitalId,sub,jti,authorization:"Bearer "+jwt.sign({sub,jti},secret,{algorithm:"HS256",issuer:ISSUER,audience:AUDIENCE,expiresIn:600})};}
+async function direct(a,fn){return db.$transaction(async tx=>{await tx.$queryRaw`SELECT set_config('zakatech.hospital_id',${a.hospitalId},true),set_config('zakatech.identity_id',${a.sub},true),set_config('zakatech.session_id',${a.jti},true)`;return fn(tx);});}
+const {createClinicalWorkflow}=require("../server/clinical-workflow.cjs"),clinical=createClinicalWorkflow(db,{secret});
+const {createDraftOrders}=require("../server/draft-orders.cjs"),orders=createDraftOrders(db,{secret});
+async function main(){
+ const a=actor(81,A),b=actor(82,B),na=actor(90,A),nb=actor(91,B),da=actor(92,A),docB=actor(93,B),other=actor(94,A);
+ const p={firstName:"Fictional",lastName:"DraftOrders"};
+ const pa=await desk.register(a,p),pb=await desk.register(b,p);
+ const va=await desk.checkIn(a,{patientId:pa.id,registrationServiceId:"free-a"}),vb=await desk.checkIn(b,{patientId:pb.id,registrationServiceId:"free-b"});
+ const vital={systolic:120,diastolic:80,pulse:72,respiratoryRate:16,temperature:36.8,spo2:98};
+ await clinical.triage(na,va.id,vital);await clinical.triage(nb,vb.id,vital);
+ const ea=(await clinical.start(da,va.id)).encounterId,eb=(await clinical.start(docB,vb.id)).encounterId;
+ const lab={serviceId:"lab-a",urgency:"ROUTINE",clinicalDetails:"Fictional clinical context",requestId:randomUUID()};
+ await assert.rejects(()=>orders.lab(na,ea,lab),e=>e.status===403);
+ await assert.rejects(()=>orders.lab(other,ea,lab),e=>e.status===404);
+ await assert.rejects(()=>orders.lab(da,eb,lab),e=>e.status===404);
+ for(const serviceId of ["lab-b","lab-inactive","free-a"])await assert.rejects(()=>orders.lab(da,ea,{...lab,serviceId}),e=>e.status===400);
+ await assert.rejects(()=>orders.lab(da,ea,{...lab,patientId:pb.id}),e=>e.status===400);
+ const race=await Promise.allSettled([orders.lab(da,ea,lab),orders.lab(da,ea,lab)]);
+ assert.equal(race.filter(x=>x.status==="fulfilled").length,1);assert.equal(race.find(x=>x.status==="rejected").reason.status,409);
+ const la=race.find(x=>x.status==="fulfilled").value;
+ assert.equal(la.released,false);
+ await orders.lab(docB,eb,{...lab,serviceId:"lab-b"});
+ const line={drugItemId:"drug-a",dose:"Synthetic dose",frequency:"Synthetic frequency",duration:"Synthetic duration",route:"Synthetic route",quantity:1};
+ const rx={lines:[line],requestId:randomUUID()};
+ await assert.rejects(()=>orders.prescribe(other,ea,rx),e=>e.status===404);
+ await assert.rejects(()=>orders.prescribe(da,eb,rx),e=>e.status===404);
+ for(const drugItemId of ["drug-b","drug-inactive","drug-loading"])await assert.rejects(()=>orders.prescribe(da,ea,{...rx,lines:[line,{...line,drugItemId}]}),e=>e.status===400);
+ await assert.rejects(()=>orders.prescribe(da,ea,{...rx,lines:[{...line,quantity:1.5}]}),e=>e.status===400);
+ assert.equal((await orders.read(da,ea)).prescriptions.length,0);
+ const rr=await orders.prescribe(da,ea,rx);
+ assert.equal(rr.released,false);
+ await assert.rejects(()=>orders.prescribe(da,ea,rx),e=>e.status===409);
+ await orders.prescribe(docB,eb,{...rx,lines:[{...line,drugItemId:"drug-b"}]});
+ const x=await orders.read(da,ea),y=await orders.read(docB,eb);
+ assert.equal(x.investigations.length,1);assert.equal(x.prescriptions.length,1);
+ assert.equal(x.prescriptions[0].lines[0].drugName,"Synthetic item A");
+ assert.equal(y.prescriptions[0].lines[0].drugName,"Synthetic item B");
+ await assert.rejects(()=>orders.read(other,ea),e=>e.status===404);
+ await assert.rejects(()=>orders.read(da,eb),e=>e.status===404);
+ await assert.rejects(()=>direct(da,tx=>tx.$executeRaw`UPDATE cloud_emr.investigations SET "committedEarly"=true WHERE id=${la.id}`),e=>e.code==="P2010"&&String(e.meta?.code)==="42501");
+ await assert.rejects(()=>direct(da,tx=>tx.$queryRaw`SELECT id FROM cloud_emr.prescriptions`),e=>e.code==="P2010"&&String(e.meta?.code)==="42501");
+ console.log("[cloud-orders] PASS actual draft orders, catalog/role/tenant enforcement, duplicate request and atomic line rollback");
+}
+main().catch(e=>{console.error("[cloud-orders] FAIL:",e.message);process.exitCode=1;}).finally(()=>db.$disconnect());
