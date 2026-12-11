@@ -1,6 +1,7 @@
 // Isolated HTTP test harness, not the production application or a public service.
 const express=require("express");
 const {installClinicalPilot}=require("./clinical-pilot.cjs");
+const {installOutpatient}=require("./outpatient-pilot.cjs");
 const {createTenantContext,CloudError}=require("./tenant-context.cjs");
 function createPrototypeApp(db,options){
  const context=createTenantContext(db,options),app=express();
@@ -26,6 +27,7 @@ function createPrototypeApp(db,options){
   return {ok:true};
  }));
  installClinicalPilot(app,route);
+ installOutpatient(app,route);
  return app;
 }
 module.exports={createPrototypeApp};

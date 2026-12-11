@@ -47,4 +47,4 @@ function installClinicalPilot(app,route){
    return rows[0];
  }));
 }
-module.exports={installClinicalPilot};
+module.exports={installClinicalPilot,uuid,body,text,allow};
