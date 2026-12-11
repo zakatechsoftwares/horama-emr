@@ -82,6 +82,20 @@ jobs:
         env:
           PGPASSWORD: ci-runtime-disposable-only
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_runtime -d zakatech_cloud_ci -f cloud/tests/full-schema-runtime.sql
+      - name: Prepare restricted generated Prisma client
+        env:
+          PGPASSWORD: ci-disposable-only
+          CLOUD_PRISMA_URL: postgresql://zak_ci_runtime:ci-runtime-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr&connection_limit=2
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/005_prisma_read_projection.sql
+          npx --no-install prisma validate --schema cloud/prisma/schema.prisma
+          npx --no-install prisma generate --schema cloud/prisma/schema.prisma
+      - name: Test actual EMR candidate with tenant-scoped Prisma repository
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          CLOUD_PRISMA_URL: postgresql://zak_ci_runtime:ci-runtime-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr&connection_limit=2
+          CLOUD_CI_CONTROL_URL: postgresql://zak_ci_control:ci-control-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?connection_limit=1
+        run: node cloud/tests/prisma-reader.cjs
       - name: Test outpatient tenant isolation
         env:
           CLOUD_DISPOSABLE_CI: "true"

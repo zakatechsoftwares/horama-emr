@@ -1,0 +1,44 @@
+// Deliberately restricted read projection of the actual 103-table candidate.
+// Never use this projection with prisma migrate, db push, or db pull.
+// The generated SQL baseline and reviewed follow-up SQL own the database schema.
+generator client {
+  provider = "prisma-client-js"
+  output = "./generated"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("CLOUD_PRISMA_URL")
+}
+model Patient {
+  id String @id
+  hospitalId String @map("hospital_id") @db.Uuid
+  hospitalNumber String
+  firstName String
+  lastName String
+  @@unique([hospitalId, id])
+  @@unique([hospitalId, hospitalNumber])
+  @@map("patients")
+}
+model Visit {
+  id String @id
+  hospitalId String @map("hospital_id") @db.Uuid
+  patientId String
+  queueNumber Int
+  @@unique([hospitalId, id])
+  @@map("visits")
+}
+model Encounter {
+  id String @id
+  hospitalId String @map("hospital_id") @db.Uuid
+  patientId String
+  visitId String?
+  status EncounterStatus
+  @@unique([hospitalId, id])
+  @@unique([hospitalId, visitId])
+  @@map("encounters")
+}
+enum EncounterStatus {
+  DRAFT
+  SUBMITTED
+  LOCKED
+}
