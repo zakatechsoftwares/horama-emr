@@ -72,7 +72,7 @@ async function main(){
  await assert.rejects(()=>direct(na,tx=>tx.$executeRaw`DELETE FROM cloud_emr.labour_alerts_log WHERE id=${alert.id}`),e=>e.code==="P2010"&&String(e.meta?.code)==="42501");
  console.log("[cloud-lcg] PASS fetal distinction, threshold boundaries, missing values, review and tenant isolation");
  await assert.rejects(()=>life.requestDischarge(da,x.admissionId,{finalDiagnosis:"Synthetic",summary:"Synthetic"}),e=>e.status===409);
- const baby={deliveryDatetime:iso(-600000),modeOfDelivery:"Fictional mode",babyOutcome:"LIVE_BIRTH",babyBirthWeightG:2500,babyApgar1Min:8,babyApgar5Min:9,babyResuscitation:false};
+ const baby={deliveryDatetime:iso(-600000),modeOfDelivery:"Spontaneous Vaginal Delivery",babyOutcome:"LIVE_BIRTH",babyBirthWeightG:2500,babyApgar1Min:8,babyApgar5Min:9,babyResuscitation:false};
  const babies=[{...baby,babyNumber:1},{...baby,babyNumber:2,deliveryDatetime:iso(-540000),babyBirthWeightG:2800,babyApgar1Min:null,babyOutcome:"Stillbirth (Fresh)",babyApgar5Min:null}];
  await assert.rejects(()=>labour.deliver(na,ra.id,babies),e=>e.status===403);
  await assert.rejects(()=>labour.deliver(docB,ra.id,babies),e=>e.status===404);
