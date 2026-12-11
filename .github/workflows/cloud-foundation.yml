@@ -126,6 +126,21 @@ jobs:
         env:
           PGPASSWORD: ci-disposable-only
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/front-desk-audit.sql
+      - name: Install candidate registration billing and fictional cashiers
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/008_registration_billing.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/billing-fixtures.sql
+      - name: Test registration invoices and cash settlement
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          CLOUD_PRISMA_URL: postgresql://zak_ci_runtime:ci-runtime-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr&connection_limit=2
+        run: node cloud/tests/registration-billing.cjs
+      - name: Verify persisted invoices, payments and queue audit
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/billing-audit.sql
       - name: Test outpatient tenant isolation
         env:
           CLOUD_DISPOSABLE_CI: "true"
