@@ -45,15 +45,10 @@ jobs:
       - run: npm ci
       - name: Apply frozen baseline on empty CI PostgreSQL
         run: |
-          tmp=$(mktemp -d)
-          cp packages/emr-backend/prisma/baseline-v1/schema.prisma "$tmp/schema.prisma"
-          mkdir -p "$tmp/migrations/20261210000000_baseline_v1"
-          printf 'provider = "postgresql"\n' > "$tmp/migrations/migration_lock.toml"
-          sql="$tmp/migrations/20261210000000_baseline_v1/migration.sql"
-          npx --no-install prisma migrate diff --from-empty --to-schema-datamodel "$tmp/schema.prisma" --script > "$sql"
+          sql=packages/emr-backend/prisma/baseline-v1/migrations/20261210000000_baseline_v1/migration.sql
           echo "85db1ed9073a1149efe1f01e11ebb31d33c3e1e9a197f2b02f86974e021a34f5  $sql" | sha256sum -c -
-          npx --no-install prisma migrate deploy --schema "$tmp/schema.prisma"
+          npx --no-install prisma migrate deploy --schema packages/emr-backend/prisma/baseline-v1/schema.prisma
       - run: npm run build --workspace=packages/emr-backend
-      - name: Specialist and maternity API regression tests
+      - name: Core, specialist and maternity API regression tests
         working-directory: packages/emr-backend
         run: node scripts/ci-clinical-regression.cjs
