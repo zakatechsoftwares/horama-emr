@@ -30,15 +30,15 @@ $$;
 REVOKE ALL ON FUNCTION cloud_emr.lab_paid(text,text,text,text) FROM PUBLIC;
 ALTER TABLE cloud_emr.investigations ADD COLUMN cloud_verified_by text, ADD COLUMN cloud_verified_at timestamptz;
 ALTER TABLE cloud_emr.investigations ADD FOREIGN KEY(hospital_id,cloud_verified_by) REFERENCES cloud_emr.users(hospital_id,id) ON DELETE RESTRICT;
-CREATE POLICY lab_owner_order_read ON cloud_emr.investigations FOR SELECT TO zak_cloud_owner USING(hospital_id=cloud_core.context_hospital() AND cloud_request_id IS NOT NULL AND cloud_core.lab_paid(id,"encounterId","patientId","serviceId") AND (cloud_core.lab_actor('LAB') IS NOT NULL OR ("orderedById"=cloud_core.clinical_actor('DOCTOR') AND status='COMPLETED' AND "reviewedByScientist")));
+CREATE POLICY lab_owner_order_read ON cloud_emr.investigations FOR SELECT TO zak_cloud_owner USING(hospital_id=cloud_core.context_hospital() AND cloud_request_id IS NOT NULL AND cloud_emr.lab_paid(id,"encounterId","patientId","serviceId") AND (cloud_core.lab_actor('LAB') IS NOT NULL OR ("orderedById"=cloud_core.clinical_actor('DOCTOR') AND status='COMPLETED' AND "reviewedByScientist")));
 CREATE POLICY lab_owner_collect ON cloud_emr.investigations FOR UPDATE TO zak_cloud_owner
- USING(hospital_id=cloud_core.context_hospital() AND status='PENDING' AND "techId" IS NULL AND cloud_core.lab_actor('LAB') IS NOT NULL AND cloud_core.lab_paid(id,"encounterId","patientId","serviceId"))
+ USING(hospital_id=cloud_core.context_hospital() AND status='PENDING' AND "techId" IS NULL AND cloud_core.lab_actor('LAB') IS NOT NULL AND cloud_emr.lab_paid(id,"encounterId","patientId","serviceId"))
  WITH CHECK(hospital_id=cloud_core.context_hospital() AND status='IN_PROGRESS' AND "techId"=cloud_core.lab_actor('LAB') AND "specimenCollectedAt" IS NOT NULL);
 CREATE POLICY lab_owner_result ON cloud_emr.investigations FOR UPDATE TO zak_cloud_owner
- USING(hospital_id=cloud_core.context_hospital() AND status='IN_PROGRESS' AND "techId"=cloud_core.lab_actor('LAB') AND cloud_core.lab_paid(id,"encounterId","patientId","serviceId"))
+ USING(hospital_id=cloud_core.context_hospital() AND status='IN_PROGRESS' AND "techId"=cloud_core.lab_actor('LAB') AND cloud_emr.lab_paid(id,"encounterId","patientId","serviceId"))
  WITH CHECK(hospital_id=cloud_core.context_hospital() AND status='PARTIAL' AND "techId"=cloud_core.lab_actor('LAB') AND result IS NOT NULL AND NOT "reviewedByScientist");
 CREATE POLICY lab_owner_verify ON cloud_emr.investigations FOR UPDATE TO zak_cloud_owner
- USING(hospital_id=cloud_core.context_hospital() AND status='PARTIAL' AND "techId"<>cloud_core.lab_actor('VERIFY') AND cloud_core.lab_paid(id,"encounterId","patientId","serviceId"))
+ USING(hospital_id=cloud_core.context_hospital() AND status='PARTIAL' AND "techId"<>cloud_core.lab_actor('VERIFY') AND cloud_emr.lab_paid(id,"encounterId","patientId","serviceId"))
  WITH CHECK(hospital_id=cloud_core.context_hospital() AND status='COMPLETED' AND "reviewedByScientist" AND cloud_verified_by=cloud_core.lab_actor('VERIFY') AND cloud_verified_by<>"techId" AND cloud_verified_at IS NOT NULL);
 CREATE POLICY lab_owner_audit ON cloud_emr.audit_logs FOR INSERT TO zak_cloud_owner WITH CHECK(hospital_id=cloud_core.context_hospital() AND action IN ('LAB_SPECIMEN_COLLECTED','LAB_RESULT_ENTERED','LAB_RESULT_VERIFIED','LAB_RESULT_READ') AND "userId" IS NOT NULL AND "entityId" IS NOT NULL);
 CREATE FUNCTION cloud_emr.lab_worklist()
