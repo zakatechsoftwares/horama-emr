@@ -56,8 +56,8 @@ async function main(){
  await assert.rejects(()=>labour.observe(na,ra.id,obs),e=>e.status===409);
  await labour.observe(nb,rb.id,{...obs,fetuses:null,findings:{fhrBaseline:138,stage:"ACTIVE_FIRST"}});
  await assert.rejects(()=>life.requestDischarge(da,x.admissionId,{finalDiagnosis:"Synthetic",summary:"Synthetic"}),e=>e.status===409);
- const baby={deliveryDatetime:iso(-600000),modeOfDelivery:"Fictional mode",babyOutcome:"Fictional outcome",babyBirthWeightG:2500,babyApgar1Min:8,babyApgar5Min:9,babyResuscitation:false};
- const babies=[{...baby,babyNumber:1},{...baby,babyNumber:2,deliveryDatetime:iso(-540000),babyBirthWeightG:2800,babyApgar1Min:null}];
+ const baby={deliveryDatetime:iso(-600000),modeOfDelivery:"Fictional mode",babyOutcome:"LIVE_BIRTH",babyBirthWeightG:2500,babyApgar1Min:8,babyApgar5Min:9,babyResuscitation:false};
+ const babies=[{...baby,babyNumber:1},{...baby,babyNumber:2,deliveryDatetime:iso(-540000),babyBirthWeightG:2800,babyApgar1Min:null,babyOutcome:"Stillbirth (Fresh)",babyApgar5Min:null}];
  await assert.rejects(()=>labour.deliver(na,ra.id,babies),e=>e.status===403);
  await assert.rejects(()=>labour.deliver(docB,ra.id,babies),e=>e.status===404);
  await assert.rejects(()=>labour.deliver(da,ra.id,[babies[0]]),e=>e.status===400);

@@ -6,14 +6,16 @@ ALTER TABLE cloud_core.maternity_wards ENABLE ROW LEVEL SECURITY;
 ALTER TABLE cloud_core.maternity_wards FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON cloud_core.maternity_wards FROM PUBLIC,zak_cloud_runtime,zak_cloud_control;
 CREATE POLICY maternity_ward_read ON cloud_core.maternity_wards FOR SELECT TO zak_cloud_owner USING(hospital_id=cloud_core.context_hospital() AND (cloud_core.clinical_actor('DOCTOR') IS NOT NULL OR cloud_core.assigned_ward(ward_id)));
-ALTER TABLE cloud_emr.labour_records ADD COLUMN cloud_fetus_count int CHECK(cloud_fetus_count BETWEEN 1 AND 20);
+ALTER TABLE cloud_emr.labour_records ADD COLUMN cloud_ward_id text, ADD COLUMN cloud_fetus_count int CHECK(cloud_fetus_count BETWEEN 1 AND 20);
 ALTER TABLE cloud_emr.labour_records ADD FOREIGN KEY(hospital_id,"admissionId","patientId") REFERENCES cloud_emr.admissions(hospital_id,id,"patientId") ON DELETE RESTRICT;
 ALTER TABLE cloud_emr.labour_records ADD FOREIGN KEY(hospital_id,"ancBookingId","patientId") REFERENCES cloud_emr.anc_bookings(hospital_id,id,"patientId") ON DELETE RESTRICT;
+ALTER TABLE cloud_emr.labour_records ADD FOREIGN KEY(hospital_id,cloud_ward_id) REFERENCES cloud_emr.wards(hospital_id,id) ON DELETE RESTRICT;
 CREATE UNIQUE INDEX cloud_active_labour_patient ON cloud_emr.labour_records(hospital_id,"patientId") WHERE status='ACTIVE';
 CREATE UNIQUE INDEX cloud_labour_admission ON cloud_emr.labour_records(hospital_id,"admissionId") WHERE cloud_fetus_count IS NOT NULL;
 CREATE UNIQUE INDEX cloud_labour_booking ON cloud_emr.labour_records(hospital_id,"ancBookingId") WHERE cloud_fetus_count IS NOT NULL;
-CREATE POLICY labour_record_read ON cloud_emr.labour_records FOR SELECT TO zak_cloud_owner USING(hospital_id=cloud_core.context_hospital() AND cloud_fetus_count IS NOT NULL AND EXISTS(SELECT 1 FROM cloud_emr.admissions a WHERE a.hospital_id=labour_records.hospital_id AND a.id=labour_records."admissionId" AND a."patientId"=labour_records."patientId" AND (a."admittedById"=cloud_core.clinical_actor('DOCTOR') OR cloud_core.assigned_ward(a."wardId"))));
-CREATE POLICY labour_record_insert ON cloud_emr.labour_records FOR INSERT TO zak_cloud_owner WITH CHECK(hospital_id=cloud_core.context_hospital() AND cloud_fetus_count IS NOT NULL AND "createdById"=cloud_core.clinical_actor('DOCTOR') AND status='ACTIVE' AND EXISTS(SELECT 1 FROM cloud_emr.admissions a JOIN cloud_core.maternity_wards w ON w.hospital_id=a.hospital_id AND w.ward_id=a."wardId" WHERE a.hospital_id=labour_records.hospital_id AND a.id=labour_records."admissionId" AND a."patientId"=labour_records."patientId" AND a.status='ACTIVE' AND a."admittedById"=labour_records."createdById" AND a.cloud_discharge_requested_at IS NULL));
+-- Avoid a circular admission/encounter policy expansion. The source maternity ward is derived by start_labour and cannot change during active labour.
+CREATE POLICY labour_record_read ON cloud_emr.labour_records FOR SELECT TO zak_cloud_owner USING(hospital_id=cloud_core.context_hospital() AND cloud_fetus_count IS NOT NULL AND ("attendingDoctorId"=cloud_core.clinical_actor('DOCTOR') OR cloud_core.assigned_ward(cloud_ward_id)));
+CREATE POLICY labour_record_insert ON cloud_emr.labour_records FOR INSERT TO zak_cloud_owner WITH CHECK(hospital_id=cloud_core.context_hospital() AND cloud_fetus_count IS NOT NULL AND "createdById"=cloud_core.clinical_actor('DOCTOR') AND status='ACTIVE' AND EXISTS(SELECT 1 FROM cloud_emr.admissions a JOIN cloud_core.maternity_wards w ON w.hospital_id=a.hospital_id AND w.ward_id=a."wardId" WHERE a.hospital_id=labour_records.hospital_id AND a.id=labour_records."admissionId" AND a."patientId"=labour_records."patientId" AND a.status='ACTIVE' AND a."wardId"=labour_records.cloud_ward_id AND a."admittedById"=labour_records."createdById" AND a.cloud_discharge_requested_at IS NULL));
 CREATE POLICY labour_deliver_update ON cloud_emr.labour_records FOR UPDATE TO zak_cloud_owner USING(hospital_id=cloud_core.context_hospital() AND status='ACTIVE' AND "attendingDoctorId"=cloud_core.clinical_actor('DOCTOR')) WITH CHECK(hospital_id=cloud_core.context_hospital() AND status='DELIVERED' AND "attendingDoctorId"=cloud_core.clinical_actor('DOCTOR') AND "deliveryTime" IS NOT NULL);
 CREATE POLICY anc_delivered_update ON cloud_emr.anc_bookings FOR UPDATE TO zak_cloud_owner USING(hospital_id=cloud_core.context_hospital() AND status='ACTIVE' AND "bookingOfficerId"=cloud_core.clinical_actor('DOCTOR')) WITH CHECK(hospital_id=cloud_core.context_hospital() AND status='DELIVERED' AND "bookingOfficerId"=cloud_core.clinical_actor('DOCTOR'));
 CREATE FUNCTION cloud_emr.labour_actor(p_record text,p_kind text) RETURNS text LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,cloud_emr,cloud_core AS $$
@@ -33,6 +35,15 @@ CREATE POLICY labour_delivery_read ON cloud_emr.labour_delivery_outcome FOR SELE
 CREATE POLICY labour_delivery_insert ON cloud_emr.labour_delivery_outcome FOR INSERT TO zak_cloud_owner WITH CHECK(hospital_id=cloud_core.context_hospital() AND cloud_baby_number IS NOT NULL AND "deliveredById"=cloud_emr.labour_actor("labourRecordId",'DOCTOR') AND "babyPatientId" IS NULL);
 CREATE POLICY labour_audit ON cloud_emr.audit_logs FOR INSERT TO zak_cloud_owner WITH CHECK(hospital_id=cloud_core.context_hospital() AND action IN ('LABOUR_RECORD_STARTED','LABOUR_OBSERVATION_RECORDED','LABOUR_DELIVERY_RECORDED') AND "userId" IS NOT NULL AND "entityId" IS NOT NULL);
 -- Prevent discharge/ward movement during an active labour record in this narrow candidate.
+-- Admission INSERT originally uses a subquery against encounters. Encounters also read
+-- admission context. Isolate this check as a non-inlined, invoker function, preserving
+-- the same actor and patient predicates under FORCE RLS.
+CREATE FUNCTION cloud_emr.admission_source_is_draft(p_enc text,p_patient text,p_doc text) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,cloud_emr,cloud_core AS $
+BEGIN
+ RETURN EXISTS(SELECT 1 FROM cloud_emr.encounters e WHERE e.hospital_id=cloud_core.context_hospital() AND e.id=p_enc AND e."patientId"=p_patient AND e."doctorId"=p_doc AND e.status='DRAFT');
+END $;
+REVOKE ALL ON FUNCTION cloud_emr.admission_source_is_draft(text,text,text) FROM PUBLIC;
+ALTER POLICY admission_owner_insert ON cloud_emr.admissions WITH CHECK(hospital_id=cloud_core.context_hospital() AND "admittedById"=cloud_core.clinical_actor('DOCTOR') AND status='PENDING_BED_ASSIGNMENT' AND "bedId" IS NULL AND "wardId" IS NOT NULL AND cloud_emr.admission_source_is_draft("encounterId","patientId","admittedById"));
 CREATE FUNCTION cloud_emr.guard_active_labour_admission() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_emr,cloud_core AS $$
 BEGIN
  IF (NEW.status IS DISTINCT FROM OLD.status OR NEW."wardId" IS DISTINCT FROM OLD."wardId" OR NEW."bedId" IS DISTINCT FROM OLD."bedId" OR NEW.cloud_discharge_requested_at IS DISTINCT FROM OLD.cloud_discharge_requested_at)
@@ -57,8 +68,8 @@ BEGIN
  IF expected IS NOT NULL AND expected<>p_count THEN RAISE EXCEPTION 'Fetus count differs from recorded assessment' USING ERRCODE='22023'; END IF;
  SELECT concat_ws(' ',"firstName","lastName") INTO pname FROM cloud_emr.patients WHERE hospital_id=tenant AND id=a."patientId" AND gender='FEMALE';
  IF NOT FOUND THEN RAISE EXCEPTION 'Eligible maternal record required' USING ERRCODE='22023'; END IF;
- INSERT INTO cloud_emr.labour_records(hospital_id,id,"patientId","ancBookingId","admissionId",name,parity,"labourOnsetTime","labourOnsetType","activeLabourDiagnosisTime","riskFactors","createdById","attendingDoctorId",cloud_fetus_count,"updatedAt")
- VALUES(tenant,rid,a."patientId",p_booking,a.id,left(pname,200),p_parity,p_onset AT TIME ZONE 'UTC',p_type,p_active AT TIME ZONE 'UTC',p_risks,doc,doc,p_count,now() AT TIME ZONE 'UTC');
+ INSERT INTO cloud_emr.labour_records(hospital_id,id,"patientId","ancBookingId","admissionId",name,parity,"labourOnsetTime","labourOnsetType","activeLabourDiagnosisTime","riskFactors","createdById","attendingDoctorId",cloud_fetus_count,cloud_ward_id,"updatedAt")
+ VALUES(tenant,rid,a."patientId",p_booking,a.id,left(pname,200),p_parity,p_onset AT TIME ZONE 'UTC',p_type,p_active AT TIME ZONE 'UTC',p_risks,doc,doc,p_count,a."wardId",now() AT TIME ZONE 'UTC');
  INSERT INTO cloud_emr.audit_logs(hospital_id,id,"userId",action,entity,"entityId") VALUES(tenant,gen_random_uuid()::text,doc,'LABOUR_RECORD_STARTED','LabourRecord',rid);
  RETURN jsonb_build_object('id',rid,'admissionId',a.id,'fetusCount',p_count,'status','ACTIVE');
 END $$;
