@@ -1,0 +1,60 @@
+const assert=require("node:assert/strict"),{randomBytes,randomUUID}=require("node:crypto"),jwt=require("jsonwebtoken");
+const {PrismaClient}=require("../prisma/generated"),{createFrontDesk}=require("../server/front-desk.cjs"),{createRegistrationBilling}=require("../server/registration-billing.cjs"),{ISSUER,AUDIENCE}=require("../server/tenant-context.cjs");
+const runtime=new URL(process.env.CLOUD_PRISMA_URL||"");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.CLOUD_DISPOSABLE_CI!=="true"||runtime.hostname!=="127.0.0.1"||runtime.port!=="5432"||runtime.pathname!=="/zakatech_cloud_ci"||runtime.username!=="zak_ci_runtime"||runtime.searchParams.get("schema")!=="cloud_emr")throw Error("Disposable Cloud CI only");
+const db=new PrismaClient({datasourceUrl:runtime.toString()}),secret=randomBytes(48).toString("hex"),desk=createFrontDesk(db,{secret}),billing=createRegistrationBilling(db,{secret});
+const A="10000000-0000-4000-8000-000000000001",B="10000000-0000-4000-8000-000000000002";
+function actor(n,hospitalId){const sub="20000000-0000-4000-8000-0000000000"+n,jti="30000000-0000-4000-8000-0000000000"+n;return {hospitalId,sub,jti,authorization:"Bearer "+jwt.sign({sub,jti},secret,{algorithm:"HS256",issuer:ISSUER,audience:AUDIENCE,expiresIn:600})};}
+async function direct(a,fn){return db.$transaction(async tx=>{await tx.$queryRaw`SELECT set_config('zakatech.hospital_id',${a.hospitalId},true),set_config('zakatech.identity_id',${a.sub},true),set_config('zakatech.session_id',${a.jti},true)`;return fn(tx);});}
+const {createHmoConfiguration}=require("../server/hmo-configuration.cjs"),hmo=createHmoConfiguration(db,{secret});
+const {createHmoEligibility}=require("../server/hmo-eligibility.cjs"),elig=createHmoEligibility(db,{secret});
+const {createHmoTariffs}=require("../server/hmo-tariffs.cjs"),tariff=createHmoTariffs(db,{secret});
+const {createHmoClaims}=require("../server/hmo-claims.cjs"),claims=createHmoClaims(db,{secret});
+const {createHmoConsultation}=require("../server/hmo-consultation.cjs"),insured=createHmoConsultation(db,{secret});
+const {createClinicalWorkflow}=require("../server/clinical-workflow.cjs"),clinical=createClinicalWorkflow(db,{secret});
+const {createDraftOrders}=require("../server/draft-orders.cjs"),orders=createDraftOrders(db,{secret});
+const {createConsultationBilling}=require("../server/consultation-billing.cjs"),consult=createConsultationBilling(db,{secret});
+const {createHmoLab}=require("../server/hmo-lab.cjs"),insuredLab=createHmoLab(db,{secret});
+const {createLabWorkflow}=require("../server/lab-workflow.cjs"),lab=createLabWorkflow(db,{secret});
+async function main(){
+ const admin=actor(96,A),adminB=actor(82,B),staff=actor(81,A),doc=actor(92,A),other=actor(94,A),nurse=actor(90,A),cash=actor(86,A),cashB=actor(87,B),tech=actor(71,A),scientist=actor(72,A),techB=actor(74,B);
+ const plan=(await hmo.list(admin)).plans[0],date=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+ const patient=await desk.register(staff,{firstName:"Fictional",lastName:"InsuredLab"});
+ const e=await elig.enrol(staff,patient.id,plan.id,{membershipNo:"SYN-56",memberSuffix:"",relationship:"PRINCIPAL",principalId:null,validFrom:date(-2),validUntil:date(30)});
+ await elig.verify(staff,e.id,{decision:"VERIFIED",source:"MANUAL",reference:"SYN-56-V",notes:"Synthetic",validUntil:date(5)});
+ await tariff.configure(admin,plan.id,"lab-a",{effectiveFrom:date(-1),effectiveUntil:date(15),gross:"600.00",covered:"450.00",copay:"150.00",authorizationRequired:true,contractReference:"SYN-56-T"});
+ async function authorize(s,r){const a=await elig.request(staff,e.id,s,"Synthetic",randomUUID());await elig.decision(admin,a.id,{decision:"APPROVED",reference:r,notes:"Synthetic",expiresAt:new Date(Date.now()+86400000).toISOString()});return a.id;}
+ const la=await authorize("lab-a","SYN-56-L"),ca=await authorize("consult-a","SYN-56-C");
+ const v=await desk.checkIn(staff,{patientId:patient.id,registrationServiceId:"free-a"});await clinical.triage(nurse,v.id,{systolic:120,diastolic:80,pulse:72,respiratoryRate:16,temperature:36.8,spo2:98});
+ const enc=(await clinical.start(doc,v.id)).encounterId;await clinical.save(doc,enc,{history:"Synthetic",plan:"Synthetic"});
+ const order=await orders.lab(doc,enc,{serviceId:"lab-a",urgency:"ROUTINE",clinicalDetails:"Synthetic",requestId:randomUUID()});
+ const specimen={specimenType:"Synthetic",specimenSource:"Synthetic"},result={result:"Synthetic critical finding",method:"Synthetic",critical:true};
+ await assert.rejects(()=>lab.collect(tech,order.id,specimen),x=>x.status===404);
+ await assert.rejects(()=>insuredLab.release(other,enc,order.id,"consult-a","Synthetic"),x=>x.status===404);
+ await insuredLab.release(doc,enc,order.id,"consult-a","Synthetic clinical release");
+ await assert.rejects(()=>consult.submit(doc,enc,{consultationServiceId:"consult-a"}),x=>[404,409].includes(x.status));
+ assert.ok((await lab.list(tech)).some(x=>x.id===order.id));
+ await assert.rejects(()=>lab.collect(techB,order.id,specimen),x=>x.status===404);
+ await assert.rejects(()=>insuredLab.complete(doc,enc,"Synthetic",true),x=>x.status===409);
+ await assert.rejects(()=>insuredLab.issue(admin,order.id,e.id,la,true),x=>x.status===409);
+ await lab.collect(tech,order.id,specimen);await lab.enter(tech,order.id,result);
+ await assert.rejects(()=>lab.read(doc,order.id),x=>x.status===404);
+ const review=await lab.review(scientist,order.id);await lab.verify(scientist,order.id,{reviewedResult:review.result});
+ assert.equal((await lab.read(doc,order.id)).critical,true);
+ await assert.rejects(()=>insuredLab.complete(doc,enc,"Synthetic",false),x=>x.status===400);
+ await insuredLab.complete(doc,enc,"Synthetic critical result reviewed",true);
+ await assert.rejects(()=>insuredLab.issue(adminB,order.id,e.id,la,true),x=>x.status===404);
+ await assert.rejects(()=>insuredLab.issue(admin,order.id,e.id,ca,true),x=>x.status===409);
+ const race=await Promise.allSettled([insuredLab.issue(admin,order.id,e.id,la,true),insuredLab.issue(admin,order.id,e.id,la,true)]);
+ assert.equal(race.filter(x=>x.status==="fulfilled").length,1);const li=race.find(x=>x.status==="fulfilled").value;assert.equal(li.covered,"450.00");
+ const ci=await insured.issue(admin,enc,e.id,ca,true);assert.notEqual(ci.invoiceId,li.invoiceId);
+ await assert.rejects(()=>claims.draft(admin,li.invoiceId,e.id,"Synthetic","Synthetic"),x=>x.status===409);
+ await assert.rejects(()=>insuredLab.copay(cashB,li.invoiceId,"150.00",randomUUID()),x=>x.status===404);
+ await assert.rejects(()=>insuredLab.copay(cash,li.invoiceId,"149.00",randomUUID()),x=>x.status===400);
+ const req=randomUUID();await insuredLab.copay(cash,li.invoiceId,"150.00",req);assert.equal((await insuredLab.copay(cash,li.invoiceId,"150.00",req)).replayed,true);
+ const c=await claims.draft(admin,li.invoiceId,e.id,"Synthetic source","Synthetic");assert.equal(c.amount,"450.00");
+ await claims.stage(admin,c.id,"SUBMITTED","SYN-56-S","Synthetic");await claims.stage(admin,c.id,"APPROVED","SYN-56-APP","Synthetic","450.00");
+ await claims.settle(cash,c.id,"450.00","SYN-56-BANK","Synthetic",randomUUID());assert.equal((await claims.read(staff,c.id)).status,"PAID");
+ console.log("[cloud-hmo-lab] PASS clinical release, independent verification, separate consultation and lab invoices, claim and remittance");
+}
+main().catch(e=>{console.error("[cloud-hmo-lab] FAIL:",e.stack);process.exitCode=1;}).finally(()=>db.$disconnect());
