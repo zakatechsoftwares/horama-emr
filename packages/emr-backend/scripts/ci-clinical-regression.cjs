@@ -199,6 +199,29 @@ async function main(){
   assert.equal(config.port,11113);
   await request("/api/voluson/config",401);
   console.log("[core] PASS configured DICOM identity and anonymous denial");
+  // Rehearse draft cleanup with synthetic aged records only.
+  await request("/api/admissions/",400,doc.token,"POST",{patientId:other.id,encounterId:encounter.id,wardId:ward.id});
+  const draftPatient=await prisma.patient.create({data:{hospitalNumber:"CI-DRAFT-"+suffix,firstName:"Synthetic",lastName:"Draft"}});
+  const aged=new Date(Date.now()-48*60*60*1000);
+  const draft=await prisma.encounter.create({data:{patientId:draftPatient.id,doctorId:doc.id,createdAt:aged,status:"DRAFT"}});
+  const pending=await prisma.admission.create({data:{patientId:draftPatient.id,encounterId:draft.id,wardId:ward.id,status:"PENDING_PAYMENT"}});
+  const fractureRow=await prisma.fractureRecord.create({data:{patientId:draftPatient.id,admissionId:pending.id,anatomicalSite:"Synthetic",fractureType:"Synthetic",injuryDateTime:aged,managementType:"CONSERVATIVE",recordedById:doc.id}});
+  const same=await request("/api/admissions/",200,doc.token,"POST",{patientId:draftPatient.id,encounterId:draft.id,wardId:ward.id});
+  assert.equal(same.id,pending.id);
+  const secondWard=await prisma.ward.create({data:{name:"CI Alternate "+suffix,serviceId:ward.serviceId}});
+  await request("/api/admissions/",409,doc.token,"POST",{patientId:draftPatient.id,encounterId:draft.id,wardId:secondWard.id});
+  const orthoDraft=await prisma.encounter.create({data:{patientId:draftPatient.id,doctorId:doc.id,createdAt:aged,status:"DRAFT"}});
+  await prisma.orthoAssessment.create({data:{encounterId:orthoDraft.id,recordedById:doc.id,findingsNotes:"Synthetic"}});
+  const physioDraft=await prisma.encounter.create({data:{patientId:draftPatient.id,doctorId:doc.id,createdAt:aged,status:"DRAFT"}});
+  await prisma.physioSession.create({data:{patientId:draftPatient.id,encounterId:physioDraft.id,therapistId:phy.id,createdById:phy.id,exercisesPrescribed:"Synthetic"}});
+  const disposable=await prisma.encounter.create({data:{patientId:draftPatient.id,doctorId:doc.id,createdAt:aged,status:"DRAFT"}});
+  await require("../dist/services/draftCleanupService.js").runDraftCleanup();
+  assert.ok(await prisma.fractureRecord.findUnique({where:{id:fractureRow.id}}));
+  assert.ok(await prisma.admission.findUnique({where:{id:pending.id}}));
+  assert.ok(await prisma.encounter.findUnique({where:{id:orthoDraft.id}}));
+  assert.ok(await prisma.encounter.findUnique({where:{id:physioDraft.id}}));
+  assert.equal(await prisma.encounter.findUnique({where:{id:disposable.id}}),null);
+  console.log("[core] PASS specialist draft preservation, safe admission changes and empty draft cleanup");
   console.log("[clinical] PASS "+checks+" HTTP status assertions and record integrity checks");
 }
 main().catch(e=>{console.error("[clinical] FAIL:",e.message);process.exitCode=1;}).finally(async()=>{if(child)child.kill("SIGTERM");await prisma.$disconnect();});
