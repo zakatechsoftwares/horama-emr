@@ -1,0 +1,60 @@
+name: Integration targeted dependency upgrade candidates
+on:
+  push:
+    branches: ["integration/super-main"]
+    paths:
+      - ".github/workflows/integration-targeted-dependencies.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: next
+            workspace: packages/emr-web
+            dependency: next@16.5.1
+          - label: dcmjs
+            workspace: packages/emr-backend
+            dependency: dcmjs@1.1.1
+          - label: nodemailer
+            workspace: packages/emr-backend
+            dependency: nodemailer@10.6.6
+    env:
+      DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
+      NEXT_PUBLIC_API_URL: http://localhost:4001
+      NEXT_PUBLIC_WS_URL: ws://localhost:4001/ws
+      NEXT_PUBLIC_ENABLE_SPECIALIST_MODULES: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Generate one isolated upgrade candidate
+        env:
+          WORKSPACE: ${{ matrix.workspace }}
+          DEPENDENCY: ${{ matrix.dependency }}
+        run: |
+          mkdir -p audit-output
+          npm install --package-lock-only --ignore-scripts --save-exact --workspace="$WORKSPACE" "$DEPENDENCY"
+          git diff -- package-lock.json packages/*/package.json > audit-output/candidate.patch
+          cp package-lock.json audit-output/package-lock.candidate.json
+          cp "$WORKSPACE/package.json" audit-output/package.candidate.json
+      - run: npm ci
+      - name: Security advisory inventory
+        run: node packages/emr-backend/scripts/audit-dependencies.cjs
+      - run: npm run build --workspace=packages/emr-backend
+      - run: npm run build --workspace=packages/emr-web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: targeted-candidate-${{ matrix.label }}
+          path: audit-output/
+          retention-days: 14
