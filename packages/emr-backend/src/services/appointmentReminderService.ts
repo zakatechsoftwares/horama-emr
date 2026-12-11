@@ -1,3 +1,4 @@
+import { getHospitalName } from "../lib/hospitalIdentity";
 import cron from "node-cron";
 import prisma from "../lib/prisma";
 import { sendWhatsappMessage } from "./whatsappService";
@@ -40,7 +41,7 @@ export const startAppointmentRemindersCron = () => {
         const patientName = `${appt.patient.firstName} ${appt.patient.lastName}`;
         const timeStr = appt.date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
         
-        const messageBody = `Hello ${patientName}, this is a friendly reminder for your upcoming appointment at Horama Specialist Hospital tomorrow at ${timeStr}. Reason: ${appt.reason}. We look forward to seeing you!`;
+        const messageBody = `Hello ${patientName}, this is a friendly reminder for your upcoming appointment at ${await getHospitalName()} tomorrow at ${timeStr}. Reason: ${appt.reason}. We look forward to seeing you!`;
 
         try {
           await sendWhatsappMessage(patientPhone, messageBody);
