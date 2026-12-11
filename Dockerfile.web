@@ -1,14 +1,16 @@
 # Dockerfile.web  [cache-bust: 2026-09-02 — force rebuild to pick up NEXT_PUBLIC_WS_URL ARG]
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 COPY package*.json ./
 COPY packages/emr-web/package*.json ./packages/emr-web/
+COPY packages/emr-backend/package*.json ./packages/emr-backend/
 COPY packages/shared/package*.json ./packages/shared/
 
-RUN npm install
+RUN npm ci
 
 COPY . .
+RUN npm run build --workspace=packages/shared
 WORKDIR /app/packages/emr-web
 
 ARG NEXT_PUBLIC_API_URL
@@ -20,7 +22,7 @@ ENV NEXT_PUBLIC_ENABLE_SPECIALIST_MODULES=$NEXT_PUBLIC_ENABLE_SPECIALIST_MODULES
 
 RUN npm run build
 
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
