@@ -37,6 +37,7 @@ async function main(){
  await assert.rejects(()=>claims.installment(cashB,p.id,"100.00","SYN-XTENANT","Synthetic",randomUUID()),x=>x.status===404);
  const request=randomUUID(),one=await claims.installment(cash,p.id,"100.00","SYN-P1","Synthetic",request);assert.equal(one.approvedOutstanding,"150.00");
  assert.equal((await claims.installment(cash,p.id,"100.00","SYN-P1","Synthetic",request)).replayed,true);
+ await assert.rejects(()=>claims.settle(cash,p.id,"100.00","SYN-P1","Synthetic",request),x=>x.status===409);
  await claims.installment(cash,p.id,"150.00","SYN-P2","Synthetic",randomUUID());
  const pv=await claims.read(staff,p.id);assert.equal(pv.status,"APPROVED");assert.equal(pv.amountReceived,"250.00");assert.equal(pv.approvedOutstanding,"0.00");assert.equal(pv.disputedAmount,"150.00");assert.equal(pv.financialReviewRequired,true);
  await assert.rejects(()=>claims.installment(cash,p.id,"1.00","SYN-NO","Synthetic",randomUUID()),x=>x.status===409);
@@ -50,11 +51,14 @@ async function main(){
  const rev=await claims.resubmit(admin,r.id,1,"SYN-CORR-2","Synthetic corrected supporting evidence","SYN-RSUB-2");
  assert.equal(rev.submissionAttempt,2);assert.equal(rev.claimAmount,"400.00");
  await assert.rejects(()=>claims.resubmit(admin,r.id,1,"SYN-CORR","Synthetic","SYN-RSUB-2"),x=>x.status===409);
- await claims.stage(admin,r.id,"ACKNOWLEDGED","SYN-ACK-2","Synthetic");
- await claims.stage(admin,r.id,"REJECTED","SYN-REJ-2","Synthetic second rejection");
+ await assert.rejects(()=>claims.stage(admin,r.id,"APPROVED","SYN-STALE-1","Synthetic","400.00"),x=>x.status===409);
+ await assert.rejects(()=>claims.stageAttempt(admin,r.id,1,"APPROVED","SYN-STALE-2","Synthetic","400.00"),x=>x.status===409);
+ await assert.rejects(()=>claims.partialApprovalAttempt(admin,r.id,1,"300.00","SYN-STALE-3","Synthetic"),x=>x.status===409);
+ await claims.stageAttempt(admin,r.id,2,"ACKNOWLEDGED","SYN-ACK-2","Synthetic");
+ await claims.stageAttempt(admin,r.id,2,"REJECTED","SYN-REJ-2","Synthetic second rejection");
  await assert.rejects(()=>claims.resubmit(admin,r.id,1,"SYN-CORR","Synthetic","SYN-RSUB-3"),x=>x.status===409);
  await claims.resubmit(admin,r.id,2,"SYN-CORR-3","Synthetic revised supporting evidence","SYN-RSUB-3");
- await claims.stage(admin,r.id,"APPROVED","SYN-APP-3","Synthetic","400.00");
+ await claims.stageAttempt(admin,r.id,3,"APPROVED","SYN-APP-3","Synthetic","400.00");
  await claims.settle(cash,r.id,"400.00","SYN-REV-BANK","Synthetic",randomUUID());
  const rv=await claims.read(staff,r.id);assert.equal(rv.submissionAttempt,3);assert.equal(rv.status,"PAID");assert.equal(rv.history.filter(x=>x.stage==="REJECTED").length,2);assert.equal(rv.history.find(x=>x.stage==="PAID").attempt,3);
  const history=await claims.revisions(staff,r.id);assert.equal(history.revisions.length,2);assert.equal(history.revisions[0].prior_rejection_reason,"Synthetic missing supporting document");

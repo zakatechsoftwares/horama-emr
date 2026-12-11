@@ -49,7 +49,7 @@ BEGIN
  SELECT coalesce(jsonb_agg(to_jsonb(r)-'hospital_id' ORDER BY attempt),'[]'::jsonb) INTO rev FROM cloud_emr.cloud_hmo_claim_revisions r WHERE hospital_id=tenant AND claim_id=p_claim;
  RETURN jsonb_build_object('claimId',p_claim,'revisions',rev);
 END $$;
-CREATE OR REPLACE FUNCTION cloud_emr.attest_hmo_claim_stage(p_claim text,p_stage text,p_reference text,p_notes text,p_amount numeric) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$
+CREATE FUNCTION cloud_emr.attest_hmo_claim_stage_attempt(p_claim text,p_expected_attempt int,p_stage text,p_reference text,p_notes text,p_amount numeric) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$
 DECLARE tenant uuid:=cloud_core.context_hospital(); actor text:=cloud_core.hmo_admin(); c cloud_emr.insurance_claims%ROWTYPE; n int;
 BEGIN
  IF actor IS NULL THEN RAISE EXCEPTION 'HMO administrator required' USING ERRCODE='42501'; END IF;
@@ -58,6 +58,7 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'Claim not found' USING ERRCODE='P0002'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended(tenant::text||':invoice:'||c."invoiceId",0));
  SELECT * INTO c FROM cloud_emr.insurance_claims WHERE hospital_id=tenant AND id=p_claim AND notes='CLOUD_HMO_CLAIM';
+ IF p_expected_attempt IS DISTINCT FROM c.cloud_submission_attempt THEN RAISE EXCEPTION 'Stale submission attempt' USING ERRCODE='23505'; END IF;
  IF NOT ((c.status='DRAFT' AND p_stage='SUBMITTED') OR (c.status='SUBMITTED' AND p_stage IN ('ACKNOWLEDGED','APPROVED','REJECTED')) OR (c.status='ACKNOWLEDGED' AND p_stage IN ('APPROVED','REJECTED'))) THEN RAISE EXCEPTION 'Claim stage conflict' USING ERRCODE='23505'; END IF;
  IF p_stage='APPROVED' THEN
   IF p_amount IS DISTINCT FROM c."claimAmount" THEN RAISE EXCEPTION 'Partial or different adjudication requires separate reconciliation' USING ERRCODE='22023'; END IF;
@@ -68,7 +69,12 @@ BEGIN
  INSERT INTO cloud_emr.audit_logs(hospital_id,id,"userId",action,entity,"entityId") VALUES(tenant,gen_random_uuid()::text,actor,'HMO_CLAIM_STAGE_ATTESTED','InsuranceClaim',c.id);
  RETURN jsonb_build_object('id',c.id,'status',p_stage,'attested',true,'sentToInsurer',false,'externallyVerified',false,'patientBalanceChanged',false);
 END $$;
-CREATE OR REPLACE FUNCTION cloud_emr.attest_hmo_partial_approval(p_claim text,p_amount numeric,p_reference text,p_notes text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$
+REVOKE ALL ON FUNCTION cloud_emr.attest_hmo_claim_stage_attempt(text,int,text,text,text,numeric) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cloud_emr.attest_hmo_claim_stage_attempt(text,int,text,text,text,numeric) TO zak_cloud_runtime;
+CREATE OR REPLACE FUNCTION cloud_emr.attest_hmo_claim_stage(p_claim text,p_stage text,p_reference text,p_notes text,p_amount numeric) RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$
+ SELECT cloud_emr.attest_hmo_claim_stage_attempt(p_claim,1,p_stage,p_reference,p_notes,p_amount)
+$$;
+CREATE FUNCTION cloud_emr.attest_hmo_partial_approval_attempt(p_claim text,p_expected_attempt int,p_amount numeric,p_reference text,p_notes text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$
 DECLARE tenant uuid:=cloud_core.context_hospital(); actor text:=cloud_core.hmo_admin(); c cloud_emr.insurance_claims%ROWTYPE; n int;
 BEGIN
  IF actor IS NULL THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501'; END IF;
@@ -77,6 +83,7 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'Claim not found' USING ERRCODE='P0002'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended(tenant::text||':invoice:'||c."invoiceId",0));
  SELECT * INTO c FROM cloud_emr.insurance_claims WHERE hospital_id=tenant AND id=p_claim AND notes='CLOUD_HMO_CLAIM';
+ IF p_expected_attempt IS DISTINCT FROM c.cloud_submission_attempt THEN RAISE EXCEPTION 'Stale submission attempt' USING ERRCODE='23505'; END IF;
  IF c.status NOT IN ('SUBMITTED','ACKNOWLEDGED') OR c."amountReceived" IS NOT NULL THEN RAISE EXCEPTION 'Unadjudicated claim required' USING ERRCODE='23505'; END IF;
  IF p_amount>=c."claimAmount" THEN RAISE EXCEPTION 'Use full approval for exact claim amount' USING ERRCODE='22023'; END IF;
  INSERT INTO cloud_emr.cloud_hmo_partial_adjudications(hospital_id,claim_id,approved_amount,disputed_amount,reference,notes,actor_id) VALUES(tenant,c.id,p_amount,c."claimAmount"-p_amount,p_reference,p_notes,actor);
@@ -86,6 +93,11 @@ BEGIN
  INSERT INTO cloud_emr.audit_logs(hospital_id,id,"userId",action,entity,"entityId") VALUES(tenant,gen_random_uuid()::text,actor,'HMO_PARTIAL_APPROVAL_ATTESTED','InsuranceClaim',c.id);
  RETURN jsonb_build_object('id',c.id,'status','APPROVED','approvedAmount',p_amount::numeric(12,2)::text,'disputedAmount',(c."claimAmount"-p_amount)::numeric(12,2)::text,'financialReviewRequired',true,'patientBalanceChanged',false,'externallyVerified',false);
 END $$;
+REVOKE ALL ON FUNCTION cloud_emr.attest_hmo_partial_approval_attempt(text,int,numeric,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cloud_emr.attest_hmo_partial_approval_attempt(text,int,numeric,text,text) TO zak_cloud_runtime;
+CREATE OR REPLACE FUNCTION cloud_emr.attest_hmo_partial_approval(p_claim text,p_amount numeric,p_reference text,p_notes text) RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$
+ SELECT cloud_emr.attest_hmo_partial_approval_attempt(p_claim,1,p_amount,p_reference,p_notes)
+$$;
 CREATE OR REPLACE FUNCTION cloud_emr.record_hmo_installment(p_claim text,p_amount numeric,p_reference text,p_notes text,p_request uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$
 DECLARE tenant uuid:=cloud_core.context_hospital(); actor text:=cloud_core.billing_actor('CASH'); c cloud_emr.insurance_claims%ROWTYPE; s cloud_emr.cloud_hmo_claim_snapshot%ROWTYPE; i cloud_emr.invoices%ROWTYPE; r cloud_emr.cloud_hmo_remittances%ROWTYPE; pid text:=gen_random_uuid()::text; approved numeric; received numeric; after_received numeric; copay_paid numeric; insurer_paid numeric; remitted numeric; rem_count int; payment_count int; done boolean; n int;
 BEGIN
@@ -135,6 +147,7 @@ BEGIN
  SELECT * INTO r FROM cloud_emr.cloud_hmo_remittances WHERE hospital_id=tenant AND request_id=p_request;
  IF FOUND THEN
   IF r.claim_id<>c.id OR r.amount<>p_amount OR r.external_reference<>p_reference OR r.actor_id<>actor THEN RAISE EXCEPTION 'Payment request already used' USING ERRCODE='23505'; END IF;
+  IF c.status<>'PAID' OR r.amount<>c."claimAmount" THEN RAISE EXCEPTION 'Use installment endpoint to replay installment receipt' USING ERRCODE='23505'; END IF;
   RETURN jsonb_build_object('claimId',c.id,'paymentId',r.payment_id,'status','PAID','replayed',true,'bankVerified',false);
  END IF;
  IF EXISTS(SELECT 1 FROM cloud_emr.cloud_hmo_partial_adjudications WHERE hospital_id=tenant AND claim_id=c.id) THEN RAISE EXCEPTION 'Use installment remittance for partial adjudication' USING ERRCODE='23505'; END IF;

@@ -82,6 +82,7 @@ BEGIN
  SELECT * INTO r FROM cloud_emr.cloud_hmo_remittances WHERE hospital_id=tenant AND request_id=p_request;
  IF FOUND THEN
   IF r.claim_id<>c.id OR r.amount<>p_amount OR r.external_reference<>p_reference OR r.actor_id<>actor THEN RAISE EXCEPTION 'Payment request already used' USING ERRCODE='23505'; END IF;
+  IF c.status<>'PAID' OR r.amount<>c."claimAmount" THEN RAISE EXCEPTION 'Use installment endpoint to replay installment receipt' USING ERRCODE='23505'; END IF;
   RETURN jsonb_build_object('claimId',c.id,'paymentId',r.payment_id,'status','PAID','replayed',true,'bankVerified',false);
  END IF;
  IF EXISTS(SELECT 1 FROM cloud_emr.cloud_hmo_partial_adjudications WHERE hospital_id=tenant AND claim_id=c.id) THEN RAISE EXCEPTION 'Use installment remittance for partial adjudication' USING ERRCODE='23505'; END IF;
