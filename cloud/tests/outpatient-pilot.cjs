@@ -51,7 +51,8 @@ async function main(){
  const ea=await request(A,da,"/visits/"+va.id+"/encounters",201,"POST",{presentingComplaint:"Fictional A"}),eb=await request(B,dbb,"/visits/"+vb.id+"/encounters",201,"POST",{presentingComplaint:"Fictional B"});
  await request(A,da,"/visits/"+va.id+"/encounters",409,"POST",{presentingComplaint:"Duplicate"});
  await request(A,da,"/visits/"+vb.id+"/encounters",404,"POST",{presentingComplaint:"Wrong tenant"});
- await assert.rejects(()=>direct(A,da,tx=>tx.$executeRaw`INSERT INTO cloud_clinical.encounters(hospital_id,patient_id,clinician_id,presenting_complaint,visit_id) VALUES (${A}::uuid,${pa2.id}::uuid,${da.id}::uuid,'Mismatch',${va.id}::uuid)`),e=>e.code==="P2010"&&String(e.meta?.code)==="23503");
+ const unusedVisit=await request(A,ra,"/patients/"+pa.id+"/visits",201,"POST",{});
+ await assert.rejects(()=>direct(A,da,tx=>tx.$executeRaw`INSERT INTO cloud_clinical.encounters(hospital_id,patient_id,clinician_id,presenting_complaint,visit_id) VALUES (${A}::uuid,${pa2.id}::uuid,${da.id}::uuid,'Mismatch',${unusedVisit.id}::uuid)`),e=>e.code==="P2010"&&String(e.meta?.code)==="23503");
  const ar="/encounters/"+ea.id+"/prescriptions",br="/encounters/"+eb.id+"/prescriptions",ai="/encounters/"+ea.id+"/investigations",bi="/encounters/"+eb.id+"/investigations";
  const rx={lines:[{medication:"Synthetic item only",instructions:"Fictional instructions only"}]};
  await request(A,other,ar,403,"POST",rx);
