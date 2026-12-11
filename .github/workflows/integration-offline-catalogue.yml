@@ -1,0 +1,115 @@
+name: Integration offline catalogue dependency isolation
+on:
+  push:
+    branches: ["integration/super-main"]
+    paths: [".github/workflows/integration-offline-catalogue.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  clinical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-disposable-only
+          POSTGRES_DB: emr_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d emr_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci-disposable-only@127.0.0.1:5432/emr_ci?schema=public
+      STAGING_MODE: "true"
+      DEPLOYMENT_MODE: SINGLE_TENANT
+      ENABLE_SPECIALIST_MODULES: "true"
+      EMR_DISPOSABLE_CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: unused-socket-removal-candidate
+          run-id: 48742296298
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/verified-socket
+      - name: Start from tested native WebSocket candidate
+        run: |
+          cd "$RUNNER_TEMP/verified-socket"
+          sha256sum -c <<'SUMS'
+          01b46d1b14b3a2d4896fd8f8a61db60ed826b5a989d7061b5cec558ec6ce218a  backend.package.json
+          a6fae7c20201c862af2418429036fb293357871e9c85d0d4ba904cc9a09acc4b  frontend.package.json
+          2a922bfda792b1d1c5a950334f006fe42dc55a2e02378fcb5508611410d01d33  package-lock.candidate.json
+          b0ccf4b8a5a83a18e91b3bd5dc178919acc66eb49b1fc5272a021a38e886b405  root.package.json
+          SUMS
+          cd "$GITHUB_WORKSPACE"
+          cmp package.json "$RUNNER_TEMP/verified-socket/root.package.json"
+          cp "$RUNNER_TEMP/verified-socket/package-lock.candidate.json" package-lock.json
+          cp "$RUNNER_TEMP/verified-socket/backend.package.json" packages/emr-backend/package.json
+          cp "$RUNNER_TEMP/verified-socket/frontend.package.json" packages/emr-web/package.json
+          test "$(git hash-object package-lock.json)" = "3f39313fe4bd168fd1b95ec8ed8fe7bfbe57c80b"
+      - name: Isolate XLSX to offline developer tools
+        run: |
+          mkdir -p audit-output
+          # No application runtime import of XLSX is allowed.
+          if git grep -n -E 'xlsx' -- packages/emr-backend/src ':!packages/emr-backend/src/scripts/**'; then
+            echo "Unexpected XLSX application import"
+            exit 1
+          fi
+          node <<'JS'
+          const fs=require("node:fs");
+          const file="packages/emr-backend/package.json";
+          const p=JSON.parse(fs.readFileSync(file,"utf8"));
+          if(typeof p.dependencies.xlsx!=="string")throw Error("Missing expected XLSX dependency");
+          p.devDependencies.xlsx=p.dependencies.xlsx;
+          delete p.dependencies.xlsx;
+          fs.writeFileSync(file,JSON.stringify(p,null,2)+"\n");
+          JS
+          npm install --package-lock-only --ignore-scripts
+          cp package-lock.json audit-output/package-lock.candidate.json
+          cp packages/emr-backend/package.json audit-output/backend.package.json
+          cp packages/emr-web/package.json audit-output/frontend.package.json
+          git diff -- package-lock.json packages/*/package.json > audit-output/candidate.patch
+          sha256sum audit-output/*.json > audit-output/checksums.txt
+      - run: npm ci
+      - name: Audit candidate runtime and development graph
+        run: node packages/emr-backend/scripts/audit-dependencies.cjs
+      - name: Verify offline XLSX tooling remains installed for development
+        working-directory: packages/emr-backend
+        run: node -e 'const x=require("xlsx");const wb=x.utils.book_new();x.utils.book_append_sheet(wb,x.utils.aoa_to_sheet([["Name","Price"],["Synthetic",1250]]),"Catalogue");const b=x.write(wb,{type:"buffer",bookType:"xlsx"});const r=x.read(b,{type:"buffer"});if(x.utils.sheet_to_json(r.Sheets.Catalogue,{header:1})[1][1]!==1250)throw Error("catalogue parse failed");console.log("[catalogue] PASS offline synthetic XLSX parse")'
+      - name: Verify native WebSocket contract
+        working-directory: packages/emr-backend
+        run: node scripts/ci-native-websocket.cjs
+      - name: Apply frozen baseline on empty CI PostgreSQL
+        run: |
+          sql=packages/emr-backend/prisma/baseline-v1/migrations/20261210000000_baseline_v1/migration.sql
+          echo "85db1ed9073a1149efe1f01e11ebb31d33c3e1e9a197f2b02f86974e021a34f5  $sql" | sha256sum -c -
+          npx --no-install prisma migrate deploy --schema packages/emr-backend/prisma/baseline-v1/schema.prisma
+      - run: npm run build --workspace=packages/emr-backend
+      - name: Core, specialist and maternity API regression tests
+        working-directory: packages/emr-backend
+        run: node scripts/ci-clinical-regression.cjs
+      - name: Build production backend image and verify XLSX absent
+        run: |
+          docker build -f Dockerfile.backend -t emr-catalogue-ci .
+          docker run --rm --entrypoint node emr-catalogue-ci -e 'try{require.resolve("xlsx");process.exitCode=1}catch(e){if(e.code!=="MODULE_NOT_FOUND")throw e;console.log("[catalogue] PASS XLSX absent from production runtime")}'
+      - name: Build frontend image
+        run: docker build -f Dockerfile.web -t emr-catalogue-web-ci --build-arg NEXT_PUBLIC_API_URL=http://localhost:4001 --build-arg NEXT_PUBLIC_WS_URL=ws://localhost:4001/ws --build-arg NEXT_PUBLIC_ENABLE_SPECIALIST_MODULES=true .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-catalogue-isolation-candidate
+          path: audit-output/
+          retention-days: 14
