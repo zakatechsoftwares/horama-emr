@@ -286,6 +286,22 @@ jobs:
         env:
           PGPASSWORD: ci-disposable-only
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/mar-audit.sql
+      - name: Install inpatient transfer and uncomplicated discharge candidate
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/020_inpatient_lifecycle.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/021_discharge_guard.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/inpatient-lifecycle-fixtures.sql
+      - name: Test ward transfer, bed change and uncomplicated discharge
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          CLOUD_PRISMA_URL: postgresql://zak_ci_runtime:ci-runtime-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr&connection_limit=2
+        run: node cloud/tests/inpatient-lifecycle.cjs
+      - name: Verify admission lifecycle audit and occupancy
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/inpatient-lifecycle-audit.sql
       - name: Test outpatient tenant isolation
         env:
           CLOUD_DISPOSABLE_CI: "true"
