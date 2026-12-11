@@ -1,0 +1,60 @@
+name: Integration dependency remediation candidate
+on:
+  push:
+    branches: ["integration/super-main"]
+    paths:
+      - ".github/workflows/integration-dependency-candidate.yml"
+      - "package-lock.json"
+      - "**/package.json"
+      - "packages/emr-backend/scripts/audit-dependencies.cjs"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
+      NEXT_PUBLIC_API_URL: http://localhost:4001
+      NEXT_PUBLIC_WS_URL: ws://localhost:4001/ws
+      NEXT_PUBLIC_ENABLE_SPECIALIST_MODULES: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Generate compatible security update candidate
+        run: |
+          mkdir -p audit-output
+          # npm audit fix can return nonzero when advisories remain.
+          set +e
+          npm audit fix --package-lock-only --ignore-scripts --json > audit-output/audit-fix.json
+          result=$?
+          set -e
+          node -e 'const r=require("./audit-output/audit-fix.json"); if(r.error) {console.error(r.error.code); process.exit(1)}'
+          echo "npm audit fix exit: $result (remaining findings may be reported)"
+          git diff --stat
+          git diff -- package-lock.json package.json packages/*/package.json > audit-output/dependency-candidate.patch
+          cp package-lock.json audit-output/package-lock.candidate.json
+      - name: Install candidate from lockfile
+        run: npm ci
+      - name: Re-audit candidate
+        run: node packages/emr-backend/scripts/audit-dependencies.cjs
+      - name: Build backend
+        run: npm run build --workspace=packages/emr-backend
+      - name: Build frontend
+        run: npm run build --workspace=packages/emr-web
+      - name: Verify baseline remains reproducible
+        run: |
+          npx --no-install prisma migrate diff --from-empty --to-schema-datamodel packages/emr-backend/prisma/baseline-v1/schema.prisma --script > audit-output/baseline-v1.sql
+          echo "85db1ed9073a1149efe1f01e11ebb31d33c3e1e9a197f2b02f86974e021a34f5  audit-output/baseline-v1.sql" | sha256sum -c -
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-remediation-candidate
+          path: audit-output/
+          retention-days: 14
