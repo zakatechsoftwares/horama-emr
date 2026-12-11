@@ -28,7 +28,7 @@ async function createUser(role){
  return {email,password};
 }
 async function fresh(){
- const context=await browser.newContext();
+ const context=await browser.newContext({hasTouch:true,viewport:{width:1280,height:900}});
  // No requests to real outside services (fonts, third-party APIs, etc.).
  await context.route("**/*",route=>{const u=new URL(route.request().url());return ["localhost","127.0.0.1"].includes(u.hostname)||["data:","blob:"].includes(u.protocol)?route.continue():route.abort();});
  return context;
@@ -42,6 +42,13 @@ async function signIn(page,user,path){
  await page.getByRole("button",{name:"Sign In",exact:true}).click();
  await page.waitForURL(base+path,{timeout:20000});
  await page.getByRole("button",{name:/Sign Out/}).waitFor({timeout:15000});
+}
+async function openMenu(page){
+ const aside=page.locator("aside.sidebar");
+ if(!(await aside.evaluate(e=>e.classList.contains("open")))){
+  await page.getByRole("button",{name:"Navigation menu",exact:true}).click();
+ }
+ await page.locator("aside.sidebar.open").waitFor();
 }
 async function deny(page,path){
  await page.goto(base+path);
@@ -61,6 +68,7 @@ async function main(){
   ctx=await fresh();page=await ctx.newPage();
   try{
    await signIn(page,user,path);
+   await openMenu(page);
    if(link)await page.getByRole("link",{name:new RegExp(link)}).first().waitFor({timeout:15000});
    if(role==="RECEPTIONIST"||role==="CASHIER"){await deny(page,"/admin/implants");await deny(page,"/physiotherapist");}
    if(role==="ADMIN"){
@@ -72,6 +80,9 @@ async function main(){
     await page.waitForURL(base+"/physiotherapist/sessions");
     await page.getByRole("button",{name:/Sign Out/}).waitFor({timeout:15000});
    }
+   await page.goto(base+path);
+   await page.getByRole("button",{name:"Navigation menu",exact:true}).waitFor();
+   await openMenu(page);
    await page.getByRole("button",{name:/Sign Out/}).click();
    await page.waitForURL(base+"/login",{timeout:15000});
    const cookies=await ctx.cookies();

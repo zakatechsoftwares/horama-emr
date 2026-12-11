@@ -1,0 +1,3 @@
+# Browser retry after first real execution
+
+Browser run 48744555327 on Ubuntu 24.04 installed Chromium and passed anonymous redirect. It reached the receptionist sign-out click after configured branding and login assertions, but the closed off-screen sidebar prevented clicking. The test now explicitly opens the sidebar using an accessible menu label, uses a touch-capable viewport to avoid hover-toggle races, and returns to the role dashboard before logout after denied-route tests. This changes test navigation and adds an accessible name/state, not authentication behavior. Rerun before declaring browser suite passed. Docker validation run 48744555095 succeeded (shell branding build/API/login health). No existing hospital deployments changed.
