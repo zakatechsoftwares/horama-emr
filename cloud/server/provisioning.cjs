@@ -15,7 +15,15 @@ function createProvisioning(db,{secret,tenantSecret}){
  function field(v,max){if(typeof v!=="string"||!v.trim()||v.length>max)throw new CloudError(400,"Invalid provisioning field");return v;}
  function uuid(v){if(typeof v!=="string"||!UUID.test(v))throw new CloudError(400,"Valid identifier required");return v;}
  async function run(fn){try{const rows=await fn();return rows[0].result;}catch(e){if(e instanceof CloudError)throw e;const code=String(e.meta?.code||"");const status=({"28000":401,"42501":403,"22023":400,"23505":409,"P0002":404})[code];if(status)throw new CloudError(status,"Provisioning request rejected");throw new CloudError(500,"Provisioning failed");}}
+ function json(v){if(!v||typeof v!=="object"||Array.isArray(v))throw new CloudError(400,"Object required");const s=JSON.stringify(v);if(s.length>12000)throw new CloudError(400,"Request too large");return s;}
+ function rev(v){if(!Number.isInteger(v)||v<0||v>999999)throw new CloudError(400,"Valid revision required");return v;}
+ function kobo(v){if(typeof v!=="string"||!/^\d{1,12}$/.test(v))throw new CloudError(400,"Exact integer kobo required");return v;}
  return Object.freeze({
+  link(header,h,i,d,r){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.link_onboarded_staff(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${json(d)}::jsonb,${uuid(r)}::uuid) AS result`);},
+  activate(header,h,r){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.activate_onboarded_hospital(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${field(r,250)}) AS result`);},
+  deactivate(header,h,i,r,req){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.deactivate_onboarded_staff(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${field(r,250)},${uuid(req)}::uuid) AS result`);},
+  profile(header,h,revision,d){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.configure_onboarded_profile(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${rev(revision)}::int,${json(d)}::jsonb) AS result`);},
+  publishPlan(header,f,n,revision,price,r){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.publish_plan_version(${p.sub}::uuid,${p.jti}::uuid,${field(f,30)},${field(n,200)},${rev(revision)}::int,${kobo(price)}::bigint,${field(r,250)}) AS result`);},
   request(header,d){const p=authenticate(header);if(!d||typeof d!=="object"||Array.isArray(d)||Object.keys(d).sort().join(",")!=="contactEmail,name,planCode,reference,requestId,slug")throw new CloudError(400,"Exact onboarding fields required");
    return run(()=>db.$queryRaw`SELECT cloud_core.request_hospital_provisioning(${p.sub}::uuid,${p.jti}::uuid,${uuid(d.requestId)}::uuid,${field(d.slug,63)},${field(d.name,200)},${field(d.contactEmail,254)},${field(d.planCode,80)},${field(d.reference,250)}) AS result`);},
   read(header,hospital){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.read_hospital_provisioning(${p.sub}::uuid,${p.jti}::uuid,${uuid(hospital)}::uuid) AS result`);}
