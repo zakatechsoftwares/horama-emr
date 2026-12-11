@@ -400,6 +400,10 @@ jobs:
         env:
           PGPASSWORD: ci-disposable-only
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/031_035_theatre_rehearsal.sql
+      - name: Install native preoperative observations and cancellation safeguards
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/036_theatre_native_safeguards.sql
       - name: Test theatre scheduling and assigned anaesthetist preop
         env:
           CLOUD_DISPOSABLE_CI: "true"
@@ -417,6 +421,10 @@ jobs:
         env:
           PGPASSWORD: ci-disposable-only
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/theatre-rehearsal-audit.sql
+      - name: Verify native preoperative observation and cancellation reconciliation
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/theatre-native-audit.sql
       - name: Test outpatient tenant isolation
         env:
           CLOUD_DISPOSABLE_CI: "true"

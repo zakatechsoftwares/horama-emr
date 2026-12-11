@@ -120,6 +120,28 @@ async function main(){
  await assert.rejects(()=>consent.decide(an,otherCase.id,attestation),e=>e.status===409);
  await assert.rejects(()=>direct(da,tx=>tx.$executeRaw`UPDATE cloud_emr.cloud_consent_events SET decision='DECLINED' WHERE consent_id=${cid}`),e=>e.code==="P2010"&&String(e.meta?.code)==="42501");
  await assert.rejects(()=>direct(da,tx=>tx.$executeRaw`UPDATE cloud_emr.procedure_consents SET "consentGiven"=true WHERE id=${cid}`),e=>e.code==="P2010"&&String(e.meta?.code)==="42501");
+ const {createTheatreNative}=require("../server/theatre-native.cjs"),native=createTheatreNative(db,{secret});
+ const admissionId=view.case.admissionId;
+ const discharge={finalDiagnosis:"Synthetic diagnosis",summary:"Synthetic discharge summary"};
+ await assert.rejects(()=>life.requestDischarge(da,admissionId,discharge),e=>e.status===409);
+ await assert.rejects(()=>native.observe(da,caseA.id,obs,randomUUID()),e=>e.status===404);
+ await assert.rejects(()=>native.observe(nb,caseA.id,obs,randomUUID()),e=>e.status===403);
+ await assert.rejects(()=>native.observe(an,caseA.id,{...obs,pulse:72.5},randomUUID()),e=>e.status===400);
+ const preopReq=randomUUID();
+ const nativeObs=await native.observe(an,caseA.id,obs,preopReq);assert.equal(nativeObs.phase,"PREOP");
+ await assert.rejects(()=>native.observe(an,caseA.id,obs,preopReq),e=>e.status===409);
+ assert.equal((await native.observations(an,caseA.id)).observations.length,1);
+ await assert.rejects(()=>native.observations(da,caseA.id),e=>e.status===404);
+ await assert.rejects(()=>native.cancel(na,caseA.id,"Synthetic reason"),e=>e.status===403);
+ await assert.rejects(()=>native.cancel(an,caseA.id,"Synthetic reason"),e=>e.status===404);
+ const cancellation=await Promise.allSettled([native.cancel(da,caseA.id,"Synthetic cancelled case"),native.cancel(da,caseA.id,"Synthetic cancelled case")]);
+ assert.equal(cancellation.filter(x=>x.status==="fulfilled").length,1);assert.equal(cancellation.find(x=>x.status==="rejected").reason.status,409);
+ assert.equal(cancellation.find(x=>x.status==="fulfilled").value.releasedSlots,5);
+ assert.equal((await theatre.read(da,caseA.id)).case.status,"CANCELLED");
+ assert.equal((await native.observations(an,caseA.id)).observations.length,1);
+ await assert.rejects(()=>native.observe(an,caseA.id,obs,randomUUID()),e=>e.status===404);
+ assert.equal((await life.requestDischarge(da,admissionId,discharge)).status,"PENDING_CHECKOUT");
+ console.log("[cloud-theatre-native] PASS native preop observations, cancellation, resource release and discharge reconciliation");
  console.log("[cloud-consent] PASS assigned case draft, paper attestation, decline, withdrawal, concurrent decisions and immutable audit");
  console.log("[cloud-theatre] PASS assigned surgeon booking, room/team schedule conflict, preoperative documentation and isolation");
 }
