@@ -12,5 +12,5 @@ DO $$ DECLARE h uuid;BEGIN
  INSERT INTO cloud_core.memberships(hospital_id,identity_id,role) VALUES(h,'20000000-0000-4000-8000-000000000179','HOSPITAL_ADMIN');
 INSERT INTO cloud_emr.users(hospital_id,id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt") VALUES(h,'synthetic-nextauth-admin','SYN-NEXTAUTH-ADMIN','synthetic-nextauth-admin@gmail.com','DISABLED-NOT-A-PASSWORD-HASH','Synthetic','Admin','ADMIN',now());
  INSERT INTO cloud_core.staff_links(hospital_id,identity_id,staff_id) VALUES(h,'20000000-0000-4000-8000-000000000179','synthetic-nextauth-admin');
-END $;
+END $$;
 INSERT INTO cloud_core.auth_bindings(issuer,subject,identity_id) VALUES('https://nextauth.example.invalid','staff:synthetic-178','20000000-0000-4000-8000-000000000178'),('https://nextauth.example.invalid','google:123456789012345678901','20000000-0000-4000-8000-000000000179');
