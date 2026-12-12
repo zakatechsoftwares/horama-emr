@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "phase": 85,
+  "status": "BLOCKED",
+  "pilotHospital": null,
+  "releaseCommit": null,
+  "checks": [
+    {
+      "id": "isolatedStaging",
+      "requirement": "Separate database, infrastructure and secrets; no client production dependencies",
+      "state": "UNMET",
+      "evidence": null
+    },
+    {
+      "id": "realOAuth",
+      "requirement": "Real Google OAuth callback, account binding and verified browser session",
+      "state": "UNMET",
+      "evidence": null
+    },
+    {
+      "id": "adminMfa",
+      "requirement": "Platform operator MFA, credential recovery, enrollment and revocation",
+      "state": "UNMET",
+      "evidence": null
+    },
+    {
+      "id": "externalPayments",
+      "requirement": "Real sandbox merchant integration and approved commercial payment reconciliation",
+      "state": "UNMET",
+      "evidence": null
+    },
+    {
+      "id": "clinicalCompleteness",
+      "requirement": "All required pilot clinical modules and workflow completion, user acceptance and safety review",
+      "state": "UNMET",
+      "evidence": null
+    },
+    {
+      "id": "tenantSecurity",
+      "requirement": "Independent security review, tenant boundary and abuse/load testing",
+      "state": "UNMET",
+      "evidence": null
+    },
+    {
+      "id": "backupRecovery",
+      "requirement": "Encrypted backup, tested restore, RPO/RTO and incident response",
+      "state": "UNMET",
+      "evidence": null
+    },
+    {
+      "id": "clinicalExport",
+      "requirement": "Complete clinical export, retention and authorized handover",
+      "state": "UNMET",
+      "evidence": null
+    },
+    {
+      "id": "pilotConsent",
+      "requirement": "Named pilot hospital, written approval and training, support and rollback plan",
+      "state": "UNMET",
+      "evidence": null
+    }
+  ]
+}
