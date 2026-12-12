@@ -867,6 +867,21 @@ jobs:
         run: node cloud/tests/nextauth.cjs
       - name: Build separate NextAuth login application
         run: npm --prefix cloud/auth-web --workspaces=false run build
+      - name: Install isolated Monnify sandbox payment evidence
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/078_monnify_sandbox.sql
+      - name: Test Monnify sandbox protocol with synthetic provider responses
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          CLOUD_CI_PROVISION_URL: postgresql://zak_ci_provision:ci-provision-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?connection_limit=2
+          CLOUD_CI_RUNTIME_URL: postgresql://zak_ci_runtime:ci-runtime-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?connection_limit=2
+          CLOUD_CI_CONTROL_URL: postgresql://zak_ci_control:ci-control-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?connection_limit=1
+        run: node cloud/tests/monnify-sandbox.cjs
+      - name: Audit sandbox evidence without commercial receipts
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/monnify-sandbox-audit.sql
       - uses: actions/upload-artifact@v4
         if: always()
         with:

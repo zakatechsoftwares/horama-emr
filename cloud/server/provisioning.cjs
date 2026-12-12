@@ -21,6 +21,10 @@ function createProvisioning(db,{secret,tenantSecret}){
  function kobo(v){if(typeof v!=="string"||!/^\d{1,12}$/.test(v))throw new CloudError(400,"Exact integer kobo required");return v;}
  function date(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)throw new CloudError(400,"Valid calendar date required");return v;}
  return Object.freeze({
+  sandboxPrepare(header,h,i){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.prepare_monnify_sandbox(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid) AS result`);},
+  sandboxConfirm(header,h,i,r,t,u){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.confirm_monnify_sandbox(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${field(r,100)},${field(t,250)},${field(u,2048)}) AS result`);},
+  sandboxRead(header,h,i){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.read_monnify_sandbox(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid) AS result`);},
+  sandboxVerified(header,h,i,r,t,a){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.record_monnify_sandbox_verified(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${field(r,100)},${field(t,250)},${kobo(a)}::bigint) AS result`);},
   invite(header,h,i,issuer,reference){const p=authenticate(header),token=randomBytes(32).toString("base64url"),hash=createHash("sha256").update(token).digest("hex");
    return run(async()=>{const rows=await db.$queryRaw`SELECT cloud_core.issue_staff_invitation(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${field(issuer,250)},${hash},${field(reference,250)}) AS result`;return [{result:{...rows[0].result,invitationToken:token}}];});},
   overview(header,after=null,limit=50){const p=authenticate(header);if(!Number.isInteger(limit)||limit<1||limit>50)throw new CloudError(400,"Invalid page size");return run(()=>db.$queryRaw`SELECT cloud_core.platform_hospital_overview(${p.sub}::uuid,${p.jti}::uuid,${after===null?null:field(after,63)}::text,${limit}::int) AS result`);},
