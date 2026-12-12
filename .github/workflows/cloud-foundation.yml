@@ -845,14 +845,28 @@ jobs:
         env:
           PGPASSWORD: ci-disposable-only
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/auth-exchange-audit.sql
-      - name: Test hybrid identity broker adapter against synthetic signed responses
+      - name: Install isolated NextAuth staff credential candidate
+        env:
+          PGPASSWORD: ci-disposable-only
+          CLOUD_DISPOSABLE_CI: "true"
+        run: |
+          set -eu
+          set -o pipefail
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/077a_nextauth_credentials.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/nextauth-fixtures.sql
+          node cloud/tests/nextauth-seed.cjs | psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci
+      - name: Install pinned NextAuth candidate dependencies
+        run: npm install --prefix cloud/auth-web --workspaces=false --package-lock=false --no-audit --no-fund
+      - name: Test NextAuth Google and staff callbacks with isolated database
         env:
           CLOUD_DISPOSABLE_CI: "true"
           CLOUD_CI_PROVISION_URL: postgresql://zak_ci_provision:ci-provision-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?connection_limit=2
           CLOUD_CI_RUNTIME_URL: postgresql://zak_ci_runtime:ci-runtime-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?connection_limit=2
           CLOUD_CI_CONTROL_URL: postgresql://zak_ci_control:ci-control-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?connection_limit=1
           CLOUD_CI_AUTH_URL: postgresql://zak_ci_auth:ci-auth-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?connection_limit=2
-        run: node cloud/tests/hybrid-login.cjs
+        run: node cloud/tests/nextauth.cjs
+      - name: Build separate NextAuth login application
+        run: npm --prefix cloud/auth-web --workspaces=false run build
       - uses: actions/upload-artifact@v4
         if: always()
         with:
