@@ -1,5 +1,7 @@
 // Isolated login application; no import into the existing emr-web workspace.
 const {PrismaClient}=require("@prisma/client");
+const {PrismaClient:ClinicalPrisma}=require("../../prisma/generated");
+const {createClinicalWorkspace}=require("../../server/clinical-workspace.cjs");
 const {createPublicKey}=require("node:crypto");
 const {createAuthentication}=require("../../server/authentication.cjs");
 const {createNextAuthBridge}=require("../../server/nextauth-bridge.cjs");
@@ -16,7 +18,9 @@ function configuration(){
  const privateKey=env.CLOUD_BRIDGE_PRIVATE_KEY.replace(/\\n/g,"\n");
  const exchange=createAuthentication(db,{issuer:env.CLOUD_BRIDGE_ISSUER,publicKey:createPublicKey(privateKey).export({type:"spki",format:"pem"}),keyId:env.CLOUD_BRIDGE_KEY_ID,tenantSecret:env.CLOUD_TENANT_SECRET,operatorSecret:env.CLOUD_OPERATOR_SECRET});
  const bridge=createNextAuthBridge({db,exchange,issuer:env.CLOUD_BRIDGE_ISSUER,privateKey,keyId:env.CLOUD_BRIDGE_KEY_ID});
- instance={portal:createHospitalPortal(runtimeDb,db,{secret:env.CLOUD_TENANT_SECRET}),options:createCloudAuthOptions({bridge,googleClientId:env.GOOGLE_CLIENT_ID,googleClientSecret:env.GOOGLE_CLIENT_SECRET,secret:env.NEXTAUTH_SECRET}),tenant:createTenantContext(runtimeDb,{secret:env.CLOUD_TENANT_SECRET})};
+ const clinicalUrl=new URL(env.CLOUD_RUNTIME_DATABASE_URL);clinicalUrl.searchParams.set("schema","cloud_emr");
+ const clinicalDb=new ClinicalPrisma({datasourceUrl:clinicalUrl.href});
+ instance={clinical:createClinicalWorkspace(clinicalDb,{secret:env.CLOUD_TENANT_SECRET}),portal:createHospitalPortal(runtimeDb,db,{secret:env.CLOUD_TENANT_SECRET}),options:createCloudAuthOptions({bridge,googleClientId:env.GOOGLE_CLIENT_ID,googleClientSecret:env.GOOGLE_CLIENT_SECRET,secret:env.NEXTAUTH_SECRET}),tenant:createTenantContext(runtimeDb,{secret:env.CLOUD_TENANT_SECRET})};
  return instance;
 }
 module.exports={configuration};

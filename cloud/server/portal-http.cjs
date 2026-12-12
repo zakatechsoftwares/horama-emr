@@ -1,6 +1,6 @@
 // Cookie-only same-origin HTTP adapter. Never return backend bearer tokens.
 const {randomUUID}=require("node:crypto");
-function createPortalHttp({readToken,getPortal,origin}){
+function createPortalHttp({readToken,getPortal,getClinical,origin}){
  const expected=new URL(origin).origin;
  const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
  async function authorized(req){
@@ -15,10 +15,19 @@ function createPortalHttp({readToken,getPortal,origin}){
   if(req.headers.get("content-type")?.split(";")[0].trim()!=="application/json")throw Object.assign(Error("JSON required"),{status:415});
   if(!req.body)throw Object.assign(Error("Body required"),{status:400});
   const reader=req.body.getReader();let size=0;const chunks=[];
-  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>8192)throw Object.assign(Error("Body too large"),{status:413});chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
+  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>65536)throw Object.assign(Error("Body too large"),{status:413});chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
   try{const x=JSON.parse(Buffer.concat(chunks).toString("utf8"));if(!x||Array.isArray(x)||typeof x!=="object")throw Error();return x;}catch{throw Object.assign(Error("Malformed body"),{status:400});}
  }
  return Object.freeze({
+  clinicalRead(req){return wrap(async()=>{const auth=await authorized(req);const url=new URL(req.url),number=url.searchParams.get("number"),enc=url.searchParams.get("encounter");if(number!==null&&enc!==null)return json({error:"One query required"},400);const svc=getClinical();return json(enc!==null?await svc.encounter(auth,enc):await svc.read(auth,number));});},
+  clinicalAction(req){return wrap(async()=>{const auth=await authorized(req),x=await body(req),svc=getClinical(),keys=Object.keys(x).sort().join(",");
+   if(x.action==="REGISTER"&&keys==="action,data")return json(await svc.register(auth,x.data),201);
+   if(x.action==="CHECK_IN"&&keys==="action,data")return json(await svc.checkIn(auth,x.data),201);
+   if(x.action==="TRIAGE"&&keys==="action,data,id")return json(await svc.triage(auth,x.id,x.data));
+   if(x.action==="START"&&keys==="action,id")return json(await svc.start(auth,x.id),201);
+   if(x.action==="SAVE_DRAFT"&&keys==="action,data,id")return json(await svc.draft(auth,x.id,x.data));
+   return json({error:"Unsupported clinical action"},400);
+  });},
   hospitals(req){return wrap(async()=>{const auth=await authorized(req);return json({hospitals:await getPortal().hospitals(auth.authorization)});});},
   overview(req){return wrap(async()=>{const auth=await authorized(req);return json(await getPortal().overview(auth));});},
   action(req){return wrap(async()=>{const auth=await authorized(req),x=await body(req),p=getPortal();
