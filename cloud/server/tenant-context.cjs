@@ -32,6 +32,6 @@ function createTenantContext(db,{secret}){
    return handler(tx,Object.freeze({...principal,hospitalId,role:actualRole,status}));
   },{maxWait:5000,timeout:10000});
  }
- return {run};
+ return {run,authenticate};
 }
 module.exports={createTenantContext,CloudError,ISSUER,AUDIENCE};

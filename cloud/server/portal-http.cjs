@@ -1,0 +1,31 @@
+// Cookie-only same-origin HTTP adapter. Never return backend bearer tokens.
+const {randomUUID}=require("node:crypto");
+function createPortalHttp({readToken,getPortal,origin}){
+ const expected=new URL(origin).origin;
+ const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+ async function authorized(req){
+  if(req.headers.has("authorization"))throw Object.assign(Error("Cookie session required"),{status:401});
+  const t=await readToken(req);
+  if(typeof t?.cloudAccessToken!=="string"||!Number.isInteger(t.cloudExpiresAt)||t.cloudExpiresAt<=Math.floor(Date.now()/1000))throw Object.assign(Error("Sign-in required"),{status:401});
+  return {authorization:"Bearer "+t.cloudAccessToken,hospitalId:req.headers.get("x-hospital-id")};
+ }
+ async function wrap(fn){try{return await fn();}catch(e){return json({error:"Hospital portal request rejected"},[400,401,403,404,409,413,415].includes(e.status)?e.status:500);}}
+ async function body(req){
+  if(req.headers.get("origin")!==expected||req.headers.get("sec-fetch-site")==="cross-site")throw Object.assign(Error("Origin rejected"),{status:403});
+  if(req.headers.get("content-type")?.split(";")[0].trim()!=="application/json")throw Object.assign(Error("JSON required"),{status:415});
+  if(!req.body)throw Object.assign(Error("Body required"),{status:400});
+  const reader=req.body.getReader();let size=0;const chunks=[];
+  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>8192)throw Object.assign(Error("Body too large"),{status:413});chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
+  try{const x=JSON.parse(Buffer.concat(chunks).toString("utf8"));if(!x||Array.isArray(x)||typeof x!=="object")throw Error();return x;}catch{throw Object.assign(Error("Malformed body"),{status:400});}
+ }
+ return Object.freeze({
+  hospitals(req){return wrap(async()=>{const auth=await authorized(req);return json({hospitals:await getPortal().hospitals(auth.authorization)});});},
+  overview(req){return wrap(async()=>{const auth=await authorized(req);return json(await getPortal().overview(auth));});},
+  action(req){return wrap(async()=>{const auth=await authorized(req),x=await body(req),p=getPortal();
+   if(x.action==="EXPORT"&&Object.keys(x).sort().join(",")==="action")return json(await p.export(auth,randomUUID()));
+   if(x.action==="OFFBOARD_REQUEST"&&Object.keys(x).sort().join(",")==="action,confirmation,reason,reference"&&x.confirmation===true)return json(await p.request(auth,x.reason,x.reference,randomUUID()),201);
+   return json({error:"Explicit supported action required"},400);
+  });}
+ });
+}
+module.exports={createPortalHttp};
