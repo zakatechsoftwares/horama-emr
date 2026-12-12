@@ -1,5 +1,5 @@
 import {getToken} from "next-auth/jwt";
-import runtimeConfig from "../../../lib/runtime.cjs";
+import runtimeConfig from "../../../../lib/runtime.cjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function GET(request){
