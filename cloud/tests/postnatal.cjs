@@ -47,7 +47,7 @@ async function main(){
  const now=new Date().toISOString(),finding={postnatalBp:"120/80",postnatalManagementPlan:"Fictional plan"};
  await assert.rejects(()=>post.mother(other,x.id,now,finding),e=>e.status===404);
  await assert.rejects(()=>post.mother(da,x.id,new Date(Date.now()-86400000).toISOString(),finding),e=>e.status===400);
- await post.mother(da,x.id,now,finding);await submit(docB,'post.mother',{labourId:y.id,assessmentAt:now,...finding});
+ await post.mother(da,x.id,now,finding);await submit(docB,'post.mother',{labourId:y.id,assessmentAt:now,conditionOfMother:"Synthetic review",...finding});
  await assert.rejects(()=>post.mother(da,x.id,now,finding),e=>e.status===409);
  const v=await extra.read(da,va.record.ancBookingId);assert.equal(v.pelvic.assessmentDate,null);assert.equal(v.pelvic.postnatalManagementPlan,finding.postnatalManagementPlan);
  const {createNewbornObservations}=require("../server/newborn-observations.cjs"),neo=createNewbornObservations(db,{secret});
