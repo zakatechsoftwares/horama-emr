@@ -87,5 +87,6 @@
   "cloud/sql/089_staff_worklists.sql",
   "cloud/sql/090_front_desk_finance.sql",
   "cloud/sql/091_clinical_boards.sql",
-  "cloud/sql/092_hospital_setup.sql"
+  "cloud/sql/092_hospital_setup.sql",
+  "cloud/sql/093_patient_policy_speed.sql"
 ]
