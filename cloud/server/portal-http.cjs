@@ -31,6 +31,10 @@ function createPortalHttp({readToken,getPortal,getClinical,origin}){
   hospitals(req){return wrap(async()=>{const auth=await authorized(req);return json({hospitals:await getPortal().hospitals(auth.authorization)});});},
   overview(req){return wrap(async()=>{const auth=await authorized(req);return json(await getPortal().overview(auth));});},
   action(req){return wrap(async()=>{const auth=await authorized(req),x=await body(req),p=getPortal();
+   const keys=Object.keys(x).sort().join(",");
+   if(x.action==="INVITE"&&keys==="action,email,first,last,role"&&["NURSE","RECEPTIONIST","DOCTOR"].includes(x.role)&&[x.first,x.last,x.email].every(v=>typeof v==="string"&&v.trim()&&v.length<=254))return json(await p.invite(auth,{...x,email:x.email.toLowerCase().trim()}),201);
+   if(x.action==="REISSUE"&&keys==="action,staffId"&&typeof x.staffId==="string"&&x.staffId.length>0&&x.staffId.length<=120)return json(await p.invite(auth,x),201);
+   if(x.action==="SELECT_PLAN"&&keys==="action,code"&&typeof x.code==="string"&&x.code.length>0&&x.code.length<=80)return json(await p.selectPlan(auth,x.code));
    if(x.action==="STAFF_HOLD"&&Object.keys(x).sort().join(",")==="action,paused,staffId"&&typeof x.paused==="boolean"&&typeof x.staffId==="string"&&x.staffId.length>0&&x.staffId.length<=120)return json(await p.hold(auth,x.staffId,x.paused));
    if(x.action==="EXPORT"&&Object.keys(x).sort().join(",")==="action")return json(await p.export(auth,randomUUID()));
    if(x.action==="OFFBOARD_REQUEST"&&Object.keys(x).sort().join(",")==="action,confirmation,reason,reference"&&x.confirmation===true)return json(await p.request(auth,x.reason,x.reference,randomUUID()),201);
