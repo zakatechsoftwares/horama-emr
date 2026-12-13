@@ -11,7 +11,7 @@ function kobo(v){
 }
 function createMonnifySandbox({apiKey,secretKey,contractCode,redirectUrl,provisioning,fetchImpl=fetch}){
  const redirect=new URL(redirectUrl);
- if(!/^MK_TEST_[A-Za-z0-9_-]{4,100}$/.test(apiKey||"")||!/^SK_TEST_[A-Za-z0-9_-]{4,100}$/.test(secretKey||"")||!/^\d{1,30}$/.test(contractCode||"")||redirect.protocol!=="https:"||redirect.username||redirect.password||redirect.hash||redirect.search||!provisioning)throw Error("Explicit sandbox merchant configuration required");
+ if(!/^MK_TEST_[A-Za-z0-9_-]{4,100}$/.test(apiKey||"")||!/^(?!.*LIVE)[!-~]{12,256}$/i.test(secretKey||"")||!/^\d{1,30}$/.test(contractCode||"")||redirect.protocol!=="https:"||redirect.username||redirect.password||redirect.hash||redirect.search||!provisioning)throw Error("Explicit sandbox merchant configuration required");
  async function call(path,options){
   try{
    const r=await fetchImpl(HOST+path,{...options,redirect:"error",signal:AbortSignal.timeout(10000)});
@@ -63,9 +63,9 @@ if(e.RAILWAY_SERVICE_ID!=='ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9'||e.RAILWAY_ENVI
 const intent={reference:'ZC-SANDBOX-'+require('crypto').randomUUID(),amountKobo:'120000',newIntent:true};
 const provisioning={sandboxPrepare:async()=>intent,sandboxConfirm:async(a,b,c,r,t,url)=>{intent.transactionReference=t;console.log('PASS checkout')},sandboxRead:async()=>intent};
 async function probe(){
-const apiKey=e.MONNIFY_SANDBOX_API_KEY,secretKey=e.MONNIFY_SANDBOX_SECRET_KEY,contractCode=e.MONNIFY_SANDBOX_CONTRACT_CODE;
-console.log('FORMAT',/^MK_TEST_[A-Za-z0-9_-]{4,100}$/.test(apiKey),/^SK_TEST_[A-Za-z0-9_-]{4,100}$/.test(secretKey),/^\d{1,30}$/.test(contractCode));
-const g=createMonnifySandbox({apiKey,secretKey,contractCode,redirectUrl:'https://cloud-operator-staging.up.railway.app/',provisioning,fetchImpl:async(u,o)=>{const r=await fetch(u,o);const b=await r.clone().json().catch(()=>({}));console.log('HTTP',r.status,b.requestSuccessful===true, String(b.responseCode).replace(/[^0-9-]/g,'').slice(0,5));return r}});
+const apiKey=e.MONNIFY_SANDBOX_API_KEY,secretKey=(e.MONNIFY_SANDBOX_SECRET_KEY||"").trim(),contractCode=e.MONNIFY_SANDBOX_CONTRACT_CODE;
+console.log('FORMAT',/^MK_TEST_[A-Za-z0-9_-]{4,100}$/.test(apiKey),/^(?!.*LIVE)[!-~]{12,256}$/i.test(secretKey),/^\d{1,30}$/.test(contractCode));
+if(!secretKey||secretKey===apiKey||secretKey.includes("${{"))throw Error();const g=createMonnifySandbox({apiKey,secretKey,contractCode,redirectUrl:'https://cloud-operator-staging.up.railway.app/',provisioning,fetchImpl:async(u,o)=>{const r=await fetch(u,o);const b=await r.clone().json().catch(()=>({}));console.log('HTTP',r.status,b.requestSuccessful===true, String(b.responseCode).replace(/[^0-9-]/g,'').slice(0,5));return r}});
 await g.initialize();const result=await g.verify();if(result.sandboxVerified!==false||result.subscriptionActivated!==false)throw Error();console.log('PASS pending transaction verified without activation');
 }
 probe().catch(()=>{console.log('FAIL sandbox check');process.exitCode=1});
