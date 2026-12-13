@@ -1,29 +1,37 @@
-FROM postgres:18-bookworm
-USER postgres
-ENTRYPOINT []
-RUN cat >/tmp/check.sh <<'SH'
-set -euo pipefail
-test "$RAILWAY_SERVICE_ID" = 'ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9'
-test "$RAILWAY_ENVIRONMENT_ID" = '8191156f-0889-4eac-b9ef-3872603d7832'
-test "$CLOUD_STAGING_PRIVATE_HOST" = postgres-n8lf.railway.internal
-test "${#DB_PASS}" -gt 18
-umask 077
-tmp=$(mktemp -d)
-trap 'pg_ctl -D "$tmp/pg" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
-export PGHOST=postgres-n8lf.railway.internal PGUSER=postgres PGPORT=5432 PGDATABASE=zakatech_cloud_staging PGSSLMODE=require PGPASSWORD="$DB_PASS"
-unset DB_PASS
-counts="select (select count(*) from cloud_core.hospitals),(select count(*) from cloud_core.identities),(select count(*) from cloud_emr.patients),(select count(*) from cloud_core.subscription_receipts),(select count(*) from cloud_core.sandbox_periods),(select count(*) from cloud_core.registration_requests)"
-before=$(psql -XAtc "$counts")
-psql -XAtc "select format('CREATE ROLE %I NOLOGIN;',rolname) from pg_roles where rolname like 'zak%'" >"$tmp/roles"
-pg_dump -Fc --no-acl --schema=cloud_core --schema=cloud_emr -f "$tmp/copy"
-unset PGPASSWORD PGSSLMODE
-export PGHOST="$tmp" PGDATABASE=postgres
-initdb -D "$tmp/pg" -A trust >/dev/null
-pg_ctl -D "$tmp/pg" -o "-k $tmp -c listen_addresses=''" -l "$tmp/log" -w start >/dev/null
-psql -Xq -v ON_ERROR_STOP=1 -f "$tmp/roles"
-psql -Xq -c 'CREATE EXTENSION IF NOT EXISTS pgcrypto; CREATE EXTENSION IF NOT EXISTS "uuid-ossp";'
-pg_restore --exit-on-error --no-acl -d postgres "$tmp/copy" 2>"$tmp/error" || { echo "FAIL restore $(head -1 "$tmp/error" | cut -c1-145)"; exit 1; }
-test "$before" = "$(psql -XAtc "$counts")"
-echo 'PASS isolated logical restore and six dataset counts'
-SH
-CMD ["bash","/tmp/check.sh"]
+FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY cloud/scripts/bootstrap-staging.cjs /app/check.cjs
+RUN cat > /app/setup.cjs <<'JS'
+const e=process.env,fs=require('fs'),cr=require('crypto'),{spawnSync}=require('child_process');
+const host='postgres-n8lf.railway.internal',db='zakatech_cloud_staging';
+if(e.RAILWAY_SERVICE_ID!=='ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9'||e.RAILWAY_ENVIRONMENT_ID!=='8191156f-0889-4eac-b9ef-3872603d7832'||e.CLOUD_STAGING_PRIVATE_HOST!==host||e.DB_PASS.length<20)throw Error('Wrong target');
+const u=new URL(JSON.parse(fs.readFileSync('/private/provision.json')).CLOUD_PROVISION_DATABASE_URL);
+if(u.username!=='zak_staging_provision'||u.pathname!=='/'+db)throw Error('Wrong provision login');
+const admin=e.DB_PASS;delete e.DB_PASS;
+function sql(input,provision=false){
+ const r=spawnSync('psql',['-X','-qAtw','-v','ON_ERROR_STOP=1','-v','VERBOSITY=terse'],{input,encoding:'utf8',env:{PATH:e.PATH,PGHOST:host,PGPORT:'5432',PGDATABASE:db,PGSSLMODE:'require',PGCONNECT_TIMEOUT:'10',PGUSER:provision?u.username:'postgres',PGPASSWORD:provision?u.password:admin,PGOPTIONS:'-c statement_timeout=15000 -c lock_timeout=3000'}});
+ if(r.status!==0)throw Error((r.stderr||'connection failed').split('\n')[0].replace(/\S+@\S+/g,'[address]'));
+ return r.stdout.trim();
+}
+const assert=require('node:assert/strict'),uuid=()=>cr.randomUUID(),origin='https://zakatech-hms.up.railway.app';
+const A='46ddcd49-dd30-45ff-877c-0634f21fd781',op=sql("select operator_id from cloud_core.hospital_onboarding where hospital_id='"+A+"' and requested_slug='zakatech-demo'"),sid=uuid();
+assert.match(op,/^[a-f0-9-]{36}$/);
+const exec=s=>sql(s,true),args="'"+op+"','"+sid+"'",users=[],tag=uuid().slice(0,8);
+const before=sql("select count(*) from cloud_core.subscription_receipts where hospital_id='"+A+"'");
+const existing=sql("select id from cloud_core.subscription_invoices i where hospital_id='"+A+"' and not exists(select 1 from cloud_core.subscription_receipts r where r.invoice_id=i.id)");
+if(existing)assert.match(existing,/^[a-f0-9-]{36}$/);
+const id=uuid(),mail='trial-'+tag+'@example.invalid',plan=sql("select code from cloud_core.plans where active and monthly_minor_units=120000 limit 1");assert.match(plan,/^[a-zA-Z0-9_-]+$/);
+const actor=args+",current_setting('qa.h')::uuid";
+const bill=existing?"'"+existing+"'":"(cloud_core.issue_subscription_invoice("+actor+",(now() at time zone 'Africa/Lagos')::date,gen_random_uuid())->>'id')::uuid";
+const cmd="BEGIN; insert into cloud_core.identities(id,email) values('"+id+"','"+mail+"'); update cloud_core.platform_operators set active=true,billing_enabled=true where id='"+op+"';insert into cloud_core.platform_operator_sessions(id,operator_id,expires_at) values('"+sid+"','"+op+"',clock_timestamp()+interval '2 minutes');SET LOCAL SESSION AUTHORIZATION zak_staging_provision;"+
+"DO $$ declare h uuid;begin h:=(cloud_core.request_hospital_provisioning("+args+",gen_random_uuid(),'trial-"+tag+"','Fictional Trial Hospital','"+mail+"','"+plan+"','Synthetic sandbox test')->>'hospitalId')::uuid;perform set_config('qa.h',h::text,true);perform cloud_core.link_onboarded_staff("+args+",h,'"+id+"',jsonb_build_object('email','"+mail+"','firstName','Test','lastName','Trial','role','ADMIN','reference','QA sandbox'),gen_random_uuid());perform cloud_core.configure_onboarded_profile("+args+",h,0,jsonb_build_object('displayName','Fictional Trial Hospital','address','Fictional Test Road','email','"+mail+"','phone','00000000000','tagline','Synthetic QA only','primaryColor','#123456','timezone','Africa/Lagos'));perform cloud_core.configure_initial_hospital("+args+",h,1,'Test registration','Synthetic QA review',gen_random_uuid());perform cloud_core.activate_onboarded_hospital("+args+",h,'Synthetic readiness');end $$;"+
+"reset session authorization;insert into cloud_core.subscriptions(hospital_id,plan_code,status,period_start,period_end) select current_setting('qa.h')::uuid,'"+plan+"','ACTIVE',ends-interval '1 month',ends from (select date_trunc('day',now() at time zone 'Africa/Lagos') at time zone 'Africa/Lagos' as ends) z;set local session authorization zak_staging_provision;select cloud_core.read_subscription_status("+actor+")->>'status';"+
+"DO $$ declare inv uuid:="+bill+"; req uuid:=gen_random_uuid();x jsonb;y jsonb;begin "+
+"x:=cloud_core.attest_subscription_receipt("+actor+",inv,120000,'FICTIONAL-ROLLBACK-"+tag+"','Synthetic QA only',req);"+
+"y:=cloud_core.attest_subscription_receipt("+actor+",inv,120000,'FICTIONAL-ROLLBACK-"+tag+"','Synthetic QA only',req);"+
+"if y->>'replayed' is distinct from 'true' or x->>'receiptId' is distinct from y->>'receiptId' then raise exception 'Replay failed';end if;end $$;"+
+"select cloud_core.read_subscription_status("+actor+")->>'status';ROLLBACK;";
+try{const states=sql(cmd);console.log('PASS states '+states.replace(/\n/g,' to '));assert.equal(states,'GRACE\nACTIVE');assert.equal(sql("select count(*) from cloud_core.identities where id='"+id+"'"),'0');assert.equal(before,sql("select count(*) from cloud_core.subscription_receipts where hospital_id='"+A+"'"));assert.equal(sql("select count(*) from cloud_core.platform_operator_sessions where id='"+sid+"'"),'0');console.log('PASS receipt replay and rollback');}catch(err){console.log('FAIL '+err.message.slice(0,130));process.exitCode=1}
+JS
+CMD ["node","setup.cjs"]
