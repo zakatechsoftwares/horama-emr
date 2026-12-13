@@ -43,8 +43,8 @@ Staging only. Fictional records. No production deployment. `client-horama` and t
 | Pen-to-text notes | consultation and document forms | client-horama relies on the device's own handwriting-to-text input (Windows Ink, iPad Scribble, Android stylus keyboards); Cloud's note fields are standard text boxes that accept it. No server-side handwriting recognition exists in either system |
 
 Known limits of these modules:
-- Documents are recorded as NOT_BILLED; charge for them through the price list if needed.
-- Imaging for HMO-insured patients is not yet billable (the HMO laboratory invoice still covers laboratory categories only).
+- Document issuance is independent of billing. Admins can issue an optional invoice using an active OTHER price-list service with code `ZC-DOCUMENT-REPORT`, `ZC-DOCUMENT-BIRTH` or `ZC-DOCUMENT-DEATH`. Cashiers record payment against this separate invoice.
+- HMO imaging uses the attested investigation workflow. Start the released imaging order before signing the report. Same-day billing requires verified eligibility, the applicable tariff and authorization when required.
 - Image files are stored in PostgreSQL (25 MB per file). Move to object storage before real imaging volumes.
 - DICOM previews cover JPEG-compressed and uncompressed 8-bit images; JPEG-LS, JPEG 2000 and 16-bit studies can be downloaded but not previewed in the browser.
 - The relay change has only been compiled and exercised with synthetic DICOM over HTTPS on staging; it has not been run against a real Voluson.
@@ -53,11 +53,15 @@ Known limits of these modules:
 ## Not yet at parity with client-horama
 
 1. Visual design matched to client-horama (Cloud has its own layout and role menu).
-2. Hospital profile and branding editing by the hospital (operator-only today).
-3. Lab report templates with reference ranges and paediatric ranges.
+2. Full manual acceptance of the role screens and final print layouts.
 
-## Pilot readiness (cloud/pilot-readiness.json — all still UNMET)
+## December 13 staging acceptance
 
-Real Google OAuth on staging, operator MFA, real payment gateway testing, independent security and load review,
-encrypted backup with tested restore, complete clinical export, and a named pilot hospital with written approval.
-These require people and accounts outside this repository.
+- Hospital administrators can revise their own profile, brand colour and logo. Document letterheads use the profile.
+- Lab templates are versioned by hospital and service. Approved age intervals are selected at specimen collection. Unavailable or estimated birth dates have no automatically selected range. Review compares the exact structured result text before release.
+- The deployed rehearsal covered adult and paediatric results, independent verification, HMO imaging through copayment and claim draft, and optional document-fee settlement and receipt replay. It used fictional records and two hospital scopes. WhatsApp stayed in staging mode.
+- Authenticated worklist smoke test ran 24 reads with four concurrent requests and rejected attempts to select the other hospital. The measured p95 was 268 ms in that run.
+- The private `cloud-imaging-staging` bucket passed signed upload and download, anonymous denial and cleanup with a synthetic object. Existing imaging transport still stores files in PostgreSQL. Production readiness requires moving image bytes to object storage while retaining authenticated access, backup and rollback.
+- Earlier staging rehearsals verified Google Sign-In, platform operator MFA, Monnify sandbox activation and isolated database recovery. A named pilot and written agreement are still needed, along with physical Voluson testing with a non-patient study, independent security review, representative load testing and clinical export validation.
+
+The post-change logical restore into a disposable PostgreSQL instance matched ten dataset counts, including templates, document invoices and HMO bills. This rehearsal did not restore over staging or any production volume.
