@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState,useRef} from "react";
 import {signOut} from "next-auth/react";
+import {RoleNav} from "../../lib/staff-shell.js";
 // Per-role worklists. Every button opens an existing department task with this row's record filled in.
 const lab={op:"queue.lab",title:"Laboratory worklist",intro:"Paid requests waiting for specimen, result or verification. STAT and urgent requests first.",
  columns:[["test","Test"],["urgency","Urgency"],["orderedAt","Ordered","time"],["nextStep","Next step"]],
@@ -48,7 +49,7 @@ export default function Worklist(){
   {staff&&<a className="button secondary" href={"/departments?hospital="+encodeURIComponent(staff.id)}>All tasks</a>}
   <a className="button secondary" href="/hospital">Change hospital</a>
   <button className="secondary" onClick={()=>signOut({callbackUrl:"/"})}>Sign out</button></div></header>
- <main className="shell">
+ <RoleNav staff={staff}/><main className="shell">
   <section className="panel"><p className="eyebrow">{staff?(staff.staffRole||"").replaceAll("_"," ")+" · "+staff.name:"Worklist"}</p>
    {cfg&&<p className="muted">{cfg.intro} Up to 100 items. Staging only — fictional records.</p>}
    <div className="actions"><label style={{flex:1,margin:0}}>Find<input type="search" value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Patient name, hospital number or item"/></label>

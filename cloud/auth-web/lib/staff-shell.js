@@ -25,12 +25,32 @@ export function useTask(staff){
  }
  return [run,busy];
 }
+const NAV={
+ DOCTOR:[["/doctor","My patients"],["/clinical","Consultation queue"],["/maternity","Maternity"],["/theatre","Theatre"]],
+ NURSE:[["/worklist","Ward worklist"],["/clinical","Triage queue"],["/maternity","Maternity"],["/theatre","Theatre"]],
+ LAB_TECHNICIAN:[["/worklist","Lab worklist"]],LAB_SCIENTIST:[["/worklist","Lab worklist"]],
+ PHARMACIST:[["/worklist","Pharmacy worklist"]],CASHIER:[["/worklist","Cashier worklist"]],
+ RECEPTIONIST:[["/reception","Reception"],["/clinical","Register and check in"]],
+ ADMIN:[["/setup","Hospital setup"],["/finance","Finance"],["/reception","Reception"],["/clinical","Register and check in"]],
+ PHYSIOTHERAPIST:[],
+};
+NAV.PROPRIETOR=NAV.ADMIN;
+// Role menu shown on every staff screen. Loads the membership itself when only the hospital id is known.
+export function RoleNav({staff,hospital}){
+ const [member,setMember]=useState(staff||null);
+ useEffect(()=>{if(staff){setMember(staff);return;}if(!hospital)return;fetch("/api/cloud/hospitals",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>setMember(v?.hospitals?.find(x=>x.id===hospital)||null)).catch(()=>{});},[staff,hospital]);
+ if(!member)return null;
+ const here=typeof location!=="undefined"?location.pathname:"",q="?hospital="+encodeURIComponent(member.id);
+ const links=[...(NAV[member.staffRole]||[]),["/departments","All tasks"],["/hospital","Hospital workspace"]];
+ return <nav aria-label="Staff menu" style={{background:"#0f2a3d",padding:".4rem max(1.2rem,calc((100% - 1120px)/2))",display:"flex",gap:".25rem",flexWrap:"wrap",alignItems:"center"}}>
+  <span style={{color:"#9fbfd3",fontSize:".8rem",marginRight:".5rem",textTransform:"uppercase",letterSpacing:".08em"}}>{String(member.staffRole||"").replaceAll("_"," ")}</span>
+  {links.map(([href,label])=><a key={href} href={href==="/hospital"?href:href+q} aria-current={here===href?"page":undefined} style={{color:"white",textDecoration:"none",padding:".35rem .7rem",borderRadius:6,fontSize:".9rem",background:here===href?"#17646b":"transparent"}}>{label}</a>)}
+ </nav>;
+}
 export function Shell({title,staff,children}){
- const q=staff?"?hospital="+encodeURIComponent(staff.id):"";
  return <><header><div><p>Zakatech EMR Cloud</p><h1>{title}</h1></div><div className="actions">
-  {staff&&<a className="button secondary" href={"/departments"+q}>All tasks</a>}
-  <a className="button secondary" href="/hospital">Change hospital</a>
   <button className="secondary" onClick={()=>signOut({callbackUrl:"/"})}>Sign out</button></div></header>
+  <RoleNav staff={staff}/>
   <main className="shell">{children}</main></>;
 }
 export function when(v,dateOnly){if(!v)return "—";const d=new Date(String(v).replace(" ","T"));if(isNaN(d))return String(v);return d.toLocaleString("en-NG",dateOnly?{day:"numeric",month:"short",year:"numeric"}:{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});}

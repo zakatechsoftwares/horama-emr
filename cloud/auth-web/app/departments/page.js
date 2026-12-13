@@ -1,6 +1,7 @@
 "use client";
 import {useState,useEffect,useRef} from "react";
 import schema from "../../../server/department-actions.json";
+import {RoleNav} from "../../lib/staff-shell.js";
 const label=s=>({techniques:"Techniques, comma separated (GENERAL, SPINAL, EPIDURAL, REGIONAL_BLOCK, LOCAL, SEDATION)",monitors:"Monitors, comma separated",courseEndConfirmed:"I confirm this inpatient course has ended",revision:"Current revision (0 for new)",etco2:"End-tidal CO₂",fio2:"Inspired oxygen (%)",map:"Mean arterial pressure",systolicBp:"Systolic BP (mmHg)",diastolicBp:"Diastolic BP (mmHg)",temperatureC:"Temperature (°C)",pulseBpm:"Pulse (beats/min)",fhrBaseline:"Baseline fetal heart rate (beats/min)",fhrDeceleration:"Fetal heart rate deceleration",cervicalDilatationCm:"Cervical dilatation (cm)",babyBirthWeightG:"Birth weight (g)",babyApgar1Min:"Apgar at 1 minute",babyApgar5Min:"Apgar at 5 minutes",babyApgar10Min:"Apgar at 10 minutes",liveBirthConfirmed:"I verified the recorded live birth",escalationAttested:"I confirm escalation was performed separately",heartRate:"Heart rate (beats/min)",weightG:"Weight (g)",feedVolumeMl:"Feed volume (mL)",outcomeId:"Delivery outcome ID",observedAt:"Observation time",spo2:"SpO₂ (%)",systolic:"Systolic BP (mmHg)",diastolic:"Diastolic BP (mmHg)",temperature:"Temperature (°C)",pulse:"Pulse (/min)",respiratoryRate:"Respirations (/min)",amount:"Amount (₦)",investigationIds:"All billed investigation IDs, comma separated",criticalAcknowledged:"Critical findings acknowledged",reviewedResult:"Exact reviewed result",onsetAt:"Onset time (WAT)",lmp:"Last menstrual period",edd:"Estimated delivery date",egaAtBooking:"Gestation at booking",critical:"Critical result",handoverConfirmed:"Handover and bed readiness confirmed",departureAndBedReady:"Departure and bed readiness confirmed"}[s]||s.replace(/([A-Z])/g,' $1').replace(/Id\b/g,'ID').replace(/^./,x=>x.toUpperCase()));
 function Field({field,prefix="",prefill={}}){
  const [name,type='text']=field.split(':'),required=!type.startsWith('optional');
@@ -43,7 +44,7 @@ export default function Departments(){
  setStaff(member);const q=new URLSearchParams(location.search),mine=schema.filter(g=>g.roles.includes(member.staffRole)),wanted=mine.flatMap(g=>g.actions).find(a=>a.op===q.get('op'));
  setAction(wanted||mine[0]?.actions[0]);setPrefill(Object.fromEntries(LINK_KEYS.filter(k=>q.get(k)&&q.get(k).length<=200).map(k=>[k,q.get(k)])));
  }).catch(e=>setError(e.message))},[]);
- const groups=schema.filter(g=>g.roles.includes(staff?.staffRole));
+ const groups=schema.filter(g=>g.roles.includes(staff?.staffRole)).map(g=>({...g,actions:g.actions.filter(a=>a.op!=='setup.save')})).filter(g=>g.actions.length);
  async function submit(event){
   event.preventDefault();if(busy||!staff||!action)return;
   const form=new FormData(event.currentTarget),{op,fields,name,mode}=action;
@@ -63,7 +64,7 @@ export default function Departments(){
   }catch(e){if(/expired|permit/.test(e.message))setReference(null);setError(e.message)}finally{setBusy(false)}
  }
  return <><header><div><p>Zakatech EMR Cloud</p><h1>Department tools</h1></div><div className="actions">{staff?.staffRole==='DOCTOR'&&<a className="button secondary" href={"/doctor?hospital="+encodeURIComponent(staff.id)}>My patients</a>}{['NURSE','LAB_TECHNICIAN','LAB_SCIENTIST','PHARMACIST','CASHIER'].includes(staff?.staffRole)&&<a className="button secondary" href={"/worklist?hospital="+encodeURIComponent(staff.id)}>My worklist</a>}<a className="button secondary" href="/hospital">Hospital workspace</a></div></header>
- <main className="shell"><section className="panel"><p className="eyebrow">{staff?.staffRole?.replaceAll('_',' ')}</p><h2>{staff?.name||'Select hospital'}</h2>
+ <RoleNav staff={staff}/><main className="shell"><section className="panel"><p className="eyebrow">{staff?.staffRole?.replaceAll('_',' ')}</p><h2>{staff?.name||'Select hospital'}</h2>
  <p>Staging only · Use fictional records. Record IDs come from this hospital’s worklists. Some actions require a configured service, ward or staff assignment.</p>
  {action&&<><label>Find a task<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search by department or task" /></label>
  <nav aria-label="Department tasks" style={{display:'grid',gap:8,marginTop:12}}>{groups.map(g=>{

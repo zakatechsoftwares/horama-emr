@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState,useRef} from "react";
 import {signOut} from "next-auth/react";
+import {RoleNav} from "../../lib/staff-shell.js";
 const TASKS=[
  ["orders.lab","Request lab","encounterId"],
  ["orders.prescribe","Prescribe","encounterId"],
@@ -43,7 +44,7 @@ export default function Doctor(){
   {staff&&<a className="button secondary" href={"/maternity?hospital="+encodeURIComponent(staff.id)}>Maternity</a>}{staff&&<a className="button secondary" href={"/theatre?hospital="+encodeURIComponent(staff.id)}>Theatre</a>}{staff&&<a className="button secondary" href={"/departments?hospital="+encodeURIComponent(staff.id)}>All tasks</a>}
   <a className="button secondary" href="/hospital">Change hospital</a>
   <button className="secondary" onClick={()=>signOut({callbackUrl:"/"})}>Sign out</button></div></header>
- <main className="shell">
+ <RoleNav staff={staff}/><main className="shell">
   <section className="panel"><p className="eyebrow">{staff?.name||"Doctor"}</p><h2>Open outpatient encounters</h2>
    <p className="muted">Patients you have started seeing and not yet completed, newest first (up to 100). Start new patients from the consultation queue. Staging only — fictional records.</p>
    <div className="actions"><label style={{flex:1,margin:0}}>Find patient<input type="search" value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Name or hospital number"/></label>

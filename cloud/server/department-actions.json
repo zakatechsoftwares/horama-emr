@@ -1598,5 +1598,29 @@
         "mode": "query"
       }
     ]
+  },
+  {
+    "group": "Hospital setup",
+    "roles": [
+      "ADMIN",
+      "PROPRIETOR"
+    ],
+    "actions": [
+      {
+        "op": "setup.list",
+        "name": "View hospital setup",
+        "fields": [],
+        "mode": "query"
+      },
+      {
+        "op": "setup.save",
+        "name": "Save setup change",
+        "fields": [
+          "task",
+          "data:note"
+        ],
+        "mode": "write"
+      }
+    ]
   }
 ]
