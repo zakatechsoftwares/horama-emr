@@ -3,6 +3,17 @@ const groups=require('./department-actions.json');
 function departments(db,options){
  const ctx=createTenantContext(db,options);
  const services={
+  ip:require('./inpatient-medication.cjs').createInpatientMedication(db,options),
+  reconcile:require('./discharge-reconciliation.cjs').createDischargeReconciliation(db,options),
+  extra:require('./anc-extras.cjs').createAncExtras(db,options),
+  consent:require('./theatre-consent.cjs').createTheatreConsent(db,options),
+  checks:require('./theatre-checklist-native.cjs').createNativeChecklist(db,options),
+  ana:require('./theatre-anaesthesia-native.cjs').createNativeAnaesthesia(db,options),
+  log:require('./theatre-anaesthetic-log.cjs').createNativeAnaestheticLog(db,options),
+  delivery:require('./delivery-billing.cjs').createDeliveryBilling(db,options),
+  config:require('./hmo-configuration.cjs').createHmoConfiguration(db,options),
+  tariff:require('./hmo-tariffs.cjs').createHmoTariffs(db,options),
+  claims:require('./hmo-claims.cjs').createHmoClaims(db,options),
   lcg:require('./lcg-shadow.cjs').createLCGShadow(db,options),
   post:require('./postnatal.cjs').createPostnatal(db,options),
   orders:require('./draft-orders.cjs').createDraftOrders(db,options),
@@ -46,23 +57,41 @@ function departments(db,options){
   if(!Array.isArray(values)||values.length!==spec.fields.length+(spec.repeat?1:0)||typeof key!=='string'||!/^[a-f0-9-]{36}$/.test(key))reject();
   const args=spec.fields.map((f,i)=>parse(f,values[i])),[id,...rest]=args;
   const data=Object.fromEntries(spec.fields.slice(1).map((f,i)=>[f.split(':')[0],rest[i]]));
+  if(['history','followups','imaging.request','imaging.report','imaging.list','stock','receipts'].includes(op))
+   return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.department_report(${op}::text,${JSON.stringify(args)}::jsonb,${key}::uuid) AS result`)[0].result);
   if(op==='cash'||op==='items')return ctx.run(auth,async tx=>(op==='cash'?await tx.$queryRaw`SELECT cloud_emr.cash_queue() AS result`:await tx.$queryRaw`SELECT cloud_emr.doctor_items() AS result`)[0].result);
   const [service,method]=spec.op.split('.');
   const call=(...params)=>services[service][method](auth,...params);
   const compact=d=>Object.fromEntries(Object.entries(d).filter(([,v])=>v!==null));
   if(spec.repeat){
    const rows=values.at(-1);
-   if(!Array.isArray(rows)||!rows.length||rows.length>20)reject();
+   if(!Array.isArray(rows)||(!rows.length&&spec.mode!=='assessment')||rows.length>(['plans','counts','doses','assessment'].includes(spec.mode)?100:20))reject();
    const entries=rows.map(row=>{
     if(!Array.isArray(row)||row.length!==spec.repeat.length)reject();
     return compact(Object.fromEntries(spec.repeat.map((f,i)=>[f.split(':')[0],parse(f,row[i])])));
    });
+   if(spec.mode==='assessment'){
+    const {redFlag,...primary}=data;
+    return call(id,{medicalHistory:compact({redFlag}),primaryAssessment:compact(primary),previousPregnancies:entries});
+   }
+   if(spec.mode==='fetuses')return call(id,entries.map((row,i)=>({...row,fetusNumber:i+1})));
+   if(spec.mode==='plans')return call(id,{...data,plans:entries.map(({lineId,note})=>({lineId,note,disposition:'END_INPATIENT_COURSE'}))});
+   if(['counts','doses'].includes(spec.mode))return call(id,{...data,[spec.mode]:entries});
+   if(spec.mode==='recovery')return services.tc.recovery(auth,id,spec.stage,{...data,lines:entries},key);
    if(spec.mode==='deliver')return call(id,entries.map((v,i)=>({...v,babyNumber:i+1})));
    const {observationAt,...maternal}=data;
    if(entries.some(v=>!Object.keys(v).length))reject();
    return call(id,{observationAt,findings:{...compact(maternal),...(entries.length===1?entries[0]:{})},fetuses:entries.length===1?null:entries.map((v,i)=>({fhrBaseline:null,...v,fetusNumber:i+1})),requestId:key});
   }
   switch(spec.mode){
+   case 'recovery':return services.tc.recovery(auth,id,spec.stage,data,key);
+   case 'operative':return call(id,data.outcome==='NOT_PERFORMED'?compact(data):data);
+   case 'compact':return call(id,compact(data));
+   case 'timed':{const {observedAt,...fields}=data;return call(id,compact(fields),observedAt,key)}
+   case 'keyed':return call(id,data,key);
+   case 'company':{const {revision,...fields}=data;return call(id,revision,fields)}
+   case 'plan':{const {revision,planId,...fields}=data;return call(id,planId,revision,fields)}
+   case 'enrol':{const {planId,...fields}=data;return call(id,planId,{...fields,memberSuffix:'',relationship:'PRINCIPAL',principalId:null})}
    case 'mother':{const {assessmentAt,...findings}=data;return call(id,assessmentAt,compact(findings));}
    case 'newborn':{
     const {observedAt,...findings}=data;

@@ -39,6 +39,19 @@ async function main(){
  use(other);assert.equal((await http.clinicalRead(req(A,null,"?encounter="+enc))).status,404);
  use(cash);assert.equal((await http.clinicalRead(req(A))).status,403);
  use(doc);assert.equal((await http.clinicalAction(req(A,{action:"COMPLETE",id:enc}))).status,400);
+ const panel=require('../server/departments.cjs').departments(db,{secret});
+ const runPanel=(a,staffRole,op,values=[])=>panel(a,{staffRole,status:'ACTIVE'},op,values,randomUUID());
+ const imaging=await runPanel(doc,'DOCTOR','imaging.request',[enc,'Fictional study','Synthetic reason']);
+ assert.equal(imaging.sentExternally,false);
+ assert.ok(!(await runPanel(other,'DOCTOR','imaging.list')).some(row=>row.id===imaging.requestId));
+ assert.ok((await runPanel(doc,'DOCTOR','imaging.list')).some(row=>row.id===imaging.requestId));
+ await assert.rejects(()=>runPanel(nurse,'NURSE','imaging.list'),e=>e.status===403);
+ const report=[imaging.requestId,'DEMO-TEST','Synthetic reviewed report',enc];
+ assert.equal((await runPanel(doc,'DOCTOR','imaging.report',report)).reviewed,true);
+ await assert.rejects(()=>runPanel(doc,'DOCTOR','imaging.report',report));
+ assert.ok(Array.isArray(await runPanel(cash,'CASHIER','receipts')));
+ assert.ok(Array.isArray(await runPanel(doc,'DOCTOR','followups')));
+ assert.ok(Array.isArray(await runPanel(doc,'DOCTOR','history',[p.id])));
  console.log("[clinical-workspace] PASS scoped HTTP registration, check-in, triage, consultation draft and role boundaries");
 }
 main().catch(e=>{console.error(e.stack);process.exitCode=1;}).finally(()=>db.$disconnect());

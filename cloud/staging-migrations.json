@@ -81,5 +81,6 @@
   "cloud/sql/082_staff_workspace_access.sql",
   "cloud/sql/083_admin_enrollment_plans.sql",
   "cloud/sql/084_department_access.sql",
-  "cloud/sql/085_registration_requests.sql"
+  "cloud/sql/085_registration_requests.sql",
+  "cloud/sql/087_department_reports.sql"
 ]
