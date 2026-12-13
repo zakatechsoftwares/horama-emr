@@ -9,4 +9,253 @@ function sql(input,provision=false){
  if(r.status!==0)throw Error((r.stderr||'connection failed').split('\n')[0].replace(/\S+@\S+/g,'[address]'));
  return r.stdout.trim();
 }
-try{console.log('PASS '+sql("BEGIN;\nALTER TABLE cloud_emr.investigations ADD COLUMN cloud_imaging_started_at timestamp;\nSET LOCAL ROLE zak_cloud_owner;\nDO $$\nDECLARE s text; needle text:=$field$SET status='IN_PROGRESS',\"techId\"=rad,$field$;\nBEGIN\n SELECT pg_get_functiondef('cloud_emr.radiology(text,jsonb,uuid)'::regprocedure) INTO s;\n IF (length(s)-length(replace(s,needle,'')))/length(needle)<>1 THEN RAISE EXCEPTION 'Radiology start definition changed';END IF;\n EXECUTE replace(s,needle,$field$SET status='IN_PROGRESS',\"techId\"=rad,cloud_imaging_started_at=now_utc,$field$);\nEND $$;\nALTER POLICY hmo_lab_release_read ON cloud_emr.cloud_hmo_lab_releases USING (\n hospital_id=cloud_core.context_hospital() AND (\n doctor_id=cloud_core.clinical_actor('DOCTOR') OR cloud_core.lab_actor('LAB') IS NOT NULL OR cloud_core.hmo_admin() IS NOT NULL\n OR ((cloud_core.radiology_scope(hospital_id) OR cloud_core.ingest_scope(hospital_id)) AND cloud_emr.is_imaging_service(service_id))));\nCREATE POLICY hmo_imaging_service_read ON cloud_emr.services FOR SELECT TO zak_cloud_owner USING(\n hospital_id=cloud_core.context_hospital() AND category IN ('RADIOLOGY','ULTRASOUND') AND cloud_core.hmo_admin() IS NOT NULL);\nCREATE OR REPLACE FUNCTION cloud_emr.issue_hmo_lab_invoice(p_investigation text,p_enrolment text,p_auth text,p_confirmed boolean) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$\nDECLARE tenant uuid:=cloud_core.context_hospital(); actor text:=cloud_core.hmo_admin(); r cloud_emr.cloud_hmo_lab_releases%ROWTYPE; i cloud_emr.investigations%ROWTYPE; e cloud_emr.cloud_hmo_enrolments%ROWTYPE; t cloud_emr.cloud_hmo_tariffs%ROWTYPE; a cloud_emr.hmo_authorizations%ROWTYPE; plan_auth boolean; service_day date; service_time timestamp; imaging boolean; label text; iid text:=gen_random_uuid()::text;\nBEGIN\n IF actor IS NULL THEN RAISE EXCEPTION 'HMO administrator required' USING ERRCODE='42501'; END IF;\n IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'Explicit invoice confirmation required' USING ERRCODE='22023'; END IF;\n PERFORM pg_advisory_xact_lock(hashtextextended(tenant::text||':hmo-config',0));\n SELECT * INTO r FROM cloud_emr.cloud_hmo_lab_releases WHERE hospital_id=tenant AND investigation_id=p_investigation;\n IF NOT FOUND THEN RAISE EXCEPTION 'Released investigation not found' USING ERRCODE='P0002'; END IF;\n PERFORM pg_advisory_xact_lock(hashtextextended(tenant::text||':lab:'||p_investigation,0));\n IF EXISTS(SELECT 1 FROM cloud_emr.cloud_hmo_lab_bills WHERE hospital_id=tenant AND investigation_id=p_investigation) THEN RAISE EXCEPTION 'Investigation already billed' USING ERRCODE='23505'; END IF;\n SELECT * INTO i FROM cloud_emr.investigations WHERE hospital_id=tenant AND id=r.investigation_id AND status='COMPLETED' AND \"reviewedByScientist\" AND cloud_verified_at IS NOT NULL;\n IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM cloud_emr.encounters WHERE hospital_id=tenant AND id=r.encounter_id AND status='LOCKED' AND cloud_lab_reviewed_at IS NOT NULL) THEN RAISE EXCEPTION 'Verified result and completed review required' USING ERRCODE='23505'; END IF;\n SELECT * INTO e FROM cloud_emr.cloud_hmo_enrolments WHERE hospital_id=tenant AND id=p_enrolment AND patient_id=r.patient_id;\n IF NOT FOUND THEN RAISE EXCEPTION 'Matching enrolment not found' USING ERRCODE='P0002'; END IF;\n imaging:=cloud_emr.is_imaging_service(r.service_id);\n service_time:=CASE WHEN imaging THEN i.cloud_imaging_started_at ELSE i.\"specimenCollectedAt\" END;\n IF service_time IS NULL THEN RAISE EXCEPTION 'Recorded specimen or imaging start required' USING ERRCODE='23505';END IF;\n service_day:=(service_time AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Lagos')::date;\n IF service_day<>(now() AT TIME ZONE 'Africa/Lagos')::date OR NOT cloud_core.current_hmo_eligibility(e.id) OR NOT EXISTS(SELECT 1 FROM cloud_emr.cloud_hmo_eligibility_events v WHERE v.hospital_id=tenant AND v.enrolment_id=e.id AND v.seq=(SELECT max(seq) FROM cloud_emr.cloud_hmo_eligibility_events WHERE hospital_id=tenant AND enrolment_id=e.id) AND v.decision='VERIFIED' AND v.recorded_at<=service_time AT TIME ZONE 'UTC' AND v.valid_until>=service_day) THEN RAISE EXCEPTION 'Prior eligibility and same-day service required' USING ERRCODE='23505'; END IF;\n SELECT * INTO t FROM cloud_emr.cloud_hmo_tariffs WHERE hospital_id=tenant AND plan_id=e.plan_id AND service_id=r.service_id AND service_day BETWEEN effective_from AND effective_until AND covered_amount>0;\n IF NOT FOUND THEN RAISE EXCEPTION 'Eligible tariff required' USING ERRCODE='23505'; END IF;\n SELECT authorization_required INTO plan_auth FROM cloud_emr.cloud_hmo_plans WHERE hospital_id=tenant AND id=e.plan_id AND active;\n IF NOT FOUND THEN RAISE EXCEPTION 'Active plan required' USING ERRCODE='23505'; END IF;\n IF plan_auth OR t.authorization_required OR p_auth IS NOT NULL THEN\n  SELECT * INTO a FROM cloud_emr.hmo_authorizations WHERE hospital_id=tenant AND id=p_auth AND cloud_enrolment_id=e.id AND \"patientId\"=e.patient_id AND \"hmoCompanyId\"=e.company_id AND cloud_plan_id=e.plan_id AND \"serviceId\"=r.service_id AND status='APPROVED' AND \"authorizedAt\"<=service_time AND \"expiresAt\">=service_time AND \"revokedAt\" IS NULL AND \"verificationCode\" IS NOT NULL;\n  IF NOT FOUND OR EXISTS(SELECT 1 FROM cloud_emr.cloud_hmo_claim_snapshot WHERE hospital_id=tenant AND authorization_id=p_auth) THEN RAISE EXCEPTION 'Unused prior authorization required' USING ERRCODE='23505'; END IF;\n END IF;\n SELECT name INTO label FROM cloud_emr.services WHERE hospital_id=tenant AND id=r.service_id AND \"isActive\" AND category IN ('LABORATORY','INVESTIGATION','RADIOLOGY','ULTRASOUND');\n IF NOT FOUND THEN RAISE EXCEPTION 'Active laboratory service required' USING ERRCODE='23505'; END IF;\n INSERT INTO cloud_emr.invoices(hospital_id,id,\"invoiceNo\",\"patientId\",cloud_hmo_lab_investigation_id,status,\"paymentType\",\"totalAmount\",\"netAmount\",\"balanceDue\",notes,\"issuedAt\",\"updatedAt\") VALUES(tenant,iid,'ZC-HMO-LAB-'||iid,r.patient_id,r.investigation_id,'ISSUED','INSURANCE',t.gross_amount,t.gross_amount,t.gross_amount,'CLOUD_HMO_RECONCILED',now() AT TIME ZONE 'UTC',now() AT TIME ZONE 'UTC');\n INSERT INTO cloud_emr.invoice_lines(hospital_id,id,\"invoiceId\",\"serviceId\",\"hmoAuthorizationId\",description,quantity,\"unitPrice\",\"totalPrice\",\"approvalStatus\",cloud_investigation_id) VALUES(tenant,gen_random_uuid()::text,iid,r.service_id,a.id,label,1,t.gross_amount,t.gross_amount,'APPROVED',r.investigation_id);\n INSERT INTO cloud_emr.cloud_hmo_lab_bills(hospital_id,investigation_id,encounter_id,invoice_id,patient_id,service_id,enrolment_id,company_id,plan_id,tariff_id,authorization_id,service_time,gross,covered,copay,issued_by) VALUES(tenant,r.investigation_id,r.encounter_id,iid,r.patient_id,r.service_id,e.id,e.company_id,e.plan_id,t.id,a.id,service_time,t.gross_amount,t.covered_amount,t.copay_amount,actor);\n INSERT INTO cloud_emr.audit_logs(hospital_id,id,\"userId\",action,entity,\"entityId\") VALUES(tenant,gen_random_uuid()::text,actor,'HMO_LAB_INVOICE_ISSUED','Invoice',iid);\n RETURN jsonb_build_object('invoiceId',iid,'gross',t.gross_amount::text,'copay',t.copay_amount::text,'covered',t.covered_amount::text,'status','ISSUED','clinicalGate',false);\nEND $$;\n\nSET LOCAL ROLE zak_cloud_owner;\nCREATE TABLE cloud_emr.document_invoices(\n hospital_id uuid NOT NULL, kind text NOT NULL CHECK(kind IN ('REPORT','BIRTH','DEATH')), document_id text NOT NULL,\n invoice_id text NOT NULL, PRIMARY KEY(hospital_id,kind,document_id), UNIQUE(hospital_id,invoice_id),\n FOREIGN KEY(hospital_id,invoice_id) REFERENCES cloud_emr.invoices(hospital_id,id)\n);\nALTER TABLE cloud_emr.document_invoices ENABLE ROW LEVEL SECURITY;\nALTER TABLE cloud_emr.document_invoices FORCE ROW LEVEL SECURITY;\nREVOKE ALL ON cloud_emr.document_invoices FROM PUBLIC,zak_cloud_runtime;\nCREATE FUNCTION cloud_core.document_billing_scope(h uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,cloud_core AS $$\n SELECT h=cloud_core.context_hospital() AND current_setting('zakatech.view',true)='document_billing'\n AND (cloud_core.hmo_admin() IS NOT NULL OR cloud_core.billing_actor('CASH') IS NOT NULL)\n$$;\nREVOKE ALL ON FUNCTION cloud_core.document_billing_scope(uuid) FROM PUBLIC;\nCREATE POLICY docbill_link ON cloud_emr.document_invoices TO zak_cloud_owner\n USING(cloud_core.document_billing_scope(hospital_id)) WITH CHECK(cloud_core.document_billing_scope(hospital_id));\nCREATE POLICY docbill_report_read ON cloud_emr.medical_reports FOR SELECT TO zak_cloud_owner USING(cloud_core.document_billing_scope(hospital_id));\nCREATE POLICY docbill_birth_read ON cloud_emr.birth_certificates FOR SELECT TO zak_cloud_owner USING(cloud_core.document_billing_scope(hospital_id));\nCREATE POLICY docbill_death_read ON cloud_emr.death_certificates FOR SELECT TO zak_cloud_owner USING(cloud_core.document_billing_scope(hospital_id));\nCREATE POLICY docbill_service_read ON cloud_emr.services FOR SELECT TO zak_cloud_owner\n USING(cloud_core.document_billing_scope(hospital_id) AND code IN ('ZC-DOCUMENT-REPORT','ZC-DOCUMENT-BIRTH','ZC-DOCUMENT-DEATH'));\nCREATE POLICY docbill_invoice_read ON cloud_emr.invoices FOR SELECT TO zak_cloud_owner\n USING(cloud_core.document_billing_scope(hospital_id) AND notes='CLOUD_DOCUMENT_FEE');\nCREATE POLICY docbill_invoice_insert ON cloud_emr.invoices FOR INSERT TO zak_cloud_owner\n WITH CHECK(cloud_core.document_billing_scope(hospital_id) AND notes='CLOUD_DOCUMENT_FEE' AND cloud_core.hmo_admin() IS NOT NULL AND \"paymentType\"='OUT_OF_POCKET' AND status='ISSUED');\nCREATE POLICY docbill_invoice_update ON cloud_emr.invoices FOR UPDATE TO zak_cloud_owner\n USING(cloud_core.document_billing_scope(hospital_id) AND notes='CLOUD_DOCUMENT_FEE' AND cloud_core.billing_actor('CASH') IS NOT NULL AND status='ISSUED')\n WITH CHECK(cloud_core.document_billing_scope(hospital_id) AND notes='CLOUD_DOCUMENT_FEE' AND status='PAID' AND \"balanceDue\"=0);\nCREATE POLICY docbill_line ON cloud_emr.invoice_lines FOR INSERT TO zak_cloud_owner\n WITH CHECK(cloud_core.document_billing_scope(hospital_id) AND cloud_core.hmo_admin() IS NOT NULL AND EXISTS(SELECT FROM cloud_emr.invoices i WHERE i.hospital_id=invoice_lines.hospital_id AND i.id=\"invoiceId\" AND i.notes='CLOUD_DOCUMENT_FEE'));\nCREATE POLICY docbill_payment_read ON cloud_emr.payments FOR SELECT TO zak_cloud_owner\n USING(cloud_core.document_billing_scope(hospital_id) AND reference LIKE 'ZC-DOC-RCT:%');\nCREATE POLICY docbill_payment_insert ON cloud_emr.payments FOR INSERT TO zak_cloud_owner\n WITH CHECK(cloud_core.document_billing_scope(hospital_id) AND \"processedById\"=cloud_core.billing_actor('CASH') AND method='CASH'\n AND reference LIKE 'ZC-DOC-RCT:%' AND EXISTS(SELECT FROM cloud_emr.invoices i WHERE i.hospital_id=payments.hospital_id AND i.id=\"invoiceId\" AND i.notes='CLOUD_DOCUMENT_FEE'));\nCREATE FUNCTION cloud_emr.document_fee(task text,kind text,doc text,amount text,req uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$\nDECLARE h uuid:=cloud_core.context_hospital(); cashier text:=cloud_core.billing_actor('CASH'); pat text; state text; sid text; label text; fee numeric; iid text; inv cloud_emr.invoices%ROWTYPE; previous cloud_emr.payments%ROWTYPE; pid text; ref text; n int;\nBEGIN\n IF task IS NULL OR task NOT IN ('issue','read','settle') OR kind IS NULL OR kind NOT IN ('REPORT','BIRTH','DEATH') OR coalesce(length(doc),0) NOT BETWEEN 1 AND 128 THEN RAISE EXCEPTION 'Invalid document fee action' USING ERRCODE='22023';END IF;\n IF (task='issue' AND cloud_core.hmo_admin() IS NULL) OR (task='settle' AND cashier IS NULL)\n OR (task='read' AND cashier IS NULL AND cloud_core.hmo_admin() IS NULL) THEN RAISE EXCEPTION 'Billing role required' USING ERRCODE='42501';END IF;\n PERFORM set_config('zakatech.view','document_billing',true);\n PERFORM pg_advisory_xact_lock(hashtextextended(h::text||':docfee:'||kind||':'||doc,0));\n IF kind='REPORT' THEN SELECT \"patientId\",status::text INTO pat,state FROM cloud_emr.medical_reports WHERE hospital_id=h AND id=doc;\n ELSIF kind='BIRTH' THEN SELECT \"motherPatientId\",status::text INTO pat,state FROM cloud_emr.birth_certificates WHERE hospital_id=h AND id=doc;\n ELSE SELECT \"patientId\",status::text INTO pat,state FROM cloud_emr.death_certificates WHERE hospital_id=h AND id=doc;END IF;\n IF state IS NULL THEN RAISE EXCEPTION 'Document not found' USING ERRCODE='P0002';END IF;\n SELECT i.* INTO inv FROM cloud_emr.document_invoices l JOIN cloud_emr.invoices i ON i.hospital_id=h AND i.id=l.invoice_id\n  WHERE l.hospital_id=h AND l.kind=document_fee.kind AND l.document_id=doc;\n IF task='issue' AND inv.id IS NULL THEN\n  IF state<>'ISSUED' THEN RAISE EXCEPTION 'Issued document required' USING ERRCODE='23505';END IF;\n  SELECT id,name,price INTO sid,label,fee FROM cloud_emr.services WHERE hospital_id=h AND code='ZC-DOCUMENT-'||kind AND category='OTHER' AND \"isActive\" AND price>0;\n  IF sid IS NULL THEN RETURN jsonb_build_object('status','NO_FEE_CONFIGURED');END IF;\n  iid:=gen_random_uuid()::text;\n  INSERT INTO cloud_emr.invoices(hospital_id,id,\"invoiceNo\",\"patientId\",status,\"paymentType\",\"totalAmount\",\"netAmount\",\"balanceDue\",notes,\"issuedAt\",\"updatedAt\")\n   VALUES(h,iid,'ZC-DOC-'||iid,pat,'ISSUED','OUT_OF_POCKET',fee,fee,fee,'CLOUD_DOCUMENT_FEE',now() AT TIME ZONE 'UTC',now() AT TIME ZONE 'UTC');\n  INSERT INTO cloud_emr.invoice_lines(hospital_id,id,\"invoiceId\",\"serviceId\",description,quantity,\"unitPrice\",\"totalPrice\",\"approvalStatus\")\n   VALUES(h,gen_random_uuid()::text,iid,sid,label,1,fee,fee,'APPROVED');\n  INSERT INTO cloud_emr.document_invoices(hospital_id,kind,document_id,invoice_id) VALUES(h,kind,doc,iid);\n  RETURN jsonb_build_object('invoiceId',iid,'status','ISSUED','amount',fee::text,'clinicalGate',false);\n END IF;\n IF inv.id IS NULL THEN RETURN jsonb_build_object('status','NOT_BILLED');END IF;\n IF task<>'settle' THEN RETURN jsonb_build_object('invoiceId',inv.id,'invoiceNumber',inv.\"invoiceNo\",'status',inv.status,'balance',inv.\"balanceDue\"::text,'documentStatus',state);END IF;\n IF req IS NULL OR amount IS NULL OR amount !~ '^[0-9]{1,10}([.][0-9]{1,2})?$' OR amount::numeric<=0 THEN RAISE EXCEPTION 'Exact amount and request required' USING ERRCODE='22023';END IF;\n PERFORM pg_advisory_xact_lock(hashtextextended(h::text||':docfee-payment:'||req,0));\n ref:='ZC-DOC-RCT:'||req;\n SELECT * INTO previous FROM cloud_emr.payments WHERE hospital_id=h AND reference=ref;\n IF FOUND THEN\n  IF previous.\"invoiceId\"<>inv.id OR previous.amount<>amount::numeric OR previous.\"processedById\"<>cashier THEN RAISE EXCEPTION 'Payment reference conflict' USING ERRCODE='23505';END IF;\n  RETURN jsonb_build_object('invoiceId',inv.id,'status','PAID','receiptNo',previous.\"receiptNo\",'replayed',true);\n END IF;\n IF inv.status<>'ISSUED' OR state<>'ISSUED' OR inv.\"balanceDue\"<>amount::numeric THEN RAISE EXCEPTION 'Invoice, document or amount conflict' USING ERRCODE='23505';END IF;\n pid:=gen_random_uuid()::text;\n INSERT INTO cloud_emr.payments(hospital_id,id,\"invoiceId\",\"processedById\",amount,method,\"receiptNo\",reference)\n  VALUES(h,pid,inv.id,cashier,amount::numeric,'CASH','ZC-DOC-RCT-'||pid,ref);\n UPDATE cloud_emr.invoices SET status='PAID',\"paidAmount\"=amount::numeric,\"balanceDue\"=0,\"paidAt\"=now() AT TIME ZONE 'UTC',\"updatedAt\"=now() AT TIME ZONE 'UTC' WHERE hospital_id=h AND id=inv.id AND status='ISSUED';\n GET DIAGNOSTICS n=ROW_COUNT; IF n<>1 THEN RAISE EXCEPTION 'Invoice settlement conflict' USING ERRCODE='23505';END IF;\n RETURN jsonb_build_object('invoiceId',inv.id,'status','PAID','receiptNo','ZC-DOC-RCT-'||pid,'replayed',false);\nEND $$;\nDO $patch$\nDECLARE definition text; marker text:=$old$ELSIF task='void' THEN\n  kind:=d->>'kind';rid:=d->>'id';$old$;\nBEGIN\n SELECT pg_get_functiondef('cloud_emr.clinical_documents(text,jsonb,uuid)'::regprocedure) INTO definition;\n IF (length(definition)-length(replace(definition,marker,'')))/length(marker)<>1 THEN RAISE EXCEPTION 'Document void definition changed';END IF;\n EXECUTE replace(definition,marker,marker||$add$\n  PERFORM pg_advisory_xact_lock(hashtextextended(h::text||':docfee:'||kind||':'||rid,0));$add$);\nEND $patch$;\nREVOKE ALL ON FUNCTION cloud_emr.document_fee(text,text,text,text,uuid) FROM PUBLIC;\nGRANT EXECUTE ON FUNCTION cloud_emr.document_fee(text,text,text,text,uuid) TO zak_cloud_runtime;\n\nSET LOCAL ROLE zak_cloud_owner;\nDO $patch$\nDECLARE definition text; marker text:='inv.id,trim(report),t.method';\nBEGIN\n SELECT pg_get_functiondef('cloud_emr.lab_templates(text,jsonb)'::regprocedure) INTO definition;\n IF (length(definition)-length(replace(definition,marker,'')))/length(marker)<>1 THEN RAISE EXCEPTION 'Template result definition changed';END IF;\n EXECUTE replace(definition,marker,$new$inv.id,rtrim(report,E' \\t\\r\\n'),t.method$new$);\nEND $patch$;\n\nCOMMIT;\nSELECT 'HMO imaging, document fees and lab review migrations committed';"));}catch(e){console.error('FAIL '+e.message);process.exitCode=1;}
+const assert=require('node:assert/strict'),uuid=()=>cr.randomUUID(),origin='https://zakatech-hms.up.railway.app';
+const A='46ddcd49-dd30-45ff-877c-0634f21fd781',op=sql("select operator_id from cloud_core.hospital_onboarding where hospital_id='"+A+"' and requested_slug='zakatech-demo'"),sid=uuid();
+assert.match(op,/^[a-f0-9-]{36}$/);
+const exec=s=>sql(s,true),args="'"+op+"','"+sid+"'",users=[],tag=uuid().slice(0,8);
+function link(h,role,login){
+ const id=uuid(),email=login+'-'+tag+'@example.invalid',subject='staff:'+id;
+ sql("insert into cloud_core.identities(id,email) values('"+id+"','"+email+"')");
+ exec("select cloud_core.link_onboarded_staff("+args+",'"+h+"','"+id+"',jsonb_build_object('email','"+email+"','firstName','Fictional','lastName','"+login+"','role','"+role+"','reference','Isolated test "+tag+"'),gen_random_uuid())");
+ if(role==='ADMIN')return;
+ const pass=cr.randomBytes(32).toString('hex'),salt=cr.randomBytes(32),hash='scrypt:'+salt.toString('hex')+':'+cr.scryptSync(pass,salt,32,{N:32768,r:8,p:1,maxmem:67108864}).toString('hex');
+ users.push({id,h});
+ sql("begin;insert into cloud_core.auth_bindings(issuer,subject,identity_id) values('"+origin+"','"+subject+"','"+id+"');insert into cloud_core.staff_login_credentials(hospital_id,login_name,identity_id,issuer,subject,password_hash) values('"+h+"','"+login+tag+"','"+id+"','"+origin+"','"+subject+"','"+hash+"');commit;");
+ return {h,login:login+tag,pass};
+}
+async function auth(user){
+ const jar=new Map();
+ async function send(path,opts={}){
+ const r=await fetch(origin+path,{...opts,redirect:'manual',signal:AbortSignal.timeout(15000),headers:{...opts.headers,cookie:Array.from(jar,([n,v])=>n+'='+v).join('; ')}});
+ for(const line of r.headers.getSetCookie()){const [n,...v]=line.split(';')[0].split('=');jar.set(n,v.join('='))}
+ return r;
+ }
+ const csrfToken=(await (await send('/api/auth/csrf')).json()).csrfToken;
+ assert.ok(csrfToken);
+ await send('/api/auth/callback/credentials',{method:'POST',headers:{origin},body:new URLSearchParams({csrfToken,hospital:user.h===A?'zakatech-demo':'isolation-test',staffId:user.login,password:user.pass,json:'true',callbackUrl:origin+'/hospital'})});
+ const sess=await (await send('/api/auth/session')).json();assert.equal(sess.authenticated,true,'staff login '+user.login);
+ console.log('Verified staff login '+user.login.slice(0,-8));
+ const api=async function(body=null,query='',expected=200,h=user.h,path='/api/cloud/clinical'){
+ const r=await send(path+query,{headers:{'x-hospital-id':h,...(body?{origin,'content-type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})});
+ const label=body?.op||body?.action||path;console.log(label+' '+r.status);
+ assert.ok([expected].flat().includes(r.status),label+' unexpected '+r.status);
+ return r.status===200||r.status===201?await r.json():null;
+ };
+ api.send=send;api.h=user.h;return api;
+}
+const labService='qa-template-'+tag;
+const approval=JSON.stringify({serviceId:labService,expected:0,method:'Synthetic analyser',approvalRef:'Synthetic QA only',parameters:[{label:'Fictional analyte',unit:'demo units',ranges:[{minDays:0,maxDays:6573,reference:'Synthetic paediatric interval'},{minDays:6574,maxDays:99999,reference:'Synthetic adult interval'}]}]});
+function publishTemplate(){
+ const a=sql("select m.identity_id from cloud_core.memberships m join cloud_core.staff_links l on l.identity_id=m.identity_id and l.hospital_id=m.hospital_id join cloud_emr.users u on u.id=l.staff_id and u.hospital_id=l.hospital_id join cloud_core.identities i on i.id=m.identity_id where m.hospital_id='"+A+"' and m.role='HOSPITAL_ADMIN' and m.active and u.\"isActive\" and i.active and u.role in ('ADMIN','PROPRIETOR') limit 1");assert.match(a,/^[a-f0-9-]{36}$/);
+ const session=uuid();
+ let res=sql("begin;insert into cloud_core.sessions(id,identity_id,expires_at) values('"+session+"','"+a+"',now()+interval '1 minute');"+
+ "insert into cloud_emr.services(hospital_id,id,name,code,category,price,\"updatedAt\") values('"+A+"','"+labService+"','Fictional template assay "+tag+"','"+labService+"','LABORATORY',100,now());"+
+ "set local role zak_cloud_runtime;select set_config('zakatech.identity_id','"+a+"',true),set_config('zakatech.session_id','"+session+"',true),set_config('zakatech.hospital_id','"+A+"',true);"+
+ "select cloud_emr.lab_templates('publish','"+approval+"'::jsonb);reset role;update cloud_core.sessions set revoked_at=now() where id='"+session+"';commit;");
+ assert.match(res,/"revision": 1/);
+}
+async function checkBucket(){
+ const env=Object.fromEntries(['BUCKET','ENDPOINT','REGION','ACCESS_KEY_ID','SECRET_ACCESS_KEY'].map(k=>[k,e['QA_S3_'+k]]));
+ if(!Object.values(env).every(Boolean)||!/^https:\/\/[a-z0-9.-]+\.storageapi\.dev\/?$/.test(env.ENDPOINT)||!/^cloud-imaging-staging-[a-z0-9-]+$/.test(env.BUCKET))throw Error('Wrong object storage target');
+ const url=new URL('/fictional-readiness/'+uuid()+'.txt',env.ENDPOINT);url.hostname=env.BUCKET+'.'+url.hostname;
+ const hash=x=>cr.createHash('sha256').update(x).digest('hex'),sign=(key,x)=>cr.createHmac('sha256',key).update(x).digest();
+ async function request(method,payload=''){
+  const ts=new Date().toISOString().replace(/[-:]|\.\d{3}/g,''),day=ts.slice(0,8),scope=day+'/'+env.REGION+'/s3/aws4_request';
+  const digest=hash(payload),headers={'x-amz-content-sha256':digest,'x-amz-date':ts};
+  const signed='host;x-amz-content-sha256;x-amz-date',canonical=method+'\n'+url.pathname+'\n\nhost:'+url.host+'\nx-amz-content-sha256:'+digest+'\nx-amz-date:'+ts+'\n\n'+signed+'\n'+digest;
+  const authorization='AWS4-HMAC-SHA256 Credential='+env.ACCESS_KEY_ID+'/'+scope+', SignedHeaders='+signed+', Signature='+sign(sign(sign(sign(sign('AWS4'+env.SECRET_ACCESS_KEY,day),env.REGION),'s3'),'aws4_request'),'AWS4-HMAC-SHA256\n'+ts+'\n'+scope+'\n'+hash(canonical)).toString('hex');
+  return fetch(url,{method,headers:{...headers,authorization},...(method==='PUT'?{body:payload}:{}),redirect:'error',signal:AbortSignal.timeout(10000)});
+ }
+ const payload='Zakatech fictional storage rehearsal '+tag;
+ try{
+  const uploaded=await request('PUT',payload);assert.ok(uploaded.ok,'bucket PUT '+uploaded.status);
+  const got=await request('GET');assert.equal(got.status,200);assert.equal(await got.text(),payload);
+  const anonymous=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(10000)});assert.ok([401,403,404].includes(anonymous.status),'anonymous storage access refused');
+ }finally{const deleted=await request('DELETE');assert.ok(deleted.ok,'bucket DELETE '+deleted.status);}
+ console.log('PASS private imaging bucket, signed round trip, anonymous denial and synthetic object cleanup');
+}
+
+const quote=x=>x===null?"NULL":"'"+(typeof x==='object'?JSON.stringify(x):String(x)).replaceAll("'","''")+"'";
+function adminCall(functionName,values){
+ if(!['configure_hmo_company','configure_hmo_plan','configure_hmo_tariff','attest_hmo_authorization','issue_hmo_lab_invoice','draft_hmo_claim','document_fee'].includes(functionName))throw Error('Unexpected admin action');
+ const a=sql("select m.identity_id from cloud_core.memberships m join cloud_core.staff_links l on l.identity_id=m.identity_id and l.hospital_id=m.hospital_id join cloud_emr.users u on u.id=l.staff_id and u.hospital_id=l.hospital_id join cloud_core.identities i on i.id=m.identity_id where m.hospital_id='"+A+"' and m.role='HOSPITAL_ADMIN' and m.active and u.\"isActive\" and i.active and u.role in ('ADMIN','PROPRIETOR') limit 1");assert.match(a,/^[a-f0-9-]{36}$/);
+ const id=uuid(),call=values.map(([v,type])=>quote(v)+'::'+type).join(',');
+ const s=sql("begin;insert into cloud_core.sessions(id,identity_id,expires_at) values('"+id+"','"+a+"',now()+interval '1 minute');set local role zak_cloud_runtime;"+
+ "select set_config('zakatech.hospital_id','"+A+"',true),set_config('zakatech.identity_id','"+a+"',true),set_config('zakatech.session_id','"+id+"',true);"+
+ "select cloud_emr."+functionName+"("+call+");reset role;update cloud_core.sessions set revoked_at=now() where id='"+id+"';commit;");
+ return JSON.parse(s.split('\n').at(-1));
+}
+const f=(v,t='text')=>[v,t];
+let feeService=null;
+async function fees(task,cash,docId){
+ const next=(action)=>adminCall('document_fee',[f(action),f('REPORT'),f(docId),f(null),f(uuid(),'uuid')]);
+ const existing=sql("select id from cloud_emr.services where hospital_id='"+A+"' and code='ZC-DOCUMENT-REPORT'");
+ if(!existing){
+  assert.equal(next('issue').status,'NO_FEE_CONFIGURED');
+  feeService='qa-document-'+tag;
+  sql("insert into cloud_emr.services(hospital_id,id,name,code,category,price,\"updatedAt\") values('"+A+"','"+feeService+"','Fictional document fee "+tag+"','ZC-DOCUMENT-REPORT','OTHER',200,now())");
+ }
+ const invoice=next('issue');
+ if(invoice.status==='NO_FEE_CONFIGURED'){console.log('SKIP optional fee in existing disabled catalogue');return}
+ assert.equal(next('issue').invoiceId,invoice.invoiceId);
+ const fee=(await task(cash,'fee.read',['REPORT',docId])).balance;
+ await task(cash,'fee.settle',['REPORT',docId,'0.01'],409);
+ const req=uuid(),p=await task(cash,'fee.settle',['REPORT',docId,fee],200,req);
+ const duplicate=await task(cash,'fee.settle',['REPORT',docId,fee],200,req);
+ assert.ok(duplicate.replayed);assert.equal(duplicate.receiptNo,p.receiptNo);console.log('PASS opt-in document invoice, exact amount and receipt replay');
+}
+async function insuredImaging({task,mod,desk,nurse,doc,rad,cash,free}){
+ const date=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+ const company=adminCall('configure_hmo_company',[f(null),f(0,'int'),f({code:'QA_'+tag.toUpperCase(),name:'Fictional HMO '+tag,contactEmail:'test@example.invalid',whatsappNumber:null,active:true},'jsonb')]);
+ const plan=adminCall('configure_hmo_plan',[f(company.id),f(null),f(0,'int'),f({code:'QA_PLAN',name:'Fictional coverage '+tag,verificationMode:'MANUAL',authorizationRequired:true,active:true},'jsonb')]);
+ adminCall('configure_hmo_tariff',[f(plan.id),f('demo-us'),f({effectiveFrom:date(-1),effectiveUntil:date(7),gross:'600.00',covered:'450.00',copay:'150.00',authorizationRequired:true,contractReference:'Synthetic '+tag},'jsonb')]);
+ const patient=await desk({action:'REGISTER',key:uuid(),confirmed:false,data:{firstName:'Fictional',lastName:'Insured'+tag}},'',201);
+ const enrol=await task(desk,'hmo.enrol',[patient.id,plan.id,'QA-'+tag,date(-1),date(7)]);
+ await task(desk,'hmo.verify',[enrol.id,'VERIFIED','MANUAL','QA eligibility '+tag,'Synthetic only',date(5)]);
+ const authz=await task(desk,'hmo.request',[enrol.id,'demo-us','Fictional imaging']);
+ adminCall('attest_hmo_authorization',[f(authz.id),f({decision:'APPROVED',reference:'QA auth '+tag,notes:'Synthetic only',expiresAt:new Date(Date.now()+86400000).toISOString()},'jsonb')]);
+ const visit=await desk({action:'CHECK_IN',data:{patientId:patient.id,registrationServiceId:free}},'',201);
+ await nurse({action:'TRIAGE',id:visit.id,data:{systolic:120,diastolic:80,pulse:74,respiratoryRate:16,temperature:36.8,spo2:98}});
+ const enc=(await doc({action:'START',id:visit.id},'',201)).encounterId;
+ await doc({action:'SAVE_DRAFT',id:enc,data:{history:'Synthetic imaging',plan:'Synthetic only'}});
+ const order=await task(doc,'orders.lab',[enc,'demo-us','ROUTINE','Synthetic imaging']);
+ await task(doc,'hmolab.release',[enc,order.id,'demo-review','Fictional HMO release']);
+ await mod(rad,'imaging.call','start',{investigationId:order.id});
+ await mod(rad,'imaging.call','report',{investigationId:order.id,findings:'Synthetic scan report',impression:'Synthetic impression',critical:false});
+ await task(doc,'hmolab.complete',[enc,'Synthetic report reviewed',false]);
+ const bill=adminCall('issue_hmo_lab_invoice',[f(order.id),f(enrol.id),f(authz.id),f(true,'boolean')]);
+ assert.equal(bill.covered,'450.00');assert.equal(bill.copay,'150.00');
+ await task(cash,'hmolab.copay',[bill.invoiceId,bill.copay]);
+ const claim=adminCall('draft_hmo_claim',[f(bill.invoiceId),f(enrol.id),f('QA imaging '+tag),f('Synthetic imaging evidence')]);
+ assert.ok(claim.id);console.log('PASS HMO imaging eligibility, authorization, report, invoice, copay and claim');
+}
+
+const deviceIds=[];
+async function main(){
+try{await checkBucket()}catch(e){console.log("FAIL storage "+e.message.slice(0,90));process.exitCode=1}
+publishTemplate();
+const B=sql("select id from cloud_core.hospitals where slug='isolation-test'");assert.match(B,/^[a-f0-9-]{36}$/);
+const login=(role,n,h=A)=>auth(link(h,role,n));
+const [desk,nurse,doc,cash,tech,sci,pharm,foreign]=[await login('RECEPTIONIST','front'),await login('NURSE','triage'),await login('DOCTOR','doc'),await login('CASHIER','till'),await login('LAB_TECHNICIAN','tech'),await login('LAB_SCIENTIST','review'),await login('PHARMACIST','stock'),await login('DOCTOR','remote',B)];
+const acct=await login('ACCOUNTANT','books');
+const rad=await login('RADIOLOGIST','scan');
+sql("insert into cloud_emr.services(hospital_id,id,name,category,price,\"isActive\",\"updatedAt\") values('"+A+"','demo-us','Demo obstetric ultrasound','ULTRASOUND',1000,true,now()) on conflict do nothing");
+
+const task=(api,op,values=[],expected=200,key=uuid())=>api({action:'DEPARTMENT',op,values,key},'',expected);
+assert.ok(Array.isArray(await task(pharm,'stock')));await task(nurse,'stock',[],403);
+const services=(await task(doc,'items')).services;
+assert.ok(services.some(x=>x.id==='demo-lab')&&services.some(x=>x.id==='demo-review'));
+const free=sql("select id from cloud_emr.services where hospital_id='"+A+"' and category='REGISTRATION' and price=0 and \"isActive\" limit 1");assert.ok(free);
+const p=await desk({action:'REGISTER',key:uuid(),confirmed:false,data:{firstName:'Fictional',lastName:'Cloud'+tag,dob:'1990-01-01'}},'',201);
+const v=await desk({action:'CHECK_IN',data:{patientId:p.id,registrationServiceId:free}},'',201);
+await nurse({action:'TRIAGE',id:v.id,data:{systolic:120,diastolic:80,pulse:72,respiratoryRate:16,temperature:36.8,spo2:98}});
+const enc=(await doc({action:'START',id:v.id},'',201)).encounterId;
+const open=(await task(doc,'worklist')).find(x=>x.encounterId===enc);assert.equal(open?.patientId,p.id);assert.equal(open.lastName,'Cloud'+tag);
+assert.ok(!(await task(foreign,'worklist')).some(x=>x.encounterId===enc));await task(nurse,'worklist',[],403);console.log('PASS doctor worklist scoped to own hospital and doctor');
+await doc({action:'SAVE_DRAFT',id:enc,data:{history:'Synthetic history',plan:'Fictional test plan'}});
+const i=await task(doc,'imaging.request',[enc,'Fictional study','Staging validation']);
+assert.ok(!(await task(foreign,'imaging.list')).some(x=>x.id===i.requestId));
+await task(doc,'imaging.report',[i.requestId,'Synthetic reference','Synthetic test report',enc]);
+const inv=await task(doc,'orders.lab',[enc,labService,'ROUTINE','Synthetic indication']);
+const us=await task(doc,'orders.lab',[enc,'demo-us','ROUTINE','Synthetic dating scan']);
+const bill=await task(doc,'bill.submit',[enc,'demo-review']);
+const owed=(await task(cash,'queue.cash')).find(x=>x.invoiceId===bill.invoiceId);assert.equal(owed?.lastName,'Cloud'+tag);assert.equal(owed.billType,'Consultation');
+assert.ok(Array.isArray(await task(pharm,'queue.pharmacy')));assert.ok(Array.isArray(await task(nurse,'queue.ward')));await task(foreign,'queue.lab',[],403);await task(doc,'queue.cash',[],403);
+const k=uuid();await task(cash,'bill.settle',[bill.invoiceId,bill.amount],200,k);
+assert.ok((await task(cash,'bill.settle',[bill.invoiceId,bill.amount],200,k)).replayed);
+assert.ok((await task(cash,'receipts')).length);
+const waiting=(await task(tech,'queue.lab')).find(x=>x.investigationId===inv.id);assert.equal(waiting?.nextStep,'Collect specimen');assert.equal(waiting.lastName,'Cloud'+tag);assert.ok(!(await task(cash,'queue.cash')).some(x=>x.invoiceId===bill.invoiceId));
+const rw=await task(rad,'imaging.call',['worklist','{}']);assert.ok(rw.requests.some(x=>x.investigationId===us.id&&x.lastName==='Cloud'+tag),'radiologist sees paid scan');
+assert.ok(!(await task(tech,'queue.lab')).some(x=>x.investigationId===us.id),'lab does not see imaging');await task(tech,'lab.collect',[us.id,'x','y'],[404,409]);
+const st=await task(rad,'imaging.call',['start',JSON.stringify({investigationId:us.id})]);assert.match(st.accession,/^IMG-/);
+const devKey='zkd_'+cr.randomBytes(32).toString('hex'),devId=uuid();deviceIds.push(devId);sql("insert into cloud_core.imaging_devices(hospital_id,id,name,key_hash,created_by) values('"+A+"','"+devId+"','Staging relay "+tag+"','"+cr.createHash('sha256').update(devKey).digest('hex')+"',(select id from cloud_emr.users where hospital_id='"+A+"' order by role='ADMIN' desc,id limit 1))");
+const u16=n=>{const b=Buffer.alloc(2);b.writeUInt16LE(n);return b;},el=(g,e,vr,v)=>{const b=Buffer.isBuffer(v)?v:Buffer.from(v.length%2?v+' ':v,'latin1'),long=['OB','OW'].includes(vr),hd=Buffer.alloc(long?12:8);hd.writeUInt16LE(g,0);hd.writeUInt16LE(e,2);hd.write(vr,4,'latin1');long?hd.writeUInt32LE(b.length,8):hd.writeUInt16LE(b.length,6);return Buffer.concat([hd,b]);};
+const px=Buffer.alloc(64*32);for(let i=0;i<px.length;i++)px[i]=(i*5+Number('0x'+tag.slice(0,2)))%256;
+const dcm=Buffer.concat([Buffer.alloc(128),Buffer.from('DICM'),el(2,0x10,'UI','1.2.840.10008.1.2.1\0'),el(8,0x20,'DA','20261213'),el(0x10,0x10,'PN','Cloud'+tag+'^Fictional'),el(0x10,0x20,'LO',p.hospitalNumber),el(0x11,0x1010,'LT','BPD: 48.0 mm FL: 33.0 mm GA: 20w1d'),el(0x28,2,'US',u16(1)),el(0x28,4,'CS','MONOCHROME2'),el(0x28,0x10,'US',u16(32)),el(0x28,0x11,'US',u16(64)),el(0x28,0x100,'US',u16(8)),el(0x7fe0,0x10,'OW',px)]);
+const ing=await fetch(origin+'/api/cloud/imaging/ingest',{method:'POST',headers:{'content-type':'application/json','x-device-key':devKey},body:JSON.stringify({filename:'voluson-'+tag+'.dcm',data:dcm.toString('base64')}),signal:AbortSignal.timeout(30000)});
+console.log('ingest '+ing.status);assert.equal(ing.status,201);assert.equal((await ing.json()).matched,true,'relay scan matched by hospital number');
+const bad=await fetch(origin+'/api/cloud/imaging/ingest',{method:'POST',headers:{'content-type':'application/json','x-device-key':'zkd_'+'0'.repeat(64)},body:JSON.stringify({filename:'x.dcm',data:dcm.toString('base64')})});assert.equal(bad.status,401);
+const rawJpg=Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=','base64');
+const comment=Buffer.from(tag,"ascii");
+const jpg=Buffer.concat([rawJpg.subarray(0,2),Buffer.from([0xff,0xfe,0,comment.length+2]),comment,rawJpg.subarray(2)]);
+await rad({filename:'still-'+tag+'.jpg',data:jpg.toString('base64'),investigationId:us.id,key:uuid()},'',201,A,'/api/cloud/imaging/upload');
+await task(rad,'imaging.call',['report',JSON.stringify({investigationId:us.id,findings:'Single live intrauterine fetus (fictional).',impression:'Fictional live intrauterine pregnancy',critical:false})]);
+const rr=await task(doc,'imaging.call',['report.read',JSON.stringify({investigationId:us.id})]);assert.equal(rr.impression,'Fictional live intrauterine pregnancy');assert.equal(rr.files.length,2);
+const dfile=rr.files.find(f=>f.mime==='application/dicom');assert.equal(dfile.biometrics.bpd,'48.0 mm');
+const pv=await doc.send('/api/cloud/imaging/file?id='+dfile.fileId+'&preview=1',{headers:{'x-hospital-id':A}});console.log('preview '+pv.status+' '+pv.headers.get('content-type'));assert.equal(pv.status,200);assert.equal(pv.headers.get('content-type'),'image/png');
+const fv=await foreign.send('/api/cloud/imaging/file?id='+dfile.fileId,{headers:{'x-hospital-id':B}});assert.ok([403,404].includes(fv.status),'other hospital cannot open image');
+sql("update cloud_core.imaging_devices set revoked_at=now() where id='"+devId+"'");
+console.log('PASS radiology order, payment, relay match, upload, report, preview and isolation');
+await task(tech,'lab.collect',[inv.id,'Synthetic sample','Synthetic source']);
+const tmpl=(api,action,data,expected=200)=>task(api,'templates.call',[action,JSON.stringify(data)],expected);
+await tmpl(nurse,'entry',{investigationId:inv.id},403);
+const form=await tmpl(tech,'entry',{investigationId:inv.id});assert.equal(form.rows[0].reference,'Synthetic adult interval');
+await tmpl(tech,'submit',{investigationId:inv.id,revision:form.revision+1,values:['1'],critical:false},400);
+await tmpl(tech,'submit',{investigationId:inv.id,revision:form.revision,values:['1'],critical:false});
+assert.equal((await task(sci,'queue.lab')).find(x=>x.investigationId===inv.id)?.nextStep,'Verify result');console.log('PASS staff worklists for cashier, laboratory, pharmacy and ward');
+await task(tech,'lab.verify',[inv.id,'Synthetic result'],403);
+const review=await task(sci,'lab.review',[inv.id]);assert.match(review.result,/Synthetic adult interval/);
+await task(sci,'lab.verify',[inv.id,review.result]);
+const child=await desk({action:'REGISTER',key:uuid(),confirmed:false,data:{firstName:'Fictional',lastName:'Child'+tag,dob:'2021-01-01'}},'',201);
+const cv=await desk({action:'CHECK_IN',data:{patientId:child.id,registrationServiceId:free}},'',201);
+await nurse({action:'TRIAGE',id:cv.id,data:{systolic:110,diastolic:70,pulse:90,respiratoryRate:20,temperature:36.8,spo2:98}});
+const ce=(await doc({action:'START',id:cv.id},'',201)).encounterId;
+await doc({action:'SAVE_DRAFT',id:ce,data:{history:'Fictional child test',plan:'Fictional test only'}});
+const ci=await task(doc,'orders.lab',[ce,labService,'ROUTINE','Fictional child test']);
+const cb=await task(doc,'bill.submit',[ce,'demo-review']);await task(cash,'bill.settle',[cb.invoiceId,cb.amount]);
+await task(tech,'lab.collect',[ci.id,'Synthetic sample','Synthetic source']);
+const childForm=await tmpl(tech,'entry',{investigationId:ci.id});assert.equal(childForm.rows[0].reference,'Synthetic paediatric interval');
+await tmpl(tech,'submit',{investigationId:ci.id,revision:childForm.revision,values:['2'],critical:false});
+const childReport=await task(sci,'lab.review',[ci.id]);assert.match(childReport.result,/Synthetic paediatric interval/);
+await task(sci,'lab.verify',[ci.id,childReport.result]);
+await task(doc,'finish.review',[ce,ci.id,'Fictional review',false]);
+await task(doc,'finish.complete',[ce,'Fictional closure',null,null]);
+console.log('PASS adult and paediatric ranges, stale and unauthorized submissions, independent verification');
+await task(doc,'finish.review',[enc,inv.id+','+us.id,'Reviewed fictional results',false]);
+const end=await task(doc,'finish.complete',[enc,'Synthetic visit complete',new Date(Date.now()+86400000*5).toISOString(),'Synthetic review']);
+assert.equal(end.encounterStatus,'LOCKED');
+assert.ok((await task(desk,'front.search',['cloud'+tag])).some(x=>x.patientId===p.id));assert.equal((await task(foreign,'front.search',['cloud'+tag],403)),null);
+assert.ok((await task(desk,'front.appointments')).some(x=>x.patientId===p.id&&x.lastName==='Cloud'+tag));await task(desk,'finance.summary',[],403);await task(cash,'finance.summary',[],403);console.log('PASS reception search, appointments and finance access boundary');
+const mb=await task(doc,'board.maternity');assert.ok(Array.isArray(mb.labour)&&Array.isArray(mb.antenatal)&&Array.isArray(mb.babies));assert.ok(Array.isArray((await task(nurse,'board.maternity')).labour));
+assert.ok(Array.isArray(await task(doc,'board.theatre')));assert.ok(Array.isArray(await task(nurse,'board.theatre')));await task(cash,'board.theatre',[],403);await task(desk,'board.maternity',[],403);
+assert.ok(Array.isArray(await task(tech,'queue.lab')));assert.ok(Array.isArray(await task(desk,'front.appointments')));console.log('PASS maternity and theatre boards and faster policy checks');
+await task(doc,'setup.list',[],403);await task(cash,'setup.list',[],403);const t0=Date.now();for(let i=0;i<3;i++)await doc(null,'',200);console.log('Doctor workspace read average ms '+Math.round((Date.now()-t0)/3));console.log('PASS hospital setup refused for non-administrators');
+const pl=await task(pharm,'setup.list');assert.equal(pl.services.length,0);assert.ok(Array.isArray(pl.drugs));
+await task(pharm,'setup.save',['ward.create',JSON.stringify({name:'Not allowed '+tag})],403);await task(pharm,'setup.save',['stock.receive',JSON.stringify({drugItemId:'missing',batchNumber:'x',expiryDate:'2020-01-01',quantity:1})],400);
+assert.ok(Array.isArray(await task(doc,'ward.mine')));await task(nurse,'ward.mine',[],403);console.log('PASS pharmacist stock scope and doctor inpatient list');
+const hb=await task(desk,'board.hmo');assert.ok(Array.isArray(hb.enrolments)&&Array.isArray(hb.authorizations)&&Array.isArray(hb.claims));assert.equal((await task(cash,'board.hmo')).enrolments.length,0);await task(doc,'board.hmo',[],403);console.log('PASS HMO desk board scope');
+const mod=(api,op,t,data={},e=200)=>task(api,op,[t,JSON.stringify(data)],e);
+const ym=new Date().toISOString().slice(0,7);assert.ok(Array.isArray((await mod(acct,'money.call','payroll.month',{monthYear:ym})).staff));assert.ok(Array.isArray((await task(acct,'finance.summary')).byMethod));
+await mod(nurse,'money.call','payroll.month',{monthYear:ym},403);assert.ok(Array.isArray(await mod(nurse,'money.call','payslips')));
+const ex=await mod(acct,'money.call','expense.record',{amount:'1.00',category:'Staging check',description:'Fictional staging expense',date:new Date().toISOString().slice(0,10)});assert.ok(ex.expenseId);await mod(acct,'money.call','expense.approve',{expenseId:ex.expenseId},403);
+const rp=await mod(doc,'docs.call','report.create',{patientId:p.id,reportType:'GENERAL',clinicalSummary:'Fictional staging report'});assert.match(rp.certificateNo,/^MR-/);
+assert.ok((await mod(desk,'docs.call','list')).some(x=>x.id===rp.id));await mod(desk,'docs.call','report.create',{patientId:p.id,reportType:'GENERAL',clinicalSummary:'Not allowed'},403);
+try{await fees(task,cash,rp.id)}catch(e){console.log('FAIL document fees '+e.message.slice(0,150));process.exitCode=1}
+await mod(doc,'docs.call','void',{kind:'REPORT',id:rp.id,reason:'Staging check void'});
+try{await insuredImaging({task,mod,desk,nurse,doc,rad,cash,free})}catch(e){console.log('FAIL HMO imaging '+e.message.slice(0,150));process.exitCode=1}
+await mod(nurse,'office.call','handover.submit',{shift:'MORNING',department:'Staging ward '+tag,notes:'Fictional handover'});
+const hv=(await mod(doc,'office.call','handover.list')).find(x=>x.department==='Staging ward '+tag);assert.ok(hv);await mod(doc,'office.call','handover.takeover',{handoverId:hv.handoverId});
+assert.ok(Array.isArray((await mod(nurse,'office.call','roster.week')).shifts));await mod(nurse,'office.call','roster.set',{staffId:'x',date:'2026-12-14',shift:'NIGHT',department:'X'},403);
+console.log('PASS accountant role, documents, handover and payroll boundaries');
+const ph=await desk({action:'REGISTER',key:uuid(),confirmed:true,data:{firstName:'Fictional',lastName:'Phone'+tag,phone:'08031234567'}},'',[200,201]);
+const wm=await mod(doc,'messages.call','queue',{patientId:ph.id,kind:'RESULT_READY',body:'Fictional staging message. Please ignore.'});assert.equal(wm.status,'NOT_SENT_STAGING','staging never sends WhatsApp');
+await mod(doc,'messages.call','queue',{patientId:p.id,kind:'GENERAL',body:'Hello'},400);await mod(nurse,'messages.call','outbox',{},403);await mod(doc,'messages.call','dispatch',{},400);
+assert.ok((await mod(desk,'messages.call','outbox')).some(x=>x.messageId===wm.messageId));console.log('PASS WhatsApp outbox recorded without sending');
+assert.ok((await task(doc,'followups')).some(x=>x.encounterId===enc));
+assert.ok((await task(doc,'history',[p.id])).some(x=>x.id===enc));
+assert.equal((await task(foreign,'history',[p.id])).length,0);
+console.log('PASS worklist, eight synthetic staff across two hospitals, stock, imaging, lab, receipt replay, follow-up and locked history');
+}
+assert.equal(sql("select active from cloud_core.platform_operators where id='"+op+"'"),'f');
+sql("begin;update cloud_core.platform_operators set active=true where id='"+op+"';insert into cloud_core.platform_operator_sessions(id,operator_id,expires_at) values('"+sid+"','"+op+"',clock_timestamp()+interval '10 minutes');commit;");
+main().catch(err=>{console.error('FAIL QA failed '+err.message.slice(0,160),err.stack.split('\n').find(x=>x.includes('setup.cjs:')));process.exitCode=1}).finally(()=>{
+ if(feeService)sql("update cloud_emr.services set \"isActive\"=false,code=NULL where hospital_id='"+A+"' and id='"+feeService+"'");
+ for(const id of deviceIds)sql("update cloud_core.imaging_devices set revoked_at=coalesce(revoked_at,now()) where id='"+id+"'");
+ sql("update cloud_emr.services set \"isActive\"=false where hospital_id='"+A+"' and id='"+labService+"'");
+ for(const {id,h} of users){
+ sql("begin;update cloud_core.staff_login_credentials set active=false where identity_id='"+id+"';update cloud_core.sessions set revoked_at=clock_timestamp() where identity_id='"+id+"' and revoked_at is null;commit;");
+ try{exec("select cloud_core.deactivate_onboarded_staff("+args+",'"+h+"','"+id+"','Staging test ended',gen_random_uuid())")}catch{console.log('Check staff deactivation')}
+ }
+ sql("begin;update cloud_core.platform_operator_sessions set revoked_at=clock_timestamp() where id='"+sid+"';update cloud_core.platform_operators set active=false where id='"+op+"';commit;");
+ console.log('Active test credentials '+sql("select count(*) from cloud_core.staff_login_credentials where active and right(login_name,8)='"+tag+"'"));
+});
