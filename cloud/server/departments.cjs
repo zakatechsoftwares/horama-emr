@@ -59,6 +59,8 @@ function departments(db,options){
   const data=Object.fromEntries(spec.fields.slice(1).map((f,i)=>[f.split(':')[0],rest[i]]));
   if(['history','followups','imaging.request','imaging.report','imaging.list','stock','receipts'].includes(op))
    return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.department_report(${op}::text,${JSON.stringify(args)}::jsonb,${key}::uuid) AS result`)[0].result);
+  if(op==='front.search'||op==='front.appointments')return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.front_desk(${op.slice(6)}::text,${args[0]??null}::text) AS result`)[0].result);
+  if(op==='finance.summary')return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.finance_summary() AS result`)[0].result);
   if(op.startsWith('queue.'))return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.staff_worklist() AS result`)[0].result);
   if(op==='worklist')return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.doctor_worklist() AS result`)[0].result);
   if(op==='cash'||op==='items')return ctx.run(auth,async tx=>(op==='cash'?await tx.$queryRaw`SELECT cloud_emr.cash_queue() AS result`:await tx.$queryRaw`SELECT cloud_emr.doctor_items() AS result`)[0].result);

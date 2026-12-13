@@ -50,6 +50,13 @@ async function main(){
  assert.ok(Array.isArray(await runPanel(cash,'CASHIER','queue.cash')));
  await assert.rejects(()=>runPanel(doc,'DOCTOR','queue.lab'),e=>e.status===403);
  await assert.rejects(()=>runPanel(nurse,'NURSE','queue.cash'),e=>e.status===403);
+ const hits=await runPanel(staff,'RECEPTIONIST','front.search',['clinicalwork']);assert.ok(hits.some(r=>r.patientId===p.id&&r.hospitalNumber===p.hospitalNumber));
+ assert.equal((await runPanel(staff,'RECEPTIONIST','front.search',['%%'])).length,0);
+ await assert.rejects(()=>runPanel(staff,'RECEPTIONIST','front.search',['x']));
+ assert.ok(Array.isArray(await runPanel(staff,'RECEPTIONIST','front.appointments')));
+ await assert.rejects(()=>runPanel(doc,'DOCTOR','front.search',['clinicalwork']),e=>e.status===403);
+ await assert.rejects(()=>runPanel(staff,'RECEPTIONIST','finance.summary'),e=>e.status===403);
+ const money=await runPanel(actor(96,A),'ADMIN','finance.summary');assert.ok(Array.isArray(money.byMethod)&&Array.isArray(money.outstanding)&&typeof money.todayTotal==='string');
  const imaging=await runPanel(doc,'DOCTOR','imaging.request',[enc,'Fictional study','Synthetic reason']);
  assert.equal(imaging.sentExternally,false);
  assert.ok(!(await runPanel(other,'DOCTOR','imaging.list')).some(row=>row.id===imaging.requestId));

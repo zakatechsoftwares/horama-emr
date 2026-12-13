@@ -1547,5 +1547,44 @@
         "stage": "HANDOVER"
       }
     ]
+  },
+  {
+    "group": "Front desk",
+    "roles": [
+      "RECEPTIONIST",
+      "ADMIN",
+      "PROPRIETOR"
+    ],
+    "actions": [
+      {
+        "op": "front.search",
+        "name": "Find patient",
+        "fields": [
+          "query"
+        ],
+        "mode": "query"
+      },
+      {
+        "op": "front.appointments",
+        "name": "Upcoming appointments",
+        "fields": [],
+        "mode": "query"
+      }
+    ]
+  },
+  {
+    "group": "Finance overview",
+    "roles": [
+      "ADMIN",
+      "PROPRIETOR"
+    ],
+    "actions": [
+      {
+        "op": "finance.summary",
+        "name": "Collections and outstanding bills",
+        "fields": [],
+        "mode": "query"
+      }
+    ]
   }
 ]
