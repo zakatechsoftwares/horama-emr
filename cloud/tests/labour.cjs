@@ -23,6 +23,14 @@ const {createAncAssessment}=require("../server/anc-assessment.cjs"),assessment=c
 const {createAncExtras}=require("../server/anc-extras.cjs"),extra=createAncExtras(db,{secret});
 const {createLabour}=require("../server/labour.cjs"),labour=createLabour(db,{secret});
 async function main(){
+ const dept=require('../server/departments.cjs').departments(db,{secret});
+ const tasks=require('../server/department-actions.json').flatMap(g=>g.actions);
+ function submit(auth,staffRole,op,data,rows){
+  const task=tasks.find(t=>t.op===op),pack=(fields,row)=>fields.map(f=>row[f.split(':')[0]]??null);
+  const values=pack(task.fields,data);
+  if(task.repeat)values.push(rows.map(row=>pack(task.repeat,row)));
+  return dept(auth,{staffRole,status:'ACTIVE'},op,values,randomUUID());
+ }
  const a=actor(81,A),b=actor(82,B),na=actor(90,A),nb=actor(91,B),da=actor(92,A),docB=actor(93,B),other=actor(94,A),cash=actor(86,A);
  async function setup(reg,nurse,doc,free,wardId,bedId,count){
   const p=await desk.register(reg,{firstName:"Fictional",lastName:"Labour",gender:"FEMALE"}),v=await desk.checkIn(reg,{patientId:p.id,registrationServiceId:free});
@@ -52,11 +60,14 @@ async function main(){
  await assert.rejects(()=>labour.observe(na,ra.id,{...obs,findings:{...obs.findings,cervicalDilatationCm:11}}),e=>e.status===400);
  await assert.rejects(()=>labour.observe(na,ra.id,{...obs,fetuses:[obs.fetuses[0]]}),e=>e.status===400);
  await assert.rejects(()=>labour.observe(na,ra.id,{...obs,findings:{...obs.findings,fhrBaseline:140}}),e=>e.status===400);
- const first=await labour.observe(na,ra.id,obs);assert.equal(first.alertsEvaluated,false);assert.equal(first.hourNumber,0);
+ const form={labourId:ra.id,observationAt:obs.observationAt,...obs.findings};
+ await assert.rejects(()=>submit(cash,'CASHIER','labour.observe',form,[{fhrBaseline:140}]),e=>e.status===403);
+ await assert.rejects(()=>submit(na,'NURSE','labour.observe',form,[{},{}]),e=>e.status===400);
+ const first=await submit(na,'NURSE','labour.observe',form,[{fhrBaseline:140},{fetalPosition:'OA'}]);assert.equal(first.alertsEvaluated,false);assert.equal(first.hourNumber,0);
  await assert.rejects(()=>labour.observe(na,ra.id,obs),e=>e.status===409);
- await labour.observe(nb,rb.id,{...obs,fetuses:null,findings:{fhrBaseline:138,stage:"ACTIVE_FIRST"}});
+ await submit(nb,'NURSE','labour.observe',{labourId:rb.id,observationAt:obs.observationAt,stage:'ACTIVE_FIRST'},[{fhrBaseline:138}]);
  const {createLCGShadow}=require("../server/lcg-shadow.cjs"),lcg=createLCGShadow(db,{secret});
- assert.equal((await lcg.evaluate(na,first.id)).alertCount,0);
+ assert.equal((await submit(na,"NURSE","lcg.evaluate",{observationId:first.id})).alertCount,0);
  await assert.rejects(()=>lcg.evaluate(na,first.id),e=>e.status===409);
  const abnormal=await labour.observe(na,ra.id,{...obs,observationAt:iso(-1200000),requestId:randomUUID(),findings:{stage:"ACTIVE_FIRST",pulseBpm:120,systolicBp:140,diastolicBp:90,temperatureC:37.5,amnioticFluid:"M",contractionsPer10Min:6,contractionDurationSec:60},fetuses:[{fetusNumber:1,fhrBaseline:109},{fetusNumber:2,fhrBaseline:160,fhrDeceleration:"L"}]});
  await assert.rejects(()=>lcg.evaluate(nb,abnormal.id),e=>e.status===404);
@@ -79,9 +90,10 @@ async function main(){
  await assert.rejects(()=>labour.deliver(da,ra.id,[babies[0]]),e=>e.status===400);
  await assert.rejects(()=>labour.deliver(da,ra.id,[babies[0],{...babies[1],babyApgar5Min:11}]),e=>e.status===400);
  assert.equal((await labour.read(da,ra.id)).deliveries.length,0);
- const dr=await Promise.allSettled([labour.deliver(da,ra.id,babies),labour.deliver(da,ra.id,babies)]);
+ await assert.rejects(()=>submit(na,'NURSE','labour.deliver',{labourId:ra.id},babies),e=>e.status===403);
+ const dr=await Promise.allSettled([1,2].map(()=>submit(da,'DOCTOR','labour.deliver',{labourId:ra.id},babies)));
  assert.equal(dr.filter(v=>v.status==="fulfilled").length,1);assert.equal(dr.find(v=>v.status==="rejected").reason.status,404);
- await labour.deliver(docB,rb.id,[{...baby,babyNumber:1}]);
+ await submit(docB,'DOCTOR','labour.deliver',{labourId:rb.id},[baby]);
  assert.equal((await anc.read(da,x.bookingId)).booking.status,"DELIVERED");
  const view=await labour.read(na,ra.id);assert.equal(view.record.status,"DELIVERED");assert.equal(view.deliveries.length,2);assert.equal(view.deliveries[1].babyBirthWeightG,2800);assert.equal(view.observations[0].cloud_fetal_findings[1].fhrBaseline,null);
  assert.ok((await ward.list(na)).some(r=>r.id===x.admissionId&&r.status==="ACTIVE"));

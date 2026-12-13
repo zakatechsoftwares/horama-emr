@@ -540,6 +540,141 @@
     ]
   },
   {
+    "group": "Labour monitoring",
+    "roles": [
+      "NURSE",
+      "DOCTOR"
+    ],
+    "actions": [
+      {
+        "op": "labour.observe",
+        "name": "Record labour observations",
+        "mode": "observe",
+        "fields": [
+          "labourId",
+          "observationAt:time",
+          "stage",
+          "cervicalDilatationCm:optionalNumber",
+          "fetalDescent:optionalNumber",
+          "contractionsPer10Min:optionalNumber",
+          "contractionDurationSec:optionalNumber",
+          "pulseBpm:optionalNumber",
+          "systolicBp:optionalNumber",
+          "diastolicBp:optionalNumber",
+          "temperatureC:optionalNumber",
+          "amnioticFluid:optional",
+          "caput:optional",
+          "moulding:optional",
+          "urineProtein:optional",
+          "urineAcetone:optional",
+          "medicine:optional",
+          "ivFluids:optional",
+          "birthCompanion:optional",
+          "painRelief:optional",
+          "oralFluids:optional",
+          "posture:optional"
+        ],
+        "repeat": [
+          "fhrBaseline:optionalNumber",
+          "fhrDeceleration:optional",
+          "fetalPosition:optional"
+        ]
+      },
+      {
+        "op": "lcg.evaluate",
+        "name": "Run test alert evaluation",
+        "fields": [
+          "observationId"
+        ],
+        "mode": "single"
+      },
+      {
+        "op": "lcg.read",
+        "name": "Review labour alert history",
+        "fields": [
+          "labourId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "lcg.review",
+        "name": "Document alert response",
+        "fields": [
+          "alertId",
+          "assessment:note",
+          "response:note",
+          "escalationAttested:yes"
+        ],
+        "mode": "spread"
+      }
+    ]
+  },
+  {
+    "group": "Delivery and postnatal care",
+    "roles": [
+      "DOCTOR"
+    ],
+    "actions": [
+      {
+        "op": "labour.deliver",
+        "name": "Document delivery outcomes",
+        "mode": "deliver",
+        "fields": [
+          "labourId"
+        ],
+        "repeat": [
+          "deliveryDatetime:time",
+          "modeOfDelivery",
+          "indication:optional",
+          "babyOutcome:LIVE_BIRTH,Stillbirth (Fresh),Stillbirth (Macerated)",
+          "babySex:optional",
+          "babyBirthWeightG:optionalNumber",
+          "babyApgar1Min:optionalNumber",
+          "babyApgar5Min:optionalNumber",
+          "babyApgar10Min:optionalNumber",
+          "babyResuscitation:bool",
+          "thirdStageManagement:optional",
+          "bloodLossMl:optionalNumber",
+          "perineum:optional",
+          "complications:optional",
+          "secondStageDurationMin:optionalNumber",
+          "immediatePostnatalPulse:optionalNumber",
+          "immediatePostnatalBp:optional",
+          "notes:optional"
+        ]
+      },
+      {
+        "op": "post.newborn",
+        "name": "Register a live-born baby",
+        "mode": "write",
+        "fields": [
+          "outcomeId",
+          "firstName",
+          "lastName",
+          "liveBirthConfirmed:yes"
+        ]
+      },
+      {
+        "op": "post.mother",
+        "name": "Document maternal postnatal review",
+        "mode": "mother",
+        "fields": [
+          "labourId",
+          "assessmentAt:time",
+          "conditionOfMother",
+          "postnatalBp:optional",
+          "postnatalComplaints:optional",
+          "postnatalAbdomen:optional",
+          "postnatalVaginalExam:optional",
+          "postnatalPapSmear:optional",
+          "postnatalFamilyPlanning:optional",
+          "postnatalRemarks:optional",
+          "postnatalManagementPlan:note"
+        ]
+      }
+    ]
+  },
+  {
     "group": "Theatre",
     "roles": [
       "DOCTOR",
