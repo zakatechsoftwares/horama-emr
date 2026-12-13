@@ -943,3 +943,40 @@ jobs:
           name: full-tenant-schema-candidate
           path: audit-output/
           retention-days: 14
+
+  empty-cloud-bootstrap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-disposable-only
+          POSTGRES_DB: zakatech_cloud_staging
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d zakatech_cloud_staging"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: First-install only schema without any fictional fixtures
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          CLOUD_STAGING_ADMIN_URL: postgresql://ci:ci-disposable-only@127.0.0.1:5432/zakatech_cloud_staging
+          CLOUD_STAGING_EXPECTED_HOST: 127.0.0.1
+          CLOUD_STAGING_PRIVATE_HOST: 127.0.0.1
+          CLOUD_STAGING_CONFIG_FILE: ${{ runner.temp }}/cloud-staging-private.json
+          CLOUD_STAGING_CONFIRM: INITIALIZE_EMPTY_CLOUD_STAGING
+        run: |
+          set -eu
+          node cloud/scripts/bootstrap-staging.cjs --check
+          node cloud/scripts/bootstrap-staging.cjs --apply
+          test "$(stat -c '%a' "$CLOUD_STAGING_CONFIG_FILE")" = 600
+          if node cloud/scripts/bootstrap-staging.cjs --check; then echo 'Unsafe second run'; exit 1; fi
+          rm -f "$CLOUD_STAGING_CONFIG_FILE"
