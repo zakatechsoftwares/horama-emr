@@ -54,6 +54,7 @@ function publishTemplate(){
  "select cloud_emr.lab_templates('publish','"+approval+"'::jsonb);reset role;update cloud_core.sessions set revoked_at=now() where id='"+session+"';commit;");
  assert.match(res,/"revision": 1/);
 }
+const deviceIds=[];
 async function main(){
 publishTemplate();
 const B=sql("select id from cloud_core.hospitals where slug='isolation-test'");assert.match(B,/^[a-f0-9-]{36}$/);
@@ -90,14 +91,16 @@ const waiting=(await task(tech,'queue.lab')).find(x=>x.investigationId===inv.id)
 const rw=await task(rad,'imaging.call',['worklist','{}']);assert.ok(rw.requests.some(x=>x.investigationId===us.id&&x.lastName==='Cloud'+tag),'radiologist sees paid scan');
 assert.ok(!(await task(tech,'queue.lab')).some(x=>x.investigationId===us.id),'lab does not see imaging');await task(tech,'lab.collect',[us.id,'x','y'],[404,409]);
 const st=await task(rad,'imaging.call',['start',JSON.stringify({investigationId:us.id})]);assert.match(st.accession,/^IMG-/);
-const devKey='zkd_'+cr.randomBytes(32).toString('hex'),devId=uuid();sql("insert into cloud_core.imaging_devices(hospital_id,id,name,key_hash,created_by) values('"+A+"','"+devId+"','Staging relay "+tag+"','"+cr.createHash('sha256').update(devKey).digest('hex')+"',(select id from cloud_emr.users where hospital_id='"+A+"' order by role='ADMIN' desc,id limit 1))");
+const devKey='zkd_'+cr.randomBytes(32).toString('hex'),devId=uuid();deviceIds.push(devId);sql("insert into cloud_core.imaging_devices(hospital_id,id,name,key_hash,created_by) values('"+A+"','"+devId+"','Staging relay "+tag+"','"+cr.createHash('sha256').update(devKey).digest('hex')+"',(select id from cloud_emr.users where hospital_id='"+A+"' order by role='ADMIN' desc,id limit 1))");
 const u16=n=>{const b=Buffer.alloc(2);b.writeUInt16LE(n);return b;},el=(g,e,vr,v)=>{const b=Buffer.isBuffer(v)?v:Buffer.from(v.length%2?v+' ':v,'latin1'),long=['OB','OW'].includes(vr),hd=Buffer.alloc(long?12:8);hd.writeUInt16LE(g,0);hd.writeUInt16LE(e,2);hd.write(vr,4,'latin1');long?hd.writeUInt32LE(b.length,8):hd.writeUInt16LE(b.length,6);return Buffer.concat([hd,b]);};
 const px=Buffer.alloc(64*32);for(let i=0;i<px.length;i++)px[i]=(i*5+Number('0x'+tag.slice(0,2)))%256;
 const dcm=Buffer.concat([Buffer.alloc(128),Buffer.from('DICM'),el(2,0x10,'UI','1.2.840.10008.1.2.1\0'),el(8,0x20,'DA','20261213'),el(0x10,0x10,'PN','Cloud'+tag+'^Fictional'),el(0x10,0x20,'LO',p.hospitalNumber),el(0x11,0x1010,'LT','BPD: 48.0 mm FL: 33.0 mm GA: 20w1d'),el(0x28,2,'US',u16(1)),el(0x28,4,'CS','MONOCHROME2'),el(0x28,0x10,'US',u16(32)),el(0x28,0x11,'US',u16(64)),el(0x28,0x100,'US',u16(8)),el(0x7fe0,0x10,'OW',px)]);
 const ing=await fetch(origin+'/api/cloud/imaging/ingest',{method:'POST',headers:{'content-type':'application/json','x-device-key':devKey},body:JSON.stringify({filename:'voluson-'+tag+'.dcm',data:dcm.toString('base64')}),signal:AbortSignal.timeout(30000)});
 console.log('ingest '+ing.status);assert.equal(ing.status,201);assert.equal((await ing.json()).matched,true,'relay scan matched by hospital number');
 const bad=await fetch(origin+'/api/cloud/imaging/ingest',{method:'POST',headers:{'content-type':'application/json','x-device-key':'zkd_'+'0'.repeat(64)},body:JSON.stringify({filename:'x.dcm',data:dcm.toString('base64')})});assert.equal(bad.status,401);
-const jpg=Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=','base64');
+const rawJpg=Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=','base64');
+const comment=Buffer.from(tag,"ascii");
+const jpg=Buffer.concat([rawJpg.subarray(0,2),Buffer.from([0xff,0xfe,0,comment.length+2]),comment,rawJpg.subarray(2)]);
 await rad({filename:'still-'+tag+'.jpg',data:jpg.toString('base64'),investigationId:us.id,key:uuid()},'',201,A,'/api/cloud/imaging/upload');
 await task(rad,'imaging.call',['report',JSON.stringify({investigationId:us.id,findings:'Single live intrauterine fetus (fictional).',impression:'Fictional live intrauterine pregnancy',critical:false})]);
 const rr=await task(doc,'imaging.call',['report.read',JSON.stringify({investigationId:us.id})]);assert.equal(rr.impression,'Fictional live intrauterine pregnancy');assert.equal(rr.files.length,2);
@@ -167,6 +170,7 @@ console.log('PASS worklist, eight synthetic staff across two hospitals, stock, i
 assert.equal(sql("select active from cloud_core.platform_operators where id='"+op+"'"),'f');
 sql("begin;update cloud_core.platform_operators set active=true where id='"+op+"';insert into cloud_core.platform_operator_sessions(id,operator_id,expires_at) values('"+sid+"','"+op+"',clock_timestamp()+interval '10 minutes');commit;");
 main().catch(err=>{console.error('FAIL QA failed '+err.message.slice(0,160),err.stack.split('\n').find(x=>x.includes('setup.cjs:')));process.exitCode=1}).finally(()=>{
+ for(const id of deviceIds)sql("update cloud_core.imaging_devices set revoked_at=coalesce(revoked_at,now()) where id='"+id+"'");
  sql("update cloud_emr.services set \"isActive\"=false where hospital_id='"+A+"' and id='"+labService+"'");
  for(const {id,h} of users){
  sql("begin;update cloud_core.staff_login_credentials set active=false where identity_id='"+id+"';update cloud_core.sessions set revoked_at=clock_timestamp() where identity_id='"+id+"' and revoked_at is null;commit;");
