@@ -56,6 +56,12 @@ async function main(){
  assert.ok(Array.isArray(await runPanel(staff,'RECEPTIONIST','front.appointments')));
  await assert.rejects(()=>runPanel(doc,'DOCTOR','front.search',['clinicalwork']),e=>e.status===403);
  await assert.rejects(()=>runPanel(staff,'RECEPTIONIST','finance.summary'),e=>e.status===403);
+ const board=await runPanel(doc,'DOCTOR','board.maternity');assert.ok(Array.isArray(board.antenatal)&&Array.isArray(board.babies));
+ assert.ok(board.labour.some(r=>r.lastName==='Labour'&&r.labourId),'doctor sees own fictional labour records');
+ const away=await runPanel(foreign,'NURSE','board.maternity').catch(()=>({labour:[]}));
+ assert.ok(!away.labour.some(r=>board.labour.some(x=>x.labourId===r.labourId)),'no cross-hospital labour rows');
+ assert.ok(Array.isArray(await runPanel(doc,'DOCTOR','board.theatre')));assert.ok(Array.isArray(await runPanel(nurse,'NURSE','board.theatre')));
+ await assert.rejects(()=>runPanel(cash,'CASHIER','board.maternity'),e=>e.status===403);
  const money=await runPanel(actor(96,A),'ADMIN','finance.summary');assert.ok(Array.isArray(money.byMethod)&&Array.isArray(money.outstanding)&&typeof money.todayTotal==='string');
  const imaging=await runPanel(doc,'DOCTOR','imaging.request',[enc,'Fictional study','Synthetic reason']);
  assert.equal(imaging.sentExternally,false);

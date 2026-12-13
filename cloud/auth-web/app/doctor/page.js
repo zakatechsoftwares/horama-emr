@@ -10,6 +10,9 @@ const TASKS=[
  ["finish.review","Review results","encounterId"],
  ["finish.complete","Complete visit","encounterId"],
  ["history","Past visits","patientId"],
+ ["ward.request","Admit","encounterId"],
+ ["anc.book","Book ANC","encounterId"],
+ ["theatre.book","Book theatre","encounterId"],
 ];
 const LINK=["encounterId","patientId","visitId","hospitalNumber","firstName","lastName"];
 function when(v){if(!v)return "—";const d=new Date(String(v).replace(" ","T"));return isNaN(d)?String(v):d.toLocaleString("en-NG",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});}
@@ -37,7 +40,7 @@ export default function Doctor(){
  const shown=(rows||[]).filter(r=>!q||[r.firstName,r.lastName,r.hospitalNumber].join(" ").toLowerCase().includes(q));
  return <><header><div><p>Zakatech EMR Cloud</p><h1>My patients</h1></div><div className="actions">
   {staff&&<a className="button secondary" href={"/clinical?hospital="+encodeURIComponent(staff.id)}>Consultation queue</a>}
-  {staff&&<a className="button secondary" href={"/departments?hospital="+encodeURIComponent(staff.id)}>All tasks</a>}
+  {staff&&<a className="button secondary" href={"/maternity?hospital="+encodeURIComponent(staff.id)}>Maternity</a>}{staff&&<a className="button secondary" href={"/theatre?hospital="+encodeURIComponent(staff.id)}>Theatre</a>}{staff&&<a className="button secondary" href={"/departments?hospital="+encodeURIComponent(staff.id)}>All tasks</a>}
   <a className="button secondary" href="/hospital">Change hospital</a>
   <button className="secondary" onClick={()=>signOut({callbackUrl:"/"})}>Sign out</button></div></header>
  <main className="shell">

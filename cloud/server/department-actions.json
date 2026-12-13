@@ -458,6 +458,12 @@
     ],
     "actions": [
       {
+        "op": "board.maternity",
+        "name": "Maternity board",
+        "fields": [],
+        "mode": "query"
+      },
+      {
         "op": "anc.book",
         "name": "Antenatal booking",
         "fields": [
@@ -711,6 +717,12 @@
       "NURSE"
     ],
     "actions": [
+      {
+        "op": "board.theatre",
+        "name": "Theatre list",
+        "fields": [],
+        "mode": "query"
+      },
       {
         "op": "theatre.read",
         "name": "Theatre case",

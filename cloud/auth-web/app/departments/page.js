@@ -17,7 +17,7 @@ function Outcomes({action}){
  {['observe','deliver','fetuses'].includes(action.mode)&&<p>Match the number and order in the record. Check each entry before saving.</p>}
  {Array.from({length:count},(_,i)=><fieldset key={i}><legend>{noun} {i+1}</legend><div className="grid">{action.repeat.map(field=><Field field={field} key={field} prefix={i+'-'}/>)}</div></fieldset>)}</>
 }
-const LINK_KEYS=["encounterId","patientId","visitId","investigationId","invoiceId","admissionId","bookingId","labourRecordId","outcomeId","lineId","wardId","bedId","amount","hospitalNumber","firstName","lastName"];
+const LINK_KEYS=["encounterId","patientId","visitId","investigationId","invoiceId","admissionId","bookingId","labourRecordId","outcomeId","lineId","wardId","bedId","caseId","labourId","amount","hospitalNumber","firstName","lastName"];
 function RecordView({value,onUse}){
  if(value===null||value===undefined)return <>—</>;
  if(typeof value!=='object')return <span style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{String(value)}</span>;
@@ -25,7 +25,7 @@ function RecordView({value,onUse}){
   if(!value.length)return <p className="muted">No matching records.</p>;
   if(value.every(v=>v&&typeof v==='object'&&!Array.isArray(v))){
    const keys=Array.from(new Set(value.flatMap(Object.keys)));
-   const usable=onUse&&keys.some(k=>LINK_KEYS.slice(0,12).includes(k));
+   const usable=onUse&&keys.some(k=>LINK_KEYS.slice(0,14).includes(k));
    return <div className="scroll"><table><thead><tr>{usable&&<th>Select</th>}{keys.map(k=><th key={k}>{label(k)}</th>)}</tr></thead><tbody>{value.map((v,i)=><tr key={i}>{usable&&<td><button type="button" className="secondary" onClick={()=>onUse(v)}>Use</button></td>}{keys.map(k=><td key={k} style={{minWidth:k.toLowerCase().includes('id')?200:110}}><RecordView value={v[k]}/></td>)}</tr>)}</tbody></table></div>
   }return <ul>{value.map((v,i)=><li key={i}><RecordView value={v}/></li>)}</ul>;
  }
