@@ -24,6 +24,12 @@ const {createAncExtras}=require("../server/anc-extras.cjs"),extra=createAncExtra
 const {createLabour}=require("../server/labour.cjs"),labour=createLabour(db,{secret});
 const {createPostnatal}=require("../server/postnatal.cjs"),post=createPostnatal(db,{secret});
 async function main(){
+ const department=require('../server/departments.cjs').departments(db,{secret});
+ const actions=require('../server/department-actions.json').flatMap(g=>g.actions);
+ function submit(auth,op,record){
+  const values=actions.find(a=>a.op===op).fields.map(f=>record[f.split(':')[0]]??null);
+  return department(auth,{status:'ACTIVE',staffRole:'DOCTOR'},op,values,require('node:crypto').randomUUID());
+ }
  const na=actor(90,A),nb=actor(91,B),da=actor(92,A),docB=actor(93,B),other=actor(94,A);
  // Create a narrow read worklist through fixed labour read using known test record IDs from fixture audit (separate test runner below).
  const listA=await postList(da),listB=await postList(docB);
@@ -37,11 +43,11 @@ async function main(){
  await assert.rejects(()=>post.newborn(da,second.id,names),e=>e.status===400);
  const race=await Promise.allSettled([post.newborn(da,first.id,names),post.newborn(da,first.id,names)]);
  assert.equal(race.filter(v=>v.status==="fulfilled").length,1);assert.equal(race.find(v=>v.status==="rejected").reason.status,409);
- await post.newborn(docB,b.id,names);
+ await submit(docB,'post.newborn',{outcomeId:b.id,...names});
  const now=new Date().toISOString(),finding={postnatalBp:"120/80",postnatalManagementPlan:"Fictional plan"};
  await assert.rejects(()=>post.mother(other,x.id,now,finding),e=>e.status===404);
  await assert.rejects(()=>post.mother(da,x.id,new Date(Date.now()-86400000).toISOString(),finding),e=>e.status===400);
- await post.mother(da,x.id,now,finding);await post.mother(docB,y.id,now,finding);
+ await post.mother(da,x.id,now,finding);await submit(docB,'post.mother',{labourId:y.id,assessmentAt:now,...finding});
  await assert.rejects(()=>post.mother(da,x.id,now,finding),e=>e.status===409);
  const v=await extra.read(da,va.record.ancBookingId);assert.equal(v.pelvic.assessmentDate,null);assert.equal(v.pelvic.postnatalManagementPlan,finding.postnatalManagementPlan);
  const {createNewbornObservations}=require("../server/newborn-observations.cjs"),neo=createNewbornObservations(db,{secret});

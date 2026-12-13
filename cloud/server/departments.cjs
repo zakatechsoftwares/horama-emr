@@ -60,7 +60,7 @@ function departments(db,options){
    if(spec.mode==='deliver')return call(id,entries.map((v,i)=>({...v,babyNumber:i+1})));
    const {observationAt,...maternal}=data;
    if(entries.some(v=>!Object.keys(v).length))reject();
-   return call(id,{observationAt,findings:{...compact(maternal),...(entries.length===1?entries[0]:{})},fetuses:entries.length===1?null:entries.map((v,i)=>({...v,fetusNumber:i+1})),requestId:key});
+   return call(id,{observationAt,findings:{...compact(maternal),...(entries.length===1?entries[0]:{})},fetuses:entries.length===1?null:entries.map((v,i)=>({fhrBaseline:null,...v,fetusNumber:i+1})),requestId:key});
   }
   switch(spec.mode){
    case 'mother':{const {assessmentAt,...findings}=data;return call(id,assessmentAt,compact(findings));}
