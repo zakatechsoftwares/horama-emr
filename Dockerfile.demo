@@ -5,7 +5,7 @@ COPY cloud/scripts/bootstrap-staging.cjs /app/check.cjs
 RUN cat > /app/setup.cjs <<'JS'
 const e=process.env,fs=require('fs'),cr=require('crypto'),{spawnSync}=require('child_process');
 const host='postgres-n8lf.railway.internal',db='zakatech_cloud_staging';
-if(e.RAILWAY_SERVICE_ID!=='ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9'||e.RAILWAY_ENVIRONMENT_ID!=='8191156f-0889-4eac-b9ef-3872603d7832'||e.CLOUD_STAGING_PRIVATE_HOST!==host||e.DB_PASS.length<20)throw Error('Wrong target');
+for(const [ok,what] of [[e.RAILWAY_SERVICE_ID==='ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9','service'],[e.RAILWAY_ENVIRONMENT_ID==='8191156f-0889-4eac-b9ef-3872603d7832','environment'],[e.CLOUD_STAGING_PRIVATE_HOST===host,'private host'],[(e.DB_PASS||'').length>=20,'admin password length']])if(!ok)throw Error('Wrong target: '+what);
 const u=new URL(JSON.parse(fs.readFileSync('/private/provision.json')).CLOUD_PROVISION_DATABASE_URL);
 if(u.username!=='zak_staging_provision'||u.pathname!=='/'+db)throw Error('Wrong provision login');
 const admin=e.DB_PASS;delete e.DB_PASS;
