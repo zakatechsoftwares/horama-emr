@@ -25,6 +25,11 @@ function createPortalHttp({readToken,getPortal,getClinical,origin}){
     const staff=(await getPortal().hospitals(auth.authorization)).find(row=>row.id===auth.hospitalId);
     return json(await svc.department(auth,staff,x.op,x.values,x.key));
    }
+   if(x.action==="MATCH"&&keys==="action,first,last")return json(await svc.matches(auth,x.first,x.last));
+   if(x.action==="REGISTER"&&keys==="action,confirmed,data,key"&&typeof x.key==="string"&&typeof x.confirmed==="boolean"){
+    const result=await svc.register(auth,x.data,x.key,x.confirmed);
+    return json(result,result.possible||result.replayed?200:201);
+   }
    if(x.action==="REGISTER"&&keys==="action,data")return json(await svc.register(auth,x.data),201);
    if(x.action==="CHECK_IN"&&keys==="action,data")return json(await svc.checkIn(auth,x.data),201);
    if(x.action==="TRIAGE"&&keys==="action,data,id")return json(await svc.triage(auth,x.id,x.data));

@@ -16,7 +16,14 @@ function use(a){cookie={cloudAccessToken:a.authorization.slice(7),cloudExpiresAt
 function req(h,body,query="",other={}){return new Request(origin+"/api/cloud/clinical"+query,{headers:{"x-hospital-id":h,...(body?{origin,"content-type":"application/json"}:{}),...other},...(body?{method:"POST",body:JSON.stringify(body)}:{})});}
 async function main(){
  const staff=actor(81,A),nurse=actor(90,A),doc=actor(92,A),other=actor(94,A),foreign=actor(91,B),cash=actor(86,A);
- use(staff);const r=await http.clinicalAction(req(A,{action:"REGISTER",data:{firstName:"Fictional",lastName:"ClinicalWorkspace"}}));assert.equal(r.status,201);const p=await r.json();
+ use(staff);const request={action:"REGISTER",key:randomUUID(),confirmed:false,data:{firstName:"Fictional",lastName:"ClinicalWorkspace"}};
+ const r=await http.clinicalAction(req(A,request));assert.equal(r.status,201);const p=await r.json();
+ const replay=await http.clinicalAction(req(A,request));assert.equal(replay.status,200);assert.equal((await replay.json()).id,p.id);
+ assert.equal((await http.clinicalAction(req(A,{...request,data:{...request.data,lastName:"Changed"}}))).status,409);
+ const review=await http.clinicalAction(req(A,{...request,key:randomUUID()}));assert.equal((await review.json()).possible[0].id,p.id);
+ const lookup={action:"MATCH",first:"fictional",last:"ClinicalWorkspace"};
+ assert.equal((await (await http.clinicalAction(req(A,lookup))).json())[0].id,p.id);
+ use(nurse);assert.equal((await http.clinicalAction(req(A,lookup))).status,403);use(staff);
  assert.equal((await (await http.clinicalRead(req(A,null,"?number="+p.hospitalNumber))).json()).patients[0].id,p.id);
  const c=await http.clinicalAction(req(A,{action:"CHECK_IN",data:{patientId:p.id,registrationServiceId:"free-a"}}));assert.equal(c.status,201);const v=await c.json();
  use(foreign);assert.ok(!(await (await http.clinicalRead(req(B))).json()).worklist.some(x=>x.visitId===v.id));

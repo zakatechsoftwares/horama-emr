@@ -7,7 +7,7 @@ function createClinicalWorkspace(db,options){
  return Object.freeze({
   department:require("./departments.cjs").departments(db,options),
   read(auth,number=null){return run(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.read_clinical_workspace(${number}::text) AS result`)[0].result));},
-  register:(a,d)=>run(()=>desk.register(a,d)),checkIn:(a,d)=>run(()=>desk.checkIn(a,d)),
+  matches:(a,f,l)=>run(()=>desk.matches(a,f,l)),register:(a,d,k,c)=>run(()=>desk.register(a,d,k,c)),checkIn:(a,d)=>run(()=>desk.checkIn(a,d)),
   triage:(a,id,d)=>run(()=>clinical.triage(a,id,d)),start:(a,id)=>run(()=>clinical.start(a,id)),
   draft:(a,id,d)=>run(()=>clinical.save(a,id,d)),encounter:(a,id)=>run(()=>clinical.read(a,id))
  });

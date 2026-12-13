@@ -1,5 +1,5 @@
 // New candidate registration workflow. Deliberately free check-in only; no financial mutation.
-const {randomUUID}=require("node:crypto");
+const {randomUUID,createHash}=require("node:crypto");
 const {CloudError,createTenantContext}=require("./tenant-context.cjs");
 function createFrontDesk(db,options){
  const ctx=createTenantContext(db,options);
@@ -25,12 +25,35 @@ function createFrontDesk(db,options){
   return r.last_number;
  }
  return Object.freeze({
-  register(auth,input){
+  matches(auth,first,last){
+   return ctx.run(auth,async(tx,s)=>{
+    await actor(tx,s);
+    const a=optionalText(first,100),b=optionalText(last,100);
+    if(!a||!b)throw new CloudError(400,"Both names required");
+    return (await tx.$queryRaw`SELECT cloud_emr.match_registration(${a},${b}) AS result`)[0].result;
+   });
+  },
+  register(auth,input,key=null,confirmed=false){
    return ctx.run(auth,async(tx,s)=>{
     const staff=await actor(tx,s),v=demographics(input);
+    let hash;
+    if(key!==null){
+     if(typeof key!=="string"||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(key)||typeof confirmed!=="boolean")throw new CloudError(400,"Invalid registration request");
+     hash=createHash("sha256").update(JSON.stringify(v)).digest("hex");
+     await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${s.hospitalId+":"+key}::text,0))`;
+     const [prior]=await tx.$queryRaw`SELECT r.fingerprint,p.id,p."hospitalNumber",p."firstName",p."lastName" FROM cloud_core.registration_requests r JOIN cloud_emr.patients p ON p.hospital_id=r.hospital_id AND p.id=r.patient_id WHERE r.hospital_id=${s.hospitalId}::uuid AND r.actor=${s.identityId}::uuid AND r.request_id=${key}::uuid`;
+     if(prior){
+      if(prior.fingerprint!==hash)throw new CloudError(409,"Request identifier reused");
+      const {fingerprint,...row}=prior;return {...row,replayed:true};
+     }
+     await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(lower(${JSON.stringify([s.hospitalId,v.firstName,v.lastName])}::text),0))`;
+     const [m]=await tx.$queryRaw`SELECT cloud_emr.match_registration(${v.firstName},${v.lastName}) AS possible`;
+     if(m.possible.length&&!confirmed)return {possible:m.possible};
+    }
     // Reserved auto-number namespace. Imports/manual numbering require a separate reviewed procedure.
     const n=await next(tx,s.hospitalId,"PATIENT"),number="ZC-"+String(n).padStart(8,"0");
     const rows=await tx.$queryRaw`INSERT INTO cloud_emr.patients(hospital_id,id,"hospitalNumber","firstName","lastName",dob,"dobEstimated",gender,phone,email,address,city,state,"nextOfKinFirstName","nextOfKinLastName","nextOfKinPhone","nextOfKinRelationship","registeredById","updatedAt") VALUES (${s.hospitalId}::uuid,${randomUUID()},${number},${v.firstName},${v.lastName},${v.dob}::timestamp,${v.dobEstimated},${v.gender}::cloud_emr."Gender",${v.phone},${v.email},${v.address},${v.city},${v.state},${v.nextOfKinFirstName},${v.nextOfKinLastName},${v.nextOfKinPhone},${v.nextOfKinRelationship},${staff},now() AT TIME ZONE 'UTC') RETURNING id,"hospitalNumber","firstName","lastName"`;
+    if(key!==null)await tx.$executeRaw`INSERT INTO cloud_core.registration_requests(hospital_id,actor,request_id,patient_id,fingerprint) VALUES(${s.hospitalId}::uuid,${s.identityId}::uuid,${key}::uuid,${rows[0].id},${hash})`;
     return rows[0];
    });
   },
