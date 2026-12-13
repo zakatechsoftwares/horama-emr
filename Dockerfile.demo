@@ -1,0 +1,26 @@
+FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY cloud/scripts/bootstrap-staging.cjs /app/check.cjs
+RUN cat > /app/setup.cjs <<'JS'
+const e=process.env,fs=require('fs'),cr=require('crypto'),{spawnSync}=require('child_process');
+const host='postgres-n8lf.railway.internal',db='zakatech_cloud_staging';
+if(e.RAILWAY_SERVICE_ID!=='ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9'||e.RAILWAY_ENVIRONMENT_ID!=='8191156f-0889-4eac-b9ef-3872603d7832'||e.CLOUD_STAGING_PRIVATE_HOST!==host||e.DB_PASS.length<20)throw Error('Wrong target');
+const u=new URL(JSON.parse(fs.readFileSync('/private/provision.json')).CLOUD_PROVISION_DATABASE_URL);
+if(u.username!=='zak_staging_provision'||u.pathname!=='/'+db)throw Error('Wrong provision login');
+const admin=e.DB_PASS;delete e.DB_PASS;
+function sql(input,provision=false){
+ const r=spawnSync('psql',['-X','-qAtw','-v','ON_ERROR_STOP=1','-v','VERBOSITY=terse'],{input,encoding:'utf8',env:{PATH:e.PATH,PGHOST:host,PGPORT:'5432',PGDATABASE:db,PGSSLMODE:'require',PGCONNECT_TIMEOUT:'10',PGUSER:provision?u.username:'postgres',PGPASSWORD:provision?u.password:admin,PGOPTIONS:'-c statement_timeout=15000 -c lock_timeout=3000'}});
+ if(r.status!==0)throw Error((r.stderr||'connection failed').split('\n')[0].replace(/\S+@\S+/g,'[address]'));
+ return r.stdout.trim();
+}
+const op="'"+cr.randomUUID()+"'",session="'"+cr.randomUUID()+"'";
+const run=(s)=>sql(s.replaceAll('@op',op).replaceAll('@ss',session),true);
+if(sql("select count(*) from cloud_core.hospitals")!=='0')throw Error('First hospital only');
+sql("BEGIN;insert into cloud_core.plans(code,name,monthly_minor_units) values('STAGING_FREE','Staging test only',0) on conflict do nothing;insert into cloud_core.platform_operators(id,email) values("+op+",'offline-'|| "+op+"::text || '@example.invalid');insert into cloud_core.platform_operator_sessions(id,operator_id,expires_at) values("+session+","+op+",clock_timestamp()+interval '2 minutes');COMMIT;");
+try{
+run("BEGIN;\nSELECT cloud_core.request_hospital_provisioning(@op,@ss,gen_random_uuid(),'zakatech-demo','Zakatech Demo Hospital','demo@example.invalid','STAGING_FREE','Fictional staging tenant only')->>'hospitalId' AS hid \\gset\nSELECT cloud_core.configure_onboarded_profile(@op,@ss,:'hid',0,'{\"displayName\":\"Zakatech Demo Hospital\",\"address\":\"Fictional facility, Nigeria\",\"email\":\"demo@example.invalid\",\"phone\":\"Test only\",\"tagline\":\"Staging only - fictional records\",\"primaryColor\":\"#126B69\",\"timezone\":\"Africa/Lagos\"}'); SELECT cloud_core.configure_initial_hospital(@op,@ss,:'hid',1,'Free test registration','Fictional staging only',gen_random_uuid());COMMIT;");
+console.log(sql("select slug,status,(select count(*) from cloud_core.hospital_initial_setup) from cloud_core.hospitals"));
+}finally{sql("BEGIN;update cloud_core.platform_operator_sessions set revoked_at=clock_timestamp() where id="+session+";update cloud_core.platform_operators set active=false where id="+op+";COMMIT;")}
+JS
+CMD ["node","setup.cjs"]
