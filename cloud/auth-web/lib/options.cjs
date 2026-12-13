@@ -11,8 +11,8 @@ function createCloudAuthOptions({bridge,googleClientId,googleClientSecret,secret
   ],
   callbacks:{
    async signIn({account,profile,user}){if(account?.provider==="google")return bridge.googleAllowed(account,profile);return account?.provider==="credentials"&&typeof user?.cloudAccessToken==="string";},
-   async jwt({token,account,profile,user}){
-    if(account){const result=account.provider==="google"?await bridge.google(account,profile):account.provider==="credentials"?user:null;
+   async jwt({token,account,profile,user},invite=null){
+    if(account){const result=account.provider==="google"?await bridge.google(account,profile,invite):account.provider==="credentials"?user:null;
      if(!result||typeof result.cloudAccessToken!=="string"||!Number.isInteger(result.cloudExpiresAt))throw Error("Cloud sign-in rejected");
      return {sub:result.id,cloudAccessToken:result.cloudAccessToken,cloudExpiresAt:result.cloudExpiresAt,method:result.method};
     }
