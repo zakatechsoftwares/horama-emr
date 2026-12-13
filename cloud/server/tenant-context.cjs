@@ -5,7 +5,7 @@ const ISSUER="zakatech-cloud",AUDIENCE="zakatech-cloud-api";
 class CloudError extends Error {
  constructor(status,message){super(message);this.status=status;}
 }
-function createTenantContext(db,{secret}){
+function createTenantContext(db,{secret,transactionTimeoutMs=10000}){
  if(typeof secret!=="string"||Buffer.byteLength(secret)<32||secret==="dev-secret")throw Error("A distinct strong Cloud signing secret is required");
  function authenticate(header){
   if(typeof header!=="string"||!header.startsWith("Bearer ")||header.length>8192)throw new CloudError(401,"Authentication required");
@@ -30,7 +30,7 @@ function createTenantContext(db,{secret}){
    if(write&&status!=="ACTIVE")throw new CloudError(403,"Hospital settings are read-only");
    if(role&&actualRole!==role)throw new CloudError(403,"Insufficient permissions");
    return handler(tx,Object.freeze({...principal,hospitalId,role:actualRole,status}));
-  },{maxWait:5000,timeout:10000});
+  },{maxWait:5000,timeout:transactionTimeoutMs});
  }
  return {run,authenticate};
 }

@@ -9,7 +9,7 @@ function createPortalHttp({readToken,getPortal,getClinical,getImaging,origin}){
   if(typeof t?.cloudAccessToken!=="string"||!Number.isInteger(t.cloudExpiresAt)||t.cloudExpiresAt<=Math.floor(Date.now()/1000))throw Object.assign(Error("Sign-in required"),{status:401});
   return {authorization:"Bearer "+t.cloudAccessToken,hospitalId:req.headers.get("x-hospital-id")};
  }
- async function wrap(fn){try{return await fn();}catch(e){return json({error:"Hospital portal request rejected"},[400,401,403,404,409,413,415].includes(e.status)?e.status:500);}}
+ async function wrap(fn){try{return await fn();}catch(e){return json({error:"Hospital portal request rejected"},[400,401,403,404,409,413,415,503].includes(e.status)?e.status:500);}}
  async function body(req,limit=65536,sameOrigin=true){
   if(sameOrigin&&(req.headers.get("origin")!==expected||req.headers.get("sec-fetch-site")==="cross-site"))throw Object.assign(Error("Origin rejected"),{status:403});
   if(req.headers.get("content-type")?.split(";")[0].trim()!=="application/json")throw Object.assign(Error("JSON required"),{status:415});
