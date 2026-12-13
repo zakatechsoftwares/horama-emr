@@ -1,4 +1,4 @@
-# Zakatech EMR Cloud — parity status (13 Dec 2026)
+# Zakatech EMR Cloud — parity status (13 Dec 2026, updated evening)
 
 Branch `ops/cloud-staging-google-invite` (frontend and server), staging migrations installed through `ops/cloud-staging-init-a492418`.
 Staging only. Fictional records. No production deployment. `client-horama` and the live Horama database were not touched.
@@ -29,16 +29,32 @@ Staging only. Fictional records. No production deployment. `client-horama` and t
 - Department SQL errors now map to 400/403/404/409 instead of 500.
 - Performance: 089 had made every patient read about 15x slower (3.5 s instead of 0.24 s on an empty CI copy); fixed in 093. The remaining ~0.2 s baseline for a doctor workspace read comes from earlier policies and should be profiled before a pilot.
 
+## Added in the second round (migrations 096–102)
+
+| Area | Screen | What it does |
+|---|---|---|
+| Staff roles | hospital workspace | Accountant and Radiologist can be invited and sign in |
+| Medical reports and certificates | `/documents` | Numbered medical reports, sick-leave notes, fitness and referral letters, birth and death certificates on the hospital letterhead; void with reason; reception prints |
+| Duty roster and handover | `/office` | Weekly roster (administrators edit), My shifts for every staff member, shift handover notes taken over by the next shift |
+| Payroll and expenses | `/accounts` | Accountant prepares, administrator or proprietor approves, payment recorded; staff see own payslips; accountant sees the finance overview |
+| In-house radiology and ultrasound | `/radiology` | Imaging ordered with the consultation and paid before work; radiologist worklist, start, images, signed report that verifies the result for the doctor; lab no longer sees imaging |
+| Voluson / DICOM link | `/radiology` (admin) and `packages/voluson-relay` | Per-hospital relay keys (hash stored, shown once, revocable); relay `EMR_MODE=cloud` posts scans over HTTPS; auto-match by IMG- accession or hospital number; DICOM tags and biometrics (BPD, HC, AC, FL, EFW, GA, EDD, AFI, CRL) extracted; browser preview from embedded JPEG or uncompressed 8-bit images |
+| WhatsApp | `/messages` | Per-hospital WhatsApp Business settings with encrypted token; messages to the patient's recorded number; next-day appointment reminders once per appointment; outbox with status |
+| Pen-to-text notes | consultation and document forms | client-horama relies on the device's own handwriting-to-text input (Windows Ink, iPad Scribble, Android stylus keyboards); Cloud's note fields are standard text boxes that accept it. No server-side handwriting recognition exists in either system |
+
+Known limits of these modules:
+- Documents are recorded as NOT_BILLED; charge for them through the price list if needed.
+- Imaging for HMO-insured patients is not yet billable (the HMO laboratory invoice still covers laboratory categories only).
+- Image files are stored in PostgreSQL (25 MB per file). Move to object storage before real imaging volumes.
+- DICOM previews cover JPEG-compressed and uncompressed 8-bit images; JPEG-LS, JPEG 2000 and 16-bit studies can be downloaded but not previewed in the browser.
+- The relay change has only been compiled and exercised with synthetic DICOM over HTTPS on staging; it has not been run against a real Voluson.
+- WhatsApp sends text only (no PDF attachments) and sends only when `CLOUD_WHATSAPP_SEND=on` and the hospital enabled it; it has not been tested against Meta's live API. Staging records every message as NOT_SENT_STAGING.
+
 ## Not yet at parity with client-horama
 
-These need new data models or outside parties, not only screens:
-
-1. Pen-to-text consultation notes, DICOM ultrasound link, WhatsApp reports and reminders.
-2. Duty roster and shift handover, payroll and expenses, accountant role.
-3. Medical reports, birth and death certificates, consent document templates.
-4. In-house radiology worklist (Cloud imaging is external-only), lab report templates with reference ranges.
-5. Hospital profile and branding editing by the hospital (operator-only today).
-6. Visual design matched to client-horama (Cloud has its own layout and role menu).
+1. Visual design matched to client-horama (Cloud has its own layout and role menu).
+2. Hospital profile and branding editing by the hospital (operator-only today).
+3. Lab report templates with reference ranges and paediatric ranges.
 
 ## Pilot readiness (cloud/pilot-readiness.json — all still UNMET)
 
