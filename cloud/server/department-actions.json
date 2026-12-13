@@ -1712,5 +1712,25 @@
         "mode": "write"
       }
     ]
+  },
+  {
+    "group": "Imaging",
+    "roles": [
+      "RADIOLOGIST",
+      "DOCTOR",
+      "ADMIN",
+      "PROPRIETOR"
+    ],
+    "actions": [
+      {
+        "op": "imaging.call",
+        "name": "Radiology",
+        "fields": [
+          "task",
+          "data:note"
+        ],
+        "mode": "write"
+      }
+    ]
   }
 ]

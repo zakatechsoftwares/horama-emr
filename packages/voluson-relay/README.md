@@ -293,3 +293,20 @@ building this as part of the main EMR checkout for some other reason).
   lost. Fix the underlying issue (EMR unreachable, credentials revoked,
   etc.) and use "Import from Voluson USB / Folder" in the EMR to bring that
   file in manually in the meantime.
+
+
+## Zakatech EMR Cloud (multi-hospital) mode
+
+Cloud hospitals do not use a staff login for the relay. The hospital administrator opens **Scanner relay** in Zakatech EMR Cloud,
+creates a relay key for this PC and copies it once. Then set, in `.env`:
+
+```
+EMR_MODE=cloud
+CLOUD_INGEST_URL=https://<your-cloud-address>/api/cloud/imaging/ingest
+CLOUD_DEVICE_KEY=zkd_...   # shown once; revoke it in Scanner relay if the PC is lost
+```
+
+Each received scan is sent over HTTPS (up to 25 MB per file). Images are matched automatically when the scan's
+accession number is the request's IMG- number, or when the patient ID on the scan is the hospital number of a patient with
+exactly one open paid imaging request. Otherwise they wait in the radiologist's "Unmatched images" list. Failed uploads stay
+in `INCOMING_DIR` and are retried every 5 minutes. A file already received is not stored twice.

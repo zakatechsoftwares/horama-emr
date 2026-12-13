@@ -1,6 +1,6 @@
 // Cookie-only same-origin HTTP adapter. Never return backend bearer tokens.
 const {randomUUID}=require("node:crypto");
-function createPortalHttp({readToken,getPortal,getClinical,origin}){
+function createPortalHttp({readToken,getPortal,getClinical,getImaging,origin}){
  const expected=new URL(origin).origin;
  const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
  async function authorized(req){
@@ -10,15 +10,20 @@ function createPortalHttp({readToken,getPortal,getClinical,origin}){
   return {authorization:"Bearer "+t.cloudAccessToken,hospitalId:req.headers.get("x-hospital-id")};
  }
  async function wrap(fn){try{return await fn();}catch(e){return json({error:"Hospital portal request rejected"},[400,401,403,404,409,413,415].includes(e.status)?e.status:500);}}
- async function body(req){
-  if(req.headers.get("origin")!==expected||req.headers.get("sec-fetch-site")==="cross-site")throw Object.assign(Error("Origin rejected"),{status:403});
+ async function body(req,limit=65536,sameOrigin=true){
+  if(sameOrigin&&(req.headers.get("origin")!==expected||req.headers.get("sec-fetch-site")==="cross-site"))throw Object.assign(Error("Origin rejected"),{status:403});
   if(req.headers.get("content-type")?.split(";")[0].trim()!=="application/json")throw Object.assign(Error("JSON required"),{status:415});
   if(!req.body)throw Object.assign(Error("Body required"),{status:400});
   const reader=req.body.getReader();let size=0;const chunks=[];
-  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>65536)throw Object.assign(Error("Body too large"),{status:413});chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
+  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit)throw Object.assign(Error("Body too large"),{status:413});chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
   try{const x=JSON.parse(Buffer.concat(chunks).toString("utf8"));if(!x||Array.isArray(x)||typeof x!=="object")throw Error();return x;}catch{throw Object.assign(Error("Malformed body"),{status:400});}
  }
+ const IMAGE_BODY=36*1024*1024;
+ function binary(f){return new Response(f.data,{status:200,headers:{"Content-Type":f.mime,"Content-Disposition":"inline; filename=\""+f.filename.replace(/[^\w.\- ]/g,"_")+"\"","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"}});}
  return Object.freeze({
+  imagingUpload(req){return wrap(async()=>{const auth=await authorized(req),x=await body(req,IMAGE_BODY);if(typeof x.key!=="string"||!/^[a-f0-9-]{36}$/.test(x.key))return json({error:"Request key required"},400);return json(await getImaging().upload(auth,x,x.key),201);});},
+  imagingFile(req){return wrap(async()=>{const auth=await authorized(req),u=new URL(req.url);return binary(await getImaging().file(auth,u.searchParams.get("id"),u.searchParams.get("preview")==="1"));});},
+  imagingIngest(req){return wrap(async()=>{if(req.headers.has("cookie")&&!req.headers.get("x-device-key"))return json({error:"Device key required"},401);const x=await body(req,IMAGE_BODY,false);return json(await getImaging().ingest(req.headers.get("x-device-key"),x),201);});},
   clinicalRead(req){return wrap(async()=>{const auth=await authorized(req);const url=new URL(req.url),number=url.searchParams.get("number"),enc=url.searchParams.get("encounter");if(number!==null&&enc!==null)return json({error:"One query required"},400);const svc=getClinical();return json(enc!==null?await svc.encounter(auth,enc):await svc.read(auth,number));});},
   clinicalAction(req){return wrap(async()=>{const auth=await authorized(req),x=await body(req),svc=getClinical(),keys=Object.keys(x).sort().join(",");
    if(x.action==="DEPARTMENT"&&keys==="action,key,op,values"){

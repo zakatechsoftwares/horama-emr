@@ -26,12 +26,12 @@ export function useTask(staff){
  return [run,busy];
 }
 const NAV={
- DOCTOR:[["/doctor","My patients"],["/clinical","Consultation queue"],["/rounds","Ward rounds"],["/maternity","Maternity"],["/theatre","Theatre"],["/documents","Reports and certificates"]],
+ DOCTOR:[["/doctor","My patients"],["/clinical","Consultation queue"],["/rounds","Ward rounds"],["/maternity","Maternity"],["/theatre","Theatre"],["/documents","Reports and certificates"],["/radiology","Imaging results"]],
  NURSE:[["/worklist","Ward worklist"],["/clinical","Triage queue"],["/maternity","Maternity"],["/theatre","Theatre"]],
  LAB_TECHNICIAN:[["/worklist","Lab worklist"]],LAB_SCIENTIST:[["/worklist","Lab worklist"]],
  PHARMACIST:[["/worklist","Pharmacy worklist"],["/setup","Drugs and stock"]],CASHIER:[["/worklist","Cashier worklist"],["/hmo","HMO claims"]],
  RECEPTIONIST:[["/reception","Reception"],["/clinical","Register and check in"],["/hmo","HMO desk"],["/documents","Print documents"]],
- ADMIN:[["/setup","Hospital setup"],["/finance","Finance"],["/accounts","Payroll and expenses"],["/hmo","HMO"],["/documents","Documents"],["/reception","Reception"],["/clinical","Register and check in"]],
+ ADMIN:[["/setup","Hospital setup"],["/finance","Finance"],["/accounts","Payroll and expenses"],["/hmo","HMO"],["/documents","Documents"],["/radiology","Scanner relay"],["/reception","Reception"],["/clinical","Register and check in"]],
  PHYSIOTHERAPIST:[],
  ACCOUNTANT:[["/accounts","Payroll and expenses"],["/finance","Finance"]],
  RADIOLOGIST:[["/radiology","Radiology worklist"]],

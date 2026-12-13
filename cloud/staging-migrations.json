@@ -94,5 +94,6 @@
   "cloud/sql/096_staff_roles.sql",
   "cloud/sql/097_clinical_documents.sql",
   "cloud/sql/098_roster_handover.sql",
-  "cloud/sql/099_payroll_expenses.sql"
+  "cloud/sql/099_payroll_expenses.sql",
+  "cloud/sql/100_radiology.sql"
 ]

@@ -25,6 +25,11 @@ dotenv.config();
 // support this.
 // ─────────────────────────────────────────────────────────────────────────
 
+// EMR_MODE=cloud sends scans to Zakatech EMR Cloud with a per-hospital device key (created by the hospital
+// administrator under Scanner relay). Any other value keeps the original single-hospital EMR behaviour.
+const CLOUD_MODE = process.env.EMR_MODE === "cloud";
+const CLOUD_INGEST_URL = process.env.CLOUD_INGEST_URL;
+const CLOUD_DEVICE_KEY = process.env.CLOUD_DEVICE_KEY;
 const EMR_API_URL = process.env.EMR_API_URL?.replace(/\/+$/, "");
 const RELAY_EMAIL = process.env.RELAY_EMAIL;
 const RELAY_PASSWORD = process.env.RELAY_PASSWORD;
@@ -36,6 +41,16 @@ let accessToken: string | null = null;
 let refreshToken: string | null = null;
 
 function requireConfig() {
+  if (CLOUD_MODE) {
+    const bad = [];
+    if (!CLOUD_INGEST_URL || !/^https:\/\//.test(CLOUD_INGEST_URL)) bad.push("CLOUD_INGEST_URL (https)");
+    if (!CLOUD_DEVICE_KEY || !/^zkd_[a-f0-9]{64}$/.test(CLOUD_DEVICE_KEY)) bad.push("CLOUD_DEVICE_KEY");
+    if (bad.length > 0) {
+      console.error(`[relay] Cloud mode is missing or has invalid: ${bad.join(", ")}.`);
+      process.exit(1);
+    }
+    return;
+  }
   const missing = [
     ["EMR_API_URL", EMR_API_URL],
     ["RELAY_EMAIL", RELAY_EMAIL],
@@ -70,7 +85,21 @@ async function refreshAccessToken(): Promise<void> {
   refreshToken = data.refreshToken;
 }
 
+// Cloud mode: one HTTPS request per file. 201 = stored (matched or waiting for the radiologist);
+// a duplicate is reported as stored too, so the local copy can be removed.
+async function uploadScanToCloud(filePath: string): Promise<void> {
+  const buffer = fs.readFileSync(filePath);
+  const { data } = await axios.post(
+    CLOUD_INGEST_URL as string,
+    { filename: path.basename(filePath), data: buffer.toString("base64") },
+    { headers: { "x-device-key": CLOUD_DEVICE_KEY as string, "content-type": "application/json" }, maxBodyLength: 40 * 1024 * 1024, timeout: 120000 }
+  );
+  if (data?.duplicate) console.log(`[relay]   (already received by the cloud — not stored twice)`);
+  else console.log(`[relay]   ${data?.matched ? "matched to an imaging request" : "waiting in the radiologist's unmatched list"}`);
+}
+
 async function uploadScan(filePath: string): Promise<void> {
+  if (CLOUD_MODE) return uploadScanToCloud(filePath);
   const buffer = fs.readFileSync(filePath);
   const base64Data = `data:application/dicom;base64,${buffer.toString("base64")}`;
   const filename = path.basename(filePath);
@@ -158,10 +187,20 @@ function startDicomListener(): void {
   process.once("exit", () => { storescpProcess?.kill(); });
 }
 
+// Files that failed to upload stay in INCOMING_DIR; in cloud mode they are retried every 5 minutes.
+function retryKeptFiles(): void {
+  for (const name of fs.readdirSync(INCOMING_DIR)) {
+    const filePath = path.join(INCOMING_DIR, name);
+    if (fs.statSync(filePath).isFile()) handleIncomingFile(filePath);
+  }
+}
+
 async function main() {
   requireConfig();
-  await login();
+  if (CLOUD_MODE) console.log(`[relay] Cloud mode: sending scans to ${CLOUD_INGEST_URL}`);
+  else await login();
   startDicomListener();
+  if (CLOUD_MODE) setInterval(retryKeptFiles, 5 * 60 * 1000).unref();
 }
 
 main().catch((err) => {

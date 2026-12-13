@@ -113,6 +113,23 @@ async function main(){
  await assert.rejects(()=>mod(nurse,'NURSE','money.call','payroll.month',{monthYear:ym}),e=>e.status===403);
  await mod(adminA,'ADMIN','money.call','expense.record',{amount:'1500.00',category:'Utilities',description:'Synthetic expense',date:new Date().toISOString().slice(0,10)});
  assert.ok((await mod(adminA,'ADMIN','money.call','expenses.month',{monthYear:ym})).expenses.length>0);
+ const imagingFiles=require('../server/imaging.cjs').createImaging(db,{secret});
+ function dicomFile(number,accession){const el=(g,e,vr,v)=>{const b=Buffer.isBuffer(v)?v:Buffer.from(v.length%2?v+' ':v,'latin1'),long=['OB','OW'].includes(vr),h=Buffer.alloc(long?12:8);h.writeUInt16LE(g,0);h.writeUInt16LE(e,2);h.write(vr,4,'latin1');long?h.writeUInt32LE(b.length,8):h.writeUInt16LE(b.length,6);return Buffer.concat([h,b]);};
+  return Buffer.concat([Buffer.alloc(128),Buffer.from('DICM'),el(2,0x10,'UI','1.2.840.10008.1.2.1\0'),el(8,0x50,'SH',accession),el(0x10,0x10,'PN','Fictional^Scan'),el(0x10,0x20,'LO',number),el(0x11,0x1010,'LT','BPD: 50.0 mm FL: 35.0 mm '+tagS),el(0x7fe0,0x10,'OB',Buffer.from([1,2,3,4]))]);}
+ const dv=await mod(adminA,'ADMIN','imaging.call','device.create',{name:'CI relay '+tagS});assert.match(dv.deviceKey,/^zkd_[a-f0-9]{64}$/);
+ const scan=dicomFile('NO-SUCH-'+tagS,'ACC-'+tagS).toString('base64');
+ const got=await imagingFiles.ingest(dv.deviceKey,{filename:'ci.dcm',data:scan});assert.equal(got.matched,false);
+ assert.equal((await imagingFiles.ingest(dv.deviceKey,{filename:'ci.dcm',data:scan})).duplicate,true);
+ await assert.rejects(()=>imagingFiles.ingest('zkd_'+'0'.repeat(64),{filename:'x.dcm',data:scan}),e=>e.status===401);
+ await assert.rejects(()=>imagingFiles.ingest(dv.deviceKey,{filename:'x.txt',data:Buffer.from('not an image').toString('base64')}),e=>e.status===415);
+ assert.ok((await mod(adminA,'ADMIN','imaging.call','device.list')).some(x=>x.deviceId===dv.deviceId&&x.lastSeenAt));
+ await mod(adminA,'ADMIN','imaging.call','device.revoke',{deviceId:dv.deviceId});
+ await assert.rejects(()=>imagingFiles.ingest(dv.deviceKey,{filename:'late.dcm',data:dicomFile('X','Y'+tagS).toString('base64')}),e=>e.status===401);
+ assert.ok(Array.isArray(await mod(doc,'DOCTOR','imaging.call','mine')));
+ await assert.rejects(()=>mod(doc,'DOCTOR','imaging.call','worklist'),e=>e.status===403);
+ await assert.rejects(()=>mod(nurse,'NURSE','imaging.call','mine'),e=>e.status===403);
+ await assert.rejects(()=>mod(doc,'DOCTOR','imaging.call','device.list'),e=>e.status===403);
+ const meta=require('../server/dicom-meta.cjs').describe(dicomFile('N1','A1'));assert.equal(meta.patientNumber,'N1');assert.equal(meta.biometrics.bpd,'50.0 mm');
  const money=await runPanel(actor(96,A),'ADMIN','finance.summary');assert.ok(Array.isArray(money.byMethod)&&Array.isArray(money.outstanding)&&typeof money.todayTotal==='string');
  const imaging=await runPanel(doc,'DOCTOR','imaging.request',[enc,'Fictional study','Synthetic reason']);
  assert.equal(imaging.sentExternally,false);
