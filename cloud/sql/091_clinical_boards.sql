@@ -1,5 +1,5 @@
 -- 091: maternity and theatre boards for the Cloud screens. Read-only; no new policies.
--- Every row comes through the existing owner-side RLS (assigned doctor, assigned ward nurse, theatre team).
+-- Also makes the 089/090 role checks run once per query. Every row comes through the existing owner-side RLS (assigned doctor, assigned ward nurse, theatre team).
 BEGIN;
 SET LOCAL ROLE zak_cloud_owner;
 CREATE FUNCTION cloud_emr.clinical_board(kind text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$
@@ -43,4 +43,11 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION cloud_emr.clinical_board(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cloud_emr.clinical_board(text) TO zak_cloud_runtime;
+-- Evaluate role checks once per query (InitPlan) instead of once per row in the 089/090 policies.
+ALTER POLICY lab_queue_patient_read ON cloud_emr.patients USING(hospital_id=(SELECT cloud_core.context_hospital()) AND (SELECT cloud_core.lab_actor('LAB')) IS NOT NULL AND EXISTS(SELECT 1 FROM cloud_emr.investigations i WHERE i.hospital_id=patients.hospital_id AND i."patientId"=patients.id AND i.cloud_request_id IS NOT NULL AND i.status IN ('PENDING','IN_PROGRESS','PARTIAL')));
+ALTER POLICY lab_queue_service_read ON cloud_emr.services USING(hospital_id=(SELECT cloud_core.context_hospital()) AND category IN ('LABORATORY','INVESTIGATION') AND (SELECT cloud_core.lab_actor('LAB')) IS NOT NULL);
+ALTER POLICY pharmacy_queue_patient_read ON cloud_emr.patients USING(hospital_id=(SELECT cloud_core.context_hospital()) AND (SELECT cloud_core.pharmacy_actor()) IS NOT NULL AND EXISTS(SELECT 1 FROM cloud_emr.prescriptions p WHERE p.hospital_id=patients.hospital_id AND p."patientId"=patients.id AND p.cloud_request_id IS NOT NULL AND p.status IN ('PENDING','PARTIAL')));
+ALTER POLICY reception_open_appointments ON cloud_emr.appointments USING(hospital_id=(SELECT cloud_core.context_hospital()) AND status IN ('PENDING','CONFIRMED') AND (SELECT cloud_core.registration_staff()) IS NOT NULL);
+ALTER POLICY admin_finance_invoice_read ON cloud_emr.invoices USING(hospital_id=(SELECT cloud_core.context_hospital()) AND (SELECT current_setting('zakatech.view',true))='finance_summary' AND (SELECT cloud_core.hmo_admin()) IS NOT NULL);
+ALTER POLICY admin_finance_payment_read ON cloud_emr.payments USING(hospital_id=(SELECT cloud_core.context_hospital()) AND (SELECT current_setting('zakatech.view',true))='finance_summary' AND (SELECT cloud_core.hmo_admin()) IS NOT NULL);
 COMMIT;
