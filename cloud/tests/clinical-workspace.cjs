@@ -88,6 +88,8 @@ async function main(){
  await assert.rejects(()=>psave('service.save',{name:'Pharm svc '+tagS,category:'CONSULTATION',price:'1',active:true}),e=>e.status===403);
  await assert.rejects(()=>psave('ward.create',{name:'Pharm ward '+tagS}),e=>e.status===403);
  assert.ok(Array.isArray(await runPanel(doc,'DOCTOR','ward.mine')));await assert.rejects(()=>runPanel(nurse,'NURSE','ward.mine'),e=>e.status===403);
+ const hb=await runPanel(staff,'RECEPTIONIST','board.hmo');assert.ok(Array.isArray(hb.enrolments)&&Array.isArray(hb.claims));
+ assert.equal((await runPanel(cash,'CASHIER','board.hmo')).enrolments.length,0);await assert.rejects(()=>runPanel(doc,'DOCTOR','board.hmo'),e=>e.status===403);
  const money=await runPanel(actor(96,A),'ADMIN','finance.summary');assert.ok(Array.isArray(money.byMethod)&&Array.isArray(money.outstanding)&&typeof money.todayTotal==='string');
  const imaging=await runPanel(doc,'DOCTOR','imaging.request',[enc,'Fictional study','Synthetic reason']);
  assert.equal(imaging.sentExternally,false);

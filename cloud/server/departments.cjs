@@ -64,6 +64,7 @@ function departments(db,options){
    return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.department_report(${op}::text,${JSON.stringify(args)}::jsonb,${key}::uuid) AS result`)[0].result));
   if(op==='front.search'||op==='front.appointments')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.front_desk(${op.slice(6)}::text,${args[0]??null}::text) AS result`)[0].result));
   if(op==='finance.summary')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.finance_summary() AS result`)[0].result));
+  if(op==='board.hmo')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.hmo_board() AS result`)[0].result));
   if(op==='board.maternity'||op==='board.theatre')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.clinical_board(${op.slice(6)}::text) AS result`)[0].result));
   if(op==='setup.list'||op==='setup.save'){
    const task=op==='setup.list'?'list':args[0];let data={};

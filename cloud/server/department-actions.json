@@ -847,6 +847,12 @@
     ],
     "actions": [
       {
+        "op": "board.hmo",
+        "name": "HMO desk board",
+        "fields": [],
+        "mode": "query"
+      },
+      {
         "op": "hmo.read",
         "name": "Check enrolment",
         "fields": [

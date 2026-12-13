@@ -29,9 +29,9 @@ const NAV={
  DOCTOR:[["/doctor","My patients"],["/clinical","Consultation queue"],["/rounds","Ward rounds"],["/maternity","Maternity"],["/theatre","Theatre"]],
  NURSE:[["/worklist","Ward worklist"],["/clinical","Triage queue"],["/maternity","Maternity"],["/theatre","Theatre"]],
  LAB_TECHNICIAN:[["/worklist","Lab worklist"]],LAB_SCIENTIST:[["/worklist","Lab worklist"]],
- PHARMACIST:[["/worklist","Pharmacy worklist"],["/setup","Drugs and stock"]],CASHIER:[["/worklist","Cashier worklist"]],
- RECEPTIONIST:[["/reception","Reception"],["/clinical","Register and check in"]],
- ADMIN:[["/setup","Hospital setup"],["/finance","Finance"],["/reception","Reception"],["/clinical","Register and check in"]],
+ PHARMACIST:[["/worklist","Pharmacy worklist"],["/setup","Drugs and stock"]],CASHIER:[["/worklist","Cashier worklist"],["/hmo","HMO claims"]],
+ RECEPTIONIST:[["/reception","Reception"],["/clinical","Register and check in"],["/hmo","HMO desk"]],
+ ADMIN:[["/setup","Hospital setup"],["/finance","Finance"],["/hmo","HMO"],["/reception","Reception"],["/clinical","Register and check in"]],
  PHYSIOTHERAPIST:[],
 };
 NAV.PROPRIETOR=NAV.ADMIN;
