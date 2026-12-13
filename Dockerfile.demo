@@ -29,15 +29,15 @@ psql -XqAt -v ON_ERROR_STOP=1 <<'SQL'
 SELECT 'tables_without_rls='||count(*) FROM pg_class c JOIN pg_namespace n on n.oid=c.relnamespace WHERE n.nspname in ('cloud_core','cloud_emr') and relkind='r' AND NOT relrowsecurity;
 SELECT 'tables_without_forced_rls='||count(*) FROM pg_class c JOIN pg_namespace n on n.oid=c.relnamespace WHERE n.nspname in ('cloud_core','cloud_emr') and relkind='r' AND NOT relforcerowsecurity;
 SELECT 'public_definer_functions='||count(*) FROM pg_proc p JOIN pg_namespace n on n.oid=p.pronamespace WHERE n.nspname in ('cloud_core','cloud_emr') AND p.prosecdef AND has_function_privilege('public',p.oid,'execute');
-DO $ BEGIN
+DO $verify$ BEGIN
  IF EXISTS(SELECT 1 FROM pg_roles WHERE starts_with(rolname,'zak_') AND (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole)) THEN RAISE EXCEPTION 'Privileged application role'; END IF;
  IF has_table_privilege('zak_staging_auth','cloud_emr.patients','SELECT') OR has_table_privilege('zak_ops_provision','cloud_emr.patients','SELECT') OR has_table_privilege('zak_staging_runtime','cloud_core.staff_login_credentials','SELECT') OR has_function_privilege('zak_staging_runtime','cloud_core.ops_queue(uuid,uuid)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected direct access'; END IF;
-END $;
+END $verify$;
 BEGIN;
 SET LOCAL SESSION AUTHORIZATION zak_staging_runtime;
 SELECT 1/((count(*)=0)::int) FROM cloud_core.memberships;
 SET LOCAL SESSION AUTHORIZATION zak_ops_provision;
-DO $ BEGIN PERFORM cloud_core.ops_queue(gen_random_uuid(),gen_random_uuid());RAISE EXCEPTION 'Invalid operator session accepted'; EXCEPTION WHEN invalid_authorization_specification OR insufficient_privilege THEN NULL;END $;
+DO $verify$ BEGIN PERFORM cloud_core.ops_queue(gen_random_uuid(),gen_random_uuid());RAISE EXCEPTION 'Invalid operator session accepted'; EXCEPTION WHEN invalid_authorization_specification OR insufficient_privilege THEN NULL;END $verify$;
 ROLLBACK;
 SELECT 'PASS restored role boundaries';
 SQL
