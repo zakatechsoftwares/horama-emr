@@ -77,5 +77,6 @@
   "cloud/sql/078_monnify_sandbox.sql",
   "cloud/sql/079_hospital_portal.sql",
   "cloud/sql/080_clinical_workspace.sql",
-  "cloud/sql/081_initial_hospital_setup.sql"
+  "cloud/sql/081_initial_hospital_setup.sql",
+  "cloud/sql/082_staff_workspace_access.sql"
 ]
