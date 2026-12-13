@@ -50,7 +50,7 @@ async function auth(user){
 async function main(){
 const B=sql("select id from cloud_core.hospitals where slug='isolation-test'");assert.match(B,/^[a-f0-9-]{36}$/);
 const login=(role,n,h=A)=>auth(link(h,role,n));
-const [desk,nurse,doc,cash,tech,sci,pharm,foreign]=await Promise.all([login('RECEPTIONIST','front'),login('NURSE','triage'),login('DOCTOR','doctor'),login('CASHIER','till'),login('LAB_TECHNICIAN','tech'),login('LAB_SCIENTIST','review'),login('PHARMACIST','stock'),login('DOCTOR','remote',B)]);
+const [desk,nurse,doc,cash,tech,sci,pharm,foreign]=[await login('RECEPTIONIST','front'),await login('NURSE','triage'),await login('DOCTOR','doc'),await login('CASHIER','till'),await login('LAB_TECHNICIAN','tech'),await login('LAB_SCIENTIST','review'),await login('PHARMACIST','stock'),await login('DOCTOR','remote',B)];
 const task=(api,op,values=[],expected=200,key=uuid())=>api({action:'DEPARTMENT',op,values,key},'',expected);
 assert.ok(Array.isArray(await task(pharm,'stock')));await task(nurse,'stock',[],403);
 const services=(await task(doc,'items')).services;
