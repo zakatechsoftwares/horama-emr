@@ -1,6 +1,29 @@
-FROM node:22-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client && rm -rf /var/lib/apt/lists/*
-WORKDIR /app
-COPY cloud/scripts/bootstrap-staging.cjs /app/check.cjs
-COPY staging-qa/setup.cjs /app/setup.cjs
-CMD ["node","setup.cjs"]
+FROM postgres:18-bookworm
+USER postgres
+ENTRYPOINT []
+RUN cat >/tmp/check.sh <<'SH'
+set -euo pipefail
+test "$RAILWAY_SERVICE_ID" = 'ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9'
+test "$RAILWAY_ENVIRONMENT_ID" = '8191156f-0889-4eac-b9ef-3872603d7832'
+test "$CLOUD_STAGING_PRIVATE_HOST" = postgres-n8lf.railway.internal
+test "${#DB_PASS}" -gt 18
+umask 077
+tmp=$(mktemp -d)
+trap 'pg_ctl -D "$tmp/pg" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+export PGHOST=postgres-n8lf.railway.internal PGUSER=postgres PGPORT=5432 PGDATABASE=zakatech_cloud_staging PGSSLMODE=require PGPASSWORD="$DB_PASS"
+unset DB_PASS
+counts="select (select count(*) from cloud_core.hospitals),(select count(*) from cloud_core.identities),(select count(*) from cloud_emr.patients),(select count(*) from cloud_core.subscription_receipts),(select count(*) from cloud_core.sandbox_periods),(select count(*) from cloud_core.registration_requests),(select count(*) from cloud_emr.lab_report_templates),(select count(*) from cloud_emr.document_invoices),(select count(*) from cloud_emr.cloud_hmo_lab_bills),(select count(*) from cloud_core.hospital_profile_admin_history)"
+before=$(psql -XAtc "$counts")
+psql -XAtc "select format('CREATE ROLE %I NOLOGIN;',rolname) from pg_roles where rolname like 'zak%'" >"$tmp/roles"
+pg_dump -Fc --no-acl --schema=cloud_core --schema=cloud_emr -f "$tmp/copy"
+unset PGPASSWORD PGSSLMODE
+export PGHOST="$tmp" PGDATABASE=postgres
+initdb -D "$tmp/pg" -A trust >/dev/null
+pg_ctl -D "$tmp/pg" -o "-k $tmp -c listen_addresses=''" -l "$tmp/log" -w start >/dev/null
+psql -Xq -v ON_ERROR_STOP=1 -f "$tmp/roles"
+psql -Xq -c 'CREATE EXTENSION IF NOT EXISTS pgcrypto; CREATE EXTENSION IF NOT EXISTS "uuid-ossp";'
+pg_restore --exit-on-error --no-acl -d postgres "$tmp/copy" 2>"$tmp/error" || { echo "FAIL restore $(head -1 "$tmp/error" | cut -c1-145)"; exit 1; }
+test "$before" = "$(psql -XAtc "$counts")"
+echo 'PASS isolated logical restore and ten dataset counts including lab and billing'
+SH
+CMD ["bash","/tmp/check.sh"]
