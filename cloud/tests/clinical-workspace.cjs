@@ -81,6 +81,13 @@ async function main(){
  await assert.rejects(()=>runPanel(staff,'RECEPTIONIST','setup.list'),e=>e.status===403);
  const otherSetup=await runPanel(actor(82,B),'ADMIN','setup.list').catch(()=>({services:[]}));assert.ok(!otherSetup.services.some(x=>x.serviceId===svc.serviceId));
  assert.equal((await direct(adminA,tx=>tx.$queryRaw`SELECT current_setting('zakatech.view',true) AS v`))[0].v||'','');
+ const pharmA=actor(61,A),psave=(task,data)=>panel(pharmA,{staffRole:'PHARMACIST',status:'ACTIVE'},'setup.save',[task,JSON.stringify(data)],randomUUID());
+ const plist=await runPanel(pharmA,'PHARMACIST','setup.list');assert.equal(plist.services.length,0);assert.equal(plist.staff.length,0);assert.ok(plist.drugs.length>0);
+ const before=plist.drugs.find(x=>x.drugItemId===dr.drugItemId).stock;
+ assert.equal((await psave('stock.receive',{...lot,batchNumber:'SYN-P-'+tagS,quantity:3})).stock,before+3);
+ await assert.rejects(()=>psave('service.save',{name:'Pharm svc '+tagS,category:'CONSULTATION',price:'1',active:true}),e=>e.status===403);
+ await assert.rejects(()=>psave('ward.create',{name:'Pharm ward '+tagS}),e=>e.status===403);
+ assert.ok(Array.isArray(await runPanel(doc,'DOCTOR','ward.mine')));await assert.rejects(()=>runPanel(nurse,'NURSE','ward.mine'),e=>e.status===403);
  const money=await runPanel(actor(96,A),'ADMIN','finance.summary');assert.ok(Array.isArray(money.byMethod)&&Array.isArray(money.outstanding)&&typeof money.todayTotal==='string');
  const imaging=await runPanel(doc,'DOCTOR','imaging.request',[enc,'Fictional study','Synthetic reason']);
  assert.equal(imaging.sentExternally,false);

@@ -67,6 +67,7 @@ function departments(db,options){
    if(op==='setup.save'){if(!['service.save','ward.create','bed.add','nurse.assign','room.save','drug.save','stock.receive'].includes(task))reject();try{data=JSON.parse(args[1]);}catch{reject();}if(!data||typeof data!=='object'||Array.isArray(data))reject();}
    return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.hospital_setup(${task}::text,${JSON.stringify(data)}::jsonb,${key}::uuid) AS result`)[0].result);
   }
+  if(op==='ward.mine')return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.doctor_inpatients() AS result`)[0].result);
   if(op.startsWith('queue.'))return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.staff_worklist() AS result`)[0].result);
   if(op==='worklist')return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.doctor_worklist() AS result`)[0].result);
   if(op==='cash'||op==='items')return ctx.run(auth,async tx=>(op==='cash'?await tx.$queryRaw`SELECT cloud_emr.cash_queue() AS result`:await tx.$queryRaw`SELECT cloud_emr.doctor_items() AS result`)[0].result);

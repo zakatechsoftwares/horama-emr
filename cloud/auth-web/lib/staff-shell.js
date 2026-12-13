@@ -26,10 +26,10 @@ export function useTask(staff){
  return [run,busy];
 }
 const NAV={
- DOCTOR:[["/doctor","My patients"],["/clinical","Consultation queue"],["/maternity","Maternity"],["/theatre","Theatre"]],
+ DOCTOR:[["/doctor","My patients"],["/clinical","Consultation queue"],["/rounds","Ward rounds"],["/maternity","Maternity"],["/theatre","Theatre"]],
  NURSE:[["/worklist","Ward worklist"],["/clinical","Triage queue"],["/maternity","Maternity"],["/theatre","Theatre"]],
  LAB_TECHNICIAN:[["/worklist","Lab worklist"]],LAB_SCIENTIST:[["/worklist","Lab worklist"]],
- PHARMACIST:[["/worklist","Pharmacy worklist"]],CASHIER:[["/worklist","Cashier worklist"]],
+ PHARMACIST:[["/worklist","Pharmacy worklist"],["/setup","Drugs and stock"]],CASHIER:[["/worklist","Cashier worklist"]],
  RECEPTIONIST:[["/reception","Reception"],["/clinical","Register and check in"]],
  ADMIN:[["/setup","Hospital setup"],["/finance","Finance"],["/reception","Reception"],["/clinical","Register and check in"]],
  PHYSIOTHERAPIST:[],

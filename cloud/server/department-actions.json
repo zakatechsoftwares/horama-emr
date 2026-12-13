@@ -409,6 +409,12 @@
     ],
     "actions": [
       {
+        "op": "ward.mine",
+        "name": "My inpatients",
+        "fields": [],
+        "mode": "query"
+      },
+      {
         "op": "ward.request",
         "name": "Request admission",
         "fields": [
@@ -1603,7 +1609,8 @@
     "group": "Hospital setup",
     "roles": [
       "ADMIN",
-      "PROPRIETOR"
+      "PROPRIETOR",
+      "PHARMACIST"
     ],
     "actions": [
       {
