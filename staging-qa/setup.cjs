@@ -9,4 +9,169 @@ function sql(input,provision=false){
  if(r.status!==0)throw Error((r.stderr||'connection failed').split('\n')[0].replace(/\S+@\S+/g,'[address]'));
  return r.stdout.trim();
 }
-try{console.log('PASS '+sql("-- Hospital-approved, versioned laboratory report templates for existing paid investigations.\nBEGIN;\nSET LOCAL ROLE zak_cloud_owner;\nCREATE TABLE cloud_emr.lab_report_templates(\n hospital_id uuid NOT NULL, service_id text NOT NULL, revision int NOT NULL CHECK(revision>0),\n method text NOT NULL, approval_ref text NOT NULL, parameters jsonb NOT NULL,\n published_by uuid NOT NULL, published_at timestamptz NOT NULL DEFAULT now(),\n PRIMARY KEY(hospital_id,service_id,revision),\n FOREIGN KEY(hospital_id,service_id) REFERENCES cloud_emr.services(hospital_id,id),\n FOREIGN KEY(hospital_id,published_by) REFERENCES cloud_core.memberships(hospital_id,identity_id)\n);\nALTER TABLE cloud_emr.lab_report_templates ENABLE ROW LEVEL SECURITY;\nALTER TABLE cloud_emr.lab_report_templates FORCE ROW LEVEL SECURITY;\nREVOKE ALL ON cloud_emr.lab_report_templates FROM PUBLIC,zak_cloud_runtime;\nCREATE POLICY lab_template_read ON cloud_emr.lab_report_templates FOR SELECT TO zak_cloud_owner USING(\n hospital_id=cloud_core.context_hospital() AND (cloud_core.export_admin_identity() IS NOT NULL OR cloud_core.lab_actor('LAB') IS NOT NULL));\nCREATE POLICY lab_template_insert ON cloud_emr.lab_report_templates FOR INSERT TO zak_cloud_owner WITH CHECK(\n hospital_id=cloud_core.context_hospital() AND published_by=cloud_core.export_admin_identity());\nCREATE POLICY lab_template_service ON cloud_emr.services FOR SELECT TO zak_cloud_owner USING(\n hospital_id=cloud_core.context_hospital() AND category IN ('LABORATORY','INVESTIGATION') AND cloud_core.export_admin_identity() IS NOT NULL);\nCREATE FUNCTION cloud_emr.lab_templates(task text,d jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$\nDECLARE h uuid:=cloud_core.context_hospital(); admin uuid:=cloud_core.export_admin_identity(); tech text:=cloud_core.lab_actor('LAB');\n service text; inv cloud_emr.investigations%ROWTYPE; t cloud_emr.lab_report_templates%ROWTYPE; p jsonb;r jsonb; revision int; a int;\n rows jsonb:='[]'; report text; label text; result_value text; range_text text; age_days int;\nBEGIN\n IF task IN ('catalog','publish') THEN\n  IF admin IS NULL OR NOT EXISTS(SELECT FROM cloud_core.hospitals WHERE id=h AND status='ACTIVE') THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501';END IF;\n  IF task='catalog' THEN\n   RETURN (SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]') FROM (\n    SELECT s.id,s.name,coalesce(k.revision,0) AS revision,k.method,k.approval_ref,k.parameters\n    FROM cloud_emr.services s LEFT JOIN LATERAL (SELECT * FROM cloud_emr.lab_report_templates t0 WHERE t0.hospital_id=h AND t0.service_id=s.id ORDER BY t0.revision DESC LIMIT 1) k ON true\n    WHERE s.hospital_id=h AND s.category IN ('LABORATORY','INVESTIGATION') AND s.\"isActive\" ORDER BY s.name,s.id LIMIT 250)q);\n  END IF;\n  service:=d->>'serviceId';\n  IF coalesce(length(service),0) NOT BETWEEN 1 AND 128 OR jsonb_typeof(d->'expected') IS DISTINCT FROM 'number' OR\n   NOT cloud_core.rehearsal_text(d,'method',200) OR NOT cloud_core.rehearsal_text(d,'approvalRef',240) OR\n   jsonb_typeof(d->'parameters') IS DISTINCT FROM 'array' OR jsonb_array_length(d->'parameters') NOT BETWEEN 1 AND 20 THEN\n   RAISE EXCEPTION 'Invalid template' USING ERRCODE='22023';\n  END IF;\n  IF NOT EXISTS(SELECT FROM cloud_emr.services WHERE hospital_id=h AND id=service AND \"isActive\" AND category IN ('LABORATORY','INVESTIGATION')) THEN RAISE EXCEPTION 'Laboratory service required' USING ERRCODE='P0002';END IF;\n  FOR p IN SELECT value FROM jsonb_array_elements(d->'parameters') LOOP\n   IF NOT cloud_core.rehearsal_keys(p,ARRAY['label','unit','ranges']) OR NOT cloud_core.rehearsal_text(p,'label',120)\n    OR jsonb_typeof(p->'unit') IS DISTINCT FROM 'string' OR length(p->>'unit')>40\n    OR jsonb_typeof(p->'ranges') IS DISTINCT FROM 'array' OR jsonb_array_length(p->'ranges')>12 THEN RAISE EXCEPTION 'Invalid parameter' USING ERRCODE='22023';END IF;\n   FOR r IN SELECT value FROM jsonb_array_elements(p->'ranges') LOOP\n    IF NOT cloud_core.rehearsal_keys(r,ARRAY['minDays','maxDays','reference']) OR\n     coalesce(r->>'minDays','') !~ '^[0-9]{1,5}$' OR coalesce(r->>'maxDays','') !~ '^[0-9]{1,5}$'\n     OR (r->>'minDays')::int>(r->>'maxDays')::int OR NOT cloud_core.rehearsal_text(r,'reference',160) THEN RAISE EXCEPTION 'Invalid age interval' USING ERRCODE='22023';END IF;\n   END LOOP;\n   IF EXISTS(SELECT FROM jsonb_array_elements(p->'ranges') WITH ORDINALITY x(v,n) CROSS JOIN jsonb_array_elements(p->'ranges') WITH ORDINALITY y(v,n)\n    WHERE x.n<y.n AND (x.v->>'minDays')::int<=(y.v->>'maxDays')::int AND (y.v->>'minDays')::int<=(x.v->>'maxDays')::int)\n   THEN RAISE EXCEPTION 'Overlapping age intervals' USING ERRCODE='22023';END IF;\n  END LOOP;\n  IF EXISTS(SELECT FROM jsonb_array_elements(d->'parameters') x GROUP BY lower(trim(x->>'label')) HAVING count(*)>1) THEN RAISE EXCEPTION 'Duplicate test parameter' USING ERRCODE='22023';END IF;\n  PERFORM pg_advisory_xact_lock(hashtextextended(h::text||':lab-template:'||service,0));\n  SELECT coalesce(max(k.revision),0) INTO revision FROM cloud_emr.lab_report_templates k WHERE hospital_id=h AND service_id=service;\n  IF revision<>(d->>'expected')::int THEN RAISE EXCEPTION 'Reload current template first' USING ERRCODE='23505';END IF;\n  INSERT INTO cloud_emr.lab_report_templates(hospital_id,service_id,revision,method,approval_ref,parameters,published_by)\n   VALUES(h,service,revision+1,trim(d->>'method'),trim(d->>'approvalRef'),d->'parameters',admin);\n  RETURN jsonb_build_object('revision',revision+1);\n END IF;\n IF task NOT IN ('entry','submit') OR tech IS NULL THEN RAISE EXCEPTION 'Assigned lab staff required' USING ERRCODE='42501';END IF;\n SELECT * INTO inv FROM cloud_emr.investigations WHERE hospital_id=h AND id=d->>'investigationId' AND status='IN_PROGRESS'\n  AND \"techId\"=tech AND \"specimenCollectedAt\" IS NOT NULL AND NOT cloud_emr.is_imaging_service(\"serviceId\")\n  AND cloud_emr.lab_paid(id,\"encounterId\",\"patientId\",\"serviceId\");\n IF NOT FOUND THEN RAISE EXCEPTION 'Assigned laboratory order required' USING ERRCODE='P0002';END IF;\n SELECT * INTO t FROM cloud_emr.lab_report_templates WHERE hospital_id=h AND service_id=inv.\"serviceId\" ORDER BY lab_report_templates.revision DESC LIMIT 1;\n IF NOT FOUND THEN RETURN jsonb_build_object('template',false);END IF;\n SELECT (inv.\"specimenCollectedAt\" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Lagos')::date-dob::date\n  INTO age_days FROM cloud_emr.patients WHERE hospital_id=h AND id=inv.\"patientId\" AND NOT \"dobEstimated\";\n report:='Template revision '||t.revision||' · approval '||t.approval_ref||E'\\n';\n IF task='submit' AND (jsonb_typeof(d->'revision') IS DISTINCT FROM 'number' OR t.revision<>(d->>'revision')::int\n OR jsonb_typeof(d->'values') IS DISTINCT FROM 'array' OR jsonb_array_length(d->'values')<>jsonb_array_length(t.parameters)\n OR jsonb_typeof(d->'critical') IS DISTINCT FROM 'boolean') THEN RAISE EXCEPTION 'Reload template and enter all results' USING ERRCODE='22023';END IF;\n a:=0;\n FOR p IN SELECT value FROM jsonb_array_elements(t.parameters) LOOP\n  range_text:=NULL;\n  SELECT x->>'reference' INTO range_text FROM jsonb_array_elements(p->'ranges') x\n   WHERE age_days BETWEEN (x->>'minDays')::int AND (x->>'maxDays')::int;\n  label:=p->>'label';\n  IF task='submit' THEN\n   result_value:=trim(d->'values'->>a);\n   IF jsonb_typeof(d->'values'->a) IS DISTINCT FROM 'string' OR length(result_value) NOT BETWEEN 1 AND 160 OR result_value~'[[:cntrl:]]' THEN RAISE EXCEPTION 'Invalid result value' USING ERRCODE='22023';END IF;\n   report:=report||label||': '||result_value||' '||(p->>'unit')||' | Reference: '||coalesce(range_text,'Unavailable for recorded age')||E'\\n';\n  ELSE\n   rows:=rows||jsonb_build_array(jsonb_build_object('label',label,'unit',p->>'unit','reference',range_text));\n  END IF;\n  a:=a+1;\n END LOOP;\n IF task='submit' THEN\n  RETURN cloud_emr.enter_lab_result(inv.id,trim(report),t.method,(d->>'critical')::boolean);\n END IF;\n RETURN jsonb_build_object('template',true,'revision',t.revision,'method',t.method,'rows',rows);\nEND $$;\nREVOKE ALL ON FUNCTION cloud_emr.lab_templates(text,jsonb) FROM PUBLIC;\nGRANT EXECUTE ON FUNCTION cloud_emr.lab_templates(text,jsonb) TO zak_cloud_runtime;\nRESET ROLE;\nDO $$ BEGIN IF has_table_privilege('zak_cloud_runtime','cloud_emr.lab_report_templates','SELECT') OR NOT EXISTS(SELECT FROM pg_class WHERE oid='cloud_emr.lab_report_templates'::regclass AND relforcerowsecurity) THEN RAISE EXCEPTION 'Unexpected template grant';END IF;END $$;\nCOMMIT;\nSELECT 'Lab templates installed with restricted grants and forced RLS';\n"));}catch(e){console.error('FAIL '+e.message);process.exitCode=1;}
+const assert=require('node:assert/strict'),uuid=()=>cr.randomUUID(),origin='https://zakatech-hms.up.railway.app';
+const A='46ddcd49-dd30-45ff-877c-0634f21fd781',op=sql("select operator_id from cloud_core.hospital_onboarding where hospital_id='"+A+"' and requested_slug='zakatech-demo'"),sid=uuid();
+assert.match(op,/^[a-f0-9-]{36}$/);
+const exec=s=>sql(s,true),args="'"+op+"','"+sid+"'",users=[],tag=uuid().slice(0,8);
+function link(h,role,login){
+ const id=uuid(),email=login+'-'+tag+'@example.invalid',subject='staff:'+id;
+ sql("insert into cloud_core.identities(id,email) values('"+id+"','"+email+"')");
+ exec("select cloud_core.link_onboarded_staff("+args+",'"+h+"','"+id+"',jsonb_build_object('email','"+email+"','firstName','Fictional','lastName','"+login+"','role','"+role+"','reference','Isolated test "+tag+"'),gen_random_uuid())");
+ if(role==='ADMIN')return;
+ const pass=cr.randomBytes(32).toString('hex'),salt=cr.randomBytes(32),hash='scrypt:'+salt.toString('hex')+':'+cr.scryptSync(pass,salt,32,{N:32768,r:8,p:1,maxmem:67108864}).toString('hex');
+ users.push({id,h});
+ sql("begin;insert into cloud_core.auth_bindings(issuer,subject,identity_id) values('"+origin+"','"+subject+"','"+id+"');insert into cloud_core.staff_login_credentials(hospital_id,login_name,identity_id,issuer,subject,password_hash) values('"+h+"','"+login+tag+"','"+id+"','"+origin+"','"+subject+"','"+hash+"');commit;");
+ return {h,login:login+tag,pass};
+}
+async function auth(user){
+ const jar=new Map();
+ async function send(path,opts={}){
+ const r=await fetch(origin+path,{...opts,redirect:'manual',signal:AbortSignal.timeout(15000),headers:{...opts.headers,cookie:Array.from(jar,([n,v])=>n+'='+v).join('; ')}});
+ for(const line of r.headers.getSetCookie()){const [n,...v]=line.split(';')[0].split('=');jar.set(n,v.join('='))}
+ return r;
+ }
+ const csrfToken=(await (await send('/api/auth/csrf')).json()).csrfToken;
+ assert.ok(csrfToken);
+ await send('/api/auth/callback/credentials',{method:'POST',headers:{origin},body:new URLSearchParams({csrfToken,hospital:user.h===A?'zakatech-demo':'isolation-test',staffId:user.login,password:user.pass,json:'true',callbackUrl:origin+'/hospital'})});
+ const sess=await (await send('/api/auth/session')).json();assert.equal(sess.authenticated,true,'staff login '+user.login);
+ console.log('Verified staff login '+user.login.slice(0,-8));
+ const api=async function(body=null,query='',expected=200,h=user.h,path='/api/cloud/clinical'){
+ const r=await send(path+query,{headers:{'x-hospital-id':h,...(body?{origin,'content-type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})});
+ const label=body?.op||body?.action||path;console.log(label+' '+r.status);
+ assert.ok([expected].flat().includes(r.status),label+' unexpected '+r.status);
+ return r.status===200||r.status===201?await r.json():null;
+ };
+ api.send=send;api.h=user.h;return api;
+}
+const labService='qa-template-'+tag;
+const approval=JSON.stringify({serviceId:labService,expected:0,method:'Synthetic analyser',approvalRef:'Synthetic QA only',parameters:[{label:'Fictional analyte',unit:'demo units',ranges:[{minDays:0,maxDays:6573,reference:'Synthetic paediatric interval'},{minDays:6574,maxDays:99999,reference:'Synthetic adult interval'}]}]});
+function publishTemplate(){
+ const a=sql("select m.identity_id from cloud_core.memberships m join cloud_core.staff_links l on l.identity_id=m.identity_id and l.hospital_id=m.hospital_id join cloud_emr.users u on u.id=l.staff_id and u.hospital_id=l.hospital_id join cloud_core.identities i on i.id=m.identity_id where m.hospital_id='"+A+"' and m.role='HOSPITAL_ADMIN' and m.active and u.\"isActive\" and i.active and u.role in ('ADMIN','PROPRIETOR') limit 1");assert.match(a,/^[a-f0-9-]{36}$/);
+ const session=uuid();
+ let res=sql("begin;insert into cloud_core.sessions(id,identity_id,expires_at) values('"+session+"','"+a+"',now()+interval '1 minute');"+
+ "insert into cloud_emr.services(hospital_id,id,name,code,category,price,\"updatedAt\") values('"+A+"','"+labService+"','Fictional template assay','"+labService+"','LABORATORY',100,now());"+
+ "set local role zak_cloud_runtime;select set_config('zakatech.identity_id','"+a+"',true),set_config('zakatech.session_id','"+session+"',true),set_config('zakatech.hospital_id','"+A+"',true);"+
+ "select cloud_emr.lab_templates('publish','"+approval+"'::jsonb);reset role;update cloud_core.sessions set revoked_at=now() where id='"+session+"';commit;");
+ assert.match(res,/"revision": 1/);
+}
+async function main(){
+publishTemplate();
+const B=sql("select id from cloud_core.hospitals where slug='isolation-test'");assert.match(B,/^[a-f0-9-]{36}$/);
+const login=(role,n,h=A)=>auth(link(h,role,n));
+const [desk,nurse,doc,cash,tech,sci,pharm,foreign]=[await login('RECEPTIONIST','front'),await login('NURSE','triage'),await login('DOCTOR','doc'),await login('CASHIER','till'),await login('LAB_TECHNICIAN','tech'),await login('LAB_SCIENTIST','review'),await login('PHARMACIST','stock'),await login('DOCTOR','remote',B)];
+const acct=await login('ACCOUNTANT','books');
+const rad=await login('RADIOLOGIST','scan');
+sql("insert into cloud_emr.services(hospital_id,id,name,category,price,\"isActive\",\"updatedAt\") values('"+A+"','demo-us','Demo obstetric ultrasound','ULTRASOUND',1000,true,now()) on conflict do nothing");
+
+const task=(api,op,values=[],expected=200,key=uuid())=>api({action:'DEPARTMENT',op,values,key},'',expected);
+assert.ok(Array.isArray(await task(pharm,'stock')));await task(nurse,'stock',[],403);
+const services=(await task(doc,'items')).services;
+assert.ok(services.some(x=>x.id==='demo-lab')&&services.some(x=>x.id==='demo-review'));
+const free=sql("select id from cloud_emr.services where hospital_id='"+A+"' and category='REGISTRATION' and price=0 and \"isActive\" limit 1");assert.ok(free);
+const p=await desk({action:'REGISTER',key:uuid(),confirmed:false,data:{firstName:'Fictional',lastName:'Cloud'+tag,dob:'1990-01-01'}},'',201);
+const v=await desk({action:'CHECK_IN',data:{patientId:p.id,registrationServiceId:free}},'',201);
+await nurse({action:'TRIAGE',id:v.id,data:{systolic:120,diastolic:80,pulse:72,respiratoryRate:16,temperature:36.8,spo2:98}});
+const enc=(await doc({action:'START',id:v.id},'',201)).encounterId;
+const open=(await task(doc,'worklist')).find(x=>x.encounterId===enc);assert.equal(open?.patientId,p.id);assert.equal(open.lastName,'Cloud'+tag);
+assert.ok(!(await task(foreign,'worklist')).some(x=>x.encounterId===enc));await task(nurse,'worklist',[],403);console.log('PASS doctor worklist scoped to own hospital and doctor');
+await doc({action:'SAVE_DRAFT',id:enc,data:{history:'Synthetic history',plan:'Fictional test plan'}});
+const i=await task(doc,'imaging.request',[enc,'Fictional study','Staging validation']);
+assert.ok(!(await task(foreign,'imaging.list')).some(x=>x.id===i.requestId));
+await task(doc,'imaging.report',[i.requestId,'Synthetic reference','Synthetic test report',enc]);
+const inv=await task(doc,'orders.lab',[enc,labService,'ROUTINE','Synthetic indication']);
+const us=await task(doc,'orders.lab',[enc,'demo-us','ROUTINE','Synthetic dating scan']);
+const bill=await task(doc,'bill.submit',[enc,'demo-review']);
+const owed=(await task(cash,'queue.cash')).find(x=>x.invoiceId===bill.invoiceId);assert.equal(owed?.lastName,'Cloud'+tag);assert.equal(owed.billType,'Consultation');
+assert.ok(Array.isArray(await task(pharm,'queue.pharmacy')));assert.ok(Array.isArray(await task(nurse,'queue.ward')));await task(foreign,'queue.lab',[],403);await task(doc,'queue.cash',[],403);
+const k=uuid();await task(cash,'bill.settle',[bill.invoiceId,bill.amount],200,k);
+assert.ok((await task(cash,'bill.settle',[bill.invoiceId,bill.amount],200,k)).replayed);
+assert.ok((await task(cash,'receipts')).length);
+const waiting=(await task(tech,'queue.lab')).find(x=>x.investigationId===inv.id);assert.equal(waiting?.nextStep,'Collect specimen');assert.equal(waiting.lastName,'Cloud'+tag);assert.ok(!(await task(cash,'queue.cash')).some(x=>x.invoiceId===bill.invoiceId));
+const rw=await task(rad,'imaging.call',['worklist','{}']);assert.ok(rw.requests.some(x=>x.investigationId===us.id&&x.lastName==='Cloud'+tag),'radiologist sees paid scan');
+assert.ok(!(await task(tech,'queue.lab')).some(x=>x.investigationId===us.id),'lab does not see imaging');await task(tech,'lab.collect',[us.id,'x','y'],[404,409]);
+const st=await task(rad,'imaging.call',['start',JSON.stringify({investigationId:us.id})]);assert.match(st.accession,/^IMG-/);
+const devKey='zkd_'+cr.randomBytes(32).toString('hex'),devId=uuid();sql("insert into cloud_core.imaging_devices(hospital_id,id,name,key_hash,created_by) values('"+A+"','"+devId+"','Staging relay "+tag+"','"+cr.createHash('sha256').update(devKey).digest('hex')+"',(select id from cloud_emr.users where hospital_id='"+A+"' order by role='ADMIN' desc,id limit 1))");
+const u16=n=>{const b=Buffer.alloc(2);b.writeUInt16LE(n);return b;},el=(g,e,vr,v)=>{const b=Buffer.isBuffer(v)?v:Buffer.from(v.length%2?v+' ':v,'latin1'),long=['OB','OW'].includes(vr),hd=Buffer.alloc(long?12:8);hd.writeUInt16LE(g,0);hd.writeUInt16LE(e,2);hd.write(vr,4,'latin1');long?hd.writeUInt32LE(b.length,8):hd.writeUInt16LE(b.length,6);return Buffer.concat([hd,b]);};
+const px=Buffer.alloc(64*32);for(let i=0;i<px.length;i++)px[i]=(i*5+Number('0x'+tag.slice(0,2)))%256;
+const dcm=Buffer.concat([Buffer.alloc(128),Buffer.from('DICM'),el(2,0x10,'UI','1.2.840.10008.1.2.1\0'),el(8,0x20,'DA','20261213'),el(0x10,0x10,'PN','Cloud'+tag+'^Fictional'),el(0x10,0x20,'LO',p.hospitalNumber),el(0x11,0x1010,'LT','BPD: 48.0 mm FL: 33.0 mm GA: 20w1d'),el(0x28,2,'US',u16(1)),el(0x28,4,'CS','MONOCHROME2'),el(0x28,0x10,'US',u16(32)),el(0x28,0x11,'US',u16(64)),el(0x28,0x100,'US',u16(8)),el(0x7fe0,0x10,'OW',px)]);
+const ing=await fetch(origin+'/api/cloud/imaging/ingest',{method:'POST',headers:{'content-type':'application/json','x-device-key':devKey},body:JSON.stringify({filename:'voluson-'+tag+'.dcm',data:dcm.toString('base64')}),signal:AbortSignal.timeout(30000)});
+console.log('ingest '+ing.status);assert.equal(ing.status,201);assert.equal((await ing.json()).matched,true,'relay scan matched by hospital number');
+const bad=await fetch(origin+'/api/cloud/imaging/ingest',{method:'POST',headers:{'content-type':'application/json','x-device-key':'zkd_'+'0'.repeat(64)},body:JSON.stringify({filename:'x.dcm',data:dcm.toString('base64')})});assert.equal(bad.status,401);
+const jpg=Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=','base64');
+await rad({filename:'still-'+tag+'.jpg',data:jpg.toString('base64'),investigationId:us.id,key:uuid()},'',201,A,'/api/cloud/imaging/upload');
+await task(rad,'imaging.call',['report',JSON.stringify({investigationId:us.id,findings:'Single live intrauterine fetus (fictional).',impression:'Fictional live intrauterine pregnancy',critical:false})]);
+const rr=await task(doc,'imaging.call',['report.read',JSON.stringify({investigationId:us.id})]);assert.equal(rr.impression,'Fictional live intrauterine pregnancy');assert.equal(rr.files.length,2);
+const dfile=rr.files.find(f=>f.mime==='application/dicom');assert.equal(dfile.biometrics.bpd,'48.0 mm');
+const pv=await doc.send('/api/cloud/imaging/file?id='+dfile.fileId+'&preview=1',{headers:{'x-hospital-id':A}});console.log('preview '+pv.status+' '+pv.headers.get('content-type'));assert.equal(pv.status,200);assert.equal(pv.headers.get('content-type'),'image/png');
+const fv=await foreign.send('/api/cloud/imaging/file?id='+dfile.fileId,{headers:{'x-hospital-id':B}});assert.ok([403,404].includes(fv.status),'other hospital cannot open image');
+sql("update cloud_core.imaging_devices set revoked_at=now() where id='"+devId+"'");
+console.log('PASS radiology order, payment, relay match, upload, report, preview and isolation');
+await task(tech,'lab.collect',[inv.id,'Synthetic sample','Synthetic source']);
+const tmpl=(api,action,data,expected=200)=>task(api,'templates.call',[action,JSON.stringify(data)],expected);
+await tmpl(nurse,'entry',{investigationId:inv.id},403);
+const form=await tmpl(tech,'entry',{investigationId:inv.id});assert.equal(form.rows[0].reference,'Synthetic adult interval');
+await tmpl(tech,'submit',{investigationId:inv.id,revision:form.revision+1,values:['1'],critical:false},400);
+await tmpl(tech,'submit',{investigationId:inv.id,revision:form.revision,values:['1'],critical:false});
+assert.equal((await task(sci,'queue.lab')).find(x=>x.investigationId===inv.id)?.nextStep,'Verify result');console.log('PASS staff worklists for cashier, laboratory, pharmacy and ward');
+await task(tech,'lab.verify',[inv.id,'Synthetic result'],403);
+const review=await task(sci,'lab.review',[inv.id]);assert.match(review.result,/Synthetic adult interval/);
+await task(sci,'lab.verify',[inv.id,review.result]);
+const child=await desk({action:'REGISTER',key:uuid(),confirmed:false,data:{firstName:'Fictional',lastName:'Child'+tag,dob:'2021-01-01'}},'',201);
+const cv=await desk({action:'CHECK_IN',data:{patientId:child.id,registrationServiceId:free}},'',201);
+await nurse({action:'TRIAGE',id:cv.id,data:{systolic:110,diastolic:70,pulse:90,respiratoryRate:20,temperature:36.8,spo2:98}});
+const ce=(await doc({action:'START',id:cv.id},'',201)).encounterId;
+await doc({action:'SAVE_DRAFT',id:ce,data:{history:'Fictional child test',plan:'Fictional test only'}});
+const ci=await task(doc,'orders.lab',[ce,labService,'ROUTINE','Fictional child test']);
+const cb=await task(doc,'bill.submit',[ce,'demo-review']);await task(cash,'bill.settle',[cb.invoiceId,cb.amount]);
+await task(tech,'lab.collect',[ci.id,'Synthetic sample','Synthetic source']);
+const childForm=await tmpl(tech,'entry',{investigationId:ci.id});assert.equal(childForm.rows[0].reference,'Synthetic paediatric interval');
+await tmpl(tech,'submit',{investigationId:ci.id,revision:childForm.revision,values:['2'],critical:false});
+const childReport=await task(sci,'lab.review',[ci.id]);assert.match(childReport.result,/Synthetic paediatric interval/);
+await task(sci,'lab.verify',[ci.id,childReport.result]);
+await task(doc,'finish.review',[ce,ci.id,'Fictional review',false]);
+await task(doc,'finish.complete',[ce,'Fictional closure',null,null]);
+console.log('PASS adult and paediatric ranges, stale and unauthorized submissions, independent verification');
+await task(doc,'finish.review',[enc,inv.id+','+us.id,'Reviewed fictional results',false]);
+const end=await task(doc,'finish.complete',[enc,'Synthetic visit complete',new Date(Date.now()+86400000*5).toISOString(),'Synthetic review']);
+assert.equal(end.encounterStatus,'LOCKED');
+assert.ok((await task(desk,'front.search',['cloud'+tag])).some(x=>x.patientId===p.id));assert.equal((await task(foreign,'front.search',['cloud'+tag],403)),null);
+assert.ok((await task(desk,'front.appointments')).some(x=>x.patientId===p.id&&x.lastName==='Cloud'+tag));await task(desk,'finance.summary',[],403);await task(cash,'finance.summary',[],403);console.log('PASS reception search, appointments and finance access boundary');
+const mb=await task(doc,'board.maternity');assert.ok(Array.isArray(mb.labour)&&Array.isArray(mb.antenatal)&&Array.isArray(mb.babies));assert.ok(Array.isArray((await task(nurse,'board.maternity')).labour));
+assert.ok(Array.isArray(await task(doc,'board.theatre')));assert.ok(Array.isArray(await task(nurse,'board.theatre')));await task(cash,'board.theatre',[],403);await task(desk,'board.maternity',[],403);
+assert.ok(Array.isArray(await task(tech,'queue.lab')));assert.ok(Array.isArray(await task(desk,'front.appointments')));console.log('PASS maternity and theatre boards and faster policy checks');
+await task(doc,'setup.list',[],403);await task(cash,'setup.list',[],403);const t0=Date.now();for(let i=0;i<3;i++)await doc(null,'',200);console.log('Doctor workspace read average ms '+Math.round((Date.now()-t0)/3));console.log('PASS hospital setup refused for non-administrators');
+const pl=await task(pharm,'setup.list');assert.equal(pl.services.length,0);assert.ok(Array.isArray(pl.drugs));
+await task(pharm,'setup.save',['ward.create',JSON.stringify({name:'Not allowed '+tag})],403);await task(pharm,'setup.save',['stock.receive',JSON.stringify({drugItemId:'missing',batchNumber:'x',expiryDate:'2020-01-01',quantity:1})],400);
+assert.ok(Array.isArray(await task(doc,'ward.mine')));await task(nurse,'ward.mine',[],403);console.log('PASS pharmacist stock scope and doctor inpatient list');
+const hb=await task(desk,'board.hmo');assert.ok(Array.isArray(hb.enrolments)&&Array.isArray(hb.authorizations)&&Array.isArray(hb.claims));assert.equal((await task(cash,'board.hmo')).enrolments.length,0);await task(doc,'board.hmo',[],403);console.log('PASS HMO desk board scope');
+const mod=(api,op,t,data={},e=200)=>task(api,op,[t,JSON.stringify(data)],e);
+const ym=new Date().toISOString().slice(0,7);assert.ok(Array.isArray((await mod(acct,'money.call','payroll.month',{monthYear:ym})).staff));assert.ok(Array.isArray((await task(acct,'finance.summary')).byMethod));
+await mod(nurse,'money.call','payroll.month',{monthYear:ym},403);assert.ok(Array.isArray(await mod(nurse,'money.call','payslips')));
+const ex=await mod(acct,'money.call','expense.record',{amount:'1.00',category:'Staging check',description:'Fictional staging expense',date:new Date().toISOString().slice(0,10)});assert.ok(ex.expenseId);await mod(acct,'money.call','expense.approve',{expenseId:ex.expenseId},403);
+const rp=await mod(doc,'docs.call','report.create',{patientId:p.id,reportType:'GENERAL',clinicalSummary:'Fictional staging report'});assert.match(rp.certificateNo,/^MR-/);
+assert.ok((await mod(desk,'docs.call','list')).some(x=>x.id===rp.id));await mod(desk,'docs.call','report.create',{patientId:p.id,reportType:'GENERAL',clinicalSummary:'Not allowed'},403);
+await mod(doc,'docs.call','void',{kind:'REPORT',id:rp.id,reason:'Staging check void'});
+await mod(nurse,'office.call','handover.submit',{shift:'MORNING',department:'Staging ward '+tag,notes:'Fictional handover'});
+const hv=(await mod(doc,'office.call','handover.list')).find(x=>x.department==='Staging ward '+tag);assert.ok(hv);await mod(doc,'office.call','handover.takeover',{handoverId:hv.handoverId});
+assert.ok(Array.isArray((await mod(nurse,'office.call','roster.week')).shifts));await mod(nurse,'office.call','roster.set',{staffId:'x',date:'2026-12-14',shift:'NIGHT',department:'X'},403);
+console.log('PASS accountant role, documents, handover and payroll boundaries');
+const ph=await desk({action:'REGISTER',key:uuid(),confirmed:true,data:{firstName:'Fictional',lastName:'Phone'+tag,phone:'08031234567'}},'',[200,201]);
+const wm=await mod(doc,'messages.call','queue',{patientId:ph.id,kind:'RESULT_READY',body:'Fictional staging message. Please ignore.'});assert.equal(wm.status,'NOT_SENT_STAGING','staging never sends WhatsApp');
+await mod(doc,'messages.call','queue',{patientId:p.id,kind:'GENERAL',body:'Hello'},400);await mod(nurse,'messages.call','outbox',{},403);await mod(doc,'messages.call','dispatch',{},400);
+assert.ok((await mod(desk,'messages.call','outbox')).some(x=>x.messageId===wm.messageId));console.log('PASS WhatsApp outbox recorded without sending');
+assert.ok((await task(doc,'followups')).some(x=>x.encounterId===enc));
+assert.ok((await task(doc,'history',[p.id])).some(x=>x.id===enc));
+assert.equal((await task(foreign,'history',[p.id])).length,0);
+console.log('PASS worklist, eight synthetic staff across two hospitals, stock, imaging, lab, receipt replay, follow-up and locked history');
+}
+assert.equal(sql("select active from cloud_core.platform_operators where id='"+op+"'"),'f');
+sql("begin;update cloud_core.platform_operators set active=true where id='"+op+"';insert into cloud_core.platform_operator_sessions(id,operator_id,expires_at) values('"+sid+"','"+op+"',clock_timestamp()+interval '10 minutes');commit;");
+main().catch(err=>{console.error('FAIL QA failed '+err.message.slice(0,160),err.stack.split('\n').find(x=>x.includes('setup.cjs:')));process.exitCode=1}).finally(()=>{
+ sql("update cloud_emr.services set \"isActive\"=false where hospital_id='"+A+"' and id='"+labService+"'");
+ for(const {id,h} of users){
+ sql("begin;update cloud_core.staff_login_credentials set active=false where identity_id='"+id+"';update cloud_core.sessions set revoked_at=clock_timestamp() where identity_id='"+id+"' and revoked_at is null;commit;");
+ try{exec("select cloud_core.deactivate_onboarded_staff("+args+",'"+h+"','"+id+"','Staging test ended',gen_random_uuid())")}catch{console.log('Check staff deactivation')}
+ }
+ sql("begin;update cloud_core.platform_operator_sessions set revoked_at=clock_timestamp() where id='"+sid+"';update cloud_core.platform_operators set active=false where id='"+op+"';commit;");
+ console.log('Active test credentials '+sql("select count(*) from cloud_core.staff_login_credentials where active and right(login_name,8)='"+tag+"'"));
+});
