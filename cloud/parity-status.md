@@ -37,8 +37,8 @@ Staging only. Fictional records. No production deployment. `client-horama` and t
 | Medical reports and certificates | `/documents` | Numbered medical reports, sick-leave notes, fitness and referral letters, birth and death certificates on the hospital letterhead; void with reason; reception prints |
 | Duty roster and handover | `/office` | Weekly roster (administrators edit), My shifts for every staff member, shift handover notes taken over by the next shift |
 | Payroll and expenses | `/accounts` | Accountant prepares, administrator or proprietor approves, payment recorded; staff see own payslips; accountant sees the finance overview |
-| In-house radiology and ultrasound | `/radiology` | Imaging ordered with the consultation and paid before work; radiologist worklist, start, images, signed report that verifies the result for the doctor; lab no longer sees imaging |
-| Voluson / DICOM link | `/radiology` (admin) and `packages/voluson-relay` | Per-hospital relay keys (hash stored, shown once, revocable); relay `EMR_MODE=cloud` posts scans over HTTPS; auto-match by IMG- accession or hospital number; DICOM tags and biometrics (BPD, HC, AC, FL, EFW, GA, EDD, AFI, CRL) extracted; browser preview from embedded JPEG or uncompressed 8-bit images |
+| Written radiology reports | `/radiology` | Imaging orders, paid worklist, written reports and billing |
+| Voluson and other machine integrations | Enterprise only | Installation and validation require on-site setup |
 | WhatsApp | `/messages` | Per-hospital WhatsApp Business settings with encrypted token; messages to the patient's recorded number; next-day appointment reminders once per appointment; outbox with status |
 | Pen-to-text notes | consultation and document forms | client-horama relies on the device's own handwriting-to-text input (Windows Ink, iPad Scribble, Android stylus keyboards); Cloud's note fields are standard text boxes that accept it. No server-side handwriting recognition exists in either system |
 
@@ -46,8 +46,6 @@ Known limits of these modules:
 - Document issuance is independent of billing. Admins can issue an optional invoice using an active OTHER price-list service with code `ZC-DOCUMENT-REPORT`, `ZC-DOCUMENT-BIRTH` or `ZC-DOCUMENT-DEATH`. Cashiers record payment against this separate invoice.
 - HMO imaging uses the attested investigation workflow. Start the released imaging order before signing the report. Same-day billing requires verified eligibility, the applicable tariff and authorization when required.
 - Cloud radiology supports orders and written reports. Image uploads, image viewing and equipment connections are outside the Cloud offering.
-- DICOM previews cover JPEG-compressed and uncompressed 8-bit images; JPEG-LS, JPEG 2000 and 16-bit studies can be downloaded but not previewed in the browser.
-- The relay change has only been compiled and exercised with synthetic DICOM over HTTPS on staging; it has not been run against a real Voluson.
 - WhatsApp sends text only (no PDF attachments) and sends only when `CLOUD_WHATSAPP_SEND=on` and the hospital enabled it; it has not been tested against Meta's live API. Staging records every message as NOT_SENT_STAGING.
 
 ## Not yet at parity with client-horama
