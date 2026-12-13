@@ -46,6 +46,10 @@ async function main(){
  assert.ok(!(await runPanel(other,'DOCTOR','worklist')).some(row=>row.encounterId===enc));
  assert.ok(!(await runPanel(foreign,'DOCTOR','worklist').catch(()=>[])).some(row=>row.encounterId===enc));
  await assert.rejects(()=>runPanel(nurse,'NURSE','worklist'),e=>e.status===403);
+ assert.ok(Array.isArray(await runPanel(nurse,'NURSE','queue.ward')));
+ assert.ok(Array.isArray(await runPanel(cash,'CASHIER','queue.cash')));
+ await assert.rejects(()=>runPanel(doc,'DOCTOR','queue.lab'),e=>e.status===403);
+ await assert.rejects(()=>runPanel(nurse,'NURSE','queue.cash'),e=>e.status===403);
  const imaging=await runPanel(doc,'DOCTOR','imaging.request',[enc,'Fictional study','Synthetic reason']);
  assert.equal(imaging.sentExternally,false);
  assert.ok(!(await runPanel(other,'DOCTOR','imaging.list')).some(row=>row.id===imaging.requestId));

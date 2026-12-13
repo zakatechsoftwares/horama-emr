@@ -98,6 +98,12 @@
     ],
     "actions": [
       {
+        "op": "queue.cash",
+        "name": "My worklist",
+        "fields": [],
+        "mode": "query"
+      },
+      {
         "op": "cash",
         "name": "Outstanding consultations",
         "fields": [],
@@ -138,6 +144,12 @@
       "LAB_SCIENTIST"
     ],
     "actions": [
+      {
+        "op": "queue.lab",
+        "name": "My worklist",
+        "fields": [],
+        "mode": "query"
+      },
       {
         "op": "lab.list",
         "name": "Paid test worklist",
@@ -198,6 +210,12 @@
       "PHARMACIST"
     ],
     "actions": [
+      {
+        "op": "queue.pharmacy",
+        "name": "My worklist",
+        "fields": [],
+        "mode": "query"
+      },
       {
         "op": "pharm.list",
         "name": "Paid prescriptions",
@@ -299,6 +317,12 @@
       "NURSE"
     ],
     "actions": [
+      {
+        "op": "queue.ward",
+        "name": "My worklist",
+        "fields": [],
+        "mode": "query"
+      },
       {
         "op": "ward.allocate",
         "name": "Allocate bed",
