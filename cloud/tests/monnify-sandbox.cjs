@@ -16,12 +16,12 @@ const {createMonnifySandbox,kobo}=require("../server/monnify-sandbox.cjs");
 let ref,initCalls=0,verifyCalls=0,status="PENDING",paid="1200.00",currency="NGN",wrongReference=false,badUrl=false;
 const trx="MNFY|SYNTHETIC|78";
 function reply(responseBody){return new Response(JSON.stringify({requestSuccessful:true,responseCode:"0",responseBody}),{status:200});}
-const gateway=createMonnifySandbox({apiKey:"MK_TEST_SYNTHETIC",secretKey:"SK_TEST_SYNTHETIC",contractCode:"123456",redirectUrl:"https://staging.example.invalid/subscription/return",provisioning:app,fetchImpl:async(url,opts)=>{
+const gateway=createMonnifySandbox({apiKey:"MK_TEST_SYNTHETIC",secretKey:"opaque-test-value-123",contractCode:"123456",redirectUrl:"https://staging.example.invalid/subscription/return",provisioning:app,fetchImpl:async(url,opts)=>{
  assert.ok(url.startsWith("https://sandbox.monnify.com/"));assert.equal(opts.redirect,"error");
  if(url.endsWith("/api/v1/auth/login")){assert.ok(opts.headers.Authorization.startsWith("Basic "));return reply({accessToken:"synthetic-access-token"});}
  assert.equal(opts.headers.Authorization,"Bearer synthetic-access-token");
  if(url.endsWith("/init-transaction")){initCalls++;const d=JSON.parse(opts.body);assert.equal(d.amount,1200);assert.equal(d.contractCode,"123456");assert.equal(d.currencyCode,"NGN");ref=d.paymentReference;return reply({transactionReference:trx,paymentReference:ref,checkoutUrl:badUrl?"https://evil.example.invalid/checkout/x":"https://sandbox.sdk.monnify.com/checkout/"+trx});}
- verifyCalls++;assert.equal(new URL(url).searchParams.get("transactionReference"),trx);return reply({transactionReference:trx,paymentReference:wrongReference?"wrong":ref,paymentStatus:status,amountPaid:paid,totalPayable:1200,currencyCode:currency});
+ verifyCalls++;assert.equal(new URL(url).searchParams.get("transactionReference"),trx);return reply({transactionReference:trx,paymentReference:wrongReference?"wrong":ref,paymentStatus:status,amountPaid:paid,totalPayable:1200,currency});
 }});
 async function main(){
  const a=token(1),b=token(2),today=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
