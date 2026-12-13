@@ -1,6 +1,8 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {signOut} from "next-auth/react";
+import Link from "next/link";
+import {usePathname} from "next/navigation";
 // Shared loader for Cloud staff screens: resolves the selected hospital membership and runs department tasks.
 export function useStaff(allowed){
  const [staff,setStaff]=useState(null),[error,setError]=useState("");
@@ -65,24 +67,31 @@ const hover=()=>typeof window!=="undefined"&&window.matchMedia("(hover: hover) a
 // Staff layout matching the Enterprise app: a slide-out sidebar (opens on hover or the ☰ button) and a sticky top bar.
 export function Shell({title,subtitle,staff,hospital,children}){
  const member=useMember(staff,hospital),[open,setOpen]=useState(false),[today,setToday]=useState("");
- useEffect(()=>setToday(new Date().toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"})),[]);
- const here=typeof location!=="undefined"?location.pathname:"",q=member?"?hospital="+encodeURIComponent(member.id):"";
+ useEffect(()=>setToday(new Date().toLocaleDateString("en-GB",{timeZone:"Africa/Lagos",weekday:"short",day:"numeric",month:"short",year:"numeric"})),[]);
+ const here=usePathname(),q=member?"?hospital="+encodeURIComponent(member.id):"";
  const links=member?[...(NAV[member.staffRole]||[]),["/office","Duty roster and handover","📅"],["/departments","All tasks","🗂️"]]:[];
  const name=member?.name||"Zakatech EMR Cloud";
+ useEffect(()=>{setOpen(false);},[here]);
+ useEffect(()=>{
+  if(!open)return;
+  function closeMenu(event){if(event.key==="Escape")setOpen(false);}
+  document.addEventListener("keydown",closeMenu);
+  return ()=>document.removeEventListener("keydown",closeMenu);
+ },[open]);
  return <div className={"dashboard-layout"+(open?" sidebar-open":"")}>
   {open&&<div className="sidebar-overlay" onClick={()=>setOpen(false)}/>}
   <aside className={"sidebar"+(open?" open":"")} aria-label="Staff menu" onMouseEnter={()=>{if(hover())setOpen(true)}} onMouseLeave={()=>{if(hover())setOpen(false)}}>
    <div className="sidebar-brand"><div className="sidebar-logo" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</div>
-    <div><div className="sidebar-name">{name}</div><div className="sidebar-edition">Zakatech EMR Cloud</div></div></div>
-   {member&&<div className="sidebar-user"><span className="badge">{roleLabel(member.staffRole)}</span></div>}
+    <div><div className="sidebar-name">{name}</div><div className="sidebar-edition">Medical Records System</div></div></div>
+   {member&&<div className="sidebar-user"><span className="badge badge-teal" style={{fontSize:".65rem"}}>{roleLabel(member.staffRole)}</span></div>}
    <nav className="sidebar-nav"><div className="sidebar-heading">Navigation</div>
-    {links.map(([href,label,icon])=><a key={href} className="nav-link" href={href+q} aria-current={here===href?"page":undefined}><span className="nav-icon" aria-hidden="true">{icon}</span>{label}</a>)}
+    {links.map(([href,label,icon])=><Link key={href} className="nav-link" href={href+q} aria-current={here===href||here.startsWith(href+"/")?"page":undefined}><span className="nav-icon" aria-hidden="true">{icon}</span>{label}</Link>)}
    </nav>
    <div className="sidebar-foot">
     <a className="button secondary" href="/hospital">🏥 Change hospital</a>
     <button className="secondary" onClick={()=>signOut({callbackUrl:"/"})}>🚪 Sign out</button>
    </div>
-   <div className="sidebar-copy">© Zakatech Software</div>
+   <div className="sidebar-copy">© {today.slice(-4)} Zakatech Software</div>
   </aside>
   <div className="main-area">
    <header className="top-bar">

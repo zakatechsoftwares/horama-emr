@@ -1,0 +1,274 @@
+/* Shared presentation rules from the client-horama web application. */
+:root {
+  --navy-950: #040d1a;
+  --navy-900: #0a1628;
+  --navy-800: #0f2040;
+  --navy-700: #162a52;
+  --navy-600: #1e3a6e;
+  --navy-500: #264a8a;
+  --teal-600: #12496a;
+  --teal-500: #1a5e8c;
+  --teal-400: #2a7db7;
+  --teal-300: #78bde7;
+  --amber-500: #f59e0b;
+  --amber-400: #fbbf24;
+  --red-500: #ef4444;
+  --red-400: #f87171;
+  --green-500: #22c55e;
+  --green-400: #4ade80;
+  --violet-500: #8b5cf6;
+  --violet-400: #a78bfa;
+  --slate-400: #94a3b8;
+  --slate-300: #cbd5e1;
+  --slate-200: #e2e8f0;
+  --white: #ffffff;
+
+  --bg-base: var(--navy-900);
+  --bg-surface: var(--navy-800);
+  --bg-card: rgba(15, 32, 64, 0.8);
+  --text-primary: var(--white);
+  --text-secondary: var(--slate-300);
+  --text-muted: var(--slate-400);
+  --border-color: rgba(255, 255, 255, 0.08);
+  --accent: var(--teal-500);
+  --accent-hover: var(--teal-400);
+
+  --sidebar-width: 260px;
+  --header-height: 64px;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.4);
+  --shadow-md: 0 4px 24px rgba(0,0,0,0.3);
+  --shadow-lg: 0 8px 40px rgba(0,0,0,0.5);
+  --glow-teal: 0 0 20px rgba(26,94,140,0.25);
+}
+
+.main-area {
+  margin-left: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  width: 100%;
+  height: 100vh;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.top-bar {
+  height: var(--header-height);
+  background: rgba(10, 22, 40, 0.95);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border-color);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  gap: 16px;
+}
+
+.page-content {
+  flex: 1;
+  padding: 24px;
+  max-width: 1600px;
+  width: 100%;
+  min-width: 0;
+}
+
+.glass {
+  background: var(--bg-card);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+}
+
+.stat-card {
+  padding: 14px 16px;
+  position: relative;
+  overflow: hidden;
+}
+
+.queue-number {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--teal-500);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.875rem;
+  flex-shrink: 0;
+}
+
+.section-title {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.section-subtitle {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.form-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.form-control {
+  width: 100%;
+  padding: 10px 14px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-family: inherit;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  outline: none;
+}
+
+.form-control:focus {
+  border-color: var(--teal-500);
+  box-shadow: 0 0 0 3px rgba(26,94,140,0.2);
+}
+
+.form-control::placeholder { color: var(--text-muted); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: all 0.2s ease;
+  text-decoration: none;
+}
+
+.btn-primary {
+  background: var(--teal-500);
+  color: white;
+  box-shadow: var(--glow-teal);
+}
+
+.btn-primary:hover { background: var(--teal-400); transform: translateY(-1px); }
+
+.btn-secondary {
+  background: rgba(255,255,255,0.07);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
+.btn-secondary:hover { background: rgba(255,255,255,0.12); }
+
+.btn-sm { padding: 6px 14px; font-size: 0.8rem; }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.badge-teal   { background: rgba(26,94,140,0.15);   color: var(--teal-400);   }
+
+.badge-amber  { background: rgba(245,158,11,0.15);  color: var(--amber-400);  }
+
+.badge-slate  { background: rgba(148,163,184,0.15); color: var(--slate-400);  }
+
+.badge-green  { background: rgba(34,197,94,0.15);   color: var(--green-400);  }
+
+.emr-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+
+.emr-table thead tr { border-bottom: 1px solid var(--border-color); }
+
+.emr-table tbody tr:hover { background: rgba(255,255,255,0.03); }
+
+.table-scroll-container {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: auto;
+  min-height: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.animate-fade-up { animation: fadeInUp 0.4s ease both; }
+.top-bar { flex-shrink: 0; }
+.top-bar .hamburger { margin-right: 16px; font-size: 1.5rem; }
+.emr-section-header { padding: 20px 24px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.emr-section-body { padding: 16px; }
+.workstation-grid { display: grid; grid-template-columns: minmax(0,1fr) 380px; gap: 20px; }
+.workstation-row { display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color); background: rgba(255,255,255,0.02); }
+.workstation-row + .workstation-row { margin-top: 10px; }
+.workstation-identity { flex: 1; min-width: 11rem; }
+.workstation-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.login-mark { display: grid; place-items: center; width: 80px; height: 80px; margin: 0 auto 20px; border-radius: 16px; background: linear-gradient(135deg,var(--teal-500),var(--teal-600)); box-shadow: var(--glow-teal); font-size: 2rem; font-weight: 800; }
+.login-card { padding: 36px; }
+.login-card .form-label { margin: 0 0 6px; }
+.login-card .btn { width: 100%; justify-content: center; padding: 13px 20px; font-size: .9375rem; }
+@media (max-width: 1024px) { .workstation-grid { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 768px) { .page-content { padding: 16px; } .top-bar { padding: 0 16px; gap: 8px; } .workstation-row { flex-wrap: wrap; } .login-card { padding: 24px; } }
+@media print { .main-area { height: auto; min-height: 0; display: block; overflow: visible; } .page-content { padding: 0; max-width: none; } }
+
+.emr-table thead th {
+  padding: 12px 16px;
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  position: sticky;
+  top: var(--header-height);
+  background: rgba(10, 22, 40, 0.95);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  z-index: 10;
+}
+.emr-table tbody tr {
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  transition: background 0.15s;
+}
+.emr-table tbody tr:hover { background: rgba(255,255,255,0.03); }
+.emr-table tbody td { padding: 14px 16px; color: var(--text-secondary); }
+.emr-table tbody td:first-child { color: var(--text-primary); font-weight: 500; }
+
+.queue-empty { text-align: center; padding: 40px 16px !important; color: var(--text-muted); }
+.workstation-grid { align-items: start; }
+.workstation-grid .form-label { margin-top: 16px; }
+.open-encounters { margin-top: 16px; }
+.reception-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin-bottom: 12px; }
+.reception-stat-value { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 1.1rem; }
+.reception-stat-value strong { font-size: 1.5rem; font-weight: 800; }
+.reception-stat-label { font-size: 0.7rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.reception-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+.reception-queue-number { width: 32px; height: 32px; font-size: .8rem; }
+.table-scroll-container .emr-table thead th { top: 0; }
+#patient-search, #appointments { scroll-margin-top: calc(var(--header-height) + 16px); }
+@media (max-width: 768px) { .reception-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } }
