@@ -45,7 +45,7 @@ Staging only. Fictional records. No production deployment. `client-horama` and t
 Known limits of these modules:
 - Document issuance is independent of billing. Admins can issue an optional invoice using an active OTHER price-list service with code `ZC-DOCUMENT-REPORT`, `ZC-DOCUMENT-BIRTH` or `ZC-DOCUMENT-DEATH`. Cashiers record payment against this separate invoice.
 - HMO imaging uses the attested investigation workflow. Start the released imaging order before signing the report. Same-day billing requires verified eligibility, the applicable tariff and authorization when required.
-- New staging uploads and relay scans use a private object bucket (25 MB per file). Earlier scans remain readable from PostgreSQL.
+- Cloud radiology supports orders and written reports. Image uploads, image viewing and equipment connections are outside the Cloud offering.
 - DICOM previews cover JPEG-compressed and uncompressed 8-bit images; JPEG-LS, JPEG 2000 and 16-bit studies can be downloaded but not previewed in the browser.
 - The relay change has only been compiled and exercised with synthetic DICOM over HTTPS on staging; it has not been run against a real Voluson.
 - WhatsApp sends text only (no PDF attachments) and sends only when `CLOUD_WHATSAPP_SEND=on` and the hospital enabled it; it has not been tested against Meta's live API. Staging records every message as NOT_SENT_STAGING.
@@ -61,15 +61,12 @@ Known limits of these modules:
 - Lab templates are versioned by hospital and service. Approved age intervals are selected at specimen collection. Unavailable or estimated birth dates have no automatically selected range. Review compares the exact structured result text before release.
 - The deployed rehearsal covered adult and paediatric results, independent verification, HMO imaging through copayment and claim draft, and optional document-fee settlement and receipt replay. It used fictional records and two hospital scopes. WhatsApp stayed in staging mode.
 - Authenticated worklist smoke test ran 24 reads with four concurrent requests and rejected attempts to select the other hospital. The measured p95 was 268 ms in that run.
-- The private `cloud-imaging-staging` bucket serves new scans on staging. The fictional workflow verified relay retries, uploads, exact downloads, preview, legacy PostgreSQL downloads and cross-hospital denial. Database restores recover metadata and legacy bytes. Object backup and a rehearsal of combined recovery are still needed.
-- Earlier staging rehearsals verified Google Sign-In, platform operator MFA, Monnify sandbox activation and isolated database recovery. A named pilot and written agreement are still needed, along with physical Voluson testing with a non-patient study, independent security review, representative load testing and clinical export validation.
+- Previously tested image files are retained in the private staging bucket and PostgreSQL. Cloud users cannot upload, open or download those files.
+- Earlier staging rehearsals verified Google Sign-In, platform operator MFA, Monnify sandbox activation and isolated database recovery. A named pilot and written agreement are still needed, along with independent security review, representative load testing and clinical export validation.
 
 The post-change logical restore into a disposable PostgreSQL instance matched ten dataset counts, including templates, document invoices and HMO bills. This rehearsal did not restore over staging or any production volume.
 
-## Imaging storage operation
 
-The server looks up the image through the existing tenant and role checks before signing any object request. Objects use an opaque file ID. When object storage fails, the upload transaction rolls back, and the scanner relay can retry. If the object write succeeds but the database commit is uncertain, an unreferenced object can remain private until reconciliation. No automatic object deletion is enabled.
+## Product scope
 
-To suspend bucket writes, set `CLOUD_IMAGE_WRITE_BUCKET=off` on the staging frontend while retaining the bucket configuration. Earlier bucket objects still require a bucket-aware application revision. Database-only releases cannot read bucket-backed files.
-
-Staging release `fd6a6d366f57591f8bce5ef8f06d0b5a1ac96378` passed the synthetic relay and staff-upload rehearsal in setup commit `f235741be46525000fd304b7c19d29f4f85eff6d`. All temporary test credentials were disabled at the end.
+Ultrasound and other machine integrations require on-site setup and are Enterprise-only. Cloud provides radiology orders, written reports and billing. Manual image uploads, image viewing and download, and scanner setup are disabled on Cloud. The physical Voluson trial belongs to the Enterprise rollout.

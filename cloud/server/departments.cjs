@@ -85,9 +85,9 @@ function departments(db,options){
   }
   const MODULES={'docs.call':'clinical_documents','office.call':'staff_office','money.call':'finance_office','imaging.call':'radiology'};
   if(MODULES[op]){
-   const task=args[0];let data={};if(!/^[a-z]+(\.[a-z]+)?$/.test(task)||task.length>40||(op==='imaging.call'&&['upload','file'].includes(task)))reject();try{data=JSON.parse(args[1]);}catch{reject();}if(!data||typeof data!=='object'||Array.isArray(data))reject();
+   const task=args[0];let data={};if(!/^[a-z]+(\.[a-z]+)?$/.test(task)||task.length>40||(op==='imaging.call'&&!['worklist','mine','start','report','report.read'].includes(task)))reject();try{data=JSON.parse(args[1]);}catch{reject();}if(!data||typeof data!=='object'||Array.isArray(data))reject();
    const fn=MODULES[op],payload=JSON.stringify(data);
-   return sql(()=>ctx.run(auth,async tx=>(fn==='clinical_documents'?await tx.$queryRaw`SELECT cloud_emr.clinical_documents(${task}::text,${payload}::jsonb,${key}::uuid) AS result`:fn==='staff_office'?await tx.$queryRaw`SELECT cloud_emr.staff_office(${task}::text,${payload}::jsonb,${key}::uuid) AS result`:fn==='radiology'?(['upload','file'].includes(task)?reject():await tx.$queryRaw`SELECT cloud_emr.radiology(${task}::text,${payload}::jsonb,${key}::uuid) AS result`):await tx.$queryRaw`SELECT cloud_emr.finance_office(${task}::text,${payload}::jsonb,${key}::uuid) AS result`)[0].result));
+   return sql(()=>ctx.run(auth,async tx=>(fn==='clinical_documents'?await tx.$queryRaw`SELECT cloud_emr.clinical_documents(${task}::text,${payload}::jsonb,${key}::uuid) AS result`:fn==='staff_office'?await tx.$queryRaw`SELECT cloud_emr.staff_office(${task}::text,${payload}::jsonb,${key}::uuid) AS result`:fn==='radiology'?(await tx.$queryRaw`SELECT cloud_emr.radiology(${task}::text,${payload}::jsonb,${key}::uuid) AS result`):await tx.$queryRaw`SELECT cloud_emr.finance_office(${task}::text,${payload}::jsonb,${key}::uuid) AS result`)[0].result));
   }
   if(op==='setup.list'||op==='setup.save'){
    const task=op==='setup.list'?'list':args[0];let data={};

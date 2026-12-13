@@ -914,6 +914,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/106_document_fees.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/107_lab_review_whitespace.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/108_imaging_object_storage.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/109_cloud_written_radiology.sql
           node --test cloud/tests/image-object-storage.cjs
           node cloud/tests/operator-factor.cjs
           node cloud/tests/operator-dashboard.cjs

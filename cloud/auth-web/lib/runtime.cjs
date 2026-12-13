@@ -7,8 +7,6 @@ const {createAuthentication}=require("../../server/authentication.cjs");
 const {createNextAuthBridge}=require("../../server/nextauth-bridge.cjs");
 const {createTenantContext}=require("../../server/tenant-context.cjs");
 const {createHospitalPortal}=require("../../server/hospital-portal.cjs");
-const {createObjectStorage}=require("../../server/image-object-storage.cjs");
-const {createImaging}=require("../../server/imaging.cjs");
 const {createCloudAuthOptions}=require("./options.cjs");
 let instance;
 function configuration(){
@@ -22,8 +20,7 @@ function configuration(){
  const bridge=createNextAuthBridge({db,exchange,issuer:env.CLOUD_BRIDGE_ISSUER,privateKey,keyId:env.CLOUD_BRIDGE_KEY_ID});
  const clinicalUrl=new URL(env.CLOUD_RUNTIME_DATABASE_URL);clinicalUrl.searchParams.set("schema","cloud_emr");
  const clinicalDb=new ClinicalPrisma({datasourceUrl:clinicalUrl.href});
- const imageOptions={storage:createObjectStorage(env),writeToBucket:env.CLOUD_IMAGE_WRITE_BUCKET==="on"};
- instance={clinical:createClinicalWorkspace(clinicalDb,{secret:env.CLOUD_TENANT_SECRET}),imaging:createImaging(clinicalDb,{secret:env.CLOUD_TENANT_SECRET},imageOptions),portal:createHospitalPortal(runtimeDb,db,{secret:env.CLOUD_TENANT_SECRET}),options:createCloudAuthOptions({bridge,googleClientId:env.GOOGLE_CLIENT_ID,googleClientSecret:env.GOOGLE_CLIENT_SECRET,secret:env.NEXTAUTH_SECRET}),tenant:createTenantContext(runtimeDb,{secret:env.CLOUD_TENANT_SECRET})};
+ instance={clinical:createClinicalWorkspace(clinicalDb,{secret:env.CLOUD_TENANT_SECRET}),portal:createHospitalPortal(runtimeDb,db,{secret:env.CLOUD_TENANT_SECRET}),options:createCloudAuthOptions({bridge,googleClientId:env.GOOGLE_CLIENT_ID,googleClientSecret:env.GOOGLE_CLIENT_SECRET,secret:env.NEXTAUTH_SECRET}),tenant:createTenantContext(runtimeDb,{secret:env.CLOUD_TENANT_SECRET})};
  return instance;
 }
 module.exports={configuration};
