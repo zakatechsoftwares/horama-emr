@@ -1,75 +1,35 @@
 FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-RUN cat > /app/probe.cjs <<'JS'
-// Monnify sandbox ONLY. No live endpoint, webhook, card data or commercial receipt mutation.
-const CloudError=Error;
-const HOST="https://sandbox.monnify.com";
-function kobo(v){
- const s=typeof v==="number"&&Number.isFinite(v)?String(v):v;
- if(typeof s!=="string"||!/^\d{1,10}(\.\d{1,2})?$/.test(s))throw new CloudError(502,"Invalid provider amount");
- const [whole,fraction=""]=s.split(".");return (BigInt(whole)*100n+BigInt(fraction.padEnd(2,"0"))).toString();
+COPY cloud/scripts/bootstrap-staging.cjs /app/check.cjs
+RUN cat > /app/setup.cjs <<'JS'
+const e=process.env,fs=require('fs'),cr=require('crypto'),{spawnSync}=require('child_process');
+const host='postgres-n8lf.railway.internal',db='zakatech_cloud_staging';
+if(e.RAILWAY_SERVICE_ID!=='ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9'||e.RAILWAY_ENVIRONMENT_ID!=='8191156f-0889-4eac-b9ef-3872603d7832'||e.CLOUD_STAGING_PRIVATE_HOST!==host||e.DB_PASS.length<20)throw Error('Wrong target');
+const u=new URL(JSON.parse(fs.readFileSync('/private/provision.json')).CLOUD_PROVISION_DATABASE_URL);
+if(u.username!=='zak_staging_provision'||u.pathname!=='/'+db)throw Error('Wrong provision login');
+const admin=e.DB_PASS;delete e.DB_PASS;
+function sql(input,provision=false){
+ const r=spawnSync('psql',['-X','-qAtw','-v','ON_ERROR_STOP=1','-v','VERBOSITY=terse'],{input,encoding:'utf8',env:{PATH:e.PATH,PGHOST:host,PGPORT:'5432',PGDATABASE:db,PGSSLMODE:'require',PGCONNECT_TIMEOUT:'10',PGUSER:provision?u.username:'postgres',PGPASSWORD:provision?u.password:admin,PGOPTIONS:'-c statement_timeout=15000 -c lock_timeout=3000'}});
+ if(r.status!==0)throw Error((r.stderr||'connection failed').split('\n')[0].replace(/\S+@\S+/g,'[address]'));
+ return r.stdout.trim();
 }
-function createMonnifySandbox({apiKey,secretKey,contractCode,redirectUrl,provisioning,fetchImpl=fetch}){
- secretKey=typeof secretKey==="string"?secretKey.trim():"";
- const redirect=new URL(redirectUrl);
- if(!/^MK_TEST_[A-Za-z0-9_-]{4,100}$/.test(apiKey||"")||!/^(?!.*LIVE)[!-~]{12,256}$/i.test(secretKey)||secretKey===apiKey||secretKey.includes("${{")||!/^\d{1,30}$/.test(contractCode||"")||redirect.protocol!=="https:"||redirect.username||redirect.password||redirect.hash||redirect.search||!provisioning)throw Error("Explicit sandbox merchant configuration required");
- async function call(path,options){
-  try{
-   const r=await fetchImpl(HOST+path,{...options,redirect:"error",signal:AbortSignal.timeout(10000)});
-   if(!r.ok||!r.body)throw Error("Provider HTTP failure");
-   const reader=r.body.getReader();let bytes=0;const chunks=[];
-   try{for(;;){const {value,done}=await reader.read();if(done)break;bytes+=value.length;if(bytes>131072)throw Error("Oversized response");chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
-   const body=JSON.parse(Buffer.concat(chunks).toString("utf8"));
-   if(body.requestSuccessful!==true||String(body.responseCode)!=="0"||!body.responseBody||typeof body.responseBody!=="object")throw Error("Provider rejected request");
-   return body.responseBody;
-  }catch{throw new CloudError(502,"Monnify sandbox request failed; reconciliation may be required");}
- }
- async function auth(){
-  const r=await call("/api/v1/auth/login",{method:"POST",headers:{Authorization:"Basic "+Buffer.from(apiKey+":"+secretKey).toString("base64"),"Content-Type":"application/json"}});
-  if(typeof r.accessToken!=="string"||!r.accessToken||r.accessToken.length>8192||/\s/.test(r.accessToken))throw new CloudError(502,"Invalid provider token");
-  return {Authorization:"Bearer "+r.accessToken,"Content-Type":"application/json"};
- }
- function ngn(body){return (body.currencyCode??body.currency)==="NGN"&&[body.currencyCode,body.currency].every(v=>v===undefined||v==="NGN");}
- function checkoutUrl(v){
-  try{const u=new URL(v);if(u.origin!=="https://sandbox.sdk.monnify.com"||u.username||u.password||!u.pathname.startsWith("/checkout/")||u.hash||v.length>2048)throw Error();return u.href;}catch{throw new CloudError(502,"Invalid sandbox checkout URL");}
- }
- function transaction(v){if(typeof v!=="string"||!/^MNFY\|[A-Za-z0-9|_-]{1,220}$/.test(v))throw new CloudError(502,"Invalid transaction reference");return v;}
- return Object.freeze({
-  async initialize(header,hospital,invoice){
-   const intent=await provisioning.sandboxPrepare(header,hospital,invoice);
-   if(!intent.newIntent){
-    if(!intent.checkoutUrl)throw new CloudError(409,"Existing sandbox intent requires reconciliation or has expired");
-    return {...intent,checkoutUrl:checkoutUrl(intent.checkoutUrl)};
-   }
-   const amount=Number(intent.amountKobo)/100;
-   if(!Number.isFinite(amount)||amount<=0||kobo(amount)!==intent.amountKobo)throw new CloudError(400,"Invalid invoice amount");
-   const headers=await auth();
-   const body=await call("/api/v1/merchant/transactions/init-transaction",{method:"POST",headers,body:JSON.stringify({amount,customerName:"Fictional Zakatech sandbox hospital",customerEmail:"sandbox-test@example.invalid",paymentReference:intent.reference,paymentDescription:"Zakatech EMR Cloud sandbox subscription",currencyCode:"NGN",contractCode,redirectUrl:redirect.href,paymentMethods:["CARD","ACCOUNT_TRANSFER"]})});
-   if(body.paymentReference!==intent.reference||(body.amount!==undefined&&kobo(body.amount)!==intent.amountKobo)||((body.currencyCode!==undefined||body.currency!==undefined)&&!ngn(body)))throw new CloudError(502,"Provider initialization mismatch");
-   return provisioning.sandboxConfirm(header,hospital,invoice,intent.reference,transaction(body.transactionReference),checkoutUrl(body.checkoutUrl));
-  },
-  async verify(header,hospital,invoice){
-   const intent=await provisioning.sandboxRead(header,hospital,invoice),headers=await auth();
-   const body=await call("/api/v2/merchant/transactions/query?transactionReference="+encodeURIComponent(intent.transactionReference),{method:"GET",headers});
-   if(body.paymentReference!==intent.reference||body.transactionReference!==intent.transactionReference||!ngn(body))throw new CloudError(409,"Provider transaction identity or currency mismatch");
-   if(body.paymentStatus!=="PAID")return {invoiceId:invoice,sandboxVerified:false,subscriptionActivated:false,reviewRequired:true};
-   if(kobo(body.amountPaid)!==intent.amountKobo||kobo(body.totalPayable)!==intent.amountKobo)throw new CloudError(409,"Exact invoice amount not received");
-   return provisioning.sandboxVerified(header,hospital,invoice,intent.reference,intent.transactionReference,intent.amountKobo);
-  }
- });
-}
-module.exports={createMonnifySandbox,kobo};
-const e=process.env;
-if(e.RAILWAY_SERVICE_ID!=='ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9'||e.RAILWAY_ENVIRONMENT_ID!=='8191156f-0889-4eac-b9ef-3872603d7832'||e.DB_PASS!=='disabled')process.exit(2);
-const intent={reference:'ZC-SANDBOX-'+require('crypto').randomUUID(),amountKobo:'120000',newIntent:true};
-const provisioning={sandboxPrepare:async()=>intent,sandboxConfirm:async(a,b,c,r,t,url)=>{intent.transactionReference=t;console.log('CHECKOUT '+url)},sandboxRead:async()=>intent,sandboxVerified:async()=>({sandboxVerified:true,subscriptionActivated:false})};
-async function probe(){
-const apiKey=e.MONNIFY_SANDBOX_API_KEY,secretKey=(e.MONNIFY_SANDBOX_SECRET_KEY||"").trim(),contractCode=e.MONNIFY_SANDBOX_CONTRACT_CODE;
-console.log('FORMAT',/^MK_TEST_[A-Za-z0-9_-]{4,100}$/.test(apiKey),/^(?!.*LIVE)[!-~]{12,256}$/i.test(secretKey),/^\d{1,30}$/.test(contractCode));
-if(!secretKey||secretKey===apiKey||secretKey.includes("${{"))throw Error();const g=createMonnifySandbox({apiKey,secretKey,contractCode,redirectUrl:'https://cloud-operator-staging.up.railway.app/',provisioning,fetchImpl:async(u,o)=>{const r=await fetch(u,o);const b=await r.clone().json().catch(()=>({}));if(o.method==='GET'){let v=b.responseBody;console.log('HTTP query',Object.keys(v).join(','));console.log('HTTP match',v.paymentReference===intent.reference,v.transactionReference===intent.transactionReference,v.currencyCode==='NGN',v.paymentStatus==='PENDING',v.paymentStatus==='PAID',v.currency==='NGN',v.paymentStatus==='STARTED',v.paymentStatus==='FAILED')}console.log('HTTP',r.status,b.requestSuccessful===true, String(b.responseCode).replace(/[^0-9-]/g,'').slice(0,5));return r}});
-await g.initialize();for(let j=0;j<65;j++){await new Promise(r=>setTimeout(r,9000));const result=await g.verify();if(result.sandboxVerified){console.log('PASS PAID exact NGN 1200 references and total confirmed');return}}throw Error()
-}
-probe().catch(()=>{console.log('FAIL sandbox check');process.exitCode=1});
+const assert=require('node:assert/strict'),uuid=()=>cr.randomUUID(),origin='https://zakatech-hms.up.railway.app';
+const A='46ddcd49-dd30-45ff-877c-0634f21fd781',op=sql("select operator_id from cloud_core.hospital_onboarding where hospital_id='"+A+"' and requested_slug='zakatech-demo'"),sid=uuid();
+assert.match(op,/^[a-f0-9-]{36}$/);
+const exec=s=>sql(s,true),args="'"+op+"','"+sid+"'",users=[],tag=uuid().slice(0,8);
+const before=sql("select count(*) from cloud_core.subscription_receipts where hospital_id='"+A+"'");
+const existing=sql("select id from cloud_core.subscription_invoices i where hospital_id='"+A+"' and not exists(select 1 from cloud_core.subscription_receipts r where r.invoice_id=i.id)");
+if(existing)assert.match(existing,/^[a-f0-9-]{36}$/);
+const actor=args+",'"+A+"'";
+const bill=existing?"'"+existing+"'":"(cloud_core.issue_subscription_invoice("+actor+",(now() at time zone 'Africa/Lagos')::date,gen_random_uuid())->>'id')::uuid";
+const cmd="BEGIN; update cloud_core.platform_operators set active=true where id='"+op+"';insert into cloud_core.platform_operator_sessions(id,operator_id,expires_at) values('"+sid+"','"+op+"',clock_timestamp()+interval '2 minutes');SET LOCAL SESSION AUTHORIZATION zak_staging_provision;"+
+"select cloud_core.read_subscription_status("+actor+")->>'status';"+
+"DO $$ declare inv uuid:="+bill+"; req uuid:=gen_random_uuid();x jsonb;y jsonb;begin "+
+"x:=cloud_core.attest_subscription_receipt("+actor+",inv,120000,'FICTIONAL-ROLLBACK-"+tag+"','Synthetic QA only',req);"+
+"y:=cloud_core.attest_subscription_receipt("+actor+",inv,120000,'FICTIONAL-ROLLBACK-"+tag+"','Synthetic QA only',req);"+
+"if y->>'replayed' is distinct from 'true' or x->>'receiptId' is distinct from y->>'receiptId' then raise exception 'Replay failed';end if;end $$;"+
+"select cloud_core.read_subscription_status("+actor+")->>'status';ROLLBACK;";
+try{const states=sql(cmd);console.log('PASS states '+states.replace(/\n/g,' to '));assert.ok(states.endsWith('ACTIVE'));assert.equal(before,sql("select count(*) from cloud_core.subscription_receipts where hospital_id='"+A+"'"));assert.equal(sql("select count(*) from cloud_core.platform_operator_sessions where id='"+sid+"'"),'0');console.log('PASS receipt replay and rollback');}catch(err){console.log('FAIL '+err.message.slice(0,130));process.exitCode=1}
 JS
-USER node
-CMD ["node","probe.cjs"]
+CMD ["node","setup.cjs"]
