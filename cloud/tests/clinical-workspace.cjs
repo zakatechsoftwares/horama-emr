@@ -129,6 +129,9 @@ async function main(){
  await assert.rejects(()=>mod(doc,'DOCTOR','imaging.call','worklist'),e=>e.status===403);
  await assert.rejects(()=>mod(nurse,'NURSE','imaging.call','mine'),e=>e.status===403);
  await assert.rejects(()=>mod(doc,'DOCTOR','imaging.call','device.list'),e=>e.status===403);
+ const usSvc=await save('service.save',{name:'Synthetic ultrasound '+tagS,category:'ULTRASOUND',price:'5000.00',active:true});
+ assert.ok((await runPanel(doc,'DOCTOR','items')).services.some(x=>x.id===usSvc.serviceId),'doctor sees imaging services');
+ const usOrder=await runPanel(doc,'DOCTOR','orders.lab',[enc,usSvc.serviceId,'ROUTINE','Synthetic scan request']);assert.ok(usOrder.id,'doctor can order imaging');
  const meta=require('../server/dicom-meta.cjs').describe(dicomFile('N1','A1'));assert.equal(meta.patientNumber,'N1');assert.equal(meta.biometrics.bpd,'50.0 mm');
  const withPhone=await desk.register(staff,{firstName:'Fictional',lastName:'Phone'+tagS,phone:'08031234567'});
  await mod(adminA,'ADMIN','messages.call','settings.save',{phoneNumberId:'1234567890',businessNumber:'08065410021',enabled:true,token:'EAAG-fictional-token-not-real-'+tagS});
