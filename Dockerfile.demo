@@ -14,6 +14,7 @@ function sql(input,provision=false){
  if(r.status!==0)throw Error((r.stderr||'connection failed').split('\n')[0].replace(/\S+@\S+/g,'[address]'));
  return r.stdout.trim();
 }
+if(sql("select to_regprocedure('cloud_emr.doctor_worklist()') is null")==='t')console.log('PASS '+sql("BEGIN;\nSET LOCAL ROLE zak_cloud_owner;\nCREATE FUNCTION cloud_emr.doctor_worklist() RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$\nDECLARE doc text:=cloud_core.clinical_actor('DOCTOR');h uuid:=cloud_core.context_hospital();\nBEGIN\n IF doc IS NULL THEN RAISE EXCEPTION 'Doctor required' USING ERRCODE='42501';END IF;\n RETURN (SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]') FROM (\n  SELECT e.id AS \"encounterId\",e.\"patientId\",e.\"visitId\",p.\"hospitalNumber\",p.\"firstName\",p.\"lastName\",p.gender::text AS gender,\n   CASE WHEN p.dob IS NULL THEN NULL ELSE date_part('year',age((now() AT TIME ZONE 'Africa/Lagos')::date,p.dob::date))::int END AS \"ageYears\",\n   v.\"queueNumber\",(v.\"visitDate\" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Lagos') AS \"visitTime\",v.status::text AS \"visitStatus\",e.status::text AS \"encounterStatus\"\n  FROM cloud_emr.encounters e\n  JOIN cloud_emr.patients p ON p.hospital_id=e.hospital_id AND p.id=e.\"patientId\"\n  LEFT JOIN cloud_emr.visits v ON v.hospital_id=e.hospital_id AND v.id=e.\"visitId\"\n  WHERE e.hospital_id=h AND e.\"doctorId\"=doc AND e.status IN ('DRAFT','SUBMITTED')\n  ORDER BY e.\"updatedAt\" DESC LIMIT 100)q);\nEND $$;\nREVOKE ALL ON FUNCTION cloud_emr.doctor_worklist() FROM PUBLIC;\nGRANT EXECUTE ON FUNCTION cloud_emr.doctor_worklist() TO zak_cloud_runtime;\nRESET ROLE;\nDO $$ BEGIN IF current_database()<>'zakatech_cloud_staging' OR NOT has_function_privilege('zak_cloud_runtime','cloud_emr.doctor_worklist()','EXECUTE') OR has_function_privilege('public','cloud_emr.doctor_worklist()','EXECUTE') THEN RAISE EXCEPTION 'Staging privilege check failed';END IF;END $$;\nCOMMIT;\nSELECT 'Migration 088 committed with restricted grants';\n"));else console.log('Migration 088 already installed');
 const assert=require('node:assert/strict'),uuid=()=>cr.randomUUID(),origin='https://zakatech-hms.up.railway.app';
 const A='46ddcd49-dd30-45ff-877c-0634f21fd781',op=sql("select operator_id from cloud_core.hospital_onboarding where hospital_id='"+A+"' and requested_slug='zakatech-demo'"),sid=uuid();
 assert.match(op,/^[a-f0-9-]{36}$/);
@@ -60,6 +61,8 @@ const p=await desk({action:'REGISTER',key:uuid(),confirmed:false,data:{firstName
 const v=await desk({action:'CHECK_IN',data:{patientId:p.id,registrationServiceId:free}},'',201);
 await nurse({action:'TRIAGE',id:v.id,data:{systolic:120,diastolic:80,pulse:72,respiratoryRate:16,temperature:36.8,spo2:98}});
 const enc=(await doc({action:'START',id:v.id},'',201)).encounterId;
+const open=(await task(doc,'worklist')).find(x=>x.encounterId===enc);assert.equal(open?.patientId,p.id);assert.equal(open.lastName,'Cloud'+tag);
+assert.ok(!(await task(foreign,'worklist')).some(x=>x.encounterId===enc));await task(nurse,'worklist',[],403);console.log('PASS doctor worklist scoped to own hospital and doctor');
 await doc({action:'SAVE_DRAFT',id:enc,data:{history:'Synthetic history',plan:'Fictional test plan'}});
 const i=await task(doc,'imaging.request',[enc,'Fictional study','Staging validation']);
 assert.ok(!(await task(foreign,'imaging.list')).some(x=>x.id===i.requestId));
@@ -79,7 +82,7 @@ assert.equal(end.encounterStatus,'LOCKED');
 assert.ok((await task(doc,'followups')).some(x=>x.encounterId===enc));
 assert.ok((await task(doc,'history',[p.id])).some(x=>x.id===enc));
 assert.equal((await task(foreign,'history',[p.id])).length,0);
-console.log('PASS eight synthetic staff across two hospitals, stock, imaging, lab, receipt replay, follow-up and locked history');
+console.log('PASS worklist, eight synthetic staff across two hospitals, stock, imaging, lab, receipt replay, follow-up and locked history');
 }
 assert.equal(sql("select active from cloud_core.platform_operators where id='"+op+"'"),'f');
 sql("begin;update cloud_core.platform_operators set active=true where id='"+op+"';insert into cloud_core.platform_operator_sessions(id,operator_id,expires_at) values('"+sid+"','"+op+"',clock_timestamp()+interval '10 minutes');commit;");
