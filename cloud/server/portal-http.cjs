@@ -21,6 +21,10 @@ function createPortalHttp({readToken,getPortal,getClinical,origin}){
  return Object.freeze({
   clinicalRead(req){return wrap(async()=>{const auth=await authorized(req);const url=new URL(req.url),number=url.searchParams.get("number"),enc=url.searchParams.get("encounter");if(number!==null&&enc!==null)return json({error:"One query required"},400);const svc=getClinical();return json(enc!==null?await svc.encounter(auth,enc):await svc.read(auth,number));});},
   clinicalAction(req){return wrap(async()=>{const auth=await authorized(req),x=await body(req),svc=getClinical(),keys=Object.keys(x).sort().join(",");
+   if(x.action==="DEPARTMENT"&&keys==="action,key,op,values"){
+    const staff=(await getPortal().hospitals(auth.authorization)).find(row=>row.id===auth.hospitalId);
+    return json(await svc.department(auth,staff,x.op,x.values,x.key));
+   }
    if(x.action==="REGISTER"&&keys==="action,data")return json(await svc.register(auth,x.data),201);
    if(x.action==="CHECK_IN"&&keys==="action,data")return json(await svc.checkIn(auth,x.data),201);
    if(x.action==="TRIAGE"&&keys==="action,data,id")return json(await svc.triage(auth,x.id,x.data));
@@ -32,7 +36,7 @@ function createPortalHttp({readToken,getPortal,getClinical,origin}){
   overview(req){return wrap(async()=>{const auth=await authorized(req);return json(await getPortal().overview(auth));});},
   action(req){return wrap(async()=>{const auth=await authorized(req),x=await body(req),p=getPortal();
    const keys=Object.keys(x).sort().join(",");
-   if(x.action==="INVITE"&&keys==="action,email,first,last,role"&&["NURSE","RECEPTIONIST","DOCTOR"].includes(x.role)&&[x.first,x.last,x.email].every(v=>typeof v==="string"&&v.trim()&&v.length<=254))return json(await p.invite(auth,{...x,email:x.email.toLowerCase().trim()}),201);
+   if(x.action==="INVITE"&&keys==="action,email,first,last,role"&&["NURSE","RECEPTIONIST","DOCTOR","CASHIER","LAB_SCIENTIST","LAB_TECHNICIAN","PHARMACIST","PHYSIOTHERAPIST"].includes(x.role)&&[x.first,x.last,x.email].every(v=>typeof v==="string"&&v.trim()&&v.length<=254))return json(await p.invite(auth,{...x,email:x.email.toLowerCase().trim()}),201);
    if(x.action==="REISSUE"&&keys==="action,staffId"&&typeof x.staffId==="string"&&x.staffId.length>0&&x.staffId.length<=120)return json(await p.invite(auth,x),201);
    if(x.action==="SELECT_PLAN"&&keys==="action,code"&&typeof x.code==="string"&&x.code.length>0&&x.code.length<=80)return json(await p.selectPlan(auth,x.code));
    if(x.action==="STAFF_HOLD"&&Object.keys(x).sort().join(",")==="action,paused,staffId"&&typeof x.paused==="boolean"&&typeof x.staffId==="string"&&x.staffId.length>0&&x.staffId.length<=120)return json(await p.hold(auth,x.staffId,x.paused));
