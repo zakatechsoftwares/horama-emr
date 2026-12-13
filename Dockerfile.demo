@@ -15,49 +15,75 @@ function sql(input,provision=false){
  return r.stdout.trim();
 }
 console.log(sql(String.raw`BEGIN;
-SET LOCAL lock_timeout='4s';
-SET LOCAL search_path=pg_catalog;
-SELECT hospital_id AS h,operator_id AS op,gen_random_uuid() AS sid, (now() at time zone 'Africa/Lagos')::date AS today FROM cloud_core.hospital_onboarding WHERE requested_slug='zakatech-demo' AND hospital_id='46ddcd49-dd30-45ff-877c-0634f21fd781' AND requested_plan_code='STAGING_FREE' \gset
-UPDATE cloud_core.platform_operators SET active=true,billing_enabled=true WHERE id=:'op' AND NOT active AND NOT billing_enabled;
-INSERT INTO cloud_core.platform_operator_sessions(id,operator_id,expires_at) VALUES(:'sid',:'op',clock_timestamp()+interval '2 minutes');
 SET LOCAL ROLE zak_cloud_owner;
-DO $job$
-DECLARE src text:=pg_get_functiondef('cloud_core.issue_subscription_invoice(uuid,uuid,uuid,date,uuid)'::regprocedure);
+CREATE TABLE cloud_core.staff_access_changes(
+ seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ hospital_id uuid NOT NULL,identity_id uuid NOT NULL,staff_id text NOT NULL,
+ actor uuid NOT NULL,paused boolean NOT NULL,changed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ FOREIGN KEY(hospital_id,identity_id) REFERENCES cloud_core.memberships(hospital_id,identity_id),
+ FOREIGN KEY(hospital_id,actor) REFERENCES cloud_core.memberships(hospital_id,identity_id),CHECK(actor<>identity_id));
+CREATE INDEX staff_access_latest ON cloud_core.staff_access_changes(hospital_id,identity_id,seq DESC);
+REVOKE ALL ON cloud_core.staff_access_changes FROM PUBLIC,zak_cloud_runtime,zak_cloud_auth,zak_cloud_provision;
+ALTER TABLE cloud_core.staff_access_changes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE cloud_core.staff_access_changes FORCE ROW LEVEL SECURITY;
+CREATE POLICY access_owner ON cloud_core.staff_access_changes TO zak_cloud_owner USING (hospital_id=cloud_core.context_hospital()) WITH CHECK(hospital_id=cloud_core.context_hospital() AND actor=cloud_core.export_admin_identity());
+CREATE FUNCTION cloud_core.staff_workspace_allowed() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
+ SELECT NOT coalesce((SELECT paused FROM cloud_core.staff_access_changes WHERE hospital_id=cloud_core.context_hospital() AND identity_id=cloud_core.context_identity() ORDER BY seq DESC LIMIT 1),false)
+$$;
+REVOKE ALL ON FUNCTION cloud_core.staff_workspace_allowed() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cloud_core.staff_workspace_allowed() TO zak_cloud_runtime;
+CREATE POLICY staff_workspace_gate ON cloud_core.memberships AS RESTRICTIVE FOR SELECT TO zak_cloud_runtime USING(cloud_core.staff_workspace_allowed());
+CREATE FUNCTION cloud_core.staff_holds() RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
 BEGIN
- IF position('plan:=o.requested_plan_code;' in src)=0 THEN RAISE EXCEPTION 'unexpected invoice version';END IF;
- EXECUTE replace(replace(src,'FUNCTION cloud_core.issue_subscription_invoice(','FUNCTION cloud_core.demo_first_invoice('),'plan:=o.requested_plan_code;', $patch$IF p_hospital<>'46ddcd49-dd30-45ff-877c-0634f21fd781' OR o.requested_plan_code<>'STAGING_FREE' THEN RAISE EXCEPTION 'demo only';END IF; plan:='DEMO_MONTHLY_V1';$patch$);
-END $job$;
-REVOKE ALL ON FUNCTION cloud_core.demo_first_invoice(uuid,uuid,uuid,date,uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION cloud_core.demo_first_invoice(uuid,uuid,uuid,date,uuid) TO zak_cloud_provision;
+ IF cloud_core.export_admin_identity() IS NULL THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501';END IF;
+ RETURN (SELECT coalesce(jsonb_agg(staff_id),'[]'::jsonb) FROM (SELECT DISTINCT ON(identity_id) staff_id,paused FROM cloud_core.staff_access_changes WHERE hospital_id=cloud_core.context_hospital() ORDER BY identity_id,seq DESC) q WHERE paused);
+END $$;
+CREATE FUNCTION cloud_core.set_staff_hold(target text,hold boolean) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
+DECLARE h uuid:=cloud_core.context_hospital();a uuid:=cloud_core.export_admin_identity();e cloud_core.platform_staff_events%ROWTYPE;
+BEGIN
+ IF a IS NULL OR NOT EXISTS(SELECT 1 FROM cloud_core.hospitals WHERE id=h AND status='ACTIVE') THEN RAISE EXCEPTION 'Active administrator required' USING ERRCODE='42501';END IF;
+ IF hold IS NULL OR length(coalesce(target,'')) NOT BETWEEN 1 AND 120 THEN RAISE EXCEPTION 'Invalid request' USING ERRCODE='22023';END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended(h::text||target,0));
+ SELECT * INTO e FROM cloud_core.platform_staff_events WHERE hospital_id=h AND staff_id=target ORDER BY recorded_at DESC,id DESC LIMIT 1;
+ IF NOT FOUND OR e.action<>'LINKED' OR e.identity_id=a OR e.native_role IN ('ADMIN','PROPRIETOR') THEN RAISE EXCEPTION 'Linked non-admin required' USING ERRCODE='P0002';END IF;
+ IF hold IS DISTINCT FROM coalesce((SELECT paused FROM cloud_core.staff_access_changes WHERE hospital_id=h AND identity_id=e.identity_id ORDER BY seq DESC LIMIT 1),false) THEN
+ INSERT INTO cloud_core.staff_access_changes(hospital_id,identity_id,staff_id,actor,paused) VALUES(h,e.identity_id,target,a,hold);
+ END IF;
+ RETURN jsonb_build_object('paused',hold);
+END $$;
+REVOKE ALL ON FUNCTION cloud_core.staff_holds(),cloud_core.set_staff_hold(text,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cloud_core.staff_holds(),cloud_core.set_staff_hold(text,boolean) TO zak_cloud_runtime;
 RESET ROLE;
+SELECT status,plan_code,period_end FROM cloud_core.subscriptions WHERE hospital_id='46ddcd49-dd30-45ff-877c-0634f21fd781';
+SAVEPOINT test_staff;
+SELECT h.id AS h,o.operator_id AS op,gen_random_uuid() AS os,gen_random_uuid() AS si,gen_random_uuid() AS ss,m.identity_id AS ai,gen_random_uuid() AS staff FROM cloud_core.hospitals h join cloud_core.hospital_onboarding o on h.id=o.hospital_id join cloud_core.memberships m on m.hospital_id=h.id WHERE h.slug='isolation-test' AND m.role='HOSPITAL_ADMIN' AND m.active \gset
+UPDATE cloud_core.platform_operators SET active=true WHERE id=:'op';
+INSERT INTO cloud_core.platform_operator_sessions(id,operator_id,expires_at) VALUES(:'os',:'op',now()+interval '5 minutes');
+INSERT INTO cloud_core.identities(id,email) VALUES(:'staff','rollback-nurse@example.invalid');
+INSERT INTO cloud_core.sessions(id,identity_id,expires_at) VALUES(:'si',:'ai',now()+interval '5 minutes'),(:'ss',:'staff',now()+interval '5 minutes');
 SET LOCAL SESSION AUTHORIZATION zak_staging_provision;
-SELECT cloud_core.publish_plan_version(:'op',:'sid','DEMO_MONTHLY','Demo monthly · fictional NGN 1200',0,120000,'Staging simulation only');
+SELECT cloud_core.link_onboarded_staff(:'op',:'os',:'h',:'staff','{"email":"rollback-nurse@example.invalid","firstName":"Fictional","lastName":"Nurse","role":"NURSE","reference":"Rollback test"}',gen_random_uuid());
 RESET SESSION AUTHORIZATION;
-SAVEPOINT renewal;
-INSERT INTO cloud_core.subscriptions(hospital_id,plan_code,status,period_start,period_end) VALUES(:'h','DEMO_MONTHLY_V1','ACTIVE',(:'today'::date-interval '1 month') AT TIME ZONE 'Africa/Lagos',:'today'::timestamp AT TIME ZONE 'Africa/Lagos');
-SET LOCAL SESSION AUTHORIZATION zak_staging_provision;
-SELECT 1/((cloud_core.read_subscription_status(:'op',:'sid',:'h')->>'status'='GRACE')::int);
-SELECT cloud_core.issue_subscription_invoice(:'op',:'sid',:'h',:'today',gen_random_uuid())->>'id' AS renewal_id \gset
-SELECT cloud_core.attest_subscription_receipt(:'op',:'sid',:'h',:'renewal_id',120000,'SIM-RENEW','Rollback test',gen_random_uuid());
-SELECT 1/((cloud_core.read_subscription_status(:'op',:'sid',:'h')->>'status'='ACTIVE')::int);
-ROLLBACK TO renewal;
-SET LOCAL SESSION AUTHORIZATION zak_staging_provision;
-SELECT cloud_core.demo_first_invoice(:'op',:'sid',:'h',:'today',gen_random_uuid())->>'id' AS inv \gset
-SAVEPOINT sandbox_test;
-SELECT cloud_core.prepare_monnify_sandbox(:'op',:'sid',:'h',:'inv')->>'reference' AS ref \gset
-SELECT cloud_core.confirm_monnify_sandbox(:'op',:'sid',:'h',:'inv',:'ref','MNFY|DEMO|123','https://sandbox.sdk.monnify.com/checkout/SYNTHETIC');
-SELECT cloud_core.record_monnify_sandbox_verified(:'op',:'sid',:'h',:'inv',:'ref','MNFY|DEMO|123',120000);
-SELECT 1/((cloud_core.read_subscription_status(:'op',:'sid',:'h')->>'status'='NOT_STARTED')::int);
-ROLLBACK TO sandbox_test;
-SELECT gen_random_uuid() AS rid \gset
-SELECT cloud_core.attest_subscription_receipt(:'op',:'sid',:'h',:'inv',120000,'SIMULATED-DEMO-ONLY','Fictional staging receipt. No money received.',:'rid');
-SELECT 1/((cloud_core.attest_subscription_receipt(:'op',:'sid',:'h',:'inv',120000,'SIMULATED-DEMO-ONLY','Fictional staging receipt. No money received.',:'rid')->>'replayed')::boolean::int);
-SELECT cloud_core.read_subscription_status(:'op',:'sid',:'h');
-RESET SESSION AUTHORIZATION;
-SELECT 1/((cloud_core.commercial_status('ACTIVE',now(),now()+interval '168 hours')='PAST_DUE')::int);
-DROP FUNCTION cloud_core.demo_first_invoice(uuid,uuid,uuid,date,uuid);
-UPDATE cloud_core.platform_operator_sessions SET revoked_at=clock_timestamp() WHERE id=:'sid';
-UPDATE cloud_core.platform_operators SET active=false,billing_enabled=false WHERE id=:'op';
+SELECT staff_id AS target FROM cloud_core.platform_staff_events WHERE identity_id=:'staff' \gset
+SET LOCAL SESSION AUTHORIZATION zak_staging_runtime;
+SET LOCAL zakatech.hospital_id=:'h';
+SET LOCAL zakatech.identity_id=:'ai';
+SET LOCAL zakatech.session_id=:'si';
+SELECT cloud_core.set_staff_hold(:'target',true);
+SELECT 1/((cloud_core.staff_holds() ? :'target')::int);
+SET LOCAL zakatech.identity_id=:'staff';
+SET LOCAL zakatech.session_id=:'ss';
+SELECT 1/((count(*)=0)::int) FROM cloud_core.memberships;
+DO $ BEGIN PERFORM cloud_core.set_staff_hold('forbidden',false);RAISE EXCEPTION 'non-admin allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END $;
+SET LOCAL zakatech.identity_id=:'ai';
+SET LOCAL zakatech.session_id=:'si';
+SELECT cloud_core.set_staff_hold(:'target',false);
+SELECT 1/((cloud_core.staff_holds()='[]'::jsonb)::int);
+SET LOCAL zakatech.identity_id=:'staff';
+SET LOCAL zakatech.session_id=:'ss';
+SELECT 1/((count(*)=1)::int) FROM cloud_core.memberships;
+ROLLBACK TO test_staff;
+SELECT 'STAFF TESTS PASSED';
 COMMIT;`));console.log('COMMITTED');
 JS
 CMD ["node","setup.cjs"]
