@@ -101,5 +101,6 @@
   "cloud/sql/103_admin_branding.sql",
   "cloud/sql/104_lab_templates.sql",
   "cloud/sql/105_hmo_imaging.sql",
-  "cloud/sql/106_document_fees.sql"
+  "cloud/sql/106_document_fees.sql",
+  "cloud/sql/107_lab_review_whitespace.sql"
 ]

@@ -912,6 +912,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/104_lab_templates.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/105_hmo_imaging.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/106_document_fees.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/107_lab_review_whitespace.sql
           node cloud/tests/operator-factor.cjs
           node cloud/tests/operator-dashboard.cjs
       - name: Test administrator portal authorization and HTTP boundary
