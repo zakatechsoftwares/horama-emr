@@ -1,0 +1,28 @@
+FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client ca-certificates && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY cloud/scripts/ cloud/scripts/
+COPY cloud/*.json cloud/
+COPY cloud/sql/ cloud/sql/
+COPY packages/emr-backend/prisma/baseline-v1/ packages/emr-backend/prisma/baseline-v1/
+RUN cat > /app/init.cjs <<'JS'
+const fs=require('fs'), crypto=require('crypto'), {execFileSync}=require('child_process'), e=process.env;
+const config='/private/install.json';
+if(e.RAILWAY_SERVICE_ID!=='ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9' || e.RAILWAY_ENVIRONMENT_ID!=='8191156f-0889-4eac-b9ef-3872603d7832' || e.CLOUD_STAGING_PRIVATE_HOST!=='postgres-n8lf.railway.internal'|| !fs.existsSync('/private') || fs.existsSync(config)) throw Error('Unexpected target or already initialized');
+const key=crypto.createPublicKey(Buffer.from(e.TRANSFER_PUBLIC,'base64'));
+const host=e.CLOUD_STAGING_EXPECTED_HOST;
+if(!/^[a-z0-9-]+\.proxy\.rlwy\.net$/.test(host)||!/^\d+$/.test(e.DB_PORT))throw Error('Check proxy address');
+e.CLOUD_STAGING_ADMIN_URL='postgresql://postgres:'+encodeURIComponent(e.DB_PASS)+'@'+host+':'+e.DB_PORT+'/zakatech_cloud_staging';
+delete e.DB_PASS;
+e.CLOUD_STAGING_CONFIG_FILE=config;
+const run=flag=>execFileSync(process.execPath,['cloud/scripts/bootstrap-staging.cjs',flag],{stdio:'inherit'});
+run('--check');
+if(e.CLOUD_STAGING_CONFIRM!=='INITIALIZE_EMPTY_CLOUD_STAGING')process.exit(0);
+run('--apply');
+const {frontend,offlineProvisioning}=JSON.parse(fs.readFileSync(config));
+fs.writeFileSync('/private/provision.json',JSON.stringify(offlineProvisioning),{mode:0o600,flag:'wx'});
+const secret=crypto.randomBytes(32),iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',secret,iv);
+const encrypted=Buffer.concat([crypto.publicEncrypt({key,oaepHash:'sha256'},secret),iv,cipher.update(JSON.stringify(frontend)),cipher.final(),cipher.getAuthTag()]).toString('base64');
+for(let i=0;i<encrypted.length;i+=700)console.log('SEALED-'+i+' '+encrypted.slice(i,i+700));
+JS
+CMD ["node","init.cjs"]
