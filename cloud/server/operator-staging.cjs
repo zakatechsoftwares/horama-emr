@@ -1,4 +1,3 @@
-// Run behind a dedicated TLS reverse proxy. The MFA adapter posts its single-use signed assertion to /session on this origin.
 const http=require('node:http'),{PrismaClient}=require('@prisma/client');
 const {createAuthentication}=require('./authentication.cjs'),{createProvisioning}=require('./provisioning.cjs'),{createMonnifySandbox}=require('./monnify-sandbox.cjs'),{dashboard}=require('./operator-dashboard.cjs');
 const e=process.env,origin=e.OPERATOR_ORIGIN;
@@ -7,12 +6,15 @@ function client(name,role){
  if(u.username!==role||u.hostname!=='postgres-n8lf.railway.internal'||u.pathname!=='/zakatech_cloud_staging')throw Error('Dedicated staging database role required');
  return new PrismaClient({datasourceUrl:u.href});
 }
-const auth=client('CLOUD_AUTH_DATABASE_URL','zak_staging_auth'),provision=client('CLOUD_PROVISION_DATABASE_URL','zak_staging_provision');
-const tenantSecret=e.CLOUD_TENANT_SECRET,operatorSecret=e.CLOUD_OPERATOR_SECRET;
-const authentication=createAuthentication(auth,{issuer:e.OPERATOR_MFA_ISSUER,publicKey:e.OPERATOR_MFA_PUBLIC_KEY.replaceAll('\\n','\n'),keyId:e.OPERATOR_MFA_KEY_ID,tenantSecret,operatorSecret});
+const auth=client('OPERATOR_AUTH_URL','zak_ops_auth'),provision=client('OPERATOR_PROVISION_URL','zak_ops_provision');
+const crypto=require('node:crypto');
+const tenantSecret=crypto.randomBytes(48).toString('hex'),operatorSecret=e.OPERATOR_SECRET;
+const {privateKey,publicKey}=crypto.generateKeyPairSync('rsa',{modulusLength:3072,publicKeyEncoding:{type:'spki',format:'pem'}});
+const authentication=createAuthentication(auth,{issuer:origin,publicKey,keyId:'ops-v1',tenantSecret,operatorSecret});
 const provisioning=createProvisioning(provision,{secret:operatorSecret,tenantSecret});
 const gateway=e.MONNIFY_SANDBOX_API_KEY?createMonnifySandbox({apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SANDBOX_SECRET_KEY,contractCode:e.MONNIFY_SANDBOX_CONTRACT_CODE,redirectUrl:origin+'/',provisioning}):null;
-const handle=dashboard({origin,tenantOrigin:'https://zakatech-hms.up.railway.app',authentication,provisioning,gateway});
+const app=dashboard({origin,tenantOrigin:'https://zakatech-hms.up.railway.app',authentication,provisioning,gateway});
+const handle=require('./operator-gate.cjs').gate({origin,tenant:'https://zakatech-hms.up.railway.app',authentication,auth,provision,handle:app,privateKey,env:e});
 http.createServer(async(req,res)=>{
  try{
   if(!['GET','POST'].includes(req.method)||req.url.startsWith('//')){res.writeHead(400).end();return}
