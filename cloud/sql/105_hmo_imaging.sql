@@ -1,7 +1,7 @@
 BEGIN;
 ALTER TABLE cloud_emr.investigations ADD COLUMN cloud_imaging_started_at timestamp;
 SET LOCAL ROLE zak_cloud_owner;
-DO $
+DO $$
 DECLARE s text; needle text:=$field$SET status='IN_PROGRESS',"techId"=rad,$field$;
 BEGIN
  SELECT pg_get_functiondef('cloud_emr.radiology(text,jsonb,uuid)'::regprocedure) INTO s;
