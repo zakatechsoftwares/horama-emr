@@ -2,7 +2,7 @@
 -- Each existing definition is rewritten in place by an exact, single-occurrence text replacement of its role list,
 -- so nothing else in those functions changes. The migration aborts if any expected text is missing or repeated.
 BEGIN;
-SET LOCAL ROLE zak_cloud_owner;
+-- Helper is created before switching role (the owner role cannot create temporary objects on staging).
 CREATE FUNCTION pg_temp.patch_function(fn regprocedure,old text,new text) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE def text:=pg_get_functiondef(fn);n int;
 BEGIN
@@ -10,6 +10,7 @@ BEGIN
  IF n<>1 THEN RAISE EXCEPTION 'Expected one occurrence in %, found %',fn,n;END IF;
  EXECUTE replace(def,old,new);
 END $$;
+SET LOCAL ROLE zak_cloud_owner;
 SELECT pg_temp.patch_function('cloud_core.link_onboarded_staff(uuid,uuid,uuid,uuid,jsonb,uuid)',
  $x$WHEN 'PHYSIOTHERAPIST' THEN 'STAFF' END$x$,$x$WHEN 'PHYSIOTHERAPIST' THEN 'STAFF' WHEN 'ACCOUNTANT' THEN 'STAFF' WHEN 'RADIOLOGIST' THEN 'STAFF' END$x$);
 SELECT pg_temp.patch_function('cloud_core.staff_password_lookup(text,text,text)',

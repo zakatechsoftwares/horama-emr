@@ -96,6 +96,7 @@ END $$;
 REVOKE ALL ON FUNCTION cloud_emr.finance_office(text,jsonb,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cloud_emr.finance_office(text,jsonb,uuid) TO zak_cloud_runtime;
 -- Accountants also see the finance overview (090), through the same view-scoped policies.
+RESET ROLE;
 CREATE FUNCTION pg_temp.patch_function(fn regprocedure,old text,new text) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE def text:=pg_get_functiondef(fn);n int;
 BEGIN
@@ -103,6 +104,7 @@ BEGIN
  IF n<>1 THEN RAISE EXCEPTION 'Expected one occurrence in %, found %',fn,n;END IF;
  EXECUTE replace(def,old,new);
 END $$;
+SET LOCAL ROLE zak_cloud_owner;
 SELECT pg_temp.patch_function('cloud_emr.finance_summary()',$x$IF cloud_core.hmo_admin() IS NULL THEN RAISE EXCEPTION 'Hospital administrator required'$x$,$x$IF cloud_core.finance_staff() IS NULL THEN RAISE EXCEPTION 'Hospital administrator or accountant required'$x$);
 ALTER POLICY admin_finance_invoice_read ON cloud_emr.invoices USING(hospital_id=(SELECT cloud_core.context_hospital()) AND (SELECT current_setting('zakatech.view',true))='finance_summary' AND (SELECT cloud_core.finance_staff()) IS NOT NULL);
 ALTER POLICY admin_finance_payment_read ON cloud_emr.payments USING(hospital_id=(SELECT cloud_core.context_hospital()) AND (SELECT current_setting('zakatech.view',true))='finance_summary' AND (SELECT cloud_core.finance_staff()) IS NOT NULL);
