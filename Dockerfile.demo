@@ -23,7 +23,7 @@ const existing=sql("select id from cloud_core.subscription_invoices i where hosp
 if(existing)assert.match(existing,/^[a-f0-9-]{36}$/);
 const actor=args+",'"+A+"'";
 const bill=existing?"'"+existing+"'":"(cloud_core.issue_subscription_invoice("+actor+",(now() at time zone 'Africa/Lagos')::date,gen_random_uuid())->>'id')::uuid";
-const cmd="BEGIN; update cloud_core.platform_operators set active=true where id='"+op+"';insert into cloud_core.platform_operator_sessions(id,operator_id,expires_at) values('"+sid+"','"+op+"',clock_timestamp()+interval '2 minutes');SET LOCAL SESSION AUTHORIZATION zak_staging_provision;"+
+const cmd="BEGIN; update cloud_core.platform_operators set active=true,billing_enabled=true where id='"+op+"';insert into cloud_core.platform_operator_sessions(id,operator_id,expires_at) values('"+sid+"','"+op+"',clock_timestamp()+interval '2 minutes');SET LOCAL SESSION AUTHORIZATION zak_staging_provision;"+
 "select cloud_core.read_subscription_status("+actor+")->>'status';"+
 "DO $$ declare inv uuid:="+bill+"; req uuid:=gen_random_uuid();x jsonb;y jsonb;begin "+
 "x:=cloud_core.attest_subscription_receipt("+actor+",inv,120000,'FICTIONAL-ROLLBACK-"+tag+"','Synthetic QA only',req);"+
