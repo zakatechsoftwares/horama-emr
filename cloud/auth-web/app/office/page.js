@@ -10,6 +10,10 @@ export default function Office(){
  const [week,setWeek]=useState(null),[from,setFrom]=useState(null),[mine,setMine]=useState(null),[notes,setNotes]=useState(null),[msg,setMsg]=useState(""),[cell,setCell]=useState(null),[dept,setDept]=useState("");
  async function load(f=from){setError("");try{const w=await call("roster.week",f?{from:f}:{});setWeek(w);setFrom(w.from);setMine(await call("roster.mine"));setNotes(await call("handover.list"));}catch(e){setError(e.message);}}
  useEffect(()=>{if(staff)load(null);},[staff]);
+ const ready=Boolean(notes);
+ useEffect(()=>{
+  if(ready&&new URLSearchParams(location.search).get("section")==="handovers")document.getElementById("handovers")?.scrollIntoView();
+ },[ready]);
  const days=week?Array.from({length:7},(_,i)=>{const d=new Date(week.from+"T12:00:00");d.setDate(d.getDate()+i);return iso(d);}):[];
  const shift=(sid,day)=>week.shifts.find(s=>s.staffId===sid&&s.date===day);
  const move=n=>{const d=new Date(week.from+"T12:00:00");d.setDate(d.getDate()+7*n);load(iso(d));};
@@ -28,7 +32,7 @@ export default function Office(){
     <label>Hours (optional)<input name="shiftHours" maxLength={40} defaultValue={cell.entry?.shiftHours||""} placeholder="08:00–14:00"/></label><label>Remarks (optional)<input name="remarks" maxLength={500} defaultValue={cell.entry?.remarks||""}/></label></div>
     <datalist id="depts">{depts.map(x=><option key={x} value={x}/>)}</datalist>
     <div className="actions"><button disabled={busy}>Save shift</button>{cell.entry&&<button type="button" className="secondary" disabled={busy} onClick={()=>write("roster.clear",{rosterId:cell.entry.rosterId},"Clear this shift?")}>Clear</button>}<button type="button" className="secondary" onClick={()=>setCell(null)}>Cancel</button></div></form></section>}
-  <section className="panel no-print"><h2>Shift handover</h2>
+  <section id="handovers" className="panel no-print" style={{scrollMarginTop:"calc(var(--header-height) + 16px)"}}><h2>Shift handover</h2>
    <form onSubmit={e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.currentTarget));write("handover.submit",v,"Submit this handover for "+v.department+"?").then(()=>e.target.reset());}}><div className="grid">
     <label>Shift ending<select name="shift" defaultValue="MORNING">{SHIFTS.slice(0,5).map(x=><option key={x} value={x}>{lc(x)}</option>)}</select></label><label>Department<input name="department" required minLength={2} maxLength={100} list="depts"/></label></div>
     <label>Handover notes (patients to watch, pending tasks, equipment)<textarea name="notes" required minLength={5} maxLength={12000} rows={5}/></label><button disabled={busy||!staff}>Submit handover</button></form>

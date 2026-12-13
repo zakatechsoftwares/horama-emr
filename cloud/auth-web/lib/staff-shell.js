@@ -34,12 +34,35 @@ const NAV={
  LAB_TECHNICIAN:[["/worklist","Lab worklist","🏠"],["/laboratory","Enter structured result","🔬"]],LAB_SCIENTIST:[["/worklist","Lab worklist","📊"],["/laboratory","Enter structured result","🔬"]],
  PHARMACIST:[["/worklist","Pharmacy worklist","🏠"],["/setup","Drugs and stock","📦"]],CASHIER:[["/worklist","Cashier worklist","🏠"],["/hmo","HMO claims","🏥"]],
  RECEPTIONIST:[["/reception","Reception","🏠"],["/clinical","Register and check in","➕"],["/hmo","HMO desk","🏥"],["/documents","Print documents","📜"],["/messages","WhatsApp","💬"]],
- ADMIN:[["/setup","Hospital setup","⚙️"],["/laboratory","Lab report templates","🧪"],["/finance","Finance","📈"],["/accounts","Payroll and expenses","💸"],["/hmo","HMO","🏥"],["/documents","Documents","📜"],["/messages","WhatsApp","💬"],["/reception","Reception","🏠"],["/clinical","Register and check in","➕"]],
+ PROPRIETOR:[["/setup","Hospital setup","⚙️"],["/laboratory","Lab report templates","🧪"],["/finance","Finance","📈"],["/accounts","Payroll and expenses","💸"],["/hmo","HMO","🏥"],["/documents","Documents","📜"],["/messages","WhatsApp","💬"],["/reception","Reception","🏠"],["/clinical","Register and check in","➕"]],
  PHYSIOTHERAPIST:[],
  ACCOUNTANT:[["/accounts","Payroll and expenses","💸"],["/finance","Finance","📈"]],
  RADIOLOGIST:[["/radiology","Radiology worklist","🩻"]],
 };
-NAV.PROPRIETOR=NAV.ADMIN;
+
+const ADMIN_NAV=[
+ ["/hospital","Dashboard","🏠"],
+ ["/hospital?section=staff","Staff Users","👥"],
+ ["/setup?section=services","Service Prices","💲"],
+ ["/departments?op=config.list","HMO Companies","🏥"],
+ ["/setup?section=wards","Wards & Beds","🛏️"],
+ ["/setup?section=rooms","Theater Rooms","🔪"],
+ ["/finance","Service Analytics","🧾"],
+ ["/hospital?section=settings","Settings","⚙️"],
+ ["/office","Duty Roster","📅"],
+ ["/office?section=handovers","Handovers","📋"],
+];
+const ADMIN_TOOLS=[
+ ["/reception","Reception","🏠"],
+ ["/clinical","Register and check in","➕"],
+ ["/hmo","HMO Desk","🏥"],
+ ["/laboratory","Lab report templates","🧪"],
+ ["/accounts","Payroll and expenses","💸"],
+ ["/documents","Documents","📜"],
+ ["/messages","WhatsApp","💬"],
+ ["/setup?section=drugs","Drugs and stock","📦"],
+ ["/departments","All tasks","🗂️"],
+];
 const ROLE_LABEL={RECEPTIONIST:"Health Record Officer",LAB_SCIENTIST:"Laboratory Scientist",ADMIN:"Administrator"};
 const roleLabel=r=>ROLE_LABEL[r]||String(r||"").toLowerCase().replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
 // Role menu shown on every staff screen. Loads the membership itself when only the hospital id is known.
@@ -56,36 +79,62 @@ export function useModule(staff,op){
 }
 // Loads the membership when a page only knows the hospital id from the address bar.
 function useMember(staff,hospital){
- const [member,setMember]=useState(staff||null);
- useEffect(()=>{if(staff){setMember(staff);return;}const h=hospital||new URLSearchParams(location.search).get("hospital");if(!h)return;
-  fetch("/api/cloud/hospitals",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>setMember(v?.hospitals?.find(x=>x.id===h)||null)).catch(()=>{});},[staff,hospital]);
- return member;
+ const [member,setMember]=useState(null);
+ useEffect(()=>{
+  if(staff)return;
+  const h=hospital||new URLSearchParams(location.search).get("hospital");
+  if(!h){setMember(null);return;}
+  const controller=new AbortController();
+  setMember(null);
+  fetch("/api/cloud/hospitals",{cache:"no-store",signal:controller.signal}).then(r=>r.ok?r.json():null)
+   .then(v=>{if(!controller.signal.aborted)setMember(v?.hospitals?.find(x=>x.id===h)||null);}).catch(()=>{});
+  return ()=>controller.abort();
+ },[staff,hospital]);
+ return staff||member;
 }
 // Kept for pages that still render their own layout; the sidebar in Shell replaces it.
 export function RoleNav(){return null;}
 const hover=()=>typeof window!=="undefined"&&window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 769px)").matches;
 // Staff layout matching the Enterprise app: a slide-out sidebar (opens on hover or the ☰ button) and a sticky top bar.
-export function Shell({title,subtitle,staff,hospital,children}){
+export function Shell({title,subtitle,staff,hospital,navSection,children}){
  const member=useMember(staff,hospital),[open,setOpen]=useState(false),[today,setToday]=useState("");
  useEffect(()=>setToday(new Date().toLocaleDateString("en-GB",{timeZone:"Africa/Lagos",weekday:"short",day:"numeric",month:"short",year:"numeric"})),[]);
- const here=usePathname(),q=member?"?hospital="+encodeURIComponent(member.id):"";
+ const here=usePathname(),[search,setSearch]=useState("");
+ const admin=member?.staffRole==="ADMIN";
  const links=member?[...(NAV[member.staffRole]||[]),["/office","Duty roster and handover","📅"],["/departments","All tasks","🗂️"]]:[];
  const name=member?.name||"Zakatech EMR Cloud";
- useEffect(()=>{setOpen(false);},[here]);
+ useEffect(()=>{setOpen(false);setSearch(location.search);},[here]);
  useEffect(()=>{
   if(!open)return;
   function closeMenu(event){if(event.key==="Escape")setOpen(false);}
   document.addEventListener("keydown",closeMenu);
   return ()=>document.removeEventListener("keydown",closeMenu);
  },[open]);
+ const current=new URLSearchParams(search);
+ if(navSection)current.set("section",navSection);
+ const groups=admin?[["Navigation",ADMIN_NAV.filter(([href])=>!href.startsWith("/hospital?")||member.membershipRole==="HOSPITAL_ADMIN")],["Cloud tools",ADMIN_TOOLS]]:[["Navigation",links]];
+ function renderLink([href,label,icon]){
+  const [path,query]=href.split("?");
+  const params=new URLSearchParams(query);
+  const samePath=here===path||here?.startsWith(path+"/");
+  let active=samePath;
+  if(admin){
+   if(query)active=samePath&&[...params].every(([key,value])=>(current.get(key)||(path==="/setup"&&key==="section"?"services":null))===value);
+   else if(path==="/office"||path==="/hospital")active=samePath&&!current.has("section");
+   else if(path==="/departments")active=samePath&&current.get("op")!=="config.list";
+  }
+  params.set("hospital",member.id);
+  const Tag=admin?"a":Link;
+  return <Tag key={href} className="nav-link" href={path+"?"+params} aria-current={active?"page":undefined} onClick={()=>setOpen(false)}><span className="nav-icon" aria-hidden="true">{icon}</span>{label}</Tag>;
+ }
  return <div className={"dashboard-layout"+(open?" sidebar-open":"")}>
   {open&&<div className="sidebar-overlay" onClick={()=>setOpen(false)}/>}
   <aside className={"sidebar"+(open?" open":"")} aria-label="Staff menu" onMouseEnter={()=>{if(hover())setOpen(true)}} onMouseLeave={()=>{if(hover())setOpen(false)}}>
    <div className="sidebar-brand"><div className="sidebar-logo" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</div>
     <div><div className="sidebar-name">{name}</div><div className="sidebar-edition">Medical Records System</div></div></div>
    {member&&<div className="sidebar-user"><span className="badge badge-teal" style={{fontSize:".65rem"}}>{roleLabel(member.staffRole)}</span></div>}
-   <nav className="sidebar-nav"><div className="sidebar-heading">Navigation</div>
-    {links.map(([href,label,icon])=><Link key={href} className="nav-link" href={href+q} aria-current={here===href||here.startsWith(href+"/")?"page":undefined}><span className="nav-icon" aria-hidden="true">{icon}</span>{label}</Link>)}
+   <nav className="sidebar-nav">
+    {groups.map(([heading,items])=><div key={heading}><div className="sidebar-heading">{heading}</div>{items.map(renderLink)}</div>)}
    </nav>
    <div className="sidebar-foot">
     <a className="button secondary" href="/hospital">🏥 Change hospital</a>

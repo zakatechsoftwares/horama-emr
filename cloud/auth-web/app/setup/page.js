@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {useStaff,useTask,Shell,when,naira} from "../../lib/staff-shell.js";
-const TABS=[["services","Price list"],["wards","Wards and beds"],["rooms","Theatre rooms"],["drugs","Drugs and stock"],["staff","Staff"]];
+const TABS=[["services","Service Prices"],["wards","Wards & Beds"],["rooms","Theater Rooms"],["drugs","Drugs and stock"],["staff","Staff"]];
 const label=s=>String(s||"").replaceAll("_"," ").toLowerCase().replace(/^./,c=>c.toUpperCase());
 export default function Setup(){
  const [staff,error,setError]=useStaff(["ADMIN","PROPRIETOR","PHARMACIST"]);
@@ -10,7 +10,13 @@ export default function Setup(){
  const pharm=staff?.staffRole==="PHARMACIST";
  const pending=useRef(null);
  async function load(){try{setD(await run("setup.list"));}catch(e){setError(e.message);}}
- useEffect(()=>{if(staff){if(staff.staffRole==="PHARMACIST")setTab("drugs");load();}},[staff]);
+ useEffect(()=>{
+  if(!staff)return;
+  const section=new URLSearchParams(location.search).get("section");
+  if(staff.staffRole==="PHARMACIST")setTab("drugs");
+  else if(TABS.some(([key])=>key===section))setTab(section);
+  load();
+ },[staff]);
  async function save(task,data,confirmText){
   if(confirmText&&!window.confirm(confirmText))return false;
   const sig=JSON.stringify([task,data]);if(pending.current?.sig!==sig)pending.current={sig,key:crypto.randomUUID()};
@@ -24,7 +30,7 @@ export default function Setup(){
  const f=e=>{e.preventDefault();return Object.fromEntries(new FormData(e.currentTarget));};
  const nurses=(d?.staff||[]).filter(s=>s.role==="NURSE"&&s.active);
  const today=new Date().toISOString().slice(0,10);
- return <Shell title={pharm?"Drugs and stock":"Hospital setup"} staff={staff}>
+ return <Shell title={staff?.staffRole==="ADMIN"?(TABS.find(([key])=>key===tab)?.[1]||"Hospital setup"):pharm?"Drugs and stock":"Hospital setup"} staff={staff} navSection={tab}>
   <section className="panel"><p className="eyebrow">{staff?.name||"Hospital"}</p><p className="muted">Configure what this hospital offers. Every change is recorded in the audit log. Staging only — use fictional prices and stock.</p>
    <nav className="actions" aria-label="Setup sections">{TABS.filter(([k])=>!pharm||k==="drugs").map(([k,l])=><button key={k} className={tab===k?"":"secondary"} aria-pressed={tab===k} onClick={()=>{setTab(k);setEdit(null);setMsg("");}}>{l}</button>)}</nav></section>
   {error&&<p role="alert" className="panel">{error}</p>}{msg&&<p role="status" className="panel">{msg}</p>}
