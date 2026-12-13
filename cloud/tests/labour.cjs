@@ -25,11 +25,11 @@ const {createLabour}=require("../server/labour.cjs"),labour=createLabour(db,{sec
 async function main(){
  const dept=require('../server/departments.cjs').departments(db,{secret});
  const tasks=require('../server/department-actions.json').flatMap(g=>g.actions);
- function submit(auth,staffRole,op,data,rows){
+ function submit(auth,staffRole,op,data,rows,key=randomUUID()){
   const task=tasks.find(t=>t.op===op),pack=(fields,row)=>fields.map(f=>row[f.split(':')[0]]??null);
   const values=pack(task.fields,data);
   if(task.repeat)values.push(rows.map(row=>pack(task.repeat,row)));
-  return dept(auth,{staffRole,status:'ACTIVE'},op,values,randomUUID());
+  return dept(auth,{staffRole,status:'ACTIVE'},op,values,key);
  }
  const a=actor(81,A),b=actor(82,B),na=actor(90,A),nb=actor(91,B),da=actor(92,A),docB=actor(93,B),other=actor(94,A),cash=actor(86,A);
  async function setup(reg,nurse,doc,free,wardId,bedId,count){
@@ -63,7 +63,9 @@ async function main(){
  const form={labourId:ra.id,observationAt:obs.observationAt,...obs.findings};
  await assert.rejects(()=>submit(cash,'CASHIER','labour.observe',form,[{fhrBaseline:140}]),e=>e.status===403);
  await assert.rejects(()=>submit(na,'NURSE','labour.observe',form,[{},{}]),e=>e.status===400);
- const first=await submit(na,'NURSE','labour.observe',form,[{fhrBaseline:140},{fetalPosition:'OA'}]);assert.equal(first.alertsEvaluated,false);assert.equal(first.hourNumber,0);
+ const twins=[{fhrBaseline:140},{fetalPosition:'OA'}];
+ const first=await submit(na,'NURSE','labour.observe',form,twins,obs.requestId);assert.equal(first.alertsEvaluated,false);assert.equal(first.hourNumber,0);
+ await assert.rejects(()=>submit(na,'NURSE','labour.observe',form,twins,obs.requestId),e=>e.status===409);
  await assert.rejects(()=>labour.observe(na,ra.id,obs),e=>e.status===409);
  await submit(nb,'NURSE','labour.observe',{labourId:rb.id,observationAt:obs.observationAt,stage:'ACTIVE_FIRST'},[{fhrBaseline:138}]);
  const {createLCGShadow}=require("../server/lcg-shadow.cjs"),lcg=createLCGShadow(db,{secret});
