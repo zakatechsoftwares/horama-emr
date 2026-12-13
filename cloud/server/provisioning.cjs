@@ -28,6 +28,12 @@ function createProvisioning(db,{secret,tenantSecret}){
   sandboxVerified(header,h,i,r,t,a){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.record_monnify_sandbox_verified(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${field(r,100)},${field(t,250)},${kobo(a)}::bigint) AS result`);},
   invite(header,h,i,issuer,reference){const p=authenticate(header),token=randomBytes(32).toString("base64url"),hash=createHash("sha256").update(token).digest("hex");
    return run(async()=>{const rows=await db.$queryRaw`SELECT cloud_core.issue_staff_invitation(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${field(issuer,250)},${hash},${field(reference,250)}) AS result`;return [{result:{...rows[0].result,invitationToken:token}}];});},
+  queue(header){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.ops_queue(${p.sub}::uuid,${p.jti}::uuid) AS result`);},
+  async decide(header,id,yes,note){
+    const p=authenticate(header),code=randomBytes(32).toString('base64url'),digest=createHash('sha256').update(code).digest('hex');
+    const r=await run(()=>db.$queryRaw`SELECT cloud_core.review_facility(${p.sub}::uuid,${p.jti}::uuid,${uuid(id)}::uuid,${yes}::boolean,${field(note,150)},${digest}) AS result`);
+    return yes?{...r,code}:r;
+  },
   overview(header,after=null,limit=50){const p=authenticate(header);if(!Number.isInteger(limit)||limit<1||limit>50)throw new CloudError(400,"Invalid page size");return run(()=>db.$queryRaw`SELECT cloud_core.platform_hospital_overview(${p.sub}::uuid,${p.jti}::uuid,${after===null?null:field(after,63)}::text,${limit}::int) AS result`);},
   metrics(header){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.platform_subscription_metrics(${p.sub}::uuid,${p.jti}::uuid) AS result`);},
   acknowledgeOffboarding(header,h,r,n){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.acknowledge_hospital_offboarding(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${field(r,250)},${field(n,2000)}) AS result`);},
