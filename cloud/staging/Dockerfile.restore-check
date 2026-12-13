@@ -1,0 +1,28 @@
+FROM postgres:18-bookworm
+RUN cat > /dr.sh <<'RUN'
+#!/bin/bash
+set -euo pipefail
+umask 077
+test "$RAILWAY_SERVICE_ID" = "ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9"
+test "$RAILWAY_ENVIRONMENT_ID" = "8191156f-0889-4eac-b9ef-3872603d7832"
+test "$CLOUD_STAGING_PRIVATE_HOST" = "postgres-n8lf.railway.internal"
+tmp=$(mktemp -d)
+trap 'pg_ctl -D "$tmp/db" -m fast stop >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+src(){ PGPASSWORD="$DB_PASS" PGHOST="$CLOUD_STAGING_PRIVATE_HOST" PGPORT=5432 PGDATABASE=zakatech_cloud_staging PGUSER=postgres PGSSLMODE=require "$@"; }
+check="select count(*) from cloud_core.hospitals; select count(*) from cloud_emr.patients; select count(*) from cloud_core.subscriptions; select count(*) from cloud_core.auth_bindings;select count(*) from cloud_core.memberships; select count(*) from cloud_emr.visits; select count(*) from cloud_core.subscription_receipts;"
+src psql -XAt -v ON_ERROR_STOP=1 -c "$check" > "$tmp/before"
+src pg_dump -Fc --no-publications --no-subscriptions -n cloud_core -n cloud_emr -f "$tmp/archive"
+src psql -XAt -c "select format('CREATE ROLE %I NOLOGIN;',rolname) from pg_roles where rolname LIKE 'zak_%'" > "$tmp/roles"
+unset DB_PASS
+initdb -D "$tmp/db" --auth-local=trust --auth-host=reject >/dev/null
+pg_ctl -D "$tmp/db" -o "-c listen_addresses='' -c unix_socket_directories=$tmp" -l "$tmp/log" -w start
+export PGHOST="$tmp" PGDATABASE=postgres PGUSER=postgres
+psql -Xq -v ON_ERROR_STOP=1 -f "$tmp/roles"
+pg_restore --exit-on-error -d postgres "$tmp/archive"
+psql -XAt -v ON_ERROR_STOP=1 -c "$check" > "$tmp/after"
+cmp "$tmp/before" "$tmp/after"
+echo "PASS isolated logical restore: hospitals patients subscriptions bindings memberships visits receipts"
+cat "$tmp/after"
+RUN
+USER postgres
+ENTRYPOINT ["bash","/dr.sh"]
