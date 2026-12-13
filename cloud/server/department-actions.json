@@ -1774,5 +1774,125 @@
         "hidden": true
       }
     ]
+  },
+  {
+    "group": "HMO investigation care",
+    "roles": [
+      "DOCTOR"
+    ],
+    "actions": [
+      {
+        "op": "hmolab.release",
+        "name": "Release HMO investigation or imaging",
+        "mode": "spread",
+        "fields": [
+          "encounterId",
+          "investigationId",
+          "consultationServiceId",
+          "clinicalReason:note"
+        ]
+      },
+      {
+        "op": "hmolab.complete",
+        "name": "Complete HMO investigation visit",
+        "mode": "spread",
+        "fields": [
+          "encounterId",
+          "reviewNote:note",
+          "criticalAcknowledged:bool"
+        ]
+      }
+    ]
+  },
+  {
+    "group": "HMO investigation billing",
+    "roles": [
+      "ADMIN",
+      "PROPRIETOR"
+    ],
+    "actions": [
+      {
+        "op": "hmolab.issue",
+        "name": "Issue HMO investigation or imaging invoice",
+        "mode": "spread",
+        "fields": [
+          "investigationId",
+          "enrolmentId",
+          "authorizationId:optional",
+          "confirmed:yes"
+        ]
+      }
+    ]
+  },
+  {
+    "group": "HMO investigation copayment",
+    "roles": [
+      "CASHIER"
+    ],
+    "actions": [
+      {
+        "op": "hmolab.copay",
+        "name": "Record HMO investigation copayment",
+        "mode": "theatrePayment",
+        "fields": [
+          "invoiceId",
+          "amount:money"
+        ]
+      }
+    ]
+  },
+  {
+    "group": "Optional document fees",
+    "roles": [
+      "ADMIN",
+      "PROPRIETOR"
+    ],
+    "actions": [
+      {
+        "op": "fee.issue",
+        "name": "Issue optional document invoice",
+        "fields": [
+          "documentKind:REPORT,BIRTH,DEATH",
+          "documentId"
+        ],
+        "mode": "spread"
+      },
+      {
+        "op": "fee.view",
+        "name": "View document fee invoice",
+        "fields": [
+          "documentKind:REPORT,BIRTH,DEATH",
+          "documentId"
+        ],
+        "mode": "read"
+      }
+    ]
+  },
+  {
+    "group": "Document fee collections",
+    "roles": [
+      "CASHIER"
+    ],
+    "actions": [
+      {
+        "op": "fee.read",
+        "name": "View document fee invoice",
+        "fields": [
+          "documentKind:REPORT,BIRTH,DEATH",
+          "documentId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "fee.settle",
+        "name": "Record document fee cash payment",
+        "fields": [
+          "documentKind:REPORT,BIRTH,DEATH",
+          "documentId",
+          "amount:money"
+        ],
+        "mode": "theatrePayment"
+      }
+    ]
   }
 ]

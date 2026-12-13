@@ -4,6 +4,7 @@ function departments(db,options){
  const ctx=createTenantContext(db,options);
  const messaging=require('./messaging.cjs').createMessaging(db,options);
  const services={
+  hmolab:require('./hmo-lab.cjs').createHmoLab(db,options),
   ip:require('./inpatient-medication.cjs').createInpatientMedication(db,options),
   reconcile:require('./discharge-reconciliation.cjs').createDischargeReconciliation(db,options),
   extra:require('./anc-extras.cjs').createAncExtras(db,options),
@@ -67,6 +68,10 @@ function departments(db,options){
   if(op==='finance.summary')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.finance_summary() AS result`)[0].result));
   if(op==='board.hmo')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.hmo_board() AS result`)[0].result));
   if(op==='board.maternity'||op==='board.theatre')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.clinical_board(${op.slice(6)}::text) AS result`)[0].result));
+  if(op.startsWith('fee.')){
+   const [kind,documentId,amount=null]=args,task=(op==='fee.view'?'read':op.slice(4));
+   return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.document_fee(${task}::text,${kind}::text,${documentId}::text,${amount}::text,${key}::uuid) AS result`)[0].result));
+  }
   if(op==='templates.call'){
    const [task,input]=args;
    if(!['catalog','publish','entry','submit'].includes(task))reject();
