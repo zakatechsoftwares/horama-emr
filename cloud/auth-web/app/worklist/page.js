@@ -5,7 +5,7 @@ import {RoleNav} from "../../lib/staff-shell.js";
 // Per-role worklists. Every button opens an existing department task with this row's record filled in.
 const lab={op:"queue.lab",title:"Laboratory worklist",intro:"Paid requests waiting for specimen, result or verification. STAT and urgent requests first.",
  columns:[["test","Test"],["urgency","Urgency"],["orderedAt","Ordered","time"],["nextStep","Next step"]],
- actions:r=>r.nextStep==="Collect specimen"?[["lab.collect","Collect specimen"]]:r.nextStep==="Enter result"?[["lab.enter","Enter result"]]:r.nextStep==="Verify result"?[["lab.review","Review"],["lab.verify","Verify"]]:[]};
+ actions:r=>r.nextStep==="Collect specimen"?[["lab.collect","Collect specimen"]]:r.nextStep==="Enter result"?[["template","Enter template result"],["lab.enter","Enter manual result"]]:r.nextStep==="Verify result"?[["lab.review","Review"],["lab.verify","Verify"]]:[]};
 const ROLES={
  LAB_TECHNICIAN:lab,LAB_SCIENTIST:lab,
  PHARMACIST:{op:"queue.pharmacy",title:"Pharmacy worklist",intro:"Paid prescription lines waiting to be dispensed, oldest first. Check batches before dispensing.",
@@ -41,7 +41,7 @@ export default function Worklist(){
   if(!ROLES[member.staffRole])throw Error(member.staffRole==="DOCTOR"?"Doctors use the My patients screen.":"No worklist for your role yet. Use Department tools.");
   await load(member);
  }).catch(e=>setError(e.message))},[]);
- const link=(row,op)=>"/departments?"+new URLSearchParams({hospital:staff.id,op,...Object.fromEntries(LINK.filter(k=>row[k]!=null).map(k=>[k,String(row[k])]))});
+ const link=(row,op)=>op==="template"?"/laboratory?"+new URLSearchParams({hospital:staff.id,investigationId:row.investigationId}):"/departments?"+new URLSearchParams({hospital:staff.id,op,...Object.fromEntries(LINK.filter(k=>row[k]!=null).map(k=>[k,String(row[k])]))});
  const q=filter.trim().toLowerCase();
  const shown=(rows||[]).filter(r=>!q||Object.values(r).join(" ").toLowerCase().includes(q));
  return <><header><div><p>Zakatech EMR Cloud</p><h1>{cfg?.title||"My worklist"}</h1></div><div className="actions">

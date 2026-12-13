@@ -67,6 +67,13 @@ function departments(db,options){
   if(op==='finance.summary')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.finance_summary() AS result`)[0].result));
   if(op==='board.hmo')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.hmo_board() AS result`)[0].result));
   if(op==='board.maternity'||op==='board.theatre')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.clinical_board(${op.slice(6)}::text) AS result`)[0].result));
+  if(op==='templates.call'){
+   const [task,input]=args;
+   if(!['catalog','publish','entry','submit'].includes(task))reject();
+   let data;try{data=JSON.parse(input)}catch{reject()}
+   if(!data||typeof data!=='object'||Array.isArray(data))reject();
+   return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.lab_templates(${task}::text,${JSON.stringify(data)}::jsonb) AS result`)[0].result));
+  }
   if(op==='messages.call'){
    const task=args[0];let data={};try{data=JSON.parse(args[1]);}catch{reject();}if(!data||typeof data!=='object'||Array.isArray(data))reject();
    return sql(()=>messaging.handle(auth,task,data,key));

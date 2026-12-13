@@ -1753,5 +1753,26 @@
         "mode": "write"
       }
     ]
+  },
+  {
+    "group": "Laboratory templates",
+    "roles": [
+      "ADMIN",
+      "PROPRIETOR",
+      "LAB_TECHNICIAN",
+      "LAB_SCIENTIST"
+    ],
+    "actions": [
+      {
+        "op": "templates.call",
+        "name": "Laboratory templates",
+        "mode": "spread",
+        "fields": [
+          "task",
+          "data:note"
+        ],
+        "hidden": true
+      }
+    ]
   }
 ]

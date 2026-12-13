@@ -98,5 +98,6 @@
   "cloud/sql/100_radiology.sql",
   "cloud/sql/101_whatsapp_outbox.sql",
   "cloud/sql/102_imaging_order_policy.sql",
-  "cloud/sql/103_admin_branding.sql"
+  "cloud/sql/103_admin_branding.sql",
+  "cloud/sql/104_lab_templates.sql"
 ]
