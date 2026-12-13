@@ -41,7 +41,7 @@ function createPortalHttp({readToken,getPortal,getClinical,origin}){
   overview(req){return wrap(async()=>{const auth=await authorized(req);return json(await getPortal().overview(auth));});},
   action(req){return wrap(async()=>{const auth=await authorized(req),x=await body(req),p=getPortal();
    const keys=Object.keys(x).sort().join(",");
-   if(x.action==="INVITE"&&keys==="action,email,first,last,role"&&["NURSE","RECEPTIONIST","DOCTOR","CASHIER","LAB_SCIENTIST","LAB_TECHNICIAN","PHARMACIST","PHYSIOTHERAPIST"].includes(x.role)&&[x.first,x.last,x.email].every(v=>typeof v==="string"&&v.trim()&&v.length<=254))return json(await p.invite(auth,{...x,email:x.email.toLowerCase().trim()}),201);
+   if(x.action==="INVITE"&&keys==="action,email,first,last,role"&&["NURSE","RECEPTIONIST","DOCTOR","CASHIER","LAB_SCIENTIST","LAB_TECHNICIAN","PHARMACIST","PHYSIOTHERAPIST","ACCOUNTANT","RADIOLOGIST"].includes(x.role)&&[x.first,x.last,x.email].every(v=>typeof v==="string"&&v.trim()&&v.length<=254))return json(await p.invite(auth,{...x,email:x.email.toLowerCase().trim()}),201);
    if(x.action==="REISSUE"&&keys==="action,staffId"&&typeof x.staffId==="string"&&x.staffId.length>0&&x.staffId.length<=120)return json(await p.invite(auth,x),201);
    if(x.action==="SELECT_PLAN"&&keys==="action,code"&&typeof x.code==="string"&&x.code.length>0&&x.code.length<=80)return json(await p.selectPlan(auth,x.code));
    if(x.action==="STAFF_HOLD"&&Object.keys(x).sort().join(",")==="action,paused,staffId"&&typeof x.paused==="boolean"&&typeof x.staffId==="string"&&x.staffId.length>0&&x.staffId.length<=120)return json(await p.hold(auth,x.staffId,x.paused));

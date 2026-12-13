@@ -1600,7 +1600,8 @@
     "group": "Finance overview",
     "roles": [
       "ADMIN",
-      "PROPRIETOR"
+      "PROPRIETOR",
+      "ACCOUNTANT"
     ],
     "actions": [
       {
@@ -1628,6 +1629,82 @@
       {
         "op": "setup.save",
         "name": "Save setup change",
+        "fields": [
+          "task",
+          "data:note"
+        ],
+        "mode": "write"
+      }
+    ]
+  },
+  {
+    "group": "Clinical documents",
+    "roles": [
+      "DOCTOR",
+      "RECEPTIONIST",
+      "ADMIN",
+      "PROPRIETOR"
+    ],
+    "actions": [
+      {
+        "op": "docs.call",
+        "name": "Documents",
+        "fields": [
+          "task",
+          "data:note"
+        ],
+        "mode": "write"
+      }
+    ]
+  },
+  {
+    "group": "Staff office",
+    "roles": [
+      "ADMIN",
+      "PROPRIETOR",
+      "DOCTOR",
+      "NURSE",
+      "RECEPTIONIST",
+      "CASHIER",
+      "PHARMACIST",
+      "LAB_SCIENTIST",
+      "LAB_TECHNICIAN",
+      "PHYSIOTHERAPIST",
+      "ACCOUNTANT",
+      "RADIOLOGIST"
+    ],
+    "actions": [
+      {
+        "op": "office.call",
+        "name": "Roster and handover",
+        "fields": [
+          "task",
+          "data:note"
+        ],
+        "mode": "write"
+      }
+    ]
+  },
+  {
+    "group": "Finance office",
+    "roles": [
+      "ADMIN",
+      "PROPRIETOR",
+      "DOCTOR",
+      "NURSE",
+      "RECEPTIONIST",
+      "CASHIER",
+      "PHARMACIST",
+      "LAB_SCIENTIST",
+      "LAB_TECHNICIAN",
+      "PHYSIOTHERAPIST",
+      "ACCOUNTANT",
+      "RADIOLOGIST"
+    ],
+    "actions": [
+      {
+        "op": "money.call",
+        "name": "Payroll and expenses",
         "fields": [
           "task",
           "data:note"

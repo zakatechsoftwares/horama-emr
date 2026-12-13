@@ -90,5 +90,9 @@
   "cloud/sql/092_hospital_setup.sql",
   "cloud/sql/093_patient_policy_speed.sql",
   "cloud/sql/094_pharmacy_stock_inpatients.sql",
-  "cloud/sql/095_hmo_board.sql"
+  "cloud/sql/095_hmo_board.sql",
+  "cloud/sql/096_staff_roles.sql",
+  "cloud/sql/097_clinical_documents.sql",
+  "cloud/sql/098_roster_handover.sql",
+  "cloud/sql/099_payroll_expenses.sql"
 ]

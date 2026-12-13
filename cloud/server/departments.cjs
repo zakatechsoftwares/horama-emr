@@ -66,6 +66,12 @@ function departments(db,options){
   if(op==='finance.summary')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.finance_summary() AS result`)[0].result));
   if(op==='board.hmo')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.hmo_board() AS result`)[0].result));
   if(op==='board.maternity'||op==='board.theatre')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.clinical_board(${op.slice(6)}::text) AS result`)[0].result));
+  const MODULES={'docs.call':'clinical_documents','office.call':'staff_office','money.call':'finance_office'};
+  if(MODULES[op]){
+   const task=args[0];let data={};if(!/^[a-z]+(\.[a-z]+)?$/.test(task)||task.length>40)reject();try{data=JSON.parse(args[1]);}catch{reject();}if(!data||typeof data!=='object'||Array.isArray(data))reject();
+   const fn=MODULES[op],payload=JSON.stringify(data);
+   return sql(()=>ctx.run(auth,async tx=>(fn==='clinical_documents'?await tx.$queryRaw`SELECT cloud_emr.clinical_documents(${task}::text,${payload}::jsonb,${key}::uuid) AS result`:fn==='staff_office'?await tx.$queryRaw`SELECT cloud_emr.staff_office(${task}::text,${payload}::jsonb,${key}::uuid) AS result`:await tx.$queryRaw`SELECT cloud_emr.finance_office(${task}::text,${payload}::jsonb,${key}::uuid) AS result`)[0].result));
+  }
   if(op==='setup.list'||op==='setup.save'){
    const task=op==='setup.list'?'list':args[0];let data={};
    if(op==='setup.save'){if(!['service.save','ward.create','bed.add','nurse.assign','room.save','drug.save','stock.receive'].includes(task))reject();try{data=JSON.parse(args[1]);}catch{reject();}if(!data||typeof data!=='object'||Array.isArray(data))reject();}

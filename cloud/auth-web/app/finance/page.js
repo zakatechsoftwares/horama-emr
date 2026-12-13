@@ -4,7 +4,7 @@ import {useStaff,useTask,Shell,when,naira} from "../../lib/staff-shell.js";
 function Table({rows,cols}){if(!rows?.length)return <p className="muted">Nothing recorded.</p>;
  return <div className="scroll"><table><thead><tr>{cols.map(([k,l])=><th key={k}>{l}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}>{cols.map(([k,,f])=><td key={k}>{f?f(r[k]):String(r[k]??"—").replaceAll("_"," ")}</td>)}</tr>)}</tbody></table></div>;}
 export default function Finance(){
- const [staff,error,setError]=useStaff(["ADMIN","PROPRIETOR"]);
+ const [staff,error,setError]=useStaff(["ADMIN","PROPRIETOR","ACCOUNTANT"]);
  const [run,busy]=useTask(staff);const [d,setD]=useState(null);
  async function load(){setError("");try{setD(await run("finance.summary"));}catch(e){setError(e.message);}}
  useEffect(()=>{if(staff)load();},[staff]);

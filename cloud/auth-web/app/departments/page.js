@@ -41,10 +41,10 @@ export default function Departments(){
  useEffect(()=>{const h=new URLSearchParams(location.search).get("hospital");fetch('/api/cloud/hospitals',{cache:'no-store'}).then(async r=>{
  if(!r.ok)throw Error('Sign in again through your hospital workspace.');
  const member=(await r.json()).hospitals.find(x=>x.id===h&&x.status==='ACTIVE');if(!member)throw Error('Select an active hospital first.');
- setStaff(member);const q=new URLSearchParams(location.search),mine=schema.filter(g=>g.roles.includes(member.staffRole)),wanted=mine.flatMap(g=>g.actions).find(a=>a.op===q.get('op'));
+ setStaff(member);const q=new URLSearchParams(location.search),mine=schema.filter(g=>g.roles.includes(member.staffRole)).map(g=>({...g,actions:g.actions.filter(a=>a.op!=='setup.save'&&!a.op.endsWith('.call'))})).filter(g=>g.actions.length),wanted=mine.flatMap(g=>g.actions).find(a=>a.op===q.get('op'));
  setAction(wanted||mine[0]?.actions[0]);setPrefill(Object.fromEntries(LINK_KEYS.filter(k=>q.get(k)&&q.get(k).length<=200).map(k=>[k,q.get(k)])));
  }).catch(e=>setError(e.message))},[]);
- const groups=schema.filter(g=>g.roles.includes(staff?.staffRole)).map(g=>({...g,actions:g.actions.filter(a=>a.op!=='setup.save')})).filter(g=>g.actions.length);
+ const groups=schema.filter(g=>g.roles.includes(staff?.staffRole)).map(g=>({...g,actions:g.actions.filter(a=>a.op!=='setup.save'&&!a.op.endsWith('.call'))})).filter(g=>g.actions.length);
  async function submit(event){
   event.preventDefault();if(busy||!staff||!action)return;
   const form=new FormData(event.currentTarget),{op,fields,name,mode}=action;
