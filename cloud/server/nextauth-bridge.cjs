@@ -19,9 +19,9 @@ async function passwordMatches(password,stored){
 function createNextAuthBridge({db,exchange,issuer,privateKey,keyId}){
  const u=new URL(issuer);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash||typeof keyId!=="string"||!keyId||keyId.length>128||typeof exchange?.exchange!=="function")throw Error("Trusted bridge configuration required");
  const key=createPrivateKey(privateKey);if(key.asymmetricKeyType!=="rsa"||(key.asymmetricKeyDetails?.modulusLength??0)<2048)throw Error("RSA bridge key required");
- async function issue(subject,email,method){
+ async function issue(subject,email,method,invite=null){
   const a=jwt.sign({sub:subject,email,email_verified:true,jti:randomUUID(),purpose:"zakatech-login-exchange",amr:[]},key,{algorithm:"RS256",keyid:keyId,issuer,audience:EXCHANGE_AUDIENCE,expiresIn:120});
-  const r=await exchange.exchange(a,"TENANT");
+  const r=await exchange.exchange(a,"TENANT",invite);
   return {id:jwt.decode(r.accessToken).sub,cloudAccessToken:r.accessToken,cloudExpiresAt:jwt.decode(r.accessToken).exp,method};
  }
  function googleProfile(account,profile){
@@ -33,7 +33,7 @@ function createNextAuthBridge({db,exchange,issuer,privateKey,keyId}){
  let active=0;
  return Object.freeze({
   googleAllowed(account,profile){return !!googleProfile(account,profile);},
-  async google(account,profile){const p=googleProfile(account,profile);if(!p)throw new CloudError(401,"Google sign-in rejected");return issue(p.subject,p.email,"GOOGLE");},
+  async google(account,profile,invite=null){const p=googleProfile(account,profile);if(!p)throw new CloudError(401,"Google sign-in rejected");return issue(p.subject,p.email,"GOOGLE",invite);},
   async staff(credentials){
    const slug=typeof credentials?.hospital==="string"?credentials.hospital.trim().toLowerCase():"",login=typeof credentials?.staffId==="string"?credentials.staffId.trim().toLowerCase():"",password=credentials?.password;
    if(typeof password!=="string"||Buffer.byteLength(password)<1||Buffer.byteLength(password)>128||slug.length>63||login.length>80)return null;
