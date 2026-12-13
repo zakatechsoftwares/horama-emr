@@ -12,7 +12,8 @@ const tenantSecret=crypto.randomBytes(48).toString('hex'),operatorSecret=e.OPERA
 const {privateKey,publicKey}=crypto.generateKeyPairSync('rsa',{modulusLength:3072,publicKeyEncoding:{type:'spki',format:'pem'}});
 const authentication=createAuthentication(auth,{issuer:origin,publicKey,keyId:'ops-v1',tenantSecret,operatorSecret});
 const provisioning=createProvisioning(provision,{secret:operatorSecret,tenantSecret});
-const gateway=e.MONNIFY_SANDBOX_API_KEY?createMonnifySandbox({apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SANDBOX_SECRET_KEY,contractCode:e.MONNIFY_SANDBOX_CONTRACT_CODE,redirectUrl:origin+'/',provisioning}):null;
+let gateway=null;
+try{gateway=e.MONNIFY_SANDBOX_API_KEY?createMonnifySandbox({apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SANDBOX_SECRET_KEY,contractCode:e.MONNIFY_SANDBOX_CONTRACT_CODE,redirectUrl:origin+'/',provisioning}):null;}catch{console.error("Sandbox setup incomplete. Check the test credentials and contract code.")}
 const app=dashboard({origin,tenantOrigin:'https://zakatech-hms.up.railway.app',authentication,provisioning,gateway});
 const handle=require('./operator-gate.cjs').gate({origin,tenant:'https://zakatech-hms.up.railway.app',authentication,auth,provision,handle:app,privateKey,env:e});
 async function renew(){
