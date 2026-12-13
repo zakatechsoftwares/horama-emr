@@ -1,0 +1,674 @@
+[
+  {
+    "group": "Consultations",
+    "roles": [
+      "DOCTOR"
+    ],
+    "actions": [
+      {
+        "op": "items",
+        "name": "My encounters and services",
+        "fields": [],
+        "mode": "query"
+      },
+      {
+        "op": "orders.read",
+        "name": "View draft orders",
+        "fields": [
+          "encounterId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "orders.lab",
+        "name": "Request laboratory test",
+        "fields": [
+          "encounterId",
+          "serviceId",
+          "urgency:ROUTINE,URGENT,STAT",
+          "clinicalDetails:note"
+        ],
+        "mode": "writeRequest"
+      },
+      {
+        "op": "orders.prescribe",
+        "name": "Prescribe one item",
+        "fields": [
+          "encounterId",
+          "drugItemId",
+          "dose",
+          "frequency",
+          "duration",
+          "route",
+          "quantity:num"
+        ],
+        "mode": "rx"
+      },
+      {
+        "op": "bill.submit",
+        "name": "Submit encounter for billing",
+        "fields": [
+          "encounterId",
+          "consultationServiceId"
+        ],
+        "mode": "write"
+      },
+      {
+        "op": "lab.read",
+        "name": "Read verified result",
+        "fields": [
+          "investigationId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "finish.review",
+        "name": "Review billed results",
+        "fields": [
+          "encounterId",
+          "investigationIds:list",
+          "note:note",
+          "criticalAcknowledged:bool"
+        ],
+        "mode": "write"
+      },
+      {
+        "op": "finish.complete",
+        "name": "Complete outpatient visit",
+        "fields": [
+          "encounterId",
+          "note:note",
+          "followupAt:optionalTime",
+          "followupReason:optional"
+        ],
+        "mode": "write"
+      }
+    ]
+  },
+  {
+    "group": "Cashier",
+    "roles": [
+      "CASHIER"
+    ],
+    "actions": [
+      {
+        "op": "cash",
+        "name": "Outstanding consultations",
+        "fields": [],
+        "mode": "query"
+      },
+      {
+        "op": "bill.settle",
+        "name": "Record simulated cash receipt",
+        "fields": [
+          "invoiceId",
+          "amount:money"
+        ],
+        "mode": "payment"
+      },
+      {
+        "op": "tc.invoice",
+        "name": "View theatre invoice",
+        "fields": [
+          "invoiceId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "tc.settle",
+        "name": "Settle theatre invoice",
+        "fields": [
+          "invoiceId",
+          "amount:money"
+        ],
+        "mode": "theatrePayment"
+      }
+    ]
+  },
+  {
+    "group": "Laboratory",
+    "roles": [
+      "LAB_TECHNICIAN",
+      "LAB_SCIENTIST"
+    ],
+    "actions": [
+      {
+        "op": "lab.list",
+        "name": "Paid test worklist",
+        "fields": [],
+        "mode": "query"
+      },
+      {
+        "op": "lab.collect",
+        "name": "Record collection",
+        "fields": [
+          "investigationId",
+          "specimenType",
+          "specimenSource"
+        ],
+        "mode": "write"
+      },
+      {
+        "op": "lab.enter",
+        "name": "Enter result",
+        "fields": [
+          "investigationId",
+          "result:note",
+          "method",
+          "critical:bool"
+        ],
+        "mode": "write"
+      }
+    ]
+  },
+  {
+    "group": "Result verification",
+    "roles": [
+      "LAB_SCIENTIST"
+    ],
+    "actions": [
+      {
+        "op": "lab.review",
+        "name": "Review another technician’s result",
+        "fields": [
+          "investigationId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "lab.verify",
+        "name": "Verify reviewed result",
+        "fields": [
+          "investigationId",
+          "reviewedResult:note"
+        ],
+        "mode": "write"
+      }
+    ]
+  },
+  {
+    "group": "Pharmacy",
+    "roles": [
+      "PHARMACIST"
+    ],
+    "actions": [
+      {
+        "op": "pharm.list",
+        "name": "Paid prescriptions",
+        "fields": [],
+        "mode": "query"
+      },
+      {
+        "op": "pharm.lots",
+        "name": "Available lots",
+        "fields": [
+          "lineId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "pharm.dispense",
+        "name": "Dispense from lot",
+        "fields": [
+          "lineId",
+          "lotId",
+          "quantity:num"
+        ],
+        "mode": "writeRequest"
+      }
+    ]
+  },
+  {
+    "group": "Admissions",
+    "roles": [
+      "DOCTOR",
+      "NURSE"
+    ],
+    "actions": [
+      {
+        "op": "ward.list",
+        "name": "Ward worklist",
+        "fields": [],
+        "mode": "query"
+      },
+      {
+        "op": "ward.beds",
+        "name": "Available beds",
+        "fields": [
+          "wardId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "ward.readVitals",
+        "name": "Ward observations",
+        "fields": [
+          "admissionId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "round.rounds",
+        "name": "Ward round history",
+        "fields": [
+          "admissionId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "round.fluids",
+        "name": "Fluid balance",
+        "fields": [
+          "admissionId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "move.moves",
+        "name": "Transfers",
+        "fields": [],
+        "mode": "query"
+      },
+      {
+        "op": "move.summary",
+        "name": "Discharge summary",
+        "fields": [
+          "admissionId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "mar.read",
+        "name": "Medication chart",
+        "fields": [
+          "admissionId"
+        ],
+        "mode": "read"
+      }
+    ]
+  },
+  {
+    "group": "Ward care",
+    "roles": [
+      "NURSE"
+    ],
+    "actions": [
+      {
+        "op": "ward.allocate",
+        "name": "Allocate bed",
+        "fields": [
+          "admissionId",
+          "bedId"
+        ],
+        "mode": "write"
+      },
+      {
+        "op": "ward.vitals",
+        "name": "Record ward observations",
+        "fields": [
+          "admissionId",
+          "systolic:num",
+          "diastolic:num",
+          "pulse:num",
+          "respiratoryRate:num",
+          "temperature:num",
+          "spo2:num",
+          "note:note"
+        ],
+        "mode": "write"
+      },
+      {
+        "op": "round.fluid",
+        "name": "Record fluid interval",
+        "fields": [
+          "admissionId",
+          "startAt:time",
+          "endAt:time",
+          "oralFluid:num",
+          "ivFluid:num",
+          "urineOutput:num",
+          "drainOutput:num",
+          "note:note"
+        ],
+        "mode": "writeRequest"
+      },
+      {
+        "op": "move.completeMove",
+        "name": "Confirm bed transfer",
+        "fields": [
+          "moveId",
+          "bedId",
+          "handoverConfirmed:yes"
+        ],
+        "mode": "write"
+      },
+      {
+        "op": "move.checkout",
+        "name": "Record departure",
+        "fields": [
+          "admissionId",
+          "departureAndBedReady:yes"
+        ],
+        "mode": "write"
+      },
+      {
+        "op": "mar.receive",
+        "name": "Receive dispensed medication",
+        "fields": [
+          "dispenseId"
+        ],
+        "mode": "single"
+      },
+      {
+        "op": "mar.record",
+        "name": "Record medication administration",
+        "fields": [
+          "doseId",
+          "status:GIVEN,MISSED,REFUSED",
+          "dispenseId:optional",
+          "note:note"
+        ],
+        "mode": "write"
+      }
+    ]
+  },
+  {
+    "group": "Inpatient decisions",
+    "roles": [
+      "DOCTOR"
+    ],
+    "actions": [
+      {
+        "op": "ward.request",
+        "name": "Request admission",
+        "fields": [
+          "encounterId",
+          "wardId",
+          "diagnosis:note"
+        ],
+        "mode": "write"
+      },
+      {
+        "op": "round.round",
+        "name": "Record ward round",
+        "fields": [
+          "admissionId",
+          "intervalEvents:note",
+          "managementPlan:note"
+        ],
+        "mode": "writeRequest"
+      },
+      {
+        "op": "move.requestMove",
+        "name": "Request ward transfer",
+        "fields": [
+          "admissionId",
+          "wardId",
+          "reason:note"
+        ],
+        "mode": "write"
+      },
+      {
+        "op": "move.requestDischarge",
+        "name": "Request discharge",
+        "fields": [
+          "admissionId",
+          "finalDiagnosis",
+          "summary:note"
+        ],
+        "mode": "write"
+      }
+    ]
+  },
+  {
+    "group": "Maternity",
+    "roles": [
+      "DOCTOR",
+      "NURSE"
+    ],
+    "actions": [
+      {
+        "op": "anc.book",
+        "name": "Antenatal booking",
+        "fields": [
+          "encounterId",
+          "gravida:num",
+          "para:num",
+          "miscarriages:num",
+          "livingChildren:num",
+          "lmp:date",
+          "edd:date",
+          "egaAtBooking"
+        ],
+        "mode": "write"
+      },
+      {
+        "op": "anc.read",
+        "name": "Antenatal record",
+        "fields": [
+          "bookingId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "assessment.read",
+        "name": "Antenatal assessment",
+        "fields": [
+          "bookingId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "labour.read",
+        "name": "Labour record",
+        "fields": [
+          "labourId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "labour.start",
+        "name": "Start labour record",
+        "fields": [
+          "admissionId",
+          "bookingId",
+          "onsetAt:time",
+          "activeAt:time",
+          "onsetType",
+          "parity",
+          "fetusCount:num",
+          "riskFactors:note"
+        ],
+        "mode": "write"
+      },
+      {
+        "op": "newborn.read",
+        "name": "Newborn observations",
+        "fields": [
+          "outcomeId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "scbu.read",
+        "name": "Special care baby record",
+        "fields": [
+          "outcomeId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "scbu.request",
+        "name": "Request special care",
+        "fields": [
+          "outcomeId",
+          "wardId",
+          "diagnosis:note",
+          "plan:note"
+        ],
+        "mode": "spread"
+      },
+      {
+        "op": "scbu.allocate",
+        "name": "Allocate cot",
+        "fields": [
+          "admissionId",
+          "cotId"
+        ],
+        "mode": "spread"
+      }
+    ]
+  },
+  {
+    "group": "Theatre",
+    "roles": [
+      "DOCTOR",
+      "NURSE"
+    ],
+    "actions": [
+      {
+        "op": "theatre.read",
+        "name": "Theatre case",
+        "fields": [
+          "caseId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "native.observations",
+        "name": "Intraoperative observations",
+        "fields": [
+          "caseId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "operation.read",
+        "name": "Operation record",
+        "fields": [
+          "caseId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "tc.readRecovery",
+        "name": "Recovery chart",
+        "fields": [
+          "caseId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "implants.read",
+        "name": "Implant inventory",
+        "fields": [
+          "implantId"
+        ],
+        "mode": "read"
+      }
+    ]
+  },
+  {
+    "group": "Theatre scheduling",
+    "roles": [
+      "DOCTOR"
+    ],
+    "actions": [
+      {
+        "op": "theatre.book",
+        "name": "Book theatre",
+        "fields": [
+          "encounterId",
+          "roomId",
+          "serviceId",
+          "startAt:time",
+          "endAt:time",
+          "anaesthetistId",
+          "scrubNurseId",
+          "circulatingNurseId"
+        ],
+        "mode": "writeRequest"
+      },
+      {
+        "op": "theatre.preop",
+        "name": "Record preoperative assessment",
+        "fields": [
+          "caseId",
+          "asaGrade",
+          "notes:note"
+        ],
+        "mode": "write"
+      }
+    ]
+  },
+  {
+    "group": "Orthopaedics and rehabilitation",
+    "roles": [
+      "DOCTOR",
+      "PHYSIOTHERAPIST"
+    ],
+    "actions": [
+      {
+        "op": "ortho.read",
+        "name": "Orthopaedic assessment",
+        "fields": [
+          "encounterId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "ortho.followups",
+        "name": "Fracture follow-up history",
+        "fields": [
+          "fractureId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "ortho.physio",
+        "name": "Physiotherapy referral",
+        "fields": [
+          "referralId"
+        ],
+        "mode": "read"
+      }
+    ]
+  },
+  {
+    "group": "HMO",
+    "roles": [
+      "RECEPTIONIST",
+      "ADMIN",
+      "CASHIER",
+      "DOCTOR"
+    ],
+    "actions": [
+      {
+        "op": "hmo.read",
+        "name": "Check enrolment",
+        "fields": [
+          "enrolmentId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "hmo.authorization",
+        "name": "Check authorization",
+        "fields": [
+          "authorizationId"
+        ],
+        "mode": "read"
+      },
+      {
+        "op": "hmo.request",
+        "name": "Request authorization",
+        "fields": [
+          "enrolmentId",
+          "serviceId",
+          "note:note"
+        ],
+        "mode": "hmoRequest"
+      }
+    ]
+  }
+]
