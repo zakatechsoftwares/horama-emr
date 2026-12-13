@@ -10,11 +10,11 @@ export default function Accounts(){
  const fin=["ADMIN","PROPRIETOR","ACCOUNTANT"].includes(staff?.staffRole);
  const [tab,setTab]=useState("payroll"),[month,setMonth]=useState(thisMonth()),[pay,setPay]=useState(null),[exp,setExp]=useState(null),[slips,setSlips]=useState(null),[edit,setEdit]=useState(null),[msg,setMsg]=useState("");
  async function load(m=month){setError("");try{if(fin){setPay(await call("payroll.month",{monthYear:m}));setExp(await call("expenses.month",{monthYear:m}));}setSlips(await call("payslips"));}catch(e){setError(e.message);}}
- useEffect(()=>{if(staff){if(!fin)setTab("slips");load();}},[staff]);
+ useEffect(()=>{if(staff){const requested=new URLSearchParams(location.search).get("section");setTab(fin?(requested==="expenses"?"expenses":"payroll"):"slips");load();}},[staff]);
  async function write(task,data,text){if(text&&!window.confirm(text))return false;setError("");setMsg("");try{await call(task,data,true);setMsg("Saved.");setEdit(null);await load();return true;}catch(e){setError(e.message);return false;}}
  const line=sid=>pay?.lines.find(l=>l.staffId===sid);
  const tabs=[...(fin?[["payroll","Payroll"],["expenses","Expenses"]]:[]),["slips","My payslips"]];
- return <Shell title="Payroll and expenses" staff={staff}>
+ return <Shell title={tab==="expenses"?"Expenses":tab==="payroll"?"Payroll":"My payslips"} staff={staff} navSection={tab}>
   <section className="panel no-print"><nav className="actions">{tabs.map(([k,l])=><button key={k} className={tab===k?"":"secondary"} onClick={()=>setTab(k)}>{l}</button>)}</nav>
    {fin&&tab!=="slips"&&<div className="actions" style={{marginTop:10}}><label style={{margin:0}}>Month<input type="month" value={month} onChange={e=>{setMonth(e.target.value);load(e.target.value);}}/></label><button className="secondary" onClick={()=>window.print()}>Print</button></div>}
    <p className="muted">{fin?"Accountants prepare payroll and record expenses; an administrator or proprietor approves before payment is recorded. No bank transfer is made from here.":"Your approved payslips."} Staging only — fictional amounts.</p></section>

@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState,useRef} from "react";
-import {Shell} from "../../lib/staff-shell.js";
+import {Shell,useSidebarSection} from "../../lib/staff-shell.js";
 // Per-role worklists. Every button opens an existing department task with this row's record filled in.
 const lab={op:"queue.lab",title:"Laboratory worklist",intro:"Paid requests waiting for specimen, result or verification. STAT and urgent requests first.",
  columns:[["test","Test"],["urgency","Urgency"],["orderedAt","Ordered","time"],["nextStep","Next step"]],
@@ -43,6 +43,7 @@ export default function Worklist(){
  const link=(row,op)=>op==="template"?"/laboratory?"+new URLSearchParams({hospital:staff.id,investigationId:row.investigationId}):"/departments?"+new URLSearchParams({hospital:staff.id,op,...Object.fromEntries(LINK.filter(k=>row[k]!=null).map(k=>[k,String(row[k])]))});
  const q=filter.trim().toLowerCase();
  const shown=(rows||[]).filter(r=>!q||Object.values(r).join(" ").toLowerCase().includes(q));
+ useSidebarSection(Boolean(rows));
  return <Shell title={cfg?.title||"My worklist"} subtitle="Refresh for current status" staff={staff}>
   <section className="panel"><p className="eyebrow">{staff?(staff.staffRole||"").replaceAll("_"," ")+" · "+staff.name:"Worklist"}</p>
    {cfg&&<p className="muted">{cfg.intro} Up to 100 items. Staging only — fictional records.</p>}
@@ -50,9 +51,9 @@ export default function Worklist(){
    <button disabled={busy||!cfg} onClick={()=>load(staff)}>{busy?"Loading…":"Refresh"}</button></div>
   </section>
   {error&&<p role="alert" className="panel">{error}</p>}
-  {rows&&cfg&&<section className="panel">
+  {rows&&cfg&&<section id={staff.staffRole.startsWith("LAB_")?"test-queue":undefined} className="glass emr-section-body sidebar-target"><h2 className="section-title">{staff.staffRole.startsWith("LAB_")?"Test Queue":staff.staffRole==="NURSE"?"Admissions":"Queue"}</h2>
    {!shown.length?<p className="muted">{rows.length?"Nothing matches your search.":"Nothing waiting right now."}</p>:
-   <div className="scroll"><table><thead><tr><th>Patient</th>{cfg.columns.map(([k,l])=><th key={k}>{l}</th>)}<th>Action</th></tr></thead><tbody>
+   <div className="table-scroll-container"><table className="emr-table"><thead><tr><th>Patient</th>{cfg.columns.map(([k,l])=><th key={k}>{l}</th>)}<th>Action</th></tr></thead><tbody>
    {shown.map((r,i)=><tr key={i}>
     <td style={{minWidth:170}}><b>{r.firstName||r.lastName?(r.firstName||"")+" "+(r.lastName||""):"Name not available"}</b><br/><span className="muted">{r.hospitalNumber||""}</span></td>
     {cfg.columns.map(([k,,kind])=><td key={k}>{show(r[k],kind)}</td>)}

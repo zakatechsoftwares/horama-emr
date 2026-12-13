@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-import {useStaff,useTask,Shell,when} from "../../lib/staff-shell.js";
+import {useStaff,useTask,Shell,useSidebarSection,when} from "../../lib/staff-shell.js";
 export default function Reception(){
  const [staff,error,setError]=useStaff(["RECEPTIONIST","ADMIN","PROPRIETOR"]);
  const [run,busy]=useTask(staff);
@@ -24,6 +24,7 @@ export default function Reception(){
   ["In Consultation",visits?.filter(v=>v.status==="WITH_DOCTOR").length,"🔄","green"],
   ["Appointments",appointments?.length,"📅","slate"]
  ];
+ useSidebarSection(true);
  return <Shell title="Reception" subtitle="Patient registration & queue management" staff={staff}>
   <div className="reception-stats">
    {stats.map(([label,value,icon,color])=><div key={label} className="glass stat-card animate-fade-up">

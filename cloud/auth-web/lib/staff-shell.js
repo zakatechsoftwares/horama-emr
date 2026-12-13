@@ -27,17 +27,46 @@ export function useTask(staff){
  }
  return [run,busy];
 }
-// Menu per role, with the same icons as the Enterprise sidebar.
+// Horama role menus, using routes backed by the Cloud workspace.
 const NAV={
- DOCTOR:[["/doctor","My patients","🏠"],["/clinical","Consultation queue","👤"],["/rounds","Ward rounds","🛏️"],["/maternity","Maternity","🤰"],["/theatre","Theatre","🔪"],["/documents","Reports and certificates","📜"],["/radiology","Radiology reports","🩻"]],
- NURSE:[["/worklist","Ward worklist","🏠"],["/clinical","Triage queue","🩺"],["/maternity","Maternity","👶"],["/theatre","Theatre","🔪"]],
- LAB_TECHNICIAN:[["/worklist","Lab worklist","🏠"],["/laboratory","Enter structured result","🔬"]],LAB_SCIENTIST:[["/worklist","Lab worklist","📊"],["/laboratory","Enter structured result","🔬"]],
- PHARMACIST:[["/worklist","Pharmacy worklist","🏠"],["/setup","Drugs and stock","📦"]],CASHIER:[["/worklist","Cashier worklist","🏠"],["/hmo","HMO claims","🏥"]],
- RECEPTIONIST:[["/reception","Reception","🏠"],["/clinical","Register and check in","➕"],["/hmo","HMO desk","🏥"],["/documents","Print documents","📜"],["/messages","WhatsApp","💬"]],
- PROPRIETOR:[["/setup","Hospital setup","⚙️"],["/laboratory","Lab report templates","🧪"],["/finance","Finance","📈"],["/accounts","Payroll and expenses","💸"],["/hmo","HMO","🏥"],["/documents","Documents","📜"],["/messages","WhatsApp","💬"],["/reception","Reception","🏠"],["/clinical","Register and check in","➕"]],
- PHYSIOTHERAPIST:[],
- ACCOUNTANT:[["/accounts","Payroll and expenses","💸"],["/finance","Finance","📈"]],
- RADIOLOGIST:[["/radiology","Radiology worklist","🩻"]],
+ DOCTOR:[
+  ["/doctor","Dashboard","🏠"],["/clinical","My Queue","👤"],
+  ["/maternity?section=antenatal","Maternity Clinic","🤰"],["/maternity?section=labour","Labour Ward","👶"],
+  ["/documents","Certificates & Reports","📜"],["/radiology","Radiology Queue","🩻"],
+  ["/rounds","Inpatients","🛏️"],["/theatre","Theater","🔪"],
+ ],
+ NURSE:[
+  ["/clinical","Dashboard / Queue","🏠"],["/maternity?section=labour","Labour Ward","👶"],
+  ["/departments?op=ward.list","Ward Rounds","🛏️"],["/worklist","Admissions","🏥"],["/theatre","Theater","🔪"],
+ ],
+ LAB_TECHNICIAN:[["/worklist","Dashboard","🏠"],["/worklist?section=test-queue","Test Queue","🔬"]],
+ LAB_SCIENTIST:[["/worklist","Dashboard","📊"],["/worklist?section=test-queue","Test Queue","🔬"]],
+ PHARMACIST:[["/worklist","Dashboard & Queue","🏠"],["/setup?section=drugs","Stock Management","📦"]],
+ CASHIER:[["/worklist","Dashboard","🏠"],["/departments?op=receipts","Payments","💰"]],
+ RECEPTIONIST:[
+  ["/reception","Dashboard","🏠"],["/clinical","Register Patient","➕"],
+  ["/reception?section=patient-search","Patient Search","🔍"],["/documents","Certificates & Reports","📜"],["/hmo","HMO Desk","🏥"],
+ ],
+ PROPRIETOR:[
+  ["/finance","Revenue Dashboard","📈"],["/accounts?section=expenses","Expenses","💸"],
+  ["/accounts?section=payroll","Payroll","👥"],["/hmo?section=claims","HMO Claims","🏥"],
+  ["/hospital?section=staff","Staff Users","👥"],["/hospital?section=settings","Settings","⚙️"],
+ ],
+ ACCOUNTANT:[
+  ["/finance","Dashboard","🏠"],["/accounts?section=expenses","Expenses","💸"],
+  ["/accounts?section=payroll","Payroll","👥"],["/finance?section=outstanding","Outstanding","⚠️"],
+ ],
+ RADIOLOGIST:[["/radiology","Dashboard","🏠"],["/radiology?section=requests","Imaging Queue","🩻"]],
+};
+const CLOUD_TOOLS={
+ RECEPTIONIST:[["/messages","WhatsApp","💬"],["/reception?section=appointments","Appointments Schedule","📅"]],
+ LAB_TECHNICIAN:[["/laboratory","Enter structured result","🔬"]],
+ LAB_SCIENTIST:[["/laboratory","Enter structured result","🔬"]],
+ CASHIER:[["/hmo","HMO Claims","🏥"]],
+ PROPRIETOR:[
+  ["/setup","Hospital setup","⚙️"],["/laboratory","Lab report templates","🧪"],["/documents","Documents","📜"],
+  ["/messages","WhatsApp","💬"],["/reception","Reception","🏠"],["/clinical","Register and check in","➕"],
+ ],
 };
 
 const ADMIN_NAV=[
@@ -49,9 +78,8 @@ const ADMIN_NAV=[
  ["/setup?section=rooms","Theater Rooms","🔪"],
  ["/finance","Service Analytics","🧾"],
  ["/hospital?section=settings","Settings","⚙️"],
- ["/office","Duty Roster","📅"],
- ["/office?section=handovers","Handovers","📋"],
 ];
+const STAFF_NAV=[["/office","Duty Roster","📅"],["/office?section=handovers","Handovers","📋"]];
 const ADMIN_TOOLS=[
  ["/reception","Reception","🏠"],
  ["/clinical","Register and check in","➕"],
@@ -61,7 +89,6 @@ const ADMIN_TOOLS=[
  ["/documents","Documents","📜"],
  ["/messages","WhatsApp","💬"],
  ["/setup?section=drugs","Drugs and stock","📦"],
- ["/departments","All tasks","🗂️"],
 ];
 const ROLE_LABEL={RECEPTIONIST:"Health Record Officer",LAB_SCIENTIST:"Laboratory Scientist",ADMIN:"Administrator"};
 const roleLabel=r=>ROLE_LABEL[r]||String(r||"").toLowerCase().replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -101,7 +128,7 @@ export function Shell({title,subtitle,staff,hospital,navSection,children}){
  useEffect(()=>setToday(new Date().toLocaleDateString("en-GB",{timeZone:"Africa/Lagos",weekday:"short",day:"numeric",month:"short",year:"numeric"})),[]);
  const here=usePathname(),[search,setSearch]=useState("");
  const admin=member?.staffRole==="ADMIN";
- const links=member?[...(NAV[member.staffRole]||[]),["/office","Duty roster and handover","📅"],["/departments","All tasks","🗂️"]]:[];
+
  const name=member?.name||"Zakatech EMR Cloud";
  useEffect(()=>{setOpen(false);setSearch(location.search);},[here]);
  useEffect(()=>{
@@ -112,20 +139,26 @@ export function Shell({title,subtitle,staff,hospital,navSection,children}){
  },[open]);
  const current=new URLSearchParams(search);
  if(navSection)current.set("section",navSection);
- const groups=admin?[["Navigation",ADMIN_NAV.filter(([href])=>!href.startsWith("/hospital?")||member.membershipRole==="HOSPITAL_ADMIN")],["Cloud tools",ADMIN_TOOLS]]:[["Navigation",links]];
+ const role=member?.staffRole;
+ const mainLinks=(admin?ADMIN_NAV:NAV[role]||[]).filter(([href])=>!href.startsWith("/hospital?")||member?.membershipRole==="HOSPITAL_ADMIN");
+ const groups=member?[
+  ["Navigation",[...mainLinks,...STAFF_NAV]],
+  ["Cloud tools",[...(admin?ADMIN_TOOLS:CLOUD_TOOLS[role]||[]),["/departments","All tasks","🗂️"]]],
+ ]:[["Navigation",[]]];
+ const items=groups.flatMap(([,links])=>links);
+ function matches(href){
+  const [path,query]=href.split("?");
+  if(here!==path&&!here?.startsWith(path+"/"))return false;
+  return [...new URLSearchParams(query)].every(([key,value])=>current.get(key)===value);
+ }
+ const activeHref=items.find(([href])=>href.includes("?")&&matches(href))?.[0]||
+  items.find(([href])=>matches(href))?.[0];
  function renderLink([href,label,icon]){
   const [path,query]=href.split("?");
   const params=new URLSearchParams(query);
-  const samePath=here===path||here?.startsWith(path+"/");
-  let active=samePath;
-  if(admin){
-   if(query)active=samePath&&[...params].every(([key,value])=>(current.get(key)||(path==="/setup"&&key==="section"?"services":null))===value);
-   else if(path==="/office"||path==="/hospital")active=samePath&&!current.has("section");
-   else if(path==="/departments")active=samePath&&current.get("op")!=="config.list";
-  }
   params.set("hospital",member.id);
-  const Tag=admin?"a":Link;
-  return <Tag key={href} className="nav-link" href={path+"?"+params} aria-current={active?"page":undefined} onClick={()=>setOpen(false)}><span className="nav-icon" aria-hidden="true">{icon}</span>{label}</Tag>;
+  const Tag=query||items.some(([other])=>other.startsWith(path+"?"))?"a":Link;
+  return <Tag key={href} className="nav-link" href={path+"?"+params} aria-current={activeHref===href?"page":undefined} onClick={()=>setOpen(false)}><span className="nav-icon" aria-hidden="true">{icon}</span>{label}</Tag>;
  }
  return <div className={"dashboard-layout"+(open?" sidebar-open":"")}>
   {open&&<div className="sidebar-overlay" onClick={()=>setOpen(false)}/>}
@@ -138,7 +171,7 @@ export function Shell({title,subtitle,staff,hospital,navSection,children}){
    </nav>
    <div className="sidebar-foot">
     <a className="button secondary" href="/hospital">🏥 Change hospital</a>
-    <button className="secondary" onClick={()=>signOut({callbackUrl:"/"})}>🚪 Sign out</button>
+    <button className="secondary" onClick={()=>signOut({callbackUrl:"/"})}>🚪 Sign Out</button>
    </div>
    <div className="sidebar-copy">© {today.slice(-4)} Zakatech Software</div>
   </aside>
@@ -152,6 +185,13 @@ export function Shell({title,subtitle,staff,hospital,navSection,children}){
    <main className="page-content">{children}</main>
   </div>
  </div>;
+}
+export function useSidebarSection(ready=true){
+ useEffect(()=>{
+  if(!ready)return;
+  const section=new URLSearchParams(location.search).get("section");
+  if(section)document.getElementById(section)?.scrollIntoView();
+ },[ready]);
 }
 export function when(v,dateOnly){if(!v)return "—";const d=new Date(String(v).replace(" ","T"));if(isNaN(d))return String(v);return d.toLocaleString("en-NG",dateOnly?{day:"numeric",month:"short",year:"numeric"}:{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});}
 export function naira(v){const n=Number(v);return isNaN(n)?"—":"₦"+n.toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});}
