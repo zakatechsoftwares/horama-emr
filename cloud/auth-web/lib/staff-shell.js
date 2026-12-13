@@ -25,18 +25,21 @@ export function useTask(staff){
  }
  return [run,busy];
 }
+// Menu per role, with the same icons as the Enterprise sidebar.
 const NAV={
- DOCTOR:[["/doctor","My patients"],["/clinical","Consultation queue"],["/rounds","Ward rounds"],["/maternity","Maternity"],["/theatre","Theatre"],["/documents","Reports and certificates"],["/radiology","Radiology reports"]],
- NURSE:[["/worklist","Ward worklist"],["/clinical","Triage queue"],["/maternity","Maternity"],["/theatre","Theatre"]],
- LAB_TECHNICIAN:[["/worklist","Lab worklist"],["/laboratory","Enter structured result"]],LAB_SCIENTIST:[["/worklist","Lab worklist"],["/laboratory","Enter structured result"]],
- PHARMACIST:[["/worklist","Pharmacy worklist"],["/setup","Drugs and stock"]],CASHIER:[["/worklist","Cashier worklist"],["/hmo","HMO claims"]],
- RECEPTIONIST:[["/reception","Reception"],["/clinical","Register and check in"],["/hmo","HMO desk"],["/documents","Print documents"],["/messages","WhatsApp"]],
- ADMIN:[["/setup","Hospital setup"],["/laboratory","Lab report templates"],["/finance","Finance"],["/accounts","Payroll and expenses"],["/hmo","HMO"],["/documents","Documents"],["/messages","WhatsApp"],["/reception","Reception"],["/clinical","Register and check in"]],
+ DOCTOR:[["/doctor","My patients","🏠"],["/clinical","Consultation queue","👤"],["/rounds","Ward rounds","🛏️"],["/maternity","Maternity","🤰"],["/theatre","Theatre","🔪"],["/documents","Reports and certificates","📜"],["/radiology","Radiology reports","🩻"]],
+ NURSE:[["/worklist","Ward worklist","🏠"],["/clinical","Triage queue","🩺"],["/maternity","Maternity","👶"],["/theatre","Theatre","🔪"]],
+ LAB_TECHNICIAN:[["/worklist","Lab worklist","🏠"],["/laboratory","Enter structured result","🔬"]],LAB_SCIENTIST:[["/worklist","Lab worklist","📊"],["/laboratory","Enter structured result","🔬"]],
+ PHARMACIST:[["/worklist","Pharmacy worklist","🏠"],["/setup","Drugs and stock","📦"]],CASHIER:[["/worklist","Cashier worklist","🏠"],["/hmo","HMO claims","🏥"]],
+ RECEPTIONIST:[["/reception","Reception","🏠"],["/clinical","Register and check in","➕"],["/hmo","HMO desk","🏥"],["/documents","Print documents","📜"],["/messages","WhatsApp","💬"]],
+ ADMIN:[["/setup","Hospital setup","⚙️"],["/laboratory","Lab report templates","🧪"],["/finance","Finance","📈"],["/accounts","Payroll and expenses","💸"],["/hmo","HMO","🏥"],["/documents","Documents","📜"],["/messages","WhatsApp","💬"],["/reception","Reception","🏠"],["/clinical","Register and check in","➕"]],
  PHYSIOTHERAPIST:[],
- ACCOUNTANT:[["/accounts","Payroll and expenses"],["/finance","Finance"]],
- RADIOLOGIST:[["/radiology","Radiology worklist"]],
+ ACCOUNTANT:[["/accounts","Payroll and expenses","💸"],["/finance","Finance","📈"]],
+ RADIOLOGIST:[["/radiology","Radiology worklist","🩻"]],
 };
 NAV.PROPRIETOR=NAV.ADMIN;
+const ROLE_LABEL={RECEPTIONIST:"Health Record Officer",LAB_SCIENTIST:"Laboratory Scientist",ADMIN:"Administrator"};
+const roleLabel=r=>ROLE_LABEL[r]||String(r||"").toLowerCase().replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
 // Role menu shown on every staff screen. Loads the membership itself when only the hospital id is known.
 // Calls one of the Cloud module functions (documents, staff office, finance office). Writes reuse the same request key
 // until they succeed, so a retried click cannot record the same change twice.
@@ -49,22 +52,48 @@ export function useModule(staff,op){
  }
  return [call,busy];
 }
-export function RoleNav({staff,hospital}){
+// Loads the membership when a page only knows the hospital id from the address bar.
+function useMember(staff,hospital){
  const [member,setMember]=useState(staff||null);
- useEffect(()=>{if(staff){setMember(staff);return;}if(!hospital)return;fetch("/api/cloud/hospitals",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>setMember(v?.hospitals?.find(x=>x.id===hospital)||null)).catch(()=>{});},[staff,hospital]);
- if(!member)return null;
- const here=typeof location!=="undefined"?location.pathname:"",q="?hospital="+encodeURIComponent(member.id);
- const links=[...(NAV[member.staffRole]||[]),["/office","Roster and handover"],["/departments","All tasks"],["/hospital","Hospital workspace"]];
- return <nav aria-label="Staff menu" style={{background:"#0f2a3d",padding:".4rem max(1.2rem,calc((100% - 1120px)/2))",display:"flex",gap:".25rem",flexWrap:"wrap",alignItems:"center"}}>
-  <span style={{color:"#9fbfd3",fontSize:".8rem",marginRight:".5rem",textTransform:"uppercase",letterSpacing:".08em"}}>{String(member.staffRole||"").replaceAll("_"," ")}</span>
-  {links.map(([href,label])=><a key={href} href={href==="/hospital"?href:href+q} aria-current={here===href?"page":undefined} style={{color:"white",textDecoration:"none",padding:".35rem .7rem",borderRadius:6,fontSize:".9rem",background:here===href?"#17646b":"transparent"}}>{label}</a>)}
- </nav>;
+ useEffect(()=>{if(staff){setMember(staff);return;}const h=hospital||new URLSearchParams(location.search).get("hospital");if(!h)return;
+  fetch("/api/cloud/hospitals",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>setMember(v?.hospitals?.find(x=>x.id===h)||null)).catch(()=>{});},[staff,hospital]);
+ return member;
 }
-export function Shell({title,staff,children}){
- return <><header><div><p>Zakatech EMR Cloud</p><h1>{title}</h1></div><div className="actions">
-  <button className="secondary" onClick={()=>signOut({callbackUrl:"/"})}>Sign out</button></div></header>
-  <RoleNav staff={staff}/>
-  <main className="shell">{children}</main></>;
+// Kept for pages that still render their own layout; the sidebar in Shell replaces it.
+export function RoleNav(){return null;}
+const hover=()=>typeof window!=="undefined"&&window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 769px)").matches;
+// Staff layout matching the Enterprise app: a slide-out sidebar (opens on hover or the ☰ button) and a sticky top bar.
+export function Shell({title,subtitle,staff,hospital,children}){
+ const member=useMember(staff,hospital),[open,setOpen]=useState(false),[today,setToday]=useState("");
+ useEffect(()=>setToday(new Date().toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"})),[]);
+ const here=typeof location!=="undefined"?location.pathname:"",q=member?"?hospital="+encodeURIComponent(member.id):"";
+ const links=member?[...(NAV[member.staffRole]||[]),["/office","Duty roster and handover","📅"],["/departments","All tasks","🗂️"]]:[];
+ const name=member?.name||"Zakatech EMR Cloud";
+ return <div className={"dashboard-layout"+(open?" sidebar-open":"")}>
+  {open&&<div className="sidebar-overlay" onClick={()=>setOpen(false)}/>}
+  <aside className={"sidebar"+(open?" open":"")} aria-label="Staff menu" onMouseEnter={()=>{if(hover())setOpen(true)}} onMouseLeave={()=>{if(hover())setOpen(false)}}>
+   <div className="sidebar-brand"><div className="sidebar-logo" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</div>
+    <div><div className="sidebar-name">{name}</div><div className="sidebar-edition">Zakatech EMR Cloud</div></div></div>
+   {member&&<div className="sidebar-user"><span className="badge">{roleLabel(member.staffRole)}</span></div>}
+   <nav className="sidebar-nav"><div className="sidebar-heading">Navigation</div>
+    {links.map(([href,label,icon])=><a key={href} className="nav-link" href={href+q} aria-current={here===href?"page":undefined}><span className="nav-icon" aria-hidden="true">{icon}</span>{label}</a>)}
+   </nav>
+   <div className="sidebar-foot">
+    <a className="button secondary" href="/hospital">🏥 Change hospital</a>
+    <button className="secondary" onClick={()=>signOut({callbackUrl:"/"})}>🚪 Sign out</button>
+   </div>
+   <div className="sidebar-copy">© Zakatech Software</div>
+  </aside>
+  <div className="main-area">
+   <header className="top-bar">
+    <button type="button" className="hamburger" aria-label="Navigation menu" aria-expanded={open} onMouseEnter={()=>{if(hover())setOpen(true)}} onClick={()=>setOpen(!open)}>☰</button>
+    <div className="top-title"><h1>{title}</h1>{subtitle&&<p>{subtitle}</p>}</div>
+    <div className="topbar-time">{today}</div>
+    {member&&<div className="avatar" title={roleLabel(member.staffRole)}>{roleLabel(member.staffRole).charAt(0)}</div>}
+   </header>
+   <main className="page-content">{children}</main>
+  </div>
+ </div>;
 }
 export function when(v,dateOnly){if(!v)return "—";const d=new Date(String(v).replace(" ","T"));if(isNaN(d))return String(v);return d.toLocaleString("en-NG",dateOnly?{day:"numeric",month:"short",year:"numeric"}:{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});}
 export function naira(v){const n=Number(v);return isNaN(n)?"—":"₦"+n.toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});}

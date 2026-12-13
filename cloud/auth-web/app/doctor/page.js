@@ -1,7 +1,6 @@
 "use client";
 import {useEffect,useState,useRef} from "react";
-import {signOut} from "next-auth/react";
-import {RoleNav} from "../../lib/staff-shell.js";
+import {Shell} from "../../lib/staff-shell.js";
 const TASKS=[
  ["orders.lab","Request lab","encounterId"],
  ["orders.prescribe","Prescribe","encounterId"],
@@ -39,12 +38,7 @@ export default function Doctor(){
  const link=(row,op)=>"/departments?"+new URLSearchParams({hospital:staff.id,op,...Object.fromEntries(LINK.filter(k=>row[k]!=null).map(k=>[k,String(row[k])]))});
  const q=filter.trim().toLowerCase();
  const shown=(rows||[]).filter(r=>!q||[r.firstName,r.lastName,r.hospitalNumber].join(" ").toLowerCase().includes(q));
- return <><header><div><p>Zakatech EMR Cloud</p><h1>My patients</h1></div><div className="actions">
-  {staff&&<a className="button secondary" href={"/clinical?hospital="+encodeURIComponent(staff.id)}>Consultation queue</a>}
-  {staff&&<a className="button secondary" href={"/maternity?hospital="+encodeURIComponent(staff.id)}>Maternity</a>}{staff&&<a className="button secondary" href={"/theatre?hospital="+encodeURIComponent(staff.id)}>Theatre</a>}{staff&&<a className="button secondary" href={"/departments?hospital="+encodeURIComponent(staff.id)}>All tasks</a>}
-  <a className="button secondary" href="/hospital">Change hospital</a>
-  <button className="secondary" onClick={()=>signOut({callbackUrl:"/"})}>Sign out</button></div></header>
- <RoleNav staff={staff}/><main className="shell">
+ return <Shell title="My patients" subtitle="Patients waiting for you and your recent consultations" staff={staff}>
   <section className="panel"><p className="eyebrow">{staff?.name||"Doctor"}</p><h2>Open outpatient encounters</h2>
    <p className="muted">Patients you have started seeing and not yet completed, newest first (up to 100). Start new patients from the consultation queue. Staging only — fictional records.</p>
    <div className="actions"><label style={{flex:1,margin:0}}>Find patient<input type="search" value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Name or hospital number"/></label>
@@ -62,5 +56,5 @@ export default function Doctor(){
     <td><div className="actions" style={{gap:".4rem"}}>{TASKS.map(([op,name])=><a key={op} className="button secondary" style={{padding:".35rem .6rem",fontSize:".85rem"}} href={link(r,op)}>{name}</a>)}<a className="button secondary" style={{padding:".35rem .6rem",fontSize:".85rem"}} href={"/documents?"+new URLSearchParams({hospital:staff.id,new:"report",patientId:r.patientId})}>Medical report</a><a className="button secondary" style={{padding:".35rem .6rem",fontSize:".85rem"}} href={"/messages?"+new URLSearchParams({hospital:staff.id,patientId:r.patientId})}>WhatsApp</a></div></td>
    </tr>)}</tbody></table></div>}
   </section>}
- </main></>;
+ </Shell>;
 }

@@ -1,7 +1,6 @@
 "use client";
 import {useEffect,useState,useRef} from "react";
-import {signOut} from "next-auth/react";
-import {RoleNav} from "../../lib/staff-shell.js";
+import {Shell} from "../../lib/staff-shell.js";
 // Per-role worklists. Every button opens an existing department task with this row's record filled in.
 const lab={op:"queue.lab",title:"Laboratory worklist",intro:"Paid requests waiting for specimen, result or verification. STAT and urgent requests first.",
  columns:[["test","Test"],["urgency","Urgency"],["orderedAt","Ordered","time"],["nextStep","Next step"]],
@@ -44,12 +43,7 @@ export default function Worklist(){
  const link=(row,op)=>op==="template"?"/laboratory?"+new URLSearchParams({hospital:staff.id,investigationId:row.investigationId}):"/departments?"+new URLSearchParams({hospital:staff.id,op,...Object.fromEntries(LINK.filter(k=>row[k]!=null).map(k=>[k,String(row[k])]))});
  const q=filter.trim().toLowerCase();
  const shown=(rows||[]).filter(r=>!q||Object.values(r).join(" ").toLowerCase().includes(q));
- return <><header><div><p>Zakatech EMR Cloud</p><h1>{cfg?.title||"My worklist"}</h1></div><div className="actions">
-  {staff?.staffRole==="DOCTOR"&&<a className="button secondary" href={"/doctor?hospital="+encodeURIComponent(staff.id)}>My patients</a>}
-  {staff&&<a className="button secondary" href={"/departments?hospital="+encodeURIComponent(staff.id)}>All tasks</a>}
-  <a className="button secondary" href="/hospital">Change hospital</a>
-  <button className="secondary" onClick={()=>signOut({callbackUrl:"/"})}>Sign out</button></div></header>
- <RoleNav staff={staff}/><main className="shell">
+ return <Shell title={cfg?.title||"My worklist"} subtitle="Refresh for current status" staff={staff}>
   <section className="panel"><p className="eyebrow">{staff?(staff.staffRole||"").replaceAll("_"," ")+" · "+staff.name:"Worklist"}</p>
    {cfg&&<p className="muted">{cfg.intro} Up to 100 items. Staging only — fictional records.</p>}
    <div className="actions"><label style={{flex:1,margin:0}}>Find<input type="search" value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Patient name, hospital number or item"/></label>
@@ -65,5 +59,5 @@ export default function Worklist(){
     <td><div className="actions" style={{gap:".4rem"}}>{cfg.actions(r).map(([op,name])=><a key={op} className="button secondary" style={{padding:".35rem .6rem",fontSize:".85rem"}} href={link(r,op)}>{name}</a>)}</div></td>
    </tr>)}</tbody></table></div>}
   </section>}
- </main></>;
+ </Shell>;
 }

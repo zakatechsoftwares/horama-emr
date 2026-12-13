@@ -19,7 +19,7 @@ export function Partograph({record,observations}){
  const line=(arr,fx,fy)=>arr.map((p,i)=>(i?"L":"M")+fx(p.h).toFixed(1)+" "+fy(p.v).toFixed(1)).join(" ");
  const grid=(top,bottom)=>ticks.map(t=><line key={t} x1={x(t)} x2={x(t)} y1={top} y2={bottom} stroke="#e2e8ee"/>);
  const axis=y=>ticks.map(t=><text key={t} x={x(t)} y={y} fontSize="10" textAnchor="middle" fill="#526e80">{t}</text>);
- return <div className="scroll"><svg viewBox={`0 0 ${W} 640`} width="100%" role="img" aria-label="Partograph of recorded observations" style={{minWidth:560,fontFamily:"inherit"}}>
+ return <div className="scroll chart-paper"><svg viewBox={`0 0 ${W} 640`} width="100%" role="img" aria-label="Partograph of recorded observations" style={{minWidth:560,fontFamily:"inherit"}}>
   <text x={PAD} y={14} fontSize="12" fontWeight="600" fill="#173248">Fetal heart rate (beats/min)</text>
   <g transform="translate(0,0)">{grid(20,130)}{[100,120,140,160,180].map(v=><g key={v}><line x1={PAD} x2={W-16} y1={yF(v)} y2={yF(v)} stroke={v===120||v===160?"#f0c9a0":"#eef2f5"}/><text x={PAD-6} y={yF(v)+3} fontSize="10" textAnchor="end" fill="#526e80">{v}</text></g>)}
    {fhr.length>1&&<path d={line(fhr,x,yF)} fill="none" stroke="#17646b" strokeWidth="2"/>}{fhr.map((p,i)=><circle key={i} cx={x(p.h)} cy={yF(p.v)} r="3" fill="#17646b"/>)}</g>
