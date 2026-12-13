@@ -49,7 +49,7 @@ function publishTemplate(){
  const a=sql("select m.identity_id from cloud_core.memberships m join cloud_core.staff_links l on l.identity_id=m.identity_id and l.hospital_id=m.hospital_id join cloud_emr.users u on u.id=l.staff_id and u.hospital_id=l.hospital_id join cloud_core.identities i on i.id=m.identity_id where m.hospital_id='"+A+"' and m.role='HOSPITAL_ADMIN' and m.active and u.\"isActive\" and i.active and u.role in ('ADMIN','PROPRIETOR') limit 1");assert.match(a,/^[a-f0-9-]{36}$/);
  const session=uuid();
  let res=sql("begin;insert into cloud_core.sessions(id,identity_id,expires_at) values('"+session+"','"+a+"',now()+interval '1 minute');"+
- "insert into cloud_emr.services(hospital_id,id,name,code,category,price,\"updatedAt\") values('"+A+"','"+labService+"','Fictional template assay','"+labService+"','LABORATORY',100,now());"+
+ "insert into cloud_emr.services(hospital_id,id,name,code,category,price,\"updatedAt\") values('"+A+"','"+labService+"','Fictional template assay "+tag+"','"+labService+"','LABORATORY',100,now());"+
  "set local role zak_cloud_runtime;select set_config('zakatech.identity_id','"+a+"',true),set_config('zakatech.session_id','"+session+"',true),set_config('zakatech.hospital_id','"+A+"',true);"+
  "select cloud_emr.lab_templates('publish','"+approval+"'::jsonb);reset role;update cloud_core.sessions set revoked_at=now() where id='"+session+"';commit;");
  assert.match(res,/"revision": 1/);
