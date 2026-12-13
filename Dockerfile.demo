@@ -1,46 +1,57 @@
-FROM postgres:18-bookworm
-RUN cat > /dr.sh <<'RUN'
-#!/bin/bash
-set -euo pipefail
-umask 077
-test "$RAILWAY_SERVICE_ID" = "ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9"
-test "$RAILWAY_ENVIRONMENT_ID" = "8191156f-0889-4eac-b9ef-3872603d7832"
-test "$CLOUD_STAGING_PRIVATE_HOST" = "postgres-n8lf.railway.internal"
-tmp=$(mktemp -d)
-trap 'pg_ctl -D "$tmp/db" -m fast stop >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
-src(){ PGPASSWORD="$DB_PASS" PGHOST="$CLOUD_STAGING_PRIVATE_HOST" PGPORT=5432 PGDATABASE=zakatech_cloud_staging PGUSER=postgres PGSSLMODE=require "$@"; }
-check="select count(*) from cloud_core.hospitals; select count(*) from cloud_emr.patients; select count(*) from cloud_core.subscriptions; select count(*) from cloud_core.auth_bindings;select count(*) from cloud_core.memberships; select count(*) from cloud_emr.visits; select count(*) from cloud_core.subscription_receipts;"
-check="$check select count(*) from cloud_core.facility_applications; select count(*) from cloud_emr.encounters where status='LOCKED'; select count(*) from cloud_emr.investigations where status='COMPLETED'; select count(*) from cloud_core.platform_plan_versions; select count(*) from cloud_core.staff_login_credentials where active;"
-src psql -XAt -v ON_ERROR_STOP=1 -c "$check" > "$tmp/before"
-src pg_dump -Fc --no-publications --no-subscriptions -n cloud_core -n cloud_emr -f "$tmp/archive"
-src psql -XAt -c "select format('CREATE ROLE %I NOLOGIN;',rolname) from pg_roles where rolname LIKE 'zak_%'" > "$tmp/roles"
-src psql -XAt -v ON_ERROR_STOP=1 -c "select format('GRANT %I TO %I;',r.rolname,m.rolname) from pg_auth_members x join pg_roles r on x.roleid=r.oid join pg_roles m on x.member=m.oid where starts_with(r.rolname,'zak_') and starts_with(m.rolname,'zak_')" >> "$tmp/roles"
-unset DB_PASS
-initdb -D "$tmp/db" --auth-local=trust --auth-host=reject >/dev/null
-pg_ctl -D "$tmp/db" -o "-c listen_addresses='' -c unix_socket_directories=$tmp" -l "$tmp/log" -w start
-export PGHOST="$tmp" PGDATABASE=postgres PGUSER=postgres
-psql -Xq -v ON_ERROR_STOP=1 -f "$tmp/roles"
-pg_restore --exit-on-error -d postgres "$tmp/archive"
-psql -XAt -v ON_ERROR_STOP=1 -c "$check" > "$tmp/after"
-cmp "$tmp/before" "$tmp/after"
-echo "PASS isolated logical restore: hospitals patients subscriptions bindings memberships visits receipts"
-cat "$tmp/after"
-psql -XqAt -v ON_ERROR_STOP=1 <<'SQL'
-SELECT 'tables_without_rls='||count(*) FROM pg_class c JOIN pg_namespace n on n.oid=c.relnamespace WHERE n.nspname in ('cloud_core','cloud_emr') and relkind='r' AND NOT relrowsecurity;
-SELECT 'tables_without_forced_rls='||count(*) FROM pg_class c JOIN pg_namespace n on n.oid=c.relnamespace WHERE n.nspname in ('cloud_core','cloud_emr') and relkind='r' AND NOT relforcerowsecurity;
-SELECT 'public_definer_functions='||count(*) FROM pg_proc p JOIN pg_namespace n on n.oid=p.pronamespace WHERE n.nspname in ('cloud_core','cloud_emr') AND p.prosecdef AND has_function_privilege('public',p.oid,'execute');
-DO $verify$ BEGIN
- IF EXISTS(SELECT 1 FROM pg_roles WHERE starts_with(rolname,'zak_') AND (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole)) THEN RAISE EXCEPTION 'Privileged application role'; END IF;
- IF has_table_privilege('zak_staging_auth','cloud_emr.patients','SELECT') OR has_table_privilege('zak_ops_provision','cloud_emr.patients','SELECT') OR has_table_privilege('zak_staging_runtime','cloud_core.staff_login_credentials','SELECT') OR has_function_privilege('zak_staging_runtime','cloud_core.ops_queue(uuid,uuid)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected direct access'; END IF;
-END $verify$;
-BEGIN;
+FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY cloud/scripts/bootstrap-staging.cjs /app/check.cjs
+RUN cat > /app/setup.cjs <<'JS'
+const e=process.env,fs=require('fs'),cr=require('crypto'),{spawnSync}=require('child_process');
+const host='postgres-n8lf.railway.internal',db='zakatech_cloud_staging';
+if(e.RAILWAY_SERVICE_ID!=='ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9'||e.RAILWAY_ENVIRONMENT_ID!=='8191156f-0889-4eac-b9ef-3872603d7832'||e.CLOUD_STAGING_PRIVATE_HOST!==host||e.DB_PASS.length<20)throw Error('Wrong target');
+const u=new URL(JSON.parse(fs.readFileSync('/private/provision.json')).CLOUD_PROVISION_DATABASE_URL);
+if(u.username!=='zak_staging_provision'||u.pathname!=='/'+db)throw Error('Wrong provision login');
+const admin=e.DB_PASS;delete e.DB_PASS;
+function sql(input,provision=false){
+ const r=spawnSync('psql',['-X','-qAtw','-v','ON_ERROR_STOP=1','-v','VERBOSITY=terse'],{input,encoding:'utf8',env:{PATH:e.PATH,PGHOST:host,PGPORT:'5432',PGDATABASE:db,PGSSLMODE:'require',PGCONNECT_TIMEOUT:'10',PGUSER:provision?u.username:'postgres',PGPASSWORD:provision?u.password:admin,PGOPTIONS:'-c statement_timeout=15000 -c lock_timeout=3000'}});
+ if(r.status!==0)throw Error((r.stderr||'connection failed').split('\n')[0].replace(/\S+@\S+/g,'[address]'));
+ return r.stdout.trim();
+}
+console.log(sql(String.raw`BEGIN;
+SET LOCAL ROLE zak_cloud_owner;
+CREATE TABLE cloud_core.registration_requests (
+ hospital_id uuid NOT NULL,actor uuid NOT NULL,request_id uuid NOT NULL,patient_id text NOT NULL,
+ fingerprint text NOT NULL CHECK(fingerprint ~ '^[0-9a-f]{64}$'),created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(hospital_id,actor,request_id),
+ FOREIGN KEY(hospital_id,actor) REFERENCES cloud_core.memberships(hospital_id,identity_id),
+ FOREIGN KEY(hospital_id,patient_id) REFERENCES cloud_emr.patients(hospital_id,id));
+ALTER TABLE cloud_core.registration_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE cloud_core.registration_requests FORCE ROW LEVEL SECURITY;
+CREATE POLICY front_replay_read ON cloud_core.registration_requests FOR SELECT TO zak_cloud_runtime USING(hospital_id=cloud_core.context_hospital() AND actor=cloud_core.context_identity() AND cloud_core.registration_staff() IS NOT NULL);
+CREATE POLICY front_replay_write ON cloud_core.registration_requests FOR INSERT TO zak_cloud_runtime WITH CHECK(hospital_id=cloud_core.context_hospital() AND actor=cloud_core.context_identity() AND cloud_core.registration_staff() IS NOT NULL);
+REVOKE ALL ON cloud_core.registration_requests FROM PUBLIC;
+GRANT SELECT,INSERT ON cloud_core.registration_requests TO zak_cloud_runtime;
+CREATE FUNCTION cloud_emr.match_registration(p_first text,p_last text) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$
+BEGIN
+ IF cloud_core.registration_staff() IS NULL THEN RAISE EXCEPTION 'Reception only' USING ERRCODE='42501';END IF;
+ IF length(trim(coalesce(p_first,''))) NOT BETWEEN 1 AND 100 OR length(trim(coalesce(p_last,''))) NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'Both names required' USING ERRCODE='22023';END IF;
+ RETURN (SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]') FROM (SELECT id,"hospitalNumber","firstName","lastName",to_char(dob,'YYYY-MM-DD') AS dob,"dobEstimated",gender FROM cloud_emr.patients WHERE hospital_id=cloud_core.context_hospital() AND lower("firstName")=lower(trim(p_first)) AND lower("lastName")=lower(trim(p_last)) ORDER BY "hospitalNumber" LIMIT 20) q);
+END $$;
+REVOKE ALL ON FUNCTION cloud_emr.match_registration(text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cloud_emr.match_registration(text,text) TO zak_cloud_runtime;
+RESET ROLE;
+SAVEPOINT trial;
+SELECT h.id AS h,m.identity_id AS ai,gen_random_uuid() AS sid FROM cloud_core.hospitals h JOIN cloud_core.memberships m ON m.hospital_id=h.id WHERE h.slug='zakatech-demo' AND m.role='HOSPITAL_ADMIN' AND m.active \gset
+INSERT INTO cloud_core.sessions(id,identity_id,expires_at) VALUES(:'sid',:'ai',now()+interval '3 minutes');
 SET LOCAL SESSION AUTHORIZATION zak_staging_runtime;
-SELECT 1/((count(*)=0)::int) FROM cloud_core.memberships;
-SET LOCAL SESSION AUTHORIZATION zak_ops_provision;
-DO $verify$ BEGIN PERFORM cloud_core.ops_queue(gen_random_uuid(),gen_random_uuid());RAISE EXCEPTION 'Invalid operator session accepted'; EXCEPTION WHEN invalid_authorization_specification OR insufficient_privilege THEN NULL;END $verify$;
-ROLLBACK;
-SELECT 'PASS restored role boundaries';
-SQL
-RUN
-USER postgres
-ENTRYPOINT ["bash","/dr.sh"]
+SET LOCAL zakatech.hospital_id=:'h';
+SET LOCAL zakatech.identity_id=:'ai';
+SET LOCAL zakatech.session_id=:'sid';
+SELECT 1/((jsonb_array_length(cloud_emr.match_registration('fictional','StagingTest'))=1)::int);
+INSERT INTO cloud_core.registration_requests(hospital_id,actor,request_id,patient_id,fingerprint) SELECT :'h',:'ai',gen_random_uuid(),cloud_emr.match_registration('fictional','StagingTest')->0->>'id',repeat('a',64);
+SELECT 1/((count(*)=1)::int) FROM cloud_core.registration_requests;
+SET LOCAL zakatech.hospital_id='00000000-0000-0000-0000-000000000001';
+SELECT 1/((count(*)=0)::int) FROM cloud_core.registration_requests;
+ROLLBACK TO trial;
+SELECT 'PASS reception matches and request isolation';
+COMMIT;
+`));console.log('COMMITTED');
+JS
+CMD ["node","setup.cjs"]
