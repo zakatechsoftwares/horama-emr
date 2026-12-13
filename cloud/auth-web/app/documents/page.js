@@ -8,6 +8,7 @@ function Printable({doc}){
  const row=(l,v)=>v?<tr><th style={{width:"35%"}}>{l}</th><td style={{whiteSpace:"pre-wrap"}}>{String(v)}</td></tr>:null;
  return <article className="panel" style={{border:"2px solid #173248"}}>
   <div style={{textAlign:"center",borderBottom:"2px solid #173248",marginBottom:16}}>
+   {h.logo?.startsWith("data:image/png;base64,")&&<img alt="Hospital logo" src={h.logo} style={{maxWidth:110,maxHeight:70,objectFit:"contain"}}/>}
    <h1 style={{margin:0,color:h.primaryColor||"#173248"}}>{h.displayName||"Hospital"}</h1><p style={{margin:0,color:"#42667b"}}>{[h.address,h.phone,h.email].filter(Boolean).join(" · ")}</p>{h.tagline&&<p style={{margin:0}}><i>{h.tagline}</i></p>}</div>
   <h2 style={{textAlign:"center",textTransform:"uppercase",letterSpacing:".08em"}}>{doc.kind==="REPORT"?(REPORT_TYPES.find(t=>t[0]===d.reportType)?.[1]||"Medical report"):KIND[doc.kind]}</h2>
   <p style={{textAlign:"center"}}>No. <b>{d.certificateNo}</b>{d.status==="VOID"&&<b style={{color:"#b4342d"}}> · VOID</b>}</p>

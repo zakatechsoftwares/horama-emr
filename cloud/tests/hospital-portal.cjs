@@ -27,6 +27,15 @@ async function main(){
  assert.equal((await http.overview(req("10000000-0000-4000-8000-000000000002"))).status,403);
  assert.equal((await http.action(req(h,{action:"EXPORT"},{origin:"https://evil.example.invalid"}))).status,403);
  assert.equal((await http.overview(req(h,null,{authorization:"Bearer forbidden"}))).status,401);
+ const profile={displayName:"Fictional Updated Hospital",address:"Test district",email:"test@example.invalid",phone:"0000000000",tagline:"",primaryColor:"#123456",timezone:"Africa/Lagos",logo:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADElEQVR42mNg+M8AAAICAQB7CY1KAAAAAElFTkSuQmCC"};
+ const update={action:"UPDATE_PROFILE",revision:data.profile?.revision??0,profile};
+ assert.equal((await http.action(req(other,update))).status,403);
+ assert.equal((await http.action(req(h,{...update,profile:{...profile,logo:"data:image/svg+xml,bad"}}))).status,400);
+ const changed=await http.action(req(h,update));assert.equal(changed.status,200);
+ assert.equal((await changed.json()).revision,update.revision+1);
+ assert.equal((await (await http.overview(req(h))).json()).profile.profile.logo,profile.logo);
+ assert.equal((await http.action(req(h,update))).status,409);
+ login(h,168);assert.equal((await http.action(req(h,{...update,revision:update.revision+1}))).status,403);login(h,167);
  const ex=await http.action(req(h,{action:"EXPORT"}));assert.equal(ex.status,200);assert.equal((await ex.json()).clinicalRecordsIncluded,false);
  assert.equal((await http.action(req(h,{action:"OFFBOARD_REQUEST",reason:"Synthetic",reference:"SYN-79",confirmation:false}))).status,400);
  const off=await http.action(req(h,{action:"OFFBOARD_REQUEST",reason:"Synthetic portal test",reference:"SYN-79",confirmation:true}));assert.equal(off.status,201);assert.equal((await off.json()).dataDeleted,false);
