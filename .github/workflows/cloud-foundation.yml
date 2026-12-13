@@ -1,7 +1,7 @@
 name: Cloud tenant foundation isolation
 on:
   push:
-    branches: ["saas-platform"]
+    branches: ["saas-platform", "ops/cloud-staging-google-invite"]
     paths:
       - "cloud/**"
       - ".github/workflows/cloud-foundation.yml"
@@ -885,7 +885,14 @@ jobs:
       - name: Install hospital administrator portal projections
         env:
           PGPASSWORD: ci-disposable-only
-        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/079_hospital_portal.sql
+        run: |
+          set -eu
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/079_hospital_portal.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/082_staff_workspace_access.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/083_admin_enrollment_plans.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/084_department_access.sql
+          node cloud/tests/operator-factor.cjs
+          node cloud/tests/operator-dashboard.cjs
       - name: Test administrator portal authorization and HTTP boundary
         env:
           CLOUD_DISPOSABLE_CI: "true"
