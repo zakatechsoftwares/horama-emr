@@ -31,6 +31,7 @@ function createPortalHttp({readToken,getPortal,getClinical,origin}){
   hospitals(req){return wrap(async()=>{const auth=await authorized(req);return json({hospitals:await getPortal().hospitals(auth.authorization)});});},
   overview(req){return wrap(async()=>{const auth=await authorized(req);return json(await getPortal().overview(auth));});},
   action(req){return wrap(async()=>{const auth=await authorized(req),x=await body(req),p=getPortal();
+   if(x.action==="STAFF_HOLD"&&Object.keys(x).sort().join(",")==="action,paused,staffId"&&typeof x.paused==="boolean"&&typeof x.staffId==="string"&&x.staffId.length>0&&x.staffId.length<=120)return json(await p.hold(auth,x.staffId,x.paused));
    if(x.action==="EXPORT"&&Object.keys(x).sort().join(",")==="action")return json(await p.export(auth,randomUUID()));
    if(x.action==="OFFBOARD_REQUEST"&&Object.keys(x).sort().join(",")==="action,confirmation,reason,reference"&&x.confirmation===true)return json(await p.request(auth,x.reason,x.reference,randomUUID()),201);
    return json({error:"Explicit supported action required"},400);
