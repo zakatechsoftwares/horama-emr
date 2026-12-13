@@ -86,7 +86,7 @@ export function Shell({title,subtitle,staff,hospital,children}){
   </aside>
   <div className="main-area">
    <header className="top-bar">
-    <button type="button" className="hamburger" aria-label="Navigation menu" aria-expanded={open} onMouseEnter={()=>{if(hover())setOpen(true)}} onClick={()=>setOpen(!open)}>☰</button>
+    <button type="button" className="hamburger" aria-label="Navigation menu" aria-expanded={open} onMouseEnter={()=>{if(hover())setOpen(true)}} onClick={()=>setOpen(hover()?true:!open)}>☰</button>
     <div className="top-title"><h1>{title}</h1>{subtitle&&<p>{subtitle}</p>}</div>
     <div className="topbar-time">{today}</div>
     {member&&<div className="avatar" title={roleLabel(member.staffRole)}>{roleLabel(member.staffRole).charAt(0)}</div>}
