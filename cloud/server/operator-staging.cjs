@@ -15,6 +15,11 @@ const provisioning=createProvisioning(provision,{secret:operatorSecret,tenantSec
 const gateway=e.MONNIFY_SANDBOX_API_KEY?createMonnifySandbox({apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SANDBOX_SECRET_KEY,contractCode:e.MONNIFY_SANDBOX_CONTRACT_CODE,redirectUrl:origin+'/',provisioning}):null;
 const app=dashboard({origin,tenantOrigin:'https://zakatech-hms.up.railway.app',authentication,provisioning,gateway});
 const handle=require('./operator-gate.cjs').gate({origin,tenant:'https://zakatech-hms.up.railway.app',authentication,auth,provision,handle:app,privateKey,env:e});
+async function renew(){
+ try{const [row]=await provision.$queryRaw`SELECT cloud_core.schedule_renewals() AS count`;console.log('Staging renewal invoices issued',row.count)}
+ catch{console.error('Renewal check failed; retrying next hour')}
+}
+renew();setInterval(renew,3600000).unref();
 http.createServer(async(req,res)=>{
  try{
   if(!['GET','POST'].includes(req.method)||req.url.startsWith('//')){res.writeHead(400).end();return}
