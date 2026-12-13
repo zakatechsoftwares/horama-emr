@@ -40,7 +40,7 @@ async function run(){
   try{for(const [role,name] of [['RECEPTIONIST','visdesk'],['NURSE','visnurse'],['DOCTOR','visdoc'],['CASHIER','viscash'],['LAB_TECHNICIAN','vislab'],['LAB_SCIENTIST','visverify'],['PHARMACIST','vispharm'],['RADIOLOGIST','visrad']])link(A,role,name);}
   finally{disable()}
   console.log('PASS visible fictional staff ready');
-  await new Promise(r=>{const timer=setTimeout(r,20*60000);process.once('SIGTERM',()=>{clearTimeout(timer);r()});});
+  await new Promise(r=>{const timer=setTimeout(r,120*60000);process.once('SIGTERM',()=>{clearTimeout(timer);r()});});
  }finally{cleanup()}
 }
 run().catch(e=>{console.log('FAIL '+e.message.slice(0,160));process.exitCode=1});
