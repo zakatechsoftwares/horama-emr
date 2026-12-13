@@ -74,7 +74,7 @@ SELECT 1/((cloud_core.staff_holds() ? :'target')::int);
 SET LOCAL zakatech.identity_id=:'staff';
 SET LOCAL zakatech.session_id=:'ss';
 SELECT 1/((count(*)=0)::int) FROM cloud_core.memberships;
-DO $ BEGIN PERFORM cloud_core.set_staff_hold('forbidden',false);RAISE EXCEPTION 'non-admin allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END $;
+DO $$ BEGIN PERFORM cloud_core.set_staff_hold('forbidden',false);RAISE EXCEPTION 'non-admin allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END $$;
 SET LOCAL zakatech.identity_id=:'ai';
 SET LOCAL zakatech.session_id=:'si';
 SELECT cloud_core.set_staff_hold(:'target',false);
