@@ -59,7 +59,7 @@ export default function Doctor(){
     <td style={{minWidth:180}}><b>{r.firstName} {r.lastName}</b><br/><span className="muted">{r.hospitalNumber}{r.gender?" · "+r.gender.toLowerCase():""}{r.ageYears!=null?" · "+r.ageYears+" yrs":""}</span></td>
     <td>{when(r.visitTime)}</td>
     <td>{STATUS[r.encounterStatus]||r.encounterStatus}<br/><span className="muted">{(r.visitStatus||"").replaceAll("_"," ").toLowerCase()}</span></td>
-    <td><div className="actions" style={{gap:".4rem"}}>{TASKS.map(([op,name])=><a key={op} className="button secondary" style={{padding:".35rem .6rem",fontSize:".85rem"}} href={link(r,op)}>{name}</a>)}</div></td>
+    <td><div className="actions" style={{gap:".4rem"}}>{TASKS.map(([op,name])=><a key={op} className="button secondary" style={{padding:".35rem .6rem",fontSize:".85rem"}} href={link(r,op)}>{name}</a>)}<a className="button secondary" style={{padding:".35rem .6rem",fontSize:".85rem"}} href={"/documents?"+new URLSearchParams({hospital:staff.id,new:"report",patientId:r.patientId})}>Medical report</a><a className="button secondary" style={{padding:".35rem .6rem",fontSize:".85rem"}} href={"/messages?"+new URLSearchParams({hospital:staff.id,patientId:r.patientId})}>WhatsApp</a></div></td>
    </tr>)}</tbody></table></div>}
   </section>}
  </main></>;

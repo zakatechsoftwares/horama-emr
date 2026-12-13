@@ -1732,5 +1732,26 @@
         "mode": "write"
       }
     ]
+  },
+  {
+    "group": "Messaging",
+    "roles": [
+      "ADMIN",
+      "PROPRIETOR",
+      "RECEPTIONIST",
+      "DOCTOR",
+      "CASHIER"
+    ],
+    "actions": [
+      {
+        "op": "messages.call",
+        "name": "WhatsApp",
+        "fields": [
+          "task",
+          "data:note"
+        ],
+        "mode": "write"
+      }
+    ]
   }
 ]

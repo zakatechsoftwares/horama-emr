@@ -130,6 +130,16 @@ async function main(){
  await assert.rejects(()=>mod(nurse,'NURSE','imaging.call','mine'),e=>e.status===403);
  await assert.rejects(()=>mod(doc,'DOCTOR','imaging.call','device.list'),e=>e.status===403);
  const meta=require('../server/dicom-meta.cjs').describe(dicomFile('N1','A1'));assert.equal(meta.patientNumber,'N1');assert.equal(meta.biometrics.bpd,'50.0 mm');
+ const withPhone=await desk.register(staff,{firstName:'Fictional',lastName:'Phone'+tagS,phone:'08031234567'});
+ await mod(adminA,'ADMIN','messages.call','settings.save',{phoneNumberId:'1234567890',businessNumber:'08065410021',enabled:true,token:'EAAG-fictional-token-not-real-'+tagS});
+ const cfg=await mod(adminA,'ADMIN','messages.call','settings.read');assert.equal(cfg.tokenStored,true);assert.equal(cfg.token,undefined);assert.equal(cfg.tokenCiphertext,undefined);
+ const sent=await mod(doc,'DOCTOR','messages.call','queue',{patientId:withPhone.id,kind:'RESULT_READY',body:'Your result is ready. Please come in.'});
+ assert.equal(sent.to,'2348031234567');assert.equal(sent.status,'NOT_SENT_STAGING');
+ await assert.rejects(()=>mod(doc,'DOCTOR','messages.call','queue',{patientId:p.id,kind:'GENERAL',body:'Hello'}),e=>e.status===400);
+ await assert.rejects(()=>mod(doc,'DOCTOR','messages.call','dispatch',{}),e=>e.status===400);
+ await assert.rejects(()=>mod(nurse,'NURSE','messages.call','outbox'),e=>e.status===403);
+ assert.ok(Array.isArray((await mod(staff,'RECEPTIONIST','messages.call','reminders.queue')).results||[]));
+ assert.ok((await mod(staff,'RECEPTIONIST','messages.call','outbox')).some(x=>x.messageId===sent.messageId&&x.status==='NOT_SENT_STAGING'));
  const money=await runPanel(actor(96,A),'ADMIN','finance.summary');assert.ok(Array.isArray(money.byMethod)&&Array.isArray(money.outstanding)&&typeof money.todayTotal==='string');
  const imaging=await runPanel(doc,'DOCTOR','imaging.request',[enc,'Fictional study','Synthetic reason']);
  assert.equal(imaging.sentExternally,false);
