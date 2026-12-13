@@ -46,7 +46,7 @@ function dashboard({origin,tenantOrigin,authentication,provisioning,gateway=null
     const f=await req.formData(),h=f.get('hospital'),i=f.get('invoice'),op=f.get('operation');
     if(op==='verify'){
      const check=await gateway.verify(header,h,i);
-     return page('<section>'+(check.sandboxVerified?'Sandbox payment verified. Test periods reconcile automatically. Commercial billing is unchanged.':'Payment pending or requires review.')+'</section><a href="/">Return</a>');
+     return page('<section>'+(check.sandboxVerified?'Sandbox verification passed. Test periods reconcile automatically. Commercial billing is unchanged.':'Payment pending or requires review.')+'</section><a href="/">Return</a>');
     }
     if(op!=='initialize')return page('Invalid operation',400);
     const checkout=await gateway.initialize(header,h,i),dest=new URL(checkout.checkoutUrl);
