@@ -490,6 +490,26 @@
         "mode": "read"
       },
       {
+        "op": "newborn.record",
+        "name": "Record newborn observations",
+        "fields": [
+          "outcomeId",
+          "observedAt:time",
+          "temperature:num",
+          "heartRate:num",
+          "respiratoryRate:num",
+          "spo2:num",
+          "weightG:optionalNumber",
+          "feedVolumeMl:optionalNumber",
+          "oxygen:optional",
+          "feedType:optional",
+          "jaundice:optional",
+          "cotOrIncubator:optional",
+          "notes:note"
+        ],
+        "mode": "newborn"
+      },
+      {
         "op": "scbu.read",
         "name": "Special care baby record",
         "fields": [

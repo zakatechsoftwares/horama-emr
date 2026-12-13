@@ -1,12 +1,12 @@
 "use client";
 import {useState,useEffect,useRef} from "react";
 import schema from "../../../server/department-actions.json";
-const label=s=>({spo2:"SpO₂ (%)",systolic:"Systolic BP (mmHg)",diastolic:"Diastolic BP (mmHg)",temperature:"Temperature (°C)",pulse:"Pulse (/min)",respiratoryRate:"Respirations (/min)",amount:"Amount (₦)",investigationIds:"All billed investigation IDs, comma separated",criticalAcknowledged:"Critical findings acknowledged",reviewedResult:"Exact reviewed result",onsetAt:"Onset time (WAT)",lmp:"Last menstrual period",edd:"Estimated delivery date",egaAtBooking:"Gestation at booking",critical:"Critical result",handoverConfirmed:"Handover and bed readiness confirmed",departureAndBedReady:"Departure and bed readiness confirmed"}[s]||s.replace(/([A-Z])/g,' $1').replace(/Id\b/g,'ID').replace(/^./,x=>x.toUpperCase()));
+const label=s=>({heartRate:"Heart rate (beats/min)",weightG:"Weight (g)",feedVolumeMl:"Feed volume (mL)",outcomeId:"Delivery outcome ID",observedAt:"Observation time",spo2:"SpO₂ (%)",systolic:"Systolic BP (mmHg)",diastolic:"Diastolic BP (mmHg)",temperature:"Temperature (°C)",pulse:"Pulse (/min)",respiratoryRate:"Respirations (/min)",amount:"Amount (₦)",investigationIds:"All billed investigation IDs, comma separated",criticalAcknowledged:"Critical findings acknowledged",reviewedResult:"Exact reviewed result",onsetAt:"Onset time (WAT)",lmp:"Last menstrual period",edd:"Estimated delivery date",egaAtBooking:"Gestation at booking",critical:"Critical result",handoverConfirmed:"Handover and bed readiness confirmed",departureAndBedReady:"Departure and bed readiness confirmed"}[s]||s.replace(/([A-Z])/g,' $1').replace(/Id\b/g,'ID').replace(/^./,x=>x.toUpperCase()));
 function Field({field}){
  const [name,type='text']=field.split(':'),required=!type.startsWith('optional');
  const common={name,required,autoComplete:"off"};
  return <label>{label(name)}{type==='time'||type==='optionalTime'?' · Lagos time':''}{!required?' (optional)':''}
- {type==='note'?<textarea {...common} rows={4} maxLength={12000}/>:type.includes(',')||['bool','yes'].includes(type)?<select {...common} defaultValue=""><option disabled value="">Choose</option>{(type==='yes'?['Yes']:type==='bool'?['Yes','No']:type.split(',')).map(t=><option key={t}>{t}</option>)}</select>:<input {...common} type={type==='date'?'date':type==='time'||type==='optionalTime'?'datetime-local':type==='num'||type==='money'?'number':'text'} step={type==='money'?'0.01':'any'}/>}</label>
+ {type==='note'?<textarea {...common} rows={4} maxLength={name==="notes"?4000:12000}/>:type.includes(',')||['bool','yes'].includes(type)?<select {...common} defaultValue=""><option disabled value="">Choose</option>{(type==='yes'?['Yes']:type==='bool'?['Yes','No']:type.split(',')).map(t=><option key={t}>{t}</option>)}</select>:<input {...common} type={type==='date'?'date':type==='time'||type==='optionalTime'?'datetime-local':type==='num'||type==='optionalNumber'||type==='money'?'number':'text'} step={type==='money'?'0.01':'any'}/>}</label>
 }
 function RecordView({value}){
  if(value===null||value===undefined)return <>—</>;
@@ -33,7 +33,7 @@ export default function Departments(){
   event.preventDefault();if(busy||!staff||!action)return;
   const form=new FormData(event.currentTarget),{op,fields,name,mode}=action;
   const values=fields.map(field=>{const [k,t]=field.split(':'),v=form.get(k);if(!v)return null;
-   if(t==='num')return Number(v);if(t==='bool'||t==='yes')return v==='Yes';
+   if(t==='num'||t==='optionalNumber')return Number(v);if(t==='bool'||t==='yes')return v==='Yes';
    if(t==='time'||t==='optionalTime')return new Date(v+'+01:00').toISOString();return v});
   const write=!['read','query'].includes(mode);
   if(write&&!window.confirm(name+' at '+staff.name+'? Confirm the fictional record and all entries before saving.'))return;

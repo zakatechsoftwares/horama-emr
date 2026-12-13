@@ -29,7 +29,8 @@ function departments(db,options){
  function parse(field,value){
   const [,type]=field.split(':');
   if(type==='yes'||type==='bool'){if(typeof value!=='boolean'||type==='yes'&&!value)reject();return value}
-  if(type==='num'){if(typeof value!=='number'||!Number.isFinite(value))reject();return value}
+  if(type==='optionalNumber'&&value===null)return null;
+  if(type==='num'||type==='optionalNumber'){if(typeof value!=='number'||!Number.isFinite(value))reject();return value}
   if((type==='optional'||type==='optionalTime')&&!value)return null;
   if(typeof value!=='string'||!value.trim()||value.length>12000)reject();
   if(type?.includes(',')&&!type.split(',').includes(value))reject();
@@ -47,6 +48,10 @@ function departments(db,options){
   const [service,method]=spec.op.split('.');
   const call=(...params)=>services[service][method](auth,...params);
   switch(spec.mode){
+   case 'newborn':{
+    const {observedAt,...findings}=data;
+    return call(id,observedAt,Object.fromEntries(Object.entries(findings).filter(([,v])=>v!==null)),key);
+   }
    case 'query':return call();
    case 'read':case 'single':case 'spread':return call(...args);
    case 'payment':return call({invoiceId:id,amount:data.amount,requestId:key});
