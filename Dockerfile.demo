@@ -14,13 +14,18 @@ function sql(input,provision=false){
  if(r.status!==0)throw Error((r.stderr||'connection failed').split('\n')[0].replace(/\S+@\S+/g,'[address]'));
  return r.stdout.trim();
 }
-const op="'"+cr.randomUUID()+"'",session="'"+cr.randomUUID()+"'";
-const run=(s)=>sql(s.replaceAll('@op',op).replaceAll('@ss',session),true);
-if(sql("select count(*) from cloud_core.hospitals")!=='0')throw Error('First hospital only');
-sql("BEGIN;insert into cloud_core.plans(code,name,monthly_minor_units) values('STAGING_FREE','Staging test only',0) on conflict do nothing;insert into cloud_core.platform_operators(id,email) values("+op+",'offline-'|| "+op+"::text || '@example.invalid');insert into cloud_core.platform_operator_sessions(id,operator_id,expires_at) values("+session+","+op+",clock_timestamp()+interval '2 minutes');COMMIT;");
+const email=e.INVITED_EMAIL,hash=e.INVITATION_DIGEST;
+if(!/^[a-z0-9.]+@gmail\.com$/.test(email)||!/^[a-f0-9]{64}$/.test(hash))throw Error('Missing invitation inputs');
+const row=sql("select o.operator_id,h.id from cloud_core.hospitals h join cloud_core.hospital_onboarding o on o.hospital_id=h.id where h.slug='zakatech-demo' and h.status='PROVISIONING' and not exists(select 1 from cloud_core.memberships) and not exists(select 1 from cloud_core.identities)");
+if(!/^[a-f0-9-]{36}\|[a-f0-9-]{36}$/.test(row))throw Error('Expected one pending demo');
+const [op,h]=row.split('|'),session=cr.randomUUID(),i=cr.randomUUID();
+sql("BEGIN;UPDATE cloud_core.platform_operators SET active=true WHERE id='"+op+"';INSERT INTO cloud_core.platform_operator_sessions(id,operator_id,expires_at) VALUES('"+session+"','"+op+"',clock_timestamp()+interval '2 minutes');INSERT INTO cloud_core.identities(id,email) VALUES('"+i+"','"+email+"');COMMIT;");
 try{
-run("BEGIN;\nSELECT cloud_core.request_hospital_provisioning(@op,@ss,gen_random_uuid(),'zakatech-demo','Zakatech Demo Hospital','demo@example.invalid','STAGING_FREE','Fictional staging tenant only')->>'hospitalId' AS hid \\gset\nSELECT cloud_core.configure_onboarded_profile(@op,@ss,:'hid',0,'{\"displayName\":\"Zakatech Demo Hospital\",\"address\":\"Fictional facility, Nigeria\",\"email\":\"demo@example.invalid\",\"phone\":\"Test only\",\"tagline\":\"Staging only - fictional records\",\"primaryColor\":\"#126B69\",\"timezone\":\"Africa/Lagos\"}'); SELECT cloud_core.configure_initial_hospital(@op,@ss,:'hid',1,'Free test registration','Fictional staging only',gen_random_uuid());COMMIT;");
-console.log(sql("select slug,status,(select count(*) from cloud_core.hospital_initial_setup) from cloud_core.hospitals"));
-}finally{sql("BEGIN;update cloud_core.platform_operator_sessions set revoked_at=clock_timestamp() where id="+session+";update cloud_core.platform_operators set active=false where id="+op+";COMMIT;")}
+ const args="'"+op+"','"+session+"','"+h+"'";
+ sql("BEGIN;SELECT cloud_core.link_onboarded_staff("+args+",'"+i+"',jsonb_build_object('email','"+email+"','firstName','Demo','lastName','Administrator','role','ADMIN','reference','Owner nominated staging account pending Google proof'),gen_random_uuid());SELECT cloud_core.activate_onboarded_hospital("+args+",'Fictional demo only; no pilot approval');SELECT cloud_core.issue_staff_invitation("+args+",'"+i+"','https://zakatech-hms.up.railway.app','"+hash+"','Single-use demo hospital invitation');COMMIT;",true);
+ console.log(sql("select slug,status,role,(select count(*) from cloud_core.auth_invitations where consumed_at is null and revoked_at is null),(select count(*) from cloud_core.auth_bindings),(select count(*) from cloud_emr.patients) from cloud_core.hospitals h join cloud_core.memberships m on m.hospital_id=h.id"));
+}finally{
+sql("BEGIN;update cloud_core.platform_operator_sessions set revoked_at=clock_timestamp() where id='"+session+"';update cloud_core.platform_operators set active=false where id='"+op+"';COMMIT;");
+}
 JS
 CMD ["node","setup.cjs"]
