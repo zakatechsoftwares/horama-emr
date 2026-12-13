@@ -82,5 +82,6 @@
   "cloud/sql/083_admin_enrollment_plans.sql",
   "cloud/sql/084_department_access.sql",
   "cloud/sql/085_registration_requests.sql",
-  "cloud/sql/087_department_reports.sql"
+  "cloud/sql/087_department_reports.sql",
+  "cloud/sql/088_doctor_worklist.sql"
 ]

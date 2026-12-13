@@ -6,6 +6,12 @@
     ],
     "actions": [
       {
+        "op": "worklist",
+        "name": "My open patients",
+        "fields": [],
+        "mode": "query"
+      },
+      {
         "op": "items",
         "name": "My encounters and services",
         "fields": [],

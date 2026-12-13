@@ -41,6 +41,11 @@ async function main(){
  use(doc);assert.equal((await http.clinicalAction(req(A,{action:"COMPLETE",id:enc}))).status,400);
  const panel=require('../server/departments.cjs').departments(db,{secret});
  const runPanel=(a,staffRole,op,values=[])=>panel(a,{staffRole,status:'ACTIVE'},op,values,randomUUID());
+ const mine=(await runPanel(doc,'DOCTOR','worklist')).find(row=>row.encounterId===enc);
+ assert.equal(mine?.patientId,p.id);assert.equal(mine.lastName,'ClinicalWorkspace');assert.equal(mine.hospitalNumber,p.hospitalNumber);
+ assert.ok(!(await runPanel(other,'DOCTOR','worklist')).some(row=>row.encounterId===enc));
+ assert.ok(!(await runPanel(foreign,'DOCTOR','worklist').catch(()=>[])).some(row=>row.encounterId===enc));
+ await assert.rejects(()=>runPanel(nurse,'NURSE','worklist'),e=>e.status===403);
  const imaging=await runPanel(doc,'DOCTOR','imaging.request',[enc,'Fictional study','Synthetic reason']);
  assert.equal(imaging.sentExternally,false);
  assert.ok(!(await runPanel(other,'DOCTOR','imaging.list')).some(row=>row.id===imaging.requestId));
