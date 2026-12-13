@@ -39,6 +39,9 @@ function departments(db,options){
   hmo:require('./hmo-eligibility.cjs').createHmoEligibility(db,options),
  };
  function reject(){throw new CloudError(400,'Invalid fields')}
+ // Direct SQL tasks added for the Cloud screens: translate database refusals into HTTP statuses.
+ async function sql(fn){try{return await fn();}catch(e){if(e instanceof CloudError)throw e;const code=String(e.meta?.code||e.code||'');
+  const status=({'42501':403,'22023':400,'22P02':400,'22007':400,'22008':400,'22003':400,'23505':409,'23503':409,'P0002':404})[code];throw new CloudError(status||500,'Department request rejected');}}
  function parse(field,value){
   const [,type]=field.split(':');
   if(type==='yes'||type==='bool'){if(typeof value!=='boolean'||type==='yes'&&!value)reject();return value}
@@ -58,19 +61,19 @@ function departments(db,options){
   const args=spec.fields.map((f,i)=>parse(f,values[i])),[id,...rest]=args;
   const data=Object.fromEntries(spec.fields.slice(1).map((f,i)=>[f.split(':')[0],rest[i]]));
   if(['history','followups','imaging.request','imaging.report','imaging.list','stock','receipts'].includes(op))
-   return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.department_report(${op}::text,${JSON.stringify(args)}::jsonb,${key}::uuid) AS result`)[0].result);
-  if(op==='front.search'||op==='front.appointments')return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.front_desk(${op.slice(6)}::text,${args[0]??null}::text) AS result`)[0].result);
-  if(op==='finance.summary')return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.finance_summary() AS result`)[0].result);
-  if(op==='board.maternity'||op==='board.theatre')return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.clinical_board(${op.slice(6)}::text) AS result`)[0].result);
+   return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.department_report(${op}::text,${JSON.stringify(args)}::jsonb,${key}::uuid) AS result`)[0].result));
+  if(op==='front.search'||op==='front.appointments')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.front_desk(${op.slice(6)}::text,${args[0]??null}::text) AS result`)[0].result));
+  if(op==='finance.summary')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.finance_summary() AS result`)[0].result));
+  if(op==='board.maternity'||op==='board.theatre')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.clinical_board(${op.slice(6)}::text) AS result`)[0].result));
   if(op==='setup.list'||op==='setup.save'){
    const task=op==='setup.list'?'list':args[0];let data={};
    if(op==='setup.save'){if(!['service.save','ward.create','bed.add','nurse.assign','room.save','drug.save','stock.receive'].includes(task))reject();try{data=JSON.parse(args[1]);}catch{reject();}if(!data||typeof data!=='object'||Array.isArray(data))reject();}
-   return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.hospital_setup(${task}::text,${JSON.stringify(data)}::jsonb,${key}::uuid) AS result`)[0].result);
+   return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.hospital_setup(${task}::text,${JSON.stringify(data)}::jsonb,${key}::uuid) AS result`)[0].result));
   }
-  if(op==='ward.mine')return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.doctor_inpatients() AS result`)[0].result);
-  if(op.startsWith('queue.'))return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.staff_worklist() AS result`)[0].result);
-  if(op==='worklist')return ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.doctor_worklist() AS result`)[0].result);
-  if(op==='cash'||op==='items')return ctx.run(auth,async tx=>(op==='cash'?await tx.$queryRaw`SELECT cloud_emr.cash_queue() AS result`:await tx.$queryRaw`SELECT cloud_emr.doctor_items() AS result`)[0].result);
+  if(op==='ward.mine')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.doctor_inpatients() AS result`)[0].result));
+  if(op.startsWith('queue.'))return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.staff_worklist() AS result`)[0].result));
+  if(op==='worklist')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.doctor_worklist() AS result`)[0].result));
+  if(op==='cash'||op==='items')return sql(()=>ctx.run(auth,async tx=>(op==='cash'?await tx.$queryRaw`SELECT cloud_emr.cash_queue() AS result`:await tx.$queryRaw`SELECT cloud_emr.doctor_items() AS result`)[0].result));
   const [service,method]=spec.op.split('.');
   const call=(...params)=>services[service][method](auth,...params);
   const compact=d=>Object.fromEntries(Object.entries(d).filter(([,v])=>v!==null));
