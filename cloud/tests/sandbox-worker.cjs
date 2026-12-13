@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),crypto=require('node:crypto'),{worker}=require('../server/sandbox-worker.cjs');
+const secretKey='synthetic-test-secret',raw=Buffer.from(JSON.stringify({eventType:'SUCCESSFUL_TRANSACTION',eventData:{paymentReference:'ZC-SBX-'+crypto.randomUUID()}}));
+let calls=0;
+const w=worker({$queryRaw:async()=>{calls++;return []}},{secretKey});
+const sig=crypto.createHmac('sha512',secretKey).update(raw).digest('hex');
+assert.equal(w.webhook(raw,''),401);
+assert.equal(w.webhook(Buffer.concat([raw,Buffer.from(' ')]),sig),401);
+assert.equal(calls,0);
+assert.equal(w.webhook(raw,sig),200);
+assert.equal(w.webhook(raw,sig),200);
+assert.equal(calls,1);
+console.log('PASS signed webhook, tampering and duplicate suppression');

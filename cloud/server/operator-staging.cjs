@@ -14,6 +14,8 @@ const authentication=createAuthentication(auth,{issuer:origin,publicKey,keyId:'o
 const provisioning=createProvisioning(provision,{secret:operatorSecret,tenantSecret});
 let gateway=null;
 try{gateway=e.MONNIFY_SANDBOX_API_KEY?createMonnifySandbox({apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SANDBOX_SECRET_KEY,contractCode:e.MONNIFY_SANDBOX_CONTRACT_CODE,redirectUrl:origin+'/',provisioning}):null;}catch{console.error("Sandbox setup incomplete. Check the test credentials and contract code.")}
+const reconciliation=gateway?require('./sandbox-worker.cjs').worker(provision,{apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SANDBOX_SECRET_KEY,contractCode:e.MONNIFY_SANDBOX_CONTRACT_CODE,redirectUrl:origin+'/'}):null;
+if(reconciliation){void reconciliation.scan();setInterval(()=>reconciliation.scan(),60000).unref()}
 const app=dashboard({origin,tenantOrigin:'https://zakatech-hms.up.railway.app',authentication,provisioning,gateway});
 const handle=require('./operator-gate.cjs').gate({origin,tenant:'https://zakatech-hms.up.railway.app',authentication,auth,provision,handle:app,privateKey,env:e});
 async function renew(){
@@ -26,6 +28,9 @@ http.createServer(async(req,res)=>{
   if(!['GET','POST'].includes(req.method)||req.url.startsWith('//')){res.writeHead(400).end();return}
   let n=0;const chunks=[];
   for await(const part of req){n+=part.length;if(n>16384){res.writeHead(413).end();return}chunks.push(part)}
+  if(req.url==='/webhooks/monnify/sandbox'&&req.method==='POST'){
+   res.writeHead(reconciliation?reconciliation.webhook(Buffer.concat(chunks),req.headers['monnify-signature']):503).end();return
+  }
   const response=await handle(new Request(origin+req.url,{method:req.method,headers:req.headers,body:req.method==='POST'?Buffer.concat(chunks):undefined}));
   res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
  }catch{res.writeHead(400).end()}
