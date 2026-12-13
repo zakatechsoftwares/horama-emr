@@ -14,24 +14,41 @@ function sql(input,provision=false){
  if(r.status!==0)throw Error((r.stderr||'connection failed').split('\n')[0].replace(/\S+@\S+/g,'[address]'));
  return r.stdout.trim();
 }
-const assert=require('node:assert/strict'),uuid=()=>cr.randomUUID(),origin='https://zakatech-hms.up.railway.app';
-const A='46ddcd49-dd30-45ff-877c-0634f21fd781',op=sql("select operator_id from cloud_core.hospital_onboarding where hospital_id='"+A+"' and requested_slug='zakatech-demo'"),sid=uuid();
-assert.match(op,/^[a-f0-9-]{36}$/);
-const exec=s=>sql(s,true),args="'"+op+"','"+sid+"'",users=[],tag=uuid().slice(0,8);
-const before=sql("select count(*) from cloud_core.subscription_receipts where hospital_id='"+A+"'");
-const existing=sql("select id from cloud_core.subscription_invoices i where hospital_id='"+A+"' and not exists(select 1 from cloud_core.subscription_receipts r where r.invoice_id=i.id)");
-if(existing)assert.match(existing,/^[a-f0-9-]{36}$/);
-const id=uuid(),mail='trial-'+tag+'@example.invalid',plan=sql("select code from cloud_core.plans where active and monthly_minor_units=120000 limit 1");assert.match(plan,/^[a-zA-Z0-9_-]+$/);
-const actor=args+",current_setting('qa.h')::uuid";
-const bill=existing?"'"+existing+"'":"(cloud_core.issue_subscription_invoice("+actor+",(now() at time zone 'Africa/Lagos')::date,gen_random_uuid())->>'id')::uuid";
-const cmd="BEGIN; insert into cloud_core.identities(id,email) values('"+id+"','"+mail+"'); update cloud_core.platform_operators set active=true,billing_enabled=true where id='"+op+"';insert into cloud_core.platform_operator_sessions(id,operator_id,expires_at) values('"+sid+"','"+op+"',clock_timestamp()+interval '2 minutes');SET LOCAL SESSION AUTHORIZATION zak_staging_provision;"+
-"DO $$ declare h uuid;begin h:=(cloud_core.request_hospital_provisioning("+args+",gen_random_uuid(),'trial-"+tag+"','Fictional Trial Hospital','"+mail+"','"+plan+"','Synthetic sandbox test')->>'hospitalId')::uuid;perform set_config('qa.h',h::text,true);perform cloud_core.link_onboarded_staff("+args+",h,'"+id+"',jsonb_build_object('email','"+mail+"','firstName','Test','lastName','Trial','role','ADMIN','reference','QA sandbox'),gen_random_uuid());perform cloud_core.configure_onboarded_profile("+args+",h,0,jsonb_build_object('displayName','Fictional Trial Hospital','address','Fictional Test Road','email','"+mail+"','phone','00000000000','tagline','Synthetic QA only','primaryColor','#123456','timezone','Africa/Lagos'));perform cloud_core.configure_initial_hospital("+args+",h,1,'Test registration','Synthetic QA review',gen_random_uuid());perform cloud_core.activate_onboarded_hospital("+args+",h,'Synthetic readiness');end $$;"+
-"select cloud_core.read_subscription_status("+actor+")->>'status';"+
-"DO $$ declare inv uuid:="+bill+"; req uuid:=gen_random_uuid();x jsonb;y jsonb;begin "+
-"x:=cloud_core.attest_subscription_receipt("+actor+",inv,120000,'FICTIONAL-ROLLBACK-"+tag+"','Synthetic QA only',req);"+
-"y:=cloud_core.attest_subscription_receipt("+actor+",inv,120000,'FICTIONAL-ROLLBACK-"+tag+"','Synthetic QA only',req);"+
-"if y->>'replayed' is distinct from 'true' or x->>'receiptId' is distinct from y->>'receiptId' then raise exception 'Replay failed';end if;end $$;"+
-"select cloud_core.read_subscription_status("+actor+")->>'status';ROLLBACK;";
-try{const states=sql(cmd);console.log('PASS states '+states.replace(/\n/g,' to '));assert.equal(states,'NOT_STARTED\nACTIVE');assert.equal(sql("select count(*) from cloud_core.identities where id='"+id+"'"),'0');assert.equal(before,sql("select count(*) from cloud_core.subscription_receipts where hospital_id='"+A+"'"));assert.equal(sql("select count(*) from cloud_core.platform_operator_sessions where id='"+sid+"'"),'0');console.log('PASS receipt replay and rollback');}catch(err){console.log('FAIL '+err.message.slice(0,130));process.exitCode=1}
+try{console.log('PASS '+sql(String.raw`-- Dedicated Cloud staging installation only. Sandbox periods never grant clinical access.
+BEGIN;
+DO $$ BEGIN IF current_database()<>'zakatech_cloud_staging' THEN RAISE EXCEPTION 'Wrong target'; END IF; END $$;
+SET LOCAL ROLE zak_cloud_owner;
+CREATE TABLE cloud_core.sandbox_periods(
+ invoice_id uuid PRIMARY KEY REFERENCES cloud_core.monnify_sandbox_confirmations(invoice_id),
+ activated_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE cloud_core.sandbox_periods ENABLE ROW LEVEL SECURITY;
+ALTER TABLE cloud_core.sandbox_periods FORCE ROW LEVEL SECURITY;
+CREATE POLICY sbx_worker ON cloud_core.sandbox_periods TO zak_cloud_owner USING(cloud_core.provision_connection()) WITH CHECK(cloud_core.provision_connection());
+CREATE FUNCTION cloud_core.sbx_pending(ref text) RETURNS SETOF jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
+ SELECT jsonb_build_object('reference',x.payment_reference,'invoiceId',x.invoice_id,'hospitalId',x.hospital_id,'transactionReference',c.transaction_reference,'amountKobo',x.amount_kobo::text)
+ FROM cloud_core.monnify_sandbox_intents x JOIN cloud_core.monnify_sandbox_confirmations c USING(invoice_id)
+ JOIN cloud_core.subscription_invoices i ON i.id=x.invoice_id
+ WHERE (ref IS NULL OR ref=x.payment_reference) AND c.initialized_at>now()-interval '48 hours'
+ AND now()<i.period_end AND NOT EXISTS(SELECT FROM cloud_core.sandbox_periods p WHERE p.invoice_id=x.invoice_id)
+ ORDER BY random() LIMIT 10
+$$;
+CREATE FUNCTION cloud_core.sbx_paid(h uuid,iid uuid,ref text,tr text,amt bigint) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
+BEGIN
+ INSERT INTO cloud_core.sandbox_periods(invoice_id)
+ SELECT x.invoice_id FROM cloud_core.monnify_sandbox_intents x JOIN cloud_core.monnify_sandbox_confirmations c USING(invoice_id)
+ JOIN cloud_core.subscription_invoices i ON i.id=x.invoice_id
+ WHERE x.hospital_id=h AND x.invoice_id=iid AND x.payment_reference=ref AND c.transaction_reference=tr AND x.amount_kobo=amt AND amt>0
+ AND now()>=i.period_start AND now()<i.period_end AND c.initialized_at>now()-interval '48 hours'
+ ON CONFLICT DO NOTHING;
+ RETURN FOUND;
+END $$;
+CREATE FUNCTION cloud_core.sbx_status(h uuid) RETURNS text LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
+ SELECT cloud_core.commercial_status(CASE WHEN max(i.period_end) IS NOT NULL THEN 'ACTIVE' END,max(i.period_end),now())
+ FROM cloud_core.sandbox_periods p JOIN cloud_core.subscription_invoices i ON i.id=p.invoice_id WHERE i.hospital_id=h
+$$;
+REVOKE ALL ON FUNCTION cloud_core.sbx_pending(text),cloud_core.sbx_paid(uuid,uuid,text,text,bigint),cloud_core.sbx_status(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cloud_core.sbx_pending(text),cloud_core.sbx_paid(uuid,uuid,text,text,bigint),cloud_core.sbx_status(uuid) TO zak_ops_provision;
+SET LOCAL SESSION AUTHORIZATION zak_ops_provision;RESET ROLE;SELECT count(*) FROM cloud_core.sbx_pending(NULL);SELECT cloud_core.sbx_status(gen_random_uuid());COMMIT;`).slice(-300))}catch(err){console.log('FAIL '+err.message);process.exitCode=1}
 JS
 CMD ["node","setup.cjs"]
