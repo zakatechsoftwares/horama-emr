@@ -26,7 +26,7 @@ const nurse=makeUser("NURSE","NURSE"),bookkeeper=makeUser("ACCOUNTANT","STAFF"),
  reviewer=makeUser("ADMIN","HOSPITAL_ADMIN"),outside=makeUser("NURSE","NURSE",other.hospital);
 const lab=makeUser("LAB_SCIENTIST","STAFF"),radiologist=makeUser("RADIOLOGIST","STAFF"),pharmacy=makeUser("PHARMACIST","STAFF");
 const doctor=makeUser("DOCTOR","CLINICIAN");
-const users=[nurse,lab,pharmacy,doctor];
+const users=[nurse,lab,pharmacy,doctor,clerk];
 const path=(p,h=hospital)=>origin+p+"?hospital="+h;
 
 function setup(){
@@ -89,11 +89,10 @@ async function untilText(page,value){
 
 function seedClinical(){
  sql(`BEGIN;
- INSERT INTO cloud_emr.patients(hospital_id,id,"hospitalNumber","firstName","lastName","updatedAt") VALUES
-  (${q(hospital)},${q('queue-patient-'+tag)},${q('QA-QUEUE-001-'+tag)},'Fictional','Queue Patient',now()),
-  (${q(other.hospital)},${q('outside-patient-'+tag)},${q('QA-QUEUE-002-'+tag)},'Outside','Queue Patient',now());
- INSERT INTO cloud_emr.visits(hospital_id,id,"patientId","doctorId","queueNumber",status,"updatedAt")
- VALUES(${q(hospital)},${q('queue-visit-'+tag)},${q('queue-patient-'+tag)},${q(doctor.staffId)},1,'WAITING_PHARMACY',now());
+ INSERT INTO cloud_emr.patients(hospital_id,id,"hospitalNumber","firstName","lastName","registeredById","updatedAt") VALUES
+  (${q(hospital)},${q('queue-patient-'+tag)},${q('QA-QUEUE-001-'+tag)},'Fictional','Queue Patient',${q(clerk.staffId)},now());
+ INSERT INTO cloud_emr.visits(hospital_id,id,"patientId","doctorId","queueNumber",status,"checkedInById","updatedAt")
+ VALUES(${q(hospital)},${q('queue-visit-'+tag)},${q('queue-patient-'+tag)},${q(doctor.staffId)},1,'WAITING_PHARMACY',${q(clerk.staffId)},now());
  INSERT INTO cloud_emr.encounters(hospital_id,id,"patientId","visitId","doctorId",status,"updatedAt")
  VALUES(${q(hospital)},${q('queue-encounter-'+tag)},${q('queue-patient-'+tag)},${q('queue-visit-'+tag)},${q(doctor.staffId)},'SUBMITTED',now());
  INSERT INTO cloud_emr.wards(hospital_id,id,name) VALUES
