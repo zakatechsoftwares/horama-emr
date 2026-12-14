@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict");
-const {randomUUID,randomBytes,scryptSync}=require("node:crypto");
+const {randomUUID,randomBytes,scryptSync,createHash}=require("node:crypto");
 const {spawnSync}=require("node:child_process");
 const {chromium}=require("playwright-core");
 const env=process.env,origin="https://zakatech-hms.up.railway.app";
@@ -159,6 +159,8 @@ async function main(){
    catch(err){console.log("CHECK admin test transport: "+err.message.split("\n")[0]);await route.fulfill({status:500,json:{error:"Test transport failed"}});}
   });
   const a=await adminContext.newPage();await a.goto(path("/requisitions"));
+  assert.equal(await a.locator(".sidebar-nav").getByText("Cloud tools",{exact:true}).count(),0);
+  assert.equal(await a.locator(".sidebar-nav").getByText("Lab report templates",{exact:true}).count(),0);
   await view(a,"Fictional stock request");
   await write(a,"Review requisition",null,"APPROVED");
   await untilText(a,"Decision recorded.");
@@ -222,6 +224,33 @@ async function main(){
   assert.equal(invitation.headers().location,origin+"/h/"+slug+"/login");
   console.log("PASS administrative enrollment link preserves hospital through sign-in");
   await enrollment.close();
+  const token=randomBytes(32).toString("base64url"),email="qa-activation-"+tag+"@example.invalid";
+  const tokenHash=createHash("sha256").update(token).digest("hex");
+  const details=JSON.parse(sql(`BEGIN; SET LOCAL ROLE zak_cloud_runtime;
+   SET LOCAL zakatech.identity_id TO ${q(reviewer.id)};
+   SET LOCAL zakatech.session_id TO ${q(reviewer.session)};
+   SET LOCAL zakatech.hospital_id TO ${q(hospital)};
+   SELECT cloud_core.admin_invite_delivery('Fictional','Invite',${q(email)},'NURSE',NULL,${q(tokenHash)},${q(origin)});
+   COMMIT;`));
+  users.push({id:sql("SELECT id FROM cloud_core.identities WHERE email="+q(email))});
+  const activation=await browser.newContext(),p=await activation.newPage();
+  const link=origin+"/activate?site="+slug+"#"+token;
+  await p.goto(link);
+  await p.getByLabel("New password",{exact:true}).fill(password);
+  await p.getByLabel("Confirm password",{exact:true}).fill(password);
+  await p.getByRole("button",{name:"Set password",exact:true}).click();
+  await untilText(p,details.login);
+  await p.getByRole("link",{name:"Sign in",exact:true}).click();
+  await p.locator("#staffId").fill(details.login);
+  await p.locator("#password").fill(password);
+  await p.getByRole("button",{name:"Sign In",exact:true}).click();
+  await p.waitForURL(origin+"/hospital?site="+slug);
+  await p.getByText("Role:",{exact:false}).first().waitFor();
+  assert.equal(await p.locator(".sidebar-nav").getByText("Cloud tools",{exact:true}).count(),0);
+  const reuse=await activation.request.post(origin+"/api/cloud/activate",{headers:{origin},data:{token,site:slug,password}});
+  assert.equal(reuse.status(),400);
+  console.log("PASS link opened password setup, real staff login succeeded, link could not be reused and both drawers omit Cloud tools");
+  await activation.close();
   await compare;
  }finally{
   if(browser)await browser.close().catch(()=>{});
