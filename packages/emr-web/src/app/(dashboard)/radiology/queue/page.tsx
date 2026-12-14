@@ -20,6 +20,7 @@ interface Investigation {
   id: string;
   urgency: "STAT" | "URGENT" | "ROUTINE";
   notes?: string;
+  clinicalDetails?: string | null;
   createdAt: string;
   service: { name: string };
   encounter: {
@@ -152,7 +153,8 @@ export default function RadiologyQueuePage() {
                       {inv.encounter.doctor ? `Dr. ${inv.encounter.doctor.firstName} ${inv.encounter.doctor.lastName}` : "—"}
                     </td>
                     <td style={{ fontSize: "0.85rem", color: "var(--text-secondary)", maxWidth: 200, textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap" }}>
-                      {inv.notes || "—"}
+                      {/* The doctor's clinical details for the request; older orders only had notes. */}
+                      {inv.clinicalDetails || inv.notes || "—"}
                     </td>
                     <td style={{ textAlign: "right" }}>
                       <Link href={`/radiology/result/${inv.id}`} className="btn btn-primary btn-sm">
