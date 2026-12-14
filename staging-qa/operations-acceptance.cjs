@@ -24,7 +24,8 @@ const hash="scrypt:"+salt.toString("hex")+":"+scryptSync(password,salt,32,{N:327
 const makeUser=(role,membershipRole,h=hospital)=>({role,membershipRole,h,id:randomUUID(),staffId:randomUUID(),login:role.toLowerCase()+"-"+tag,session:randomUUID()});
 const nurse=makeUser("NURSE","NURSE"),bookkeeper=makeUser("ACCOUNTANT","STAFF"),clerk=makeUser("RECEPTIONIST","STAFF"),
  reviewer=makeUser("ADMIN","HOSPITAL_ADMIN"),outside=makeUser("NURSE","NURSE",other.hospital);
-const users=[nurse,bookkeeper,clerk,reviewer,outside];
+const lab=makeUser("LAB_SCIENTIST","STAFF"),radiologist=makeUser("RADIOLOGIST","STAFF"),pharmacy=makeUser("PHARMACIST","STAFF");
+const users=[nurse,bookkeeper,clerk,reviewer,outside,lab,radiologist,pharmacy];
 const path=(p,h=hospital)=>origin+p+"?hospital="+h;
 
 function setup(){
@@ -71,6 +72,12 @@ function adminCall(op,values,key){
   query=`cloud_emr.horama_incidents(${task?q(task):"NULL"}::uuid)`;
  }else if(op==="office.call"){
   query=`cloud_emr.staff_office(${q(task)},${q(input)}::jsonb,${q(key)}::uuid)`;
+ }else if(op==="config.list"){
+  query="cloud_emr.list_hmo_configuration()";
+ }else if(op==="config.company"){
+  const [id,revision,code,name,contactEmail,whatsappNumber,active]=values;
+  assert.ok(Number.isInteger(revision));
+  query=`cloud_emr.configure_hmo_company(${id?q(id):"NULL"},${revision},${q(JSON.stringify({code,name,contactEmail,whatsappNumber,active}))}::jsonb)`;
  }else if(op==="setup.list"||op==="setup.save"){
   query=`cloud_emr.hospital_setup(${q(op==="setup.list"?"list":task)},${q(input||"{}")}::jsonb,${q(key)}::uuid)`;
  }else throw Error("Unmapped fictional operations request");
@@ -337,6 +344,28 @@ async function main(){
   await serviceRow.getByText("QA-001",{exact:true}).waitFor();
   assert.equal(await serviceRow.getByRole("button",{name:"Delete",exact:true}).count(),0);
   console.log("PASS shared Horama staff incidents, staff and admin handovers, and service prices with real staging fixtures");
+  await c.goto(path("/reception"));
+  await show(c,"Reception");
+  await untilText(c,"Today's Queue");
+  assert.equal(await c.getByRole("link",{name:/Search Patients/}).getAttribute("href"),"/reception/tasks?section=patient-search&hospital="+hospital);
+  const lp=await login(clerkContext,lab,path("/laboratory/dashboard"));
+  await show(lp,"Laboratory Dashboard");
+  await untilText(lp,"No results entered today");
+  assert.equal(await lp.getByRole("link",{name:/View Test Queue/}).getAttribute("href"),"/worklist?section=test-queue&hospital="+hospital);
+  const rp=await login(clerkContext,radiologist,path("/radiology/dashboard"));
+  await show(rp,"Radiology Dashboard");
+  await untilText(rp,"No reports entered today");
+  assert.equal(await rp.getByRole("link",{name:/View Imaging Queue/}).getAttribute("href"),"/radiology?section=requests&hospital="+hospital);
+  const pp=await login(clerkContext,pharmacy,path("/pharmacy/alerts"));
+  await show(pp,"Stock Alerts");
+  await untilText(pp,"No active alerts");
+  await a.goto(path("/admin/hmo"));
+  await show(a,"HMO Companies");
+  await a.getByRole("button",{name:/Add.*HMO|Add Company/i}).first().click();
+  await a.locator("form input").first().fill("Fictional Horama insurer");
+  await a.locator("form button[type=submit]").click();
+  await untilText(a,"Fictional Horama insurer");
+  console.log("PASS shared Horama reception, laboratory, radiology, stock alerts and HMO screens");
   await compare;
  }finally{
   if(browser)await browser.close().catch(()=>{});
