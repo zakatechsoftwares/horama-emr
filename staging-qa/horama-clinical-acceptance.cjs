@@ -89,6 +89,7 @@ async function untilText(page,value){
 
 function seedClinical(){
  sql(`BEGIN;
+ SELECT set_config('zakatech.hospital_id',${q(hospital)},true);
  INSERT INTO cloud_emr.patients(hospital_id,id,"hospitalNumber","firstName","lastName","registeredById","updatedAt") VALUES
   (${q(hospital)},${q('queue-patient-'+tag)},${q('QA-QUEUE-001-'+tag)},'Fictional','Queue Patient',${q(clerk.staffId)},now());
  INSERT INTO cloud_emr.visits(hospital_id,id,"patientId","doctorId","queueNumber",status,"checkedInById","updatedAt")
@@ -96,7 +97,7 @@ function seedClinical(){
  INSERT INTO cloud_emr.encounters(hospital_id,id,"patientId","visitId","doctorId",status,"updatedAt")
  VALUES(${q(hospital)},${q('queue-encounter-'+tag)},${q('queue-patient-'+tag)},${q('queue-visit-'+tag)},${q(doctor.staffId)},'SUBMITTED',now());
  INSERT INTO cloud_emr.wards(hospital_id,id,name) VALUES
-  (${q(hospital)},${q('queue-ward-'+tag)},'Fictional assigned ward');
+  (${q(hospital)},${q('queue-ward-'+tag)},'Fictional assigned ward'),(${q(hospital)},${q('unassigned-ward-'+tag)},'Fictional unassigned ward');
  INSERT INTO cloud_emr.beds(hospital_id,id,"wardId","bedNo",status) VALUES
   (${q(hospital)},${q('queue-bed-'+tag)},${q('queue-ward-'+tag)},'QA-1','OCCUPIED');
  INSERT INTO cloud_core.ward_nurse_assignments(hospital_id,staff_id,ward_id) VALUES
@@ -148,10 +149,17 @@ async function main(){
   await show(dp,"My Inpatients");
   await untilText(dp,"Fictional admission reason");
   await dp.getByRole("link",{name:"Ward Round",exact:true}).click();
+  await dp.waitForURL(url=>url.pathname==="/rounds"&&url.searchParams.get("admissionId")==="queue-admission-"+tag);
   assert.equal(new URL(dp.url()).searchParams.get("admissionId"),"queue-admission-"+tag);
   await dp.getByRole("link",{name:"Record ward round",exact:true}).waitFor();
   console.log("PASS doctor inpatient table opens the selected patient's ward-round actions");
 
+  const np=await login(await browser.newContext(),nurse,path("/nurse/ward"));
+  await show(np,"Ward & Bed Board");
+  await untilText(np,"Fictional Queue Patient");
+  await untilText(np,"Fictional admission reason");
+  assert.equal(await np.getByText("Fictional unassigned ward",{exact:false}).count(),0);
+  console.log("PASS nursing ward board shows the assigned ward, occupied bed and current admission");
   const pp=await login(await browser.newContext(),pharmacy,path("/pharmacy"));
   await show(pp,"Pharmacy");
   await untilText(pp,"Fictional medicine");
