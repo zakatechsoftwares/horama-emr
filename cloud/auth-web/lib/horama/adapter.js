@@ -101,8 +101,37 @@ async function saveService(id,value){
  })]);
 }
 
+async function stockAlerts(){
+ const {drugs}=await department("setup.list");
+ const now=new Date(),date=now.toLocaleDateString("en-CA",{timeZone:"Africa/Lagos"});
+ const soon=new Date(Date.parse(date)+90*86400000).toISOString().slice(0,10);
+ return drugs.filter(drug=>drug.active).flatMap(drug=>{
+  const base={createdAt:now.toISOString(),drugItemId:drug.drugItemId,drugItem:drug,isRead:false},alerts=[];
+  const add=(type,message)=>alerts.push({...base,id:drug.drugItemId+"-"+type,alertType:type,message});
+  if(drug.minimumStock>0&&drug.stock<=drug.minimumStock)
+   add("CRITICALLY_LOW",`${drug.stock} in stock · minimum ${drug.minimumStock}`);
+  if(drug.nearestExpiry&&drug.nearestExpiry<date)add("EXPIRED","Stock includes a batch past expiry.");
+  else if(drug.nearestExpiry&&drug.nearestExpiry<=soon)add("NEAR_EXPIRY","Earliest expiry: "+drug.nearestExpiry);
+  return alerts;
+ });
+}
+async function companies(){return (await department("config.list")).companies;}
+async function saveCompany(id,data){
+ const current=id&&(await companies()).find(company=>company.id===id);
+ if(id&&!current)throw Error("Insurance company unavailable.");
+ const code=current?.cloud_code||("HMO-"+crypto.randomUUID().slice(0,8).toUpperCase());
+ const whatsapp=data.whatsappNumber?.replace(/[\s()-]/g,"")??current?.whatsappNumber;
+ return department("config.company",[id,current?.cloud_revision||0,code,data.name??current?.name,
+  (data.contactEmail??current?.contactEmail)?.trim()||null,whatsapp||null,data.isActive??current?.isActive??true]);
+}
+
 export const api={
  async get(path){
+  if(path.startsWith("/visits?date="))return {data:await department("horama.reception")};
+  if(path==="/investigations/dashboard?category=LABORATORY")return {data:await department("horama.lab")};
+  if(path==="/investigations/dashboard?category=RADIOLOGY")return {data:await department("horama.radiology")};
+  if(path==="/pharmacy/alerts")return {data:await stockAlerts()};
+  if(path==="/hmo/companies")return {data:await companies()};
   if(path==="/incidents")return {data:await incidents()};
   if(path==="/wards")return {data:await department("horama.wards")};
   if(path==="/handovers")return {data:await handovers()};
@@ -111,6 +140,7 @@ export const api={
   return {data:await users()};
  },
  async post(path,data){
+  if(path==="/hmo/companies")return {data:await saveCompany(null,data)};
   if(path==="/incidents")return {data:await department("operations.call",["incident.create",JSON.stringify(data)])};
   if(path==="/services")return {data:await saveService(null,data)};
   if(path==="/handovers")return {data:await office("handover.submit",{...data,shift:data.shift.toUpperCase().replaceAll(" ","_")})};
@@ -124,6 +154,7 @@ export const api={
   return {data:response};
  },
  async patch(path,data){
+  if(path.startsWith("/hmo/companies/"))return {data:await saveCompany(path.slice(15),data)};
   if(path.startsWith("/services/"))return {data:await saveService(path.slice(10),data)};
   const incident=path.match(/^\/incidents\/([^/]+)\/status$/);
   if(incident)return {data:await incidentChange(incident[1],"status",{status:data.status})};

@@ -108,5 +108,6 @@
   "cloud/sql/110_hospital_operations.sql",
   "cloud/sql/111_staff_invitation_delivery.sql",
   "cloud/sql/112_horama_admin_pages.sql",
-  "cloud/sql/113_horama_staff_pages.sql"
+  "cloud/sql/113_horama_staff_pages.sql",
+  "cloud/sql/114_horama_department_dashboards.sql"
 ]

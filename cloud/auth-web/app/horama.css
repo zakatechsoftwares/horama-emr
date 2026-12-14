@@ -361,3 +361,6 @@
   z-index: 10;
   border-top: 1px solid var(--border-color);
 }
+
+.overflow-x-auto { overflow-x: auto; }
+@media (max-width: 768px) { .max-md\\:\\!grid-cols-1 { grid-template-columns: 1fr !important; } }

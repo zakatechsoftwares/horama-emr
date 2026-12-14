@@ -6,6 +6,12 @@ const ts=require("typescript");
 const source=join(__dirname,"../../packages/emr-web/src/app/(dashboard)");
 const output=join(__dirname,"lib/horama/generated");
 const pages=[
+ {path:"reception/page.tsx",output:"reception.js",blob:"ee3e0b6d4b36fcae8953a0da54db09dd92aadeb3"},
+ {path:"laboratory/page.tsx",output:"lab-dashboard.js",blob:"5252758d6704171119e41f10411dfea34e3f0930"},
+ {path:"radiology/page.tsx",output:"radiology-dashboard.js",blob:"93b893fd7a2724c22acf3f5db4982d697a79d7ae"},
+ {path:"admin/hmo/page.tsx",output:"hmo-companies.js",blob:"9d06685439be4d1d8c8c05aada52eb1dba19827e"},
+ {path:"pharmacy/alerts/page.tsx",output:"stock-alerts.js",blob:"7f5423ac48c0a80333ad198fd53db31bccb6f9e3"},
+ {path:"../../lib/groupByPatientAndDate.ts",output:"patient-date-groups.js",blob:"0c0b103a7fcbb413c645aa30139f5335c00f7185"},
  {path:"staff/incidents/page.tsx",output:"staff-incidents.js",blob:"356dd8cd8b065de37df9d58e898170e3c4788b17"},
  {path:"staff/handovers/page.tsx",output:"staff-handovers.js",blob:"d6dcca8cbd97c1d37560c6f3910836e696fc76a2"},
  {path:"admin/handovers/page.tsx",output:"admin-handovers.js",blob:"5fa2bd35bdda54616b1c08104f5b43155deffc7d"},
@@ -25,7 +31,9 @@ const imports={
  "@/components/SearchableSelect":"./searchable-select.js",
  "@/lib/search":"./search.js",
  "@/components/HandoverViewModal":"./handover-modal.js",
- "@/store/authStore":"../adapter.js"
+ "@/store/authStore":"../adapter.js",
+ "@/lib/groupByPatientAndDate":"./patient-date-groups.js",
+ "next/navigation":"../navigation.js"
 };
 mkdirSync(output,{recursive:true});
 for(const page of pages){
@@ -47,6 +55,28 @@ for(const page of pages){
    .replace('value={form.category}','value={form.category} disabled={!!editService}')
    .replace('CATEGORIES.map((c) => <option key={c} value={c}>','CATEGORIES.filter(c=>c!=="REGISTRATION").map((c) => <option key={c} value={c}>');
  }
+ // Cloud dashboards refresh from the tenant API at the same interval as the source pages.
+ if(["reception/page.tsx","laboratory/page.tsx","radiology/page.tsx"].includes(page.path)){
+  adapted=adapted.replace(/^import .*@\/hooks\/useWebSocket.*\n|^import .*NotificationType.*\n|^  useWebSocket\(.*\n/gm,"");
+ }
+ if(page.path==="reception/page.tsx"){
+  adapted=adapted.replace(/^import .*@\/components\/DebtBadge.*\n/m,"").replace("<DebtBadge patientId={v.patient.id} />","")
+   .replace('href={`/reception/patients/${v.patient.id}`}', 'href={`/clinical?number=${encodeURIComponent(v.patient.hospitalNumber)}`}')
+   .replace('new Date().toISOString().split("T")[0]','new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Lagos"})');
+ }
+ if(page.path==="laboratory/page.tsx"){
+  adapted=adapted.replace(/<Link href="\/laboratory\/antibiotics"[\s\S]*?<\/Link>/,"");
+ }
+ if(page.path==="admin/hmo/page.tsx"){
+  adapted=adapted.replace('  createdAt: string;', '  createdAt: string;\n  isActive: boolean;')
+   .replace('Are you sure you want to delete the HMO company','Are you sure you want to change access for the HMO company')
+   .replace('await api.delete(`/hmo/companies/${company.id}`);','await api.patch(`/hmo/companies/${company.id}`,{isActive:!company.isActive});')
+   .replace('>Delete</button>', '>{c.isActive?"Deactivate":"Activate"}</button>')
+   .replace(/>\s*Delete\s*<\/button>/,'>{c.isActive?"Deactivate":"Activate"}</button>')
+   .replace("Failed to delete HMO company.","Failed to update HMO company.");
+ }
+ if(page.path==="radiology/page.tsx")adapted=adapted.replace("Pending Scans","Pending Reports");
+ if(page.path==="pharmacy/alerts/page.tsx")adapted=adapted.replace(', "FAST_MOVING", "SLOW_MOVING"','').replace("<th>Time</th>","<th>Checked at</th>");
  const result=ts.transpileModule(adapted,{
   compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,jsx:ts.JsxEmit.ReactJSX},
   fileName:page.path,reportDiagnostics:true

@@ -2,7 +2,13 @@
 import Link from "next/link";
 import {useHorama} from "./adapter.js";
 
-const targets={
+export const targets={
+ "/reception/register":"/clinical",
+ "/reception/patients":"/reception/tasks?section=patient-search",
+ "/reception/appointments":"/reception/tasks?section=appointments",
+ "/laboratory/queue":"/worklist?section=test-queue",
+ "/laboratory/parameters":"/laboratory",
+ "/radiology/queue":"/radiology?section=requests",
  "/admin/wards":"/setup?section=wards",
  "/admin/users":"/hospital?section=staff"
 };

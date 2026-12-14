@@ -17,6 +17,12 @@ export default function Setup(){
   else if(TABS.some(([key])=>key===section))setTab(section);
   load();
  },[staff]);
+ const loaded=Boolean(d);
+ useEffect(()=>{
+  if(!loaded||tab!=="drugs")return;
+  const drugId=new URLSearchParams(location.search).get("drugId");
+  if(drugId)document.getElementById("stock-"+drugId)?.scrollIntoView({block:"center"});
+ },[loaded,tab]);
  async function save(task,data,confirmText){
   if(confirmText&&!window.confirm(confirmText))return false;
   const sig=JSON.stringify([task,data]);if(pending.current?.sig!==sig)pending.current={sig,key:crypto.randomUUID()};
@@ -68,7 +74,7 @@ export default function Setup(){
     <label>Batch number<input name="batchNumber" required maxLength={128}/></label><label>Expiry date<input name="expiryDate" type="date" required min={today}/></label><label>Quantity (units)<input name="quantity" type="number" min="1" step="1" required/></label></div>
     <button disabled={busy}>Receive stock</button></form>
    <div className="scroll"><table><thead><tr><th>Drug</th><th>Form</th><th>Price</th><th>In stock</th><th>Nearest expiry</th><th>Alerts</th><th></th></tr></thead><tbody>{d.drugs.map(x=>{const low=x.stock<=x.minimumStock,soon=x.nearestExpiry&&new Date(x.nearestExpiry)-Date.now()<90*86400000;
-    return <tr key={x.drugItemId}><td><b>{x.genericName}</b> {x.strength||""}{x.brandName?<><br/><span className="muted">{x.brandName}</span></>:null}</td><td>{label(x.form)}</td><td>{naira(x.sellingPrice)} / {x.unit}</td><td>{x.stock}</td><td>{when(x.nearestExpiry,true)}</td><td>{[low&&"Low stock",soon&&"Expires within 90 days",!x.active&&"Not available"].filter(Boolean).join(" · ")||"—"}</td><td><button className="secondary" onClick={()=>{setEdit(x);window.scrollTo(0,0);}}>Edit</button></td></tr>})}</tbody></table></div></section>}
+    return <tr id={"stock-"+x.drugItemId} key={x.drugItemId}><td><b>{x.genericName}</b> {x.strength||""}{x.brandName?<><br/><span className="muted">{x.brandName}</span></>:null}</td><td>{label(x.form)}</td><td>{naira(x.sellingPrice)} / {x.unit}</td><td>{x.stock}</td><td>{when(x.nearestExpiry,true)}</td><td>{[low&&"Low stock",soon&&"Expires within 90 days",!x.active&&"Not available"].filter(Boolean).join(" · ")||"—"}</td><td><button className="secondary" onClick={()=>{setEdit(x);window.scrollTo(0,0);}}>Edit</button></td></tr>})}</tbody></table></div></section>}
   {tab==="staff"&&<section className="panel"><h2>Staff</h2><p className="muted">Invite, pause or restore staff access from the hospital workspace.</p>
    <div className="scroll"><table><thead><tr><th>Name</th><th>Role</th><th>Status</th></tr></thead><tbody>{d.staff.map(s=><tr key={s.staffId}><td>{s.firstName} {s.lastName}</td><td>{label(s.role)}</td><td>{s.active?"Active":"Inactive"}</td></tr>)}</tbody></table></div>
    <a className="button secondary" href={"/hospital"}>Open hospital workspace</a></section>}

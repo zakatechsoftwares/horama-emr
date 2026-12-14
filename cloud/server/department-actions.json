@@ -1155,7 +1155,7 @@
           "revision:num",
           "code",
           "name",
-          "contactEmail",
+          "contactEmail:optional",
           "whatsappNumber:optional",
           "active:bool"
         ]
@@ -1987,6 +1987,51 @@
       {
         "op": "horama.wards",
         "name": "Ward names",
+        "fields": [],
+        "mode": "query"
+      }
+    ]
+  },
+  {
+    "group": "Reception dashboard",
+    "roles": [
+      "RECEPTIONIST",
+      "ADMIN",
+      "PROPRIETOR"
+    ],
+    "actions": [
+      {
+        "op": "horama.reception",
+        "name": "Reception dashboard",
+        "fields": [],
+        "mode": "query"
+      }
+    ]
+  },
+  {
+    "group": "Laboratory dashboard",
+    "roles": [
+      "LAB_TECHNICIAN",
+      "LAB_SCIENTIST"
+    ],
+    "actions": [
+      {
+        "op": "horama.lab",
+        "name": "Laboratory dashboard",
+        "fields": [],
+        "mode": "query"
+      }
+    ]
+  },
+  {
+    "group": "Radiology dashboard",
+    "roles": [
+      "RADIOLOGIST"
+    ],
+    "actions": [
+      {
+        "op": "horama.radiology",
+        "name": "Radiology dashboard",
         "fields": [],
         "mode": "query"
       }
