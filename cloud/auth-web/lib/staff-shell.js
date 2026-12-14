@@ -113,7 +113,7 @@ function useMember(staff,hospital){
  const [member,setMember]=useState(null);
  useEffect(()=>{
   if(staff)return;
-  const h=hospital||new URLSearchParams(location.search).get("hospital");
+  const h=hospital??new URLSearchParams(location.search).get("hospital");
   if(!h){setMember(null);return;}
   const controller=new AbortController();
   setMember(null);

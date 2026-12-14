@@ -1,4 +1,5 @@
 import {NextResponse} from "next/server";
+import {hospitalSignInPath,isHospitalSlug} from "../../lib/hospital-sign-in.mjs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"no-store","Referrer-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"};
 export function GET(){
@@ -11,7 +12,9 @@ export async function POST(request){
  if(!origin||request.headers.get("origin")!==origin||request.headers.get("content-type")?.split(";")[0]!=="application/x-www-form-urlencoded")return new Response(null,{status:403,headers});
  const invite=(await request.formData()).get("invite");
  if(typeof invite!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(invite))return new Response("Invalid invitation format",{status:400,headers});
- const response=NextResponse.redirect(new URL("/api/auth/signin?callbackUrl=%2Fhospital",origin),303);
+ const site=new URL(request.url).searchParams.get("site");
+ const path=isHospitalSlug(site)?hospitalSignInPath(site):"/api/auth/signin?callbackUrl=%2Fhospital";
+ const response=NextResponse.redirect(new URL(path,origin),303);
  response.headers.set("Cache-Control","no-store");
  response.cookies.set("__Host-zak-invitation",invite,{secure:true,httpOnly:true,sameSite:"lax",path:"/",maxAge:900});
  return response;
