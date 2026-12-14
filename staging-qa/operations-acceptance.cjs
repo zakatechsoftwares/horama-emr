@@ -251,6 +251,23 @@ async function main(){
   assert.equal(reuse.status(),400);
   console.log("PASS link opened password setup, real staff login succeeded, link could not be reused and both drawers omit Cloud tools");
   await activation.close();
+  await adminContext.route(origin+"/api/cloud/admin",route=>route.fulfill({json:{
+   hospital:{id:hospital,status:"ACTIVE"},staff:[{staffId:nurse.staffId,active:true},{staffId:reviewer.staffId,active:true}],pausedStaff:[],pending:{}
+  }}));
+  await adminContext.route(origin+"/api/cloud/clinical",async route=>{
+   const {op}=route.request().postDataJSON();
+   assert.equal(op,"setup.list");
+   await route.fulfill({json:{staff:[{staffId:nurse.staffId,firstName:"Fictional",lastName:"Nurse",role:"NURSE",active:true},
+    {staffId:reviewer.staffId,firstName:"Fictional",lastName:"Admin",role:"ADMIN",active:true}]}});
+  });
+  await a.goto(path("/admin"));
+  await a.getByRole("heading",{name:"Admin Panel",exact:true}).waitFor();
+  await a.getByRole("row").filter({hasText:"Fictional Nurse"}).getByRole("button",{name:"Deactivate",exact:true}).waitFor();
+  const restricted=a.getByRole("row").filter({hasText:"Fictional Admin"}).getByRole("button",{name:"Deactivate",exact:true});
+  assert.equal(await restricted.isDisabled(),true);
+  assert.equal(await a.getByRole("link",{name:"Manage Staff",exact:true}).getAttribute("href"),"/hospital?section=staff&hospital="+hospital);
+  assert.equal(await a.getByRole("link",{name:"💲 Service Prices",exact:true}).getAttribute("href"),"/setup?section=services&hospital="+hospital);
+  console.log("PASS shared Horama admin dashboard rendered with Cloud staff data, protected actions and scoped links");
   await compare;
  }finally{
   if(browser)await browser.close().catch(()=>{});
