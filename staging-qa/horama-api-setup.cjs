@@ -65,5 +65,7 @@ console.log("Fictional Enterprise staff:",psql(`SELECT string_agg(email,' ' ORDE
 // The Enterprise login must see exactly the demo hospital's rows when it names that hospital.
 const check=spawnSync("psql",["-X","-qAtw","-c",`SELECT count(*) FROM cloud_emr.users WHERE email LIKE '%@zakatech-demo.test'`],{encoding:"utf8",env:{PATH:env.PATH,PGHOST:host,PGDATABASE:database,PGPORT:"5432",PGUSER:"zak_staging_horama",PGPASSWORD:env.HORAMA_DB_PASS,PGSSLMODE:"require",PGOPTIONS:`-c zakatech.hospital_id=${demo}`}});
 const none=spawnSync("psql",["-X","-qAtw","-c","SELECT count(*) FROM cloud_emr.users"],{encoding:"utf8",env:{PATH:env.PATH,PGHOST:host,PGDATABASE:database,PGPORT:"5432",PGUSER:"zak_staging_horama",PGPASSWORD:env.HORAMA_DB_PASS,PGSSLMODE:"require"}});
-if(check.stdout.trim()!=="9"||none.stdout.trim()!=="0")throw Error(`Isolation check failed (${check.stdout.trim()||check.stderr.split("\n")[0]} / ${none.stdout.trim()||none.stderr.split("\n")[0]})`);
+// Compare with the demo hospital's real count (read as the owner), so new staff don't break the check.
+const expected=psql(`SELECT count(*) FROM cloud_emr.users WHERE hospital_id='${demo}' AND email LIKE '%@zakatech-demo.test'`);
+if(check.stdout.trim()!==expected||none.stdout.trim()!=="0")throw Error(`Isolation check failed (${expected} expected, got ${check.stdout.trim()||check.stderr.split("\n")[0]} / ${none.stdout.trim()||none.stderr.split("\n")[0]})`);
 console.log("PASS Enterprise server login sees only the hospital it names");
