@@ -1958,5 +1958,38 @@
         "mode": "query"
       }
     ]
+  },
+  {
+    "group": "Horama staff screens",
+    "roles": [
+      "ADMIN",
+      "PROPRIETOR",
+      "DOCTOR",
+      "NURSE",
+      "RECEPTIONIST",
+      "CASHIER",
+      "PHARMACIST",
+      "LAB_SCIENTIST",
+      "LAB_TECHNICIAN",
+      "PHYSIOTHERAPIST",
+      "ACCOUNTANT",
+      "RADIOLOGIST"
+    ],
+    "actions": [
+      {
+        "op": "horama.myIncidents",
+        "name": "My incident reports",
+        "fields": [
+          "incidentId:optional"
+        ],
+        "mode": "query"
+      },
+      {
+        "op": "horama.wards",
+        "name": "Ward names",
+        "fields": [],
+        "mode": "query"
+      }
+    ]
   }
 ]

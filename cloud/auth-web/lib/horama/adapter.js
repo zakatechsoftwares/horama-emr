@@ -5,6 +5,8 @@ import {useQuery} from "@tanstack/react-query";
 export const HoramaContext=createContext(null);
 export const useHorama=()=>useContext(HoramaContext);
 
+export function useAuthStore(){return {user:{role:useHorama().role}};}
+
 export function TopBar({title,subtitle}){
  const {setHeader}=useHorama();
  useEffect(()=>{setHeader({title,subtitle});},[setHeader,title,subtitle]);
@@ -49,7 +51,7 @@ async function users(){
 const department=(op,values=[],key=crypto.randomUUID())=>request("/api/cloud/clinical",hospitalId(),{action:"DEPARTMENT",op,values,key});
 
 async function incidents(id=null){
- return department("horama.incidents",[id]);
+ return department(window.location.pathname==="/staff/incidents"?"horama.myIncidents":"horama.incidents",[id]);
 }
 async function incidentChange(id,action,data,key){
  await department("operations.call",["incident."+action,JSON.stringify({id,...data})],key);
@@ -74,13 +76,46 @@ export async function updateTheaterRoom(id,changes){
  });
 }
 
+const shifts={MORNING:"Morning",AFTERNOON:"Afternoon",NIGHT:"Night",DAY:"Day",ON_CALL:"On Call"};
+const office=(task,data={})=>department("office.call",[task,JSON.stringify(data)]);
+async function handovers(){
+ return (await office("handover.list")).map(row=>({
+  ...row,id:row.handoverId,shift:shifts[row.shift]||row.shift,submittedBy:row.submittedByStaff,takenOverBy:row.takenOverByStaff
+ }));
+}
+
+async function services(){
+ const {services}=await department("setup.list");
+ return services.map(row=>({...row,id:row.serviceId,isActive:row.active}));
+}
+async function saveService(id,value){
+ const existing=id&&(await services()).find(row=>row.id===id);
+ if(id&&!existing)throw Error("Service unavailable.");
+ const price=Number(value.price??existing?.price);
+ if(!Number.isFinite(price))throw Error("Enter a valid price.");
+ return department("setup.save",["service.save",JSON.stringify({
+  serviceId:id||"",name:value.name??existing?.name,category:existing?.category??value.category,
+  price:price.toFixed(2),active:value.isActive??existing?.isActive??true,
+  ...(Object.hasOwn(value,"code")?{code:value.code}:{}),
+  ...(Object.hasOwn(value,"description")?{description:value.description}:{})
+ })]);
+}
+
 export const api={
  async get(path){
   if(path==="/incidents")return {data:await incidents()};
+  if(path==="/wards")return {data:await department("horama.wards")};
+  if(path==="/handovers")return {data:await handovers()};
+  if(path==="/services?all=true")return {data:await services()};
   if(path!=="/users")throw Error("This screen has no Cloud adapter for "+path);
   return {data:await users()};
  },
  async post(path,data){
+  if(path==="/incidents")return {data:await department("operations.call",["incident.create",JSON.stringify(data)])};
+  if(path==="/services")return {data:await saveService(null,data)};
+  if(path==="/handovers")return {data:await office("handover.submit",{...data,shift:data.shift.toUpperCase().replaceAll(" ","_")})};
+  const handover=path.match(/^\/handovers\/([^/]+)\/takeover$/);
+  if(handover)return {data:await office("handover.takeover",{handoverId:handover[1],notes:data.takeOverNotes})};
   const incident=path.match(/^\/incidents\/([^/]+)\/responses$/);
   if(!incident)throw Error("Invalid incident response path.");
   const key=crypto.randomUUID(),updated=await incidentChange(incident[1],"respond",{note:data.response},key);
@@ -89,6 +124,7 @@ export const api={
   return {data:response};
  },
  async patch(path,data){
+  if(path.startsWith("/services/"))return {data:await saveService(path.slice(10),data)};
   const incident=path.match(/^\/incidents\/([^/]+)\/status$/);
   if(incident)return {data:await incidentChange(incident[1],"status",{status:data.status})};
   if(!path.startsWith("/users/")||typeof data.isActive!=="boolean")throw Error("Invalid staff access change.");

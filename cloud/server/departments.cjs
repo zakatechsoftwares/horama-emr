@@ -72,6 +72,8 @@ function departments(db,options){
    const [kind,documentId,amount=null]=args,task=(op==='fee.view'?'read':op.slice(4));
    return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.document_fee(${task}::text,${kind}::text,${documentId}::text,${amount}::text,${key}::uuid) AS result`)[0].result));
   }
+  if(op==='horama.wards')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.horama_ward_names() AS result`)[0].result));
+  if(op==='horama.myIncidents')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.horama_incidents(${args[0]}::uuid,true) AS result`)[0].result));
   if(op==='horama.incidents'){
    return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.horama_incidents(${args[0]}::uuid) AS result`)[0].result));
   }

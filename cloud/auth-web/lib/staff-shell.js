@@ -74,7 +74,7 @@ const ROLE_WORKSPACE_LINKS={
 const ADMIN_NAV=[
  ["/admin","Dashboard","🏠"],
  ["/hospital?section=staff","Staff Users","👥"],
- ["/setup?section=services","Service Prices","💲"],
+ ["/admin/services","Service Prices","💲"],
  ["/departments?op=config.list","HMO Companies","🏥"],
  ["/setup?section=wards","Wards & Beds","🛏️"],
  ["/admin/theater-rooms","Theater Rooms","🔪"],
@@ -83,7 +83,7 @@ const ADMIN_NAV=[
  ["/finance","Service Analytics","🧾"],
  ["/hospital?section=settings","Settings","⚙️"],
 ];
-const STAFF_NAV=[["/office","Duty Roster","📅"],["/office?section=handovers","Handovers","📋"],["/incidents","Incidents","🚨"]];
+const STAFF_NAV=[["/office","Duty Roster","📅"],["/staff/handovers","Handovers","📋"],["/staff/incidents","Incidents","🚨"]];
 const ADMIN_WORKSPACE_LINKS=[
  ["/reception","Reception","🏠"],
  ["/clinical","Register and check in","➕"],
@@ -156,7 +156,7 @@ export function Shell({title,subtitle,staff,hospital,navSection,nativePage=false
  if(navSection)current.set("section",navSection);
  const role=member?.staffRole;
  const mainLinks=(admin?ADMIN_NAV:NAV[role]||[]).filter(([href])=>!href.startsWith("/hospital?")||member?.membershipRole==="HOSPITAL_ADMIN");
- const staffLinks=admin||role==="PROPRIETOR"?STAFF_NAV.map(item=>item[0]==="/incidents"?["/admin/incidents",item[1],item[2]]:item):STAFF_NAV;
+ const staffLinks=admin||role==="PROPRIETOR"?STAFF_NAV.map(([href,label,icon])=>[href.startsWith("/staff/")?href.replace("/staff/","/admin/"):href,label,icon]):STAFF_NAV;
  const items=member?[...mainLinks,...staffLinks]:[];
  function matches(href){
   const [path,query]=href.split("?");

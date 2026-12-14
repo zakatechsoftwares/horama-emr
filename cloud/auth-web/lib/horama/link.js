@@ -3,7 +3,6 @@ import Link from "next/link";
 import {useHorama} from "./adapter.js";
 
 const targets={
- "/admin/services":"/setup?section=services",
  "/admin/wards":"/setup?section=wards",
  "/admin/users":"/hospital?section=staff"
 };
