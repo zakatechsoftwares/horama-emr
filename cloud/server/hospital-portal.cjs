@@ -1,5 +1,6 @@
 const {randomBytes,createHash}=require('node:crypto');
 const {createTenantContext,CloudError}=require("./tenant-context.cjs");
+const {deliverInvitation}=require("./invitation-mail.cjs");
 const {createHospitalExport}=require("./hospital-export.cjs");
 function createHospitalPortal(runtimeDb,authDb,{secret}){
  const ctx=createTenantContext(runtimeDb,{secret}),exp=createHospitalExport(runtimeDb,{secret});
@@ -15,8 +16,8 @@ function createHospitalPortal(runtimeDb,authDb,{secret}){
   },
   async invite(auth,{first=null,last=null,email=null,role=null,staffId=null}){
    const code=randomBytes(32).toString('base64url'),hash=createHash('sha256').update(code).digest('hex');
-   const invitation=await ctx.run({...auth,role:"HOSPITAL_ADMIN",write:true},tx=>run(()=>tx.$queryRaw`SELECT cloud_core.admin_invite(${first}::text,${last}::text,${email}::text,${role}::text,${staffId}::text,${hash}::text,${process.env.CLOUD_BRIDGE_ISSUER}::text) AS result`));
-   return {...invitation,code};
+   const invitation=await ctx.run({...auth,role:"HOSPITAL_ADMIN",write:true},tx=>run(()=>tx.$queryRaw`SELECT cloud_core.admin_invite_delivery(${first}::text,${last}::text,${email}::text,${role}::text,${staffId}::text,${hash}::text,${process.env.CLOUD_BRIDGE_ISSUER}::text) AS result`));
+   return deliverInvitation(invitation,code);
   },
   selectPlan(auth,code){return ctx.run({...auth,role:"HOSPITAL_ADMIN",write:true},tx=>run(()=>tx.$queryRaw`SELECT cloud_core.admin_plans(${code}::text) AS result`));},
   export:exp.export,request:exp.request

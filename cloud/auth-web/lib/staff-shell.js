@@ -60,7 +60,7 @@ const NAV={
  ],
  RADIOLOGIST:[["/radiology","Dashboard","🏠"],["/radiology?section=requests","Imaging Queue","🩻"]],
 };
-const CLOUD_TOOLS={
+const ROLE_WORKSPACE_LINKS={
  RECEPTIONIST:[["/messages","WhatsApp","💬"],["/reception?section=appointments","Appointments Schedule","📅"]],
  LAB_TECHNICIAN:[["/laboratory","Enter structured result","🔬"]],
  LAB_SCIENTIST:[["/laboratory","Enter structured result","🔬"]],
@@ -84,7 +84,7 @@ const ADMIN_NAV=[
  ["/hospital?section=settings","Settings","⚙️"],
 ];
 const STAFF_NAV=[["/office","Duty Roster","📅"],["/office?section=handovers","Handovers","📋"],["/incidents","Incidents","🚨"]];
-const ADMIN_TOOLS=[
+const ADMIN_WORKSPACE_LINKS=[
  ["/reception","Reception","🏠"],
  ["/clinical","Register and check in","➕"],
  ["/hmo","HMO Desk","🏥"],
@@ -99,6 +99,17 @@ const roleLabel=r=>ROLE_LABEL[r]||String(r||"").toLowerCase().replaceAll("_"," "
 // Role menu shown on every staff screen. Loads the membership itself when only the hospital id is known.
 // Calls one of the Cloud module functions (documents, staff office, finance office). Writes reuse the same request key
 // until they succeed, so a retried click cannot record the same change twice.
+export function WorkspaceTasks({staff}){
+ if(!staff)return null;
+ const entries=staff.staffRole==="ADMIN"?ADMIN_WORKSPACE_LINKS:ROLE_WORKSPACE_LINKS[staff.staffRole]||[];
+ return <section className="panel"><h2>Department tools</h2><div className="actions">
+  {[...entries,["/departments","All tasks","🗂️"]].map(([href,label,icon])=>{
+   const [path,query]=href.split("?");
+   const params=new URLSearchParams(query);params.set("hospital",staff.id);
+   return <a className="button secondary" key={href} href={path+"?"+params}><span aria-hidden="true">{icon}</span> {label}</a>;
+  })}
+ </div></section>;
+}
 export function useModule(staff,op){
  const [run,busy]=useTask(staff),pending=useRef(null);
  async function call(task,data={},write=false){
@@ -145,11 +156,7 @@ export function Shell({title,subtitle,staff,hospital,navSection,children}){
  if(navSection)current.set("section",navSection);
  const role=member?.staffRole;
  const mainLinks=(admin?ADMIN_NAV:NAV[role]||[]).filter(([href])=>!href.startsWith("/hospital?")||member?.membershipRole==="HOSPITAL_ADMIN");
- const groups=member?[
-  ["Navigation",[...mainLinks,...STAFF_NAV]],
-  ["Cloud tools",[...(admin?ADMIN_TOOLS:CLOUD_TOOLS[role]||[]),["/departments","All tasks","🗂️"]]],
- ]:[["Navigation",[]]];
- const items=groups.flatMap(([,links])=>links);
+ const items=member?[...mainLinks,...STAFF_NAV]:[];
  function matches(href){
   const [path,query]=href.split("?");
   if(here!==path&&!here?.startsWith(path+"/"))return false;
@@ -167,14 +174,14 @@ export function Shell({title,subtitle,staff,hospital,navSection,children}){
  return <div className={"dashboard-layout"+(open?" sidebar-open":"")}>
   {open&&<div className="sidebar-overlay" onClick={()=>setOpen(false)}/>}
   <aside className={"sidebar"+(open?" open":"")} aria-label="Staff menu" onMouseEnter={()=>{if(hover())setOpen(true)}} onMouseLeave={()=>{if(hover())setOpen(false)}}>
-   <div className="sidebar-brand"><div className="sidebar-logo" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</div>
-    <div><div className="sidebar-name">{name}</div><div className="sidebar-edition">Medical Records System</div></div></div>
+   <a className="sidebar-brand" href="/hospital" title="Hospital workspace" style={{color:"inherit",textDecoration:"none"}}><div className="sidebar-logo" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</div>
+    <div><div className="sidebar-name">{name}</div><div className="sidebar-edition">Medical Records System</div></div></a>
    {member&&<div className="sidebar-user"><span className="badge badge-teal" style={{fontSize:".65rem"}}>{roleLabel(member.staffRole)}</span></div>}
    <nav className="sidebar-nav">
-    {groups.map(([heading,items])=><div key={heading}><div className="sidebar-heading">{heading}</div>{items.map(renderLink)}</div>)}
+    <div className="sidebar-heading">Navigation</div>
+    {items.map(renderLink)}
    </nav>
    <div className="sidebar-foot">
-    <a className="button secondary" href="/hospital">🏥 Change hospital</a>
     <button className="secondary" onClick={()=>signOut({callbackUrl:"/"})}>🚪 Sign Out</button>
    </div>
    <div className="sidebar-copy">© {today.slice(-4)} Zakatech Software</div>

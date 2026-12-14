@@ -4,7 +4,7 @@ const {PrismaClient:ClinicalPrisma}=require("../../prisma/generated");
 const {createClinicalWorkspace}=require("../../server/clinical-workspace.cjs");
 const {createPublicKey}=require("node:crypto");
 const {createAuthentication}=require("../../server/authentication.cjs");
-const {createNextAuthBridge}=require("../../server/nextauth-bridge.cjs");
+const {passwordHash,createNextAuthBridge}=require("../../server/nextauth-bridge.cjs");
 const {createTenantContext}=require("../../server/tenant-context.cjs");
 const {createHospitalPortal}=require("../../server/hospital-portal.cjs");
 const {createCloudAuthOptions}=require("./options.cjs");
@@ -20,7 +20,15 @@ function configuration(){
  const bridge=createNextAuthBridge({db,exchange,issuer:env.CLOUD_BRIDGE_ISSUER,privateKey,keyId:env.CLOUD_BRIDGE_KEY_ID});
  const clinicalUrl=new URL(env.CLOUD_RUNTIME_DATABASE_URL);clinicalUrl.searchParams.set("schema","cloud_emr");
  const clinicalDb=new ClinicalPrisma({datasourceUrl:clinicalUrl.href});
- instance={clinical:createClinicalWorkspace(clinicalDb,{secret:env.CLOUD_TENANT_SECRET}),portal:createHospitalPortal(runtimeDb,db,{secret:env.CLOUD_TENANT_SECRET}),options:createCloudAuthOptions({bridge,googleClientId:env.GOOGLE_CLIENT_ID,googleClientSecret:env.GOOGLE_CLIENT_SECRET,secret:env.NEXTAUTH_SECRET}),tenant:createTenantContext(runtimeDb,{secret:env.CLOUD_TENANT_SECRET})};
+ const issuer=env.CLOUD_BRIDGE_ISSUER;
+ async function activateStaff({hash,site,password}){
+  const [available]=await db.$queryRaw`SELECT cloud_core.staff_activation_invitation(${hash}::text,${site}::text,${issuer}::text) IS NOT NULL AS available`;
+  if(!available?.available)return null;
+  const digest=await passwordHash(password);
+  const [result]=await db.$queryRaw`SELECT cloud_core.activate_staff(${hash}::text,${site}::text,${issuer}::text,${digest}::text) AS result`;
+  return result?.result;
+ }
+ instance={activateStaff,clinical:createClinicalWorkspace(clinicalDb,{secret:env.CLOUD_TENANT_SECRET}),portal:createHospitalPortal(runtimeDb,db,{secret:env.CLOUD_TENANT_SECRET}),options:createCloudAuthOptions({bridge,googleClientId:env.GOOGLE_CLIENT_ID,googleClientSecret:env.GOOGLE_CLIENT_SECRET,secret:env.NEXTAUTH_SECRET}),tenant:createTenantContext(runtimeDb,{secret:env.CLOUD_TENANT_SECRET})};
  return instance;
 }
 module.exports={configuration};
