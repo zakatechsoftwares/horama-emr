@@ -78,12 +78,15 @@ async function show(page,name){
 }
 async function login(context,user,target,hospitalSlug=slug){
  const page=await context.newPage();
- await page.goto(origin+"/login?callbackUrl="+encodeURIComponent(target));
- await page.locator("#hospital").fill(hospitalSlug);
+ await page.goto(origin+"/h/"+hospitalSlug+"/login");
+ assert.equal(await page.locator("#hospital").count(),0,"Hospital code field should not be present");
  await page.locator("#staffId").fill(user.login);
  await page.locator("#password").fill(password);
  await page.getByRole("button",{name:"Sign In",exact:true}).click();
- await page.waitForURL(target);
+ await page.waitForURL(origin+"/hospital?site="+hospitalSlug);
+ await page.getByRole("main").getByText("Role:",{exact:false}).first().waitFor();
+ assert.equal(await page.locator("select#hospital").count(),0,"Single hospital should be selected automatically");
+ await page.goto(target);
  return page;
 }
 async function menu(page,entry){
@@ -113,6 +116,7 @@ async function compareLogin(browser){
   const s=getComputedStyle(node);
   return {color:s.backgroundColor,border:s.borderRadius,padding:s.padding,blur:s.backdropFilter};
  });
+ assert.equal(await stage.locator("#hospital,#staffId").count(),0,"General sign-in should not ask for hospital or staff ID");
  const [a,b]=await Promise.all([style(stage),style(enterprise)]);
  assert.deepEqual(a,b);
  let requested;
@@ -188,6 +192,13 @@ async function main(){
   assert.equal(await o.getByText("Fictional safety report",{exact:true}).count(),0);
   await o.goto(path("/incidents"));
   await untilText(o,"Select an active hospital first.");
+  await o.goto(origin+"/hospital?site="+slug);
+  await untilText(o,"This hospital is unavailable to your account. Use a link from your hospital or choose one of your authorized hospitals.");
+  assert.equal(await o.getByText("Role:",{exact:false}).count(),0);
+  await o.goto(origin+"/hospital");
+  await o.getByRole("main").getByText("Role:",{exact:false}).first().waitFor();
+  assert.equal(await o.locator("select#hospital").count(),0,"General hospital workspace should auto-select the only membership");
+  console.log("PASS staff logins use hospital URLs without code entry, workspace selection, and rejection of a different hospital link");
   console.log("PASS incident reported, responded to, resolved, visible to reporter, isolated from another hospital");
 
   const c=await login(clerkContext,clerk,path("/clinical"));
@@ -203,6 +214,14 @@ async function main(){
   await untilText(n,"This screen is not available for your role. Use Department tools.");
   console.log("PASS fictional patient registration through UI counted for correct staff and date; accountant access and nurse denial");
 
+  const enrollment=await browser.newContext();
+  const invitation=await enrollment.request.post(origin+"/enroll?site="+slug,{
+   form:{invite:"A".repeat(43)},headers:{origin},maxRedirects:0
+  });
+  assert.equal(invitation.status(),303);
+  assert.equal(invitation.headers().location,origin+"/h/"+slug+"/login");
+  console.log("PASS administrative enrollment link preserves hospital through sign-in");
+  await enrollment.close();
   await compare;
  }finally{
   if(browser)await browser.close().catch(()=>{});
