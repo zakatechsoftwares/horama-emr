@@ -112,5 +112,6 @@
   "cloud/sql/114_horama_department_dashboards.sql",
   "cloud/sql/115_horama_clinical_queues.sql",
   "cloud/sql/116_horama_ward_board.sql",
-  "cloud/sql/117_horama_api.sql"
+  "cloud/sql/117_horama_api.sql",
+  "cloud/sql/118_horama_admin_setup.sql"
 ]

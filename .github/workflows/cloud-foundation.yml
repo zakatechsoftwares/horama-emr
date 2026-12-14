@@ -925,6 +925,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/117_horama_api.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -c "CREATE ROLE zak_ci_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api PASSWORD 'ci-horama-disposable-only'"
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-api.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/118_horama_admin_setup.sql
+          PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-admin-setup.sql
           node --test cloud/tests/image-object-storage.cjs
           node cloud/tests/operator-factor.cjs
           node cloud/tests/operator-dashboard.cjs
