@@ -192,7 +192,10 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,cloud_core,cloud_emr AS $$
   AND cloud_core.staff_actor(ARRAY['ADMIN','PROPRIETOR','ACCOUNTANT']) IS NOT NULL
 $$;
 REVOKE ALL ON FUNCTION cloud_core.performance_scope(uuid) FROM PUBLIC;
-CREATE POLICY staff_performance_users ON cloud_emr.users FOR SELECT TO zak_cloud_owner USING(cloud_core.performance_scope(hospital_id));
+-- The report checks the role before selecting users. A policy on users cannot
+-- call staff_actor(), which itself selects users under row-level security.
+CREATE POLICY staff_performance_users ON cloud_emr.users FOR SELECT TO zak_cloud_owner USING(
+ hospital_id=cloud_core.context_hospital() AND current_setting('zakatech.view',true)='staff_performance');
 CREATE POLICY staff_performance_audit ON cloud_emr.audit_logs FOR SELECT TO zak_cloud_owner USING(
  cloud_core.performance_scope(hospital_id) AND action IN ('CONSULTATION_SUBMITTED','INVESTIGATION_DRAFT_ORDERED','PRESCRIPTION_DRAFT_ORDERED',
  'TRIAGE_RECORDED','MAR_DOSE_RECORDED','LAB_RESULT_VERIFIED','LAB_RESULT_ENTERED','PRESCRIPTION_DISPENSED',
