@@ -164,7 +164,7 @@ async function main(){
   await a.reload();await view(a,"Fictional stock request");
   await write(a,"Verify receipt",null,"RECEIPTS_VERIFIED");
   await untilText(a,"Receipt reviewed.");
-  await untilText(a,"Receipts verified");
+  await a.locator("tbody").getByText("Receipts verified",{exact:true}).waitFor();
   console.log("PASS live nurse login, submit and acknowledge; admin UI with real database review and verification");
 
   await menu(n,"Incidents");
@@ -180,7 +180,7 @@ async function main(){
   await untilText(a,"Response.");
   await write(a,"Update status",null,"RESOLVED");
   await untilText(a,"Status updated.");
-  await untilText(a,"Resolved");
+  await a.locator("tbody").getByText("Resolved",{exact:true}).waitFor();
   await n.reload();await view(n,"Fictional safety report");
   await untilText(n,"Fictional follow-up");
   const o=await login(otherContext,outside,path("/incidents",other.hospital),other.slug);
