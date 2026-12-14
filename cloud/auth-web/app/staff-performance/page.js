@@ -23,32 +23,48 @@ export default function StaffPerformance(){
  const [from,setFrom]=useState(()=>localDate(-29)),[to,setTo]=useState(()=>localDate());
  const [active,setActive]=useState(MEASURES[0].name);
  const [report,setReport]=useState(null);
- async function load(){
+ async function load(range={from,to}){
   setError("");
-  try{setReport({from,to,rows:await call("report",{from,to})});}catch(err){setError(err.message);}
+  try{setReport({...range,rows:await call("report",range)});}catch(err){setError(err.message);}
  }
  useEffect(()=>{if(staff)load();},[staff]);
  const group=MEASURES.find(item=>item.name===active);
  const rows=(report?.rows||[]).filter(row=>group.roles.includes(row.role));
- return <Shell title="Staff Performance" subtitle="Cadre-specific activity per staff member" staff={staff}>
-  <section className="panel"><form onSubmit={event=>{event.preventDefault();load();}}>
+ const [primary,title]=group.columns[0];
+ const total=rows.reduce((sum,row)=>sum+(row.metrics[primary]||0),0);
+ const monthStart=localDate().slice(0,7)+"-01";
+ const previousEnd=new Date(Date.parse(monthStart)-86400000).toISOString().slice(0,10);
+ const presets=[
+  ["This Month",monthStart,localDate()],
+  ["Last Month",previousEnd.slice(0,7)+"-01",previousEnd],
+ ];
+ function applyPreset(start,end){setFrom(start);setTo(end);load({from:start,to:end});}
+ return <Shell title="Staff Performance" subtitle="Cadre-specific KPIs per staff member" staff={staff}>
+  <section className="glass emr-section-body"><form onSubmit={event=>{event.preventDefault();load();}}>
    <div className="grid">
     <label>From<input type="date" value={from} max={to} required onChange={e=>setFrom(e.target.value)}/></label>
     <label>To<input type="date" value={to} min={from} max={localDate()} required onChange={e=>setTo(e.target.value)}/></label>
    </div>
-   <button className="btn btn-primary" disabled={!staff||busy}>{busy?"Loading…":"Apply dates"}</button>
+   <div className="actions">
+    <button className="btn btn-primary" disabled={!staff||busy}>{busy?"Loading…":"Apply dates"}</button>
+    {presets.map(([name,start,end])=><button key={name} type="button" className="btn btn-secondary btn-sm" disabled={!staff||busy} onClick={()=>applyPreset(start,end)}>{name}</button>)}
+   </div>
   </form></section>
   {error&&<p className="notice error" role="alert">{error}</p>}
   {report&&<section className="glass emr-section-body animate-fade-up">
    <nav className="actions" aria-label="Staff cadres">
     {MEASURES.map(item=><button key={item.name} className={"btn "+(active===item.name?"btn-primary":"btn-secondary")} aria-pressed={active===item.name} onClick={()=>setActive(item.name)}>{item.name}</button>)}
    </nav>
+   <div className="grid" style={{margin:"16px 0"}}>
+    <div className="glass stat-card"><span className="section-subtitle">Staff in {group.name}</span><div className="section-title">{rows.length}</div></div>
+    <div className="glass stat-card"><span className="section-subtitle">{title}</span><div className="section-title">{total}</div></div>
+   </div>
    <h2 className="section-title">{group.name}</h2>
    <p className="section-subtitle">{report.from} to {report.to} · recorded Cloud activity</p>
    <div className="table-scroll-container"><table className="emr-table">
-    <thead><tr><th>Staff member</th>{group.columns.map(([key,title])=><th key={key}>{title}</th>)}</tr></thead>
+    <thead><tr><th>Name</th>{group.columns.map(([key,title])=><th key={key} style={{textAlign:"right"}}>{title}</th>)}</tr></thead>
     <tbody>{rows.map(row=><tr key={row.staffId}><td>{row.firstName} {row.lastName}{!row.active&&" (Inactive)"}</td>
-     {group.columns.map(([key])=><td key={key}>{row.metrics[key]??0}</td>)}
+     {group.columns.map(([key])=><td key={key} style={{textAlign:"right"}}>{row.metrics[key]??0}</td>)}
     </tr>)}
     {!rows.length&&<tr><td colSpan={group.columns.length+1}>No staff in this cadre for the selected period.</td></tr>}</tbody>
    </table></div>

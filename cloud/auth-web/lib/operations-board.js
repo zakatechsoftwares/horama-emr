@@ -8,6 +8,11 @@ const REQUISITION_STATUSES=["PENDING","APPROVED","REJECTED","DELIVERY_ACKNOWLEDG
 const DECISIONS={
  status:INCIDENT_STATUSES,review:["APPROVED","REJECTED"],verify:["RECEIPTS_VERIFIED","RECEIPTS_REJECTED"]
 };
+const stateColors={
+ OPEN:"badge-amber",INVESTIGATING:"badge-teal",RESOLVED:"badge-green",CLOSED:"badge-slate",
+ PENDING:"badge-amber",APPROVED:"badge-green",REJECTED:"badge-slate",DELIVERY_ACKNOWLEDGED:"badge-teal",
+ RECEIPTS_VERIFIED:"badge-green",RECEIPTS_REJECTED:"badge-amber"
+};
 const label=value=>String(value||"").toLowerCase().replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
 const eventLabel={
  "incident.create":"Incident reported","incident.respond":"Response","incident.status":"Status updated",
@@ -66,7 +71,9 @@ export default function OperationsBoard({kind}){
  const [call,busy]=useModule(staff,"operations.call");
  const [board,setBoard]=useState(null),[record,setRecord]=useState(null);
  const [creating,setCreating]=useState(false),[filter,setFilter]=useState(""),[message,setMessage]=useState("");
- const incident=kind==="incident",title=incident?"Incidents":"Requisitions";
+ const incident=kind==="incident";
+ const title=incident?board?.canReview?"Incident Management":"Incident Reports":"Purchase Requisitions";
+ const sectionTitle=incident?board?.canReview?"All Incident Reports":"My Incident Reports":"Purchase Requisitions";
  async function refresh(){
   setBoard(await call(kind+".list"));
  }
@@ -83,11 +90,12 @@ export default function OperationsBoard({kind}){
    setMessage(eventLabel[kind+"."+task]+".");
    await refresh();
    await open(result.id);
-  }catch(err){setError(err.message);}
+   return true;
+  }catch(err){setError(err.message);return false;}
  }
  const statuses=incident?INCIDENT_STATUSES:REQUISITION_STATUSES;
  const rows=(board?.records||[]).filter(row=>!filter||row.status===filter);
- return <Shell title={title} subtitle={incident?"Report and follow up on facility incidents":"Purchase requests, approvals and receipt verification"} staff={staff}>
+ return <Shell title={title} subtitle={incident?board?.canReview?"Review and respond to facility incidents":"Report incidents or follow up on existing reports":staff?.staffRole==="ACCOUNTANT"?"Requisitions Archive":"Purchase requests, approvals and receipt verification"} staff={staff}>
   <section className="panel">
    <div className="actions">
     {staff&&(incident||staff.staffRole!=="ACCOUNTANT")&&<button className="btn btn-primary" onClick={()=>setCreating(true)}>{incident?"Report Incident":"New Requisition"}</button>}
@@ -100,11 +108,12 @@ export default function OperationsBoard({kind}){
   {message&&<p className="notice success" role="status">{message}</p>}
   {creating&&<NewRecord incident={incident} busy={busy} onSubmit={data=>submit("create",data)} onClose={()=>setCreating(false)}/>}
   <section className="table-scroll-container animate-fade-up">
-   <div className="emr-section-header"><h2 className="section-title">{title}</h2></div>
-   <table className="emr-table"><thead><tr><th>Title</th><th>Department</th><th>{incident?"Severity":"Amount"}</th><th>Status</th><th>Updated</th><th>Action</th></tr></thead>
+   <div className="emr-section-header"><h2 className="section-title">{sectionTitle}</h2></div>
+   <table className="emr-table"><thead><tr><th>Date</th><th>Department</th><th>Title</th><th>{incident?"Severity":"Est. Cost"}</th><th>Status</th><th>Action</th></tr></thead>
     <tbody>{rows.map(row=><tr key={row.id}>
-     <td>{row.title}</td><td>{row.department}</td><td>{incident?label(row.severity):naira(row.total)}</td>
-     <td><span className="badge badge-teal">{label(row.status)}</span></td><td>{when(row.updated_at)}</td>
+     <td>{when(row.created_at,true)}</td><td>{row.department}</td><td>{row.title}</td>
+     <td>{incident?<span className={"badge "+(["HIGH","CRITICAL"].includes(row.severity)?"badge-amber":"badge-slate")}>{label(row.severity)}</span>:naira(row.total)}</td>
+     <td><span className={"badge "+stateColors[row.status]}>{label(row.status)}</span></td>
      <td><button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>open(row.id)}>View</button></td>
     </tr>)}
     {!rows.length&&<tr><td colSpan={6}>{board?"No matching records.":error?"Records unavailable.":"Loading…"}</td></tr>}</tbody>
@@ -123,10 +132,11 @@ export default function OperationsBoard({kind}){
     {eventLabel[event.task]} · {label(event.status)} · {when(event.at)}
     {event.note&&<p style={{whiteSpace:"pre-wrap"}}>{event.note}</p>}
    </li>)}</ol>
-   {available(record,board?.canReview).map(([task,action])=><form key={record.status+task} onSubmit={event=>{
+   {available(record,board?.canReview).map(([task,action])=><form key={record.status+task} onSubmit={async event=>{
     event.preventDefault();
-    const data=new FormData(event.currentTarget);
-    submit(task,{id:record.id,status:data.get("status"),note:data.get("note")});
+    const form=event.currentTarget;
+    const data=new FormData(form);
+    if(await submit(task,{id:record.id,status:data.get("status"),note:data.get("note")}))form.reset();
    }}>
     {DECISIONS[task]&&<label>Decision<select name="status" required defaultValue=""><option value="" disabled>Select</option>
      {DECISIONS[task].filter(value=>value!==record.status).map(value=><option key={value} value={value}>{label(value)}</option>)}</select></label>}
