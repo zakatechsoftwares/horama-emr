@@ -163,8 +163,10 @@ export function Shell({title,subtitle,staff,hospital,navSection,nativePage=false
   if(here!==path&&!here?.startsWith(path+"/"))return false;
   return [...new URLSearchParams(query)].every(([key,value])=>current.get(key)===value);
  }
- const activeHref=items.find(([href])=>href.includes("?")&&matches(href))?.[0]||
-  items.find(([href])=>matches(href))?.[0];
+ const activeHref=items.map(([href])=>href).filter(matches).sort((a,b)=>{
+  const [first,firstQuery]=a.split("?"),[second,secondQuery]=b.split("?");
+  return second.length-first.length||Number(Boolean(secondQuery))-Number(Boolean(firstQuery));
+ })[0];
  function renderLink([href,label,icon]){
   const [path,query]=href.split("?");
   const params=new URLSearchParams(query);
