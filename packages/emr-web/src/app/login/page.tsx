@@ -210,6 +210,13 @@ export default function LoginPage() {
           </form>
         </div>
 
+        {CLOUD && (
+          <p style={{ textAlign: "center", marginTop: 20, fontSize: "0.85rem" }}>
+            <a href={hospital ? `/setup-admin?hospital=${encodeURIComponent(hospital.trim().toLowerCase())}` : "/setup-admin"} style={{ color: "var(--teal-400)" }}>
+              New hospital administrator? Set up your account
+            </a>
+          </p>
+        )}
         <p style={{ textAlign: "center", marginTop: 20, color: "var(--text-muted)", fontSize: "0.8rem" }}>
           Secure clinical information system • v1.0
         </p>
