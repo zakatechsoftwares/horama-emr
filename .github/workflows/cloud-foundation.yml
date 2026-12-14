@@ -927,6 +927,10 @@ jobs:
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-api.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/118_horama_admin_setup.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-admin-setup.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/119_horama_draft_check.sql
+          PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-draft-check-fixtures.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-draft-check-link.sql
+          PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-draft-check.sql
           node --test cloud/tests/image-object-storage.cjs
           node cloud/tests/operator-factor.cjs
           node cloud/tests/operator-dashboard.cjs
