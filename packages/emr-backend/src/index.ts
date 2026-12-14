@@ -184,7 +184,9 @@ app.use("/api/handovers", handoversRoutes);
 app.use("/api/incidents", incidentsRoutes);
 app.use("/api/certificates", certificatesRoutes);
 app.use("/api/roster", rosterRoutes);
-app.use("/api/voluson", volusonRoutes);
+// The ultrasound-scanner link is an on-site Enterprise feature; Zakatech EMR Cloud has none.
+if (cloudMode) app.use("/api/voluson", (_req, res) => { res.status(404).json({ error: "Scanner integration is not available on Zakatech EMR Cloud" }); });
+else app.use("/api/voluson", volusonRoutes);
 app.use("/api/blood-transfusion", bloodTransfusionRoutes);
 // Public, unauthenticated — anyone holding a printed document scans its QR to
 // confirm it matches a genuine hospital record. Deliberately not behind `authenticate`.

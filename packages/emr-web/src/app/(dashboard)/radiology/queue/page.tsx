@@ -10,6 +10,7 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { Radio } from "lucide-react";
 import { VolusonIntegrationModal } from "@/components/radiology/VolusonIntegrationModal";
+import { CLOUD } from "@/lib/hospital";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import { useSessionState } from "@/hooks/useSessionState";
@@ -95,13 +96,14 @@ export default function RadiologyQueuePage() {
             </div>
             
             <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-              <button 
+              {/* Zakatech EMR Cloud: no scanner link — radiology is a written report only. */}
+              {!CLOUD && <button 
                 className="btn btn-primary btn-sm"
                 onClick={() => setShowVolusonModal(true)}
                 style={{ display: "flex", alignItems: "center", gap: 6, background: "#0d9488" }}
               >
                 <Radio size={14} /> 📡 GE Voluson Scanner Integration
-              </button>
+              </button>}
 
               <input 
                 type="text" 
@@ -165,7 +167,7 @@ export default function RadiologyQueuePage() {
         </div>
 
         {/* Voluson Integration Modal */}
-        {showVolusonModal && (
+        {!CLOUD && showVolusonModal && (
           <VolusonIntegrationModal onClose={() => setShowVolusonModal(false)} />
         )}
       </div>

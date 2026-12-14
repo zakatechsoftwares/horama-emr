@@ -9,6 +9,7 @@ import { useReactToPrint } from "react-to-print";
 import { PrintableRadiologyReport } from "@/components/print/PrintableRadiologyReport";
 import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology/RadiologyImageViewer";
 import { ScanImage } from "@/components/ScanImage";
+import { CLOUD } from "@/lib/hospital";
 import toast from "react-hot-toast";
 import { Upload, Trash2, Eye, FileText, Image as ImageIcon } from "lucide-react";
 import { hospitalName } from "@/lib/hospital";
@@ -277,8 +278,8 @@ export default function RadiologyResultPage() {
             </div>
           )}
 
-          {/* Radiology Image / DICOM Attachments Section */}
-          <div style={{ marginBottom: 28, padding: 20, borderRadius: "var(--radius-md)", background: "rgba(0,0,0,0.02)", border: "1px solid var(--border-color)" }}>
+          {/* Radiology Image / DICOM Attachments Section — not on Zakatech EMR Cloud (written report only) */}
+          {!CLOUD && <div style={{ marginBottom: 28, padding: 20, borderRadius: "var(--radius-md)", background: "rgba(0,0,0,0.02)", border: "1px solid var(--border-color)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
               <div>
                 <div style={{ fontWeight: 700, fontSize: "0.95rem", display: "flex", alignItems: "center", gap: 8 }}>
@@ -391,15 +392,15 @@ export default function RadiologyResultPage() {
                 </label>
               </div>
             )}
-          </div>
+          </div>}
 
           <form onSubmit={handleSubmit}>
             <div style={{ marginBottom: 24 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
                 <label className="form-label" style={{ marginBottom: 0 }}>Radiological Findings *</label>
                 
-                {/* GE Voluson Biometrics Auto-Fill */}
-                {!isCompleted && (
+                {/* GE Voluson Biometrics Auto-Fill — Enterprise only */}
+                {!CLOUD && !isCompleted && (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"

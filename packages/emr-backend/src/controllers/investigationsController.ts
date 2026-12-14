@@ -8,6 +8,7 @@ import { sendWhatsappMessage } from "../services/whatsappService";
 import { Prisma, BloodGroup } from "@prisma/client";
 import { uploadToDrive, downloadFromDrive } from "../services/driveService";
 import { restoreVolusonScanToFeed } from "../services/volusonDicomService";
+import { cloudMode } from "../lib/tenant";
 import { generateInvoiceNumber, generateLabResultNumber } from "../services/numberService";
 import { recalculateInsuranceInvoice, chargeDeferredAccount, autoDeductFamilyAccountBalance, withBillingPaymentType } from "../services/invoiceService";
 import { investigationToFhirDiagnosticReport } from "../services/fhirMcsMapper";
@@ -1270,6 +1271,8 @@ router.post(
   "/:id/upload-image",
   authorize(UserRole.RADIOLOGIST, UserRole.LAB_SCIENTIST, UserRole.LAB_TECHNICIAN, UserRole.DOCTOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
+    // Zakatech EMR Cloud keeps radiology to a written report: no scan images are stored.
+    if (cloudMode) return res.status(403).json({ error: "Scan image upload is not available on Zakatech EMR Cloud. Please enter a written report." });
     try {
       const { base64Data, mimeType, filename, caption } = req.body;
       if (!base64Data) {
