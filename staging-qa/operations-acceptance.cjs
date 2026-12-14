@@ -187,7 +187,7 @@ async function main(){
   await n.getByLabel("Description",{exact:true}).fill("Synthetic acceptance test");
   await n.getByRole("button",{name:"Submit report",exact:true}).click();
   await untilText(n,"Incident reported.");
-  await menu(a,"Incidents");
+  await a.goto(path("/incidents"));
   await view(a,"Fictional safety report");
   await write(a,"Add response","Fictional follow-up");
   await untilText(a,"Response.");
@@ -282,6 +282,7 @@ async function main(){
   });
   await a.goto(path("/admin/theater-rooms"));
   await show(a,"Theater Rooms");
+  await a.locator(".sidebar-nav a[aria-current=page]").filter({hasText:"Theater Rooms"}).waitFor({state:"attached"});
   await a.getByRole("button",{name:/Add Room/}).click();
   await a.getByPlaceholder("e.g. Theater 1",{exact:true}).fill("Fictional Theater");
   await a.locator(".modal-content input").nth(1).fill("Fictional room description");
@@ -295,6 +296,7 @@ async function main(){
   await untilText(a,"Updated fictional room description");
   await a.goto(path("/admin/incidents"));
   await show(a,"Incident Management");
+  await a.locator(".sidebar-nav a[aria-current=page]").filter({hasText:"Incidents"}).waitFor({state:"attached"});
   await a.getByRole("row").filter({hasText:"Fictional safety report"}).getByRole("button",{name:"View & Respond",exact:true}).click();
   await a.getByPlaceholder("Type an official response...").fill("Response from the shared Horama page");
   await a.getByRole("button",{name:"Post Official Response",exact:true}).click();
