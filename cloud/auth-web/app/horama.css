@@ -364,3 +364,6 @@
 
 .overflow-x-auto { overflow-x: auto; }
 @media (max-width: 768px) { [class~="max-md:!grid-cols-1"] { grid-template-columns: 1fr !important; } }
+
+/* The inpatients table scrolls inside its card, below the page header. */
+.doctor-inpatients-table .emr-table th { top: 0; }

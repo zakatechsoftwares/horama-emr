@@ -34,7 +34,8 @@ module.exports=function adaptClinical(path,source){
   .replace(/useSessionState(<[^>]*>)?\("[^"]+", /g,"useState$1(")
   .replace(/<DebtBadge[^>]+\/>/g,"");
  if(path==="doctor/inpatients/page.tsx"){
-  return source.replace("admissionType: string;","admissionType: string | null;")
+  return source.replace('<div style={{ overflowX: "auto" }}>','<div className="doctor-inpatients-table" style={{ overflowX: "auto" }}>')
+   .replace("admissionType: string;","admissionType: string | null;")
    .replace("[], isLoading","[], isLoading, error")
    .replace("{!isLoading && filteredAdmissions.length",'{error && <tr><td colSpan={5} role="alert">{error.message}</td></tr>}\n                {!isLoading && !error && filteredAdmissions.length')
    .replace(/<span style=\{\{ fontSize: "0.75rem", padding: "2px 6px"[\s\S]*?\{adm.admissionType\}\s*<\/span>/,"")
