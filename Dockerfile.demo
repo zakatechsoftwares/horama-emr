@@ -3,5 +3,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends postgresql-clie
 WORKDIR /app
 COPY staging-qa/117_horama_api.sql /app/117_horama_api.sql
 COPY staging-qa/118_horama_admin_setup.sql /app/118_horama_admin_setup.sql
+COPY staging-qa/119_horama_draft_check.sql /app/119_horama_draft_check.sql
 COPY staging-qa/horama-api-setup.cjs /app/setup.cjs
 CMD ["node","/app/setup.cjs"]
