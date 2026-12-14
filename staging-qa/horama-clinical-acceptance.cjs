@@ -26,7 +26,7 @@ const nurse=makeUser("NURSE","NURSE"),bookkeeper=makeUser("ACCOUNTANT","STAFF"),
  reviewer=makeUser("ADMIN","HOSPITAL_ADMIN"),outside=makeUser("NURSE","NURSE",other.hospital);
 const lab=makeUser("LAB_SCIENTIST","STAFF"),radiologist=makeUser("RADIOLOGIST","STAFF"),pharmacy=makeUser("PHARMACIST","STAFF");
 const doctor=makeUser("DOCTOR","CLINICIAN");
-const users=[nurse,lab,pharmacy,doctor,clerk];
+const users=[nurse,lab,pharmacy,doctor,clerk,radiologist];
 const path=(p,h=hospital)=>origin+p+"?hospital="+h;
 
 function setup(){
@@ -68,6 +68,7 @@ async function show(page,name){
 }
 async function login(context,user,target,hospitalSlug=slug){
  const page=await context.newPage();
+ page.setDefaultTimeout(12000);
  await page.goto(origin+"/h/"+hospitalSlug+"/login");
  assert.equal(await page.locator("#hospital").count(),0,"Hospital code field should not be present");
  await page.locator("#staffId").fill(user.login);
@@ -105,9 +106,11 @@ function seedClinical(){
  INSERT INTO cloud_emr.admissions(hospital_id,id,"patientId","encounterId","wardId","bedId","admittedById",status,"admissionDiagnosis","updatedAt")
  VALUES(${q(hospital)},${q('queue-admission-'+tag)},${q('queue-patient-'+tag)},${q('queue-encounter-'+tag)},${q('queue-ward-'+tag)},${q('queue-bed-'+tag)},${q(doctor.staffId)},'ACTIVE','Fictional admission reason',now());
  INSERT INTO cloud_emr.services(hospital_id,id,name,category,price,"updatedAt") VALUES
- (${q(hospital)},${q('queue-lab-'+tag)},'Fictional lab request','LABORATORY',100,now());
+ (${q(hospital)},${q('queue-lab-'+tag)},'Fictional lab request','LABORATORY',100,now()),
+ (${q(hospital)},${q('queue-imaging-'+tag)},'Fictional imaging request','RADIOLOGY',100,now());
  INSERT INTO cloud_emr.investigations(hospital_id,id,"encounterId","patientId","serviceId","orderedById","updatedAt",cloud_request_id)
- VALUES(${q(hospital)},${q('queue-lab-request-'+tag)},${q('queue-encounter-'+tag)},${q('queue-patient-'+tag)},${q('queue-lab-'+tag)},${q(doctor.staffId)},now(),gen_random_uuid());
+ VALUES(${q(hospital)},${q('queue-lab-request-'+tag)},${q('queue-encounter-'+tag)},${q('queue-patient-'+tag)},${q('queue-lab-'+tag)},${q(doctor.staffId)},now(),gen_random_uuid()),
+ (${q(hospital)},${q('queue-imaging-request-'+tag)},${q('queue-encounter-'+tag)},${q('queue-patient-'+tag)},${q('queue-imaging-'+tag)},${q(doctor.staffId)},now(),gen_random_uuid());
  INSERT INTO cloud_emr.drug_items(hospital_id,id,"genericName",form,unit,"updatedAt")
  VALUES(${q(hospital)},${q('queue-drug-'+tag)},'Fictional medicine','TABLET','tablet',now());
  INSERT INTO cloud_emr.prescriptions(hospital_id,id,"encounterId","patientId","doctorId","updatedAt",cloud_request_id)
@@ -115,10 +118,11 @@ function seedClinical(){
  INSERT INTO cloud_emr.prescription_lines(hospital_id,id,"prescriptionId","drugItemId","drugName",dose,frequency,duration,route,quantity)
  VALUES(${q(hospital)},${q('queue-rx-line-'+tag)},${q('queue-rx-'+tag)},${q('queue-drug-'+tag)},'Fictional medicine','1 tablet','once daily','2 days','oral',2);
  INSERT INTO cloud_emr.invoices(hospital_id,id,"invoiceNo","patientId","encounterId",status,"totalAmount","netAmount","paidAmount","balanceDue","paymentType",notes,"isClearedToQueue","updatedAt")
- VALUES(${q(hospital)},${q('queue-invoice-'+tag)},'QA-QUEUE-001',${q('queue-patient-'+tag)},${q('queue-encounter-'+tag)},'PAID',200,200,200,0,'OUT_OF_POCKET','CLOUD_CONSULTATION',true,now());
+ VALUES(${q(hospital)},${q('queue-invoice-'+tag)},'QA-QUEUE-001',${q('queue-patient-'+tag)},${q('queue-encounter-'+tag)},'PAID',300,300,300,0,'OUT_OF_POCKET','CLOUD_CONSULTATION',true,now());
  INSERT INTO cloud_emr.invoice_lines(hospital_id,id,"invoiceId","serviceId","drugItemId",description,quantity,"unitPrice","totalPrice","approvalStatus",cloud_investigation_id,cloud_prescription_line_id) VALUES
  (${q(hospital)},${q('queue-lab-invoice-line-'+tag)},${q('queue-invoice-'+tag)},${q('queue-lab-'+tag)},NULL,'Fictional lab request',1,100,100,'APPROVED',${q('queue-lab-request-'+tag)},NULL),
- (${q(hospital)},${q('queue-rx-invoice-line-'+tag)},${q('queue-invoice-'+tag)},NULL,${q('queue-drug-'+tag)},'Fictional medicine',2,50,100,'APPROVED',NULL,${q('queue-rx-line-'+tag)});
+ (${q(hospital)},${q('queue-rx-invoice-line-'+tag)},${q('queue-invoice-'+tag)},NULL,${q('queue-drug-'+tag)},'Fictional medicine',2,50,100,'APPROVED',NULL,${q('queue-rx-line-'+tag)}),
+ (${q(hospital)},${q('queue-imaging-invoice-line-'+tag)},${q('queue-invoice-'+tag)},${q('queue-imaging-'+tag)},NULL,'Fictional imaging request',1,100,100,'APPROVED',${q('queue-imaging-request-'+tag)},NULL);
  INSERT INTO cloud_emr.shop_stock(hospital_id,id,"drugItemId",quantity,"updatedAt") VALUES
  (${q(hospital)},${q('queue-stock-'+tag)},${q('queue-drug-'+tag)},20,now());
  INSERT INTO cloud_emr.cloud_shop_lots(hospital_id,id,drug_id,batch_number,expiry_date,quantity) VALUES
@@ -148,7 +152,15 @@ async function main(){
   const dp=await login(await browser.newContext(),doctor,path("/doctor/inpatients"));
   await show(dp,"My Inpatients");
   await untilText(dp,"Fictional admission reason");
-  await dp.getByRole("link",{name:"Ward Round",exact:true}).click();
+  const wardRound=dp.getByRole("link",{name:"Ward Round",exact:true});
+  await wardRound.scrollIntoViewIfNeeded();
+  const hit=await wardRound.evaluate(node=>{
+   const box=node.getBoundingClientRect();
+   const target=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);
+   return {canClick:node===target||node.contains(target),cover:target?.className||target?.tagName};
+  });
+  if(!hit.canClick)console.log("CHECK ward round link hit test "+JSON.stringify(hit));
+  await wardRound.click();
   await dp.waitForURL(url=>url.pathname==="/rounds"&&url.searchParams.get("admissionId")==="queue-admission-"+tag);
   assert.equal(new URL(dp.url()).searchParams.get("admissionId"),"queue-admission-"+tag);
   await dp.getByRole("link",{name:"Record ward round",exact:true}).waitFor();
@@ -172,6 +184,20 @@ async function main(){
   await untilText(pp,"1 of 2 dispensed");
   assert.equal(sql(`SELECT quantity FROM cloud_emr.cloud_shop_lots WHERE hospital_id=${q(hospital)} AND id=${q('queue-lot-'+tag)}`),"19");
   console.log("PASS pharmacy queue opens selected prescription and dispenses one tablet from the selected batch");
+  const rp=await login(await browser.newContext(),radiologist,path("/radiology/dashboard"));
+  await rp.getByRole("link",{name:/View Imaging Queue/}).click();
+  await rp.waitForURL(path("/radiology/queue"));
+  await show(rp,"Radiology");
+  await untilText(rp,"Fictional imaging request");
+  assert.equal(await rp.getByText(/scanner integration|upload scan|view image/i).count(),0);
+  await rp.getByRole("link",{name:/Enter Report/}).click();
+  await rp.getByLabel("Findings",{exact:true}).waitFor();
+  await rp.getByLabel("Findings",{exact:true}).fill("Fictional test findings recorded for staging acceptance.");
+  await rp.getByLabel("Impression",{exact:true}).fill("Fictional report for staging acceptance.");
+  rp.once("dialog",dialog=>dialog.accept());
+  await rp.getByRole("button",{name:"Sign and release report"}).click();
+  await untilText(rp,"Fictional report for staging acceptance.");
+  console.log("PASS imaging queue uses the Horama layout and releases a written report without scanner or file controls");
   await pp.goto(path("/laboratory/queue"));
   await untilText(pp,"This screen is not available for your role. Use Department tools.");
   console.log("PASS pharmacist denied access to the laboratory queue");
@@ -182,6 +208,6 @@ async function main(){
 }
 
 main().catch(err=>{
- console.log("FAIL "+(err.message||String(err)).split("\n").slice(0,4).join(" ").replaceAll(password,"[redacted]"));
+ console.log("FAIL "+(err.message||String(err)).split("\n").slice(0,16).join(" ").replaceAll(password,"[redacted]"));
  process.exitCode=1;
 });
