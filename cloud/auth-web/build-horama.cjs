@@ -5,7 +5,13 @@ const {join}=require("node:path");
 const ts=require("typescript");
 const source=join(__dirname,"../../packages/emr-web/src/app/(dashboard)");
 const output=join(__dirname,"lib/horama/generated");
+const adaptClinical=require("./adapt-horama-clinical.cjs");
 const pages=[
+ {"path":"doctor/inpatients/page.tsx","output":"doctor-inpatients.js","blob":"7c860d4d291345b15a1945320216d89e19b367a8"},
+ {"path":"laboratory/queue/page.tsx","output":"lab-queue.js","blob":"303c8e6245c146b72f6a35289104a40983fe2721"},
+ {"path":"pharmacy/page.tsx","output":"pharmacy-queue.js","blob":"554120d98d58d3bb6eb851d8c71e36d5386185cb"},
+ {"path":"../../components/ShowOlderToggle.tsx","output":"show-older.js","blob":"31a09452f2939c7b5dbf0229566b9e0559b77977"},
+ {"path":"../../hooks/usePagedList.ts","output":"paged-list.js","blob":"9330231fd665489554e78c23d494dae0532651cd"},
  {path:"reception/page.tsx",output:"reception.js",blob:"ee3e0b6d4b36fcae8953a0da54db09dd92aadeb3"},
  {path:"laboratory/page.tsx",output:"lab-dashboard.js",blob:"5252758d6704171119e41f10411dfea34e3f0930"},
  {path:"radiology/page.tsx",output:"radiology-dashboard.js",blob:"93b893fd7a2724c22acf3f5db4982d697a79d7ae"},
@@ -24,6 +30,8 @@ const pages=[
  {path:"../../lib/search.ts",output:"search.js",blob:"d7e025e8d5db928316bc1a8d654bd40906904244"}
 ];
 const imports={
+ "@/components/ShowOlderToggle":"./show-older.js",
+ "@/hooks/usePagedList":"./paged-list.js",
  "@/lib/api":"../adapter.js",
  "@/components/TopBar":"../adapter.js",
  "next/link":"../link.js",
@@ -40,7 +48,7 @@ for(const page of pages){
  const original=readFileSync(join(source,page.path),"utf8");
  const hash=createHash("sha1").update("blob "+Buffer.byteLength(original)+"\0").update(original).digest("hex");
  if(hash!==page.blob)throw Error("Review the Horama reference before updating "+page.path);
- let adapted=original.replace(/from "(.*?)"/g,(statement,path)=>imports[path]?'from "'+imports[path]+'"':statement);
+ let adapted=adaptClinical(page.path,original).replace(/from "(.*?)"/g,(statement,path)=>imports[path]?'from "'+imports[path]+'"':statement);
  // The existing Cloud policy forbids suspension of ADMIN and PROPRIETOR accounts.
  if(page.path==="admin/page.tsx")adapted=adapted.replace('<button className={`btn btn-sm ${u.isActive ? "btn-danger" : "btn-secondary"}`} onClick={() => toggleActive(u.id, u.isActive)}>','<button disabled={u.canChangeAccess === false} className={`btn btn-sm ${u.isActive ? "btn-danger" : "btn-secondary"}`} onClick={() => toggleActive(u.id, u.isActive).catch(e => alert(e.message))}>');
  if(page.path==="admin/page.tsx")adapted=adapted.replace('{u.isActive ? "Active" : "Inactive"}','{u.displayStatus ?? (u.isActive ? "Active" : "Inactive")}');
@@ -77,6 +85,7 @@ for(const page of pages){
  }
  if(page.path==="radiology/page.tsx")adapted=adapted.replace("Pending Scans","Pending Reports");
  if(page.path==="pharmacy/alerts/page.tsx")adapted=adapted.replace(', "FAST_MOVING", "SLOW_MOVING"','').replace("<th>Time</th>","<th>Checked at</th>");
+ if(page.output==="paged-list.js")adapted=adapted.replace("    items,","    items,\n    error: query.error,");
  const result=ts.transpileModule(adapted,{
   compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,jsx:ts.JsxEmit.ReactJSX},
   fileName:page.path,reportDiagnostics:true

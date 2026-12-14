@@ -72,6 +72,8 @@ function departments(db,options){
    const [kind,documentId,amount=null]=args,task=(op==='fee.view'?'read':op.slice(4));
    return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.document_fee(${task}::text,${kind}::text,${documentId}::text,${amount}::text,${key}::uuid) AS result`)[0].result));
   }
+  if(op==='horama.labQueue')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.horama_lab_queue(${args[0]}::jsonb) AS result`)[0].result));
+  if(op==='horama.rxQueue')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.horama_rx_queue(${args[0]}::jsonb) AS result`)[0].result));
   if(op==='horama.reception')return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.horama_reception() AS result`)[0].result));
   if(op==='horama.lab'||op==='horama.radiology'){
    const department=op==='horama.lab'?'LABORATORY':'RADIOLOGY';

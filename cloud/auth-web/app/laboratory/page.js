@@ -58,7 +58,7 @@ export default function Laboratory(){
   <label>Investigation ID<input required disabled={busy} maxLength={128} value={order} onChange={e=>{setOrder(e.target.value);setEntry(null)}}/></label>
   <button disabled={busy}>Load result template</button>
  </form>
- {entry?.template===false&&<p>No template has been published. Use the manual result task from the lab worklist.</p>}
+ {entry?.template===false&&<p>No template has been published. <a className="button secondary" href={"/departments?"+new URLSearchParams({hospital:staff.id,op:"lab.enter",investigationId:order.trim()})}>Enter result manually</a></p>}
  {entry?.template&&<form onSubmit={submit}><fieldset disabled={busy}><legend>Revision {entry.revision} · {entry.method}</legend>
   {entry.rows.map((row,i)=><label key={i}>{row.label}{row.unit?" ("+row.unit+")":""}<input name={"result-"+i} maxLength={160} required/><small>Reference range {row.reference??"unavailable for recorded age"}</small></label>)}
   <label>Critical result identified<select name="critical" required defaultValue=""><option value="">Choose</option><option value="no">No</option><option value="yes">Yes</option></select></label>

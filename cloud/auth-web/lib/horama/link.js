@@ -6,7 +6,7 @@ export const targets={
  "/reception/register":"/clinical",
  "/reception/patients":"/reception/tasks?section=patient-search",
  "/reception/appointments":"/reception/tasks?section=appointments",
- "/laboratory/queue":"/worklist?section=test-queue",
+ "/pharmacy/stock":"/setup?section=drugs",
  "/laboratory/parameters":"/laboratory",
  "/radiology/queue":"/radiology?section=requests",
  "/admin/wards":"/setup?section=wards",

@@ -5,7 +5,7 @@ const ACTIONS=[["round.round","Record ward round"],["round.rounds","Round histor
 export default function Rounds(){
  const [staff,error,setError]=useStaff(["DOCTOR"]);
  const [run,busy]=useTask(staff);const [rows,setRows]=useState(null);
- async function load(){setError("");try{setRows(await run("ward.mine"));}catch(e){setError(e.message);}}
+ async function load(){setError("");try{const id=new URLSearchParams(location.search).get("admissionId");const result=await run("ward.mine");setRows(id?result.filter(row=>row.admissionId===id):result);}catch(e){setError(e.message);}}
  useEffect(()=>{if(staff)load();},[staff]);
  const go=(op,r)=>"/departments?"+new URLSearchParams({hospital:staff.id,op,...Object.fromEntries(["admissionId","patientId","encounterId","hospitalNumber","firstName","lastName"].filter(k=>r[k]!=null).map(k=>[k,String(r[k])]))});
  const wards=rows?[...new Set(rows.map(r=>r.ward||"Awaiting bed"))]:[];

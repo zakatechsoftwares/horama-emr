@@ -2036,5 +2036,40 @@
         "mode": "query"
       }
     ]
+  },
+  {
+    "group": "Laboratory queue",
+    "roles": [
+      "LAB_TECHNICIAN",
+      "LAB_SCIENTIST"
+    ],
+    "actions": [
+      {
+        "op": "horama.labQueue",
+        "name": "Laboratory queue",
+        "fields": [
+          "filters"
+        ],
+        "mode": "query",
+        "internal": true
+      }
+    ]
+  },
+  {
+    "group": "Prescription queue",
+    "roles": [
+      "PHARMACIST"
+    ],
+    "actions": [
+      {
+        "op": "horama.rxQueue",
+        "name": "Prescription queue",
+        "fields": [
+          "filters"
+        ],
+        "mode": "query",
+        "internal": true
+      }
+    ]
   }
 ]

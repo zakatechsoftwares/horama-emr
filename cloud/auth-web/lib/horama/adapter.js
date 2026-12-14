@@ -20,7 +20,7 @@ async function request(path,hospital,body){
   ...(body?{body:JSON.stringify(body)}:{})
  });
  if(!response.ok){
-  const message=({401:"Your session expired. Sign in again.",403:"Your account cannot change this staff record.",409:"The staff record changed. Refresh and try again."})[response.status];
+  const message=({401:"Your session expired. Sign in again.",403:"Your account does not have permission for this action.",409:"The record or available stock changed. Refresh and try again."})[response.status];
   const error=message||"The hospital request could not be completed.";
   throw Object.assign(Error(error),{response:{status:response.status,data:{error}}});
  }
@@ -48,7 +48,7 @@ async function users(){
  }));
 }
 
-const department=(op,values=[],key=crypto.randomUUID())=>request("/api/cloud/clinical",hospitalId(),{action:"DEPARTMENT",op,values,key});
+export const department=(op,values=[],key=crypto.randomUUID())=>request("/api/cloud/clinical",hospitalId(),{action:"DEPARTMENT",op,values,key});
 
 async function incidents(id=null){
  return department(window.location.pathname==="/staff/incidents"?"horama.myIncidents":"horama.incidents",[id]);
@@ -125,8 +125,24 @@ async function saveCompany(id,data){
   (data.contactEmail??current?.contactEmail)?.trim()||null,whatsapp||null,data.isActive??current?.isActive??true]);
 }
 
+export async function clinicalQueue(op,params){
+ const filters=Object.fromEntries(params);
+ const page=await department(op,[JSON.stringify(filters)]);
+ return params.has("page")?page:page.data;
+}
+
 export const api={
  async get(path){
+  if(path==="/admissions?status=ACTIVE"){
+   const rows=await department("ward.mine");
+   return {data:rows.filter(row=>row.status==="ACTIVE").map(row=>({
+    id:row.admissionId,admissionDate:row.admittedAt,admissionDiagnosis:row.diagnosis,
+    patient:{id:row.patientId,firstName:row.firstName,lastName:row.lastName,hospitalNumber:row.hospitalNumber},
+    bed:row.bedNo?{bedNo:row.bedNo,ward:{name:row.ward}}:null
+   }))};
+  }
+  if(path.startsWith("/investigations?"))return {data:await clinicalQueue("horama.labQueue",new URLSearchParams(path.split("?")[1]))};
+  if(path.startsWith("/prescriptions?"))return {data:await clinicalQueue("horama.rxQueue",new URLSearchParams(path.split("?")[1]))};
   if(path.startsWith("/visits?date="))return {data:await department("horama.reception")};
   if(path==="/investigations/dashboard?category=LABORATORY")return {data:await department("horama.lab")};
   if(path==="/investigations/dashboard?category=RADIOLOGY")return {data:await department("horama.radiology")};
