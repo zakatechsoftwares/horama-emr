@@ -32,7 +32,8 @@ if(psql("SELECT to_regrole('zak_horama_api') IS NULL")==="t"){
 psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
  CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;
 END IF;END$$;
-ALTER ROLE zak_staging_horama PASSWORD :'pw';`,{pw:env.HORAMA_DB_PASS});
+ALTER ROLE zak_staging_horama PASSWORD :'pw';
+GRANT CONNECT ON DATABASE zakatech_cloud_staging TO zak_horama_api;`,{pw:env.HORAMA_DB_PASS});
 if(psql("SELECT rolcanlogin AND NOT rolbypassrls AND NOT rolsuper AND pg_has_role('zak_staging_horama','zak_horama_api','MEMBER') FROM pg_roles WHERE rolname='zak_staging_horama'")!=="t")throw Error("Enterprise server login is not limited");
 console.log("Enterprise server login ready");
 
