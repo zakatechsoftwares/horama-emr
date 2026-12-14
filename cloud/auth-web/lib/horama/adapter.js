@@ -141,6 +141,16 @@ export const api={
     bed:row.bedNo?{bedNo:row.bedNo,ward:{name:row.ward}}:null
    }))};
   }
+  if(path.startsWith("/investigations?")&&new URLSearchParams(path.split("?")[1]).get("category")==="RADIOLOGY"){
+   const params=new URLSearchParams(path.split("?")[1]);
+   const {requests}=await department("imaging.call",["worklist","{}"]);
+   const cutoff=params.get("recentDays")==="30"?Date.now()-30*86400000:0;
+   return {data:requests.filter(row=>row.status!=="COMPLETED"&&Date.parse(row.orderedAt.replace(" ","T")+"+01:00")>=cutoff).map(row=>({
+    id:row.investigationId,urgency:row.urgency,notes:row.clinicalDetails,createdAt:row.orderedAt.replace(" ","T")+"+01:00",
+    service:{name:row.exam},encounter:{patient:{id:row.patientId,firstName:row.firstName,lastName:row.lastName,hospitalNumber:row.hospitalNumber},
+    doctor:row.orderedBy?{firstName:row.orderedBy,lastName:""}:undefined}
+   }))};
+  }
   if(path.startsWith("/investigations?"))return {data:await clinicalQueue("horama.labQueue",new URLSearchParams(path.split("?")[1]))};
   if(path.startsWith("/prescriptions?"))return {data:await clinicalQueue("horama.rxQueue",new URLSearchParams(path.split("?")[1]))};
   if(path.startsWith("/visits?date="))return {data:await department("horama.reception")};

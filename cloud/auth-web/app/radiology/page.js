@@ -8,7 +8,7 @@ export default function Radiology(){
  const role=staff?.staffRole,rad=role==="RADIOLOGIST",doc=role==="DOCTOR";
  const [w,setW]=useState(null),[mine,setMine]=useState(null),[open,setOpen]=useState(null),[msg,setMsg]=useState("");
  async function load(){setError("");try{if(rad)setW(await call("worklist"));if(doc)setMine(await call("mine"));}catch(e){setError(e.message);}}
- useEffect(()=>{if(staff){load();const id=new URLSearchParams(location.search).get("investigationId");if(id)view(id);}},[staff]);
+ useEffect(()=>{if(!staff)return;const id=new URLSearchParams(location.search).get("investigationId");load().then(()=>{if(id)view(id);});},[staff]);
  async function view(id){setError("");try{setOpen(await call("report.read",{investigationId:id}));}catch(e){setError(e.message);}}
  async function act(task,data,text){if(text&&!window.confirm(text))return null;setError("");setMsg("");try{const r=await call(task,data,true);setMsg("Saved.");await load();if(data.investigationId)await view(data.investigationId);return r;}catch(e){setError(e.message);return null;}}
  const who=r=><><b>{r.firstName} {r.lastName}</b><br/><span className="muted">{r.hospitalNumber}</span></>;

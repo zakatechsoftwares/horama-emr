@@ -58,7 +58,7 @@ const NAV={
   ["/accounts?section=payroll","Payroll","👥"],["/requisitions","Requisitions","🛒"],
   ["/staff-performance","Staff Performance","📈"],["/finance?section=outstanding","Outstanding","⚠️"],
  ],
- RADIOLOGIST:[["/radiology/dashboard","Dashboard","🏠"],["/radiology?section=requests","Imaging Queue","🩻"]],
+ RADIOLOGIST:[["/radiology/dashboard","Dashboard","🏠"],["/radiology/queue","Imaging Queue","🩻"]],
 };
 const ROLE_WORKSPACE_LINKS={
  RECEPTIONIST:[["/messages","WhatsApp","💬"],["/reception/tasks?section=appointments","Appointments Schedule","📅"]],

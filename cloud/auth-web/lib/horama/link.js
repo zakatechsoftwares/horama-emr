@@ -8,7 +8,6 @@ export const targets={
  "/reception/appointments":"/reception/tasks?section=appointments",
  "/pharmacy/stock":"/setup?section=drugs",
  "/laboratory/parameters":"/laboratory",
- "/radiology/queue":"/radiology?section=requests",
  "/admin/wards":"/setup?section=wards",
  "/admin/users":"/hospital?section=staff"
 };
