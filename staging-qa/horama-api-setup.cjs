@@ -28,6 +28,12 @@ if(psql("SELECT to_regrole('zak_horama_api') IS NULL")==="t"){
  psql(migration);
  console.log("Installed migration 117");
 }else console.log("Migration 117 already installed");
+if(psql("SELECT to_regclass('cloud_core.horama_admin_setup') IS NULL")==="t"){
+ const m118=fs.readFileSync("/app/118_horama_admin_setup.sql","utf8");
+ if(!/^-- 118:/.test(m118)||!/COMMIT;\s*$/.test(m118))throw Error("Unexpected migration 118 file");
+ psql(m118);
+ console.log("Installed migration 118");
+}else console.log("Migration 118 already installed");
 
 psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
  CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;
@@ -44,6 +50,10 @@ const values=staff.map(([role,first,last])=>`('${demo}','horama-${role.toLowerCa
 psql(`INSERT INTO cloud_emr.users(hospital_id,id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt") VALUES
 ${values}
 ON CONFLICT (hospital_id,email) DO UPDATE SET "passwordHash"=EXCLUDED."passwordHash","isActive"=true,"updatedAt"=now();`,{hash:env.HORAMA_STAFF_HASH});
+// A fictional administrator with no password yet, like a new hospital's first administrator (068).
+psql(`INSERT INTO cloud_emr.users(hospital_id,id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt")
+ VALUES('${demo}','horama-first-admin','HZ-FIRST-ADMIN','first.admin@zakatech-demo.test','DISABLED-NOT-A-PASSWORD-HASH','Funmi','First Admin (fictional)','ADMIN',now())
+ ON CONFLICT (hospital_id,email) DO NOTHING;`);
 console.log("Fictional Enterprise staff:",psql(`SELECT string_agg(email,' ' ORDER BY email) FROM cloud_emr.users WHERE hospital_id='${demo}' AND email LIKE '%@zakatech-demo.test'`));
 
 // The Enterprise login must see exactly the demo hospital's rows when it names that hospital.
