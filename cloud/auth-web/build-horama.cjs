@@ -7,6 +7,8 @@ const source=join(__dirname,"../../packages/emr-web/src/app/(dashboard)");
 const output=join(__dirname,"lib/horama/generated");
 const adaptClinical=require("./adapt-horama-clinical.cjs");
 const pages=[
+ {path:"nurse/ward/page.tsx",output:"ward-board.js",blob:"3af529d7a6cb2628a5ae52f298e3dfdd67302128"},
+ {path:"../../components/LatestDiagnosis.tsx",output:"latest-diagnosis.js",blob:"655eef2c3d9c7bf7719e5395f024efcef75e20ac"},
  {"path":"doctor/inpatients/page.tsx","output":"doctor-inpatients.js","blob":"7c860d4d291345b15a1945320216d89e19b367a8"},
  {"path":"laboratory/queue/page.tsx","output":"lab-queue.js","blob":"303c8e6245c146b72f6a35289104a40983fe2721"},
  {"path":"pharmacy/page.tsx","output":"pharmacy-queue.js","blob":"554120d98d58d3bb6eb851d8c71e36d5386185cb"},
@@ -30,6 +32,7 @@ const pages=[
  {path:"../../lib/search.ts",output:"search.js",blob:"d7e025e8d5db928316bc1a8d654bd40906904244"}
 ];
 const imports={
+ "@/components/LatestDiagnosis":"./latest-diagnosis.js",
  "@/components/ShowOlderToggle":"./show-older.js",
  "@/hooks/usePagedList":"./paged-list.js",
  "@/lib/api":"../adapter.js",

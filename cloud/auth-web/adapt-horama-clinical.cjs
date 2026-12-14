@@ -7,6 +7,15 @@ function remove(source,start,end){
 }
 
 module.exports=function adaptClinical(path,source){
+ if(path==="nurse/ward/page.tsx"){
+  return source.replace(/^import .*(?:useWebSocket|@emr\/shared).*\n/gm,"")
+   .replace(/  useWebSocket\(\{[\s\S]*?\}\);\n/,"")
+   .replace("[], refetch","[], isLoading, error")
+   .replace('api.get("/wards")','api.get("/wards/board")')
+   .replace('{wards.length === 0 && (','{isLoading && <p role="status">Loading ward board…</p>}\n        {error && <p role="alert">{error.message}</p>}\n        {!isLoading && !error && wards.length === 0 && (')
+   .replace("No wards configured. Contact admin to set up hospital wards.","No wards are assigned to your account.")
+   .replace('bed.status === "MAINTENANCE" ? "Under maintenance" : "Ready for admission"','bed.status === "MAINTENANCE" ? "Under maintenance" : bed.status === "OCCUPIED" ? "Occupied" : "Ready for admission"');
+ }
  if(!["doctor/inpatients/page.tsx","laboratory/queue/page.tsx","pharmacy/page.tsx"].includes(path))return source;
  // Keep patient search terms in memory only.
  source=source.replace(/^import .*(?:useSessionState|DebtBadge|useWebSocket|@emr\/shared|useLabResultsPrint|react-hot-toast|authStore).*\n/gm,"")

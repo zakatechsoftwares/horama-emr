@@ -149,6 +149,7 @@ export const api={
   if(path==="/pharmacy/alerts")return {data:await stockAlerts()};
   if(path==="/hmo/companies")return {data:await companies()};
   if(path==="/incidents")return {data:await incidents()};
+  if(path==="/wards/board")return {data:await department("horama.wardBoard")};
   if(path==="/wards")return {data:await department("horama.wards")};
   if(path==="/handovers")return {data:await handovers()};
   if(path==="/services?all=true")return {data:await services()};

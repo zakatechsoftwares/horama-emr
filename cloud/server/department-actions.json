@@ -2071,5 +2071,20 @@
         "internal": true
       }
     ]
+  },
+  {
+    "group": "Ward and bed board",
+    "roles": [
+      "NURSE"
+    ],
+    "actions": [
+      {
+        "op": "horama.wardBoard",
+        "name": "Ward and bed board",
+        "fields": [],
+        "mode": "query",
+        "internal": true
+      }
+    ]
   }
 ]

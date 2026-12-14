@@ -37,7 +37,7 @@ const NAV={
  ],
  NURSE:[
   ["/clinical","Dashboard / Queue","🏠"],["/maternity?section=labour","Labour Ward","👶"],
-  ["/departments?op=ward.list","Ward Rounds","🛏️"],["/worklist","Admissions","🏥"],["/theatre","Theater","🔪"],["/requisitions","Requisitions","🛒"],
+  ["/nurse/ward","Ward Rounds","🛏️"],["/worklist","Admissions","🏥"],["/theatre","Theater","🔪"],["/requisitions","Requisitions","🛒"],
  ],
  LAB_TECHNICIAN:[["/laboratory/dashboard","Dashboard","🏠"],["/laboratory/queue","Test Queue","🔬"]],
  LAB_SCIENTIST:[["/laboratory/dashboard","Dashboard","📊"],["/laboratory/queue","Test Queue","🔬"],["/requisitions","Requisitions","📝"]],
