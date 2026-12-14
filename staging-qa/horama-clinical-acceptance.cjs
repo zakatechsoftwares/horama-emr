@@ -1,0 +1,174 @@
+const assert=require("node:assert/strict");
+const {randomUUID,randomBytes,scryptSync,createHash}=require("node:crypto");
+const {spawnSync}=require("node:child_process");
+const {chromium}=require("playwright-core");
+const env=process.env,origin="https://zakatech-hms.up.railway.app";
+const host="postgres-n8lf.railway.internal",database="zakatech_cloud_staging";
+if(env.RAILWAY_SERVICE_ID!=="ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9"
+ ||env.RAILWAY_ENVIRONMENT_ID!=="8191156f-0889-4eac-b9ef-3872603d7832"
+ ||env.CLOUD_STAGING_PRIVATE_HOST!==host||!env.DB_PASS)throw Error("Unexpected Railway staging target");
+const q=value=>"'"+String(value).replaceAll("'","''")+"'";
+function sql(input){
+ const p=spawnSync("psql",["-X","-qAtw","-v","ON_ERROR_STOP=1"],{input,encoding:"utf8",env:{
+  PATH:env.PATH,PGHOST:host,PGDATABASE:database,PGPORT:"5432",PGUSER:"postgres",
+  PGPASSWORD:env.DB_PASS,PGSSLMODE:"require",PGOPTIONS:"-c lock_timeout=5000 -c statement_timeout=20000",PGCONNECT_TIMEOUT:"10"
+ }});
+ if(p.status!==0)throw Error((p.stderr||"Database connection failed").split("\n")[0].replace(/\S+@\S+/g,"[address]"));
+ return p.stdout.trim();
+}
+assert.equal(sql("SELECT current_database()"),database);
+const tag=randomBytes(5).toString("hex"),slug="qa-cloud-"+tag,hospital=randomUUID();
+const other={hospital:randomUUID(),slug:slug+"-other"};
+const password=randomBytes(21).toString("hex"),salt=randomBytes(32);
+const hash="scrypt:"+salt.toString("hex")+":"+scryptSync(password,salt,32,{N:32768,r:8,p:1,maxmem:64*1024*1024}).toString("hex");
+const makeUser=(role,membershipRole,h=hospital)=>({role,membershipRole,h,id:randomUUID(),staffId:randomUUID(),login:role.toLowerCase()+"-"+tag,session:randomUUID()});
+const nurse=makeUser("NURSE","NURSE"),bookkeeper=makeUser("ACCOUNTANT","STAFF"),clerk=makeUser("RECEPTIONIST","STAFF"),
+ reviewer=makeUser("ADMIN","HOSPITAL_ADMIN"),outside=makeUser("NURSE","NURSE",other.hospital);
+const lab=makeUser("LAB_SCIENTIST","STAFF"),radiologist=makeUser("RADIOLOGIST","STAFF"),pharmacy=makeUser("PHARMACIST","STAFF");
+const doctor=makeUser("DOCTOR","CLINICIAN");
+const users=[nurse,lab,pharmacy,doctor];
+const path=(p,h=hospital)=>origin+p+"?hospital="+h;
+
+function setup(){
+ const userSql=users.map(u=>{
+  const email=u.login+"-"+u.id.slice(0,6)+"@example.invalid",subject="staff:"+u.id;
+  return `
+ INSERT INTO cloud_core.identities(id,email) VALUES(${q(u.id)},${q(email)});
+ INSERT INTO cloud_core.memberships(hospital_id,identity_id,role) VALUES(${q(u.h)},${q(u.id)},${q(u.membershipRole)});
+ INSERT INTO cloud_emr.users(hospital_id,id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt")
+ VALUES(${q(u.h)},${q(u.staffId)},${q("QA-"+u.id)},${q(email)},'NO-LOCAL-LOGIN','Fictional',${q(u.role)},${q(u.role)},now());
+ INSERT INTO cloud_core.staff_links(hospital_id,identity_id,staff_id) VALUES(${q(u.h)},${q(u.id)},${q(u.staffId)});
+ ${u.role==="ADMIN"?
+   "INSERT INTO cloud_core.sessions(id,identity_id,expires_at) VALUES("+q(u.session)+","+q(u.id)+",now()+interval '10 minutes');":
+   "INSERT INTO cloud_core.auth_bindings(issuer,subject,identity_id) VALUES("+[origin,subject,u.id].map(q).join(",")+"); "+
+   "INSERT INTO cloud_core.staff_login_credentials(hospital_id,login_name,identity_id,issuer,subject,password_hash) VALUES("+[u.h,u.login,u.id,origin,subject,hash].map(q).join(",")+");"}
+ `;
+ }).join("");
+ sql(`BEGIN;
+ INSERT INTO cloud_core.hospitals(id,slug,name,status) VALUES
+ (${q(hospital)},${q(slug)},'Fictional acceptance hospital','ACTIVE'),
+ (${q(other.hospital)},${q(other.slug)},'Fictional isolation hospital','ACTIVE');
+ ${userSql}
+ COMMIT;`);
+}
+function disable(){
+ const ids=users.map(u=>q(u.id)).join(","),hospitals=[hospital,other.hospital].map(q).join(",");
+ sql(`BEGIN;
+ UPDATE cloud_core.staff_login_credentials SET active=false WHERE identity_id IN (${ids});
+ UPDATE cloud_core.sessions SET revoked_at=now() WHERE identity_id IN (${ids}) AND revoked_at IS NULL;
+ UPDATE cloud_core.memberships SET active=false WHERE identity_id IN (${ids});
+ UPDATE cloud_core.identities SET active=false WHERE id IN (${ids});
+ UPDATE cloud_core.hospitals SET status='ARCHIVED' WHERE id IN (${hospitals});
+ COMMIT;`);
+ console.log("PASS fictional logins revoked and both test hospitals archived");
+}
+
+async function show(page,name){
+ await page.getByRole("heading",{name,exact:true}).first().waitFor();
+}
+async function login(context,user,target,hospitalSlug=slug){
+ const page=await context.newPage();
+ await page.goto(origin+"/h/"+hospitalSlug+"/login");
+ assert.equal(await page.locator("#hospital").count(),0,"Hospital code field should not be present");
+ await page.locator("#staffId").fill(user.login);
+ await page.locator("#password").fill(password);
+ await page.getByRole("button",{name:"Sign In",exact:true}).click();
+ await page.waitForURL(origin+"/hospital?site="+hospitalSlug);
+ await page.getByRole("main").getByText("Role:",{exact:false}).first().waitFor();
+ assert.equal(await page.locator("select#hospital").count(),0,"Single hospital should be selected automatically");
+ await page.goto(target);
+ return page;
+}
+async function menu(page,entry){
+ await page.getByRole("button",{name:"Navigation menu"}).click();
+ await page.getByRole("link",{name:entry,exact:true}).first().click();
+}
+async function untilText(page,value){
+ await page.getByText(value,{exact:true}).first().waitFor();
+}
+
+function seedClinical(){
+ sql(`BEGIN;
+ INSERT INTO cloud_emr.patients(hospital_id,id,"hospitalNumber","firstName","lastName","updatedAt") VALUES
+  (${q(hospital)},'queue-patient','QA-QUEUE-001','Fictional','Queue Patient',now()),
+  (${q(other.hospital)},'queue-patient','QA-QUEUE-002','Outside','Queue Patient',now());
+ INSERT INTO cloud_emr.visits(hospital_id,id,"patientId","doctorId","queueNumber",status,"updatedAt")
+ VALUES(${q(hospital)},'queue-visit','queue-patient',${q(doctor.staffId)},1,'WAITING_PHARMACY',now());
+ INSERT INTO cloud_emr.encounters(hospital_id,id,"patientId","visitId","doctorId",status,"updatedAt")
+ VALUES(${q(hospital)},'queue-encounter','queue-patient','queue-visit',${q(doctor.staffId)},'SUBMITTED',now());
+ INSERT INTO cloud_emr.admissions(hospital_id,id,"patientId","encounterId","admittedById",status,"admissionDiagnosis","updatedAt")
+ VALUES(${q(hospital)},'queue-admission','queue-patient','queue-encounter',${q(doctor.staffId)},'ACTIVE','Fictional admission reason',now());
+ INSERT INTO cloud_emr.services(hospital_id,id,name,category,price,"updatedAt") VALUES
+ (${q(hospital)},'queue-lab','Fictional lab request','LABORATORY',100,now());
+ INSERT INTO cloud_emr.investigations(hospital_id,id,"encounterId","patientId","serviceId","orderedById","updatedAt",cloud_request_id)
+ VALUES(${q(hospital)},'queue-lab-request','queue-encounter','queue-patient','queue-lab',${q(doctor.staffId)},now(),gen_random_uuid());
+ INSERT INTO cloud_emr.drug_items(hospital_id,id,"genericName",form,unit,"updatedAt")
+ VALUES(${q(hospital)},'queue-drug','Fictional medicine','TABLET','tablet',now());
+ INSERT INTO cloud_emr.prescriptions(hospital_id,id,"encounterId","patientId","doctorId","updatedAt",cloud_request_id)
+ VALUES(${q(hospital)},'queue-rx','queue-encounter','queue-patient',${q(doctor.staffId)},now(),gen_random_uuid());
+ INSERT INTO cloud_emr.prescription_lines(hospital_id,id,"prescriptionId","drugItemId","drugName",dose,frequency,duration,route,quantity)
+ VALUES(${q(hospital)},'queue-rx-line','queue-rx','queue-drug','Fictional medicine','1 tablet','once daily','2 days','oral',2);
+ INSERT INTO cloud_emr.invoices(hospital_id,id,"invoiceNo","patientId","encounterId",status,"totalAmount","netAmount","paidAmount","balanceDue","paymentType",notes,"isClearedToQueue","updatedAt")
+ VALUES(${q(hospital)},'queue-invoice','QA-QUEUE-001','queue-patient','queue-encounter','PAID',200,200,200,0,'OUT_OF_POCKET','CLOUD_CONSULTATION',true,now());
+ INSERT INTO cloud_emr.invoice_lines(hospital_id,id,"invoiceId","serviceId","drugItemId",description,quantity,"unitPrice","totalPrice","approvalStatus",cloud_investigation_id,cloud_prescription_line_id) VALUES
+ (${q(hospital)},'queue-lab-invoice-line','queue-invoice','queue-lab',NULL,'Fictional lab request',1,100,100,'APPROVED','queue-lab-request',NULL),
+ (${q(hospital)},'queue-rx-invoice-line','queue-invoice',NULL,'queue-drug','Fictional medicine',2,50,100,'APPROVED',NULL,'queue-rx-line');
+ INSERT INTO cloud_emr.shop_stock(hospital_id,id,"drugItemId",quantity,"updatedAt") VALUES
+ (${q(hospital)},'queue-stock','queue-drug',20,now());
+ INSERT INTO cloud_emr.cloud_shop_lots(hospital_id,id,drug_id,batch_number,expiry_date,quantity) VALUES
+ (${q(hospital)},'queue-lot','queue-drug','TEST-LOT',current_date+30,20);
+ COMMIT;`);
+}
+
+async function main(){
+ let browser;
+ setup();
+ try{
+  seedClinical();
+  browser=await chromium.launch({executablePath:"/usr/bin/chromium",headless:true,args:["--no-sandbox"],timeout:20000});
+  const lp=await login(await browser.newContext(),lab,path("/laboratory/dashboard"));
+  await lp.getByRole("link",{name:/View Test Queue/}).click();
+  await lp.waitForURL(path("/laboratory/queue"));
+  await show(lp,"Laboratory Queue");
+  await lp.getByRole("button",{name:"Show tests"}).click();
+  await untilText(lp,"Fictional lab request");
+  const collect=lp.getByRole("link",{name:"Collect specimen"});
+  assert.match(await collect.getAttribute("href"),/op=lab.collect&investigationId=queue-lab-request/);
+  await collect.click();
+  await lp.getByLabel("Investigation ID").waitFor();
+  assert.equal(await lp.getByLabel("Investigation ID").inputValue(),"queue-lab-request");
+  console.log("PASS laboratory dashboard opens Horama test queue with a paid result request and prefilled collection action");
+
+  const dp=await login(await browser.newContext(),doctor,path("/doctor/inpatients"));
+  await show(dp,"My Inpatients");
+  await untilText(dp,"Fictional admission reason");
+  await dp.getByRole("link",{name:"Ward Round",exact:true}).click();
+  assert.equal(new URL(dp.url()).searchParams.get("admissionId"),"queue-admission");
+  await dp.getByRole("link",{name:"Record ward round",exact:true}).waitFor();
+  console.log("PASS doctor inpatient table opens the selected patient's ward-round actions");
+
+  const pp=await login(await browser.newContext(),pharmacy,path("/pharmacy"));
+  await show(pp,"Pharmacy");
+  await untilText(pp,"Fictional medicine");
+  await pp.getByRole("link",{name:/Dispense/}).filter({hasText:"Dispense"}).last().click();
+  await show(pp,"Dispense Prescription");
+  await pp.getByRole("button",{name:"Select batch"}).click();
+  await pp.getByLabel("Batch").selectOption("queue-lot");
+  await pp.getByLabel("Quantity").fill("1");
+  await pp.getByRole("button",{name:"Confirm dispense"}).click();
+  await untilText(pp,"1 of 2 dispensed");
+  assert.equal(sql(`SELECT quantity FROM cloud_emr.cloud_shop_lots WHERE hospital_id=${q(hospital)} AND id='queue-lot'`),"19");
+  console.log("PASS pharmacy queue opens selected prescription and dispenses one tablet from the selected batch");
+  await pp.goto(path("/laboratory/queue"));
+  await untilText(pp,"This screen is not available for your role. Use Department tools.");
+  console.log("PASS pharmacist denied access to the laboratory queue");
+ }finally{
+  if(browser)await browser.close().catch(()=>{});
+  disable();
+ }
+}
+
+main().catch(err=>{
+ console.log("FAIL "+(err.message||String(err)).split("\n").slice(0,4).join(" ").replaceAll(password,"[redacted]"));
+ process.exitCode=1;
+});
