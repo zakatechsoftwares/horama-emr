@@ -1,4 +1,5 @@
 import prisma from '../lib/prisma';
+import { hospitalBrand } from "../lib/hospitalBrand";
 
 const getApiKeyAndSecret = () => {
   const clientId = process.env.MONIEPOINT_CLIENT_ID;
@@ -195,7 +196,7 @@ export const generateDynamicAccount = async (invoiceId: string | null, amount: n
     },
     body: JSON.stringify({
       accountReference: transactionRef,
-      accountName: `Horama - ${customerName}`,
+      accountName: `${await hospitalBrand("Horama")} - ${customerName}`,
       currencyCode: "NGN",
       contractCode,
       customerEmail: `customer-${transactionRef.toLowerCase()}@example.com`,
@@ -221,7 +222,7 @@ export const generateDynamicAccount = async (invoiceId: string | null, amount: n
 
   const primaryAccount = accounts[0];
   const bankName = primaryAccount.bankName || "Moniepoint MFB";
-  const accountName = primaryAccount.accountName || `Horama - ${customerName}`;
+  const accountName = primaryAccount.accountName || `${await hospitalBrand("Horama")} - ${customerName}`;
   const accountNumber = primaryAccount.accountNumber || "8000000000";
 
   const transaction = await prisma.moniepointTransaction.create({

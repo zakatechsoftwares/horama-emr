@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
+import { hospitalCode } from "@/lib/hospital";
 
 export type VerifyDocType =
   | "MEDICAL_REPORT"
@@ -34,7 +35,9 @@ export function VerificationQR({ type, id, size = 128 }: VerificationQRProps) {
       return;
     }
     let cancelled = false;
-    const url = `${window.location.origin}/verify/${type}/${id}`;
+    // Cloud: the link names the issuing hospital so the public check looks in the right hospital.
+    const code = hospitalCode();
+    const url = `${window.location.origin}/verify/${type}/${id}${code ? `?hospital=${encodeURIComponent(code)}` : ""}`;
     // margin is in QR "modules" (blocks), not pixels — the spec requires at least a
     // 4-module quiet zone around the code for scanners to even detect it; the
     // library's own default is 4. An earlier margin:1 + size:76 here rendered a QR

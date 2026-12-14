@@ -11,6 +11,7 @@ import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology
 import { ScanImage } from "@/components/ScanImage";
 import toast from "react-hot-toast";
 import { Upload, Trash2, Eye, FileText, Image as ImageIcon } from "lucide-react";
+import { hospitalName } from "@/lib/hospital";
 
 export default function RadiologyResultPage() {
   const { invId } = useParams<{ invId: string }>();
@@ -162,7 +163,7 @@ export default function RadiologyResultPage() {
         phone: patient.phone,
         base64: pdfBase64,
         filename: `RadiologyReport-${inv?.invoiceNo || invId}.pdf`,
-        caption: `Hello ${patient.firstName}, please find attached your Radiology Report from Horama Specialist Hospital.`
+        caption: `Hello ${patient.firstName}, please find attached your Radiology Report from ${hospitalName()}.`
       });
   
       toast.success("Radiology Report PDF sent successfully via WhatsApp!");

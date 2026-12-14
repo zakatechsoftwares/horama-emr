@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import { ProcedureConsent } from "@/lib/api/consents";
 import { VerificationQR } from "./VerificationQR";
+import { hospitalName as defaultHospitalName, hospitalLogo, hospitalDetail } from "@/lib/hospital";
 
 interface Props {
   consent: ProcedureConsent;
@@ -17,11 +18,11 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
     queryFn: () => api.get("/settings").then((r) => r.data),
   });
 
-  const hospitalName = settings?.HOSPITAL_NAME || "Horama Specialist Hospital";
+  const hospitalName = settings?.HOSPITAL_NAME || defaultHospitalName();
   const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
   const hospitalPhone = settings?.HOSPITAL_PHONE || "";
   const hospitalEmail = settings?.HOSPITAL_EMAIL || "";
-  const hospitalAddress = settings?.HOSPITAL_ADDRESS || "";
+  const hospitalAddress = settings?.HOSPITAL_ADDRESS || hospitalDetail("address", "");
 
   const captureLabel: Record<string, string> = {
     DIGITAL_SIGNATURE: "Digital Signature",
@@ -57,7 +58,7 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
       >
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <img
-            src="/logo.jpg"
+            src={hospitalLogo()}
             alt="Logo"
             width={70}
             height={70}

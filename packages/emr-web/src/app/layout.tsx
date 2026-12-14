@@ -3,13 +3,18 @@ import "./globals.css";
 import { Providers } from "./providers";
 import { Toaster } from "react-hot-toast";
 
+// Zakatech EMR Cloud serves many hospitals, so its tab title and icon are its own.
+const CLOUD = process.env.NEXT_PUBLIC_CLOUD_MODE === "on";
+const NAME = CLOUD ? "Zakatech EMR Cloud" : "Horama Specialist Hospital";
+const ICON = CLOUD ? "/cloud-hospital.svg" : "/logo.jpg";
+
 export const metadata: Metadata = {
-  title: { default: "Horama Specialist Hospital EMR", template: "%s | Horama Specialist Hospital" },
-  description: "Comprehensive hospital EMR system for managing patients, clinical notes, pharmacy, and billing for Horama Specialist Hospital.",
+  title: { default: CLOUD ? NAME : `${NAME} EMR`, template: `%s | ${NAME}` },
+  description: `Comprehensive hospital EMR system for managing patients, clinical notes, pharmacy, and billing${CLOUD ? "" : " for " + NAME}.`,
   icons: {
-    icon: "/logo.jpg",
-    shortcut: "/logo.jpg",
-    apple: "/logo.jpg",
+    icon: ICON,
+    shortcut: ICON,
+    apple: ICON,
   },
   // Search Console URL-prefix verification for the Railway subdomain — needed
   // to add it as an Authorized domain on the Google OAuth consent screen

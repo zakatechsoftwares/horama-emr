@@ -1,10 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Cookies from "js-cookie";
+
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { UserRole } from "@emr/shared";
 import { KeyRound, X } from "lucide-react";
+import { CLOUD, hospitalName, hospitalLogo } from "@/lib/hospital";
+
+// Zakatech EMR Cloud builds (CLOUD) also ask which hospital to sign in to; the Enterprise build does not.
 
 const ROLE_HOME: Record<UserRole, string> = {
   [UserRole.ADMIN]: "/admin",
@@ -22,6 +27,12 @@ const ROLE_HOME: Record<UserRole, string> = {
 };
 
 export default function LoginPage() {
+  const [hospital, setHospital] = useState("");
+  useEffect(() => {
+    if (!CLOUD) return;
+    const fromLink = new URLSearchParams(window.location.search).get("hospital");
+    setHospital((fromLink || Cookies.get("emr_hospital_code") || "").toLowerCase());
+  }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -36,7 +47,7 @@ export default function LoginPage() {
     e.preventDefault();
     setError("");
     try {
-      await login(email, password);
+      await login(email, password, CLOUD ? hospital.trim().toLowerCase() : undefined);
       const user = useAuthStore.getState().user;
       if (user) router.push(ROLE_HOME[user.role] || "/");
     } catch (err: any) {
@@ -83,8 +94,8 @@ export default function LoginPage() {
         {/* Logo & Title */}
         <div style={{ textAlign: "center", marginBottom: 40 }}>
           <img 
-            src="/logo.jpg" 
-            alt="Horama Specialist Hospital Logo" 
+            src={hospitalLogo()} 
+            alt={hospitalName() + " logo"} 
             style={{ 
               width: 80, height: 80, borderRadius: 16, 
               objectFit: "cover", margin: "0 auto 20px",
@@ -92,7 +103,7 @@ export default function LoginPage() {
             }} 
           />
           <h1 style={{ fontSize: "1.875rem", fontWeight: 800, margin: "0 0 8px", letterSpacing: "-0.03em" }}>
-            Horama Specialist Hospital
+            {hospitalName()}
           </h1>
           <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", margin: 0 }}>
             Electronic Medical Records Portal
@@ -120,6 +131,23 @@ export default function LoginPage() {
           )}
 
           <form onSubmit={handleSubmit}>
+            {CLOUD && (
+              <div style={{ marginBottom: 20 }}>
+                <label className="form-label" htmlFor="hospital">Hospital Code</label>
+                <input
+                  id="hospital"
+                  type="text"
+                  className="form-control"
+                  value={hospital}
+                  onChange={(e) => setHospital(e.target.value)}
+                  placeholder="your-hospital"
+                  required
+                  pattern="[a-zA-Z0-9][a-zA-Z0-9\-]{1,62}"
+                  autoCapitalize="none"
+                  autoComplete="organization"
+                />
+              </div>
+            )}
             <div style={{ marginBottom: 20 }}>
               <label className="form-label" htmlFor="email">Email Address</label>
               <input

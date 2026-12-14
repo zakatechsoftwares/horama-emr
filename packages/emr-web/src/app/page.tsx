@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { UserRole } from "@emr/shared";
+import { CLOUD, hospitalName, hospitalLogo } from "@/lib/hospital";
 
 const ROLE_HOME: Record<UserRole, string> = {
   [UserRole.ADMIN]: "/admin",
@@ -36,12 +37,12 @@ export default function HomePage() {
   return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "48px 20px", background: "var(--bg-base)" }}>
       <div style={{ maxWidth: 560, textAlign: "center" }}>
-        <img src="/logo.jpg" alt="Horama Specialist Hospital" width={72} height={72} style={{ objectFit: "contain", borderRadius: 12, margin: "0 auto 20px" }} />
+        <img src={hospitalLogo()} alt={hospitalName()} width={72} height={72} style={{ objectFit: "contain", borderRadius: 12, margin: "0 auto 20px" }} />
         <h1 style={{ fontSize: "1.6rem", fontWeight: 800, color: "var(--text-primary)", margin: "0 0 8px" }}>
-          Horama Specialist Hospital EMR
+          {CLOUD ? hospitalName() : "Horama Specialist Hospital EMR"}
         </h1>
         <p style={{ fontSize: "0.95rem", lineHeight: 1.7, color: "var(--text-secondary)", margin: "0 0 28px" }}>
-          An internal Electronic Medical Records system used by Horama Specialist Hospital
+          An internal Electronic Medical Records system used by {CLOUD ? "hospital" : "Horama Specialist Hospital"}
           staff to manage patient care, pharmacy, billing, and diagnostic services. Access is
           restricted to authorized hospital staff.
         </p>

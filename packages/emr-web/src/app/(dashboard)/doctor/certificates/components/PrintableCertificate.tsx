@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useReactToPrint } from "react-to-print";
 import { api } from "@/lib/api";
 import { VerificationQR } from "@/components/print/VerificationQR";
+import { hospitalName, hospitalLogo, hospitalDetail } from "@/lib/hospital";
 
 interface PrintableCertificateProps {
   type: "MEDICAL_REPORT" | "BIRTH" | "DEATH";
@@ -20,9 +21,9 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
 
   const hospitalName = settings?.HOSPITAL_NAME || "HORAMA SPECIALIST HOSPITAL";
   const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Official Clinical Certification Unit";
-  const hospitalAddress = settings?.HOSPITAL_ADDRESS || "12 Hospital Road, Medical District, Ikeja, Lagos State";
-  const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 (0) 800 123 4567";
-  const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
+  const hospitalAddress = settings?.HOSPITAL_ADDRESS || hospitalDetail("address", "12 Hospital Road, Medical District, Ikeja, Lagos State");
+  const hospitalPhone = settings?.HOSPITAL_PHONE || hospitalDetail("phone", "+234 (0) 800 123 4567");
+  const hospitalEmail = settings?.HOSPITAL_EMAIL || hospitalDetail("email", "contact@horamahospital.com");
 
   // Same printing mechanism as components/print/PrintableReceipt.tsx: react-to-print
   // prints only this ref's content directly, rather than calling window.print() on
@@ -94,7 +95,7 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
           {/* Document Header */}
           <div style={{ borderBottom: "3px double #0f172a", paddingBottom: 20, marginBottom: 28 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16 }}>
-              <img src="/logo.jpg" alt="Logo" width={80} height={80} style={{ objectFit: "contain", borderRadius: 8, flexShrink: 0 }} />
+              <img src={hospitalLogo()} alt="Logo" width={80} height={80} style={{ objectFit: "contain", borderRadius: 8, flexShrink: 0 }} />
               <div style={{ textAlign: "center" }}>
                 <div style={{ fontSize: "1.8rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: 1, color: "#0f172a" }}>
                   {hospitalName}
@@ -185,7 +186,7 @@ export function PrintableCertificate({ type, data, onClose }: PrintableCertifica
               <div style={{ fontSize: "1.05rem", lineHeight: 2, textAlign: "center", marginBottom: 28 }}>
                 This is to certify that according to the hospital records, a baby named<br />
                 <span style={{ fontSize: "1.4rem", fontWeight: 800, color: "#0f172a", borderBottom: "2px solid #0284c7", padding: "0 12px" }}>{data.childName}</span><br />
-                was born at <strong>{data.placeOfBirth || "Horama Specialist Hospital"}</strong> on <strong>{new Date(data.dateOfBirth).toLocaleDateString("en-GB")}</strong> at <strong>{data.timeOfBirth || "—"}</strong>.
+                was born at <strong>{data.placeOfBirth || hospitalName()}</strong> on <strong>{new Date(data.dateOfBirth).toLocaleDateString("en-GB")}</strong> at <strong>{data.timeOfBirth || "—"}</strong>.
               </div>
 
               <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, background: "#f0f9ff", padding: 20, borderRadius: 8, marginBottom: 28, fontFamily: "sans-serif", fontSize: "0.9rem" }}>

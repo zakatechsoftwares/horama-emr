@@ -13,6 +13,7 @@ import { UserRole, NotificationType } from "@emr/shared";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { hospitalName } from "@/lib/hospital";
 
 interface HmoAuth {
   id: string;
@@ -251,7 +252,7 @@ export default function InvoicePage() {
         phone: inv.patient.phone,
         base64: pdfBase64,
         filename: `Invoice-${inv.invoiceNo}.pdf`,
-        caption: `Hello ${inv.patient.firstName}, please find attached your invoice from Horama Specialist Hospital.`
+        caption: `Hello ${inv.patient.firstName}, please find attached your invoice from ${hospitalName()}.`
       });
   
       toast.success("Invoice PDF sent successfully via WhatsApp!");

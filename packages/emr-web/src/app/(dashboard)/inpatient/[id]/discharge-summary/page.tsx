@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useParams, useRouter } from "next/navigation";
+import { hospitalDetail } from "@/lib/hospital";
 
 export default function DischargeSummaryDocumentPage() {
   const { id } = useParams<{ id: string }>();
@@ -20,8 +21,8 @@ export default function DischargeSummaryDocumentPage() {
   });
 
   const hospitalName = settings?.HOSPITAL_NAME || "HORAMA SPECIALIST HOSPITAL";
-  const hospitalAddress = settings?.HOSPITAL_ADDRESS || "12 Hospital Road, Medical District, Ikeja, Lagos State";
-  const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 (0) 800 123 4567";
+  const hospitalAddress = settings?.HOSPITAL_ADDRESS || hospitalDetail("address", "12 Hospital Road, Medical District, Ikeja, Lagos State");
+  const hospitalPhone = settings?.HOSPITAL_PHONE || hospitalDetail("phone", "+234 (0) 800 123 4567");
 
   if (isLoading || !admission) {
     return (

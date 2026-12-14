@@ -807,6 +807,7 @@ router.post(
 );
 
 import { sendWhatsappMessage } from "../services/whatsappService";
+import { hospitalBrand } from "../lib/hospitalBrand";
 
 // POST /api/payments/send-whatsapp-link
 router.post(
@@ -836,7 +837,7 @@ router.post(
       invoice.patient.email || `customer-${Date.now()}@example.com`
     );
 
-    const message = `Hello ${invoice.patient.firstName}, here is your payment link for Invoice ${invoice.invoiceNo} (Amount: ₦${parseFloat(amount).toLocaleString()}): \n\n${result.paymentUrl}\n\nThank you for choosing Horama Specialist Hospital.`;
+    const message = `Hello ${invoice.patient.firstName}, here is your payment link for Invoice ${invoice.invoiceNo} (Amount: ₦${parseFloat(amount).toLocaleString()}): \n\n${result.paymentUrl}\n\nThank you for choosing ${await hospitalBrand("Horama Specialist Hospital")}.`;
 
     let whatsappError: string | null = null;
     try {
@@ -877,7 +878,7 @@ router.post(
       family.id
     );
 
-    const message = `Hello, here is the payment link to deposit ₦${parseFloat(amount).toLocaleString()} into the ${family.familyName} Family Account: \n\n${result.paymentUrl}\n\nThank you for choosing Horama Specialist Hospital.`;
+    const message = `Hello, here is the payment link to deposit ₦${parseFloat(amount).toLocaleString()} into the ${family.familyName} Family Account: \n\n${result.paymentUrl}\n\nThank you for choosing ${await hospitalBrand("Horama Specialist Hospital")}.`;
 
     let whatsappError: string | null = null;
     try {
@@ -1140,7 +1141,7 @@ router.post(
       patientId,
     );
 
-    const message = `Hello ${patient.firstName}, here is the payment link to deposit ₦${parseFloat(amount).toLocaleString()} into your Patient Wallet: \n\n${result.paymentUrl}\n\nThank you for choosing Horama Specialist Hospital.`;
+    const message = `Hello ${patient.firstName}, here is the payment link to deposit ₦${parseFloat(amount).toLocaleString()} into your Patient Wallet: \n\n${result.paymentUrl}\n\nThank you for choosing ${await hospitalBrand("Horama Specialist Hospital")}.`;
 
     let whatsappError: string | null = null;
     try {

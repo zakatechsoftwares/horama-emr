@@ -1,0 +1,52 @@
+# Dockerfile.cloud-api: the Enterprise (client-horama) server for Zakatech EMR Cloud.
+# Same build as Dockerfile.backend, but it never migrates the database (Cloud's schema is managed by
+# cloud/sql migrations) and it serves one hospital per request (CLOUD_TENANT_MODE=on).
+FROM node:20-slim AS builder
+
+RUN apt-get update -y && apt-get install -y openssl
+
+WORKDIR /app
+COPY package*.json ./
+COPY packages/emr-backend/package*.json ./packages/emr-backend/
+COPY packages/shared/package*.json ./packages/shared/
+
+RUN npm install
+
+COPY . .
+RUN npm run build --workspace=packages/shared
+
+WORKDIR /app/packages/emr-backend
+RUN npm run prisma:generate
+RUN npm run build
+
+FROM node:20-slim AS runner
+
+# No dcmtk: the ultrasound machine's DICOM link stays with the Enterprise build.
+RUN apt-get update -y && apt-get install -y openssl
+
+WORKDIR /app
+ENV NODE_ENV=production
+ENV CLOUD_TENANT_MODE=on
+ENV MALLOC_ARENA_MAX=2
+ENV NODE_OPTIONS="--max-old-space-size=512"
+
+# Copy package.json files for npm ci
+COPY package*.json ./
+COPY packages/emr-backend/package*.json ./packages/emr-backend/
+COPY packages/shared/package*.json ./packages/shared/
+
+# Install production dependencies (keep prisma as it contains the CLI needed for generate)
+RUN npm ci --omit=dev
+
+# Copy compiled artifacts AND the generated Prisma client from builder
+COPY --from=builder /app/packages/emr-backend/dist ./packages/emr-backend/dist
+COPY --from=builder /app/packages/emr-backend/prisma ./packages/emr-backend/prisma
+COPY --from=builder /app/packages/emr-backend/scripts ./packages/emr-backend/scripts
+COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
+
+# Copy the already-generated Prisma client (built for debian-openssl-3.0.x in builder)
+COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+
+WORKDIR /app/packages/emr-backend
+EXPOSE 4001
+CMD ["npm", "run", "start"]

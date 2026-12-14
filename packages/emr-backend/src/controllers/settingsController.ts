@@ -29,10 +29,11 @@ router.patch(
       const updates = req.body; // e.g. { HOSPITAL_NAME: "...", HOSPITAL_PHONE: "..." }
       
       const updatePromises = Object.keys(updates).map((key) => {
-        return prisma.appSetting.upsert({
-          where: { key },
-          update: { value: String(updates[key]) },
-          create: { key, value: String(updates[key]) },
+        // A setting's key is unique within a hospital, not across Cloud, so the database has no
+        // single-column key for an ON CONFLICT upsert: update in place, else create.
+        return prisma.$transaction(async (tx) => {
+          const { count } = await tx.appSetting.updateMany({ where: { key }, data: { value: String(updates[key]) } });
+          if (count === 0) await tx.appSetting.create({ data: { key, value: String(updates[key]) } });
         });
       });
 

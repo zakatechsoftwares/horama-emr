@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import Cookies from "js-cookie";
 import { api } from "@/lib/api";
+import { clearHospitalBranding, loadHospitalBranding } from "@/lib/hospital";
 import { UserRole } from "@emr/shared";
 
 interface AuthUser {
@@ -19,7 +20,7 @@ interface AuthUser {
 interface AuthState {
   user: AuthUser | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, hospital?: string) => Promise<void>;
   logout: () => Promise<void>;
   fetchMe: () => Promise<void>;
 }
@@ -30,10 +31,12 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       isLoading: false,
 
-      login: async (email, password) => {
+      login: async (email, password, hospital) => {
         set({ isLoading: true });
         try {
-          const { data } = await api.post("/auth/login", { email, password });
+          // Zakatech EMR Cloud: the hospital code picks which hospital's staff list to sign in to.
+          const { data } = await api.post("/auth/login", hospital ? { email, password, hospital } : { email, password });
+          if (hospital) Cookies.set("emr_hospital_code", hospital, { expires: 365, path: "/", sameSite: "lax" });
           
           // Always set path: "/" so cookies are accessible across all dashboard pages
           Cookies.set("emr_access_token", data.accessToken, { expires: 1, path: "/", sameSite: "lax" });
@@ -43,6 +46,7 @@ export const useAuthStore = create<AuthState>()(
             localStorage.setItem("emr_last_activity_timestamp", Date.now().toString());
           }
 
+          await loadHospitalBranding();
           set({ user: data.user, isLoading: false });
         } catch (err) {
           set({ isLoading: false });
@@ -61,6 +65,7 @@ export const useAuthStore = create<AuthState>()(
         if (typeof window !== "undefined") {
           localStorage.removeItem("emr_last_activity_timestamp");
         }
+        clearHospitalBranding();
 
         set({ user: null });
         window.location.href = "/login";
@@ -69,6 +74,7 @@ export const useAuthStore = create<AuthState>()(
       fetchMe: async () => {
         try {
           const { data } = await api.get("/auth/me");
+          await loadHospitalBranding();
           set({ user: data });
         } catch {
           set({ user: null });

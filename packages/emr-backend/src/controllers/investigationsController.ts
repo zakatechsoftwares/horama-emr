@@ -15,6 +15,7 @@ import { advanceVisitAfterClinicalWork } from "../services/visitProgressService"
 import { statusAfterCharge } from "../lib/invoiceStatus";
 import { CLINICAL_DETAILS_REQUIRED, SPECIMEN_TYPE_REQUIRED } from "../lib/clinicalDetails";
 import { searchWhere } from "../lib/search";
+import { hospitalBrand } from "../lib/hospitalBrand";
 
 // A lab reference range from the parameter form. Age bounds are in days
 // (maxAgeDays exclusive); sex is "MALE" / "FEMALE" or empty for both.
@@ -1075,7 +1076,7 @@ router.patch(
       const patientName = `${inv.encounter.patient.firstName} ${inv.encounter.patient.lastName}`;
       const testName = inv.service.name;
       
-      const messageBody = `Hello ${patientName}, your lab results for ${testName} are now ready for review. Please visit your doctor for more details. - Horama Specialist Hospital`;
+      const messageBody = `Hello ${patientName}, your lab results for ${testName} are now ready for review. Please visit your doctor for more details. - ${await hospitalBrand("Horama Specialist Hospital")}`;
       
       sendWhatsappMessage(patientPhone, messageBody).catch(err => {
         console.error(`[WhatsApp] Failed to send lab result notification to ${patientPhone}:`, err);

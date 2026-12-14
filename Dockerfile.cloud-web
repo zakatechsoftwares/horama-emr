@@ -1,0 +1,36 @@
+# Dockerfile.cloud-web: the Enterprise (client-horama) web app for Zakatech EMR Cloud.
+# Same as Dockerfile.web, plus NEXT_PUBLIC_CLOUD_MODE=on (hospital code at sign-in, each hospital's own branding).
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+COPY package*.json ./
+COPY packages/emr-web/package*.json ./packages/emr-web/
+COPY packages/shared/package*.json ./packages/shared/
+
+RUN npm install
+
+COPY . .
+WORKDIR /app/packages/emr-web
+
+ARG NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_WS_URL
+ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL
+ENV NEXT_PUBLIC_CLOUD_MODE=on
+
+RUN npm run build
+
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+
+# The standalone build creates a self-contained server
+COPY --from=builder /app/packages/emr-web/.next/standalone ./
+COPY --from=builder /app/packages/emr-web/.next/static ./packages/emr-web/.next/static
+COPY --from=builder /app/packages/emr-web/public ./packages/emr-web/public
+
+EXPOSE 3000
+ENV PORT=3000
+ENV HOSTNAME="0.0.0.0"
+
+CMD ["node", "packages/emr-web/server.js"]

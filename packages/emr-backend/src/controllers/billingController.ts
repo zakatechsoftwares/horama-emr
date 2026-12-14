@@ -799,6 +799,7 @@ router.get(
 import { sendWhatsappMessage } from "../services/whatsappService";
 // Note: We would import an email service here, but for simplicity we will use nodemailer directly or skip if not configured.
 import nodemailer from "nodemailer";
+import { hospitalBrand } from "../lib/hospitalBrand";
 
 // POST /api/billing/invoices/:id/remind
 router.post("/invoices/:id/remind", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
@@ -817,7 +818,7 @@ router.post("/invoices/:id/remind", authorize(UserRole.ACCOUNTANT, UserRole.PROP
     const { patient } = invoice;
     const balance = Number(invoice.balanceDue).toLocaleString("en-NG", { minimumFractionDigits: 2 });
     
-    const message = `Hello ${patient.firstName},\n\nThis is a friendly reminder from Horama Specialist Hospital regarding your outstanding balance of ₦${balance} for Invoice #${invoice.invoiceNo}. Please arrange payment at your earliest convenience.\n\nThank you for choosing Horama.`;
+    const message = `Hello ${patient.firstName},\n\nThis is a friendly reminder from ${await hospitalBrand("Horama Specialist Hospital")} regarding your outstanding balance of ₦${balance} for Invoice #${invoice.invoiceNo}. Please arrange payment at your earliest convenience.\n\nThank you for choosing Horama.`;
 
     const results: any = { whatsapp: false, email: false };
 
@@ -849,7 +850,7 @@ router.post("/invoices/:id/remind", authorize(UserRole.ACCOUNTANT, UserRole.PROP
             },
           });
           await transporter.sendMail({
-            from: `"Horama Billing" <${process.env.SMTP_USER}>`,
+            from: `"${await hospitalBrand("Horama")} Billing" <${process.env.SMTP_USER}>`,
             to: patient.email,
             subject: `Outstanding Balance Reminder - Invoice #${invoice.invoiceNo}`,
             text: message,

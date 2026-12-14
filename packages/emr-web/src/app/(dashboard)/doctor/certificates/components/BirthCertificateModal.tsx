@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { hospitalName } from "@/lib/hospital";
 
 interface BirthCertificateModalProps {
   initialMother?: any;
@@ -24,7 +25,7 @@ export function BirthCertificateModal({ initialMother, onClose, onSuccess }: Bir
     motherName: "",
     fatherName: "",
     deliveryMode: "SVD",
-    placeOfBirth: "Horama Specialist Hospital Ward",
+    placeOfBirth: `${hospitalName()} Ward`,
   });
 
   const [submitting, setSubmitting] = useState(false);

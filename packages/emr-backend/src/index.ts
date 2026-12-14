@@ -5,6 +5,10 @@ import dotenv from "dotenv";
 import { WebSocketServer } from "ws";
 import { wsManager } from "./lib/wsManager";
 import { errorHandler } from "./middleware/errorHandler";
+import { cloudMode, tenantMiddleware } from "./lib/tenant";
+import prisma, { forEachHospital, verifyTenantConnections } from "./lib/prisma";
+import { authenticate } from "./middleware/authMiddleware";
+import cron from "node-cron";
 
 // Routes
 import authRoutes from "./controllers/authController";
@@ -43,9 +47,9 @@ import patientWalletRoutes from "./controllers/patientWalletController";
 import archivesRoutes from "./controllers/archivesController";
 import handoversRoutes from "./controllers/handoversController";
 import incidentsRoutes from "./controllers/incidentsController";
-import { startStockAlertCron } from "./services/stockAlertService";
-import { startDraftCleanupCron } from "./services/draftCleanupService";
-import { startNotificationCleanupCron } from "./services/notificationCleanupService";
+import { startStockAlertCron, runStockAlerts } from "./services/stockAlertService";
+import { startDraftCleanupCron, runDraftCleanup } from "./services/draftCleanupService";
+import { startNotificationCleanupCron, runNotificationCleanup } from "./services/notificationCleanupService";
 import { backfillLabResultNumbers } from "./services/labResultNumberBackfill";
 import { startAppointmentRemindersCron } from "./services/appointmentReminderService";
 import { startGmailListener } from "./services/gmailListener";
@@ -98,6 +102,9 @@ app.use(express.json({
 }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
+// Zakatech EMR Cloud: select the request's hospital (no-op in the single-hospital build).
+app.use(tenantMiddleware);
+
 // ── Health check ────────────────────────────────────────────────────────────
 app.get("/health", (_req, res) => {
   res.json({
@@ -120,6 +127,18 @@ import verifyRoutes from "./controllers/verifyController";
 import { startVolusonDicomServer } from "./services/volusonDicomService";
 
 // ── API Routes ───────────────────────────────────────────────────────────────
+// Zakatech EMR Cloud: the signed-in hospital's own name, contacts and logo for screens and printouts.
+if (cloudMode) {
+  app.get("/api/cloud/branding", authenticate, async (_req, res, next) => {
+    try {
+      const rows = await prisma.$queryRaw<{ b: unknown }[]>`SELECT cloud_core.horama_branding() AS b`;
+      res.json(rows[0]?.b || {});
+    } catch (err) {
+      next(err);
+    }
+  });
+}
+
 app.use("/api/auth", authRoutes);
 app.use("/api/users", usersRoutes);
 app.use("/api/patients", patientsRoutes);
@@ -173,19 +192,31 @@ app.use("/api/verify", verifyRoutes);
 app.use(errorHandler);
 
 // ── Cron Jobs ────────────────────────────────────────────────────────────────
-startStockAlertCron();
-startDraftCleanupCron();
-startNotificationCleanupCron();
-backfillLabResultNumbers().catch((err) => console.error("[lab-result-numbers] Backfill failed:", err));
-startAppointmentRemindersCron();
-startGmailListener();
-startVolusonDicomServer(11112);
+if (cloudMode) {
+  // Cloud: the same jobs, once per hospital. Hospital-site integrations (Gmail inbox, the ultrasound
+  // machine's DICOM link, WhatsApp appointment reminders) stay with the Enterprise build for now.
+  cron.schedule("0 6 * * *", () => { forEachHospital("stock-alerts", runStockAlerts).catch(console.error); }, { timezone: "Africa/Lagos" });
+  cron.schedule("0 * * * *", () => { forEachHospital("draft-cleanup", runDraftCleanup).catch(console.error); });
+  cron.schedule("17 2 * * *", () => { forEachHospital("notification-cleanup", runNotificationCleanup).catch(console.error); });
+  setTimeout(() => forEachHospital("lab-result-numbers", backfillLabResultNumbers).catch(console.error), 30_000);
+} else {
+  startStockAlertCron();
+  startDraftCleanupCron();
+  startNotificationCleanupCron();
+  backfillLabResultNumbers().catch((err) => console.error("[lab-result-numbers] Backfill failed:", err));
+  startAppointmentRemindersCron();
+  startGmailListener();
+  startVolusonDicomServer(11112);
+}
 
 // ── Start ────────────────────────────────────────────────────────────────────
-server.listen(Number(PORT), "0.0.0.0", () => {
+verifyTenantConnections().then(() => server.listen(Number(PORT), "0.0.0.0", () => {
   console.log(`\n🏥 EMR Backend running on http://0.0.0.0:${PORT}`);
   console.log(`🔌 WebSocket server on ws://0.0.0.0:${PORT}/ws`);
   console.log(`📋 Environment: ${process.env.NODE_ENV || "development"}\n`);
+})).catch((err) => {
+  console.error("❌ Refusing to start:", err);
+  process.exit(1);
 });
 
 export default app;

@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { ArrowLeft, Check, X, Mail, MessageSquare } from "lucide-react";
 import toast from "react-hot-toast";
+import { hospitalName } from "@/lib/hospital";
 
 interface InvoiceLine {
   id: string;
@@ -178,7 +179,7 @@ export default function HmoInvoicePage() {
     const linesText = inv.lines.filter(l => l.approvalStatus === "PENDING").map(l => `- ${l.description}: ${fmt(l.totalPrice)}`).join("\n");
     const total = inv.lines.filter(l => l.approvalStatus === "PENDING").reduce((acc, l) => acc + Number(l.totalPrice), 0);
 
-    const draft = `Hello ${inv.patient.hmoCompany?.name || "HMO"},\n\nPlease authorize the following services for our patient:\nName: ${inv.patient.firstName} ${inv.patient.lastName}\nHospital No: ${inv.patient.hospitalNumber}\n${buildAuthDetailsText()}\n\nRequested Services:\n${linesText}\n\nTotal Estimated Cost: ${fmt(total)}\n\nPlease reply to this email to approve or reject the request.\n\nRegards,\nHorama Specialist Hospital`;
+    const draft = `Hello ${inv.patient.hmoCompany?.name || "HMO"},\n\nPlease authorize the following services for our patient:\nName: ${inv.patient.firstName} ${inv.patient.lastName}\nHospital No: ${inv.patient.hospitalNumber}\n${buildAuthDetailsText()}\n\nRequested Services:\n${linesText}\n\nTotal Estimated Cost: ${fmt(total)}\n\nPlease reply to this email to approve or reject the request.\n\nRegards,\n${hospitalName()}`;
 
     setEmailText(draft);
     setShowEmailModal(true);

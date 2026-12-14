@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { UserRole } from "@emr/shared";
+import { cloudMode, currentHospital } from "../lib/tenant";
 
 export interface AuthRequest extends Request {
   user?: {
@@ -48,6 +49,11 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       canApproveFinance: payload.canApproveFinance,
       isHeadOfCadre: payload.isHeadOfCadre,
     };
+    // Cloud: a token is only valid inside the hospital it was issued for (set by tenantMiddleware).
+    if (cloudMode && !currentHospital()) {
+      res.status(401).json({ error: "Invalid or expired token" });
+      return;
+    }
     next();
   } catch {
     res.status(401).json({ error: "Invalid or expired token" });

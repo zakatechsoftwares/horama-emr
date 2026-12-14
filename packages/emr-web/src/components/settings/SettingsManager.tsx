@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
+import { hospitalName, hospitalDetail } from "@/lib/hospital";
 
 export const SettingsManager = () => {
   const qc = useQueryClient();
@@ -24,11 +25,11 @@ export const SettingsManager = () => {
     if (settings) {
       setForm((prev) => ({
         ...prev,
-        HOSPITAL_NAME: settings.HOSPITAL_NAME || "Horama Specialist Hospital",
+        HOSPITAL_NAME: settings.HOSPITAL_NAME || hospitalName(),
         HOSPITAL_TAGLINE: settings.HOSPITAL_TAGLINE || "Excellence in Healthcare",
-        HOSPITAL_PHONE: settings.HOSPITAL_PHONE || "+234 800 000 0000",
-        HOSPITAL_EMAIL: settings.HOSPITAL_EMAIL || "contact@horamahospital.com",
-        HOSPITAL_ADDRESS: settings.HOSPITAL_ADDRESS || "123 Hospital Road, City",
+        HOSPITAL_PHONE: settings.HOSPITAL_PHONE || hospitalDetail("phone", "+234 800 000 0000"),
+        HOSPITAL_EMAIL: settings.HOSPITAL_EMAIL || hospitalDetail("email", "contact@horamahospital.com"),
+        HOSPITAL_ADDRESS: settings.HOSPITAL_ADDRESS || hospitalDetail("address", "123 Hospital Road, City"),
       }));
     }
   }, [settings]);

@@ -11,6 +11,7 @@ import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { useSessionState } from "@/hooks/useSessionState";
 import { matchesSearch } from "@/lib/search";
+import { hospitalName } from "@/lib/hospital";
 
 interface Invoice {
   id: string;
@@ -122,7 +123,7 @@ export default function HmoDashboard() {
 
   const handleOpenExtensionModal = (adm: HmoAdmission) => {
     setSelectedAdmission(adm);
-    const draft = `Hello ${adm.hmoCompany || "HMO"},\n\nPlease authorize an extension of admission for our patient:\nName: ${adm.patientName}\nHospital No: ${adm.hospitalNumber}\n\nCurrent Admission Date: ${new Date(adm.admissionDate).toLocaleDateString("en-GB")}\n\nWe are requesting an extension of ___ days because: \n\nPlease reply to this email to approve or reject the request and provide the new authorization code.\n\nRegards,\nHorama Specialist Hospital`;
+    const draft = `Hello ${adm.hmoCompany || "HMO"},\n\nPlease authorize an extension of admission for our patient:\nName: ${adm.patientName}\nHospital No: ${adm.hospitalNumber}\n\nCurrent Admission Date: ${new Date(adm.admissionDate).toLocaleDateString("en-GB")}\n\nWe are requesting an extension of ___ days because: \n\nPlease reply to this email to approve or reject the request and provide the new authorization code.\n\nRegards,\n${hospitalName()}`;
     setEmailText(draft);
     setShowEmailModal(true);
   };

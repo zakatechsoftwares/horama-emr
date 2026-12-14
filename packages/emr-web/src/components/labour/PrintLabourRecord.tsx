@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import LabourCareGuideChart from "./LabourCareGuideChart";
+import { hospitalName as defaultHospitalName, hospitalLogo, hospitalDetail } from "@/lib/hospital";
 
 const PrintLabourRecord = forwardRef(({ record }: { record: any }, ref: any) => {
   const { user } = useAuthStore();
@@ -13,17 +14,17 @@ const PrintLabourRecord = forwardRef(({ record }: { record: any }, ref: any) => 
 
   if (!record) return null;
 
-  const hospitalName = settings?.HOSPITAL_NAME || "Horama Specialist Hospital";
+  const hospitalName = settings?.HOSPITAL_NAME || defaultHospitalName();
   const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
-  const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 800 000 0000";
-  const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
+  const hospitalPhone = settings?.HOSPITAL_PHONE || hospitalDetail("phone", "+234 800 000 0000");
+  const hospitalEmail = settings?.HOSPITAL_EMAIL || hospitalDetail("email", "contact@horamahospital.com");
 
   return (
     <div ref={ref} className="p-8 bg-white print:p-0 print:m-0 w-[1000px] mx-auto text-sm">
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "2px solid #000", paddingBottom: 20, marginBottom: 20 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <img src="/logo.jpg" alt="Logo" width={80} height={80} style={{ objectFit: "contain", borderRadius: 8 }} />
+          <img src={hospitalLogo()} alt="Logo" width={80} height={80} style={{ objectFit: "contain", borderRadius: 8 }} />
           <div>
             <h1 style={{ margin: 0, fontSize: "1.8rem", fontWeight: 800, color: "#111" }}>{hospitalName}</h1>
             <p style={{ margin: "4px 0 0", fontSize: "0.9rem", color: "#555" }}>{hospitalTagline}</p>

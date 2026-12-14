@@ -1,4 +1,5 @@
 import { google } from "googleapis";
+import { hospitalBrand } from "../lib/hospitalBrand";
 
 export const sendEmail = async (to: string, subject: string, text: string, html?: string) => {
   if (!to) throw new Error("Email recipient is required");
@@ -24,7 +25,7 @@ export const sendEmail = async (to: string, subject: string, text: string, html?
     
     // Use HTML if provided, otherwise plain text
     const messageParts = [
-      `From: "Horama EMR" <${fromAddress}>`,
+      `From: "${await hospitalBrand("Horama")} EMR" <${fromAddress}>`,
       `To: ${to}`,
       `Subject: ${utf8Subject}`,
       html ? "Content-Type: text/html; charset=utf-8" : "Content-Type: text/plain; charset=utf-8",

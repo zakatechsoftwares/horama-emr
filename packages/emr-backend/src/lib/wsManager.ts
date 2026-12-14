@@ -1,14 +1,23 @@
 import { WebSocketServer, WebSocket } from "ws";
 import jwt from "jsonwebtoken";
 import { UserRole, NotificationType } from "@emr/shared";
+import { cloudMode, currentHospital, hospitalFromAccessToken } from "./tenant";
 
 interface AuthenticatedSocket extends WebSocket {
   userId?: string;
   role?: UserRole;
+  hospitalId?: string;
   isAlive?: boolean;
 }
 
 const JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
+
+/** Cloud: only sockets of the hospital whose request or job is running; none if there is no hospital. */
+function sameHospital(ws: AuthenticatedSocket) {
+  if (!cloudMode) return true;
+  const h = currentHospital();
+  return !!h && ws.hospitalId === h;
+}
 
 class WsManager {
   private wss: WebSocketServer | null = null;
@@ -41,8 +50,12 @@ class WsManager {
             }
             try {
               const payload = jwt.verify(msg.token, JWT_SECRET) as { sub: string; role: UserRole };
+              // Cloud: a socket belongs to the hospital named in its token and only hears that hospital.
+              const hid = cloudMode ? hospitalFromAccessToken(msg.token) : undefined;
+              if (cloudMode && !hid) throw new Error("No hospital");
               ws.userId = payload.sub;
               ws.role = payload.role;
+              ws.hospitalId = hid;
               this.clients.add(ws);
               ws.send(JSON.stringify({ type: "AUTH_OK" }));
             } catch {
@@ -97,6 +110,7 @@ class WsManager {
 
     this.clients.forEach((ws) => {
       if (ws.readyState !== WebSocket.OPEN) return;
+      if (!sameHospital(ws)) return;
       if (targetRoles && ws.role && !targetRoles.includes(ws.role)) return;
       // A single client's socket throwing mid-send (e.g. it closed between the
       // readyState check above and this call) must not abort delivery to every
@@ -113,7 +127,7 @@ class WsManager {
   sendToUser(userId: string, type: NotificationType, payload: Record<string, unknown>) {
     const event = JSON.stringify({ type, payload, timestamp: new Date().toISOString() });
     this.clients.forEach((ws) => {
-      if (ws.readyState === WebSocket.OPEN && ws.userId === userId) {
+      if (ws.readyState === WebSocket.OPEN && ws.userId === userId && sameHospital(ws)) {
         try {
           ws.send(event);
         } catch (err) {

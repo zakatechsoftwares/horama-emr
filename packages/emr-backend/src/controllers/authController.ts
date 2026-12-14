@@ -4,6 +4,10 @@ import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { authenticate, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
+import { cloudMode, currentHospital } from "../lib/tenant";
+
+// Cloud: tokens name the hospital they were issued for, so every later request runs in that hospital.
+const hospitalClaim = () => (cloudMode ? { hid: currentHospital() } : {});
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
@@ -14,7 +18,7 @@ const EXEMPT_ROLES = ["LAB_SCIENTIST", "LAB_TECHNICIAN", "PHARMACIST", "PHARMACY
 
 function signAccess(user: { id: string; role: UserRole; email: string; firstName: string; lastName: string; canApproveFinance: boolean; isHeadOfCadre: boolean }) {
   return jwt.sign(
-    { sub: user.id, role: user.role, email: user.email, firstName: user.firstName, lastName: user.lastName, canApproveFinance: user.canApproveFinance, isHeadOfCadre: user.isHeadOfCadre },
+    { sub: user.id, role: user.role, email: user.email, firstName: user.firstName, lastName: user.lastName, canApproveFinance: user.canApproveFinance, isHeadOfCadre: user.isHeadOfCadre, ...hospitalClaim() },
     JWT_SECRET,
     { expiresIn: ACCESS_EXPIRES as any }
   );
@@ -22,7 +26,7 @@ function signAccess(user: { id: string; role: UserRole; email: string; firstName
 
 function signRefresh(userId: string) {
   return jwt.sign(
-    { sub: userId, salt: Math.random().toString(36).substring(2) + Date.now() },
+    { sub: userId, salt: Math.random().toString(36).substring(2) + Date.now(), ...hospitalClaim() },
     REFRESH_SECRET,
     { expiresIn: REFRESH_EXPIRES as any }
   );
@@ -34,6 +38,9 @@ router.post("/login", async (req: Request, res: Response) => {
     const { email, password } = req.body;
     if (!email || !password) {
       return res.status(400).json({ error: "Email and password are required" });
+    }
+    if (cloudMode && !currentHospital()) {
+      return res.status(400).json({ error: "Hospital code is required" });
     }
 
     const user = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
@@ -95,6 +102,7 @@ router.post("/refresh", async (req: Request, res: Response) => {
   try {
     const { refreshToken } = req.body;
     if (!refreshToken) return res.status(400).json({ error: "Refresh token required" });
+    if (cloudMode && !currentHospital()) return res.status(401).json({ error: "Invalid refresh token" });
 
     const stored = await prisma.refreshToken.findUnique({ where: { token: refreshToken } });
     if (!stored || stored.revoked || stored.expiresAt < new Date()) {
