@@ -132,11 +132,14 @@ function seedClinical(){
 
 async function main(){
  let browser;
+ const errors=[];
+ const check=async(name,run)=>{try{await run();}catch(err){const message=err.message.split("\n").slice(0,13).join(" ");errors.push(name);console.log("FAIL "+name+" "+message);}};
  setup();
  try{
   seedClinical();
   browser=await chromium.launch({executablePath:"/usr/bin/chromium",headless:true,args:["--no-sandbox"],timeout:20000});
-  const lp=await login(await browser.newContext(),lab,path("/laboratory/dashboard"));
+  await check("Laboratory queue",async()=>{
+  const lp=await login(await browser.newContext({viewport:{width:1440,height:1000}}),lab,path("/laboratory/dashboard"));
   await lp.getByRole("link",{name:/View Test Queue/}).click();
   await lp.waitForURL(path("/laboratory/queue"));
   await show(lp,"Laboratory Queue");
@@ -149,7 +152,9 @@ async function main(){
   assert.equal(await lp.getByLabel("Investigation ID").inputValue(),"queue-lab-request-"+tag);
   console.log("PASS laboratory dashboard opens Horama test queue with a paid result request and prefilled collection action");
 
-  const dp=await login(await browser.newContext(),doctor,path("/doctor/inpatients"));
+  });
+  await check("Doctor inpatient queue",async()=>{
+  const dp=await login(await browser.newContext({viewport:{width:1440,height:1000}}),doctor,path("/doctor/inpatients"));
   await show(dp,"My Inpatients");
   await untilText(dp,"Fictional admission reason");
   const wardRound=dp.getByRole("link",{name:"Ward Round",exact:true});
@@ -166,13 +171,17 @@ async function main(){
   await dp.getByRole("link",{name:"Record ward round",exact:true}).waitFor();
   console.log("PASS doctor inpatient table opens the selected patient's ward-round actions");
 
-  const np=await login(await browser.newContext(),nurse,path("/nurse/ward"));
+  });
+  await check("Nurse ward board",async()=>{
+  const np=await login(await browser.newContext({viewport:{width:1440,height:1000}}),nurse,path("/nurse/ward"));
   await show(np,"Ward & Bed Board");
   await untilText(np,"Fictional Queue Patient");
   await untilText(np,"Fictional admission reason");
   assert.equal(await np.getByText("Fictional unassigned ward",{exact:false}).count(),0);
   console.log("PASS nursing ward board shows the assigned ward, occupied bed and current admission");
-  const pp=await login(await browser.newContext(),pharmacy,path("/pharmacy"));
+  });
+  await check("Pharmacy queue and access",async()=>{
+  const pp=await login(await browser.newContext({viewport:{width:1440,height:1000}}),pharmacy,path("/pharmacy"));
   await show(pp,"Pharmacy");
   await untilText(pp,"Fictional medicine");
   await pp.getByRole("link",{name:/Dispense/}).filter({hasText:"Dispense"}).last().click();
@@ -184,7 +193,12 @@ async function main(){
   await untilText(pp,"1 of 2 dispensed");
   assert.equal(sql(`SELECT quantity FROM cloud_emr.cloud_shop_lots WHERE hospital_id=${q(hospital)} AND id=${q('queue-lot-'+tag)}`),"19");
   console.log("PASS pharmacy queue opens selected prescription and dispenses one tablet from the selected batch");
-  const rp=await login(await browser.newContext(),radiologist,path("/radiology/dashboard"));
+  await pp.goto(path("/laboratory/queue"));
+  await untilText(pp,"This screen is not available for your role. Use Department tools.");
+  console.log("PASS pharmacist denied access to the laboratory queue");
+  });
+  await check("Written radiology report",async()=>{
+  const rp=await login(await browser.newContext({viewport:{width:1440,height:1000}}),radiologist,path("/radiology/dashboard"));
   await rp.getByRole("link",{name:/View Imaging Queue/}).click();
   await rp.waitForURL(path("/radiology/queue"));
   await show(rp,"Radiology");
@@ -198,9 +212,8 @@ async function main(){
   await rp.getByRole("button",{name:"Sign and release report"}).click();
   await untilText(rp,"Fictional report for staging acceptance.");
   console.log("PASS imaging queue uses the Horama layout and releases a written report without scanner or file controls");
-  await pp.goto(path("/laboratory/queue"));
-  await untilText(pp,"This screen is not available for your role. Use Department tools.");
-  console.log("PASS pharmacist denied access to the laboratory queue");
+  });
+  if(errors.length)throw Error("Clinical checks failed: "+errors.join(", "));
  }finally{
   if(browser)await browser.close().catch(()=>{});
   disable();
