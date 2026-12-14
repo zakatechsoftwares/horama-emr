@@ -72,6 +72,20 @@ function departments(db,options){
    const [kind,documentId,amount=null]=args,task=(op==='fee.view'?'read':op.slice(4));
    return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.document_fee(${task}::text,${kind}::text,${documentId}::text,${amount}::text,${key}::uuid) AS result`)[0].result));
   }
+  if(op==='operations.call'||op==='performance.call'){
+   const [task,input]=args;
+   let data;
+   try{data=JSON.parse(input);}catch{reject();}
+   if(!data||typeof data!=='object'||Array.isArray(data))reject();
+   if(op==='performance.call'){
+    if(task!=='report'||!['from','to'].every(field=>typeof data[field]==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(data[field])))reject();
+    return sql(()=>ctx.run(auth,async tx=>(await tx.$queryRaw`SELECT cloud_emr.staff_performance(${JSON.stringify(data)}::jsonb) AS result`)[0].result));
+   }
+   const [kind,action,...extra]=task.split('.');
+   if(extra.length||!['incident','requisition'].includes(kind)||!['list','read','create','respond','status','review','deliver','verify'].includes(action))reject();
+   const write=!['list','read'].includes(action);
+   return sql(()=>ctx.run({...auth,write},async tx=>(await tx.$queryRaw`SELECT cloud_emr.operations(${kind}::text,${action}::text,${JSON.stringify(data)}::jsonb,${key}::uuid) AS result`)[0].result));
+  }
   if(op==='templates.call'){
    const [task,input]=args;
    if(!['catalog','publish','entry','submit'].includes(task))reject();

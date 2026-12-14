@@ -1894,5 +1894,52 @@
         "mode": "theatrePayment"
       }
     ]
+  },
+  {
+    "group": "Requisitions and incidents",
+    "roles": [
+      "ADMIN",
+      "PROPRIETOR",
+      "DOCTOR",
+      "NURSE",
+      "RECEPTIONIST",
+      "CASHIER",
+      "PHARMACIST",
+      "LAB_SCIENTIST",
+      "LAB_TECHNICIAN",
+      "PHYSIOTHERAPIST",
+      "ACCOUNTANT",
+      "RADIOLOGIST"
+    ],
+    "actions": [
+      {
+        "op": "operations.call",
+        "name": "Requisitions and incidents",
+        "fields": [
+          "task",
+          "input"
+        ],
+        "mode": "query"
+      }
+    ]
+  },
+  {
+    "group": "Staff performance",
+    "roles": [
+      "ADMIN",
+      "PROPRIETOR",
+      "ACCOUNTANT"
+    ],
+    "actions": [
+      {
+        "op": "performance.call",
+        "name": "Staff performance",
+        "fields": [
+          "task",
+          "input"
+        ],
+        "mode": "query"
+      }
+    ]
   }
 ]

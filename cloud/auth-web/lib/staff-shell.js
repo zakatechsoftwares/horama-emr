@@ -37,11 +37,11 @@ const NAV={
  ],
  NURSE:[
   ["/clinical","Dashboard / Queue","🏠"],["/maternity?section=labour","Labour Ward","👶"],
-  ["/departments?op=ward.list","Ward Rounds","🛏️"],["/worklist","Admissions","🏥"],["/theatre","Theater","🔪"],
+  ["/departments?op=ward.list","Ward Rounds","🛏️"],["/worklist","Admissions","🏥"],["/theatre","Theater","🔪"],["/requisitions","Requisitions","🛒"],
  ],
  LAB_TECHNICIAN:[["/worklist","Dashboard","🏠"],["/worklist?section=test-queue","Test Queue","🔬"]],
- LAB_SCIENTIST:[["/worklist","Dashboard","📊"],["/worklist?section=test-queue","Test Queue","🔬"]],
- PHARMACIST:[["/worklist","Dashboard & Queue","🏠"],["/setup?section=drugs","Stock Management","📦"]],
+ LAB_SCIENTIST:[["/worklist","Dashboard","📊"],["/worklist?section=test-queue","Test Queue","🔬"],["/requisitions","Requisitions","📝"]],
+ PHARMACIST:[["/worklist","Dashboard & Queue","🏠"],["/setup?section=drugs","Stock Management","📦"],["/requisitions","Requisitions","🛒"]],
  CASHIER:[["/worklist","Dashboard","🏠"],["/departments?op=receipts","Payments","💰"]],
  RECEPTIONIST:[
   ["/reception","Dashboard","🏠"],["/clinical","Register Patient","➕"],
@@ -49,12 +49,14 @@ const NAV={
  ],
  PROPRIETOR:[
   ["/finance","Revenue Dashboard","📈"],["/accounts?section=expenses","Expenses","💸"],
-  ["/accounts?section=payroll","Payroll","👥"],["/hmo?section=claims","HMO Claims","🏥"],
+  ["/accounts?section=payroll","Payroll","👥"],["/requisitions","Requisitions","🛒"],["/hmo?section=claims","HMO Claims","🏥"],
+  ["/staff-performance","Staff Performance","📈"],
   ["/hospital?section=staff","Staff Users","👥"],["/hospital?section=settings","Settings","⚙️"],
  ],
  ACCOUNTANT:[
   ["/finance","Dashboard","🏠"],["/accounts?section=expenses","Expenses","💸"],
-  ["/accounts?section=payroll","Payroll","👥"],["/finance?section=outstanding","Outstanding","⚠️"],
+  ["/accounts?section=payroll","Payroll","👥"],["/requisitions","Requisitions","🛒"],
+  ["/staff-performance","Staff Performance","📈"],["/finance?section=outstanding","Outstanding","⚠️"],
  ],
  RADIOLOGIST:[["/radiology","Dashboard","🏠"],["/radiology?section=requests","Imaging Queue","🩻"]],
 };
@@ -76,10 +78,12 @@ const ADMIN_NAV=[
  ["/departments?op=config.list","HMO Companies","🏥"],
  ["/setup?section=wards","Wards & Beds","🛏️"],
  ["/setup?section=rooms","Theater Rooms","🔪"],
+ ["/requisitions","Requisitions","🛒"],
+ ["/staff-performance","Staff Performance","📈"],
  ["/finance","Service Analytics","🧾"],
  ["/hospital?section=settings","Settings","⚙️"],
 ];
-const STAFF_NAV=[["/office","Duty Roster","📅"],["/office?section=handovers","Handovers","📋"]];
+const STAFF_NAV=[["/office","Duty Roster","📅"],["/office?section=handovers","Handovers","📋"],["/incidents","Incidents","🚨"]];
 const ADMIN_TOOLS=[
  ["/reception","Reception","🏠"],
  ["/clinical","Register and check in","➕"],
