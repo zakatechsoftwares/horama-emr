@@ -9,8 +9,8 @@ INSERT INTO cloud_emr.patients(id,"hospitalNumber","firstName","lastName",gender
  ('ci-dc-pat1','CIDC-1','Fictional','Held','FEMALE','1990-01-01','ci-dc-user',now()),
  ('ci-dc-pat2','CIDC-2','Fictional','Free','FEMALE','1990-01-01','ci-dc-user',now());
 INSERT INTO cloud_emr.visits(id,"patientId","queueNumber","checkedInById","updatedAt") VALUES
- ('ci-dc-visit1','ci-dc-pat1',1,'ci-dc-user',now()),
- ('ci-dc-visit2','ci-dc-pat2',2,'ci-dc-user',now());
+ ('ci-dc-visit1','ci-dc-pat1',9801,'ci-dc-user',now()),
+ ('ci-dc-visit2','ci-dc-pat2',9802,'ci-dc-user',now());
 INSERT INTO cloud_emr.encounters(id,"patientId","visitId","updatedAt") VALUES
  ('ci-dc-held','ci-dc-pat1','ci-dc-visit1',now()),
  ('ci-dc-free','ci-dc-pat2','ci-dc-visit2',now());
