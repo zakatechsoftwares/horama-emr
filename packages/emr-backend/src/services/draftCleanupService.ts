@@ -1,3 +1,4 @@
+import { cloudMode } from "../lib/tenant";
 import prisma from "../lib/prisma";
 import cron from "node-cron";
 
@@ -51,6 +52,21 @@ export async function runDraftCleanup() {
       select: { encounterId: true },
     });
     const keep = new Set(inUseAdmissions.map(a => a.encounterId));
+
+    // Zakatech EMR Cloud: a few Cloud-only records (made by the older Cloud screens) also point at
+    // consultations, and this server can't read them. The database says which drafts they still hold
+    // (cloud_core.horama_encounters_held, migration 119) so those are kept instead of failing the run.
+    if (cloudMode && oldDraftEncounters.length > 0) {
+      const ids = oldDraftEncounters.map(e => e.id);
+      let heldCount = 0;
+      for (let i = 0; i < ids.length; i += 1000) {
+        const held = await prisma.$queryRaw<{ id: string }[]>`
+          SELECT x AS id FROM cloud_core.horama_encounters_held(${ids.slice(i, i + 1000)}::text[]) AS x`;
+        for (const h of held) keep.add(h.id);
+        heldCount += held.length;
+      }
+      if (heldCount > 0) console.log(`🧹 Keeping ${heldCount} expired draft(s) still referenced by Cloud records.`);
+    }
 
     const encounterIds = oldDraftEncounters.map(e => e.id).filter(id => !keep.has(id));
 
