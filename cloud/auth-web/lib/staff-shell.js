@@ -77,7 +77,7 @@ const ADMIN_NAV=[
  ["/setup?section=services","Service Prices","💲"],
  ["/departments?op=config.list","HMO Companies","🏥"],
  ["/setup?section=wards","Wards & Beds","🛏️"],
- ["/setup?section=rooms","Theater Rooms","🔪"],
+ ["/admin/theater-rooms","Theater Rooms","🔪"],
  ["/requisitions","Requisitions","🛒"],
  ["/staff-performance","Staff Performance","📈"],
  ["/finance","Service Analytics","🧾"],
@@ -156,7 +156,8 @@ export function Shell({title,subtitle,staff,hospital,navSection,nativePage=false
  if(navSection)current.set("section",navSection);
  const role=member?.staffRole;
  const mainLinks=(admin?ADMIN_NAV:NAV[role]||[]).filter(([href])=>!href.startsWith("/hospital?")||member?.membershipRole==="HOSPITAL_ADMIN");
- const items=member?[...mainLinks,...STAFF_NAV]:[];
+ const staffLinks=admin||role==="PROPRIETOR"?STAFF_NAV.map(item=>item[0]==="/incidents"?["/admin/incidents",item[1],item[2]]:item):STAFF_NAV;
+ const items=member?[...mainLinks,...staffLinks]:[];
  function matches(href){
   const [path,query]=href.split("?");
   if(here!==path&&!here?.startsWith(path+"/"))return false;

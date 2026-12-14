@@ -5,11 +5,20 @@ const {join}=require("node:path");
 const ts=require("typescript");
 const source=join(__dirname,"../../packages/emr-web/src/app/(dashboard)");
 const output=join(__dirname,"lib/horama/generated");
-const pages=[{path:"admin/page.tsx",output:"admin-dashboard.js",blob:"33522345a7a4baf379238adf6c604b3ee0a99494"}];
+const pages=[
+ {path:"admin/page.tsx",output:"admin-dashboard.js",blob:"33522345a7a4baf379238adf6c604b3ee0a99494"},
+ {path:"admin/incidents/page.tsx",output:"admin-incidents.js",blob:"2ac691e01bc30b5fc2f5d9abfd4481c0dcc2286d"},
+ {path:"admin/theater-rooms/page.tsx",output:"theater-rooms.js",blob:"2c9f2d205dd13ae0ae9cc4b5bb8cdb93278fad7d"},
+ {path:"../../components/SearchableSelect.tsx",output:"searchable-select.js",blob:"9d21ca2bc2ca3993b88810239055cdb61c9e1d2f"},
+ {path:"../../lib/search.ts",output:"search.js",blob:"d7e025e8d5db928316bc1a8d654bd40906904244"}
+];
 const imports={
  "@/lib/api":"../adapter.js",
  "@/components/TopBar":"../adapter.js",
- "next/link":"../link.js"
+ "next/link":"../link.js",
+ "@/lib/api/theater":"../adapter.js",
+ "@/components/SearchableSelect":"./searchable-select.js",
+ "@/lib/search":"./search.js"
 };
 mkdirSync(output,{recursive:true});
 for(const page of pages){

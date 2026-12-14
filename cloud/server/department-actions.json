@@ -1941,5 +1941,22 @@
         "mode": "query"
       }
     ]
+  },
+  {
+    "group": "Horama incident management",
+    "roles": [
+      "ADMIN",
+      "PROPRIETOR"
+    ],
+    "actions": [
+      {
+        "op": "horama.incidents",
+        "name": "Incident management",
+        "fields": [
+          "incidentId:optional"
+        ],
+        "mode": "query"
+      }
+    ]
   }
 ]

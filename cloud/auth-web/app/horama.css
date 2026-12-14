@@ -284,3 +284,80 @@
 .badge-red    { background: rgba(239,68,68,0.15);   color: var(--red-400);    }
 
 .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
+
+.modal-overlay,
+.modal-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  background: rgba(4, 13, 26, 0.8) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+  z-index: 2147483646 !important;
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  padding: 24px 16px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  box-sizing: border-box !important;
+}
+
+.modal-content {
+  background: var(--bg-card, var(--navy-800)) !important;
+  border: 1px solid var(--border-color) !important;
+  box-shadow: var(--shadow-lg, 0 25px 60px rgba(0, 0, 0, 0.6)) !important;
+  border-radius: var(--radius-xl, 12px) !important;
+  /* Not !important: lets each modal's own inline width/maxWidth (e.g. a small
+     confirm dialog vs. a large form) size the box. This is only a fallback
+     cap for modals that don't set their own, and for small screens. */
+  max-width: 90vw;
+  width: 100%;
+  max-height: calc(100vh - 48px) !important;
+  margin: auto 0 !important;
+  overflow-y: auto !important;
+  position: relative !important;
+  z-index: 2147483647 !important;
+  box-sizing: border-box !important;
+}
+
+.modal-header {
+  position: sticky;
+  top: 0;
+  background: var(--bg-card, var(--navy-800));
+  z-index: 10;
+  border-bottom: 1px solid var(--border-color);
+  /* Default layout for the near-universal title + close-button shape — an
+     inline style on the element (e.g. custom padding) still overrides this. */
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 24px;
+  gap: 12px;
+}
+
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.btn-icon:hover { background: rgba(255,255,255,0.08); color: var(--text-primary); }
+
+.modal-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg-card, var(--navy-800));
+  z-index: 10;
+  border-top: 1px solid var(--border-color);
+}
