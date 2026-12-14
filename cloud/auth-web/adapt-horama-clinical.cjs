@@ -8,12 +8,12 @@ function remove(source,start,end){
 
 module.exports=function adaptClinical(path,source){
  if(path==="radiology/queue/page.tsx"){
-  return source.replace(/^import .*(?:Radio \}|VolusonIntegrationModal|useWebSocket|NotificationType|DebtBadge|useSessionState).*\n/gm,"")
+  return remove(source,"        {/* Voluson Integration Modal */}","      </div>").replace(/^import .*(?:Radio \}|VolusonIntegrationModal|useWebSocket|NotificationType|DebtBadge|useSessionState).*\n/gm,"")
    .replace(/useSessionState\("[^"]+", /g,"useState(")
    .replace(/^  const \[showVolusonModal.*\n|^  useWebSocket.*\n/gm,"")
    .replace(/<DebtBadge[^>]+\/>/g,"")
    .replace(/<button\b(?:(?!<\/button>)[\s\S])*?onClick=\{\(\) => setShowVolusonModal\(true\)\}[\s\S]*?<\/button>/,"")
-   .replace(/\{\/\* Voluson Integration Modal \*\/\}[\s\S]*?\{showVolusonModal && \([\s\S]*?\)\}/,"")
+
    .replace("Pending Scans","Pending Reports")
    .replace(/href=\{\x60\/radiology\/result\/\$\{inv.id\}\x60\}/, 'href={"/radiology?investigationId="+encodeURIComponent(inv.id)}')
    .replace('[], isLoading, refetch','[], isLoading, refetch, error')
