@@ -1,0 +1,7 @@
+FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY cloud/sql/114_horama_department_dashboards.sql /app/migration.sql
+COPY cloud/tests/horama-department-smoke.sql /app/smoke.sql
+COPY staging-qa/horama-department-migration.cjs /app/migrate.cjs
+CMD ["node","/app/migrate.cjs"]
