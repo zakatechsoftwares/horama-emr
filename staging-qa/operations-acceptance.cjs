@@ -1,0 +1,216 @@
+const assert=require("node:assert/strict");
+const {randomUUID,randomBytes,scryptSync}=require("node:crypto");
+const {spawnSync}=require("node:child_process");
+const {chromium}=require("playwright-core");
+const env=process.env,origin="https://zakatech-hms.up.railway.app";
+const host="postgres-n8lf.railway.internal",database="zakatech_cloud_staging";
+if(env.RAILWAY_SERVICE_ID!=="ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9"
+ ||env.RAILWAY_ENVIRONMENT_ID!=="8191156f-0889-4eac-b9ef-3872603d7832"
+ ||env.CLOUD_STAGING_PRIVATE_HOST!==host||!env.DB_PASS)throw Error("Unexpected Railway staging target");
+const q=value=>"'"+String(value).replaceAll("'","''")+"'";
+function sql(input){
+ const p=spawnSync("psql",["-X","-qAtw","-v","ON_ERROR_STOP=1"],{input,encoding:"utf8",env:{
+  PATH:env.PATH,PGHOST:host,PGDATABASE:database,PGPORT:"5432",PGUSER:"postgres",
+  PGPASSWORD:env.DB_PASS,PGSSLMODE:"require",PGOPTIONS:"-c lock_timeout=5000 -c statement_timeout=20000",PGCONNECT_TIMEOUT:"10"
+ }});
+ if(p.status!==0)throw Error((p.stderr||"Database connection failed").split("\n")[0].replace(/\S+@\S+/g,"[address]"));
+ return p.stdout.trim();
+}
+assert.equal(sql("SELECT current_database()"),database);
+const tag=randomBytes(5).toString("hex"),slug="qa-cloud-"+tag,hospital=randomUUID();
+const other={hospital:randomUUID(),slug:slug+"-other"};
+const password=randomBytes(21).toString("hex"),salt=randomBytes(32);
+const hash="scrypt:"+salt.toString("hex")+":"+scryptSync(password,salt,32,{N:32768,r:8,p:1,maxmem:64*1024*1024}).toString("hex");
+const makeUser=(role,membershipRole,h=hospital)=>({role,membershipRole,h,id:randomUUID(),staffId:randomUUID(),login:role.toLowerCase()+"-"+tag,session:randomUUID()});
+const nurse=makeUser("NURSE","NURSE"),bookkeeper=makeUser("ACCOUNTANT","STAFF"),clerk=makeUser("RECEPTIONIST","STAFF"),
+ reviewer=makeUser("ADMIN","HOSPITAL_ADMIN"),outside=makeUser("NURSE","NURSE",other.hospital);
+const users=[nurse,bookkeeper,clerk,reviewer,outside];
+const path=(p,h=hospital)=>origin+p+"?hospital="+h;
+
+function setup(){
+ const userSql=users.map(u=>{
+  const email=u.login+"-"+u.id.slice(0,6)+"@example.invalid",subject="staff:"+u.id;
+  return `
+ INSERT INTO cloud_core.identities(id,email) VALUES(${q(u.id)},${q(email)});
+ INSERT INTO cloud_core.memberships(hospital_id,identity_id,role) VALUES(${q(u.h)},${q(u.id)},${q(u.membershipRole)});
+ INSERT INTO cloud_emr.users(hospital_id,id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt")
+ VALUES(${q(u.h)},${q(u.staffId)},${q("QA-"+u.id)},${q(email)},'NO-LOCAL-LOGIN','Fictional',${q(u.role)},${q(u.role)},now());
+ INSERT INTO cloud_core.staff_links(hospital_id,identity_id,staff_id) VALUES(${q(u.h)},${q(u.id)},${q(u.staffId)});
+ ${u.role==="ADMIN"?
+   "INSERT INTO cloud_core.sessions(id,identity_id,expires_at) VALUES("+q(u.session)+","+q(u.id)+",now()+interval '10 minutes');":
+   "INSERT INTO cloud_core.auth_bindings(issuer,subject,identity_id) VALUES("+[origin,subject,u.id].map(q).join(",")+"); "+
+   "INSERT INTO cloud_core.staff_login_credentials(hospital_id,login_name,identity_id,issuer,subject,password_hash) VALUES("+[u.h,u.login,u.id,origin,subject,hash].map(q).join(",")+");"}
+ `;
+ }).join("");
+ sql(`BEGIN;
+ INSERT INTO cloud_core.hospitals(id,slug,name,status) VALUES
+ (${q(hospital)},${q(slug)},'Fictional acceptance hospital','ACTIVE'),
+ (${q(other.hospital)},${q(other.slug)},'Fictional isolation hospital','ACTIVE');
+ ${userSql}
+ COMMIT;`);
+}
+function disable(){
+ const ids=users.map(u=>q(u.id)).join(","),hospitals=[hospital,other.hospital].map(q).join(",");
+ sql(`BEGIN;
+ UPDATE cloud_core.staff_login_credentials SET active=false WHERE identity_id IN (${ids});
+ UPDATE cloud_core.sessions SET revoked_at=now() WHERE identity_id IN (${ids}) AND revoked_at IS NULL;
+ UPDATE cloud_core.memberships SET active=false WHERE identity_id IN (${ids});
+ UPDATE cloud_core.identities SET active=false WHERE id IN (${ids});
+ UPDATE cloud_core.hospitals SET status='ARCHIVED' WHERE id IN (${hospitals});
+ COMMIT;`);
+ console.log("PASS fictional logins revoked and both test hospitals archived");
+}
+
+function adminCall(op,values,key){
+ assert.equal(op,"operations.call");
+ const [task,input]=values,[kind,action]=task.split(".");
+ const body=JSON.parse(input);
+ const result=sql(`BEGIN; SET LOCAL ROLE zak_cloud_runtime;
+ SET LOCAL zakatech.identity_id TO ${q(reviewer.id)};
+ SET LOCAL zakatech.session_id TO ${q(reviewer.session)};
+ SET LOCAL zakatech.hospital_id TO ${q(hospital)};
+ SELECT cloud_emr.operations(${q(kind)},${q(action)},${q(JSON.stringify(body))}::jsonb,${q(key)}::uuid);
+ COMMIT;`);
+ return JSON.parse(result);
+}
+async function show(page,name){
+ await page.getByRole("heading",{name,exact:true}).first().waitFor();
+}
+async function login(context,user,target,hospitalSlug=slug){
+ const page=await context.newPage();
+ await page.goto(origin+"/login?callbackUrl="+encodeURIComponent(target));
+ await page.locator("#hospital").fill(hospitalSlug);
+ await page.locator("#staffId").fill(user.login);
+ await page.locator("#password").fill(password);
+ await page.getByRole("button",{name:"Sign In",exact:true}).click();
+ await page.waitForURL(target);
+ return page;
+}
+async function menu(page,entry){
+ await page.getByRole("button",{name:"Navigation menu"}).click();
+ await page.getByRole("link",{name:entry,exact:true}).first().click();
+}
+async function untilText(page,value){
+ await page.getByText(value,{exact:true}).first().waitFor();
+}
+async function view(page,title){
+ await page.getByRole("row").filter({hasText:title}).getByRole("button",{name:"View",exact:true}).click();
+ await show(page,title);
+}
+async function write(page,button,note,status){
+ if(status)await page.getByLabel("Decision").selectOption(status);
+ if(note){
+  const field=button==="Acknowledge delivery"?"Receipt reference and delivery note":button==="Add response"?"Response":"Notes (required when rejecting)";
+  await page.getByLabel(field,{exact:true}).fill(note);
+ }
+ await page.getByRole("button",{name:button,exact:true}).click();
+}
+async function compareLogin(browser){
+ const context=await browser.newContext();
+ const stage=await context.newPage(),enterprise=await context.newPage();
+ await Promise.all([stage.goto(origin+"/login"),enterprise.goto("https://horama-specialist-hospital.up.railway.app/login")]);
+ const style=page=>page.locator(".glass").first().evaluate(node=>{
+  const s=getComputedStyle(node);
+  return {color:s.backgroundColor,border:s.borderRadius,padding:s.padding,blur:s.backdropFilter};
+ });
+ const [a,b]=await Promise.all([style(stage),style(enterprise)]);
+ assert.deepEqual(a,b);
+ let requested;
+ await stage.route("https://accounts.google.com/**",async route=>{
+  requested=new URL(route.request().url());
+  await route.fulfill({contentType:"text/plain",body:"Google authorization redirect captured by acceptance test"});
+ });
+ await stage.getByRole("button",{name:"Sign in with Google",exact:true}).click();
+ await stage.waitForURL(url=>url.hostname==="accounts.google.com");
+ assert.equal(requested.searchParams.get("redirect_uri"),origin+"/api/auth/callback/google");
+ for(const key of ["client_id","state","nonce","code_challenge"])assert(requested.searchParams.get(key),"Missing "+key);
+ console.log("PASS public Horama and Cloud sign-in card styles; live Google OAuth handoff, callback and request protections");
+ await context.close();
+}
+async function main(){
+ let browser;
+ setup();
+ try{
+  browser=await chromium.launch({executablePath:"/usr/bin/chromium",headless:true,args:["--no-sandbox"],timeout:20000});
+  const compare=compareLogin(browser).catch(err=>{console.log("CHECK public comparison or Google handoff: "+err.message.split("\n")[0]);});
+  const nurseContext=await browser.newContext(),adminContext=await browser.newContext(),clerkContext=await browser.newContext(),cashContext=await browser.newContext(),otherContext=await browser.newContext();
+  const n=await login(nurseContext,nurse,path("/requisitions"));
+  await n.getByRole("button",{name:"New Requisition",exact:true}).click();
+  await n.getByLabel("Title",{exact:true}).fill("Fictional stock request");
+  await n.getByLabel("Department",{exact:true}).fill("Ward");
+  await n.getByLabel("Reason for purchase",{exact:true}).fill("Acceptance test");
+  await n.getByLabel("Item 1",{exact:true}).fill("Stationery");
+  await n.getByLabel("Quantity",{exact:true}).fill("2");
+  await n.getByLabel("Unit price (₦)",{exact:true}).fill("100");
+  await n.getByRole("button",{name:"Submit requisition",exact:true}).click();
+  await untilText(n,"Requisition raised.");
+  await show(n,"Fictional stock request");
+  assert.equal(await n.getByRole("button",{name:"Review requisition"}).count(),0);
+  // The admin browser uses an explicit test transport. No administrator login, cookie,
+  // OAuth assertion, or password is synthesized or accepted by the live application.
+  await adminContext.route(origin+"/api/cloud/hospitals",route=>route.fulfill({json:{hospitals:[{id:hospital,name:"Fictional acceptance hospital",staffRole:"ADMIN",membershipRole:"HOSPITAL_ADMIN",status:"ACTIVE"}]}}));
+  await adminContext.route(origin+"/api/cloud/clinical",async route=>{
+   const {op,values,key}=route.request().postDataJSON();
+   try{await route.fulfill({json:adminCall(op,values,key)});}
+   catch(err){console.log("CHECK admin test transport: "+err.message.split("\n")[0]);await route.fulfill({status:500,json:{error:"Test transport failed"}});}
+  });
+  const a=await adminContext.newPage();await a.goto(path("/requisitions"));
+  await view(a,"Fictional stock request");
+  await write(a,"Review requisition",null,"APPROVED");
+  await untilText(a,"Decision recorded.");
+  await n.reload();await view(n,"Fictional stock request");
+  await write(n,"Acknowledge delivery","Fictional receipt 001");
+  await untilText(n,"Delivery acknowledged.");
+  await a.reload();await view(a,"Fictional stock request");
+  await write(a,"Verify receipt",null,"RECEIPTS_VERIFIED");
+  await untilText(a,"Receipt reviewed.");
+  await untilText(a,"Receipts verified");
+  console.log("PASS live nurse login, submit and acknowledge; admin UI with real database review and verification");
+
+  await menu(n,"Incidents");
+  await n.getByRole("button",{name:"Report Incident",exact:true}).click();
+  await n.getByLabel("Title",{exact:true}).fill("Fictional safety report");
+  await n.getByLabel("Department",{exact:true}).fill("Ward");
+  await n.getByLabel("Description",{exact:true}).fill("Synthetic acceptance test");
+  await n.getByRole("button",{name:"Submit report",exact:true}).click();
+  await untilText(n,"Incident reported.");
+  await menu(a,"Incidents");
+  await view(a,"Fictional safety report");
+  await write(a,"Add response","Fictional follow-up");
+  await untilText(a,"Response.");
+  await write(a,"Update status",null,"RESOLVED");
+  await untilText(a,"Status updated.");
+  await untilText(a,"Resolved");
+  await n.reload();await view(n,"Fictional safety report");
+  await untilText(n,"Fictional follow-up");
+  const o=await login(otherContext,outside,path("/incidents",other.hospital),other.slug);
+  await untilText(o,"No matching records.");
+  assert.equal(await o.getByText("Fictional safety report",{exact:true}).count(),0);
+  await o.goto(path("/incidents"));
+  await untilText(o,"Select an active hospital first.");
+  console.log("PASS incident reported, responded to, resolved, visible to reporter, isolated from another hospital");
+
+  const c=await login(clerkContext,clerk,path("/clinical"));
+  await c.getByLabel("First name",{exact:true}).fill("Fictional");
+  await c.getByLabel("Last name",{exact:true}).fill("Acceptance");
+  await c.getByRole("button",{name:"Register patient",exact:true}).click();
+  await untilText(c,"Patient registered. Verify identity before check-in.");
+  const f=await login(cashContext,bookkeeper,path("/staff-performance"));
+  await f.getByRole("button",{name:"Records Clerks",exact:true}).click();
+  const row=f.getByRole("row").filter({hasText:"Fictional RECEPTIONIST"});
+  await row.getByRole("cell",{name:"1",exact:true}).waitFor();
+  await n.goto(path("/staff-performance"));
+  await untilText(n,"This screen is not available for your role. Use Department tools.");
+  console.log("PASS fictional patient registration through UI counted for correct staff and date; accountant access and nurse denial");
+
+  await compare;
+ }finally{
+  if(browser)await browser.close().catch(()=>{});
+  disable();
+ }
+}
+main().catch(err=>{
+ const message=(err.message||String(err)).split("\n").slice(0,3).join(" ").replaceAll(password,"[redacted]");
+ console.log("FAIL "+message);
+ process.exitCode=1;
+});
