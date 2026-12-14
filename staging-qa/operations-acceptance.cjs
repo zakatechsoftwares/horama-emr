@@ -62,14 +62,21 @@ function disable(){
 }
 
 function adminCall(op,values,key){
- assert.equal(op,"operations.call");
- const [task,input]=values,[kind,action]=task.split(".");
- const body=JSON.parse(input);
+ const [task,input]=values;
+ let query;
+ if(op==="operations.call"){
+  const [kind,action]=task.split(".");
+  query=`cloud_emr.operations(${q(kind)},${q(action)},${q(input)}::jsonb,${q(key)}::uuid)`;
+ }else if(op==="horama.incidents"){
+  query=`cloud_emr.horama_incidents(${task?q(task):"NULL"}::uuid)`;
+ }else if(op==="setup.list"||op==="setup.save"){
+  query=`cloud_emr.hospital_setup(${q(op==="setup.list"?"list":task)},${q(input||"{}")}::jsonb,${q(key)}::uuid)`;
+ }else throw Error("Unmapped fictional operations request");
  const result=sql(`BEGIN; SET LOCAL ROLE zak_cloud_runtime;
  SET LOCAL zakatech.identity_id TO ${q(reviewer.id)};
  SET LOCAL zakatech.session_id TO ${q(reviewer.session)};
  SET LOCAL zakatech.hospital_id TO ${q(hospital)};
- SELECT cloud_emr.operations(${q(kind)},${q(action)},${q(JSON.stringify(body))}::jsonb,${q(key)}::uuid);
+ SELECT ${query};
  COMMIT;`);
  return JSON.parse(result);
 }
@@ -268,6 +275,31 @@ async function main(){
   assert.equal(await a.getByRole("link",{name:"Manage Staff",exact:true}).getAttribute("href"),"/hospital?section=staff&hospital="+hospital);
   assert.equal(await a.getByRole("link",{name:"💲 Service Prices",exact:true}).getAttribute("href"),"/setup?section=services&hospital="+hospital);
   console.log("PASS shared Horama admin dashboard rendered with Cloud staff data, protected actions and scoped links");
+  await adminContext.route(origin+"/api/cloud/clinical",async route=>{
+   const {op,values,key}=route.request().postDataJSON();
+   try{await route.fulfill({json:adminCall(op,values,key)});}
+   catch(e){console.log("CHECK Horama fixture adapter: "+e.message.split("\n")[0]);await route.fulfill({status:500,json:{error:"Fixture operation failed"}});}
+  });
+  await a.goto(path("/admin/theater-rooms"));
+  await show(a,"Theater Rooms");
+  await a.getByRole("button",{name:/Add Room/}).click();
+  await a.getByPlaceholder("e.g. Theater 1",{exact:true}).fill("Fictional Theater");
+  await a.locator(".modal-content input").nth(1).fill("Fictional room description");
+  await a.getByRole("button",{name:/Create Room/}).click();
+  await untilText(a,"Fictional room description");
+  await a.getByRole("button",{name:"Deactivate",exact:true}).click();
+  await a.getByRole("button",{name:"Activate",exact:true}).waitFor();
+  await a.getByRole("button",{name:"Edit",exact:true}).click();
+  await a.locator(".modal-content input").nth(1).fill("Updated fictional room description");
+  await a.getByRole("button",{name:/Save Changes/}).click();
+  await untilText(a,"Updated fictional room description");
+  await a.goto(path("/admin/incidents"));
+  await show(a,"Incident Management");
+  await a.getByRole("row").filter({hasText:"Fictional safety report"}).getByRole("button",{name:"View & Respond",exact:true}).click();
+  await a.getByPlaceholder("Type an official response...").fill("Response from the shared Horama page");
+  await a.getByRole("button",{name:"Post Official Response",exact:true}).click();
+  await untilText(a,"Response from the shared Horama page");
+  console.log("PASS shared Horama theater and incidents screens saved live Cloud fixture changes");
   await compare;
  }finally{
   if(browser)await browser.close().catch(()=>{});
