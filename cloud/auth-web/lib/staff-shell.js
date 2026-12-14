@@ -72,7 +72,7 @@ const ROLE_WORKSPACE_LINKS={
 };
 
 const ADMIN_NAV=[
- ["/hospital","Dashboard","🏠"],
+ ["/admin","Dashboard","🏠"],
  ["/hospital?section=staff","Staff Users","👥"],
  ["/setup?section=services","Service Prices","💲"],
  ["/departments?op=config.list","HMO Companies","🏥"],
@@ -138,7 +138,7 @@ function useMember(staff,hospital){
 export function RoleNav(){return null;}
 const hover=()=>typeof window!=="undefined"&&window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 769px)").matches;
 // Staff layout matching the Enterprise app: a slide-out sidebar (opens on hover or the ☰ button) and a sticky top bar.
-export function Shell({title,subtitle,staff,hospital,navSection,children}){
+export function Shell({title,subtitle,staff,hospital,navSection,nativePage=false,children}){
  const member=useMember(staff,hospital),[open,setOpen]=useState(false),[today,setToday]=useState("");
  useEffect(()=>setToday(new Date().toLocaleDateString("en-GB",{timeZone:"Africa/Lagos",weekday:"short",day:"numeric",month:"short",year:"numeric"})),[]);
  const here=usePathname(),[search,setSearch]=useState("");
@@ -193,7 +193,7 @@ export function Shell({title,subtitle,staff,hospital,navSection,children}){
     <div className="topbar-time">{today}</div>
     {member&&<div className="avatar" title={roleLabel(member.staffRole)}>{roleLabel(member.staffRole).charAt(0)}</div>}
    </header>
-   <main className="page-content">{children}</main>
+   <main className={nativePage?undefined:"page-content"}>{children}</main>
   </div>
  </div>;
 }

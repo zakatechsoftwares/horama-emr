@@ -272,3 +272,15 @@
 .table-scroll-container .emr-table thead th { top: 0; }
 #patient-search, #appointments { scroll-margin-top: calc(var(--header-height) + 16px); }
 @media (max-width: 768px) { .reception-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+
+.btn-danger {
+  background: rgba(239,68,68,0.15);
+  color: var(--red-400);
+  border: 1px solid rgba(239,68,68,0.2);
+}
+
+.btn-danger:hover { background: rgba(239,68,68,0.25); }
+
+.badge-red    { background: rgba(239,68,68,0.15);   color: var(--red-400);    }
+
+.btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
