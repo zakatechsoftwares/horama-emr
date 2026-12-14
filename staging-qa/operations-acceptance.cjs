@@ -69,6 +69,8 @@ function adminCall(op,values,key){
   query=`cloud_emr.operations(${q(kind)},${q(action)},${q(input)}::jsonb,${q(key)}::uuid)`;
  }else if(op==="horama.incidents"){
   query=`cloud_emr.horama_incidents(${task?q(task):"NULL"}::uuid)`;
+ }else if(op==="office.call"){
+  query=`cloud_emr.staff_office(${q(task)},${q(input)}::jsonb,${q(key)}::uuid)`;
  }else if(op==="setup.list"||op==="setup.save"){
   query=`cloud_emr.hospital_setup(${q(op==="setup.list"?"list":task)},${q(input||"{}")}::jsonb,${q(key)}::uuid)`;
  }else throw Error("Unmapped fictional operations request");
@@ -180,7 +182,7 @@ async function main(){
   await a.locator("tbody").getByText("Receipts verified",{exact:true}).waitFor();
   console.log("PASS live nurse login, submit and acknowledge; admin UI with real database review and verification");
 
-  await menu(n,"Incidents");
+  await n.goto(path("/incidents"));
   await n.getByRole("button",{name:"Report Incident",exact:true}).click();
   await n.getByLabel("Title",{exact:true}).fill("Fictional safety report");
   await n.getByLabel("Department",{exact:true}).fill("Ward");
@@ -273,7 +275,7 @@ async function main(){
   const restricted=a.getByRole("row").filter({hasText:"Fictional Admin"}).getByRole("button",{name:"Deactivate",exact:true});
   assert.equal(await restricted.isDisabled(),true);
   assert.equal(await a.getByRole("link",{name:"Manage Staff",exact:true}).getAttribute("href"),"/hospital?section=staff&hospital="+hospital);
-  assert.equal(await a.getByRole("link",{name:"💲 Service Prices",exact:true}).getAttribute("href"),"/setup?section=services&hospital="+hospital);
+  assert.equal(await a.getByRole("link",{name:"💲 Service Prices",exact:true}).getAttribute("href"),"/admin/services?hospital="+hospital);
   console.log("PASS shared Horama admin dashboard rendered with Cloud staff data, protected actions and scoped links");
   await adminContext.route(origin+"/api/cloud/clinical",async route=>{
    const {op,values,key}=route.request().postDataJSON();
@@ -302,6 +304,39 @@ async function main(){
   await a.getByRole("button",{name:"Post Official Response",exact:true}).click();
   await untilText(a,"Response from the shared Horama page");
   console.log("PASS shared Horama theater and incidents screens saved live Cloud fixture changes");
+  await n.goto(path("/staff/incidents"));
+  await show(n,"Incident Reports");
+  await n.getByRole("button",{name:"Report Incident",exact:true}).click();
+  await n.getByPlaceholder("Brief summary of the incident").fill("Shared-page incident");
+  await n.getByPlaceholder("Provide a detailed description of what happened...").fill("Fictional incident for verification.");
+  await n.getByRole("button",{name:"Submit Incident",exact:true}).click();
+  await n.getByRole("row").filter({hasText:"Shared-page incident"}).waitFor();
+  await o.goto(path("/staff/incidents",other.hospital));
+  await untilText(o,"You have not reported any incidents.");
+  assert.equal(await o.getByText("Shared-page incident",{exact:true}).count(),0);
+
+  await n.goto(path("/staff/handovers"));
+  await show(n,"Shift Handovers");
+  await n.getByRole("button",{name:"Create Handover",exact:true}).click();
+  await n.getByPlaceholder(/Patient in Bed 4/).fill("Fictional handover from the shared Horama page.");
+  await n.getByRole("button",{name:"Submit Handover",exact:true}).click();
+  await untilText(n,"Fictional handover from the shared Horama page.");
+  await a.goto(path("/admin/handovers"));
+  await show(a,"Facility Handovers");
+  await untilText(a,"Fictional handover from the shared Horama page.");
+
+  await a.goto(path("/admin/services"));
+  await show(a,"Service Prices");
+  await a.getByRole("button",{name:/Add Service/}).click();
+  await a.getByPlaceholder("e.g. Malaria RDT").fill("Fictional shared service");
+  await a.getByPlaceholder("e.g. LAB-001").fill("QA-001");
+  await a.locator(".modal-content input[type=number]").fill("100");
+  await a.getByPlaceholder("Brief service details...").fill("Fictional service description");
+  await a.getByRole("button",{name:"Create Service",exact:true}).click();
+  const serviceRow=a.getByRole("row").filter({hasText:"Fictional shared service"});
+  await serviceRow.getByText("QA-001",{exact:true}).waitFor();
+  assert.equal(await serviceRow.getByRole("button",{name:"Delete",exact:true}).count(),0);
+  console.log("PASS shared Horama staff incidents, staff and admin handovers, and service prices with real staging fixtures");
   await compare;
  }finally{
   if(browser)await browser.close().catch(()=>{});
