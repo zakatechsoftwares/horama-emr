@@ -60,6 +60,10 @@ ON CONFLICT (hospital_id,email) DO UPDATE SET "passwordHash"=EXCLUDED."passwordH
 psql(`INSERT INTO cloud_emr.users(hospital_id,id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt")
  VALUES('${demo}','horama-first-admin','HZ-FIRST-ADMIN','first.admin@zakatech-demo.test','DISABLED-NOT-A-PASSWORD-HASH','Funmi','First Admin (fictional)','ADMIN',now())
  ON CONFLICT (hospital_id,email) DO NOTHING;`);
+// A fictional administrator for testing set-up emails: Resend's test inbox, so no real person gets mail.
+psql(`INSERT INTO cloud_emr.users(hospital_id,id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt")
+ VALUES('${demo}','horama-email-test','HZ-EMAIL-TEST','delivered@resend.dev','DISABLED-NOT-A-PASSWORD-HASH','Eze','Email Test (fictional)','ADMIN',now())
+ ON CONFLICT (hospital_id,email) DO NOTHING;`);
 console.log("Fictional Enterprise staff:",psql(`SELECT string_agg(email,' ' ORDER BY email) FROM cloud_emr.users WHERE hospital_id='${demo}' AND email LIKE '%@zakatech-demo.test'`));
 
 // The Enterprise login must see exactly the demo hospital's rows when it names that hospital.
