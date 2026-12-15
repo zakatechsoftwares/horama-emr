@@ -5,9 +5,9 @@ Agreed order (owner, Claude, ChatGPT — 15 Dec 2026). Tick items in `PROJECT_ST
 1. **Tidy staging** — ✅ `emr-backend` and its `Postgres` (with its volume) deleted 15 Dec, owner-approved.
    Still to consider: turning `cloud-staging-init` into a one-off task.
 2. **One Cloud branch** — ✅ done 15 Dec: `saas-platform`, CI green, all Cloud services deploy from it.
-3. **Subscriptions on the Horama screens** — `cloud-horama-api` checks the hospital's plan;
-   expired or suspended hospitals see a renewal message instead of signing in; Monnify payment and
-   webhook reconciliation; renewal reminders.
+3. **Subscriptions on the Horama screens** — ✅ on staging 15 Dec (sandbox): 14-day trial, read-only
+   when unpaid, self-service sign-up, setup fee, Pay button, immediate activation, repeat-trial guard.
+   Still to do: live Monnify keys (owner approval); optional phone code, CAC/licence number and trial limits.
 4. **Per-hospital file storage** — so patient documents, receipts and operation-note files work
    on Cloud without mixing hospitals.
 5. **Move the remaining portal pages** (hospital profile/logo, plan, onboarding) into the Horama
