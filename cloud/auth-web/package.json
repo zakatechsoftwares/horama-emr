@@ -1,0 +1,15 @@
+{
+  "name": "zakatech-cloud-auth-candidate",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "node build-horama.cjs && next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "next-auth": "4.24.15",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  }
+}

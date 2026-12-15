@@ -1,0 +1,46 @@
+FROM postgres:18-bookworm
+RUN cat > /dr.sh <<'RUN'
+#!/bin/bash
+set -euo pipefail
+umask 077
+test "$RAILWAY_SERVICE_ID" = "ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9"
+test "$RAILWAY_ENVIRONMENT_ID" = "8191156f-0889-4eac-b9ef-3872603d7832"
+test "$CLOUD_STAGING_PRIVATE_HOST" = "postgres-n8lf.railway.internal"
+tmp=$(mktemp -d)
+trap 'pg_ctl -D "$tmp/db" -m fast stop >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+src(){ PGPASSWORD="$DB_PASS" PGHOST="$CLOUD_STAGING_PRIVATE_HOST" PGPORT=5432 PGDATABASE=zakatech_cloud_staging PGUSER=postgres PGSSLMODE=require "$@"; }
+check="select count(*) from cloud_core.hospitals; select count(*) from cloud_emr.patients; select count(*) from cloud_core.subscriptions; select count(*) from cloud_core.auth_bindings;select count(*) from cloud_core.memberships; select count(*) from cloud_emr.visits; select count(*) from cloud_core.subscription_receipts;"
+check="$check select count(*) from cloud_core.facility_applications; select count(*) from cloud_emr.encounters where status='LOCKED'; select count(*) from cloud_emr.investigations where status='COMPLETED'; select count(*) from cloud_core.platform_plan_versions; select count(*) from cloud_core.staff_login_credentials where active;"
+src psql -XAt -v ON_ERROR_STOP=1 -c "$check" > "$tmp/before"
+src pg_dump -Fc --no-publications --no-subscriptions -n cloud_core -n cloud_emr -f "$tmp/archive"
+src psql -XAt -c "select format('CREATE ROLE %I NOLOGIN;',rolname) from pg_roles where rolname LIKE 'zak_%'" > "$tmp/roles"
+src psql -XAt -v ON_ERROR_STOP=1 -c "select format('GRANT %I TO %I;',r.rolname,m.rolname) from pg_auth_members x join pg_roles r on x.roleid=r.oid join pg_roles m on x.member=m.oid where starts_with(r.rolname,'zak_') and starts_with(m.rolname,'zak_')" >> "$tmp/roles"
+unset DB_PASS
+initdb -D "$tmp/db" --auth-local=trust --auth-host=reject >/dev/null
+pg_ctl -D "$tmp/db" -o "-c listen_addresses='' -c unix_socket_directories=$tmp" -l "$tmp/log" -w start
+export PGHOST="$tmp" PGDATABASE=postgres PGUSER=postgres
+psql -Xq -v ON_ERROR_STOP=1 -f "$tmp/roles"
+pg_restore --exit-on-error -d postgres "$tmp/archive"
+psql -XAt -v ON_ERROR_STOP=1 -c "$check" > "$tmp/after"
+cmp "$tmp/before" "$tmp/after"
+echo "PASS isolated logical restore: hospitals patients subscriptions bindings memberships visits receipts"
+cat "$tmp/after"
+psql -XqAt -v ON_ERROR_STOP=1 <<'SQL'
+SELECT 'tables_without_rls='||count(*) FROM pg_class c JOIN pg_namespace n on n.oid=c.relnamespace WHERE n.nspname in ('cloud_core','cloud_emr') and relkind='r' AND NOT relrowsecurity;
+SELECT 'tables_without_forced_rls='||count(*) FROM pg_class c JOIN pg_namespace n on n.oid=c.relnamespace WHERE n.nspname in ('cloud_core','cloud_emr') and relkind='r' AND NOT relforcerowsecurity;
+SELECT 'public_definer_functions='||count(*) FROM pg_proc p JOIN pg_namespace n on n.oid=p.pronamespace WHERE n.nspname in ('cloud_core','cloud_emr') AND p.prosecdef AND has_function_privilege('public',p.oid,'execute');
+DO $verify$ BEGIN
+ IF EXISTS(SELECT 1 FROM pg_roles WHERE starts_with(rolname,'zak_') AND (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole)) THEN RAISE EXCEPTION 'Privileged application role'; END IF;
+ IF has_table_privilege('zak_staging_auth','cloud_emr.patients','SELECT') OR has_table_privilege('zak_ops_provision','cloud_emr.patients','SELECT') OR has_table_privilege('zak_staging_runtime','cloud_core.staff_login_credentials','SELECT') OR has_function_privilege('zak_staging_runtime','cloud_core.ops_queue(uuid,uuid)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected direct access'; END IF;
+END $verify$;
+BEGIN;
+SET LOCAL SESSION AUTHORIZATION zak_staging_runtime;
+SELECT 1/((count(*)=0)::int) FROM cloud_core.memberships;
+SET LOCAL SESSION AUTHORIZATION zak_ops_provision;
+DO $verify$ BEGIN PERFORM cloud_core.ops_queue(gen_random_uuid(),gen_random_uuid());RAISE EXCEPTION 'Invalid operator session accepted'; EXCEPTION WHEN invalid_authorization_specification OR insufficient_privilege THEN NULL;END $verify$;
+ROLLBACK;
+SELECT 'PASS restored role boundaries';
+SQL
+RUN
+USER postgres
+ENTRYPOINT ["bash","/dr.sh"]

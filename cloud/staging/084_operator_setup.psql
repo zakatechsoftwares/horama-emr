@@ -1,0 +1,48 @@
+BEGIN;
+CREATE ROLE zak_ops_auth LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_cloud_auth PASSWORD :'auth_scram';
+CREATE ROLE zak_ops_provision LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_cloud_provision PASSWORD :'provision_scram';
+GRANT CONNECT ON DATABASE zakatech_cloud_staging TO zak_ops_auth,zak_ops_provision;
+SELECT i.id AS tenant,gen_random_uuid() AS operator FROM cloud_core.identities i JOIN cloud_core.auth_bindings b ON b.identity_id=i.id WHERE i.email='zakatechsoftware@gmail.com' AND i.active AND b.issuer='https://zakatech-hms.up.railway.app' AND b.subject ~ '^google:[0-9]+$' \gset
+INSERT INTO cloud_core.platform_operators(id,email,billing_enabled,overview_enabled) VALUES(:'operator','zakatechsoftware@gmail.com',true,true);
+INSERT INTO cloud_core.auth_issuers(issuer) VALUES('https://cloud-operator-staging.up.railway.app');
+INSERT INTO cloud_core.auth_bindings(issuer,subject,operator_id) VALUES('https://cloud-operator-staging.up.railway.app','tenant:'||:'tenant',:'operator');
+SET LOCAL ROLE zak_cloud_owner;
+CREATE FUNCTION cloud_core.ops_eligible(person uuid,sid uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
+ SELECT session_user='zak_ops_auth' AND EXISTS(SELECT 1 FROM cloud_core.sessions s JOIN cloud_core.identities i ON i.id=s.identity_id JOIN cloud_core.auth_bindings b ON b.subject='tenant:'||i.id::text AND b.issuer='https://cloud-operator-staging.up.railway.app' JOIN cloud_core.platform_operators o ON o.id=b.operator_id AND o.email=i.email WHERE s.id=sid AND i.id=person AND i.active AND o.active AND s.revoked_at IS NULL AND s.expires_at>now() AND s.created_at>now()-interval '5 minutes')
+$$;
+REVOKE ALL ON FUNCTION cloud_core.ops_eligible(uuid,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cloud_core.ops_eligible(uuid,uuid) TO zak_ops_auth;
+CREATE OR REPLACE FUNCTION cloud_core.exchange_verified_assertion(p_issuer text,p_subject text,p_email text,p_assertion text,p_kind text,p_mfa boolean,p_invite_hash text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
+DECLARE b cloud_core.auth_bindings%ROWTYPE; inv cloud_core.auth_invitations%ROWTYPE; principal uuid; sid uuid:=gen_random_uuid(); expires timestamptz;
+BEGIN
+ IF (p_kind='OPERATOR') IS DISTINCT FROM (session_user='zak_ops_auth') THEN RAISE EXCEPTION 'Wrong exchange service' USING ERRCODE='42501';END IF;
+ IF NOT cloud_core.auth_connection() THEN RAISE EXCEPTION 'Authentication connection required' USING ERRCODE='42501';END IF;
+ IF coalesce(p_kind,'') NOT IN ('TENANT','OPERATOR') OR p_mfa IS NULL OR length(coalesce(p_subject,'')) NOT BETWEEN 1 AND 250 OR length(coalesce(p_assertion,'')) NOT BETWEEN 1 AND 250 OR p_email IS NULL OR p_email<>lower(trim(p_email)) OR length(p_email) NOT BETWEEN 3 AND 254 OR NOT EXISTS(SELECT 1 FROM cloud_core.auth_issuers WHERE issuer=p_issuer AND active) OR (p_invite_hash IS NOT NULL AND p_invite_hash !~ '^[0-9a-f]{64}$') THEN RAISE EXCEPTION 'Verified assertion required' USING ERRCODE='28000';END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('cloud:assertion:'||p_issuer||':'||p_subject,0));
+ IF p_invite_hash IS NOT NULL THEN
+  IF p_kind<>'TENANT' THEN RAISE EXCEPTION 'Invitation not valid' USING ERRCODE='28000';END IF;
+  SELECT * INTO inv FROM cloud_core.auth_invitations WHERE token_hash=p_invite_hash AND issuer=p_issuer AND revoked_at IS NULL AND consumed_at IS NULL AND expires_at>clock_timestamp();
+  IF NOT FOUND THEN RAISE EXCEPTION 'Invitation not valid' USING ERRCODE='28000';END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('cloud:identity-binding:'||inv.identity_id::text,0));
+  SELECT * INTO inv FROM cloud_core.auth_invitations WHERE id=inv.id AND revoked_at IS NULL AND consumed_at IS NULL AND expires_at>clock_timestamp();
+  IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM cloud_core.identities WHERE id=inv.identity_id AND active AND email=p_email) OR NOT EXISTS(SELECT 1 FROM cloud_core.memberships WHERE identity_id=inv.identity_id AND hospital_id=inv.hospital_id AND active) OR (SELECT count(*) FROM cloud_core.memberships WHERE identity_id=inv.identity_id AND active)<>1 OR EXISTS(SELECT 1 FROM cloud_core.auth_bindings WHERE identity_id=inv.identity_id OR (issuer=p_issuer AND subject=p_subject)) THEN RAISE EXCEPTION 'Invitation identity review required' USING ERRCODE='28000';END IF;
+  INSERT INTO cloud_core.auth_bindings(issuer,subject,identity_id) VALUES(p_issuer,p_subject,inv.identity_id);
+  UPDATE cloud_core.auth_invitations SET consumed_at=clock_timestamp() WHERE id=inv.id;
+ END IF;
+ SELECT * INTO b FROM cloud_core.auth_bindings WHERE issuer=p_issuer AND subject=p_subject;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Unbound identity' USING ERRCODE='28000';END IF;
+ IF p_kind='TENANT' THEN
+  IF b.identity_id IS NULL OR NOT EXISTS(SELECT 1 FROM cloud_core.identities WHERE id=b.identity_id AND active AND email=p_email) OR NOT EXISTS(SELECT 1 FROM cloud_core.memberships m JOIN cloud_core.hospitals h ON h.id=m.hospital_id WHERE m.identity_id=b.identity_id AND m.active AND h.status IN ('ACTIVE','SUSPENDED','PROVISIONING')) THEN RAISE EXCEPTION 'Identity unavailable' USING ERRCODE='28000';END IF;
+  principal:=b.identity_id;expires:=clock_timestamp()+interval '15 minutes';
+  INSERT INTO cloud_core.sessions(id,identity_id,expires_at) VALUES(sid,principal,expires);
+ ELSE
+  IF NOT p_mfa OR b.operator_id IS NULL OR NOT EXISTS(SELECT 1 FROM cloud_core.platform_operators WHERE id=b.operator_id AND active AND email=p_email) THEN RAISE EXCEPTION 'MFA operator binding required' USING ERRCODE='28000';END IF;
+  principal:=b.operator_id;expires:=clock_timestamp()+interval '5 minutes';
+  INSERT INTO cloud_core.platform_operator_sessions(id,operator_id,expires_at) VALUES(sid,principal,expires);
+ END IF;
+ INSERT INTO cloud_core.auth_exchange_events(issuer,assertion_id,subject,session_id,kind,mfa_attested) VALUES(p_issuer,p_assertion,p_subject,sid,p_kind,p_mfa);
+ RETURN jsonb_build_object('principalId',principal,'sessionId',sid,'expiresAt',expires,'kind',p_kind);
+END $$;
+RESET ROLE;
+SELECT 'ROLE SETUP VERIFIED' FROM cloud_core.platform_operators WHERE id=:'operator';
+COMMIT;

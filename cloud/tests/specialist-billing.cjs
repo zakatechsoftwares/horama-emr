@@ -1,0 +1,51 @@
+const assert=require("node:assert/strict"),{randomBytes,randomUUID}=require("node:crypto"),jwt=require("jsonwebtoken");
+const {PrismaClient}=require("../prisma/generated"),{createFrontDesk}=require("../server/front-desk.cjs"),{createRegistrationBilling}=require("../server/registration-billing.cjs"),{ISSUER,AUDIENCE}=require("../server/tenant-context.cjs");
+const runtime=new URL(process.env.CLOUD_PRISMA_URL||"");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.CLOUD_DISPOSABLE_CI!=="true"||runtime.hostname!=="127.0.0.1"||runtime.port!=="5432"||runtime.pathname!=="/zakatech_cloud_ci"||runtime.username!=="zak_ci_runtime"||runtime.searchParams.get("schema")!=="cloud_emr")throw Error("Disposable Cloud CI only");
+const db=new PrismaClient({datasourceUrl:runtime.toString()}),secret=randomBytes(48).toString("hex"),desk=createFrontDesk(db,{secret}),billing=createRegistrationBilling(db,{secret});
+const A="10000000-0000-4000-8000-000000000001",B="10000000-0000-4000-8000-000000000002";
+function actor(n,hospitalId){const sub="20000000-0000-4000-8000-0000000000"+n,jti="30000000-0000-4000-8000-0000000000"+n;return {hospitalId,sub,jti,authorization:"Bearer "+jwt.sign({sub,jti},secret,{algorithm:"HS256",issuer:ISSUER,audience:AUDIENCE,expiresIn:600})};}
+async function direct(a,fn){return db.$transaction(async tx=>{await tx.$queryRaw`SELECT set_config('zakatech.hospital_id',${a.hospitalId},true),set_config('zakatech.identity_id',${a.sub},true),set_config('zakatech.session_id',${a.jti},true)`;return fn(tx);});}
+const {createClinicalWorkflow}=require("../server/clinical-workflow.cjs"),clinical=createClinicalWorkflow(db,{secret});
+const {createHmoConsultation}=require("../server/hmo-consultation.cjs"),insured=createHmoConsultation(db,{secret});
+const {createOrthopaedics}=require("../server/orthopaedics.cjs"),ortho=createOrthopaedics(db,{secret});
+const {createHmoConfiguration}=require("../server/hmo-configuration.cjs"),hmo=createHmoConfiguration(db,{secret});
+const {createHmoEligibility}=require("../server/hmo-eligibility.cjs"),elig=createHmoEligibility(db,{secret});
+const {createHmoTariffs}=require("../server/hmo-tariffs.cjs"),tariff=createHmoTariffs(db,{secret});
+const {createHmoClaims}=require("../server/hmo-claims.cjs"),claims=createHmoClaims(db,{secret});
+const {createSpecialistBilling}=require("../server/specialist-billing.cjs"),sp=createSpecialistBilling(db,{secret});
+async function main(){
+ const admin=actor(96,A),adminB=actor(82,B),staff=actor(81,A),doc=actor(92,A),nurse=actor(90,A),therapist=actor(97,A),cash=actor(86,A),cashB=actor(87,B);
+ const plan=(await hmo.list(admin)).plans[0],date=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+ await sp.map(admin,"PHYSIO","SESSION","physio-service-a");
+ const imp=(await direct(admin,tx=>tx.$queryRaw`SELECT cloud_emr.ci_specialist_implant() AS result`))[0].result;
+ await sp.map(admin,"IMPLANT",imp.item,"implant-service-a");
+ await assert.rejects(()=>sp.review(admin,"IMPLANT",imp.use,"SYN-REVIEW","Synthetic",false),x=>x.status===400);
+ const is=await sp.review(admin,"IMPLANT",imp.use,"SYN-IMPLANT-REVIEW","Synthetic separate charge review",true);
+ await assert.rejects(()=>sp.review(admin,"IMPLANT",imp.use,"SYN-REVIEW","Synthetic",true),x=>x.status===409);
+ const ci=await sp.cash(admin,is.id,true);assert.equal(ci.amount,"1000.00");
+ await assert.rejects(()=>sp.cash(admin,is.id,true),x=>x.status===409);
+ await assert.rejects(()=>sp.settle(cashB,ci.invoiceId,"1000.00",randomUUID()),x=>x.status===404);
+ const cr=randomUUID();await sp.settle(cash,ci.invoiceId,"1000.00",cr);assert.equal((await sp.settle(cash,ci.invoiceId,"1000.00",cr)).replayed,true);
+ const p=await desk.register(staff,{firstName:"Fictional",lastName:"InsuredRehabilitation"});
+ const e=await elig.enrol(staff,p.id,plan.id,{membershipNo:"SYN-66",memberSuffix:"",relationship:"PRINCIPAL",principalId:null,validFrom:date(-2),validUntil:date(30)});
+ await elig.verify(staff,e.id,{decision:"VERIFIED",source:"MANUAL",reference:"SYN-66-V",notes:"Synthetic",validUntil:date(5)});
+ await tariff.configure(admin,plan.id,"physio-service-a",{effectiveFrom:date(-1),effectiveUntil:date(15),gross:"500.00",covered:"400.00",copay:"100.00",authorizationRequired:true,contractReference:"SYN-66-T"});
+ const a=await elig.request(staff,e.id,"physio-service-a","Synthetic",randomUUID());await elig.decision(admin,a.id,{decision:"APPROVED",reference:"SYN-66-A",notes:"Synthetic",expiresAt:new Date(Date.now()+86400000).toISOString()});
+ const v=await desk.checkIn(staff,{patientId:p.id,registrationServiceId:"free-a"});await clinical.triage(nurse,v.id,{systolic:120,diastolic:80,pulse:72,respiratoryRate:16,temperature:36.8,spo2:98});
+ const enc=(await clinical.start(doc,v.id)).encounterId;await clinical.save(doc,enc,{history:"Synthetic",plan:"Synthetic"});
+ const r=await ortho.refer(doc,enc,"physio-a",{goals:"Synthetic",precautions:"Synthetic"},date(5),randomUUID());
+ await insured.complete(doc,enc,"consult-a","Synthetic");
+ const session=await ortho.session(therapist,r.id,{exercises:"Synthetic",progress:"Synthetic",painScore:0},new Date().toISOString(),randomUUID());
+ await assert.rejects(()=>sp.review(adminB,"PHYSIO",session.id,"SYN-REF","Synthetic",true),x=>x.status===404);
+ const s=await sp.review(admin,"PHYSIO",session.id,"SYN-REF","Synthetic separate session charge",true);
+ await assert.rejects(()=>sp.cash(admin,s.id,true),x=>x.status===409);
+ const i=await sp.issue(admin,s.id,e.id,a.id,true);assert.equal(i.covered,"400.00");
+ await assert.rejects(()=>sp.issue(admin,s.id,e.id,a.id,true),x=>x.status===409);
+ await sp.copay(cash,i.invoiceId,"100.00",randomUUID());
+ const c=await claims.draft(admin,i.invoiceId,e.id,"Synthetic source","Synthetic");assert.equal(c.amount,"400.00");
+ await claims.stage(admin,c.id,"SUBMITTED","SYN-66-S","Synthetic");await claims.stage(admin,c.id,"APPROVED","SYN-66-APP","Synthetic","400.00");
+ await claims.settle(cash,c.id,"400.00","SYN-66-BANK","Synthetic",randomUUID());assert.equal((await claims.read(staff,c.id)).status,"PAID");
+ console.log("[cloud-specialist-billing] PASS actual implant cash charge and insured physiotherapy claim");
+}
+main().catch(e=>{console.error(e.stack);process.exitCode=1;}).finally(()=>db.$disconnect());

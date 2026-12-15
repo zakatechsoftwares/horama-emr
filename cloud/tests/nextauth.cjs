@@ -1,0 +1,51 @@
+const assert=require("node:assert/strict"),{randomBytes,randomUUID}=require("node:crypto"),jwt=require("jsonwebtoken");
+const {PrismaClient}=require("@prisma/client");
+const {createProvisioning,ISSUER,AUDIENCE}=require("../server/provisioning.cjs");
+const {ISSUER:TI,AUDIENCE:TA}=require("../server/tenant-context.cjs");
+const u=new URL(process.env.CLOUD_CI_PROVISION_URL||""),r=new URL(process.env.CLOUD_CI_RUNTIME_URL||""),c=new URL(process.env.CLOUD_CI_CONTROL_URL||"");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.CLOUD_DISPOSABLE_CI!=="true"||[u,r,c].some(x=>x.hostname!=="127.0.0.1"||x.port!=="5432"||x.pathname!=="/zakatech_cloud_ci")||u.username!=="zak_ci_provision"||r.username!=="zak_ci_runtime"||c.username!=="zak_ci_control")throw Error("Disposable Cloud CI only");
+const db=new PrismaClient({datasourceUrl:u.toString()}),runtime=new PrismaClient({datasourceUrl:r.toString()}),control=new PrismaClient({datasourceUrl:c.toString()});
+const secret=randomBytes(48).toString("hex"),tenantSecret=randomBytes(48).toString("hex"),app=createProvisioning(db,{secret,tenantSecret});
+const op=n=>"60000000-0000-4000-8000-00000000000"+n,sess=n=>"61000000-0000-4000-8000-00000000000"+n;
+function token(n,s=n,key=secret,issuer=ISSUER,audience=AUDIENCE){return "Bearer "+jwt.sign({sub:op(n),jti:sess(s)},key,{algorithm:"HS256",issuer,audience,expiresIn:240});}
+const denied=e=>e.code==="P2010"&&String(e.meta?.code)==="42501";
+const {createTenantContext}=require("../server/tenant-context.cjs"),tenant=createTenantContext(runtime,{secret:tenantSecret});
+const identity=n=>"20000000-0000-4000-8000-000000000"+n,tsession=n=>"30000000-0000-4000-8000-000000000"+n;
+function tenantAuth(h,n){return {hospitalId:h,authorization:"Bearer "+jwt.sign({sub:identity(n),jti:tsession(n)},tenantSecret,{algorithm:"HS256",issuer:TI,audience:TA,expiresIn:240})};}
+const {generateKeyPairSync}=require("node:crypto");
+const {createAuthentication}=require("../server/authentication.cjs"),{createNextAuthBridge,passwordHash}=require("../server/nextauth-bridge.cjs");
+const {createCloudAuthOptions}=require("../auth-web/lib/options.cjs");
+const aurl=new URL(process.env.CLOUD_CI_AUTH_URL||"");
+if(aurl.hostname!=="127.0.0.1"||aurl.port!=="5432"||aurl.pathname!=="/zakatech_cloud_ci"||aurl.username!=="zak_ci_auth")throw Error("Disposable auth CI only");
+const adb=new PrismaClient({datasourceUrl:aurl.toString()});
+const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048}),issuer="https://nextauth.example.invalid",keyId="synthetic-nextauth";
+const exchange=createAuthentication(adb,{issuer,publicKey:publicKey.export({type:"spki",format:"pem"}),keyId,tenantSecret,operatorSecret:secret});
+const bridge=createNextAuthBridge({db:adb,exchange,issuer,privateKey:privateKey.export({type:"pkcs8",format:"pem"}),keyId});
+const options=createCloudAuthOptions({bridge,googleClientId:"synthetic-client",googleClientSecret:"synthetic-secret",secret:randomBytes(48).toString("hex")});
+async function main(){
+ const h=(await app.overview(token(1))).hospitals.find(x=>x.slug==="fictional-hardening-76").id,other=(await app.overview(token(1))).hospitals.find(x=>x.slug==="fictional-platform-71").id;
+ const staff={hospital:"fictional-hardening-76",staffId:"synthetic-178",password:"Fictional-only-password-178"};
+ assert.equal(await bridge.staff({...staff,hospital:"fictional-platform-71"}),null);
+ assert.equal(await bridge.staff({...staff,password:"wrong"}),null);
+ const user=await bridge.staff(staff);assert.ok(user);
+ const tokenValue=await options.callbacks.jwt({token:{},account:{provider:"credentials"},user});
+ const session=await options.callbacks.session({session:{expires:"test"},token:tokenValue});
+ assert.equal(session.authenticated,true);assert.equal(session.cloudAccessToken,undefined);assert.equal(session.user,undefined);
+ assert.equal(await tenant.run({hospitalId:h,authorization:"Bearer "+tokenValue.cloudAccessToken},async(tx,scope)=>scope.role),"STAFF");
+ await assert.rejects(()=>tenant.run({hospitalId:other,authorization:"Bearer "+tokenValue.cloudAccessToken},()=>true),e=>e.status===403);
+ const account={provider:"google",providerAccountId:"123456789012345678901"},profile={sub:account.providerAccountId,email:"synthetic-nextauth-admin@gmail.com",email_verified:true};
+ assert.equal(await options.callbacks.signIn({account,profile:{...profile,email_verified:false}}),false);
+ assert.equal(await options.callbacks.signIn({account,profile}),true);
+ await assert.rejects(()=>bridge.google(account,{...profile,email:"other@gmail.com"}),e=>e.status===401);
+ const g=await options.callbacks.jwt({token:{},account,profile});
+ assert.equal(await tenant.run({hospitalId:other,authorization:"Bearer "+g.cloudAccessToken},async(tx,scope)=>scope.role),"HOSPITAL_ADMIN");
+ await options.events.signOut({token:tokenValue});
+ await assert.rejects(()=>tenant.run({hospitalId:h,authorization:"Bearer "+tokenValue.cloudAccessToken},()=>true),e=>e.status===401);
+ assert.equal((await options.callbacks.jwt({token:{...g,cloudExpiresAt:1}})).cloudAccessToken,undefined);
+ for(let i=0;i<4;i++)assert.equal(await bridge.staff({...staff,password:"wrong"}),null);
+ assert.equal(await bridge.staff(staff),null);
+ await assert.rejects(()=>runtime.$queryRaw`SELECT cloud_core.staff_password_lookup('fictional-hardening-76','synthetic-178','https://nextauth.example.invalid')`,denied);
+ await assert.rejects(()=>adb.$queryRaw`SELECT * FROM cloud_core.staff_login_credentials`,denied);
+ console.log("[nextauth] PASS real provider configuration callbacks, scoped staff password and Google binding, logout, token secrecy and rate limiting");
+}
+main().catch(e=>{console.error(e.stack);process.exitCode=1;}).finally(()=>Promise.all([adb.$disconnect(),db.$disconnect(),runtime.$disconnect(),control.$disconnect()]));

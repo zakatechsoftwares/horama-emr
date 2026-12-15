@@ -1,0 +1,97 @@
+FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY cloud/scripts/bootstrap-staging.cjs /app/check.cjs
+RUN cat > /app/setup.cjs <<'JS'
+const e=process.env,fs=require('fs'),cr=require('crypto'),{spawnSync}=require('child_process');
+const host='postgres-n8lf.railway.internal',db='zakatech_cloud_staging';
+if(e.RAILWAY_SERVICE_ID!=='ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9'||e.RAILWAY_ENVIRONMENT_ID!=='8191156f-0889-4eac-b9ef-3872603d7832'||e.CLOUD_STAGING_PRIVATE_HOST!==host||e.DB_PASS.length<20)throw Error('Wrong target');
+const u=new URL(JSON.parse(fs.readFileSync('/private/provision.json')).CLOUD_PROVISION_DATABASE_URL);
+if(u.username!=='zak_staging_provision'||u.pathname!=='/'+db)throw Error('Wrong provision login');
+const admin=e.DB_PASS;delete e.DB_PASS;
+function sql(input,provision=false){
+ const r=spawnSync('psql',['-X','-qAtw','-v','ON_ERROR_STOP=1','-v','VERBOSITY=terse'],{input,encoding:'utf8',env:{PATH:e.PATH,PGHOST:host,PGPORT:'5432',PGDATABASE:db,PGSSLMODE:'require',PGCONNECT_TIMEOUT:'10',PGUSER:provision?u.username:'postgres',PGPASSWORD:provision?u.password:admin,PGOPTIONS:'-c statement_timeout=15000 -c lock_timeout=3000'}});
+ if(r.status!==0)throw Error((r.stderr||'connection failed').split('\n')[0].replace(/\S+@\S+/g,'[address]'));
+ return r.stdout.trim();
+}
+const assert=require('node:assert/strict'),uuid=()=>cr.randomUUID(),origin='https://zakatech-hms.up.railway.app';
+const A='46ddcd49-dd30-45ff-877c-0634f21fd781',op=sql("select operator_id from cloud_core.hospital_onboarding where hospital_id='"+A+"' and requested_slug='zakatech-demo'"),sid=uuid();
+assert.match(op,/^[a-f0-9-]{36}$/);
+const exec=s=>sql(s,true),args="'"+op+"','"+sid+"'",users=[],tag=uuid().slice(0,8);
+function link(h,role,login){
+ const id=uuid(),email=login+'-'+tag+'@example.invalid',subject='staff:'+id;
+ sql("insert into cloud_core.identities(id,email) values('"+id+"','"+email+"')");
+ exec("select cloud_core.link_onboarded_staff("+args+",'"+h+"','"+id+"',jsonb_build_object('email','"+email+"','firstName','Fictional','lastName','"+login+"','role','"+role+"','reference','Isolated test "+tag+"'),gen_random_uuid())");
+ if(role==='ADMIN')return;
+ const pass=cr.randomBytes(32).toString('hex'),salt=cr.randomBytes(32),hash='scrypt:'+salt.toString('hex')+':'+cr.scryptSync(pass,salt,32,{N:32768,r:8,p:1,maxmem:67108864}).toString('hex');
+ users.push({id,h});
+ sql("begin;insert into cloud_core.auth_bindings(issuer,subject,identity_id) values('"+origin+"','"+subject+"','"+id+"');insert into cloud_core.staff_login_credentials(hospital_id,login_name,identity_id,issuer,subject,password_hash) values('"+h+"','"+login+tag+"','"+id+"','"+origin+"','"+subject+"','"+hash+"');commit;");
+ return {h,login:login+tag,pass};
+}
+async function auth(user){
+ const jar=new Map();
+ async function send(path,opts={}){
+ const r=await fetch(origin+path,{...opts,redirect:'manual',signal:AbortSignal.timeout(15000),headers:{...opts.headers,cookie:Array.from(jar,([n,v])=>n+'='+v).join('; ')}});
+ for(const line of r.headers.getSetCookie()){const [n,...v]=line.split(';')[0].split('=');jar.set(n,v.join('='))}
+ return r;
+ }
+ const csrfToken=(await (await send('/api/auth/csrf')).json()).csrfToken;
+ assert.ok(csrfToken);
+ await send('/api/auth/callback/credentials',{method:'POST',headers:{origin},body:new URLSearchParams({csrfToken,hospital:user.h===A?'zakatech-demo':'isolation-test',staffId:user.login,password:user.pass,json:'true',callbackUrl:origin+'/hospital'})});
+ const sess=await (await send('/api/auth/session')).json();assert.equal(sess.authenticated,true,'staff login '+user.login);
+ console.log('Verified staff login '+user.login.slice(0,-8));
+ return async function api(body=null,query='',expected=200,h=user.h,path='/api/cloud/clinical'){
+ const r=await send(path+query,{headers:{'x-hospital-id':h,...(body?{origin,'content-type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})});
+ const label=body?.op||body?.action||path;console.log(label+' '+r.status);
+ assert.ok([expected].flat().includes(r.status),label+' unexpected '+r.status);
+ return r.status===200||r.status===201?await r.json():null;
+ }
+}
+async function main(){
+const B=sql("select id from cloud_core.hospitals where slug='isolation-test'");
+async function login(role,n,h=A){return auth(link(h,role,n))}
+const desk=await login('RECEPTIONIST','front'),nurse=await login('NURSE','ward'),doctor=await login('DOCTOR','doc'),cash=await login('CASHIER','cash'),tech=await login('LAB_TECHNICIAN','tech'),scientist=await login('LAB_SCIENTIST','review'),foreign=await login('DOCTOR','remote',B);
+const act=(api,op,values=[],status=200,key=uuid())=>api({action:'DEPARTMENT',key,op,values},'',status);
+const catalog=await act(doctor,'items');
+assert.ok(catalog.services.some(s=>s.id==='demo-lab'));assert.ok(catalog.services.some(s=>s.id==='demo-review'));
+await act(nurse,'cash',[],403);
+await act(desk,'lab.list',[],403);
+await act(doctor,'unlisted',[],403);
+const p=await desk({action:'REGISTER',data:{firstName:'Fictional',lastName:'Pilot'+tag.replace(/[0-9]/g,'z')}},'',201);
+const v=await desk({action:'CHECK_IN',data:{patientId:p.id,registrationServiceId:(await desk()).freeRegistrationServices[0].id}},'',201);
+await nurse({action:'TRIAGE',id:v.id,data:{systolic:120,diastolic:80,pulse:72,respiratoryRate:16,temperature:36.8,spo2:98}});
+const enc=(await doctor({action:'START',id:v.id},'',201)).encounterId;
+await doctor({action:'SAVE_DRAFT',id:enc,data:{history:'Fictional pilot only',plan:'Simulated worklist test'}});
+await act(foreign,'orders.read',[enc],[403,404]);
+const lab=await act(doctor,'orders.lab',[enc,'demo-lab','ROUTINE','Synthetic specimen only']);
+const inv=await act(doctor,'bill.submit',[enc,'demo-review']);
+assert.ok((await act(cash,'cash')).some(x=>x.id===inv.invoiceId));
+assert.ok(!(await act(tech,'lab.list')).some(x=>x.id===lab.id));
+const req=uuid();
+await act(cash,'bill.settle',[inv.invoiceId,inv.amount],200,req);
+assert.equal((await act(cash,'bill.settle',[inv.invoiceId,inv.amount],200,req)).replayed,true);
+assert.ok((await act(tech,'lab.list')).some(x=>x.id===lab.id));
+await act(tech,'lab.collect',[lab.id,'Synthetic sample','Test bench']);
+await act(tech,'lab.enter',[lab.id,'Fictional value','Synthetic method',false]);
+await act(tech,'lab.verify',[lab.id,'Fictional value'],403);
+const review=await act(scientist,'lab.review',[lab.id]);
+await act(scientist,'lab.verify',[lab.id,review.result]);
+const final=await act(doctor,'lab.read',[lab.id]);
+assert.equal(final.result,'Fictional value');
+await act(foreign,'lab.read',[lab.id],[403,404]);
+await act(doctor,'finish.review',[enc,lab.id,'Synthetic review',false]);
+const done=await act(doctor,'finish.complete',[enc,'Fictional pilot end',null,null]);
+assert.equal(done.encounterStatus,'LOCKED');assert.equal(done.visitStatus,'COMPLETED');
+console.log('PASS synthetic pilot '+p.hospitalNumber+' COMPLETED LOCKED');
+}
+sql("begin;update cloud_core.platform_operators set active=true where id='"+op+"';insert into cloud_core.platform_operator_sessions(id,operator_id,expires_at) values('"+sid+"','"+op+"',clock_timestamp()+interval '10 minutes');commit;");
+main().catch(err=>{console.error('QA failed '+err.message.slice(0,160),err.stack.split('\n').find(x=>x.includes('setup.cjs:')));process.exitCode=1}).finally(()=>{
+ for(const {id,h} of users){
+ sql("begin;update cloud_core.staff_login_credentials set active=false where identity_id='"+id+"';update cloud_core.sessions set revoked_at=clock_timestamp() where identity_id='"+id+"' and revoked_at is null;commit;");
+ try{exec("select cloud_core.deactivate_onboarded_staff("+args+",'"+h+"','"+id+"','Staging test ended',gen_random_uuid())")}catch{console.log('Check staff deactivation')}
+ }
+ sql("begin;update cloud_core.platform_operator_sessions set revoked_at=clock_timestamp() where id='"+sid+"';update cloud_core.platform_operators set active=false where id='"+op+"';commit;");
+ console.log('Active test credentials '+sql("select count(*) from cloud_core.staff_login_credentials where active and right(login_name,8)='"+tag+"'"));
+});
+JS
+CMD ["node","setup.cjs"]
