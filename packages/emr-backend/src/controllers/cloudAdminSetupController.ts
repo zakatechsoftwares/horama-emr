@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "crypto";
 import prisma from "../lib/prisma";
 import { currentHospital } from "../lib/tenant";
 import { hospitalBrand } from "../lib/hospitalBrand";
+import { sendEmail } from "../services/emailService";
 
 /**
  * Zakatech EMR Cloud only: a new hospital's first administrator sets a password.
@@ -41,9 +42,14 @@ async function deliver(to: string, link: string, hospitalName: string) {
 
 Open this link to set your administrator password: ${link}
 
-The link works once and expires within ${LINK_HOURS} hours. After that, sign in with your hospital code, this email address and your new password, and add your staff under Staff Users.
+The link works once and expires within ${LINK_HOURS} hours. After that, sign in with this email address and your new password. The page you finish on shows your hospital's own sign-in link: share it with your staff, then add them under Staff Users.
 
 If you were not expecting this email, you can ignore it.`;
+  // Gmail (the same Gmail API set-up as Horama's other emails) when configured, else Resend.
+  if (process.env.GMAIL_USER && process.env.GMAIL_CLIENT_ID && process.env.GMAIL_CLIENT_SECRET && process.env.GMAIL_REFRESH_TOKEN) {
+    await sendEmail(to, subject, text);
+    return;
+  }
   const key = process.env.RESEND_API_KEY;
   const from = process.env.CLOUD_INVITE_FROM;
   if (key && from) {
