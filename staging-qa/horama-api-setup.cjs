@@ -52,6 +52,12 @@ if(psql("SELECT to_regprocedure('cloud_core.horama_pay_settle(text,text,bigint)'
  psql(m121);
  console.log("Installed migration 121 (self-service sign-up and payments)");
 }else console.log("Migration 121 already installed");
+if(psql("SELECT to_regprocedure('cloud_core.horama_change_owner(uuid,uuid,text,text,text)') IS NULL")==="t"){
+ const m122=fs.readFileSync("/app/122_horama_trial_guards.sql","utf8");
+ if(!/^-- 122:/.test(m122)||!/COMMIT;\s*$/.test(m122))throw Error("Unexpected migration 122 file");
+ psql(m122);
+ console.log("Installed migration 122 (trial guards: lookalike sign-ups, owner email)");
+}else console.log("Migration 122 already installed");
 
 psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
  CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;

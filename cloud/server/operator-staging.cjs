@@ -18,7 +18,7 @@ const monnify=gateway?{apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SAND
 const selfService=require('./self-service.cjs').selfService({origin,provision,monnify,apiOrigin:e.HORAMA_API_ORIGIN||'https://cloud-horama-api-staging.up.railway.app',signInOrigin:'https://zakatech-hms.up.railway.app'});
 const reconciliation=gateway?require('./sandbox-worker.cjs').worker(provision,{...monnify,redirectUrl:origin+'/'},ref=>selfService.scan(ref)):null;
 if(reconciliation){void reconciliation.scan();void selfService.scan();setInterval(()=>{reconciliation.scan();selfService.scan()},60000).unref()}
-const app=dashboard({origin,tenantOrigin:'https://zakatech-hms.up.railway.app',authentication,provisioning,gateway});
+const app=dashboard({origin,tenantOrigin:'https://zakatech-hms.up.railway.app',authentication,provisioning,gateway,onSelfServiceApproved:(slug,email)=>selfService.emailSetupLink(slug,email)});
 const handle=require('./operator-gate.cjs').gate({origin,tenant:'https://zakatech-hms.up.railway.app',authentication,auth,provision,handle:app,privateKey,env:e,selfService});
 async function renew(){
  try{const [row]=await provision.$queryRaw`SELECT cloud_core.schedule_renewals() AS count`;console.log('Staging renewal invoices issued',row.count)}

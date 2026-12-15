@@ -21,6 +21,9 @@ function createProvisioning(db,{secret,tenantSecret}){
  function kobo(v){if(typeof v!=="string"||!/^\d{1,12}$/.test(v))throw new CloudError(400,"Exact integer kobo required");return v;}
  function date(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)throw new CloudError(400,"Valid calendar date required");return v;}
  return Object.freeze({
+  changeOwner(header,slug,email,reason){const p=authenticate(header);
+   if(typeof slug!=="string"||!/^[a-z0-9][a-z0-9-]{1,62}$/.test(slug))throw new CloudError(400,"Valid hospital code required");
+   return run(()=>db.$queryRaw`SELECT cloud_core.horama_change_owner(${p.sub}::uuid,${p.jti}::uuid,${slug},${field(email,200).trim().toLowerCase()},${field(reason,150)}) AS result`);},
   initialSetup(header,h,revision,name,reference,req){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.configure_initial_hospital(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${rev(revision)}::int,${field(name,200)},${field(reference,250)},${uuid(req)}::uuid) AS result`);},
   sandboxPrepare(header,h,i){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.prepare_monnify_sandbox(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid) AS result`);},
   sandboxConfirm(header,h,i,r,t,u){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.confirm_monnify_sandbox(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${field(r,100)},${field(t,250)},${field(u,2048)}) AS result`);},
