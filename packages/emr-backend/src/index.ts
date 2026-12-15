@@ -5,7 +5,7 @@ import dotenv from "dotenv";
 import { WebSocketServer } from "ws";
 import { wsManager } from "./lib/wsManager";
 import { errorHandler } from "./middleware/errorHandler";
-import { cloudMode, tenantMiddleware } from "./lib/tenant";
+import { cloudMode, hospitalByCode, tenantMiddleware } from "./lib/tenant";
 import prisma, { forEachHospital, verifyTenantConnections } from "./lib/prisma";
 import { authenticate } from "./middleware/authMiddleware";
 import cloudAdminSetupRoutes from "./controllers/cloudAdminSetupController";
@@ -131,6 +131,14 @@ import { startVolusonDicomServer } from "./services/volusonDicomService";
 // Zakatech EMR Cloud: the signed-in hospital's own name, contacts and logo for screens and printouts.
 if (cloudMode) {
   app.use("/api/cloud/admin-setup", cloudAdminSetupRoutes);
+  // A hospital's own sign-in link (…/h/<code>) shows the hospital's name before anyone signs in.
+  app.get("/api/cloud/hospital", async (req, res, next) => {
+    try {
+      const h = await hospitalByCode(req.query.hospital);
+      if (!h) return res.status(404).json({ error: "Hospital not found" });
+      res.json({ name: h.name });
+    } catch (e) { next(e); }
+  });
   app.get("/api/cloud/branding", authenticate, async (_req, res, next) => {
     try {
       const rows = await prisma.$queryRaw<{ b: unknown }[]>`SELECT cloud_core.horama_branding() AS b`;

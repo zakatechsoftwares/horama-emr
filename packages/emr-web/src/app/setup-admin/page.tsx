@@ -20,10 +20,14 @@ export default function SetupAdminPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [doneEmail, setDoneEmail] = useState<string | null>(null);
+  // The hospital is already known from the link (or this device): don't ask for its code.
+  const [knownHospital, setKnownHospital] = useState(false);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    setHospital((q.get("hospital") || Cookies.get("emr_hospital_code") || "").toLowerCase());
+    const known = (q.get("hospital") || Cookies.get("emr_hospital_code") || "").toLowerCase();
+    setHospital(known);
+    setKnownHospital(/^[a-z0-9][a-z0-9-]{1,62}$/.test(known));
     const t = window.location.hash.replace(/^#/, "");
     if (t) {
       setToken(t);
@@ -95,7 +99,10 @@ export default function SetupAdminPage() {
       "Password set",
       <>
         <p style={{ color: "var(--text-secondary)", marginTop: 0 }}>
-          Your administrator password is ready. Sign in with hospital code <b>{code}</b>{doneEmail ? <> and <b>{doneEmail}</b></> : null}, then add your staff under <b>Staff Users</b>.
+          Your administrator password is ready. Sign in with {doneEmail ? <b>{doneEmail}</b> : "your email"}, then add your staff under <b>Staff Users</b>.
+        </p>
+        <p style={{ color: "var(--text-secondary)" }}>
+          Your hospital&apos;s sign-in link is <b>{typeof window !== "undefined" ? window.location.origin : ""}/h/{code}</b>. Share it with your staff: they open it once on each device, then sign in with their staff ID and password.
         </p>
         <Link href={`/login?hospital=${encodeURIComponent(code)}`} className="btn btn-primary" style={{ width: "100%", justifyContent: "center", textDecoration: "none" }}>Go to sign in</Link>
       </>
@@ -106,10 +113,12 @@ export default function SetupAdminPage() {
     return card(
       "Choose your password",
       <form onSubmit={setNewPassword}>
+        {!knownHospital && (
         <div style={{ marginBottom: 20 }}>
           <label className="form-label" htmlFor="hospital">Hospital Code</label>
           <input id="hospital" className="form-control" value={hospital} onChange={(e) => setHospital(e.target.value)} required autoCapitalize="none" />
         </div>
+        )}
         <div style={{ marginBottom: 20 }}>
           <label className="form-label" htmlFor="password">New Password</label>
           <input id="password" type="password" className="form-control" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={10} maxLength={128} autoComplete="new-password" />
@@ -129,15 +138,17 @@ export default function SetupAdminPage() {
     "Set up your administrator account",
     <form onSubmit={requestLink}>
       <p style={{ color: "var(--text-secondary)", fontSize: "0.875rem", marginTop: 0 }}>
-        For a hospital newly set up by Zakatech. Enter your hospital code and the email Zakatech has for you, and we will email you a link to choose your password.
+        For a hospital newly set up by Zakatech. Enter the email Zakatech has for you{knownHospital ? "" : " and your hospital code"}, and we will email you a link to choose your password.
       </p>
       {notice && (
         <div style={{ padding: "12px 16px", background: "rgba(34,197,94,0.1)", border: "1px solid rgba(34,197,94,0.25)", borderRadius: "var(--radius-md)", color: "var(--text-secondary)", fontSize: "0.875rem", marginBottom: 20 }}>✅ {notice}</div>
       )}
+      {!knownHospital && (
       <div style={{ marginBottom: 20 }}>
         <label className="form-label" htmlFor="hospital">Hospital Code</label>
         <input id="hospital" className="form-control" value={hospital} onChange={(e) => setHospital(e.target.value)} placeholder="your-hospital" required pattern="[a-zA-Z0-9][a-zA-Z0-9\-]{1,62}" autoCapitalize="none" />
       </div>
+      )}
       <div style={{ marginBottom: 24 }}>
         <label className="form-label" htmlFor="email">Email Address</label>
         <input id="email" type="email" className="form-control" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@hospital.com" required autoComplete="email" />

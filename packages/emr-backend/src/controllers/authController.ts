@@ -35,15 +35,20 @@ function signRefresh(userId: string) {
 // POST /api/auth/login
 router.post("/login", async (req: Request, res: Response) => {
   try {
+    // "email" carries what the person typed: their email address or their staff ID.
     const { email, password } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ error: "Email and password are required" });
+    if (typeof email !== "string" || !email.trim() || typeof password !== "string" || !password) {
+      return res.status(400).json({ error: "Staff ID or email and password are required" });
     }
     if (cloudMode && !currentHospital()) {
       return res.status(400).json({ error: "Hospital code is required" });
     }
 
-    const user = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
+    const id = email.trim();
+    // Staff IDs are unique within a hospital (on Cloud, the signed-in hospital's list is the only one visible).
+    const user = id.includes("@")
+      ? await prisma.user.findUnique({ where: { email: id.toLowerCase() } })
+      : await prisma.user.findFirst({ where: { staffId: { equals: id, mode: "insensitive" } } });
     if (!user || !user.isActive) {
       return res.status(401).json({ error: "Invalid credentials" });
     }

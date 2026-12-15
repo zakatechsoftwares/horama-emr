@@ -8,8 +8,10 @@ import { useAuthStore } from "@/store/authStore";
 import { UserRole } from "@emr/shared";
 import { KeyRound, X } from "lucide-react";
 import { CLOUD, hospitalName, hospitalLogo } from "@/lib/hospital";
+import { api } from "@/lib/api";
 
-// Zakatech EMR Cloud builds (CLOUD) also ask which hospital to sign in to; the Enterprise build does not.
+// Zakatech EMR Cloud builds (CLOUD) sign in to the hospital named by its own link (/h/<code>), remembered on
+// this device; staff type only their staff ID (or email) and password. The Enterprise build is unchanged.
 
 const ROLE_HOME: Record<UserRole, string> = {
   [UserRole.ADMIN]: "/admin",
@@ -28,10 +30,18 @@ const ROLE_HOME: Record<UserRole, string> = {
 
 export default function LoginPage() {
   const [hospital, setHospital] = useState("");
+  // Cloud: "checking" until the hospital's link is known; then its name, or "missing"/"unknown".
+  const [cloudHospital, setCloudHospital] = useState<{ state: "checking" | "ready" | "missing" | "unknown"; name?: string }>({ state: "checking" });
   useEffect(() => {
     if (!CLOUD) return;
     const fromLink = new URLSearchParams(window.location.search).get("hospital");
-    setHospital((fromLink || Cookies.get("emr_hospital_code") || "").toLowerCase());
+    const code = (fromLink || Cookies.get("emr_hospital_code") || "").toLowerCase();
+    setHospital(code);
+    if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(code)) { setCloudHospital({ state: "missing" }); return; }
+    if (fromLink) Cookies.set("emr_hospital_code", code, { expires: 365, path: "/", sameSite: "lax" });
+    api.get("/cloud/hospital", { params: { hospital: code } })
+      .then(({ data }) => setCloudHospital({ state: "ready", name: data.name }))
+      .catch((e) => setCloudHospital({ state: e?.response?.status === 404 ? "unknown" : "ready" }));
   }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,7 +64,7 @@ export default function LoginPage() {
       if (err.message === "Network Error" || err.code === "ERR_NETWORK") {
         setError("Network error: Unable to connect to server.");
       } else {
-        setError(err.response?.data?.error || "Invalid email or password");
+        setError(err.response?.data?.error || (CLOUD ? "Invalid staff ID, email or password" : "Invalid email or password"));
       }
     }
   };
@@ -103,7 +113,7 @@ export default function LoginPage() {
             }} 
           />
           <h1 style={{ fontSize: "1.875rem", fontWeight: 800, margin: "0 0 8px", letterSpacing: "-0.03em" }}>
-            {hospitalName()}
+            {(CLOUD && cloudHospital.name) || hospitalName()}
           </h1>
           <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", margin: 0 }}>
             Electronic Medical Records Portal
@@ -130,36 +140,33 @@ export default function LoginPage() {
             </div>
           )}
 
+          {CLOUD && (cloudHospital.state === "missing" || cloudHospital.state === "unknown") ? (
+            <div style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.6 }}>
+              <p style={{ marginTop: 0 }}>
+                {cloudHospital.state === "unknown"
+                  ? "This sign-in link isn't recognised."
+                  : "Please open your hospital's own sign-in link."}
+              </p>
+              <p style={{ marginBottom: 0 }}>
+                It looks like <strong>{typeof window !== "undefined" ? window.location.origin : ""}/h/your-hospital</strong>.
+                Ask your hospital administrator if you don't have it. You only need it once on each device.
+              </p>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit}>
-            {CLOUD && (
-              <div style={{ marginBottom: 20 }}>
-                <label className="form-label" htmlFor="hospital">Hospital Code</label>
-                <input
-                  id="hospital"
-                  type="text"
-                  className="form-control"
-                  value={hospital}
-                  onChange={(e) => setHospital(e.target.value)}
-                  placeholder="your-hospital"
-                  required
-                  pattern="[a-zA-Z0-9][a-zA-Z0-9\-]{1,62}"
-                  autoCapitalize="none"
-                  autoComplete="organization"
-                />
-              </div>
-            )}
             <div style={{ marginBottom: 20 }}>
-              <label className="form-label" htmlFor="email">Email Address</label>
+              <label className="form-label" htmlFor="email">{CLOUD ? "Staff ID or Email" : "Email Address"}</label>
               <input
                 id="email"
-                type="email"
+                type={CLOUD ? "text" : "email"}
                 className="form-control"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@hospital.com"
+                placeholder={CLOUD ? "e.g. NRS-001" : "you@hospital.com"}
                 required
                 autoFocus
-                autoComplete="email"
+                autoCapitalize={CLOUD ? "characters" : undefined}
+                autoComplete="username"
               />
             </div>
 
@@ -208,6 +215,7 @@ export default function LoginPage() {
               ) : "Sign In"}
             </button>
           </form>
+          )}
         </div>
 
         {CLOUD && (
