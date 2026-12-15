@@ -1,0 +1,75 @@
+// Staging only: install migration 117 (Enterprise server on the Cloud database), give the Enterprise
+// server its own database login, and add fictional Enterprise staff accounts to the demo hospital.
+const fs=require("node:fs");
+const {spawnSync}=require("node:child_process");
+const {env}=process;
+const host="postgres-n8lf.railway.internal";
+const database="zakatech_cloud_staging";
+const demo="46ddcd49-dd30-45ff-877c-0634f21fd781";
+if(env.RAILWAY_SERVICE_ID!=="ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9"
+ ||env.RAILWAY_ENVIRONMENT_ID!=="8191156f-0889-4eac-b9ef-3872603d7832"
+ ||env.CLOUD_STAGING_PRIVATE_HOST!==host||!env.DB_PASS)throw Error("Wrong target for Cloud staging migration");
+if(!/^[0-9a-f]{48}$/.test(env.HORAMA_DB_PASS||""))throw Error("HORAMA_DB_PASS must be 48 hex characters");
+if(!/^\$2[aby]\$10\$[./A-Za-z0-9]{53}$/.test(env.HORAMA_STAFF_HASH||""))throw Error("HORAMA_STAFF_HASH must be a bcrypt hash");
+function psql(input,vars={}){
+ const args=["-X","-qAtw","-v","ON_ERROR_STOP=1","-v","VERBOSITY=default"];
+ for(const [k,v] of Object.entries(vars))args.push("-v",`${k}=${v}`);
+ const result=spawnSync("psql",args,{input,encoding:"utf8",env:{PATH:env.PATH,PGHOST:host,PGDATABASE:database,PGPORT:"5432",PGUSER:"postgres",
+  PGPASSWORD:env.DB_PASS,PGSSLMODE:"require",PGOPTIONS:"-c lock_timeout=5000 -c statement_timeout=120000",PGCONNECT_TIMEOUT:"10"}});
+ if(result.status!==0)throw Error((result.stderr||"Staging database connection failed").split("\n").slice(0,4).join(" | ").replace(/\S+@\S+/g,"[address]"));
+ return result.stdout.trim();
+}
+if(psql("SELECT current_database()='zakatech_cloud_staging' AND to_regprocedure('cloud_core.any_staff()') IS NOT NULL")!=="t")throw Error("Reviewed Cloud database is required");
+if(psql(`SELECT count(*) FROM cloud_core.hospitals WHERE id='${demo}' AND slug='zakatech-demo' AND status='ACTIVE'`)!=="1")throw Error("Demo hospital not found");
+
+if(psql("SELECT to_regrole('zak_horama_api') IS NULL")==="t"){
+ const migration=fs.readFileSync("/app/117_horama_api.sql","utf8");
+ if(!/^-- 117:/.test(migration)||!/COMMIT;\s*$/.test(migration))throw Error("Unexpected migration file");
+ psql(migration);
+ console.log("Installed migration 117");
+}else console.log("Migration 117 already installed");
+if(psql("SELECT to_regclass('cloud_core.horama_admin_setup') IS NULL")==="t"){
+ const m118=fs.readFileSync("/app/118_horama_admin_setup.sql","utf8");
+ if(!/^-- 118:/.test(m118)||!/COMMIT;\s*$/.test(m118))throw Error("Unexpected migration 118 file");
+ psql(m118);
+ console.log("Installed migration 118");
+}else console.log("Migration 118 already installed");
+if(psql("SELECT to_regprocedure('cloud_core.horama_encounters_held(text[])') IS NULL")==="t"){
+ const m119=fs.readFileSync("/app/119_horama_draft_check.sql","utf8");
+ if(!/^-- 119 /.test(m119)||!/COMMIT;\s*$/.test(m119))throw Error("Unexpected migration 119 file");
+ psql(m119);
+ console.log("Installed migration 119");
+}else console.log("Migration 119 already installed");
+
+psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
+ CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;
+END IF;END$$;
+ALTER ROLE zak_staging_horama PASSWORD :'pw';
+GRANT CONNECT ON DATABASE zakatech_cloud_staging TO zak_horama_api;`,{pw:env.HORAMA_DB_PASS});
+if(psql("SELECT rolcanlogin AND NOT rolbypassrls AND NOT rolsuper AND pg_has_role('zak_staging_horama','zak_horama_api','MEMBER') FROM pg_roles WHERE rolname='zak_staging_horama'")!=="t")throw Error("Enterprise server login is not limited");
+console.log("Enterprise server login ready");
+
+// Fictional Enterprise staff in the demo hospital, one per role, all with the same walkthrough password.
+const staff=[["RECEPTIONIST","Reception","Desk"],["NURSE","Nkechi","Nurse"],["DOCTOR","Dayo","Doctor"],["CASHIER","Chidi","Cashier"],
+ ["LAB_SCIENTIST","Lara","Scientist"],["PHARMACIST","Femi","Pharmacist"],["RADIOLOGIST","Rafiu","Radiologist"],["ADMIN","Ada","Admin"]];
+const values=staff.map(([role,first,last])=>`('${demo}','horama-${role.toLowerCase().replace(/_/g,"-")}','HZ-${role}','${role.toLowerCase().replace(/_/g,".")}@zakatech-demo.test',:'hash','${first}','${last} (fictional)','${role}',now())`).join(",\n");
+psql(`INSERT INTO cloud_emr.users(hospital_id,id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt") VALUES
+${values}
+ON CONFLICT (hospital_id,email) DO UPDATE SET "passwordHash"=EXCLUDED."passwordHash","isActive"=true,"updatedAt"=now();`,{hash:env.HORAMA_STAFF_HASH});
+// A fictional administrator with no password yet, like a new hospital's first administrator (068).
+psql(`INSERT INTO cloud_emr.users(hospital_id,id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt")
+ VALUES('${demo}','horama-first-admin','HZ-FIRST-ADMIN','first.admin@zakatech-demo.test','DISABLED-NOT-A-PASSWORD-HASH','Funmi','First Admin (fictional)','ADMIN',now())
+ ON CONFLICT (hospital_id,email) DO NOTHING;`);
+// A fictional administrator for testing set-up emails: Resend's test inbox, so no real person gets mail.
+psql(`INSERT INTO cloud_emr.users(hospital_id,id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt")
+ VALUES('${demo}','horama-email-test','HZ-EMAIL-TEST','delivered@resend.dev','DISABLED-NOT-A-PASSWORD-HASH','Eze','Email Test (fictional)','ADMIN',now())
+ ON CONFLICT (hospital_id,email) DO NOTHING;`);
+console.log("Fictional Enterprise staff:",psql(`SELECT string_agg(email,' ' ORDER BY email) FROM cloud_emr.users WHERE hospital_id='${demo}' AND email LIKE '%@zakatech-demo.test'`));
+
+// The Enterprise login must see exactly the demo hospital's rows when it names that hospital.
+const check=spawnSync("psql",["-X","-qAtw","-c",`SELECT count(*) FROM cloud_emr.users WHERE email LIKE '%@zakatech-demo.test'`],{encoding:"utf8",env:{PATH:env.PATH,PGHOST:host,PGDATABASE:database,PGPORT:"5432",PGUSER:"zak_staging_horama",PGPASSWORD:env.HORAMA_DB_PASS,PGSSLMODE:"require",PGOPTIONS:`-c zakatech.hospital_id=${demo}`}});
+const none=spawnSync("psql",["-X","-qAtw","-c","SELECT count(*) FROM cloud_emr.users"],{encoding:"utf8",env:{PATH:env.PATH,PGHOST:host,PGDATABASE:database,PGPORT:"5432",PGUSER:"zak_staging_horama",PGPASSWORD:env.HORAMA_DB_PASS,PGSSLMODE:"require"}});
+// Compare with the demo hospital's real count (read as the owner), so new staff don't break the check.
+const expected=psql(`SELECT count(*) FROM cloud_emr.users WHERE hospital_id='${demo}' AND email LIKE '%@zakatech-demo.test'`);
+if(check.stdout.trim()!==expected||none.stdout.trim()!=="0")throw Error(`Isolation check failed (${expected} expected, got ${check.stdout.trim()||check.stderr.split("\n")[0]} / ${none.stdout.trim()||none.stderr.split("\n")[0]})`);
+console.log("PASS Enterprise server login sees only the hospital it names");
