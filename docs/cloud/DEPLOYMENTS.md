@@ -2,6 +2,13 @@
 
 Updated 15 Dec 2026 by ChatGPT after the Cloud text-only rollout. Values of secrets are never recorded here.
 
+## 15 Dec 2026 — ChatGPT, operator Google callback repair
+
+[PR #34](https://github.com/zakatechsoftwares/horama-emr/pull/34) merged from `codex/operator-google-recovery-20261215` to saas-platform as d4ec413. Records branch `codex/operator-google-records-20261215`.
+Three HTTP 403 callbacks matched PostgreSQL "Wrong exchange service". The operator now uses the original tenant authentication role for the initial Google exchange. Operator eligibility and MFA remain required.
+Railway cloud-operator now also references CLOUD_AUTH_DATABASE_URL from emr-frontend. Keep that service and all four references in place. No database changes.
+All four [checks](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49625722694) passed. Both web deployments succeeded. Verified /google displays the direct button and original portal fallback. Owner sign-in through MFA and invitation redemption still need verification.
+
 ## 15 Dec 2026 — ChatGPT, Google sign-in preview
 
 [PR #31](https://github.com/zakatechsoftwares/horama-emr/pull/31) (1ab15af) on saas-platform. Google staging OAuth client now includes `https://cloud-operator-staging.up.railway.app/api/auth/callback/google` alongside the original callback. Railway cloud-operator references GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and CLOUD_BRIDGE_ISSUER from emr-frontend. Keep this service running until those dependencies and old links have been migrated. No database or helper changes.
