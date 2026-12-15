@@ -1,6 +1,14 @@
 # Deployments — Railway services, branches and responsibilities
 
-Last updated 15 Dec 2026 by ChatGPT after Claude’s 17:35 handover. Values of secrets are never recorded here.
+Updated 15 Dec 2026 by ChatGPT after the Cloud text-only rollout. Values of secrets are never recorded here.
+
+## Cloud workspace, 15 Dec 2026
+
+[PR #27](https://github.com/zakatechsoftwares/horama-emr/pull/27) on `codex/cloud-text-only-20261215`. Merged at `6724040` and deployed on staging. All four [CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49606280096) passed.
+Migration 123 adds the linked-administrator plan function and policies. The staging helper
+supports CLOUD_PLAN_MIGRATION=123 alone, without replaying sign-up or payment fixtures.
+Backup before-cloud-plan-123-20261215 completed. Migration verified and DB_PASS disarmed again. Keep emr-frontend, existing objects and buckets
+intact. Verify /register-hospital, administrator Settings, plan changes and existing payment links.
 
 ## Phase 3 staging state — 15 Dec 2026
 
@@ -21,7 +29,7 @@ Project `352c0475-0844-49d9-8e2f-a7130cfa86c5`, environment `staging` `8191156f-
 | cloud-horama-api | `d1815de7…` | `saas-platform`, `Dockerfile.cloud-api`; watches `packages/emr-backend`, `packages/shared` | cloud-horama-api-staging.up.railway.app | client-horama server, Cloud mode | Keep |
 | Postgres-N8Lf | `ea548e25…` | Railway Postgres 18 | private | Cloud database `zakatech_cloud_staging` | Keep |
 | cloud-operator | `fa80935d…` | `saas-platform`, `Dockerfile.operator`; watches `cloud/server`, `cloud/prisma`, `cloud/platform-dashboard` | cloud-operator-staging.up.railway.app | Operator console, provisioning, Monnify sandbox | Keep |
-| emr-frontend | `fc7566b4…` | `saas-platform`, `Dockerfile.cloud`; watches `cloud/auth-web`, `cloud/server`, `cloud/prisma`, `packages/emr-web` | zakatech-hms.up.railway.app | Hospital admin portal (profile, logo, plan), platform overview, onboarding. Clinical paths redirect (307) to cloud-horama-web | Keep until those pages move |
+| emr-frontend | `fc7566b4…` | `saas-platform`, `Dockerfile.cloud`; watches `cloud/auth-web`, `cloud/server`, `cloud/prisma`, `packages/emr-web` | zakatech-hms.up.railway.app | Legacy admin portal, platform overview, exports and offboarding. Clinical paths redirect (307) to cloud-horama-web | Keep until those pages move |
 | cloud-staging-init | `ca5f64e6…` | `saas-platform`, `Dockerfile.demo`; watches `staging-qa`, `Dockerfile.demo` | none | One-off set-up job; runs only when `DB_PASS` is armed, then set back to `disarmed` | Keep (could become a one-off task) |
 
 Key Cloud server settings (names only): `CLOUD_TENANT_MODE`, `DATABASE_URL` (login role

@@ -13,6 +13,7 @@ Last reviewed: 15 Dec 2026, by Claude.
 | Deployment | Its own Railway project, server, web and database | Shared servers and one shared database |
 | Hospital isolation | Separate database | Row-level security in the shared database (every row carries `hospital_id`) |
 | Screens | client-horama's screens | The **same** client-horama screens, built in Cloud mode |
+| File attachments | Available | Excluded by owner decision on 15 Dec. Clinical text, database records and printing remain available. |
 | Machine integration (GE Voluson / DICOM) | Yes | **No** — radiology is a written report only, no image upload |
 | Sign-in | Email + password | Hospital's own link (`/h/<code>`), then staff ID or email + password |
 | Status | In production (Horama) | Staging only |
@@ -36,8 +37,9 @@ on only by Cloud settings (below); with them off, the code behaves exactly as En
 - **Realtime and timers.** WebSocket messages only go to sockets of the same hospital.
   Hourly/daily jobs run once per hospital. Gmail listener, DICOM listener and WhatsApp
   reminders are off on Cloud.
-- **Branding.** Hospital name/logo/contacts come from the Cloud hospital profile
-  (`cloud_core.horama_branding()`), not from hard-coded Horama text.
+- **Branding.** [PR #27](https://github.com/zakatechsoftwares/horama-emr/pull/27) uses the main hospital settings for the display name, address, contact
+  details and tagline with the Cloud profile as fallback. Use the standard Cloud icon. Logo uploads
+  are excluded along with patient documents, requisition receipts and operation-note images.
 - **First administrator.** A new hospital's first ADMIN has no password. They request an
   emailed one-time link (`/setup-admin`, migration 118, Resend), choose a password, then
   create all other staff in Horama's **Staff Users**. There are no Cloud staff invitations.
@@ -50,7 +52,7 @@ on only by Cloud settings (below); with them off, the code behaves exactly as En
 | `cloud-horama-api` | client-horama's server, Cloud mode |
 | `Postgres-N8Lf` (database `zakatech_cloud_staging`) | Shared Cloud database (`cloud_core`, `cloud_emr` schemas) |
 | `cloud-operator` | Zakatech's operator console: hospital applications, provisioning, subscription sandbox (Monnify) |
-| `emr-frontend` (zakatech-hms…) | The earlier Cloud site. Clinical screens retired (they redirect to `cloud-horama-web`). Still hosts: hospital admin portal (profile, logo, plan), platform overview, onboarding |
+| `emr-frontend` (zakatech-hms…) | The earlier Cloud site. Clinical screens retired (they redirect to `cloud-horama-web`). Still hosts: hospital admin portal (legacy profile and plan), platform overview, onboarding |
 | `cloud-staging-init` | One-off set-up job (installs migrations 117–119, fictional staff). Idle unless its `DB_PASS` is armed |
 
 Details, branches and IDs: `DEPLOYMENTS.md`.

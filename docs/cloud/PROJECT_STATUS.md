@@ -1,6 +1,12 @@
 # Zakatech EMR Cloud — Project status
 
-Last updated 15 Dec 2026 by ChatGPT after Claude’s 17:35 handover. Staging only; no Cloud production yet.
+Updated 15 Dec 2026 by ChatGPT after the Cloud text-only rollout. Staging only; no Cloud production yet.
+
+## Cloud file policy and portal work, 15 Dec 2026
+
+[PR #27](https://github.com/zakatechsoftwares/horama-emr/pull/27) on `codex/cloud-text-only-20261215`. Merged at `6724040` and deployed on staging. All four [CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49606280096) passed.
+Registration uses the operator’s existing /apply flow. Only a linked administrator can change
+the next invoice plan. Unpaid invoices block changes. No new patient uploads or logo uploads. Existing data was preserved.
 
 ## Phase 3 on staging — 15 Dec 2026
 
@@ -40,9 +46,9 @@ Suspension blocks access. No live payments.
 2. **Is hospital isolation enforced throughout the backend?**
    Yes at the database level: every query from the Cloud server runs on a connection bound to one
    hospital, and the database refuses other hospitals' rows (no BYPASSRLS). WebSockets and timers
-   are per hospital. **Gap (not a leak):** file uploads (patient documents, requisition receipts,
-   operation-note files) use Google Drive, which is not configured on Cloud, so they currently
-   fail. Cloud needs per-hospital file storage before those features are used.
+   are per hospital. **Owner decision on 15 Dec.** Cloud subscribers cannot store files.
+   Removing the Drive credentials alone is insufficient because document and operation-note uploads
+   have inline data fallbacks. [PR #27](https://github.com/zakatechsoftwares/horama-emr/pull/27) blocks those routes before parsing.
 3. **Are staff invitation emails delivered?**
    By the owner's decision there are no Cloud staff invitations. Only the **first administrator**
    gets an email (verified delivered via Resend); administrators then create staff in Staff Users.
@@ -58,7 +64,7 @@ Suspension blocks access. No live payments.
    *Earlier 15 Dec:* access checks ON on staging (14-day trial, 7-day grace, then read-only; suspended = blocked).
 6. **Does the new implementation depend on the original Cloud frontend?**
    Not for clinical work or sign-in. It still relies on `emr-frontend` for: editing the hospital
-   profile/logo (which the Horama screens display), choosing a plan, Zakatech's platform overview,
+   profile and plan in the old portal, Zakatech's platform overview,
    and onboarding pages.
 7. **Are the latest changes consolidated in GitHub?**
    Yes (15 Dec): one Cloud branch, `saas-platform`, with Cloud CI passing; every Cloud service deploys
@@ -69,6 +75,6 @@ Suspension blocks access. No live payments.
 - Subscriptions and payments: done on staging (sandbox). Live payments not enabled.
 - Banner Pay button inside the Horama screens not yet watched live.
 - Optional anti-abuse (phone code, CAC/licence number, trial limits) not built.
-- File storage for uploads on Cloud (question 2).
+- CI verified attachment denial, plan selection, hospital isolation and the open-invoice guard. Verify the linked administrator plan view and Pay button in a browser.
 - Pages not yet exercised (question 1).
-- `emr-frontend` still needed for profile/plan/onboarding (question 6).
+- Keep emr-frontend until platform overview, exports, offboarding and legacy links are covered.
