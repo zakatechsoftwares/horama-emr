@@ -1,5 +1,7 @@
 "use client";
 
+import { CLOUD } from "@/lib/hospital";
+import { CloudPlan } from "./CloudPlan";
 import React, { useState } from "react";
 import { SettingsManager } from "./SettingsManager";
 import { DedicatedAccountsManager } from "./DedicatedAccountsManager";
@@ -30,6 +32,9 @@ export function TabbedSettingsView({ defaultTab = "profile", hidePermissionsTab 
     },
   ];
 
+  if (CLOUD && hidePermissionsTab) {
+    tabs.splice(1,0,{id:"plan",label:"Subscription",icon:<CreditCard size={18}/>,component:<CloudPlan/>});
+  }
   if (hidePermissionsTab) {
     tabs = tabs.filter(t => t.id !== "permissions");
   }
