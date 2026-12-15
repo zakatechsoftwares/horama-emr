@@ -4,6 +4,25 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 15 Dec 2026, 14:10 — Claude, subscriptions finished and switched on (staging)
+
+Branch: `saas-platform` (PR #11 by ChatGPT merged; my PR #13, #14, #15 merged on top).
+
+Owner's decisions: **14-day free trial**; **when a plan runs out the hospital becomes read-only**.
+- Three levels in `packages/emr-backend/src/lib/subscriptionGate.ts`: FULL (trial, paid, 7-day grace),
+  READ_ONLY (view and print; sign in/out, heartbeat, change password, lab report print records allowed;
+  every other POST/PUT/PATCH/DELETE refused with 402 `HOSPITAL_READ_ONLY`), BLOCKED (suspended).
+  Live updates continue in read-only.
+- Each hospital's status is remembered for 60 s (no database query per request).
+- Screens: banner (`HospitalAccessBanner`) instead of `window.alert`; a refused change shows a short
+  message and keeps the page; only a suspended hospital is sent back to sign-in.
+- Staging: migration 120 installed; `CLOUD_TRIAL_DAYS=14`, `CLOUD_SUBSCRIPTION_MODE=enforce` on
+  `cloud-horama-api`. Sandbox flags remain off.
+- Demo hospital has an ACTIVE plan (12 Dec → 12 Jan 2027), so it has full access.
+- Staging init has an optional `ACCESS_TEST=show|expire|restore` step for the demo hospital.
+  I expired it once and restored it exactly; the live read-only browser check is still to do
+  (browser unavailable). CI covers all three levels (`cloud/tests/access-http.cjs`).
+
 ## 15 Dec 2026 — ChatGPT, Phase 3 review branch
 
 Code branch `codex/cloud-subscription-access-20261215` targeting `saas-platform` in [PR #11](https://github.com/zakatechsoftwares/horama-emr/pull/11).

@@ -45,7 +45,9 @@ There is no automatic commercial charge or live settlement. Reminders appear at 
    (migration 068/083). **Not yet verified end to end** with the Horama screens (create hospital →
    email → first sign-in). Next pilot test.
 5. **Are subscription payments and renewals operational?**
-   Not on the Horama screens. Plans and the Monnify sandbox live in `cloud-operator` and the old
+   *Update 15 Dec:* access checks are now ON on staging (14-day trial, 7-day grace, then read-only;
+   suspended = blocked). Payments/renewal through Monnify sandbox still need an end-to-end walkthrough.
+   *Earlier:* not on the Horama screens. Plans and the Monnify sandbox live in `cloud-operator` and the old
    portal, but `cloud-horama-api` does not yet check a hospital's subscription, so an expired
    hospital could still sign in. **Open — highest-priority product gap.**
 6. **Does the new implementation depend on the original Cloud frontend?**
@@ -58,7 +60,7 @@ There is no automatic commercial charge or live settlement. Reminders appear at 
 
 ## Known gaps
 
-- Subscriptions not enforced by `cloud-horama-api` (question 5).
+- Subscriptions: enforced on staging; live read-only browser check and sandbox renewal walkthrough pending.
 - File storage for uploads on Cloud (question 2).
 - Pages not yet exercised (question 1).
 - `emr-frontend` still needed for profile/plan/onboarding (question 6).
