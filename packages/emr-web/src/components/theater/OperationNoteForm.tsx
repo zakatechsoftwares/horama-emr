@@ -1,3 +1,4 @@
+import { CLOUD } from "@/lib/hospital";
 import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { uploadOperationNoteImage } from "@/lib/api/operationNotes";
@@ -174,7 +175,7 @@ export function OperationNoteForm({
           <label className="form-label">Estimated Blood Loss (ml)</label>
           <input type="number" min="0" className="form-control" value={form.estimatedBloodLossMl} onChange={set("estimatedBloodLossMl")} />
         </div>
-        <div style={{ gridColumn: "1 / -1" }}>
+        {!CLOUD && (<div style={{ gridColumn: "1 / -1" }}>
           <label className="form-label">Images (findings, specimen, surgical site...)</label>
           <label className="btn btn-secondary btn-sm" style={{ cursor: "pointer", display: "inline-flex", width: "fit-content" }}>
             + Add Image(s)
@@ -204,7 +205,7 @@ export function OperationNoteForm({
               ))}
             </div>
           )}
-        </div>
+        </div>)}
       </div>
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", borderTop: "1px solid var(--border-color)", paddingTop: 18 }}>
         {onCancel && <button type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</button>}

@@ -4,6 +4,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import { WebSocketServer } from "ws";
 import { wsManager } from "./lib/wsManager";
+import { cloudFilePolicy } from "./lib/cloudFiles";
 import { errorHandler } from "./middleware/errorHandler";
 import { subscriptionGate } from "./lib/subscriptionGate";
 import { cloudMode, hospitalByCode, tenantMiddleware } from "./lib/tenant";
@@ -94,6 +95,7 @@ app.use(cors({
   origin: getCorsOrigin(),
   credentials: true,
 }));
+app.use("/api", cloudFilePolicy);
 app.use(express.json({
   limit: "50mb",
   verify: (req: any, res, buf) => {
@@ -159,7 +161,13 @@ if (cloudMode) {
   app.get("/api/cloud/branding", authenticate, async (_req, res, next) => {
     try {
       const rows = await prisma.$queryRaw<{ b: unknown }[]>`SELECT cloud_core.horama_branding() AS b`;
-      res.json(rows[0]?.b || {});
+      const profile = { ...(rows[0]?.b || {}) } as Record<string, unknown>;
+      const settings = await prisma.appSetting.findMany({where:{key:{startsWith:"HOSPITAL_"}}});
+      const keys: Record<string,string> = { HOSPITAL_NAME:"name", HOSPITAL_PHONE:"phone",
+        HOSPITAL_EMAIL:"email", HOSPITAL_ADDRESS:"address", HOSPITAL_TAGLINE:"tagline" };
+      for (const {key,value} of settings) if (keys[key]) profile[keys[key]]=value;
+      delete profile.logo;
+      res.json(profile);
     } catch (err) {
       next(err);
     }

@@ -61,3 +61,16 @@ const as = s => { status = s; resetAccessCache(); };
   if(!cloud) assert.equal(calls,0);
   console.log("PASS subscription middleware",cloud?"Cloud":"Enterprise");
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+const {cloudFilePolicy}=require("../../packages/emr-backend/dist/lib/cloudFiles");
+function fileCheck(path,type="application/json"){
+ let result=0;
+ cloudFilePolicy({path,headers:{"content-type":type}},{status(n){result=n;return this},json(){}},()=>{result=200});
+ return result;
+}
+for(const path of ["/patient-documents","/PATIENT-DOCUMENTS/patient/x","/operation-notes/x/images/","/requisitions/123/upload-receipt","/investigations/x/upload-image"])
+ assert.equal(fileCheck(path),cloud?403:200,path);
+assert.equal(fileCheck("/other","multipart/form-data; boundary=test"),cloud?403:200);
+for(const path of ["/operation-notes","/requisitions","/investigations/report-prints","/patients","/certificates"])
+ assert.equal(fileCheck(path),200,path);
+console.log("PASS file policy",cloud?"Cloud":"Enterprise");

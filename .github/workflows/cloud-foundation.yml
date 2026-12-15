@@ -1006,6 +1006,23 @@ jobs:
           path: audit-output/
           retention-days: 14
 
+  cloud-web-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inventory file controls and storage calls for Cloud reviews
+        run: |
+          git grep -ilE 'type=.file.|readAsDataURL|uploadToDrive|uploadOperationNoteImage|base64Data|input.*accept=.*image' -- packages/emr-web/src packages/emr-backend/src cloud/auth-web/app || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace=packages/shared
+      - run: npm run typecheck --workspace=packages/emr-web
   access-http:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
