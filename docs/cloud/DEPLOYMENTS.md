@@ -2,7 +2,7 @@
 
 Last updated: 15 Dec 2026 (11:35 Lagos), by Claude. Values of secrets are never recorded here.
 
-## Pending Phase 3 — 15 Dec 2026, ChatGPT
+## Phase 3 — 15 Dec 2026 (ChatGPT's plan; now applied on staging by Claude, see HANDOVER)
 
 PR #11 on `codex/cloud-subscription-access-20261215` is separate from Railway's deployment branch. No Railway configuration changed.
 For a fictional staging pilot only, after review:
@@ -29,7 +29,7 @@ Project `352c0475-0844-49d9-8e2f-a7130cfa86c5`, environment `staging` `8191156f-
 Key Cloud server settings (names only): `CLOUD_TENANT_MODE`, `DATABASE_URL` (login role
 `zak_staging_horama`), `JWT_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ORIGIN`, `CLOUD_WEB_URL`,
 `RESEND_API_KEY`, `CLOUD_INVITE_FROM` (`Zakatech EMR <noreply@zakatechsoftware.com.ng>`),
-`CLOUD_SETUP_LINK_LOG` (`off`). Web: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`.
+`CLOUD_SETUP_LINK_LOG` (`off`), `CLOUD_TRIAL_DAYS` (`14`), `CLOUD_SUBSCRIPTION_MODE` (`enforce`). Web: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`.
 
 ## Railway project `practical-laughter` (Horama Enterprise — PRODUCTION)
 
