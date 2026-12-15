@@ -82,13 +82,18 @@ console.log("PASS Enterprise server login sees only the hospital it names");
 
 // Optional, for testing subscription access on the fictional demo hospital (staging only).
 //   ACCESS_TEST=show     print the demo hospital's subscription
+//   ACCESS_TEST=grace    end the period 1 day ago (inside the 7-day grace: a renewal invoice is issued)
 //   ACCESS_TEST=expire   move its period 8 days into the past (after the 7-day grace → read-only)
 //   ACCESS_TEST=restore  put back ACCESS_TEST_RESTORE_START / _END (from the "show"/"expire" log)
 const task=env.ACCESS_TEST||"";
 if(task){
  const show=()=>psql(`SELECT coalesce((SELECT status||' '||coalesce(period_start::text,'-')||' → '||coalesce(period_end::text,'-') FROM cloud_core.subscriptions WHERE hospital_id='${demo}'),'none')`);
  console.log("Demo subscription before:",show());
- if(task==="expire"){
+ console.log("Demo onboarding record:",psql(`SELECT count(*) FROM cloud_core.hospital_onboarding WHERE hospital_id='${demo}'`));
+ console.log("Demo invoices:",psql(`SELECT coalesce(string_agg(period_start::date||'→'||period_end::date||' '||amount_kobo||'k '||CASE WHEN EXISTS(SELECT FROM cloud_core.subscription_receipts r WHERE r.invoice_id=i.id) THEN 'paid' ELSE 'open' END,'; '),'none') FROM cloud_core.subscription_invoices i WHERE hospital_id='${demo}'`));
+ if(task==="grace"){
+  psql(`UPDATE cloud_core.subscriptions SET period_start=now()-interval '31 days',period_end=now()-interval '1 day' WHERE hospital_id='${demo}'`);
+ }else if(task==="expire"){
   psql(`UPDATE cloud_core.subscriptions SET period_start=now()-interval '38 days',period_end=now()-interval '8 days' WHERE hospital_id='${demo}'`);
  }else if(task==="restore"){
   const ts=/^\d{4}-\d\d-\d\d[ T][\d:.]+(?:[+-]\d\d(?::?\d\d)?|Z)?$/;
