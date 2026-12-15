@@ -73,12 +73,22 @@ function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=consol
    if(!post)return page(signUpForm);
    const d=await req.formData(),v=k=>String(d.get(k)||'').trim();
    let made;
-   try{made=await one(provision.$queryRaw`SELECT cloud_core.horama_signup(${v('name')},${v('slug')},${v('email').toLowerCase()},${v('plan')},${v('first')},${v('last')}) AS result`);}
+   const different=d.get('different')==='yes';
+   try{made=await one(provision.$queryRaw`SELECT cloud_core.horama_signup(${v('name')},${v('slug')},${v('email').toLowerCase()},${v('plan')},${v('first')},${v('last')},${different}::boolean) AS result`);}
    catch(e){
     const code=String(e?.meta?.code||'');
     return page(code==='23505'?'<h1>That hospital code or email is already in use</h1><p>Choose another hospital code, or sign in to your existing hospital.</p><a href="/apply">Back</a>':
      code==='53400'?'<h1>Too many sign-ups right now</h1><p>Please try again in an hour.</p>':'<h1>Check the details</h1><p>Some details were not accepted. Check them and try again.</p><a href="/apply">Back</a>',400);
    }
+   if(made.lookalike){
+    const keep=['name','slug','first','last','email','plan'].map(k=>'<input type="hidden" name="'+k+'" value="'+escape(v(k))+'">').join('');
+    const existing=signInOrigin+'/h/'+made.slug;
+    return page('<h1>This looks like a hospital already on Zakatech EMR</h1><p><strong>'+escape(made.hospital)+'</strong> is already registered'+(made.ownerHint?', owned by <strong>'+escape(made.ownerHint)+'</strong>':'')+'.</p>'+
+     '<p>A hospital’s records stay with the email it first registered with. If this is your hospital, sign in with that email to continue where you left off — a new sign-up would start empty.</p>'+
+     '<a href="'+escape(existing)+'">Sign in to '+escape(made.hospital)+'</a>'+
+     '<form method="post" action="/apply">'+keep+'<input type="hidden" name="different" value="yes"><p>Not the same hospital? Send your sign-up to Zakatech for a quick check instead.</p><button>This is a different hospital</button></form>');
+   }
+   if(made.review)return page('<h1>Thanks — we will check your sign-up</h1><p>Your hospital looks similar to one already registered, so Zakatech will confirm it before it is created. Once approved, the administrator set-up link is emailed to <strong>'+escape(v('email').toLowerCase())+'</strong>.</p>');
    const link=signInOrigin+'/h/'+made.slug,sent=await emailSetupLink(made.slug,made.email);
    return page('<h1>Your hospital is ready</h1><p><strong>'+escape(v('name'))+'</strong> is set up on a 14-day free trial.</p>'+
     (sent?'<p>We have emailed <strong>'+escape(made.email)+'</strong> a link to set the administrator password. It works once, within 24 hours.</p>':
@@ -108,6 +118,6 @@ function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=consol
   }
   return page('<h1>Pay '+escape(naira(v.amountKobo))+'</h1><p><strong>'+escape(v.hospital)+'</strong><br>'+escape(what)+'</p><p>Test payments only (Monnify sandbox). Your plan switches on as soon as Monnify confirms the payment.</p><a href="/pay/'+token+'/checkout" rel="nofollow">Pay with Monnify</a>'+back);
  }
- return {handle,scan,check};
+ return {handle,scan,check,emailSetupLink};
 }
 module.exports={selfService};
