@@ -4,6 +4,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { useUIStore } from "@/store/uiStore";
 import { Sidebar } from "@/components/Sidebar";
+import { HospitalAccessBanner } from "@/components/HospitalAccessBanner";
 import { UserRole } from "@emr/shared";
 import { useInactivityTimeout } from "@/hooks/useInactivityTimeout";
 import { useTheaterActivityKeepAlive } from "@/hooks/useTheaterActivityKeepAlive";
@@ -95,6 +96,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div className={`dashboard-layout ${isSidebarOpen ? "sidebar-open" : ""}`}>
       <Sidebar />
       <div className="main-area">
+        <HospitalAccessBanner />
         {children}
       </div>
     </div>

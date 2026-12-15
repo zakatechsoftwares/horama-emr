@@ -3,40 +3,82 @@ import prisma from "./prisma";
 import {cloudMode, currentHospital, runInHospital} from "./tenant";
 import {decideAccess} from "./accessPolicy";
 
+// Zakatech EMR Cloud: what a hospital may do under its subscription.
+//   FULL      — trial, paid plan or grace period: everything works.
+//   READ_ONLY — the plan has run out: staff can still sign in, view and print records (continuity of
+//               care), but cannot create or change anything until the plan is renewed.
+//   BLOCKED   — Zakatech has suspended the hospital: no access.
+// Off unless CLOUD_SUBSCRIPTION_MODE=enforce on a Cloud build; Enterprise is never affected.
 export const enforced = cloudMode && process.env.CLOUD_SUBSCRIPTION_MODE === "enforce";
 
-async function check() {
+export type Access = {level: "FULL" | "READ_ONLY" | "BLOCKED"; notice: string; status: string};
+
+const CACHE_MS = 60_000; // A renewal or suspension takes effect within a minute.
+const cache = new Map<string, {at: number; access: Access}>();
+/** Tests only: forget remembered statuses. */
+export function resetAccessCache() { cache.clear(); }
+
+async function check(): Promise<Access> {
   const sandbox = process.env.CLOUD_SANDBOX_ACCESS === "on";
   const [row] = await prisma.$queryRaw<{period: Parameters<typeof decideAccess>[0]}[]>`
     SELECT cloud_core.horama_access(${sandbox}::boolean) AS period`;
   if (!row?.period) throw new Error("Missing subscription context");
-  return decideAccess(row.period, Number(process.env.CLOUD_TRIAL_DAYS || 0));
+  const {allowed, notice, status} = decideAccess(row.period, Number(process.env.CLOUD_TRIAL_DAYS || 0));
+  if (allowed) return {level: "FULL", notice, status};
+  if (status === "UNAVAILABLE") return {level: "BLOCKED", notice: "", status};
+  return {
+    level: "READ_ONLY",
+    status,
+    notice: "Your hospital's subscription has ended. You can view and print records, but cannot add or change anything until your administrator renews the plan.",
+  };
 }
 
-export async function socketAllowed(id:string) {
+async function accessFor(hospitalId: string, run: () => Promise<Access>): Promise<Access> {
+  const hit = cache.get(hospitalId);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.access;
+  const access = await run();
+  cache.set(hospitalId, {at: Date.now(), access});
+  return access;
+}
+
+/** Live updates are reads, so they continue in read-only mode; only a suspended hospital is cut off. */
+export async function socketAllowed(id: string) {
   if (!enforced) return true;
-  try { return (await runInHospital(id, check)).allowed; }
+  try { return (await accessFor(id, () => runInHospital(id, check))).level !== "BLOCKED"; }
   catch { return false; }
 }
 
-export function subscriptionGate(req:Request, res:Response, next:NextFunction) {
-  if (!enforced || !currentHospital() ||
-    /^\/(?:cloud\/hospital|cloud\/admin-setup(?:\/.*)?|auth\/logout|verify(?:\/.*)?)\/?$/i.test(req.path)) return next();
-  void check().then(({allowed,notice,status}) => {
-    if (!allowed) {
-      res.set("Cache-Control","no-store").status(402).json({
-        code:"HOSPITAL_ACCESS_RESTRICTED",
-        error:status === "UNAVAILABLE" ? "Hospital access suspended. Contact the platform operator." :
-          "Hospital subscription required. Ask your administrator to activate or renew the plan in the hospital portal."
+// Requests that never change records, plus signing in and out, stay open in read-only mode.
+const READS = new Set(["GET", "HEAD", "OPTIONS"]);
+// Printing a combined lab report records the print so its QR code can be verified: allowed too.
+const ALWAYS_OPEN = /^\/(?:cloud\/hospital|cloud\/admin-setup(?:\/.*)?|auth\/(?:login|refresh|logout|me|heartbeat|change-password)|verify(?:\/.*)?|investigations\/report-prints)\/?$/i;
+
+export function subscriptionGate(req: Request, res: Response, next: NextFunction) {
+  const hospital = currentHospital();
+  if (!enforced || !hospital || /^\/(?:cloud\/hospital|cloud\/admin-setup(?:\/.*)?|verify(?:\/.*)?)\/?$/i.test(req.path)) return next();
+  void accessFor(hospital, check).then(({level, notice}) => {
+    res.append("Access-Control-Expose-Headers", "X-Hospital-Access, X-Renewal-Notice");
+    if (level === "BLOCKED") {
+      if (/^\/auth\/logout\/?$/i.test(req.path)) return next();
+      res.set("Cache-Control", "no-store").status(402).json({
+        code: "HOSPITAL_ACCESS_RESTRICTED",
+        error: "Hospital access suspended. Contact the platform operator.",
       });
       return;
     }
-    if (notice && req.path === "/auth/login") {
-      res.set("X-Renewal-Notice",notice);
-      res.append("Access-Control-Expose-Headers","X-Renewal-Notice");
+    if (level === "READ_ONLY") {
+      res.set("X-Hospital-Access", "read-only");
+      res.set("X-Renewal-Notice", notice);
+      if (!READS.has(req.method) && !ALWAYS_OPEN.test(req.path)) {
+        res.set("Cache-Control", "no-store").status(402).json({code: "HOSPITAL_READ_ONLY", error: notice});
+        return;
+      }
+      return next();
     }
+    res.set("X-Hospital-Access", "full");
+    if (notice) res.set("X-Renewal-Notice", notice);
     next();
   }, () => {
-    res.status(503).json({error:"Unable to confirm hospital access. Please try again."});
+    res.status(503).json({error: "Unable to confirm hospital access. Please try again."});
   });
 }

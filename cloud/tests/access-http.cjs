@@ -1,4 +1,6 @@
 // Use the compiled middleware with a deterministic query result. No network or real credentials.
+// Cloud: FULL (trial/paid/grace) → everything; READ_ONLY (plan ended) → reads, sign-in and printing only;
+// BLOCKED (suspended) → nothing but sign-out. Enterprise: never consulted.
 const assert = require("node:assert/strict");
 const cloud = process.argv[2] !== "enterprise";
 process.env.CLOUD_TENANT_MODE = cloud ? "on" : "off";
@@ -15,30 +17,47 @@ require.cache[key] = {loaded:true, exports:{__esModule:true, default:{
     return [{period:{status, asOf:"2026-12-15T00:00:00Z",end:"2026-12-16T00:00:00Z"}}];
   }
 }}};
-const {subscriptionGate,socketAllowed} = require("../../packages/emr-backend/dist/lib/subscriptionGate");
-function request(path) {
+const {subscriptionGate,socketAllowed,resetAccessCache} = require("../../packages/emr-backend/dist/lib/subscriptionGate");
+function request(method, path) {
   return runInHospital(id, () => new Promise(resolve => {
-    const res = {status(n){this.n=n;return this},set(){return this},append(){return this},
-      json(){resolve(this.n)}};
-    subscriptionGate({path},res,()=>resolve(200));
+    const headers = {};
+    const res = {status(n){this.n=n;return this},set(k,v){if(typeof k==="string")headers[k]=v;return this},append(){return this},
+      json(){resolve({code:this.n,headers})}};
+    subscriptionGate({method,path},res,()=>resolve({code:200,headers}));
   }));
 }
+const code = async (m,p) => (await request(m,p)).code;
+const as = s => { status = s; resetAccessCache(); };
 (async()=>{
-  assert.equal(await request("/auth/login"),200);
+  as("ACTIVE");
+  assert.equal(await code("POST","/patients"),200);
   assert.equal(await socketAllowed(id),true);
-  status="CANCELLED";
-  for(const path of ["/auth/login","/auth/refresh","/patients","/billing","/users"]) {
-    assert.equal(await request(path),cloud?402:200);
-  }
-  for(const path of ["/auth/logout","/verify/receipt","/cloud/admin-setup","/cloud/hospital"]) {
-    assert.equal(await request(path),200);
-  }
+  // Remembered for a minute: a second request does not query again.
+  const before = calls; await code("GET","/patients"); await code("POST","/billing");
+  if (cloud) assert.equal(calls,before);
+
+  as("CANCELLED"); // plan ran out → read-only
+  for (const [m,p] of [["GET","/patients"],["GET","/investigations"],["POST","/auth/login"],["POST","/auth/refresh"],
+    ["POST","/auth/heartbeat"],["POST","/auth/change-password"],["POST","/investigations/report-prints"],["POST","/auth/logout"]])
+    assert.equal(await code(m,p),200,`${m} ${p} stays open in read-only`);
+  for (const [m,p] of [["POST","/patients"],["PUT","/billing/x"],["PATCH","/users/x"],["DELETE","/wards/x"]])
+    assert.equal(await code(m,p),cloud?402:200,`${m} ${p} refused in read-only`);
+  if (cloud) assert.equal((await request("GET","/patients")).headers["X-Hospital-Access"],"read-only");
+  assert.equal(await socketAllowed(id),true);
+
+  as("UNAVAILABLE"); // suspended by Zakatech → blocked
+  for (const [m,p] of [["GET","/patients"],["POST","/auth/login"],["POST","/patients"]])
+    assert.equal(await code(m,p),cloud?402:200);
+  for (const [m,p] of [["POST","/auth/logout"],["GET","/verify/receipt"],["POST","/cloud/admin-setup"],["GET","/cloud/hospital"]])
+    assert.equal(await code(m,p),200);
   assert.equal(await socketAllowed(id),!cloud);
-  status="ERROR";
-  assert.equal(await request("/patients"),cloud?503:200);
+
+  as("ERROR");
+  assert.equal(await code("GET","/patients"),cloud?503:200);
   assert.equal(await socketAllowed(id),!cloud);
-  status="ACTIVE";
-  assert.equal(await request("/patients"),200);
+
+  as("ACTIVE");
+  assert.equal(await code("POST","/patients"),200);
   if(!cloud) assert.equal(calls,0);
   console.log("PASS subscription middleware",cloud?"Cloud":"Enterprise");
 })().catch(e=>{console.error(e);process.exitCode=1});

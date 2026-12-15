@@ -35,7 +35,7 @@ export default function LoginPage() {
   useEffect(() => {
     if (!CLOUD) return;
     if (new URLSearchParams(window.location.search).get("renew") === "1")
-      setError("Hospital access restricted. Contact your administrator to check the subscription.");
+      setError("Your hospital\u2019s access has been suspended. Contact Zakatech or your hospital administrator.");
     const fromLink = new URLSearchParams(window.location.search).get("hospital");
     const code = (fromLink || Cookies.get("emr_hospital_code") || "").toLowerCase();
     setHospital(code);
