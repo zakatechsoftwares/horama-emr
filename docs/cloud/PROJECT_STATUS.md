@@ -2,6 +2,13 @@
 
 Last updated: 15 Dec 2026, by Claude. Staging only; no Cloud production yet.
 
+## Phase 3 in review — 15 Dec 2026, ChatGPT
+
+[PR #11](https://github.com/zakatechsoftwares/horama-emr/pull/11) adds opt-in subscription checks and sandbox reconciliation on `codex/cloud-subscription-access-20261215`.
+[CI on bd7269f](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49534381474) passed all three jobs, including fresh PostgreSQL setup, isolation tests, backend build, Cloud and Enterprise access tests, and simulated payment checks. No Railway walkthrough yet.
+Staging still runs the previous behaviour. Hospital onboarding through paid renewal, expiry and session recovery need an integrated walkthrough.
+There is no automatic commercial charge or live settlement. Reminders appear at sign-in. No emergency read-only workflow has been activated.
+
 ## Verified on staging (fictional data only)
 
 | Area | Result | How it was checked |
