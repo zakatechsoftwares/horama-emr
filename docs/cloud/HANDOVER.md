@@ -14,6 +14,21 @@ assistant's change without writing why here.
   owner's explicit approval; no production interruptions; fictional patients only; no real charges;
   never record secret values here.
 
+## 15 Dec 2026, 11:35 — Claude
+
+Branch: `saas-platform` (now `d08d61a`).
+
+- **One Cloud branch.** Merged the three temporary Cloud branches into `saas-platform` (details in
+  `DEPLOYMENTS.md`). Cloud CI passes in full.
+- **Cloud SQL reference schema** moved into `cloud/prisma/enterprise-reference/` (frozen copy of
+  super-main's 103-model schema and baseline-v1), because `packages/` is now client-horama's app.
+  `cloud/scripts/generate-tenant-schema.cjs` and `cloud/model-ownership.json` point there.
+- **Old portal page builder** (`cloud/auth-web/build-horama.cjs`, `adapt-horama-clinical.cjs`) now
+  accepts the Horama Cloud radiology queue.
+- **Railway:** all five Cloud services switched to `saas-platform`, each with watch patterns.
+  All redeployed and healthy (isolation check passed; portal health check passed; operator up).
+- The old `ops/cloud-*` branches are superseded; please don't push to them.
+
 ## 15 Dec 2026, 11:05 — Claude
 
 Deleted, with the owner's approval, the unused staging services `emr-backend` (`integration/super-main`)

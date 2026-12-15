@@ -1,6 +1,6 @@
 # Deployments — Railway services, branches and responsibilities
 
-Last updated: 15 Dec 2026 (11:05 Lagos), by Claude. Values of secrets are never recorded here.
+Last updated: 15 Dec 2026 (11:35 Lagos), by Claude. Values of secrets are never recorded here.
 
 ## Railway project `zakatech-emr-staging` (Cloud staging)
 
@@ -8,12 +8,12 @@ Project `352c0475-0844-49d9-8e2f-a7130cfa86c5`, environment `staging` `8191156f-
 
 | Service | ID | Source | Address | Responsibility | Status |
 | --- | --- | --- | --- | --- | --- |
-| cloud-horama-web | `fe7d86b5…` | `ops/cloud-horama-tenant`, `Dockerfile.cloud-web` (auto-deploy) | cloud-horama-web-staging.up.railway.app | client-horama screens, Cloud build | Keep |
-| cloud-horama-api | `d1815de7…` | `ops/cloud-horama-tenant`, `Dockerfile.cloud-api` (auto-deploy) | cloud-horama-api-staging.up.railway.app | client-horama server, Cloud mode | Keep |
+| cloud-horama-web | `fe7d86b5…` | `saas-platform`, `Dockerfile.cloud-web`; watches `packages/emr-web`, `packages/shared` | cloud-horama-web-staging.up.railway.app | client-horama screens, Cloud build | Keep |
+| cloud-horama-api | `d1815de7…` | `saas-platform`, `Dockerfile.cloud-api`; watches `packages/emr-backend`, `packages/shared` | cloud-horama-api-staging.up.railway.app | client-horama server, Cloud mode | Keep |
 | Postgres-N8Lf | `ea548e25…` | Railway Postgres 18 | private | Cloud database `zakatech_cloud_staging` | Keep |
-| cloud-operator | `fa80935d…` | `ops/cloud-staging-google-invite` @ `b6a4d57` (pinned) | cloud-operator-staging.up.railway.app | Operator console, provisioning, Monnify sandbox | Keep |
-| emr-frontend | `fc7566b4…` | `ops/cloud-staging-google-invite` @ `2bb7e13` (pinned), `Dockerfile.cloud` | zakatech-hms.up.railway.app | Hospital admin portal (profile, logo, plan), platform overview, onboarding. Clinical paths redirect (307) to cloud-horama-web | Keep until those pages move |
-| cloud-staging-init | `ca5f64e6…` | `ops/cloud-staging-horama-api-init` | none | One-off set-up job; runs only when `DB_PASS` is armed, then set back to `disarmed` | Keep (could become a one-off task) |
+| cloud-operator | `fa80935d…` | `saas-platform`, `Dockerfile.operator`; watches `cloud/server`, `cloud/prisma`, `cloud/platform-dashboard` | cloud-operator-staging.up.railway.app | Operator console, provisioning, Monnify sandbox | Keep |
+| emr-frontend | `fc7566b4…` | `saas-platform`, `Dockerfile.cloud`; watches `cloud/auth-web`, `cloud/server`, `cloud/prisma`, `packages/emr-web` | zakatech-hms.up.railway.app | Hospital admin portal (profile, logo, plan), platform overview, onboarding. Clinical paths redirect (307) to cloud-horama-web | Keep until those pages move |
+| cloud-staging-init | `ca5f64e6…` | `saas-platform`, `Dockerfile.demo`; watches `staging-qa`, `Dockerfile.demo` | none | One-off set-up job; runs only when `DB_PASS` is armed, then set back to `disarmed` | Keep (could become a one-off task) |
 
 Key Cloud server settings (names only): `CLOUD_TENANT_MODE`, `DATABASE_URL` (login role
 `zak_staging_horama`), `JWT_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ORIGIN`, `CLOUD_WEB_URL`,
@@ -36,14 +36,25 @@ Pushing to `client-horama` deploys to the live hospital. Only with the owner's e
 
 ## Branches
 
+**All Cloud services deploy from `saas-platform`** (since 15 Dec, 11:30 Lagos). Its Cloud CI
+(`.github/workflows/cloud-foundation.yml`) runs on every push that touches `cloud/`.
+`saas-platform` = client-horama's app (`packages/`) + Cloud mode + `cloud/` + `staging-qa/`.
+Pushing a change rebuilds only the services whose watched files changed.
+
 | Branch | Head (15 Dec) | Purpose |
 | --- | --- | --- |
-| `client-horama` | `c979052` | Horama Enterprise production code. Last two commits (`d7aff4b` radiology indications, `c979052` paid amount) approved by the owner |
-| `ops/cloud-horama-tenant` | `c8f05fb` | client-horama + Cloud tenant mode (server and web) |
-| `ops/cloud-staging-google-invite` | `2bb7e13` | Cloud SQL migrations/tests (`cloud/`), CI, operator, old Cloud site |
-| `ops/cloud-staging-horama-api-init` | `86cc032` | Staging init job (`staging-qa/`) |
-| `ops/cloud-staging-horama-ward-116` | `4e46956` | Earlier ChatGPT work; contained in `ops/cloud-staging-google-invite` |
-| `saas-platform` | `a492418` | Intended long-term Cloud branch (not yet updated with the above) |
-| `integration/super-main` | `3fa0fe2` | Enterprise integration branch (its staging service `emr-backend` was removed on 15 Dec) |
-| `main` | `89cddf9`+ | Default branch; holds these coordination documents |
+| `saas-platform` | `d08d61a` | **The Cloud branch.** Work for Cloud goes here (or on a short-lived branch merged into it) |
+| `client-horama` | `c979052` | Horama Enterprise production code. Deploys to the live hospital; owner approval only |
+| `main` | — | Default branch; holds these coordination documents (the canonical copy of `docs/cloud/`) |
+| `integration/super-main` | `3fa0fe2` | Enterprise integration branch (103-model schema; the Cloud database's reference copy is in `cloud/prisma/enterprise-reference/`) |
 | `sample` | — | Enterprise demo |
+| `ops/cloud-horama-tenant`, `ops/cloud-staging-google-invite`, `ops/cloud-staging-horama-api-init`, `ops/cloud-staging-horama-ward-116` | — | **Superseded**: fully merged into `saas-platform`; nothing deploys from them. Keep for history; do not push to them |
+
+### How `saas-platform` was formed (15 Dec)
+
+Starting from `ops/cloud-horama-tenant`, `ops/cloud-staging-google-invite` and
+`ops/cloud-staging-horama-api-init` were recorded as merged, taking only their Cloud-specific files
+(`cloud/`, Cloud CI, `Dockerfile.cloud`, `Dockerfile.operator`, `docs/`, `staging-qa/`,
+`Dockerfile.demo`). Their older `packages/` (from `integration/super-main`) was deliberately not
+taken: Cloud's app is client-horama's. The previous `saas-platform` head (`a492418`) is an ancestor,
+so nothing of ChatGPT's earlier work was overwritten.

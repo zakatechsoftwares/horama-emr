@@ -46,8 +46,8 @@ Last updated: 15 Dec 2026, by Claude. Staging only; no Cloud production yet.
    profile/logo (which the Horama screens display), choosing a plan, Zakatech's platform overview,
    and onboarding pages.
 7. **Are the latest changes consolidated in GitHub?**
-   Everything is pushed, but across temporary branches (see `DEPLOYMENTS.md`). Not yet merged into
-   one long-term branch. Open.
+   Yes (15 Dec): one Cloud branch, `saas-platform`, with Cloud CI passing; every Cloud service deploys
+   from it. See `DEPLOYMENTS.md`.
 
 ## Known gaps
 
@@ -55,4 +55,3 @@ Last updated: 15 Dec 2026, by Claude. Staging only; no Cloud production yet.
 - File storage for uploads on Cloud (question 2).
 - Pages not yet exercised (question 1).
 - `emr-frontend` still needed for profile/plan/onboarding (question 6).
-- Branch consolidation (question 7).
