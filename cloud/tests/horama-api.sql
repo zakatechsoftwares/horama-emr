@@ -57,9 +57,25 @@ BEGIN
 END $$;
 
 SET zakatech.hospital_id = '10000000-0000-4000-8000-000000000001';
+SET zakatech.hospital_id = '10000000-0000-4000-8000-000000000002';
+INSERT INTO cloud_emr.patients(id,"hospitalNumber","firstName","lastName",gender,dob,"registeredById","updatedAt")
+ VALUES ('ci-horama-pb','CIH-B1','Bo','Fictional','MALE','1992-01-01','ci-horama-b',now());
+SET zakatech.hospital_id = '10000000-0000-4000-8000-000000000001';
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM cloud_emr.patients WHERE id='ci-horama-pb') OR EXISTS (SELECT 1 FROM cloud_emr.users WHERE id='ci-horama-b') THEN RAISE EXCEPTION 'A sees B'; END IF;
+ UPDATE cloud_emr.patients SET "firstName"='changed' WHERE id='ci-horama-pb';
+ IF FOUND THEN RAISE EXCEPTION 'A changed B patient'; END IF;
+ IF NOT EXISTS (SELECT 1 FROM cloud_emr.patients WHERE id='ci-horama-pa' AND "firstName"='Pat') THEN RAISE EXCEPTION 'A patient missing'; END IF;
+END $$;
 DELETE FROM cloud_emr.patients WHERE id='ci-horama-pa';
 DELETE FROM cloud_emr.users WHERE id='ci-horama-a';
 SET zakatech.hospital_id = '10000000-0000-4000-8000-000000000002';
+DO $$
+BEGIN
+ IF NOT EXISTS (SELECT 1 FROM cloud_emr.patients WHERE id='ci-horama-pb' AND "firstName"='Bo') THEN RAISE EXCEPTION 'B patient missing'; END IF;
+END $$;
+DELETE FROM cloud_emr.patients WHERE id='ci-horama-pb';
 DELETE FROM cloud_emr.users WHERE id='ci-horama-b';
 RESET zakatech.hospital_id;
 SELECT 'PASS Enterprise server hospital isolation';

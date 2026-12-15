@@ -15,7 +15,7 @@ const provisioning=createProvisioning(provision,{secret:operatorSecret,tenantSec
 let gateway=null;
 try{gateway=e.MONNIFY_SANDBOX_API_KEY?createMonnifySandbox({apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SANDBOX_SECRET_KEY,contractCode:e.MONNIFY_SANDBOX_CONTRACT_CODE,redirectUrl:origin+'/',provisioning}):null;}catch{console.error("Sandbox setup incomplete. Check the test credentials and contract code.")}
 const monnify=gateway?{apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SANDBOX_SECRET_KEY,contractCode:e.MONNIFY_SANDBOX_CONTRACT_CODE}:null;
-const selfService=require('./self-service.cjs').selfService({origin,provision,monnify,apiOrigin:e.HORAMA_API_ORIGIN||'https://cloud-horama-api-staging.up.railway.app',signInOrigin:'https://zakatech-hms.up.railway.app'});
+const selfService=require('./self-service.cjs').selfService({origin,provision,monnify,apiOrigin:e.HORAMA_API_ORIGIN||'https://cloud-horama-api-staging.up.railway.app',signInOrigin:'https://cloud-horama-web-staging.up.railway.app'});
 const reconciliation=gateway?require('./sandbox-worker.cjs').worker(provision,{...monnify,redirectUrl:origin+'/'},ref=>selfService.scan(ref)):null;
 if(reconciliation){void reconciliation.scan();void selfService.scan();setInterval(()=>{reconciliation.scan();selfService.scan()},60000).unref()}
 const app=dashboard({origin,tenantOrigin:'https://zakatech-hms.up.railway.app',authentication,provisioning,gateway,onSelfServiceApproved:(slug,email)=>selfService.emailSetupLink(slug,email)});
