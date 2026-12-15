@@ -11,15 +11,14 @@ function directGoogle({origin,clientId,client,exchange,begin,page,report=stage=>
  const fallback='<a href="https://zakatech-hms.up.railway.app/platform">Sign in with Google via the original portal</a>';
  const fail=(stage='request')=>{
   report(stage);
-  return page('<h1>Sign-in incomplete</h1><p>Please use the original portal for operator access or restart your invitation. Reference: '+stage+'</p>'+fallback+'<a href="/google?preview=1">Retry direct sign-in</a><a href="/enroll">Enrolment</a>',403);
+  return page('<h1>Sign-in incomplete</h1><p>Please use the original portal for operator access or restart your invitation. Reference: '+stage+'</p>'+fallback+'<a href="/google">Retry direct sign-in</a><a href="/enroll">Enrolment</a>',403);
  };
  return async req=>{
   const {pathname:path,searchParams:q}=new URL(req.url);
   const key=req.headers.get('cookie')?.match(/(?:^|;\s*)__Host-operator-google=([\w-]{43})(?:;|$)/)?.[1];
   if(path==='/google'||path==='/enroll'){
    const enroll=path==='/enroll';
-   if(req.method==='GET'&&!enroll&&q.get('preview')!=='1')return redirect('https://zakatech-hms.up.railway.app/platform','');
-   if(req.method==='GET')return page('<h1>'+(enroll?'Accept a Google invitation':'Operator sign-in')+'</h1><form method="post" action="'+path+'">'+(enroll?'<label>Single-use invitation<input type="password" name="invite" required autocomplete="off" maxlength="43"></label>':'')+'<button>Continue with Google</button></form>');
+   if(req.method==='GET')return page('<h1>'+(enroll?'Accept a Google invitation':'Operator sign-in')+'</h1><form method="post" action="'+path+'">'+(enroll?'<label>Single-use invitation<input type="password" name="invite" required autocomplete="off" maxlength="43"></label>':'')+'<button>Continue with Google</button></form>'+(enroll?'':fallback));
    if(req.method!=='POST'||req.headers.get('origin')!==origin)return fail();
    const invite=enroll?(await req.formData()).get('invite'):null;
    if(enroll&&(typeof invite!=='string'||!/^[\w-]{43}$/.test(invite)))return fail();
