@@ -27,6 +27,18 @@ if(psql("SELECT current_database()='zakatech_cloud_staging' AND to_regprocedure(
 if(psql(`SELECT count(*) FROM cloud_core.hospitals WHERE id='${demo}' AND slug='zakatech-demo' AND status='ACTIVE'`)!=="1")throw Error("Demo hospital not found");
 
 // An isolated schema upgrade must not replay setup, fixture or payment walkthroughs.
+if(env.CLOUD_PLAN_MIGRATION==="124"){
+ const installed="SELECT to_regprocedure('cloud_core.horama_administration(text,text,text,text,boolean)') IS NOT NULL";
+ if(psql(installed)!=="t"){
+  if(psql("SELECT to_regprocedure('cloud_core.horama_plan(text,text)') IS NOT NULL")!=="t")throw Error("Apply 123 first");
+  const migration=fs.readFileSync("/app/124_horama_administration.sql","utf8");
+  if(!migration.startsWith("-- 124.")||!/COMMIT;\s*$/.test(migration))throw Error("Unexpected administration migration");
+  psql(migration);
+ }
+ if(psql(installed)!=="t")throw Error("Administration function missing");
+ console.log("Staging administration migration 124 verified");
+ process.exit(0);
+}
 if(env.CLOUD_PLAN_MIGRATION==="123"){
  const installed="SELECT to_regprocedure('cloud_core.horama_plan(text,text)') IS NOT NULL";
  if(psql(installed)!=="t"){

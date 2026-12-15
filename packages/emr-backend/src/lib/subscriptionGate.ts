@@ -71,7 +71,9 @@ export function subscriptionGate(req: Request, res: Response, next: NextFunction
     if (level === "READ_ONLY") {
       res.set("X-Hospital-Access", "read-only");
       res.set("X-Renewal-Notice", notice);
-      if (!READS.has(req.method) && !ALWAYS_OPEN.test(req.path)) {
+      // Account administration never writes clinical records. Suspended accounts remain blocked above.
+      const accountAction = req.method === "POST" && /^\/cloud\/administration\/(export|offboarding)\/?$/i.test(req.path);
+      if (!READS.has(req.method) && !accountAction && !ALWAYS_OPEN.test(req.path)) {
         res.set("Cache-Control", "no-store").status(402).json({code: "HOSPITAL_READ_ONLY", error: notice});
         return;
       }

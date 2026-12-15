@@ -36,7 +36,10 @@ const as = s => { status = s; resetAccessCache(); };
   const before = calls; await code("GET","/patients"); await code("POST","/billing");
   if (cloud) assert.equal(calls,before);
 
-  as("CANCELLED"); // plan ran out → read-only
+  as("CANCELLED");
+  for (const path of ["/cloud/administration/export","/cloud/administration/offboarding"])
+    assert.equal(await code("POST",path),200);
+  assert.equal(await code("POST","/cloud/administration/offboarding/other"),cloud?402:200);
   for (const [m,p] of [["GET","/patients"],["GET","/investigations"],["POST","/auth/login"],["POST","/auth/refresh"],
     ["POST","/auth/heartbeat"],["POST","/auth/change-password"],["POST","/investigations/report-prints"],["POST","/auth/logout"]])
     assert.equal(await code(m,p),200,`${m} ${p} stays open in read-only`);
@@ -45,7 +48,8 @@ const as = s => { status = s; resetAccessCache(); };
   if (cloud) assert.equal((await request("GET","/patients")).headers["X-Hospital-Access"],"read-only");
   assert.equal(await socketAllowed(id),true);
 
-  as("UNAVAILABLE"); // suspended by Zakatech → blocked
+  as("UNAVAILABLE");
+  assert.equal(await code("POST","/cloud/administration/export"),cloud?402:200);
   for (const [m,p] of [["GET","/patients"],["POST","/auth/login"],["POST","/patients"]])
     assert.equal(await code(m,p),cloud?402:200);
   for (const [m,p] of [["POST","/auth/logout"],["GET","/verify/receipt"],["POST","/cloud/admin-setup"],["GET","/cloud/hospital"]])

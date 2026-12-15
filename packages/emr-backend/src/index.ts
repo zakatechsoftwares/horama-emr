@@ -182,6 +182,37 @@ if (cloudMode) {
       next(err);
     }
   };
+  const administration = (operation: "EXPORT" | "STATUS" | "REQUEST") =>
+    async (req: AuthRequest, res: import("express").Response, next: import("express").NextFunction) => {
+      res.set("Cache-Control", "private, no-store");
+      const {reason, reference, confirmation} = req.body || {};
+      const request = operation === "REQUEST";
+      if (request && (confirmation !== true || typeof reason !== "string" || !reason.trim() || reason.length > 2000 ||
+          typeof reference !== "string" || !reference.trim() || reference.length > 250)) {
+        res.status(400).json({error:"Provide a reason, authority reference and explicit confirmation."});
+        return;
+      }
+      try {
+        const [row] = await prisma.$queryRaw<{result:unknown}[]>`
+          SELECT cloud_core.horama_administration(${req.user!.id}::text,${operation}::text,
+            ${request ? reason : null}::text,${request ? reference : null}::text,${request && confirmation === true}::boolean) AS result`;
+        if (!row?.result) {
+          res.status(403).json({error:"Only the linked hospital administrator may use this action."});
+          return;
+        }
+        res.json(row.result);
+      } catch (err:any) {
+        if (err?.meta?.code === "23505") {
+          res.status(409).json({error:"Contact the operator for a reviewed export."});
+          return;
+        }
+        next(err);
+      }
+    };
+  app.post("/api/cloud/administration/export", authenticate, authorize(UserRole.ADMIN), administration("EXPORT"));
+  app.route("/api/cloud/administration/offboarding")
+    .get(authenticate, authorize(UserRole.ADMIN), administration("STATUS"))
+    .post(authenticate, authorize(UserRole.ADMIN), administration("REQUEST"));
   app.route("/api/cloud/plan")
     .get(authenticate, authorize(UserRole.ADMIN), plan)
     .post(authenticate, authorize(UserRole.ADMIN), plan);

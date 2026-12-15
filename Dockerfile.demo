@@ -8,5 +8,6 @@ COPY staging-qa/120_horama_access.sql /app/120_horama_access.sql
 COPY staging-qa/121_horama_self_service.sql /app/121_horama_self_service.sql
 COPY staging-qa/122_horama_trial_guards.sql /app/122_horama_trial_guards.sql
 COPY cloud/sql/123_horama_plan.sql /app/123_horama_plan.sql
+COPY cloud/sql/124_horama_administration.sql /app/124_horama_administration.sql
 COPY staging-qa/horama-api-setup.cjs /app/setup.cjs
 CMD ["node","/app/setup.cjs"]
