@@ -34,7 +34,17 @@ assert.ok(!fee(14*day).allowed);
 assert.ok(test("SETUP_PAID",5*day).allowed);
 assert.ok(test("SETUP_PAID",-7*day+1).allowed);
 assert.ok(!test("SETUP_PAID",-7*day).allowed);
-assert.match(test("SETUP_PAID",-day).notice, /First monthly payment due/);
+// Billing and read-only dates stay distinct on both sides of the first due date.
+const wat = offset => new Date(time + offset).toLocaleString("en-GB",{timeZone:"Africa/Lagos"}) + " WAT";
+for (const due of [day, 0, -day]) {
+  const {notice} = test("SETUP_PAID",due);
+  assert.ok(notice.includes("First monthly payment" + (due>0 ? " due " : " was due ") + wat(due)));
+  assert.ok(notice.includes("Grace period ends " + wat(due+7*day)));
+}
+assert.ok(test("ACTIVE",day).notice.includes("Renewal due " + wat(day)));
+assert.ok(test("ACTIVE",day).notice.includes("Grace period ends " + wat(8*day)));
+assert.doesNotMatch(fee(13*day).notice,/Grace/);
+assert.equal(test("SETUP_PAID",-7*day).notice,"");
 assert.equal(test("SETUP_PAID",8*day).notice, "");
 assert.match(policy.lapsedNotice({setupFeeDue:true}), /setup fee/);
 console.log("PASS access boundaries and renewal reminders");

@@ -20,9 +20,13 @@ export function decideAccess(period: Period, trialDays: number) {
     ["TRIAL","ACTIVE","SANDBOX"].includes(status) && now < end;
   const deadline = grace || (setupPaid && end <= now) ? end + 7 * day : end;
   const fee = status === "TRIAL" && period.setupFeeDue === true;
+  const monthly = status === "ACTIVE" || setupPaid;
   const notice = !allowed || deadline - now > 7 * day ? "" :
     fee ? "Free trial ends " + when(deadline) + ". Pay the one-time setup fee before then to keep full access; otherwise records stay viewable but nothing can be added or changed." :
-    setupPaid ? "First monthly payment due " + when(deadline) + ". After that, records stay viewable but nothing can be added or changed until it is paid." :
+    monthly ? (setupPaid ? "First monthly payment" : "Renewal") +
+      (now < end ? " due " : " was due ") + when(end) +
+      ". Grace period ends " + when(end + 7 * day) +
+      ". If unpaid then, staff can still view and print records but cannot add or change them." :
     (grace ? "Grace period ends " : status === "TRIAL" ? "Free trial ends " : "Subscription ends ") + when(deadline) +
     ". After that, records stay viewable but nothing can be added or changed until your administrator renews the plan.";
   return {allowed, notice, status};
