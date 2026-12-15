@@ -9,6 +9,10 @@ const demo="46ddcd49-dd30-45ff-877c-0634f21fd781";
 if(env.RAILWAY_SERVICE_ID!=="ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9"
  ||env.RAILWAY_ENVIRONMENT_ID!=="8191156f-0889-4eac-b9ef-3872603d7832"
  ||env.CLOUD_STAGING_PRIVATE_HOST!==host||!env.DB_PASS)throw Error("Wrong target for Cloud staging migration");
+if(env.DB_PASS==="disarmed") {
+ console.log("Staging migration helper disarmed");
+ process.exit(0);
+}
 if(!/^[0-9a-f]{48}$/.test(env.HORAMA_DB_PASS||""))throw Error("HORAMA_DB_PASS must be 48 hex characters");
 if(!/^\$2[aby]\$10\$[./A-Za-z0-9]{53}$/.test(env.HORAMA_STAFF_HASH||""))throw Error("HORAMA_STAFF_HASH must be a bcrypt hash");
 function psql(input,vars={}){
@@ -21,6 +25,19 @@ function psql(input,vars={}){
 }
 if(psql("SELECT current_database()='zakatech_cloud_staging' AND to_regprocedure('cloud_core.any_staff()') IS NOT NULL")!=="t")throw Error("Reviewed Cloud database is required");
 if(psql(`SELECT count(*) FROM cloud_core.hospitals WHERE id='${demo}' AND slug='zakatech-demo' AND status='ACTIVE'`)!=="1")throw Error("Demo hospital not found");
+
+// An isolated schema upgrade must not replay setup, fixture or payment walkthroughs.
+if(env.CLOUD_PLAN_MIGRATION==="123"){
+ const installed="SELECT to_regprocedure('cloud_core.horama_plan(text,text)') IS NOT NULL";
+ if(psql(installed)!=="t"){
+  const migration=fs.readFileSync("/app/123_horama_plan.sql","utf8");
+  if(!migration.startsWith("-- 123.")||!/COMMIT;\s*$/.test(migration))throw Error("Unexpected plan migration");
+  psql(migration);
+ }
+ if(psql(installed)!=="t")throw Error("Plan function missing after installation");
+ console.log("Staging plan migration 123 verified");
+ process.exit(0);
+}
 
 if(psql("SELECT to_regrole('zak_horama_api') IS NULL")==="t"){
  const migration=fs.readFileSync("/app/117_horama_api.sql","utf8");
