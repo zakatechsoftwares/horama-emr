@@ -68,7 +68,7 @@ function fileCheck(path,type="application/json"){
  cloudFilePolicy({path,headers:{"content-type":type}},{status(n){result=n;return this},json(){}},()=>{result=200});
  return result;
 }
-for(const path of ["/patient-documents","/PATIENT-DOCUMENTS/patient/x","/operation-notes/x/images/","/requisitions/123/upload-receipt","/investigations/x/upload-image"])
+for(const path of ["/patient-documents","/PATIENT-DOCUMENTS/patient/x","/operation-notes/x/images/","/requisitions/123/upload-receipt","/investigations/x/upload-image","/investigations/x/inline-image/y"])
  assert.equal(fileCheck(path),cloud?403:200,path);
 assert.equal(fileCheck("/other","multipart/form-data; boundary=test"),cloud?403:200);
 for(const path of ["/operation-notes","/requisitions","/investigations/report-prints","/patients","/certificates"])

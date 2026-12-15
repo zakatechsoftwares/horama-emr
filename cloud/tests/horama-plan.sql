@@ -28,4 +28,22 @@ BEGIN
  PERFORM set_config('zakatech.hospital_id','23000000-0000-4000-8000-000000000002',true);
  IF cloud_core.horama_plan('plan-admin',code) IS NOT NULL THEN RAISE EXCEPTION 'Cross-hospital choice'; END IF;
 END $$;
+RESET ROLE;
+INSERT INTO cloud_core.subscription_invoices(id,hospital_id,plan_code,period_start,period_end,amount_kobo,request_id,operator_id,session_id)
+ SELECT gen_random_uuid(),'23000000-0000-4000-8000-000000000001',v.code,now(),now()+interval '1 month',
+        v.monthly_kobo,gen_random_uuid(),v.operator_id,v.session_id
+ FROM cloud_core.platform_plan_versions v JOIN cloud_core.plan_choices p ON p.code=v.code
+ WHERE p.hospital_id='23000000-0000-4000-8000-000000000001' LIMIT 1;
+SET LOCAL ROLE zak_ci_horama;
+SET LOCAL zakatech.hospital_id='23000000-0000-4000-8000-000000000001';
+DO $
+DECLARE info jsonb:=cloud_core.horama_plan('plan-admin');
+BEGIN
+ IF info->>'outstanding' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Unpaid invoice missing'; END IF;
+ BEGIN
+  PERFORM cloud_core.horama_plan('plan-admin',info->>'selection');
+  RAISE EXCEPTION 'Plan change allowed during open invoice';
+ EXCEPTION WHEN unique_violation THEN NULL;
+ END;
+END $;
 ROLLBACK;

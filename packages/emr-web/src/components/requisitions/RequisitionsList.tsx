@@ -233,7 +233,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
   // Filter Logic — search/status/department filters apply on both tabs; the Active tab
   // additionally excludes fully-resolved requisitions (rejected or receipt-verified).
   const filteredList = requisitions.filter(req => {
-    if (viewTab === "ACTIVE" && (req.status === "REJECTED" || req.status === "RECEIPTS_VERIFIED")) {
+    if (viewTab === "ACTIVE" && (req.status === "REJECTED" || req.status === "RECEIPTS_VERIFIED" || (CLOUD && req.status === "DELIVERY_ACKNOWLEDGED"))) {
       return false;
     }
     if (searchTerm) {
@@ -290,8 +290,8 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                 <option value="REVIEWED">Reviewed</option>
                 <option value="APPROVED">Approved</option>
                 <option value="DELIVERY_ACKNOWLEDGED">Delivered</option>
-                <option value="RECEIPTS_VERIFIED">Receipt Verified</option>
-                <option value="RECEIPTS_REJECTED">Receipt Rejected</option>
+                {!CLOUD && <option value="RECEIPTS_VERIFIED">Receipt Verified</option>}
+                {!CLOUD && <option value="RECEIPTS_REJECTED">Receipt Rejected</option>}
                 <option value="REJECTED">Rejected</option>
               </SearchableSelect>
               {(user?.role === "ADMIN" || user?.role === "PROPRIETOR" || user?.role === "ACCOUNTANT") && (
