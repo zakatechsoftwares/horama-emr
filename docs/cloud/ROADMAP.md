@@ -8,10 +8,12 @@ Agreed order (owner, Claude, ChatGPT — 15 Dec 2026). Tick items in `PROJECT_ST
 3. **Subscriptions on the Horama screens** — ✅ on staging 15 Dec (sandbox): 14-day trial, read-only
    when unpaid, self-service sign-up, setup fee, Pay button, immediate activation, repeat-trial guard.
    Still to do: live Monnify keys (owner approval); optional phone code, CAC/licence number and trial limits.
-4. **Per-hospital file storage** — so patient documents, receipts and operation-note files work
-   on Cloud without mixing hospitals.
-5. **Move the remaining portal pages** (hospital profile/logo, plan, onboarding) into the Horama
-   screens, then retire `emr-frontend`.
+4. **Cloud excludes attachments.** The owner excluded file storage on 15 Dec. Keep
+   structured records, written reports, operation notes and printing. Verify that Cloud refuses
+   uploads without affecting Enterprise. No file bucket is required for this work.
+5. **Move portal functions into the hospital workspace.** [PR #27](https://github.com/zakatechsoftwares/horama-emr/pull/27) covers text branding,
+   plan selection and the registration entry point. Retain `emr-frontend` until platform overview,
+   administrative exports, offboarding and old links have replacements and have been verified.
 6. **Pilot with a second fictional hospital** — operator creates it → first-admin email → staff →
    one patient end to end → payment → renewal/expiry. Exercise the pages not yet tested
    (maternity/ANC, labour, ward, theatre, HMO, accountant, proprietor, payroll, certificates).

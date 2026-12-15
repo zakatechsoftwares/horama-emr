@@ -4,6 +4,16 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 15 Dec 2026 — ChatGPT, owner correction and Cloud portal
+
+Code branch `codex/cloud-text-only-20261215` ([PR #27](https://github.com/zakatechsoftwares/horama-emr/pull/27)). Records branch `codex/cloud-text-policy-20261215`.
+The owner excludes file storage for Cloud subscribers. This supersedes the per-hospital bucket
+proposal. Preserve written clinical notes and printing. Treat logos as uploads. Enterprise is
+unchanged. The clinical interface now has text profile settings, plan selection and a registration
+link to the existing operator workflow. Merged at `6724040` and deployed on staging. All four [CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49606280096) passed.
+Verified registration, profile controls and denial for the unlinked demo administrator. Confirm a linked administrator in the browser and replace remaining platform, export and
+offboarding dependencies before retiring emr-frontend. No real charges or bulk import.
+
 ## 15 Dec 2026 — ChatGPT, Cloud handover and renewal dates
 
 Code branch `codex/renewal-dates-20261215` ([PR #25](https://github.com/zakatechsoftwares/horama-emr/pull/25), targeting `saas-platform`).
