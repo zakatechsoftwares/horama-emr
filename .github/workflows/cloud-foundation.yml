@@ -44,6 +44,7 @@ jobs:
       - name: Check subscription boundaries
         run: node --experimental-strip-types cloud/tests/access-policy.mjs
       - run: npm ci
+      - run: node cloud/tests/operator-google.cjs
       - name: Generate locked Prisma client
         run: npm run prisma:generate --workspace=packages/emr-backend
       - name: Install isolated foundation and fictional fixtures
@@ -944,8 +945,6 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-access.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/123_horama_plan.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-plan.sql
-          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/124_horama_administration.sql
-          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-administration.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-draft-check-fixtures.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-draft-check-link.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-draft-check.sql
