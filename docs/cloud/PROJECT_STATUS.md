@@ -56,4 +56,3 @@ Last updated: 15 Dec 2026, by Claude. Staging only; no Cloud production yet.
 - Pages not yet exercised (question 1).
 - `emr-frontend` still needed for profile/plan/onboarding (question 6).
 - Branch consolidation (question 7).
-- Unused services `emr-backend` and `Postgres` still running in the staging project (owner to approve removal).
