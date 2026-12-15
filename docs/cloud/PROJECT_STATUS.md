@@ -60,7 +60,7 @@ There is no automatic commercial charge or live settlement. Reminders appear at 
 
 ## Known gaps
 
-- Subscriptions: enforced on staging; live read-only browser check and sandbox renewal walkthrough pending.
+- Subscriptions: enforced on staging; live read-only check passed 15 Dec; sandbox payment/renewal walkthrough pending.
 - File storage for uploads on Cloud (question 2).
 - Pages not yet exercised (question 1).
 - `emr-frontend` still needed for profile/plan/onboarding (question 6).

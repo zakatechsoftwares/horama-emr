@@ -4,6 +4,15 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 15 Dec 2026, 14:50 — Claude, live read-only check passed (staging)
+
+Expired the demo hospital's plan (init `ACCESS_TEST=expire`), checked in the browser as the fictional
+radiologist, then restored it exactly (ACTIVE 12 Dec 23:00 → 12 Jan 2027 23:00 UTC).
+- Red "Read-only" banner shown; viewing patients and investigations worked; "Mark all read" refused
+  with the read-only message as a toast, page kept; session heartbeat worked.
+- Bug found and fixed (PR #17): after renewal the banner kept the old text, because a 304 reused the
+  cached response's `X-Renewal-Notice`. The server now always sends that header (empty when none).
+
 ## 15 Dec 2026, 14:10 — Claude, subscriptions finished and switched on (staging)
 
 Branch: `saas-platform` (PR #11 by ChatGPT merged; my PR #13, #14, #15 merged on top).
