@@ -8,7 +8,8 @@ import { errorHandler } from "./middleware/errorHandler";
 import { subscriptionGate } from "./lib/subscriptionGate";
 import { cloudMode, hospitalByCode, tenantMiddleware } from "./lib/tenant";
 import prisma, { forEachHospital, verifyTenantConnections } from "./lib/prisma";
-import { authenticate } from "./middleware/authMiddleware";
+import { authenticate, authorize } from "./middleware/authMiddleware";
+import { UserRole } from "@emr/shared";
 import cloudAdminSetupRoutes from "./controllers/cloudAdminSetupController";
 import cron from "node-cron";
 
@@ -140,6 +141,20 @@ if (cloudMode) {
       if (!h) return res.status(404).json({ error: "Hospital not found" });
       res.json({ name: h.name });
     } catch (e) { next(e); }
+  });
+  // Self-service payments: the payment this hospital owes now (setup fee or monthly invoice), for its administrators.
+  app.get("/api/cloud/hospital/payment", authenticate, authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (_req, res, next) => {
+    try {
+      const rows = await prisma.$queryRaw<{ l: { token: string; kind: string; amountKobo: string; periodStart: string | null; periodEnd: string | null } | null }[]>`
+        SELECT cloud_core.horama_pay_link() AS l`;
+      const l = rows[0]?.l;
+      res.set("Cache-Control", "no-store").json(l ? {
+        url: (process.env.CLOUD_PAY_ORIGIN || "https://cloud-operator-staging.up.railway.app") + "/pay/" + l.token,
+        kind: l.kind, amountKobo: l.amountKobo, periodStart: l.periodStart, periodEnd: l.periodEnd,
+      } : { url: null });
+    } catch (err) {
+      next(err);
+    }
   });
   app.get("/api/cloud/branding", authenticate, async (_req, res, next) => {
     try {

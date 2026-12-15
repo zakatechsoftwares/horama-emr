@@ -24,4 +24,17 @@ assert.ok(!test("NOT_STARTED",null,14,14*day).allowed);
 assert.match(test("ACTIVE",7*day).notice,/WAT/);
 assert.equal(test("ACTIVE",7*day+1).notice,"");
 assert.match(test("GRACE",-day).notice,/Grace/);
+// Self-service: setup fee due at the end of the trial; after paying it, full access until the first
+// monthly invoice is due plus 7 days' grace.
+const fee = (age, due=true) => decideAccess({status:"NOT_STARTED",end:null,created:iso(-age),asOf:iso(0),setupFeeDue:due},14);
+assert.equal(fee(6*day).notice, "");
+assert.match(fee(8*day).notice, /setup fee/);
+assert.doesNotMatch(fee(8*day,false).notice, /setup fee/);
+assert.ok(!fee(14*day).allowed);
+assert.ok(test("SETUP_PAID",5*day).allowed);
+assert.ok(test("SETUP_PAID",-7*day+1).allowed);
+assert.ok(!test("SETUP_PAID",-7*day).allowed);
+assert.match(test("SETUP_PAID",-day).notice, /First monthly payment due/);
+assert.equal(test("SETUP_PAID",8*day).notice, "");
+assert.match(policy.lapsedNotice({setupFeeDue:true}), /setup fee/);
 console.log("PASS access boundaries and renewal reminders");

@@ -14,10 +14,12 @@ const authentication=createAuthentication(auth,{issuer:origin,publicKey,keyId:'o
 const provisioning=createProvisioning(provision,{secret:operatorSecret,tenantSecret});
 let gateway=null;
 try{gateway=e.MONNIFY_SANDBOX_API_KEY?createMonnifySandbox({apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SANDBOX_SECRET_KEY,contractCode:e.MONNIFY_SANDBOX_CONTRACT_CODE,redirectUrl:origin+'/',provisioning}):null;}catch{console.error("Sandbox setup incomplete. Check the test credentials and contract code.")}
-const reconciliation=gateway?require('./sandbox-worker.cjs').worker(provision,{apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SANDBOX_SECRET_KEY,contractCode:e.MONNIFY_SANDBOX_CONTRACT_CODE,redirectUrl:origin+'/'}):null;
-if(reconciliation){void reconciliation.scan();setInterval(()=>reconciliation.scan(),60000).unref()}
+const monnify=gateway?{apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SANDBOX_SECRET_KEY,contractCode:e.MONNIFY_SANDBOX_CONTRACT_CODE}:null;
+const selfService=require('./self-service.cjs').selfService({origin,provision,monnify,apiOrigin:e.HORAMA_API_ORIGIN||'https://cloud-horama-api-staging.up.railway.app',signInOrigin:'https://zakatech-hms.up.railway.app'});
+const reconciliation=gateway?require('./sandbox-worker.cjs').worker(provision,{...monnify,redirectUrl:origin+'/'},ref=>selfService.scan(ref)):null;
+if(reconciliation){void reconciliation.scan();void selfService.scan();setInterval(()=>{reconciliation.scan();selfService.scan()},60000).unref()}
 const app=dashboard({origin,tenantOrigin:'https://zakatech-hms.up.railway.app',authentication,provisioning,gateway});
-const handle=require('./operator-gate.cjs').gate({origin,tenant:'https://zakatech-hms.up.railway.app',authentication,auth,provision,handle:app,privateKey,env:e});
+const handle=require('./operator-gate.cjs').gate({origin,tenant:'https://zakatech-hms.up.railway.app',authentication,auth,provision,handle:app,privateKey,env:e,selfService});
 async function renew(){
  try{const [row]=await provision.$queryRaw`SELECT cloud_core.schedule_renewals() AS count`;console.log('Staging renewal invoices issued',row.count)}
  catch{console.error('Renewal check failed; retrying next hour')}

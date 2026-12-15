@@ -1,7 +1,7 @@
 import type {Request, Response, NextFunction} from "express";
 import prisma from "./prisma";
 import {cloudMode, currentHospital, runInHospital} from "./tenant";
-import {decideAccess} from "./accessPolicy";
+import {decideAccess, lapsedNotice} from "./accessPolicy";
 
 // Zakatech EMR Cloud: what a hospital may do under its subscription.
 //   FULL      — trial, paid plan or grace period: everything works.
@@ -13,7 +13,9 @@ export const enforced = cloudMode && process.env.CLOUD_SUBSCRIPTION_MODE === "en
 
 export type Access = {level: "FULL" | "READ_ONLY" | "BLOCKED"; notice: string; status: string};
 
-const CACHE_MS = 60_000; // A renewal or suspension takes effect within a minute.
+// A suspension takes effect within a minute; a payment that restores access within a few seconds.
+const CACHE_MS = 60_000;
+const RESTRICTED_CACHE_MS = 5_000;
 const cache = new Map<string, {at: number; access: Access}>();
 /** Tests only: forget remembered statuses. */
 export function resetAccessCache() { cache.clear(); }
@@ -29,13 +31,13 @@ async function check(): Promise<Access> {
   return {
     level: "READ_ONLY",
     status,
-    notice: "Your hospital's subscription has ended. You can view and print records, but cannot add or change anything until your administrator renews the plan.",
+    notice: lapsedNotice(row.period),
   };
 }
 
 async function accessFor(hospitalId: string, run: () => Promise<Access>): Promise<Access> {
   const hit = cache.get(hospitalId);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.access;
+  if (hit && Date.now() - hit.at < (hit.access.level === "FULL" ? CACHE_MS : RESTRICTED_CACHE_MS)) return hit.access;
   const access = await run();
   cache.set(hospitalId, {at: Date.now(), access});
   return access;
