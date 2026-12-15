@@ -20,12 +20,20 @@ const reconciliation=gateway?require('./sandbox-worker.cjs').worker(provision,{.
 if(reconciliation){void reconciliation.scan();void selfService.scan();setInterval(()=>{reconciliation.scan();selfService.scan()},60000).unref()}
 const app=dashboard({origin,tenantOrigin:'https://zakatech-hms.up.railway.app',authentication,provisioning,gateway,onSelfServiceApproved:(slug,email)=>selfService.emailSetupLink(slug,email)});
 let direct=null;
-if(e.GOOGLE_CLIENT_ID&&e.GOOGLE_CLIENT_SECRET&&e.CLOUD_BRIDGE_ISSUER){
+if(e.CLOUD_AUTH_DATABASE_URL&&e.GOOGLE_CLIENT_ID&&e.GOOGLE_CLIENT_SECRET&&e.CLOUD_BRIDGE_ISSUER){
  const {OAuth2Client}=require('google-auth-library');
  const {callback}=require('./operator-google.cjs');
  const issuer=e.CLOUD_BRIDGE_ISSUER,keyId='operator-google-v1';
- const exchange=createAuthentication(auth,{issuer,publicKey,keyId,tenantSecret,operatorSecret});
- const bridge=require('./nextauth-bridge.cjs').createNextAuthBridge({db:auth,issuer,keyId,exchange,
+ // The first exchange is TENANT. Only the later MFA exchange uses zak_ops_auth.
+ const tenantUrl=new URL(e.CLOUD_AUTH_DATABASE_URL);
+ const operatorUrl=new URL(e.OPERATOR_AUTH_URL);
+ if(!tenantUrl.username||tenantUrl.username===operatorUrl.username||
+    tenantUrl.username===new URL(e.OPERATOR_PROVISION_URL).username||
+    tenantUrl.protocol!==operatorUrl.protocol||tenantUrl.host!==operatorUrl.host||
+    tenantUrl.pathname!==operatorUrl.pathname)throw Error('Separate staging tenant authentication connection required');
+ const tenantAuth=new PrismaClient({datasourceUrl:tenantUrl.href});
+ const exchange=createAuthentication(tenantAuth,{issuer,publicKey,keyId,tenantSecret,operatorSecret});
+ const bridge=require('./nextauth-bridge.cjs').createNextAuthBridge({db:tenantAuth,issuer,keyId,exchange,
   privateKey:privateKey.export({type:'pkcs8',format:'pem'})});
  const clientId=e.GOOGLE_CLIENT_ID;
  direct={clientId,client:new OAuth2Client(clientId,e.GOOGLE_CLIENT_SECRET,origin+callback),
