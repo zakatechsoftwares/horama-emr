@@ -1,6 +1,6 @@
 // Generate a fresh candidate only; never apply it to an existing hospital DB.
 const fs=require("node:fs"),assert=require("node:assert/strict"),crypto=require("node:crypto");
-const baseline="packages/emr-backend/prisma/baseline-v1/migrations/20261210000000_baseline_v1/migration.sql";
+const baseline="cloud/prisma/enterprise-reference/baseline-v1/migrations/20261210000000_baseline_v1/migration.sql";
 const original=fs.readFileSync(baseline,"utf8");
 assert.equal(crypto.createHash("sha256").update(original).digest("hex"),"85db1ed9073a1149efe1f01e11ebb31d33c3e1e9a197f2b02f86974e021a34f5");
 const inventory=require("../model-ownership.json");

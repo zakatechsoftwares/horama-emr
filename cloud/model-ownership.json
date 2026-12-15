@@ -1,5 +1,5 @@
 {
-  "source": "packages/emr-backend/prisma/schema.prisma",
+  "source": "cloud/prisma/enterprise-reference/schema.prisma",
   "sourceRevision": "3fa0fe245f2f72837bebbda7f5c0ebd138d1b61e",
   "policy": "All existing clinical models provisionally hospital-owned; no clinical migration performed. Relation and scalar ID candidates require semantic review. Global platform identities separate from legacy User staff records.",
   "models": [
