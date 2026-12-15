@@ -4,6 +4,16 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 15 Dec 2026 — ChatGPT, Cloud handover and renewal dates
+
+Code branch `codex/renewal-dates-20261215` ([PR #25](https://github.com/zakatechsoftwares/horama-emr/pull/25), targeting `saas-platform`).
+Records branch `codex/renewal-handover-20261215` targeting `main`.
+Reviewed Claude's handover and deployment inventory. Corrected notices that previously implied write
+access ended on the monthly due date. The first and recurring monthly notices now distinguish the
+due date and grace deadline. Local policy tests passed. No change to access rules or Railway.
+Next verify the administrator Pay button with a fictional account. Migrations 121–122 need disposable
+CI coverage. Roadmap item 4 remains hospital-scoped storage. Do not enable live charges.
+
 ## 15 Dec 2026, 17:35 — Claude, self-service sign-up, payments and trial guards (staging)
 
 Branch: `saas-platform` (PRs #21, #22, #23 merged; head `20f9481`). All CI green. Staging only; Monnify

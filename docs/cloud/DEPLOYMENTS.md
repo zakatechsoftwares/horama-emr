@@ -1,17 +1,15 @@
 # Deployments — Railway services, branches and responsibilities
 
-Last updated: 15 Dec 2026 (17:35 Lagos), by Claude. Values of secrets are never recorded here.
+Last updated 15 Dec 2026 by ChatGPT after Claude’s 17:35 handover. Values of secrets are never recorded here.
 
-## Phase 3 — 15 Dec 2026 (ChatGPT's plan; now applied on staging by Claude, see HANDOVER)
+## Phase 3 staging state — 15 Dec 2026
 
-PR #11 on `codex/cloud-subscription-access-20261215` is separate from Railway's deployment branch. No Railway configuration changed.
-For a fictional staging pilot only, after review:
-
-1. Back up staging. Apply `cloud/sql/120_horama_access.sql` once as the migration administrator. The existing init image only copies 117–119.
-2. Check hospital context, dates and subscription state before enforcing. Confirm the operator login is a member of zak_cloud_provision. Verify the signed sandbox webhook and independent provider query using a fictional invoice.
-3. The operator flag CLOUD_SANDBOX_RECONCILIATION=on selects the new worker functions. The API flag CLOUD_SANDBOX_ACCESS=on accepts current verified test periods in staging or disposable CI only. Never set either in production.
-4. CLOUD_TRIAL_DAYS is optional (1–365 from hospital creation, default disabled). Existing subscription records use the database lifecycle and 168-hour grace rule. Verify that every test hospital has intended access first.
-5. CLOUD_SUBSCRIPTION_MODE=enforce on the Cloud API gates clinical requests and sockets. The portal remains available for renewal. Recheck suspended, expired, renewed and active sessions. Disable the flag and restart the API to roll back enforcement. Keep enforcement off pending a continuity-of-care decision.
+Six successful deployments at review. The five app services track `saas-platform`.
+Claude reports migration 120 plus staging-only migrations 121 and 122 applied. See HANDOVER.md
+for the sandbox walkthrough and init precautions. Subscription enforcement allows viewing and
+printing when unpaid and blocks suspended hospitals. Keep live charges disabled.
+[PR #25](https://github.com/zakatechsoftwares/horama-emr/pull/25) on `codex/renewal-dates-20261215` only changes notice text and tests.
+No Railway changes or configuration updates in this review.
 
 ## Railway project `zakatech-emr-staging` (Cloud staging)
 

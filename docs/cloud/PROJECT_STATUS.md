@@ -1,13 +1,14 @@
 # Zakatech EMR Cloud — Project status
 
-Last updated: 15 Dec 2026 (17:35 Lagos), by Claude. Staging only; no Cloud production yet.
+Last updated 15 Dec 2026 by ChatGPT after Claude’s 17:35 handover. Staging only; no Cloud production yet.
 
-## Phase 3 in review — 15 Dec 2026, ChatGPT
+## Phase 3 on staging — 15 Dec 2026
 
-[PR #11](https://github.com/zakatechsoftwares/horama-emr/pull/11) adds opt-in subscription checks and sandbox reconciliation on `codex/cloud-subscription-access-20261215`.
-[CI on bd7269f](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49534381474) passed all three jobs, including fresh PostgreSQL setup, isolation tests, backend build, Cloud and Enterprise access tests, and simulated payment checks. No Railway walkthrough yet.
-Staging still runs the previous behaviour. Hospital onboarding through paid renewal, expiry and session recovery need an integrated walkthrough.
-There is no automatic commercial charge or live settlement. Reminders appear at sign-in. No emergency read-only workflow has been activated.
+Claude verified self-service setup and monthly settlement in the Monnify sandbox. The administrator
+Pay button inside the clinical workspace still needs a browser walkthrough. After the 14-day trial,
+unpaid setup means read-only access. Monthly invoices have a seven-day grace period before read-only.
+Suspension blocks access. No live payments.
+[PR #25](https://github.com/zakatechsoftwares/horama-emr/pull/25) clarifies renewal dates on `codex/renewal-dates-20261215` and has not deployed.
 
 ## Verified on staging (fictional data only)
 
@@ -55,9 +56,6 @@ There is no automatic commercial charge or live settlement. Reminders appear at 
    invoices paid from a Pay button/link activate the subscription immediately (verified). Real charges
    need live keys and owner approval.
    *Earlier 15 Dec:* access checks ON on staging (14-day trial, 7-day grace, then read-only; suspended = blocked).
-   *Earlier:* not on the Horama screens. Plans and the Monnify sandbox live in `cloud-operator` and the old
-   portal, but `cloud-horama-api` does not yet check a hospital's subscription, so an expired
-   hospital could still sign in. **Open — highest-priority product gap.**
 6. **Does the new implementation depend on the original Cloud frontend?**
    Not for clinical work or sign-in. It still relies on `emr-frontend` for: editing the hospital
    profile/logo (which the Horama screens display), choosing a plan, Zakatech's platform overview,
