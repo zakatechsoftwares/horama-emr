@@ -4,6 +4,13 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 15 Dec 2026 — ChatGPT, Google sign-in preview
+
+Code branch `codex/cloud-google-form-20261215` merged into `saas-platform` as 1ab15af via [PR #31](https://github.com/zakatechsoftwares/horama-emr/pull/31). Records branch `codex/cloud-google-docs-20261215` targets main. All four [CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49615088085) passed.
+Google now permits both staging callbacks. Direct Google login reuses the tenant exchange and existing eligibility and authenticator checks. Invitation redemption does not issue an operator session. No schema changes.
+The initial form failed its origin check in Chrome. [PR #32](https://github.com/zakatechsoftwares/horama-emr/pull/32) on `codex/cloud-google-form-20261215` restored same-origin referrers (6c193c7, [four checks passed](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49616488171)). Railway reports all six services successful. The new form reached the Google account chooser. The invitation form and original /platform loaded. Google callback completion, MFA, dashboard access and invitation redemption remain unverified.
+Claude and ChatGPT should keep the legacy routes and default login until the owner verifies the dashboard with MFA and a fictional invite is redeemed. Then move the references, update links and review old bookmarks before considering retirement.
+
 ## 15 Dec 2026 — ChatGPT, administrator records and offboarding
 
 Code branch `codex/cloud-admin-transition-20261215` merged into `saas-platform` as a4849a0 ([PR #29](https://github.com/zakatechsoftwares/horama-emr/pull/29)).

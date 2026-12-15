@@ -2,6 +2,12 @@
 
 Updated 15 Dec 2026 by ChatGPT after the Cloud text-only rollout. Values of secrets are never recorded here.
 
+## 15 Dec 2026 — ChatGPT, Google sign-in preview
+
+[PR #31](https://github.com/zakatechsoftwares/horama-emr/pull/31) (1ab15af) on saas-platform. Google staging OAuth client now includes `https://cloud-operator-staging.up.railway.app/api/auth/callback/google` alongside the original callback. Railway cloud-operator references GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and CLOUD_BRIDGE_ISSUER from emr-frontend. Keep this service running until those dependencies and old links have been migrated. No database or helper changes.
+The initial form failed its origin check in Chrome. [PR #32](https://github.com/zakatechsoftwares/horama-emr/pull/32) on `codex/cloud-google-form-20261215` restored same-origin referrers (6c193c7, [four checks passed](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49616488171)). Railway reports all six services successful. The new form reached the Google account chooser. The invitation form and original /platform loaded. Google callback completion, MFA, dashboard access and invitation redemption remain unverified.
+For fallback use the existing /platform route on emr-frontend. To disable the preview remove only the three added operator references and redeploy the operator.
+
 ## Administration, 15 Dec 2026
 
 [PR #29](https://github.com/zakatechsoftwares/horama-emr/pull/29), a4849a0, migration 124 installed by cloud-staging-init. DB_PASS disarmed again.
