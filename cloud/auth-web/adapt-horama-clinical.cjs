@@ -8,6 +8,13 @@ function remove(source,start,end){
 
 module.exports=function adaptClinical(path,source){
  if(path==="radiology/queue/page.tsx"){
+  // The Horama Cloud build already hides the scanner with {!CLOUD && …}; unwrap that so the
+  // removals below see the original markup.
+  source=source.replace(/^import \{ CLOUD \} from "@\/lib\/hospital";\n/m,"")
+   .replace(/^\s*\{\/\* Zakatech EMR Cloud: no scanner link[^\n]*\n/m,"")
+   .replace("{!CLOUD && <button","<button")
+   .replace(/(GE Voluson Scanner Integration\s*<\/button>)\}/,"$1")
+   .replace("{!CLOUD && showVolusonModal && (","{showVolusonModal && (");
   return remove(source,"        {/* Voluson Integration Modal */}","      </div>").replace(/^import .*(?:Radio \}|VolusonIntegrationModal|useWebSocket|NotificationType|DebtBadge|useSessionState).*\n/gm,"")
    .replace(/useSessionState\("[^"]+", /g,"useState(")
    .replace(/^  const \[showVolusonModal.*\n|^  useWebSocket.*\n/gm,"")

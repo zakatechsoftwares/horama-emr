@@ -7,7 +7,7 @@ const source=join(__dirname,"../../packages/emr-web/src/app/(dashboard)");
 const output=join(__dirname,"lib/horama/generated");
 const adaptClinical=require("./adapt-horama-clinical.cjs");
 const pages=[
- {path:"radiology/queue/page.tsx",output:"radiology-queue.js",blob:"3fdbe87e47a9b69fee61cc3ca81bf6cd9beea85f"},
+ {path:"radiology/queue/page.tsx",output:"radiology-queue.js",blob:"c8c8b94430e1f4f355a6c0b785cc7e4389522a88"},
  {path:"nurse/ward/page.tsx",output:"ward-board.js",blob:"3af529d7a6cb2628a5ae52f298e3dfdd67302128"},
  {path:"../../components/LatestDiagnosis.tsx",output:"latest-diagnosis.js",blob:"655eef2c3d9c7bf7719e5395f024efcef75e20ac"},
  {"path":"doctor/inpatients/page.tsx","output":"doctor-inpatients.js","blob":"7c860d4d291345b15a1945320216d89e19b367a8"},
