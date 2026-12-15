@@ -36,7 +36,7 @@ INSERT INTO cloud_core.subscription_invoices(id,hospital_id,plan_code,period_sta
  WHERE p.hospital_id='23000000-0000-4000-8000-000000000001' LIMIT 1;
 SET LOCAL ROLE zak_ci_horama;
 SET LOCAL zakatech.hospital_id='23000000-0000-4000-8000-000000000001';
-DO $
+DO $$
 DECLARE info jsonb:=cloud_core.horama_plan('plan-admin');
 BEGIN
  IF info->>'outstanding' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Unpaid invoice missing'; END IF;
@@ -45,5 +45,5 @@ BEGIN
   RAISE EXCEPTION 'Plan change allowed during open invoice';
  EXCEPTION WHEN unique_violation THEN NULL;
  END;
-END $;
+END $$;
 ROLLBACK;
