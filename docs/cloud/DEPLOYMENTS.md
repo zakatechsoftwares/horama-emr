@@ -2,6 +2,13 @@
 
 Updated 15 Dec 2026 by ChatGPT after the Cloud text-only rollout. Values of secrets are never recorded here.
 
+## 15 Dec 2026 — ChatGPT, Cedar Vale registration and administrator link repair
+
+Cedar Vale Fictional Clinic (cedar-vale-pilot-02) auto-provisioned on a 14-day demo trial. Do not register again. Owner approved test aliases. Gmail delivered the initial administrator email but the hospital code was blank and the page picked up the previous hospital. No password submitted there.
+[PR #38](https://github.com/zakatechsoftwares/horama-emr/pull/38) from `codex/cloud-pilot-invitation-20261215` merged into saas-platform as e2a2c5e. The sender includes the code in JSON, the API accepts the header fallback and links with a token ignore remembered hospitals. [Four checks passed](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49655072452). All staging services reported success.
+Requested a replacement via Cedar Vale’s own login page. Confirmed Gmail delivery, correct hospital in link and return address. Original link superseded. Await owner password setup and sign-in, then use Staff Users (no staff invitations), test a fictional patient and sandbox checkout. No payment made. Retain emr-frontend.
+Records branch `codex/cedar-pilot-records-20261215`.
+
 ## 15 Dec 2026 — ChatGPT, direct login and pilot checks
 
 [PR #36](https://github.com/zakatechsoftwares/horama-emr/pull/36) merged from `codex/cloud-pilot-checks-20261215` into saas-platform as 8321a89. Records branch `codex/cloud-pilot-records-20261215`.
