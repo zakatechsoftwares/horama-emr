@@ -13,9 +13,17 @@ CREATE POLICY horama_plan_user ON cloud_emr.users FOR SELECT TO zak_cloud_owner
  USING(current_setting('zakatech.view',true)='horama-plan' AND hospital_id=cloud_core.context_hospital());
 CREATE POLICY horama_plan_hospital ON cloud_core.hospitals FOR SELECT TO zak_cloud_owner
  USING(current_setting('zakatech.view',true)='horama-plan' AND id=cloud_core.context_hospital());
+-- Keep the staff-link subquery out of unrelated clinical query plans (same approach as 093).
+CREATE FUNCTION cloud_core.horama_plan_identity_linked(subject uuid)
+RETURNS boolean LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,cloud_core AS $$
+BEGIN
+ IF current_setting('zakatech.view',true) IS DISTINCT FROM 'horama-plan' THEN RETURN false; END IF;
+ RETURN EXISTS(SELECT 1 FROM cloud_core.staff_links
+   WHERE hospital_id=cloud_core.context_hospital() AND identity_id=subject);
+END $$;
+REVOKE ALL ON FUNCTION cloud_core.horama_plan_identity_linked(uuid) FROM PUBLIC;
 CREATE POLICY horama_plan_identity ON cloud_core.identities FOR SELECT TO zak_cloud_owner
- USING(current_setting('zakatech.view',true)='horama-plan' AND id IN
- (SELECT identity_id FROM cloud_core.staff_links WHERE hospital_id=cloud_core.context_hospital()));
+ USING(current_setting('zakatech.view',true)='horama-plan' AND cloud_core.horama_plan_identity_linked(id));
 CREATE POLICY horama_plan_prices ON cloud_core.plans FOR SELECT TO zak_cloud_owner
  USING(current_setting('zakatech.view',true)='horama-plan' AND active);
 CREATE POLICY horama_plan_versions ON cloud_core.platform_plan_versions FOR SELECT TO zak_cloud_owner
