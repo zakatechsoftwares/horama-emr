@@ -5,6 +5,7 @@ import dotenv from "dotenv";
 import { WebSocketServer } from "ws";
 import { wsManager } from "./lib/wsManager";
 import { errorHandler } from "./middleware/errorHandler";
+import { subscriptionGate } from "./lib/subscriptionGate";
 import { cloudMode, hospitalByCode, tenantMiddleware } from "./lib/tenant";
 import prisma, { forEachHospital, verifyTenantConnections } from "./lib/prisma";
 import { authenticate } from "./middleware/authMiddleware";
@@ -105,6 +106,7 @@ app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
 // Zakatech EMR Cloud: select the request's hospital (no-op in the single-hospital build).
 app.use(tenantMiddleware);
+app.use("/api", subscriptionGate);
 
 // ── Health check ────────────────────────────────────────────────────────────
 app.get("/health", (_req, res) => {

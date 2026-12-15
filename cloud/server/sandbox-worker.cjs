@@ -7,13 +7,14 @@ function worker(db,config){
   if(busy)return;
   busy=true;
   try{
-   const rows=await db.$queryRaw`SELECT cloud_core.sbx_pending(${ref}::text) AS item`;
+   const v2=process.env.CLOUD_SANDBOX_RECONCILIATION==="on";
+   const rows=v2 ? await db.$queryRaw`SELECT cloud_core.horama_sbx_pending(${ref}::text) AS item` : await db.$queryRaw`SELECT cloud_core.sbx_pending(${ref}::text) AS item`;
    for(const {item} of rows){
     try{
      const gateway=createMonnifySandbox({...config,provisioning:{
       sandboxRead:async()=>item,
       sandboxVerified:async(_,h,i,r,t,a)=>{
-       const [p]=await db.$queryRaw`SELECT cloud_core.sbx_paid(${h}::uuid,${i}::uuid,${r},${t},${a}::bigint) AS ok`;
+       const [p]=v2 ? await db.$queryRaw`SELECT cloud_core.horama_sbx_paid(${h}::uuid,${i}::uuid,${r},${t},${a}::bigint) AS ok` : await db.$queryRaw`SELECT cloud_core.sbx_paid(${h}::uuid,${i}::uuid,${r},${t},${a}::bigint) AS ok`;
        if(p.ok)console.log('Sandbox test period activated');
        return {sandboxVerified:true,subscriptionActivated:false};
       }

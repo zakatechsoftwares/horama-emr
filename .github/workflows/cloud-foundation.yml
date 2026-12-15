@@ -1,9 +1,17 @@
 name: Cloud tenant foundation isolation
 on:
+  pull_request:
+    branches: ["saas-platform"]
   push:
     branches: ["saas-platform", "ops/cloud-staging-google-invite"]
     paths:
       - "cloud/**"
+      - "packages/emr-backend/**"
+      - "packages/emr-web/**"
+      - "packages/shared/**"
+      - "Dockerfile.cloud*"
+      - "Dockerfile.operator"
+      - "package*.json"
       - ".github/workflows/cloud-foundation.yml"
   workflow_dispatch:
 permissions:
@@ -33,6 +41,8 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+      - name: Check subscription boundaries
+        run: node --experimental-strip-types cloud/tests/access-policy.mjs
       - run: npm ci
       - name: Generate locked Prisma client
         run: npm run prisma:generate --workspace=packages/emr-backend
@@ -877,7 +887,9 @@ jobs:
           CLOUD_CI_PROVISION_URL: postgresql://zak_ci_provision:ci-provision-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?connection_limit=2
           CLOUD_CI_RUNTIME_URL: postgresql://zak_ci_runtime:ci-runtime-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?connection_limit=2
           CLOUD_CI_CONTROL_URL: postgresql://zak_ci_control:ci-control-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?connection_limit=1
-        run: node cloud/tests/monnify-sandbox.cjs
+        run: |
+          node cloud/tests/monnify-sandbox.cjs
+          node cloud/tests/sandbox-worker.cjs
       - name: Audit sandbox evidence without commercial receipts
         env:
           PGPASSWORD: ci-disposable-only
@@ -928,6 +940,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/118_horama_admin_setup.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-admin-setup.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/119_horama_draft_check.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/120_horama_access.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-access.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-draft-check-fixtures.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-draft-check-link.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-draft-check.sql

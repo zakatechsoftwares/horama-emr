@@ -33,9 +33,20 @@ const processQueue = (error: any, token: string | null = null) => {
 
 // Auto-refresh on 401
 api.interceptors.response.use(
-  (r) => r,
+  (r) => {
+    if (process.env.NEXT_PUBLIC_CLOUD_MODE === "on" && typeof window !== "undefined" &&
+        r.headers["x-renewal-notice"]) window.alert(r.headers["x-renewal-notice"]);
+    return r;
+  },
   async (error) => {
     const original = error.config;
+    if (process.env.NEXT_PUBLIC_CLOUD_MODE === "on" && typeof window !== "undefined" &&
+        error.response?.data?.code === "HOSPITAL_ACCESS_RESTRICTED" &&
+        !original?.url?.endsWith("/auth/login") && !window.location.pathname.startsWith("/login")) {
+      Cookies.remove("emr_access_token", { path: "/" });
+      Cookies.remove("emr_refresh_token", { path: "/" });
+      window.location.replace("/login?renew=1");
+    }
     if (error.response?.status === 401 && !original._retry) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {

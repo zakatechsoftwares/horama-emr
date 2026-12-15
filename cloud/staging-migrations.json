@@ -114,5 +114,6 @@
   "cloud/sql/116_horama_ward_board.sql",
   "cloud/sql/117_horama_api.sql",
   "cloud/sql/118_horama_admin_setup.sql",
-  "cloud/sql/119_horama_draft_check.sql"
+  "cloud/sql/119_horama_draft_check.sql",
+  "cloud/sql/120_horama_access.sql"
 ]

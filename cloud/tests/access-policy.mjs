@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import * as policy from "../../packages/emr-backend/src/lib/accessPolicy.ts";
+const {decideAccess} = policy;
+const time = Date.UTC(2026,11,15);
+const iso = offset => new Date(time + offset).toISOString();
+const day = 86400000;
+const test = (status,end=1,days=0,age=0) => decideAccess({
+  status, end: end===null?null:iso(end), created:iso(-age), asOf:iso(0)
+},days);
+for(const status of ["ACTIVE","TRIAL","SANDBOX"]) {
+  assert.ok(test(status).allowed);
+  assert.ok(!test(status,0).allowed);
+  assert.ok(!test(status,null).allowed);
+}
+for (const status of ["PAST_DUE","CANCELLED","UNAVAILABLE","FUTURE","REVIEW_REQUIRED","unknown"]) {
+  assert.ok(!test(status,day,14).allowed);
+}
+assert.ok(test("GRACE",0).allowed);
+assert.ok(test("GRACE",1-7*day).allowed);
+assert.ok(!test("GRACE",-7*day).allowed);
+assert.ok(!test("NOT_STARTED",null).allowed);
+assert.ok(test("NOT_STARTED",null,14,14*day-1).allowed);
+assert.ok(!test("NOT_STARTED",null,14,14*day).allowed);
+assert.match(test("ACTIVE",7*day).notice,/WAT/);
+assert.equal(test("ACTIVE",7*day+1).notice,"");
+assert.match(test("GRACE",-day).notice,/Grace/);
+console.log("PASS access boundaries and renewal reminders");
