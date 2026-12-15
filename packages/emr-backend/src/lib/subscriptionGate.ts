@@ -7,7 +7,7 @@ export const enforced = cloudMode && process.env.CLOUD_SUBSCRIPTION_MODE === "en
 
 async function check() {
   const sandbox = process.env.CLOUD_SANDBOX_ACCESS === "on";
-  const [row] = await prisma.$queryRaw<{period: Parameters<typeof decideAccess>[0]}[]`
+  const [row] = await prisma.$queryRaw<{period: Parameters<typeof decideAccess>[0]}[]>`
     SELECT cloud_core.horama_access(${sandbox}::boolean) AS period`;
   if (!row?.period) throw new Error("Missing subscription context");
   return decideAccess(row.period, Number(process.env.CLOUD_TRIAL_DAYS || 0));
