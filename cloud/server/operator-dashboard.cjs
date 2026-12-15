@@ -44,6 +44,13 @@ function dashboard({origin,tenantOrigin,authentication,provisioning,gateway=null
     }
     return page('<h1>'+ (r.approved?'Approved':'Declined')+'</h1>'+(r.approved?'<section>Privately share this single-use code with the verified applicant for <a href="'+tenantOrigin+'/enroll">Google enrollment</a>. Valid for 24 hours. No email sent.<p><code>'+escape(r.code)+'</code></p>Invoice '+escape(r.invoice)+'</section>':'')+'<a href="/">Dashboard</a>');
    }
+   if(post&&url.pathname==='/offboarding'){
+    await provisioning.metrics(header);
+    const f=await req.formData();
+    if(f.get('confirmed')!=='yes')return page('Confirm the review first',400);
+    await provisioning.acknowledgeOffboarding(header,f.get('hospital'),f.get('reference'),f.get('notes'));
+    return page('<h1>Review acknowledged</h1><p>Service continues. No data was deleted. Clinical export and retention review remain outstanding.</p><a href="/">Dashboard</a>');
+   }
    if(post&&url.pathname==='/owner'){
     const f=await req.formData();
     if(f.get('checked')!=='yes')return page('Confirm that you verified the owner first',400);
@@ -74,7 +81,8 @@ function dashboard({origin,tenantOrigin,authentication,provisioning,gateway=null
    <section><h2>Recent decisions</h2>${q.audit.map(a=>'<p>'+escape(a.slug)+' · '+escape(a.decision)+' · '+escape(a.reviewed)+' · '+escape(a.reason)+'</p>').join('')||'No decisions recorded.'}</section>
    <section><details><summary>Publish a test plan version</summary><p>Use 0 for a new family or the current revision to publish a replacement. Existing subscriptions retain their prices.</p>
    <form method="post" action="/plans"><label>Family code <input name="family" required placeholder="DEMO_TEAM" maxlength="26"></label><label>Plan name <input name="name" required maxlength="100"></label><label>Current revision <input name="version" type="number" required min="0" max="99999"></label><label>Monthly fee (₦) <input name="price" required type="number" min="0.01" step="0.01"></label><label>Review reference <input name="reference" required maxlength="150"></label><label><input type="checkbox" name="confirm" value="yes" required> Publish this test price to the staging catalogue</label><button>Publish test plan</button></form></details></section>
-   <section><h2>Subscriptions</h2><table><thead><tr><th>Hospital</th><th>Facility</th><th>Plan</th><th>Subscription</th><th>Period end · Lagos</th></tr></thead><tbody>${p.hospitals.map(h=>'<tr>'+[h.name,h.hospitalStatus,h.subscribedPlan||h.requestedPlan,h.commercialStatus,h.periodEnd?new Date(h.periodEnd).toLocaleDateString('en-GB',{timeZone:'Africa/Lagos'}):'—'].map(v=>'<td>'+escape(v)+'</td>').join('')+'</tr>').join('')}</tbody></table></section>
+   <section><h2>Subscriptions</h2><table><thead><tr><th>Hospital</th><th>Facility</th><th>Plan</th><th>Subscription</th><th>Period end · Lagos</th><th>Offboarding</th></tr></thead><tbody>${p.hospitals.map(h=>'<tr>'+[h.name,h.hospitalStatus,h.subscribedPlan||h.requestedPlan,h.commercialStatus,h.periodEnd?new Date(h.periodEnd).toLocaleDateString('en-GB',{timeZone:'Africa/Lagos'}):'—',h.offboarding||'None'].map(v=>'<td>'+escape(v)+'</td>').join('')+'</tr>').join('')}</tbody></table></section>
+   ${p.hospitals.filter(h=>h.canReview && h.offboarding==='Requested').map(h=>'<section><h2>Offboarding review · '+escape(h.name)+'</h2><form method="post" action="/offboarding"><input type="hidden" name="hospital" value="'+escape(h.id)+'"><label>Review reference <input required name="reference" maxlength="250"></label><label>Review notes <input required name="notes" maxlength="2000"></label><label><input type="checkbox" required name="confirmed" value="yes"> I verified this request with the hospital</label><button>Acknowledge review</button></form></section>').join('')}
    ${p.nextCursor?'<a href="/?after='+encodeURIComponent(p.nextCursor)+'">Next hospitals</a>':''}
    <section><h2>Open invoices · Monnify sandbox</h2>
    ${gateway?'<p>Choose a test invoice below. Verify the payment after returning from checkout.</p>':'<p>Sandbox unavailable. Configure the three test variables privately in the Railway operator service. Never enter a live key.</p><details><summary>Test configuration</summary><ul><li>MONNIFY_SANDBOX_API_KEY</li><li>MONNIFY_SANDBOX_SECRET_KEY</li><li>MONNIFY_SANDBOX_CONTRACT_CODE</li></ul><a target="_blank" rel="noopener noreferrer" href="https://railway.com/project/352c0475-0844-49d9-8e2f-a7130cfa86c5/service/fa80935d-bea9-4895-8af4-f3efac80f041/variables?environmentId=8191156f-0889-4eac-b9ef-3872603d7832">Operator variables</a></details>'}
