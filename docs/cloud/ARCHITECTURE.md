@@ -44,6 +44,15 @@ on only by Cloud settings (below); with them off, the code behaves exactly as En
   emailed one-time link (`/setup-admin`, migration 118, Resend), choose a password, then
   create all other staff in Horama's **Staff Users**. There are no Cloud staff invitations.
 
+## Administrative records and offboarding
+
+The native API uses the staff identity from the signed request and the current hospital context.
+Migration 124 checks the active administrator against the hospital membership and staff link.
+The V1 download is generated on demand and audited. It does not store a client attachment.
+An offboarding request creates a review record only. Acknowledgement leaves clinical export,
+retention, continued access and termination decisions separate. The operator overview stays on
+the operator origin and uses the existing Google handoff and authenticator.
+
 ## Cloud: services
 
 | Service | Role |
