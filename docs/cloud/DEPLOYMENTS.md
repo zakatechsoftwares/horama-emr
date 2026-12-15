@@ -2,6 +2,15 @@
 
 Updated 15 Dec 2026 by ChatGPT after the Cloud text-only rollout. Values of secrets are never recorded here.
 
+## Administration, 15 Dec 2026
+
+[PR #29](https://github.com/zakatechsoftwares/horama-emr/pull/29), a4849a0, migration 124 installed by cloud-staging-init. DB_PASS disarmed again.
+All six staging services deployed successfully. The public demo sign-in page loaded. Linked administrator and operator browser checks remain pending.
+The operator dashboard uses the existing protected operator origin. Its Google sign-in still calls
+zakatech-hms.up.railway.app/platform and /platform/verify. Preserve that service and old enrollment
+links until a replacement OAuth callback and authenticator flow have been tested.
+The last manual backup predates migrations 123 and 124. Retain the migration files for recovery.
+
 ## Cloud workspace, 15 Dec 2026
 
 [PR #27](https://github.com/zakatechsoftwares/horama-emr/pull/27) on `codex/cloud-text-only-20261215`. Merged at `6724040` and deployed on staging. All four [CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49606280096) passed.

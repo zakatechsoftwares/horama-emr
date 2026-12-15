@@ -12,8 +12,9 @@ Agreed order (owner, Claude, ChatGPT — 15 Dec 2026). Tick items in `PROJECT_ST
    structured records, written reports, operation notes and printing. Verify that Cloud refuses
    uploads without affecting Enterprise. No file bucket is required for this work.
 5. **Move portal functions into the hospital workspace.** [PR #27](https://github.com/zakatechsoftwares/horama-emr/pull/27) covers text branding,
-   plan selection and the registration entry point. Retain `emr-frontend` until platform overview,
-   administrative exports, offboarding and old links have replacements and have been verified.
+   plan selection and registration. [PR #29](https://github.com/zakatechsoftwares/horama-emr/pull/29) adds administrative exports, review requests and operator status.
+   Verify the linked administrator and operator flows. Resolve automated ownership for human review,
+   migrate Google sign-in and verification, and preserve legacy links before retiring emr-frontend.
 6. **Pilot with a second fictional hospital** — operator creates it → first-admin email → staff →
    one patient end to end → payment → renewal/expiry. Exercise the pages not yet tested
    (maternity/ANC, labour, ward, theatre, HMO, accountant, proprietor, payroll, certificates).

@@ -2,6 +2,13 @@
 
 Updated 15 Dec 2026 by ChatGPT after the Cloud text-only rollout. Staging only; no Cloud production yet.
 
+## Administrator migration, 15 Dec 2026
+
+[PR #29](https://github.com/zakatechsoftwares/horama-emr/pull/29) adds local administrative JSON downloads and non-destructive offboarding requests.
+The operator service shows status on its existing hospital overview. All six staging services deployed successfully. The public demo sign-in page loaded. Linked administrator and operator browser checks remain pending.
+Tests cover audit insertion, confirmation, duplicate handling, hospital separation, and continued service.
+The download excludes patient records, staff accounts and attachments.
+
 ## Cloud file policy and portal work, 15 Dec 2026
 
 [PR #27](https://github.com/zakatechsoftwares/horama-emr/pull/27) on `codex/cloud-text-only-20261215`. Merged at `6724040` and deployed on staging. All four [CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49606280096) passed.
@@ -63,9 +70,7 @@ Suspension blocks access. No live payments.
    need live keys and owner approval.
    *Earlier 15 Dec:* access checks ON on staging (14-day trial, 7-day grace, then read-only; suspended = blocked).
 6. **Does the new implementation depend on the original Cloud frontend?**
-   Not for clinical work or sign-in. It still relies on `emr-frontend` for: editing the hospital
-   profile and plan in the old portal, Zakatech's platform overview,
-   and onboarding pages.
+   Hospital clinical access is independent. Google operator sign-in, /platform/verify, legacy /enroll and old links still use emr-frontend.
 7. **Are the latest changes consolidated in GitHub?**
    Yes (15 Dec): one Cloud branch, `saas-platform`, with Cloud CI passing; every Cloud service deploys
    from it. See `DEPLOYMENTS.md`.
@@ -77,4 +82,4 @@ Suspension blocks access. No live payments.
 - Optional anti-abuse (phone code, CAC/licence number, trial limits) not built.
 - CI verified attachment denial, plan selection, hospital isolation and the open-invoice guard. Verify the linked administrator plan view and Pay button in a browser.
 - Pages not yet exercised (question 1).
-- Keep emr-frontend until platform overview, exports, offboarding and legacy links are covered.
+- Verify both roles in-browser, migrate the Google handoff and preserve enrollment and legacy links before retiring emr-frontend.

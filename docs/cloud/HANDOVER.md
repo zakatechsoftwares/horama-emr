@@ -4,6 +4,22 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 15 Dec 2026 — ChatGPT, administrator records and offboarding
+
+Code branch `codex/cloud-admin-transition-20261215` merged into `saas-platform` as a4849a0 ([PR #29](https://github.com/zakatechsoftwares/horama-emr/pull/29)).
+Records branch `codex/cloud-administration-handover-20261215` targets main.
+Migration 124 verified on staging. The helper was disarmed again. Railway declined an additional
+backup at the volume limit. The prior backup before-cloud-plan-123-20261215 is still retained.
+All four [CI checks](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49611280615) passed.
+All six staging services deployed successfully. The public demo sign-in page loaded. Linked administrator and operator browser checks remain pending.
+Use Admin Settings → Export & offboarding with a linked hospital administrator.
+Requests do not cancel billing, suspend service or delete data. The operator dashboard shows status
+and permits acknowledgement by the owning provisioning operator, with evidence. Self-service records
+owned by automation still need an authorised human assignment path. Do not broaden operator privileges.
+Keep emr-frontend for Google authentication, verification handoff, enrollment and legacy links.
+Next test the linked administrator and authorised operator together on a fictional hospital.
+No live charges, clinical exports or real offboarding requests were made.
+
 ## 15 Dec 2026 — ChatGPT, owner correction and Cloud portal
 
 Code branch `codex/cloud-text-only-20261215` ([PR #27](https://github.com/zakatechsoftwares/horama-emr/pull/27)). Records branch `codex/cloud-text-policy-20261215`.
