@@ -1,4 +1,5 @@
 "use client";
+import { CLOUD } from "@/lib/hospital";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -20,7 +21,11 @@ interface PatientDocument {
 // is digitizing a hard-copy legacy paper chart when a patient first registers
 // under this system. Shared between the reception and doctor patient profile
 // pages, which otherwise duplicate their markup rather than sharing components.
-export function LegacyDocumentsSection({ patientId }: { patientId: string }) {
+export function LegacyDocumentsSection(props: { patientId: string }) {
+  return CLOUD ? null : <EnterpriseDocuments {...props} />;
+}
+
+function EnterpriseDocuments({ patientId }: { patientId: string }) {
   const qc = useQueryClient();
   const { user } = useAuthStore();
   const [title, setTitle] = useState("");

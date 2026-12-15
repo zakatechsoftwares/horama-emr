@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
-import { hospitalName, hospitalDetail } from "@/lib/hospital";
+import { CLOUD, loadHospitalBranding, hospitalName, hospitalDetail } from "@/lib/hospital";
 
 export const SettingsManager = () => {
   const qc = useQueryClient();
@@ -36,9 +36,11 @@ export const SettingsManager = () => {
 
   const updateMutation = useMutation({
     mutationFn: (updates: typeof form) => api.patch("/settings", updates),
-    onSuccess: () => {
+    onSuccess: async () => {
+      if (CLOUD) await loadHospitalBranding();
       qc.invalidateQueries({ queryKey: ["app-settings"] });
       toast.success("Settings updated successfully");
+      if (CLOUD) window.location.reload();
     },
     onError: (e: any) => {
       toast.error(e.response?.data?.error || "Failed to update settings");

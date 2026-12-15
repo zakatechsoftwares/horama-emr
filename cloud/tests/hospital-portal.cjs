@@ -27,11 +27,12 @@ async function main(){
  assert.equal((await http.overview(req("10000000-0000-4000-8000-000000000002"))).status,403);
  assert.equal((await http.action(req(h,{action:"EXPORT"},{origin:"https://evil.example.invalid"}))).status,403);
  assert.equal((await http.overview(req(h,null,{authorization:"Bearer forbidden"}))).status,401);
- const profile={displayName:"Fictional Updated Hospital",address:"Test district",email:"test@example.invalid",phone:"0000000000",tagline:"",primaryColor:"#123456",timezone:"Africa/Lagos",logo:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADElEQVR42mNg+M8AAAICAQB7CY1KAAAAAElFTkSuQmCC"};
+ const profile={displayName:"Fictional Updated Hospital",address:"Test district",email:"test@example.invalid",phone:"0000000000",tagline:"",primaryColor:"#123456",timezone:"Africa/Lagos",logo:null};
  const update={action:"UPDATE_PROFILE",revision:data.profile?.revision??0,profile};
  // Not "other": subscriptions.cjs makes this administrator an ADMIN of fictional-platform-71 on purpose.
  assert.equal((await http.action(req("10000000-0000-4000-8000-000000000002",update))).status,403);
- assert.equal((await http.action(req(h,{...update,profile:{...profile,logo:"data:image/svg+xml,bad"}}))).status,400);
+ assert.equal((await http.action(req(h,{...update,profile:{...profile,logo:"data:image/svg+xml,bad"}}))).status,403);
+ assert.equal((await http.action(req(h,{...update,profile:{...profile,logo:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADElEQVR42mNg+M8AAAICAQB7CY1KAAAAAElFTkSuQmCC"}}))).status,403);
  const changed=await http.action(req(h,update));assert.equal(changed.status,200);
  assert.equal((await changed.json()).revision,update.revision+1);
  assert.equal((await (await http.overview(req(h))).json()).profile.profile.logo,profile.logo);

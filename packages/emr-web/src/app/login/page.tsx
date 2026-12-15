@@ -225,6 +225,8 @@ export default function LoginPage() {
             <a href={hospital ? `/setup-admin?hospital=${encodeURIComponent(hospital.trim().toLowerCase())}` : "/setup-admin"} style={{ color: "var(--teal-400)" }}>
               New hospital administrator? Set up your account
             </a>
+            <br />
+            <a href="/register-hospital" style={{color:"var(--teal-400)"}}>Register a new hospital</a>
           </p>
         )}
         <p style={{ textAlign: "center", marginTop: 20, color: "var(--text-muted)", fontSize: "0.8rem" }}>

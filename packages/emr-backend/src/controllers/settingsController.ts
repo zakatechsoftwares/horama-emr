@@ -1,3 +1,4 @@
+import { cloudMode } from "../lib/tenant";
 import { Router, Request, Response } from "express";
 import prisma from "../lib/prisma";
 import { authorize, authenticate } from "../middleware/authMiddleware";
@@ -28,6 +29,11 @@ router.patch(
     try {
       const updates = req.body; // e.g. { HOSPITAL_NAME: "...", HOSPITAL_PHONE: "..." }
       
+      if (cloudMode && Object.entries(updates).some(([key,value]) =>
+        /(?:logo|attachment|base64|fileurl)/i.test(key) ||
+        (typeof value === "string" && /^\s*data:[^,]*,/i.test(value)))) {
+        return res.status(403).json({error:"Cloud settings accept text only."});
+      }
       const updatePromises = Object.keys(updates).map((key) => {
         // A setting's key is unique within a hospital, not across Cloud, so the database has no
         // single-column key for an ON CONFLICT upsert: update in place, else create.
