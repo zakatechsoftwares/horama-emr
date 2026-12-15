@@ -4,6 +4,75 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 15 Dec 2026, 17:35 — Claude, self-service sign-up, payments and trial guards (staging)
+
+Branch: `saas-platform` (PRs #21, #22, #23 merged; head `20f9481`). All CI green. Staging only; Monnify
+**sandbox** keys only — no real money has moved and none can until live keys are added (owner approval).
+
+**1. Monnify sandbox walkthrough (operator console)** — approved "Fictional Pilot Hospital"
+(`fictional-pilot-01`), opened its ₦1,200 invoice in the sandbox, owner paid with a test card; the
+worker logged "Sandbox test period activated". Notes: the operator session lasts 5 minutes (by design),
+and the return from Monnify always shows the sign-in page because the session cookie is `SameSite=Strict`.
+
+**2. Owner's decisions (15 Dec)**
+- Sign-up onboards a hospital **immediately**, no operator approval, with a **14-day free trial**.
+- A **one-time setup fee** (staging test value **₦500,000**) is due **when the trial ends**; unpaid → read-only.
+- Paying the setup fee onboards the hospital fully and issues its first monthly invoice, starting when
+  the trial ends (or the day of payment, if later); usual 7-day grace.
+- A paid monthly invoice **activates/extends the subscription immediately**.
+- A hospital's records belong to the **email it signed up with** (its owner). Another email = a new,
+  empty hospital. Lookalike sign-ups are held for operator review; owner email can be changed by an
+  operator after out-of-band verification.
+
+**3. What was built**
+- Migration **121** (`staging-qa/121_horama_self_service.sql`): automation operator
+  `automation@zakatech.invalid` (two-minute sessions created and revoked inside each call),
+  `horama_billing_settings` (fee, trial days), `horama_self_service`, `horama_charges`,
+  `horama_charge_attempts`; functions `horama_signup`, `horama_pay_link` (API), `horama_pay_view/prepare/
+  confirm/pending/settle` (operator service); `horama_access` returns `SETUP_PAID` and `setupFeeDue`;
+  `ops_queue` also lists automatically issued invoices.
+- Migration **122** (`staging-qa/122_horama_trial_guards.sql`): lookalike check (same name ignoring
+  common words, same organisation email domain, same mailbox name on another provider), held sign-ups
+  in the review list with the reason, `review_facility` onboards held self-service sign-ups like automatic
+  ones, `horama_change_owner` + audit table `horama_owner_changes`.
+- Both are staging/CI-only (they check the database name) and live in `staging-qa/` because they depend
+  on `cloud/staging/085` (`facility_applications`), which CI does not install. Installed by the init job.
+  I tested them against a local PostgreSQL built from the CI migration list plus 081 and 085.
+- Operator service (`cloud/server/self-service.cjs`, public, no operator sign-in): `/apply` (sign-up,
+  then asks the Horama API to email the administrator's set-up link), `/pay/<token>`,
+  `/pay/<token>/checkout`, `/pay/<token>/done` (confirms with Monnify at once). The pay link is the only
+  credential and can pay only that amount. Webhook (`ZC-PAY-…`) and the 60-second scan settle the rest.
+- Operator console: held sign-ups show "Held for review: …"; approving one emails the set-up link;
+  new "Change a hospital's owner email" form.
+- Horama API: `GET /api/cloud/hospital/payment` (ADMIN/PROPRIETOR) returns the pay link; read-only and
+  restricted statuses are now cached 5 s (full access still 60 s) so a payment shows within seconds;
+  setup-fee wording in notices (`accessPolicy.ts`, tests in `cloud/tests/access-policy.mjs`).
+- Horama web: the banner shows **Pay setup fee** / **Pay now** for administrators.
+
+**4. Verified live on staging (fictional data)**
+- `fictional-self-01` signed up through `/apply`: ready at once, set-up email accepted (Resend test inbox).
+- Init `SELF_PAY_TEST=fictional-self-01 SELF_PAY_AGE=near-end` moved its sign-up 13 days back; the owner
+  paid ₦500,000 setup fee (sandbox) → SETUP_PAID, first invoice 16 Dec → 16 Jan; then paid ₦1,200
+  → **ACTIVE until 16 Jan 2027, nothing owed**. Both settled within seconds of returning from Monnify.
+- Lookalike: "The Fictional Self Service Specialist Hospital" with a new email was stopped and pointed
+  to the original (`de***@resend.dev`); "This is a different hospital" sent it to review —
+  **`fictional-self-02` is waiting in the operator review list** (approve or decline it to test).
+- Not seen live: the banner's Pay button inside the Horama screens (needs the self-service
+  administrator to sign in; its set-up link went to Resend's test inbox).
+
+**5. Rules for whoever continues**
+- No bulk import of patient records into a hospital during its trial (none exists today; keep it so,
+  or a new trial could carry old data across).
+- Do not enable real charges: Monnify live keys, removing the staging-only database checks and the
+  sandbox-only URL checks need the owner's explicit approval.
+- `cloud-staging-init` must be left with `DB_PASS=disarmed` after each run.
+
+**6. Open / next**
+- Optional anti-abuse: phone confirmation code (one trial per number), unique CAC/facility licence
+  number, trial limits (e.g. 100 patients, 5 staff) and a "TRIAL" mark on printed documents.
+- Real payments: Monnify live keys and a production review of the payment code.
+- Roadmap items 4–8 unchanged.
+
 ## 15 Dec 2026, 14:50 — Claude, live read-only check passed (staging)
 
 Expired the demo hospital's plan (init `ACCESS_TEST=expire`), checked in the browser as the fictional

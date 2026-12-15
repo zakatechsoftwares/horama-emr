@@ -1,6 +1,6 @@
 # Deployments — Railway services, branches and responsibilities
 
-Last updated: 15 Dec 2026 (11:35 Lagos), by Claude. Values of secrets are never recorded here.
+Last updated: 15 Dec 2026 (17:35 Lagos), by Claude. Values of secrets are never recorded here.
 
 ## Phase 3 — 15 Dec 2026 (ChatGPT's plan; now applied on staging by Claude, see HANDOVER)
 
@@ -29,7 +29,13 @@ Project `352c0475-0844-49d9-8e2f-a7130cfa86c5`, environment `staging` `8191156f-
 Key Cloud server settings (names only): `CLOUD_TENANT_MODE`, `DATABASE_URL` (login role
 `zak_staging_horama`), `JWT_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ORIGIN`, `CLOUD_WEB_URL`,
 `RESEND_API_KEY`, `CLOUD_INVITE_FROM` (`Zakatech EMR <noreply@zakatechsoftware.com.ng>`),
-`CLOUD_SETUP_LINK_LOG` (`off`), `CLOUD_TRIAL_DAYS` (`14`), `CLOUD_SUBSCRIPTION_MODE` (`enforce`). Web: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`.
+`CLOUD_SETUP_LINK_LOG` (`off`), `CLOUD_TRIAL_DAYS` (`14`), `CLOUD_SUBSCRIPTION_MODE` (`enforce`),
+`CLOUD_SANDBOX_ACCESS` (`on`), optional `CLOUD_PAY_ORIGIN` (defaults to the operator address). Web: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`.
+Operator: `MONNIFY_SANDBOX_API_KEY`, `MONNIFY_SANDBOX_SECRET_KEY`, `MONNIFY_SANDBOX_CONTRACT_CODE` (test keys only),
+`CLOUD_SANDBOX_RECONCILIATION` (`on`), optional `HORAMA_API_ORIGIN` (defaults to the cloud-horama-api address).
+Init job: `DB_PASS` (`disarmed` except while running), `ACCESS_TEST` (demo hospital), `SELF_PAY_TEST` /
+`SELF_PAY_AGE` (self-service payment test; leave empty). Migrations 117–122 are installed on staging.
+`CLOUD_TRIAL_DAYS` must match `horama_billing_settings.trial_days` (both 14).
 
 ## Railway project `practical-laughter` (Horama Enterprise — PRODUCTION)
 
@@ -54,7 +60,7 @@ Pushing a change rebuilds only the services whose watched files changed.
 
 | Branch | Head (15 Dec) | Purpose |
 | --- | --- | --- |
-| `saas-platform` | `d08d61a` | **The Cloud branch.** Work for Cloud goes here (or on a short-lived branch merged into it) |
+| `saas-platform` | `20f9481` | **The Cloud branch.** Work for Cloud goes here (or on a short-lived branch merged into it) |
 | `client-horama` | `c979052` | Horama Enterprise production code. Deploys to the live hospital; owner approval only |
 | `main` | — | Default branch; holds these coordination documents (the canonical copy of `docs/cloud/`) |
 | `integration/super-main` | `3fa0fe2` | Enterprise integration branch (103-model schema; the Cloud database's reference copy is in `cloud/prisma/enterprise-reference/`) |

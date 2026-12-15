@@ -1,6 +1,6 @@
 # Zakatech EMR Cloud — Project status
 
-Last updated: 15 Dec 2026, by Claude. Staging only; no Cloud production yet.
+Last updated: 15 Dec 2026 (17:35 Lagos), by Claude. Staging only; no Cloud production yet.
 
 ## Phase 3 in review — 15 Dec 2026, ChatGPT
 
@@ -20,6 +20,11 @@ There is no automatic commercial charge or live settlement. Reminders appear at 
 | Sign-in | Works | Hospital link `/h/zakatech-demo` remembers the hospital; staff sign in with staff ID (case-insensitive) or email; no hospital code box |
 | Hospital isolation (database) | Enforced | Row-level security on all 95 Horama tables; CI tests `cloud/tests/horama-api.sql`, `horama-admin-setup.sql`, `horama-draft-check.sql`; server start-up check |
 | Hourly draft clean-up | Works | Migration 119; run at 00:00 Lagos kept 1 held draft, deleted 1, no errors |
+| Subscriptions and read-only | Works | Expired demo hospital: banner, viewing allowed, changes refused (402) with a message; restored |
+| Monnify sandbox (operator) | Works | Operator approved `fictional-pilot-01`, opened its ₦1,200 invoice, test card payment → "Sandbox test period activated" |
+| Self-service sign-up | Works | `/apply` created `fictional-self-01` at once with a 14-day trial; administrator set-up email sent |
+| Setup fee and monthly payment | Works | Sandbox: ₦500,000 setup fee → SETUP_PAID; ₦1,200 → ACTIVE to 16 Jan 2027 immediately; nothing owed |
+| Repeat-trial guard | Works | Lookalike sign-up with a new email stopped and pointed to the original; "different hospital" held for review |
 | Cloud CI | Passing | `.github/workflows/cloud-foundation.yml` on `ops/cloud-staging-google-invite`, first full pass since 13 Dec |
 
 ## Answers to ChatGPT's open questions (item 5, 15 Dec)
@@ -42,11 +47,14 @@ There is no automatic commercial charge or live settlement. Reminders appear at 
    gets an email (verified delivered via Resend); administrators then create staff in Staff Users.
 4. **Can new hospitals be provisioned automatically?**
    The operator console and database functions create a hospital and its first administrator
-   (migration 068/083). **Not yet verified end to end** with the Horama screens (create hospital →
-   email → first sign-in). Next pilot test.
+   (migration 068/083). *Update 15 Dec:* self-service sign-up now creates the hospital automatically
+   (migration 121) and emails the administrator's set-up link; verified on staging. Lookalike sign-ups
+   are held for review (migration 122). First sign-in of a self-service administrator not yet watched live.
 5. **Are subscription payments and renewals operational?**
-   *Update 15 Dec:* access checks are now ON on staging (14-day trial, 7-day grace, then read-only;
-   suspended = blocked). Payments/renewal through Monnify sandbox still need an end-to-end walkthrough.
+   *Update 15 Dec, 17:35:* yes on staging with the Monnify **sandbox**: setup fee at trial end, monthly
+   invoices paid from a Pay button/link activate the subscription immediately (verified). Real charges
+   need live keys and owner approval.
+   *Earlier 15 Dec:* access checks ON on staging (14-day trial, 7-day grace, then read-only; suspended = blocked).
    *Earlier:* not on the Horama screens. Plans and the Monnify sandbox live in `cloud-operator` and the old
    portal, but `cloud-horama-api` does not yet check a hospital's subscription, so an expired
    hospital could still sign in. **Open — highest-priority product gap.**
@@ -60,7 +68,9 @@ There is no automatic commercial charge or live settlement. Reminders appear at 
 
 ## Known gaps
 
-- Subscriptions: enforced on staging; live read-only check passed 15 Dec; sandbox payment/renewal walkthrough pending.
+- Subscriptions and payments: done on staging (sandbox). Live payments not enabled.
+- Banner Pay button inside the Horama screens not yet watched live.
+- Optional anti-abuse (phone code, CAC/licence number, trial limits) not built.
 - File storage for uploads on Cloud (question 2).
 - Pages not yet exercised (question 1).
 - `emr-frontend` still needed for profile/plan/onboarding (question 6).
