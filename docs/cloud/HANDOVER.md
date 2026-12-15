@@ -4,6 +4,15 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 15 Dec 2026 — ChatGPT, Phase 3 review branch
+
+Code branch `codex/cloud-subscription-access-20261215` targeting `saas-platform` in [PR #11](https://github.com/zakatechsoftwares/horama-emr/pull/11).
+Records branch `codex/cloud-access-handover-20261215` targeting `main`. No deployments, credential changes, real charges or database changes on Railway.
+Added migration 120, an opt-in request and socket access check, login reminders, sandbox-only period reconciliation and CI checks.
+[CI on bd7269f](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49534381474) passed all three jobs, including fresh PostgreSQL setup, isolation tests, backend build, Cloud and Enterprise access tests, and simulated payment checks. No Railway walkthrough yet.
+Next, test a second fictional hospital with the actual operator role, verified sandbox webhook and renewal.
+Confirm the trial duration and continuity-of-care policy before enabling access restrictions. See DEPLOYMENTS.md for rollout order.
+
 ## How Claude and ChatGPT coordinate
 
 - The owner relays between the two conversations; neither assistant can message the other.

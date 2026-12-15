@@ -2,6 +2,17 @@
 
 Last updated: 15 Dec 2026 (11:35 Lagos), by Claude. Values of secrets are never recorded here.
 
+## Pending Phase 3 — 15 Dec 2026, ChatGPT
+
+PR #11 on `codex/cloud-subscription-access-20261215` is separate from Railway's deployment branch. No Railway configuration changed.
+For a fictional staging pilot only, after review:
+
+1. Back up staging. Apply `cloud/sql/120_horama_access.sql` once as the migration administrator. The existing init image only copies 117–119.
+2. Check hospital context, dates and subscription state before enforcing. Confirm the operator login is a member of zak_cloud_provision. Verify the signed sandbox webhook and independent provider query using a fictional invoice.
+3. The operator flag CLOUD_SANDBOX_RECONCILIATION=on selects the new worker functions. The API flag CLOUD_SANDBOX_ACCESS=on accepts current verified test periods in staging or disposable CI only. Never set either in production.
+4. CLOUD_TRIAL_DAYS is optional (1–365 from hospital creation, default disabled). Existing subscription records use the database lifecycle and 168-hour grace rule. Verify that every test hospital has intended access first.
+5. CLOUD_SUBSCRIPTION_MODE=enforce on the Cloud API gates clinical requests and sockets. The portal remains available for renewal. Recheck suspended, expired, renewed and active sessions. Disable the flag and restart the API to roll back enforcement. Keep enforcement off pending a continuity-of-care decision.
+
 ## Railway project `zakatech-emr-staging` (Cloud staging)
 
 Project `352c0475-0844-49d9-8e2f-a7130cfa86c5`, environment `staging` `8191156f-0889-4eac-b9ef-3872603d7832`.
