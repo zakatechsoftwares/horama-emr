@@ -1,6 +1,6 @@
 # Deployments — Railway services, branches and responsibilities
 
-Last updated: 15 Dec 2026, by Claude. Values of secrets are never recorded here.
+Last updated: 15 Dec 2026 (11:05 Lagos), by Claude. Values of secrets are never recorded here.
 
 ## Railway project `zakatech-emr-staging` (Cloud staging)
 
@@ -14,8 +14,6 @@ Project `352c0475-0844-49d9-8e2f-a7130cfa86c5`, environment `staging` `8191156f-
 | cloud-operator | `fa80935d…` | `ops/cloud-staging-google-invite` @ `b6a4d57` (pinned) | cloud-operator-staging.up.railway.app | Operator console, provisioning, Monnify sandbox | Keep |
 | emr-frontend | `fc7566b4…` | `ops/cloud-staging-google-invite` @ `2bb7e13` (pinned), `Dockerfile.cloud` | zakatech-hms.up.railway.app | Hospital admin portal (profile, logo, plan), platform overview, onboarding. Clinical paths redirect (307) to cloud-horama-web | Keep until those pages move |
 | cloud-staging-init | `ca5f64e6…` | `ops/cloud-staging-horama-api-init` | none | One-off set-up job; runs only when `DB_PASS` is armed, then set back to `disarmed` | Keep (could become a one-off task) |
-| emr-backend | `0ebe8cfe…` | `integration/super-main` @ `1cae625` | none | Older Enterprise server copy; no requests in 48 h | Proposed for removal |
-| Postgres | `983e5eb4…` | Railway Postgres 18 | private | Database used only by emr-backend | Proposed for removal |
 
 Key Cloud server settings (names only): `CLOUD_TENANT_MODE`, `DATABASE_URL` (login role
 `zak_staging_horama`), `JWT_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ORIGIN`, `CLOUD_WEB_URL`,
@@ -46,6 +44,6 @@ Pushing to `client-horama` deploys to the live hospital. Only with the owner's e
 | `ops/cloud-staging-horama-api-init` | `86cc032` | Staging init job (`staging-qa/`) |
 | `ops/cloud-staging-horama-ward-116` | `4e46956` | Earlier ChatGPT work; contained in `ops/cloud-staging-google-invite` |
 | `saas-platform` | `a492418` | Intended long-term Cloud branch (not yet updated with the above) |
-| `integration/super-main` | `3fa0fe2` | Enterprise integration branch (feeds emr-backend) |
-| `main` | `0e2c871` | Default branch; holds these coordination documents |
+| `integration/super-main` | `3fa0fe2` | Enterprise integration branch (its staging service `emr-backend` was removed on 15 Dec) |
+| `main` | `89cddf9`+ | Default branch; holds these coordination documents |
 | `sample` | — | Enterprise demo |

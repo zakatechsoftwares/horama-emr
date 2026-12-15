@@ -14,6 +14,12 @@ assistant's change without writing why here.
   owner's explicit approval; no production interruptions; fictional patients only; no real charges;
   never record secret values here.
 
+## 15 Dec 2026, 11:05 — Claude
+
+Deleted, with the owner's approval, the unused staging services `emr-backend` (`integration/super-main`)
+and its database `Postgres` plus its volume (old test data only). Staging now has six services; the
+Cloud server answered normally afterwards. Its start-up check scripts remain in the repository.
+
 ## 15 Dec 2026 — Claude
 
 Branches: `ops/cloud-horama-tenant`, `ops/cloud-staging-google-invite`,
