@@ -1,5 +1,7 @@
 import axios from "axios";
 import Cookies from "js-cookie";
+import toast from "react-hot-toast";
+import { noteHospitalAccess } from "./hospitalAccess";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || (typeof window !== "undefined" ? `${window.location.protocol}//${window.location.hostname}:4001` : "http://localhost:4001");
 
@@ -34,12 +36,20 @@ const processQueue = (error: any, token: string | null = null) => {
 // Auto-refresh on 401
 api.interceptors.response.use(
   (r) => {
-    if (process.env.NEXT_PUBLIC_CLOUD_MODE === "on" && typeof window !== "undefined" &&
-        r.headers["x-renewal-notice"]) window.alert(r.headers["x-renewal-notice"]);
+    if (process.env.NEXT_PUBLIC_CLOUD_MODE === "on")
+      noteHospitalAccess(r.headers["x-hospital-access"], r.headers["x-renewal-notice"]);
     return r;
   },
   async (error) => {
     const original = error.config;
+    if (process.env.NEXT_PUBLIC_CLOUD_MODE === "on" && error.response) {
+      noteHospitalAccess(error.response.headers?.["x-hospital-access"], error.response.headers?.["x-renewal-notice"]);
+      // Read-only hospital: the change was refused; say why and stay on the page.
+      if (error.response.data?.code === "HOSPITAL_READ_ONLY") {
+        toast.error(error.response.data.error, { id: "hospital-read-only", duration: 6000 });
+        return Promise.reject(error);
+      }
+    }
     if (process.env.NEXT_PUBLIC_CLOUD_MODE === "on" && typeof window !== "undefined" &&
         error.response?.data?.code === "HOSPITAL_ACCESS_RESTRICTED" &&
         !original?.url?.endsWith("/auth/login") && !window.location.pathname.startsWith("/login")) {

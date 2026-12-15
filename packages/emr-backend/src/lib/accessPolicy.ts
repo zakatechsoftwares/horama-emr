@@ -15,8 +15,8 @@ export function decideAccess(period: Period, trialDays: number) {
     ["TRIAL","ACTIVE","SANDBOX"].includes(status) && now < end;
   const deadline = grace ? end + 7 * day : end;
   const notice = allowed && deadline - now <= 7 * day ?
-    (grace ? "Grace period ends " : "Hospital access expires ") +
+    (grace ? "Grace period ends " : status === "TRIAL" ? "Free trial ends " : "Subscription ends ") +
     new Date(deadline).toLocaleString("en-GB",{timeZone:"Africa/Lagos"}) +
-    " WAT. Ask your hospital administrator to renew." : "";
+    " WAT. After that, records stay viewable but nothing can be added or changed until your administrator renews the plan." : "";
   return {allowed, notice, status};
 }
