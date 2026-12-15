@@ -79,3 +79,21 @@ const none=spawnSync("psql",["-X","-qAtw","-c","SELECT count(*) FROM cloud_emr.u
 const expected=psql(`SELECT count(*) FROM cloud_emr.users WHERE hospital_id='${demo}' AND email LIKE '%@zakatech-demo.test'`);
 if(check.stdout.trim()!==expected||none.stdout.trim()!=="0")throw Error(`Isolation check failed (${expected} expected, got ${check.stdout.trim()||check.stderr.split("\n")[0]} / ${none.stdout.trim()||none.stderr.split("\n")[0]})`);
 console.log("PASS Enterprise server login sees only the hospital it names");
+
+// Optional, for testing subscription access on the fictional demo hospital (staging only).
+//   ACCESS_TEST=show     print the demo hospital's subscription
+//   ACCESS_TEST=expire   move its end date 8 days into the past (after the 7-day grace → read-only)
+//   ACCESS_TEST=restore  set its end date back to ACCESS_TEST_RESTORE_END (from the "show"/"expire" log)
+const task=env.ACCESS_TEST||"";
+if(task){
+ const show=()=>psql(`SELECT coalesce((SELECT status||' '||coalesce(period_end::text,'-') FROM cloud_core.subscriptions WHERE hospital_id='${demo}'),'none')`);
+ console.log("Demo subscription before:",show());
+ if(task==="expire"){
+  psql(`UPDATE cloud_core.subscriptions SET period_end=now()-interval '8 days' WHERE hospital_id='${demo}'`);
+ }else if(task==="restore"){
+  const end=env.ACCESS_TEST_RESTORE_END||"";
+  if(!/^\d{4}-\d\d-\d\d[ T][\d:.]+(?:[+-]\d\d(?::?\d\d)?|Z)?$/.test(end))throw Error("ACCESS_TEST_RESTORE_END must be a timestamp");
+  psql(`UPDATE cloud_core.subscriptions SET period_end='${end}'::timestamptz WHERE hospital_id='${demo}'`);
+ }else if(task!=="show")throw Error("Unknown ACCESS_TEST");
+ console.log("Demo subscription after:",show());
+}
