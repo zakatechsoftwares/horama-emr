@@ -1,3 +1,4 @@
+import { enforced, socketAllowed } from "./subscriptionGate";
 import { WebSocketServer, WebSocket } from "ws";
 import jwt from "jsonwebtoken";
 import { UserRole, NotificationType } from "@emr/shared";
@@ -33,7 +34,7 @@ class WsManager {
         ws.isAlive = true;
       });
 
-      ws.on("message", (data: Buffer) => {
+      ws.on("message", async (data: Buffer) => {
         try {
           const msg = JSON.parse(data.toString());
 
@@ -53,6 +54,14 @@ class WsManager {
               // Cloud: a socket belongs to the hospital named in its token and only hears that hospital.
               const hid = cloudMode ? hospitalFromAccessToken(msg.token) : undefined;
               if (cloudMode && !hid) throw new Error("No hospital");
+              if (hid && enforced) {
+                if (!await socketAllowed(hid)) {
+                  this.clients.delete(ws);
+                  ws.close(4003, "Hospital access restricted");
+                  return;
+                }
+                if (ws.readyState !== WebSocket.OPEN) return;
+              }
               ws.userId = payload.sub;
               ws.role = payload.role;
               ws.hospitalId = hid;
@@ -85,6 +94,14 @@ class WsManager {
           this.clients.delete(ws);
           ws.terminate();
           return;
+        }
+        if (enforced && ws.hospitalId) {
+          void socketAllowed(ws.hospitalId).then(ok => {
+            if (!ok) {
+              this.clients.delete(ws);
+              ws.close(4003, "Hospital access restricted");
+            }
+          });
         }
         ws.isAlive = false;
         ws.ping();

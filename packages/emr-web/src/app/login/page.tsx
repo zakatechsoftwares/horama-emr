@@ -34,6 +34,8 @@ export default function LoginPage() {
   const [cloudHospital, setCloudHospital] = useState<{ state: "checking" | "ready" | "missing" | "unknown"; name?: string }>({ state: "checking" });
   useEffect(() => {
     if (!CLOUD) return;
+    if (new URLSearchParams(window.location.search).get("renew") === "1")
+      setError("Hospital access restricted. Contact your administrator to check the subscription.");
     const fromLink = new URLSearchParams(window.location.search).get("hospital");
     const code = (fromLink || Cookies.get("emr_hospital_code") || "").toLowerCase();
     setHospital(code);
