@@ -4,9 +4,7 @@ Agreed order (owner, Claude, ChatGPT — 15 Dec 2026). Tick items in `PROJECT_ST
 
 1. **Tidy staging** — ✅ `emr-backend` and its `Postgres` (with its volume) deleted 15 Dec, owner-approved.
    Still to consider: turning `cloud-staging-init` into a one-off task.
-2. **One Cloud branch** — merge `ops/cloud-horama-tenant`, `ops/cloud-staging-google-invite` and
-   `ops/cloud-staging-horama-api-init` into `saas-platform`; point every Cloud service at it;
-   keep Cloud behaviour behind the Cloud switches so Enterprise is unaffected.
+2. **One Cloud branch** — ✅ done 15 Dec: `saas-platform`, CI green, all Cloud services deploy from it.
 3. **Subscriptions on the Horama screens** — `cloud-horama-api` checks the hospital's plan;
    expired or suspended hospitals see a renewal message instead of signing in; Monnify payment and
    webhook reconciliation; renewal reminders.
