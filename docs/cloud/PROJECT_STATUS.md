@@ -2,6 +2,12 @@
 
 Updated 15 Dec 2026 by ChatGPT after the Cloud text-only rollout. Staging only; no Cloud production yet.
 
+## 15 Dec 2026 — ChatGPT, Google sign-in preview
+
+[PR #31](https://github.com/zakatechsoftwares/horama-emr/pull/31) added [operator login](https://cloud-operator-staging.up.railway.app/google) and [legacy Google invitation enrolment](https://cloud-operator-staging.up.railway.app/enroll) previews. The existing login and enrolment links remain active.
+The initial form failed its origin check in Chrome. [PR #32](https://github.com/zakatechsoftwares/horama-emr/pull/32) on `codex/cloud-google-form-20261215` restored same-origin referrers (6c193c7, [four checks passed](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49616488171)). Railway reports all six services successful. The new form reached the Google account chooser. The invitation form and original /platform loaded. Google callback completion, MFA, dashboard access and invitation redemption remain unverified.
+Direct sign-in uses a five-minute in-memory flow on a single replica. Restart sign-in after a redeploy. Verify authenticated access and enrolment before switching defaults. Hospital sign-in and the Cloud file policy are unchanged.
+
 ## Administrator migration, 15 Dec 2026
 
 [PR #29](https://github.com/zakatechsoftwares/horama-emr/pull/29) adds local administrative JSON downloads and non-destructive offboarding requests.
