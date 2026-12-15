@@ -76,7 +76,9 @@ export function subscriptionGate(req: Request, res: Response, next: NextFunction
       return next();
     }
     res.set("X-Hospital-Access", "full");
-    if (notice) res.set("X-Renewal-Notice", notice);
+    // Always sent, empty when there is nothing to say: on a 304 the browser keeps the cached copy's
+    // headers unless the new response names them, which would leave an old notice showing.
+    res.set("X-Renewal-Notice", notice || "");
     next();
   }, () => {
     res.status(503).json({error: "Unable to confirm hospital access. Please try again."});
