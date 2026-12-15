@@ -82,18 +82,19 @@ console.log("PASS Enterprise server login sees only the hospital it names");
 
 // Optional, for testing subscription access on the fictional demo hospital (staging only).
 //   ACCESS_TEST=show     print the demo hospital's subscription
-//   ACCESS_TEST=expire   move its end date 8 days into the past (after the 7-day grace → read-only)
-//   ACCESS_TEST=restore  set its end date back to ACCESS_TEST_RESTORE_END (from the "show"/"expire" log)
+//   ACCESS_TEST=expire   move its period 8 days into the past (after the 7-day grace → read-only)
+//   ACCESS_TEST=restore  put back ACCESS_TEST_RESTORE_START / _END (from the "show"/"expire" log)
 const task=env.ACCESS_TEST||"";
 if(task){
- const show=()=>psql(`SELECT coalesce((SELECT status||' '||coalesce(period_end::text,'-') FROM cloud_core.subscriptions WHERE hospital_id='${demo}'),'none')`);
+ const show=()=>psql(`SELECT coalesce((SELECT status||' '||coalesce(period_start::text,'-')||' → '||coalesce(period_end::text,'-') FROM cloud_core.subscriptions WHERE hospital_id='${demo}'),'none')`);
  console.log("Demo subscription before:",show());
  if(task==="expire"){
-  psql(`UPDATE cloud_core.subscriptions SET period_end=now()-interval '8 days' WHERE hospital_id='${demo}'`);
+  psql(`UPDATE cloud_core.subscriptions SET period_start=now()-interval '38 days',period_end=now()-interval '8 days' WHERE hospital_id='${demo}'`);
  }else if(task==="restore"){
-  const end=env.ACCESS_TEST_RESTORE_END||"";
-  if(!/^\d{4}-\d\d-\d\d[ T][\d:.]+(?:[+-]\d\d(?::?\d\d)?|Z)?$/.test(end))throw Error("ACCESS_TEST_RESTORE_END must be a timestamp");
-  psql(`UPDATE cloud_core.subscriptions SET period_end='${end}'::timestamptz WHERE hospital_id='${demo}'`);
+  const ts=/^\d{4}-\d\d-\d\d[ T][\d:.]+(?:[+-]\d\d(?::?\d\d)?|Z)?$/;
+  const start=env.ACCESS_TEST_RESTORE_START||"", end=env.ACCESS_TEST_RESTORE_END||"";
+  if(!ts.test(start)||!ts.test(end))throw Error("ACCESS_TEST_RESTORE_START and _END must be timestamps");
+  psql(`UPDATE cloud_core.subscriptions SET period_start='${start}'::timestamptz,period_end='${end}'::timestamptz WHERE hospital_id='${demo}'`);
  }else if(task!=="show")throw Error("Unknown ACCESS_TEST");
  console.log("Demo subscription after:",show());
 }
