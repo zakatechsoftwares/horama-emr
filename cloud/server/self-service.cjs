@@ -54,7 +54,7 @@ function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=consol
  async function emailSetupLink(slug,email){
   try{
    const r=await fetch(apiOrigin+'/api/cloud/admin-setup/request',{method:'POST',signal:AbortSignal.timeout(10000),
-    headers:{'Content-Type':'application/json','X-Hospital-Code':slug},body:JSON.stringify({email})});
+    headers:{'Content-Type':'application/json','X-Hospital-Code':slug},body:JSON.stringify({hospital:slug,email})});
    return r.ok;
   }catch{return false}
  }

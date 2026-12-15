@@ -112,7 +112,7 @@ router.post(
         const web = (process.env.CLOUD_WEB_URL || process.env.CORS_ORIGIN || "")
           .split(",")[0]
           .trim();
-        const code = String(req.body.hospital || req.query.hospital || "");
+        const code = String(req.body.hospital || req.query.hospital || req.headers["x-hospital-code"] || "");
         const link = `${web}/setup-admin?hospital=${encodeURIComponent(code)}#${token}`;
         await deliver(user.email, link, await hospitalBrand("your hospital"));
       } catch (err) {

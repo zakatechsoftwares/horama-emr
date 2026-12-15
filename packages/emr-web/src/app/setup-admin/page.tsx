@@ -25,7 +25,7 @@ export default function SetupAdminPage() {
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    const known = (q.get("hospital") || Cookies.get("emr_hospital_code") || "").toLowerCase();
+    const known = (q.get("hospital") || (window.location.hash ? "" : Cookies.get("emr_hospital_code")) || "").toLowerCase();
     setHospital(known);
     setKnownHospital(/^[a-z0-9][a-z0-9-]{1,62}$/.test(known));
     const t = window.location.hash.replace(/^#/, "");
