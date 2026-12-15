@@ -109,3 +109,22 @@ if(task){
  }else if(task!=="show")throw Error("Unknown ACCESS_TEST");
  console.log("Demo subscription after:",show());
 }
+
+// Optional, for testing self-service payments on a fictional self-signed-up hospital (staging only).
+//   SELF_PAY_TEST=<hospital code>   print its trial, setup-fee and subscription state and its current payment link
+//   SELF_PAY_AGE=near-end           also move its sign-up 13 days back, so the 14-day trial ends within a day
+const selfSlug=env.SELF_PAY_TEST||"";
+if(selfSlug){
+ if(!/^[a-z][a-z0-9-]{2,39}$/.test(selfSlug))throw Error("SELF_PAY_TEST must be a hospital code");
+ const hid=psql(`SELECT h.id FROM cloud_core.hospitals h JOIN cloud_core.horama_self_service s ON s.hospital_id=h.id WHERE h.slug='${selfSlug}'`);
+ if(!/^[0-9a-f-]{36}$/.test(hid))throw Error("Not a self-signed-up hospital: "+selfSlug);
+ if(env.SELF_PAY_AGE==="near-end"){
+  psql(`UPDATE cloud_core.hospitals SET created_at=now()-interval '13 days' WHERE id='${hid}' AND name LIKE 'Fictional%'`);
+  console.log("Self-pay: sign-up moved 13 days back (trial ends within a day)");
+ }
+ const state=psql(`SELECT set_config('zakatech.hospital_id','${hid}',false) IS NOT NULL;
+  SELECT 'access '||cloud_core.horama_access(false)::text;
+  SELECT 'charges '||coalesce((SELECT string_agg(kind||' '||amount_kobo||'k '||CASE WHEN paid_at IS NULL THEN 'open' ELSE 'paid' END,'; ' ORDER BY created_at) FROM cloud_core.horama_charges WHERE hospital_id='${hid}'),'none');
+  SELECT 'link '||coalesce('https://cloud-operator-staging.up.railway.app/pay/'||(cloud_core.horama_pay_link()->>'token')||' ('||(cloud_core.horama_pay_link()->>'kind')||')','nothing owed');`);
+ for(const line of state.split("\n").filter(l=>l&&l!=="t"))console.log("Self-pay:",line);
+}
