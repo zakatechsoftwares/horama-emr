@@ -1,7 +1,7 @@
 const crypto=require('node:crypto'),jwt=require('jsonwebtoken'),qr=require('qrcode');
 const {factors}=require('./operator-factor.cjs');
 const {EXCHANGE_AUDIENCE}=require('./authentication.cjs');
-function gate({origin,tenant,authentication,auth,provision,handle,privateKey,env}){
+function gate({origin,tenant,authentication,auth,provision,handle,privateKey,env,selfService=null}){
  const factor=factors('/secure/operator.factor',env.MFA_KEY);
  const common={'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
  const page=(body,status=200,cookie)=>new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Zakatech · Operator</title><style>body{font:16px/1.55 system-ui;background:#eff6f6;color:#133943}main{max-width:480px;background:white;margin:6vh auto;border:1px solid #cde4de;border-radius:18px;padding:30px}input,select,button,a{display:block;box-sizing:border-box;width:100%;padding:12px;border:1px solid #bdd4cf;border-radius:8px;margin:8px 0 16px;font:inherit}button,a{background:#096860;color:white;text-align:center;text-decoration:none;cursor:pointer}img{display:block;margin:auto}code{overflow-wrap:anywhere}</style><main><b>Zakatech EMR Cloud · Staging</b>${body}</main></html>`,{status,headers:{...common,...(cookie?{'Set-Cookie':cookie}:{})}});
@@ -13,7 +13,8 @@ function gate({origin,tenant,authentication,auth,provision,handle,privateKey,env
   if(path==='/health'&&!post){await Promise.all([auth,provision].map(db=>db.$queryRaw`SELECT 1`));return new Response('ok')}
   if(post&&(req.headers.get('origin')!==(path==='/begin'?tenant:origin)||req.headers.get('content-type')?.split(';')[0]!=='application/x-www-form-urlencoded'))return page('Invalid origin',403);
   if(path==='/session')return page(login,403);
-  if(path==='/apply'){
+  if(selfService&&(path==='/apply'||path.startsWith('/pay/')))return selfService.handle(req,page);
+  if(path==='/apply'){ // legacy review queue, used only without self-service
    if(!post)return page('<h1>Apply for a test hospital</h1><p>Fictional facilities only. Do not enter patient information. An operator must review each application.</p><form method="post"><label>Hospital name<input name="name" required minlength="3" maxlength="120"></label><label>Hospital code<input name="slug" pattern="[a-z][a-z0-9-]{2,39}" required placeholder="demo-hospital"></label><label>Administrator Google email<input name="email" type="email" required maxlength="200"></label><label>Monthly test plan<select name="plan"><option value="DEMO_MONTHLY_V1">Demo · ₦1,200</option><option value="DEMO_PLUS_V1">Demo Plus · ₦2,500</option></select></label><button>Submit for review</button></form>');
    const d=await req.formData(),v=k=>String(d.get(k)||'').trim();
    try{await provision.$queryRaw`SELECT cloud_core.apply_facility(${v('name')},${v('slug')},${v('email').toLowerCase()},${v('plan')})`;return page('<h1>Application received</h1><p>The operator will review eligible requests. No payment has been taken.</p>')}

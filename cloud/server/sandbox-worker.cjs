@@ -1,6 +1,6 @@
 const crypto=require('node:crypto');
 const {createMonnifySandbox}=require('./monnify-sandbox.cjs');
-function worker(db,config){
+function worker(db,config,onPayment=null){
  const secret=config.secretKey.trim();
  let busy=false,last=0;
  async function scan(ref=null){
@@ -29,6 +29,7 @@ function worker(db,config){
   let event;try{event=JSON.parse(raw.toString('utf8'))}catch{return 400}
   const ref=event?.eventData?.paymentReference;
   if(event?.eventType==='SUCCESSFUL_TRANSACTION'&&typeof ref==='string'&&/^ZC-SBX-[0-9a-f-]{36}$/.test(ref)&&Date.now()-last>3000){last=Date.now();void scan(ref)}
+  else if(onPayment&&event?.eventType==='SUCCESSFUL_TRANSACTION'&&typeof ref==='string'&&/^ZC-PAY-[0-9a-f-]{36}$/.test(ref))void onPayment(ref);
   return 200;
  }
  return {scan,webhook};

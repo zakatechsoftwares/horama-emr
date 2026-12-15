@@ -46,6 +46,12 @@ if(psql("SELECT to_regprocedure('cloud_core.horama_access(boolean)') IS NULL")==
  psql(m120);
  console.log("Installed migration 120");
 }else console.log("Migration 120 already installed");
+if(psql("SELECT to_regprocedure('cloud_core.horama_pay_settle(text,text,bigint)') IS NULL")==="t"){
+ const m121=fs.readFileSync("/app/121_horama_self_service.sql","utf8");
+ if(!/^-- 121:/.test(m121)||!/COMMIT;\s*$/.test(m121))throw Error("Unexpected migration 121 file");
+ psql(m121);
+ console.log("Installed migration 121 (self-service sign-up and payments)");
+}else console.log("Migration 121 already installed");
 
 psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
  CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;
