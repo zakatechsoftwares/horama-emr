@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
  && apt-get update && apt-get install -y --no-install-recommends postgresql-client-18 && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+RUN npm install --no-audit --no-fund --prefix /app bcryptjs@2.4.3
 COPY staging-qa/117_horama_api.sql /app/117_horama_api.sql
 COPY staging-qa/118_horama_admin_setup.sql /app/118_horama_admin_setup.sql
 COPY staging-qa/119_horama_draft_check.sql /app/119_horama_draft_check.sql
@@ -14,6 +15,7 @@ COPY staging-qa/121_horama_self_service.sql /app/121_horama_self_service.sql
 COPY staging-qa/122_horama_trial_guards.sql /app/122_horama_trial_guards.sql
 COPY staging-qa/125_horama_stewardship.sql /app/125_horama_stewardship.sql
 COPY staging-qa/restore-drill.cjs /app/restore-drill.cjs
+COPY staging-qa/load-test.cjs /app/load-test.cjs
 COPY cloud/sql/123_horama_plan.sql /app/123_horama_plan.sql
 COPY cloud/sql/124_horama_administration.sql /app/124_horama_administration.sql
 COPY staging-qa/horama-api-setup.cjs /app/setup.cjs

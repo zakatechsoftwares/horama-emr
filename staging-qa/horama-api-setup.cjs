@@ -32,6 +32,12 @@ if(env.RESTORE_DRILL==="on"){
  process.exit(0);
 }
 
+// LOAD_TEST=on: concurrent read load on the real API as a throwaway fictional doctor; nothing else.
+if(env.LOAD_TEST==="on"){
+ require("/app/load-test.cjs")(psql,demo).then(()=>process.exit(0),e=>{console.error(e.message);process.exit(1)});
+ return;
+}
+
 // An isolated schema upgrade must not replay setup, fixture or payment walkthroughs.
 if(env.CLOUD_PLAN_MIGRATION==="124"){
  const installed="SELECT to_regprocedure('cloud_core.horama_administration(text,text,text,text,boolean)') IS NOT NULL";
