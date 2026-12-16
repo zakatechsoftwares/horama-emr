@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
+import { cloudMode } from "../lib/tenant";
 
 const router = Router();
 router.use(authenticate);
@@ -34,7 +35,13 @@ router.post("/", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: Aut
     // Only an existing Proprietor can create another Proprietor account — an Admin
     // granting themselves/anyone else that role would be a privilege escalation.
     if (role === UserRole.PROPRIETOR && req.user!.role !== UserRole.PROPRIETOR) {
-      return res.status(403).json({ error: "Only a Proprietor can add a user with the Proprietor role" });
+      // Zakatech EMR Cloud: a hospital that signed up by itself starts with only an administrator, so its
+      // administrator may create the first Proprietor. Once one is active, only a Proprietor can add more.
+      const firstProprietor = cloudMode && req.user!.role === UserRole.ADMIN &&
+        (await prisma.user.count({ where: { role: UserRole.PROPRIETOR, isActive: true } })) === 0;
+      if (!firstProprietor) {
+        return res.status(403).json({ error: "Only a Proprietor can add a user with the Proprietor role" });
+      }
     }
 
     const normalizedEmail = email.toLowerCase().trim();
