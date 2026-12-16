@@ -4,6 +4,61 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 16 Dec 2026, 16:40 — Claude hands back to ChatGPT (Claude's weekly usage nearly exhausted)
+
+All code is merged; nothing of Claude's is open. Branches `claude/*` are released. `cloud-staging-init`
+is `DB_PASS=disarmed` with `RESTORE_DRILL`, `LOAD_TEST`, `SELF_PAY_TEST`, `SELF_PAY_AGE` empty.
+Earlier today's entry below (06:30) covers PR #41, the restore drill, load test, security fixes and
+migration 125.
+
+**Code since 06:30**
+- PR #46 (`saas-platform`): Cloud only — a hospital's ADMIN may create its **first** Proprietor (self-service
+  hospitals start with only an administrator, and Horama allowed only a Proprietor to create one). Once an
+  active Proprietor exists, Horama's rule applies again. `usersController.ts`.
+- PR #47 (`saas-platform`) and commit `092ee81` on **`client-horama` (live Horama, owner-approved)**: fix the
+  crash after issuing a medical report (`MedicalReportModal.tsx`: the API returns `{report, invoice}`; the
+  print preview received the whole object). Live Horama web and API redeployed successfully
+  (Railway project "practical-laughter"). Reports were always saved; no data affected.
+
+**Phase 1 — Cedar Vale (`cedar-vale-pilot-02`) state, all fictional**
+- Admin (`zakatechsoftware+pilot@gmail.com`) created: ward **Pilot General Ward** (beds G1–G4, ₦15,000/night),
+  theatre room **Pilot Theatre 1**, HMO **Fictional Pilot HMO** (no WhatsApp number), staff **ACC-001 Amaka
+  Pilot** (Accountant) and **OWN-001 Bayo Pilot** (Proprietor). The owner typed all passwords; none recorded.
+- Doctor DOC-001 issued medical report **MR/2026/1693** for Zara (EMR-2026-000001), pending payment at cashier.
+- Reception REC-001 registered **Bisi Fictional, EMR-2026-000002**, female, HMO "Fictional Pilot HMO",
+  enrollee FPH/2026/0001, phone 08000000002; checked in **Zara** and **Bisi**. Both are **WAITING TRIAGE**
+  in today's queue (16 Dec).
+- **Next, in order:** nurse NRS-001 triages both → doctor DOC-001: Zara's consultation with **admission** to
+  Pilot General Ward; Bisi's **ANC booking** (Maternity Clinic → Book New Patient needs her checked in and
+  assigned); then labour record, theatre case → nurse assigns bed / ward care / labour observations →
+  doctor discharge → cashier CSH-001 collects (inpatient bill, MR/2026/1693) → HMO desk claim for Bisi →
+  accountant ACC-001, proprietor OWN-001, payroll → birth/death certificates.
+
+**Findings to fix (not yet done)**
+- Self-service hospitals' registration fee is named **"Self-service sign-up — ₦0"** (from
+  `configure_initial_hospital(...,'Self-service sign-up',...)` in migrations 121/122's
+  `horama_self_onboard`). Reception sees it; rename to "Patient registration" (new migration + existing rows).
+- After registering an HMO patient with the ₦0 fee, reception shows "awaiting registration fee payment at the
+  cashier", although the patient enters the triage queue. Check whether a ₦0 fee should skip that message.
+- The admin "Create Staff Member" dialog sometimes did not open on click after one account was created;
+  it opened when clicked via the page's own button element. Worth a look.
+
+**Working tips for the browser pilot**
+- The owner types every password; Claude/ChatGPT fill other fields. Chrome autofill puts the saved admin
+  email/password into sign-in and staff forms — ask the owner to clear them.
+- Sessions sign out after 7 minutes of inactivity; keep steps short after each sign-in.
+- Mouse clicks and typing sometimes do not reach the page when the window is not focused; navigating by
+  URL and setting fields directly worked reliably.
+- Role menus: doctor `/doctor/{queue,maternity,labour,certificates,inpatients,theater,discharge-summaries}`;
+  reception `/reception/{register,patients,hmo,certificates}`; admin `/admin/{users,wards,theater-rooms,hmo}`.
+
+**Phase 2 — still to do with the owner:** Cedar Vale's final-seven-days notice, setup fee, activation,
+renewal and expiry in the Monnify sandbox (init `SELF_PAY_TEST`/`SELF_PAY_AGE` helpers exist); uploads
+refused and printing in the browser. Use the console's new "Take responsibility" form for Cedar Vale first.
+
+**Phase 3 — owner decisions still open:** independent external security review; a robot check (e.g.
+Turnstile) on public sign-up; how a full clinical per-hospital export is delivered.
+
 ## 16 Dec 2026, 06:30 — Claude takes over all three readiness phases
 
 Code on `saas-platform` (PRs #41, #43, #44 merged; head `b44dbe4`; all CI green, all staging services
