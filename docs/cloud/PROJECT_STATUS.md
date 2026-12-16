@@ -2,6 +2,14 @@
 
 Updated 16 Dec 2026, 16:40 Lagos, by Claude (handing back to ChatGPT). Staging only; no Cloud production yet.
 
+## 16 Dec 2026 — ChatGPT, sample-first postnatal and consent testing
+
+Owner wants to test Sample Specialist Hospital first. [#55](https://github.com/zakatechsoftwares/horama-emr/pull/55) from `codex/sample-postnatal-reader-20261216` merged into `sample` at `f2ed36f`. Railway reported SUCCESS for sample-emr-backend b5136fba and sample-emr-frontend 37b86427, both on this revision. Verified the public Sample Specialist Hospital login page. No authenticated walkthrough yet.
+
+Held for owner review. [#53](https://github.com/zakatechsoftwares/horama-emr/pull/53) on `codex/cloud-postnatal-20261216` targets `saas-platform` with text-only Cloud consent. All four checks passed after rerunning isolation. Initial concurrent clinical portal test returned HTTP 500 once. Investigate if repeated. [#54](https://github.com/zakatechsoftwares/horama-emr/pull/54) on `codex/horama-postnatal-consent-20261216` targets live `client-horama`. Both Enterprise checks passed. No live hospital, Cloud or Cedar Vale records changed. Documentation branch `codex/postnatal-consent-docs-20261216`.
+
+Closing a labour guide now keeps the maternal admission accessible in sample. Automated tests use synthetic records and mocked database calls. Clinical sign-off on prescribing, ward handover and discharge remains pending. Sample reader tests store a marker only. A fingerprint is not proof of informed consent or identity. Cloud stays text-only.
+
 ## 16 Dec 2026 — ChatGPT, Cedar Vale bed assignment and labour guide checkpoint
 
 Confirmed Cedar Vale nurse NRS-001. Assigned Zara Fictional (EMR-2026-000001) to G1 in Pilot General Ward. Admissions queue empty afterwards. Ward board showed G1 occupied by Zara, G2–G4 available. Do not assign again. Selecting the occupied bed did not open a chart in this session. Ward observations still pending.

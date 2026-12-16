@@ -4,6 +4,16 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 16 Dec 2026 — ChatGPT, sample-first postnatal and consent testing
+
+Owner wants to test Sample Specialist Hospital first. [#55](https://github.com/zakatechsoftwares/horama-emr/pull/55) from `codex/sample-postnatal-reader-20261216` merged into `sample` at `f2ed36f`. Railway reported SUCCESS for sample-emr-backend b5136fba and sample-emr-frontend 37b86427, both on this revision. Verified the public Sample Specialist Hospital login page. No authenticated walkthrough yet.
+
+Held for owner review. [#53](https://github.com/zakatechsoftwares/horama-emr/pull/53) on `codex/cloud-postnatal-20261216` targets `saas-platform` with text-only Cloud consent. All four checks passed after rerunning isolation. Initial concurrent clinical portal test returned HTTP 500 once. Investigate if repeated. [#54](https://github.com/zakatechsoftwares/horama-emr/pull/54) on `codex/horama-postnatal-consent-20261216` targets live `client-horama`. Both Enterprise checks passed. No live hospital, Cloud or Cedar Vale records changed. Documentation branch `codex/postnatal-consent-docs-20261216`.
+
+Test using a new fictional mother on [sample](https://zakatechsoftwares-emr-sample.up.railway.app). Doctor records delivery once, then opens Labour Ward → Postnatal care → Ward round & prescriptions. Transfer to another ward. Nurse assigns an available bed and opens the ward chart. Doctor verifies the same stay and medication history and completes discharge after clearance. Check that a second delivery or transfer after discharge is blocked. Older unlinked guides only resolve when one stay covers the recording date. Leave Bisi in labour in Cedar Vale.
+
+From Consents, enter a witness and confirm consent. Try the simulator or local DigitalPersona with permission. Sample accepts only DEMO_ONLY in the fingerprint field. Confirm the printout says DEMO ONLY. No physical reader test yet. Do not promote sample code to Enterprise.
+
 ## 16 Dec 2026 — ChatGPT, Cedar Vale bed assignment and labour guide checkpoint
 
 Confirmed Cedar Vale nurse NRS-001. Assigned Zara Fictional (EMR-2026-000001) to G1 in Pilot General Ward. Admissions queue empty afterwards. Ward board showed G1 occupied by Zara, G2–G4 available. Do not assign again. Selecting the occupied bed did not open a chart in this session. Ward observations still pending.
