@@ -82,6 +82,19 @@ async function call(path,body,controller=router) {
     {id:'later',createdAt:new Date(guide.deliveryTime.getTime()+10000)}];
  assert.equal((await call('/history/:patientId')).data.guides[0].admissionId,'stay');
  if(process.argv.includes('cloud')){
+  // A legacy labour guide without a stay must not create an ACTIVE, bedless admission.
+  Object.assign(guide,{status:'ACTIVE',admissionId:null,createdAt:new Date(),deliveryTime:null});
+  db.labourRecord.findFirst=()=>guide;
+  db.admission.findMany=()=>[];
+  db.admission.findFirst=()=>null;
+  db.encounter={create:()=>({id:'enc'})};
+  let pending;
+  db.admission.create=({data})=>{pending=data;return {id:'pending'}};
+  assert.equal((await call('/delivery',body)).code,201);
+  assert.equal(pending.status,'PENDING_BED_ASSIGNMENT');
+  assert.equal(pending.patientId,'mother');
+  assert.equal(guide.admissionId,'pending');
+  assert.equal(guide.status,'DELIVERED');
   const consents=require('../dist/controllers/consentController').default;
   const res={status(code){this.code=code;return this},json(){}};
   for(const method of ['POST','PATCH']){
