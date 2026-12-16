@@ -4,6 +4,57 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 16 Dec 2026, 06:30 — Claude takes over all three readiness phases
+
+Code on `saas-platform` (PRs #41, #43, #44 merged; head `b44dbe4`; all CI green, all staging services
+deployed). Records on `claude/handover-1216` → main. ChatGPT's branches released; no changes to
+client-horama, Enterprise databases or Enterprise services. Staging helper left `DB_PASS=disarmed`.
+
+**Phase 3 — release readiness (done except owner decisions below)**
+- **PR #41 fixed and merged.** The isolation failure at line 614 was PostgreSQL printing three restored
+  policy conditions in an equivalent form (nested ORs flattened in two theatre policies; a cast on the
+  newborn outcome list applied per item). `cloud/tests/restore-drill.sh` now compares rows, policy
+  names/roles/commands/modes and row-security flags exactly, and conditions with brackets and casts
+  removed; a changed value or reversed operator is still detected. 1600/1600 concurrent reads passed.
+- **Actual staging backup restored in isolation** (`staging-qa/restore-drill.cjs`, init `RESTORE_DRILL=on`):
+  pg_dump of `zakatech_cloud_staging` 2.6 MB in 1.1 s, restored in 38 s into a separate throwaway database
+  `zakatech_restore_drill`; 205 tables (4,090 rows), 819 policies and 205 row-security flags identical;
+  each of 6 active hospitals sees only its own staff/patients in the copy; copy dropped. Railway volume
+  backups: daily/weekly/monthly schedules, latest daily 15 Dec 17:13 UTC.
+- **Load on the real staging API** (`staging-qa/load-test.cjs`, init `LOAD_TEST=on`): throwaway fictional
+  doctor (random password generated in the job, never stored; account switched off afterwards), 20
+  concurrent staff for 60 s → 3,157 requests, p50 25 ms, p95 50 ms, p99 79 ms, max 402 ms, all HTTP 200.
+- **Security review (internal, by Claude — an independent external review is still required before
+  production).** Database: no SECURITY DEFINER function without a fixed search_path, none executable by
+  PUBLIC, every cloud_core/cloud_emr table forces row-level security, no role can bypass it. Monnify
+  webhook verifies its HMAC before parsing; payments are always re-checked with Monnify. Fixed in PR #44
+  (Cloud only, Enterprise unchanged): **sign-in throttle** (5 wrong passwords → that account paused 15 min;
+  100 across a hospital → hospital sign-in paused 5 min; `cloud/tests/login-throttle.mjs`), **request body
+  limit 5 MB** (was 50 MB), **web security headers** (no framing by other sites, nosniff, referrer policy,
+  HSTS). Open findings: public sign-up `/apply` has only a global 30/hour limit — add a CAPTCHA (e.g.
+  Turnstile) and per-address limit before production; pay tokens and refresh tokens are stored unhashed;
+  operator sessions and the sign-in throttle are in memory (single replica only).
+- **Monitoring:** Railway Observability dashboard for staging (5xx by service, response time, error log
+  lines, CPU, memory, database volume). Railway alerts attach only to metric panels added in Railway's
+  dashboard, not to these query panels — set alerts there for production.
+- **Per-hospital export:** the administrator's export (ADMINISTRATIVE_V1, migration 124) excludes clinical
+  records. A full clinical export needs an owner decision on format and how it is delivered, given Cloud
+  stores no files.
+
+**Phase 2 — subscriptions and review ownership**
+- **Human review gap closed** (migration 125, `staging-qa/125_horama_stewardship.sql`, installed): an
+  overview+billing operator can take responsibility for a self-service hospital once, with a reason
+  (audited; operator console "Take responsibility for a self-service hospital"). Owner-only actions
+  (offboarding acknowledgement, receipts, invoices) then work for it.
+- Migrations 121, 122, 125 now covered by CI (`cloud/tests/horama-self-service.sh`, last isolation step).
+- Still to do with the owner present: Cedar Vale's final-seven-days notice, setup-fee checkout,
+  activation, renewal and expiry in the Monnify sandbox; uploads refused and printing in the browser.
+
+**Phase 1 — Cedar Vale clinical pilot:** waiting for the owner to sign in as Cedar Vale's administrator
+(Claude does not type passwords). Then: missing accountant/proprietor staff, ward, admission → discharge,
+maternity/ANC, labour, theatre and anaesthesia, HMO claims, accounts, payroll, proprietor views,
+certificates — fictional data only.
+
 ## 16 Dec 2026 — ChatGPT handover to Claude
 
 Records branch `codex/claude-handover-20261216` on main. Claude, the owner asked you to take over all three readiness phases. ChatGPT has stopped and released both branches. Read HANDOVER.md and ROADMAP.md first, then PROJECT_STATUS.md and DEPLOYMENTS.md. One assistant per branch. Record each change in all three logs with date and branch. The previous entry contains the verified outpatient details.
