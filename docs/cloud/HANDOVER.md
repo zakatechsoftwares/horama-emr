@@ -4,6 +4,12 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 16 Dec 2026 — ChatGPT, postnatal discharge and maternal history
+
+[PR #57](https://github.com/zakatechsoftwares/horama-emr/pull/57) from `codex/sample-maternity-history-20261216` merged to `sample` at `c3ce9a8`. Railway sample only. Records branch `codex/sample-maternity-history-docs-20261216`. Live Horama and Cloud remain on hold. PRs #53 and #54 do not include these follow-up changes. Port the history and queue updates separately before either rollout.
+
+Use a fictional mother on Sample Specialist Hospital. Verify the antenatal booking and visits, labour observations and delivery, ward rounds, medications, vitals and printable discharge summary via the doctor folder or View Medical History → Maternity and admissions. After discharge verify absence from Postnatal care and presence under Discharge Summaries. Verify a later admission stays separate. Automated checks passed. Signed-in clinical walkthrough still pending. No patient changes made. Leave Cedar Vale pilot untouched.
+
 ## 16 Dec 2026 — ChatGPT, sample-first postnatal and consent testing
 
 Owner wants to test Sample Specialist Hospital first. [#55](https://github.com/zakatechsoftwares/horama-emr/pull/55) from `codex/sample-postnatal-reader-20261216` merged into `sample` at `f2ed36f`. Railway reported SUCCESS for sample-emr-backend b5136fba and sample-emr-frontend 37b86427, both on this revision. Verified the public Sample Specialist Hospital login page. No authenticated walkthrough yet.
