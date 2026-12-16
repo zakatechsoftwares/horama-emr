@@ -1,5 +1,6 @@
 "use client";
 
+import { PostnatalList } from "./PostnatalCare";
 import React, { useEffect, useState } from "react";
 import { getActiveLabourRecords } from "@/lib/api/labour";
 import { Plus, ArrowRight, AlertCircle } from "lucide-react";
@@ -15,6 +16,7 @@ export default function LabourDashboard() {
   const [loading, setLoading] = useState(true);
   const [isAdmitModalOpen, setIsAdmitModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [postnatal,setPostnatal]=useState(false);
   const pathname = usePathname();
 
   const fetchRecords = async () => {
@@ -29,11 +31,16 @@ export default function LabourDashboard() {
   };
 
   useEffect(() => {
-    fetchRecords();
-  }, []);
+    if (!postnatal) fetchRecords();
+  }, [postnatal]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+      <nav aria-label="Maternity care" style={{display:"flex",gap:8}}>
+        <button className={postnatal?"btn btn-secondary":"btn btn-primary"} aria-pressed={!postnatal} onClick={()=>setPostnatal(false)}>Active labour</button>
+        <button className={postnatal?"btn btn-primary":"btn btn-secondary"} aria-pressed={postnatal} onClick={()=>setPostnatal(true)}>Postnatal care</button>
+      </nav>
+      {postnatal ? <PostnatalList/> : <>
       {user?.role === "DOCTOR" && (
         <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
           <button
@@ -141,6 +148,7 @@ export default function LabourDashboard() {
           }}
         />
       )}
+      </>}
     </div>
   );
 }

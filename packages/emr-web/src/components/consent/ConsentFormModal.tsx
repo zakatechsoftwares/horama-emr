@@ -8,7 +8,8 @@ import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
 const SignaturePadComponent = lazy(() => import("./SignaturePad"));
-const BiometricCapture = lazy(() => import("./BiometricCapture"));
+const DigitalPersona = lazy(() => import("./DigitalPersona"));
+
 
 type CaptureMode = "DIGITAL_SIGNATURE" | "BIOMETRIC_THUMB" | "UNSIGNED";
 
@@ -45,6 +46,11 @@ export default function ConsentFormModal({
   const [captureMode, setCaptureMode] = useState<CaptureMode>("DIGITAL_SIGNATURE");
   const [signatureImage, setSignatureImage] = useState<string | null>(null);
   const [thumbprintImage, setThumbprintImage] = useState<string | null>(null);
+  const readiness=useQuery({queryKey:["consent-reader-ready"],enabled:captureMode==="BIOMETRIC_THUMB",
+    queryFn:async()=> (await api.get("/consents/capture/readiness")).data.ready===true,retry:false});
+  const [permission,permit]=useState(false);
+  const revision=JSON.stringify([patientId,admissionId,encounterId,form,captureMode]);
+  useEffect(()=>{permit(false);setThumbprintImage(null)},[revision]);
   const [witnessSignatureImage, setWitnessSignatureImage] = useState<string | null>(null);
   const [printAfterSave, setPrintAfterSave] = useState(false);
   const [savedConsent, setSavedConsent] = useState<any>(null);
@@ -131,7 +137,7 @@ export default function ConsentFormModal({
     form.patientName.trim() &&
     (captureMode === "UNSIGNED" ||
       (captureMode === "DIGITAL_SIGNATURE" && signatureImage && (!form.witnessName.trim() || witnessSignatureImage)) ||
-      (captureMode === "BIOMETRIC_THUMB" && thumbprintImage));
+      (captureMode === "BIOMETRIC_THUMB" && permission && form.consentGiven && form.witnessName.trim() && thumbprintImage));
 
   const modalContent = (
     <div className="modal-backdrop">
@@ -327,7 +333,16 @@ export default function ConsentFormModal({
               )}
 
               {captureMode === "BIOMETRIC_THUMB" && (
-                <BiometricCapture onCapture={(data) => setThumbprintImage(data)} />
+                <div key={revision}>
+                  {!readiness.data ? <p>{readiness.isLoading?"Checking encryption…":"Fingerprint capture unavailable. Use paper consent."}</p> : !form.consentGiven || !form.witnessName.trim() ? <p>Confirm consent and enter the witness name first.</p> : <>
+                    <label><input type="checkbox" checked={permission} onChange={e=>{permit(e.target.checked);setThumbprintImage(null)}} /> Demo only. I agree to test locally. Only a test marker will be saved.</label>
+                    {permission && <>
+                      <DigitalPersona onCapture={image=>setThumbprintImage(image?"DEMO_ONLY":null)}/>
+                      <button type="button" className="btn btn-secondary" onClick={()=>setThumbprintImage("DEMO_ONLY")}>Simulate scan without reader</button>
+                      {thumbprintImage && <p>Demo marker ready. No fingerprint will be sent.</p>}
+                    </>}
+                  </>}
+                </div>
               )}
 
               {captureMode === "UNSIGNED" && (

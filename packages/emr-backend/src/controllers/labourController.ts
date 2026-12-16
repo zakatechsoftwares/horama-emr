@@ -11,7 +11,7 @@ import { chargeDeferredAccount, autoDeductFamilyAccountBalance, withBillingPayme
 const router = Router();
 
 // 1. Admit patient to Labour Ward (Create record)
-router.post("/records", authenticate, async (req: Request, res: Response) => {
+router.post("/records", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE), async (req: Request, res: Response) => {
   try {
     const data = req.body;
     const user = (req as any).user;
@@ -23,62 +23,32 @@ router.post("/records", authenticate, async (req: Request, res: Response) => {
       return res.status(400).json({ error: "Labour ward admission can only be created for a female patient" });
     }
 
-    const newRecord = await prisma.labourRecord.create({
-      data: {
-        ...data,
-        createdById: user.id,
-      },
-    });
-
-    // Synchronize with Inpatient Module: Move or admit to Maternity Ward
-    const maternityWard = await prisma.ward.findFirst({ where: { name: { contains: "Maternity", mode: "insensitive" } } }) 
-                       || await prisma.ward.findFirst({ where: { name: { contains: "Female", mode: "insensitive" } } });
-    
-    if (maternityWard) {
-      const activeAdmission = await prisma.admission.findFirst({
-        where: { patientId: data.patientId, status: "ACTIVE" }
+    // Link this labour episode to the mother's inpatient chart, even at sites
+    // without a ward named Maternity. Never change an occupied bed on guide entry.
+    const newRecord = await prisma.$transaction(async tx => {
+      const open = await tx.admission.findMany({
+        where: { patientId: data.patientId, status: { not: "DISCHARGED" } },
       });
-
-      if (activeAdmission) {
-        // Save previous ward and bed to labour record
-        await prisma.labourRecord.update({
-          where: { id: newRecord.id },
-          data: {
-            previousWardId: activeAdmission.wardId,
-            previousBedId: activeAdmission.bedId
-          }
-        });
-
-        // Transfer existing admission to maternity ward
-        await prisma.admission.update({
-          where: { id: activeAdmission.id },
-          data: { wardId: maternityWard.id }
-        });
-      } else {
-        // Create new encounter and admission
-        const encounter = await prisma.encounter.create({
-          data: {
-            patientId: data.patientId,
-            doctorId: user.id,
-            type: "INPATIENT",
-            status: "SUBMITTED",
-            consultationType: "Labour Admission",
-          }
-        });
-
-        await prisma.admission.create({
-          data: {
-            patientId: data.patientId,
-            encounterId: encounter.id,
-            wardId: maternityWard.id,
-            admittedById: user.id,
-            status: "ACTIVE",
-            admissionType: "Emergency",
-            admissionDiagnosis: "Labour"
-          }
-        });
+      if (open.length > 1) throw new Error("Resolve multiple open admissions before starting labour.");
+      if (await tx.labourRecord.findFirst({where:{patientId:data.patientId,status:"ACTIVE"}}))
+        throw new Error("This patient already has an active labour guide.");
+      let admission = open[0];
+      if (!admission) {
+        const ward = await tx.ward.findFirst({where:{name:{contains:"Maternity",mode:"insensitive"}}});
+        const encounter = await tx.encounter.create({data:{
+          patientId:data.patientId, doctorId:user.id, type:"INPATIENT",
+          status:"SUBMITTED", consultationType:"Labour Admission"
+        }});
+        admission = await tx.admission.create({data:{
+          patientId:data.patientId, encounterId:encounter.id, wardId:ward?.id ?? null,
+          admittedById:user.id, status:"ACTIVE", admissionType:"Emergency", admissionDiagnosis:"Labour"
+        }});
       }
-    }
+      return tx.labourRecord.create({data:{
+        ...data, status:"ACTIVE", deliveryTime:null, createdById:user.id,
+        admissionId:admission.id, previousWardId:admission.wardId, previousBedId:admission.bedId
+      }});
+    }, {isolationLevel:"Serializable"});
 
     // Clear patient from active queues
     await prisma.visit.updateMany({
@@ -134,6 +104,37 @@ router.get("/active", authenticate, async (req: Request, res: Response) => {
   }
 });
 
+// Older guides have no foreign key. Never link a later readmission or guess between stays.
+async function resolveStay<T extends {patientId:string;deliveryTime:Date|null;admission:unknown}>(row:T) {
+  if (row.admission || !row.deliveryTime) return row;
+  const stays = await prisma.admission.findMany({
+    where:{patientId:row.patientId,createdAt:{lte:row.deliveryTime},
+      OR:[{dischargeDate:null},{dischargeDate:{gte:row.deliveryTime}}]},
+    take:2,select:{id:true,status:true,wardId:true,ward:{select:{name:true}},bed:{select:{bedNo:true}}}
+  });
+  return stays.length===1 ? {...row,admission:stays[0]} : row;
+}
+
+// Postnatal records stay reachable after labour has ended, including after discharge.
+router.get("/postnatal", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE), async (req, res, next) => {
+  try {
+    const search = String(req.query.q || "").trim().slice(0,100);
+    const page = Math.max(0, Math.min(100000, parseInt(String(req.query.page),10)||0));
+    const rows = await prisma.labourRecord.findMany({
+      where: {status:"DELIVERED", ...(search ? {patient:{AND:search.split(/\s+/).map(word=>({OR:[
+        {firstName:{contains:word,mode:"insensitive" as const}},
+        {lastName:{contains:word,mode:"insensitive" as const}},
+        {hospitalNumber:{contains:word,mode:"insensitive" as const}}
+      ]}))}} : {})},
+      orderBy:[{deliveryTime:"desc"},{id:"desc"}],skip:page*25,take:26,
+      select:{id:true,patientId:true,deliveryTime:true,
+        patient:{select:{firstName:true,lastName:true,hospitalNumber:true}},
+        admission:{select:{id:true,status:true,ward:{select:{name:true}},bed:{select:{bedNo:true}}}}}
+    });
+    res.json({items:await Promise.all(rows.slice(0,25).map(resolveStay)),more:rows.length>25});
+  } catch(e){next(e)}
+});
+
 // 2. Get all records for a patient
 router.get("/records/patient/:patientId", authenticate, async (req: Request, res: Response) => {
   try {
@@ -161,10 +162,11 @@ router.get("/records/:labourId", authenticate, async (req: Request, res: Respons
           orderBy: { triggeredAt: 'asc' },
         },
         deliveryOutcomes: true,
+        admission:{select:{id:true,status:true,wardId:true,ward:{select:{name:true}},bed:{select:{bedNo:true}}}},
       },
     });
     if (!record) return res.status(404).json({ error: "Not found" });
-    res.json(record);
+    res.json(record.status==="DELIVERED" ? await resolveStay(record) : record);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -173,9 +175,10 @@ router.get("/records/:labourId", authenticate, async (req: Request, res: Respons
 // 4. Update labour record
 router.put("/records/:labourId", authenticate, async (req: Request, res: Response) => {
   try {
+    const { parity, romType, romDate, romTime, riskFactors, wardBed, attendingDoctorId, attendingMidwifeId } = req.body;
     const updated = await prisma.labourRecord.update({
-      where: { id: req.params.labourId as string },
-      data: req.body,
+      where: { id: req.params.labourId as string, status:"ACTIVE" },
+      data: { parity, romType, romDate, romTime, riskFactors, wardBed, attendingDoctorId, attendingMidwifeId },
     });
     // Deliberately WS-only, not persisted via notifyRoles — this (and the other
     // LABOUR_UPDATE/QUEUE_UPDATE `action:`-only broadcasts in this file) are live
@@ -205,6 +208,7 @@ router.post("/records/:labourId/observations", authenticate, async (req: Request
 
     if (!record) return res.status(404).json({ error: "Labour record not found" });
 
+    if (record.status !== "ACTIVE") return res.status(409).json({error:"Labour guide closed"});
     // evaluate alerts before saving
     const triggeredAlerts = evaluateAlerts(obsData, record.observations, record.activeLabourDiagnosisTime);
 
@@ -286,22 +290,30 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
       return res.status(400).json({ error: "At least one delivery outcome is required." });
     }
 
-    const createdDeliveries = [];
-
-    // An active theater case already bills the surgery for this labour (see theaterController's
-    // POST /cases), so the delivery must not add a second procedure charge on top of it.
-    const hasActiveTheaterCase = !!(await prisma.theaterCase.findFirst({
-      where: { labourRecordId, status: { not: "CANCELLED" } },
-      select: { id: true },
-    }));
-
-    // One delivery is one billable procedure, however many babies it produced —
-    // the form sends the same serviceId on every baby's entry, so bill it once.
-    const serviceId = deliveries.find((d: any) => d.serviceId)?.serviceId;
+    if (!labourRecordId || !patientId) return res.status(400).json({error:"Patient and guide required"});
+    const createdDeliveries = await prisma.$transaction(async tx => {
+      const guide = await tx.labourRecord.findFirst({where:{id:labourRecordId,patientId,status:"ACTIVE"}});
+      if (!guide) return null;
+      // Older guides did not store admissionId. Only attach an unambiguous current stay.
+      let admissionId = guide.admissionId;
+      if (!admissionId) {
+        const stays = await tx.admission.findMany({where:{patientId,status:{not:"DISCHARGED"}}});
+        if (stays.length === 1) admissionId = stays[0].id;
+        if (!stays.length && !await tx.admission.findFirst({where:{patientId,dischargeDate:{gte:guide.createdAt}}})) {
+          const encounter = await tx.encounter.create({data:{patientId,doctorId:user.id,type:"INPATIENT",status:"SUBMITTED",consultationType:"Labour Admission"}});
+          const stay = await tx.admission.create({data:{patientId,encounterId:encounter.id,admittedById:user.id,status:"ACTIVE",admissionType:"Emergency",admissionDiagnosis:"Postnatal care"}});
+          admissionId=stay.id;
+        }
+      }
+      const claimed = await tx.labourRecord.updateMany({where:{id:labourRecordId,patientId,status:"ACTIVE"},
+        data:{status:"DELIVERED",deliveryTime:new Date(),admissionId}});
+      if (!claimed.count) throw new Error("Delivery already recorded");
+      if (guide.ancBookingId) await tx.ancBooking.update({where:{id:guide.ancBookingId},data:{status:"DELIVERED"}});
+      const createdDeliveries: any[] = [];
 
     // The mother becomes each baby's parent/guardian (linked record + next of kin).
     const mother = patientId
-      ? await prisma.patient.findUnique({ where: { id: patientId }, select: { id: true, firstName: true, lastName: true, phone: true } })
+      ? await tx.patient.findUnique({ where: { id: patientId }, select: { id: true, firstName: true, lastName: true, phone: true } })
       : null;
 
     for (const deliveryData of deliveries) {
@@ -310,7 +322,7 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
       // Auto-create baby patient if required
       let babyPatientId = null;
       if (restDeliveryData.babyOutcome !== "Stillbirth (Macerated)" && restDeliveryData.babyOutcome !== "Stillbirth (Fresh)") {
-        const baby = await prisma.patient.create({
+        const baby = await tx.patient.create({
           data: {
             hospitalNumber: `BABY-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
             // Born here: the date of birth is the delivery time (starts the baby's
@@ -335,7 +347,7 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
         babyPatientId = baby.id;
       }
 
-      const delivery = await prisma.labourDeliveryOutcome.create({
+      const delivery = await tx.labourDeliveryOutcome.create({
         data: {
           ...restDeliveryData,
           labourRecordId,
@@ -346,6 +358,20 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
 
       createdDeliveries.push(delivery);
     }
+
+      return createdDeliveries;
+    }, {isolationLevel:"Serializable"});
+    if (!createdDeliveries) return res.status(409).json({error:"Guide closed or patient mismatch"});
+    // An active theater case already bills the surgery for this labour (see theaterController's
+    // POST /cases), so the delivery must not add a second procedure charge on top of it.
+    const hasActiveTheaterCase = !!(await prisma.theaterCase.findFirst({
+      where: { labourRecordId, status: { not: "CANCELLED" } },
+      select: { id: true },
+    }));
+
+    // One delivery is one billable procedure, however many babies it produced —
+    // the form sends the same serviceId on every baby's entry, so bill it once.
+    const serviceId = deliveries.find((d: any) => d.serviceId)?.serviceId;
 
     // --- Auto Generate Bill for the Delivery (once, not per baby) ---
     try {
@@ -426,41 +452,6 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
       console.error("Failed to generate delivery bill:", billingErr);
     }
 
-    // Update labour record status
-    const updatedLabourRecord = await prisma.labourRecord.update({
-      where: { id: labourRecordId },
-      data: { status: "DELIVERED", deliveryTime: new Date() },
-    });
-
-    if (updatedLabourRecord.ancBookingId) {
-      await prisma.ancBooking.update({
-        where: { id: updatedLabourRecord.ancBookingId },
-        data: { status: "DELIVERED" }
-      });
-    }
-
-    // Transfer patient back to previous ward if applicable
-    if (updatedLabourRecord.previousWardId) {
-      const activeAdmission = await prisma.admission.findFirst({
-        where: { patientId, status: "ACTIVE" }
-      });
-      
-      if (activeAdmission) {
-        await prisma.admission.update({
-          where: { id: activeAdmission.id },
-          data: {
-            wardId: updatedLabourRecord.previousWardId,
-            bedId: updatedLabourRecord.previousBedId 
-          }
-        }).catch((err) => {
-          return prisma.admission.update({
-            where: { id: activeAdmission.id },
-            data: { wardId: updatedLabourRecord.previousWardId, bedId: null }
-          });
-        });
-      }
-    }
-
     wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "DELIVERY_RECORDED", recordId: labourRecordId });
     res.status(201).json(createdDeliveries);
   } catch (err: any) {
@@ -475,6 +466,7 @@ router.post("/records/:labourId/new-guide", authenticate, async (req: Request, r
     const record = await prisma.labourRecord.findUnique({ where: { id: req.params.labourId as string } });
     if (!record) return res.status(404).json({ error: "Not found" });
 
+    if (record.status !== "ACTIVE") return res.status(409).json({error:"Labour guide closed"});
     // Exclude unique properties before copy
     const { id, createdAt, updatedAt, guideNumber, status, deliveryTime, ...rest } = record;
 
