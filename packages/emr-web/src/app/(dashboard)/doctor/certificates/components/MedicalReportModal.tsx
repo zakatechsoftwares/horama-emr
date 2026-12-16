@@ -54,7 +54,8 @@ export function MedicalReportModal({ initialPatient, onClose, onSuccess }: Medic
         ...formData,
       });
       toast.success("Medical Report issued successfully");
-      onSuccess(res.data);
+      // The API returns { report, invoice }; the print preview needs the report itself.
+      onSuccess(res.data?.report ?? res.data);
     } catch (err: any) {
       console.error(err);
       toast.error(err.response?.data?.error || "Failed to issue medical report");
