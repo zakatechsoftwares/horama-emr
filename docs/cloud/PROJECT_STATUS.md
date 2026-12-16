@@ -1,6 +1,15 @@
 # Zakatech EMR Cloud — Project status
 
-Updated 16 Dec 2026, 06:30 Lagos, by Claude. Staging only; no Cloud production yet.
+Updated 16 Dec 2026, 16:40 Lagos, by Claude (handing back to ChatGPT). Staging only; no Cloud production yet.
+
+## 16 Dec 2026, 16:40 — status at hand-back to ChatGPT
+- Phase 3: done except owner decisions (external review, sign-up robot check, clinical export delivery).
+- Phase 2: review-ownership gap closed (migration 125); subscription lifecycle walkthrough on Cedar Vale not started.
+- Phase 1: Cedar Vale has ward, theatre, HMO, accountant and proprietor; Zara and Bisi checked in and waiting
+  triage. Inpatient, maternity/ANC, labour, theatre, HMO claim, accounts, payroll, proprietor views and
+  birth/death certificates still to walk through. See HANDOVER.md for the exact next steps.
+- Bugs fixed today: first Proprietor on self-service hospitals (Cloud); crash after issuing a medical report
+  (Cloud and live Horama).
 
 ## 16 Dec 2026, 06:30 — Claude takes over all three readiness phases
 
