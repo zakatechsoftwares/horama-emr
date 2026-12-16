@@ -5,6 +5,7 @@ import prisma from "../lib/prisma";
 import { authenticate, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 import { cloudMode, currentHospital } from "../lib/tenant";
+import { loginFailed, loginPausedFor, loginSucceeded } from "../lib/loginThrottle";
 
 // Cloud: tokens name the hospital they were issued for, so every later request runs in that hospital.
 const hospitalClaim = () => (cloudMode ? { hid: currentHospital() } : {});
@@ -45,18 +46,29 @@ router.post("/login", async (req: Request, res: Response) => {
     }
 
     const id = email.trim();
+    const throttleKey = cloudMode ? String(currentHospital()) : "";
+    if (cloudMode) {
+      const wait = loginPausedFor(throttleKey, id);
+      if (wait > 0) {
+        res.set("Retry-After", String(Math.ceil(wait / 1000)));
+        return res.status(429).json({ error: `Too many sign-in attempts. Try again in ${Math.ceil(wait / 60000)} minute(s).` });
+      }
+    }
     // Staff IDs are unique within a hospital (on Cloud, the signed-in hospital's list is the only one visible).
     const user = id.includes("@")
       ? await prisma.user.findUnique({ where: { email: id.toLowerCase() } })
       : await prisma.user.findFirst({ where: { staffId: { equals: id, mode: "insensitive" } } });
     if (!user || !user.isActive) {
+      if (cloudMode) loginFailed(throttleKey, id);
       return res.status(401).json({ error: "Invalid credentials" });
     }
 
     const ok = await bcrypt.compare(password, user.passwordHash);
     if (!ok) {
+      if (cloudMode) loginFailed(throttleKey, id);
       return res.status(401).json({ error: "Invalid credentials" });
     }
+    if (cloudMode) loginSucceeded(throttleKey, id);
 
     const accessToken = signAccess(user as any);
     const refreshToken = signRefresh(user.id);

@@ -1,0 +1,22 @@
+// Cloud sign-in throttle: per account and per hospital.
+import assert from "node:assert/strict";
+const t = await import("../../packages/emr-backend/src/lib/loginThrottle.ts");
+const min = 60_000;
+let now = 1_000_000;
+for (let i = 0; i < 4; i++) t.loginFailed("h1", "DOC-001", now);
+assert.equal(t.loginPausedFor("h1", "doc-001 ", now), 0, "4 wrong passwords: still allowed");
+t.loginFailed("h1", "DOC-001", now);
+assert.ok(t.loginPausedFor("h1", "DOC-001", now) > 14 * min, "5th wrong password pauses the account 15 min");
+assert.equal(t.loginPausedFor("h1", "NRS-001", now), 0, "other accounts unaffected");
+assert.equal(t.loginPausedFor("h2", "DOC-001", now), 0, "same staff ID in another hospital unaffected");
+assert.equal(t.loginPausedFor("h1", "DOC-001", now + 15 * min + 1), 0, "pause ends");
+t.resetLoginThrottle();
+for (let i = 0; i < 3; i++) t.loginFailed("h1", "DOC-001", now);
+t.loginSucceeded("h1", "DOC-001");
+for (let i = 0; i < 4; i++) t.loginFailed("h1", "DOC-001", now);
+assert.equal(t.loginPausedFor("h1", "DOC-001", now), 0, "a correct password clears the count");
+t.resetLoginThrottle();
+for (let i = 0; i < 100; i++) t.loginFailed("h1", "user" + i, now);
+assert.ok(t.loginPausedFor("h1", "anyone", now) > 4 * min, "100 wrong passwords across accounts pause the hospital");
+assert.equal(t.loginPausedFor("h2", "anyone", now), 0, "other hospitals unaffected");
+console.log("PASS sign-in throttle");
