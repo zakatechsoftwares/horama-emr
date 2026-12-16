@@ -8,7 +8,10 @@ import { evaluateAlerts } from "../utils/labourAlertEngine";
 import { generateInvoiceNumber } from "../services/numberService";
 import { chargeDeferredAccount, autoDeductFamilyAccountBalance, withBillingPaymentType } from "../services/invoiceService";
 
+import { cloudMode } from "../lib/tenant";
 const router = Router();
+// Cloud admissions become ACTIVE only when nursing has assigned a ward and bed.
+const initialStayStatus = cloudMode ? "PENDING_BED_ASSIGNMENT" : "ACTIVE";
 
 // 1. Admit patient to Labour Ward (Create record)
 router.post("/records", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE), async (req: Request, res: Response) => {
@@ -41,7 +44,7 @@ router.post("/records", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE)
         }});
         admission = await tx.admission.create({data:{
           patientId:data.patientId, encounterId:encounter.id, wardId:ward?.id ?? null,
-          admittedById:user.id, status:"ACTIVE", admissionType:"Emergency", admissionDiagnosis:"Labour"
+          admittedById:user.id, status:initialStayStatus, admissionType:"Emergency", admissionDiagnosis:"Labour"
         }});
       }
       return tx.labourRecord.create({data:{
@@ -352,7 +355,7 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
         if (stays.length === 1) admissionId = stays[0].id;
         if (!stays.length && !await tx.admission.findFirst({where:{patientId,dischargeDate:{gte:guide.createdAt}}})) {
           const encounter = await tx.encounter.create({data:{patientId,doctorId:user.id,type:"INPATIENT",status:"SUBMITTED",consultationType:"Labour Admission"}});
-          const stay = await tx.admission.create({data:{patientId,encounterId:encounter.id,admittedById:user.id,status:"ACTIVE",admissionType:"Emergency",admissionDiagnosis:"Postnatal care"}});
+          const stay = await tx.admission.create({data:{patientId,encounterId:encounter.id,admittedById:user.id, status:initialStayStatus,admissionType:"Emergency",admissionDiagnosis:"Postnatal care"}});
           admissionId=stay.id;
         }
       }
