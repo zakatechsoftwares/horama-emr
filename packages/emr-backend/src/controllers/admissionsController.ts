@@ -226,11 +226,14 @@ router.post(
 
       const claimed = await tx.admission.updateMany({
         where: { id: admission.id, status: "PENDING_BED_ASSIGNMENT" },
-        data: { bedId, status: "ACTIVE", admissionDate: new Date() },
+        data: { bedId, status: "ACTIVE",
+          // A bed change after delivery must not reset the original admission.
+          ...(await tx.labourRecord.findFirst({where:{admissionId:admission.id,status:"DELIVERED"},select:{id:true}}) ? {} : {admissionDate:new Date()}) },
       });
       if (claimed.count === 0) return "Admission is not pending bed assignment";
 
-      await tx.bed.update({ where: { id: bedId }, data: { status: "OCCUPIED" } });
+      const bedClaim = await tx.bed.updateMany({where:{id:bedId,wardId:admission.wardId,status:"AVAILABLE"},data:{status:"OCCUPIED"}});
+      if (!bedClaim.count) throw new Error("Bed is no longer available");
       return null;
     });
     if (conflict) return res.status(400).json({ error: conflict });
@@ -305,10 +308,11 @@ router.post(
       if (admission.bedId) {
         await tx.bed.update({ where: { id: admission.bedId }, data: { status: "AVAILABLE" } });
       }
-      await tx.admission.update({
-        where: { id: admission.id },
+      const moved = await tx.admission.updateMany({
+        where: { id: admission.id, status:"ACTIVE", bedId:admission.bedId, wardId:admission.wardId },
         data: { wardId, bedId: null, status: "PENDING_BED_ASSIGNMENT" },
       });
+      if (!moved.count) throw new Error("Admission changed. Refresh before transferring.");
     });
 
     await notifyRoles(
