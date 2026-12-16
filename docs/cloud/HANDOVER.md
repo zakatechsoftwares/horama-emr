@@ -4,6 +4,17 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 16 Dec 2026 — ChatGPT, approved maternity rollout
+
+This supersedes the sample-only hold. Owner approved deployment and explicitly excluded fingerprinting from Cloud. Both releases include the sample #57 discharge filter and history work.
+
+- [#54](https://github.com/zakatechsoftwares/horama-emr/pull/54) from `codex/horama-postnatal-consent-20261216` to `client-horama`, `2b3defd`. reasonable-forgiveness f11e0a25 and horama-emr 17107483 successful on Railway.
+- [#53](https://github.com/zakatechsoftwares/horama-emr/pull/53) from `codex/cloud-postnatal-20261216` to `saas-platform`, `3291aaa`. cloud-horama-api 8a3ec6ba and cloud-horama-web 383e40f5 successful on Railway.
+
+Cloud staging uses text-only consent. No scanner integration, SDK or fingerprint key was added to Cloud. Horama Enterprise production has the integration with DigitalPersona OFF at the owner’s request pending device testing. Sample simulation remains sample-only. Documentation branch `codex/maternity-rollout-docs-20261216`.
+
+The doctor folder and View Medical History show antenatal bookings, visits, labour guides, delivery and postnatal admission history. Check the original stay in Discharge Summaries after discharge. Validate the physical reader locally on sample before obtaining approval to enable it on Horama. No patient data was entered or edited for deployment. Leave the current Cedar Vale labour record untouched.
+
 ## 16 Dec 2026 — ChatGPT, postnatal discharge and maternal history
 
 [PR #57](https://github.com/zakatechsoftwares/horama-emr/pull/57) from `codex/sample-maternity-history-20261216` merged to `sample` at `c3ce9a8`. Railway sample only. Records branch `codex/sample-maternity-history-docs-20261216`. Live Horama and Cloud remain on hold. PRs #53 and #54 do not include these follow-up changes. Port the history and queue updates separately before either rollout.
