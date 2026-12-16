@@ -4,6 +4,14 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 16 Dec 2026 — ChatGPT, Cedar Vale delivery and pending nursing bed
+
+Cloud staging only. [PR #62](https://github.com/zakatechsoftwares/horama-emr/pull/62) from `codex/cedar-cloud-bed-20261216` merged into `saas-platform` at 6d48f21. Four checks passed. Railway cloud-horama-api 6fad0cd7 successful. New bedless Cloud labour admissions now await nursing allocation. The original admissions_check constraint remains intact. No schema change or Enterprise release. Records branch `codex/cedar-delivery-checkpoint-20261216`.
+
+DOC-001 verified Zara Fictional’s G1 observations and empty MAR. Only outpatient review available, no inpatient review or prescription submitted. Bisi Fictional EMR-2026-000002 was still ACTIVE after the initial 400. After the fix one simulated SVD with episiotomy and CV-SVD ₦10,000 was saved. Verified DELIVERED, Mother’s folder, newborn assessment link and Awaiting nursing bed assignment. Do not repeat delivery, registration or billing.
+
+Next NRS-001 → Admissions, confirm Bisi once, choose Pilot General Ward and available bed (preserve Zara G1). Verify postnatal register and newborn ID separately as browser timed out. CSH-001 verify exactly one delivery charge. ADMIN configure a fictional CONSULTATION ward review and verify pilot drug inventory before DOC-001 rounds. Check transfer and discharge when ready. Time defaults use UTC in local inputs. Nurse pricing UI still visible but backend price writes require admin.
+
 ## 16 Dec 2026 — ChatGPT, Cedar Vale pilot delivery service
 
 Verified Ada Fictional as administrator on cedar-vale-pilot-02. Created CV-SVD, Pilot spontaneous vaginal delivery, LABOUR, ₦10,000 simulated test price. Verified Active. No delivery, invoice or payment submitted. Staging catalogue only. No code, deployment or production changes. Records branch `codex/cedar-labour-service-20261216`.
