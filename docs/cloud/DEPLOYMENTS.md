@@ -2,6 +2,11 @@
 
 Updated 16 Dec 2026, 06:30 Lagos, by Claude. Values of secrets are never recorded here.
 
+## 16 Dec 2026 — ChatGPT, Cedar Vale nurse triage completed
+
+Resumed from Claude’s handover in cedar-vale-pilot-02 as NRS-001. Entered fictional observations on the two existing visits. Verified 0 pending, 2 recorded and both Zara Fictional (EMR-2026-000001) and Bisi Fictional (EMR-2026-000002) WAITING DOCTOR with Dr Dayo Pilot (DOC-001). Do not register, check in or triage again. Next sign in as DOC-001 for Zara’s inpatient consultation and admission to Pilot General Ward, then Bisi’s ANC booking in Maternity Clinic. The owner enters passwords. Remaining work and findings in Claude’s entry below still apply.
+Records branch `codex/cedar-triage-20261216`. Staging data only. No code, deployment or production changes.
+
 ## 16 Dec 2026, 06:30 — Claude takes over all three readiness phases
 
 Code on `saas-platform` (PRs #41, #43, #44 merged; head `b44dbe4`; all CI green, all staging services
