@@ -4,6 +4,12 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 16 Dec 2026 — ChatGPT, Cedar Vale bed assignment and labour guide checkpoint
+
+Confirmed Cedar Vale nurse NRS-001. Assigned Zara Fictional (EMR-2026-000001) to G1 in Pilot General Ward. Admissions queue empty afterwards. Ward board showed G1 occupied by Zara, G2–G4 available. Do not assign again. Selecting the occupied bed did not open a chart in this session. Ward observations still pending.
+Bisi Fictional (EMR-2026-000002) appeared once on Labour Ward with no observations. Opened her guide. The browser connection timed out while opening Add Observation. No values entered or submitted. Check existing entries before resuming with NRS-001. Never create a duplicate labour record.
+Records branch `codex/cedar-ward-g1-20261216`. Staging data only. No code, deployment or production changes.
+
 ## 16 Dec 2026 — ChatGPT, Cedar Vale cashier and admission verified
 
 CSH-001 recorded two simulated CASH receipts for Zara Fictional (EMR-2026-000001). INV-2026-000003 Pilot General Ward admission ₦15,000 → REC-2026-000002. INV-2026-000002 general medical report ₦5,000 → REC-2026-000003. Both marked fully paid, zero balance. Do not repeat. No bank or subscription payment. Earlier consultation within 72 hours explains the omitted repeat consultation charge under invoiceService.ts.
