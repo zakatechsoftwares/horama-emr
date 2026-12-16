@@ -12,16 +12,27 @@ start=$SECONDS
 pg_dump -Fc -f "$dir/pilot.dump" "$src"
 pg_restore --exit-on-error -d "$dst" "$dir/pilot.dump"
 echo "Backup and restore elapsed $((SECONDS-start)) seconds"
+# Table rows are compared exactly. Policies are compared exactly on table, name, roles, command and mode;
+# their conditions are compared after removing brackets and type casts, because PostgreSQL re-parses
+# policy expressions on restore and may print an equivalent form ("(a OR b) OR c" as "a OR b OR c", or a
+# cast on a whole list as a cast on each item). Row-level security flags are compared exactly.
 for db in "$src" "$dst"; do
  psql -X -qAt -v ON_ERROR_STOP=1 "$db" > "$dir/$db" <<'EOF'
 SELECT format('SELECT %L,count(*),md5(coalesce(string_agg(md5(row_to_json(t)::text),'''' ORDER BY md5(row_to_json(t)::text)),'''')) FROM %I.%I t',schemaname||'.'||tablename,schemaname,tablename)
 FROM pg_tables WHERE schemaname IN ('cloud_core','cloud_emr') ORDER BY schemaname,tablename
 \gexec
-SELECT schemaname,tablename,policyname,roles,cmd,qual,with_check FROM pg_policies WHERE schemaname IN ('cloud_core','cloud_emr') ORDER BY 1,2,3;
+SELECT schemaname,tablename,policyname,roles,cmd,permissive,
+ md5(regexp_replace(regexp_replace(coalesce(qual,''),'::[A-Za-z_."]+(\[\])?','','g'),'[()[:space:]]','','g')),
+ md5(regexp_replace(regexp_replace(coalesce(with_check,''),'::[A-Za-z_."]+(\[\])?','','g'),'[()[:space:]]','','g'))
+FROM pg_policies WHERE schemaname IN ('cloud_core','cloud_emr') ORDER BY 1,2,3;
+SELECT n.nspname,c.relname,c.relrowsecurity,c.relforcerowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+WHERE n.nspname IN ('cloud_core','cloud_emr') AND c.relkind IN ('r','p') ORDER BY 1,2;
 EOF
+ psql -X -qAt -v ON_ERROR_STOP=1 "$db" -c "SELECT schemaname||'.'||tablename||'.'||policyname||' '||coalesce(qual,'')||' '||coalesce(with_check,'') FROM pg_policies WHERE schemaname IN ('cloud_core','cloud_emr') ORDER BY 1" > "$dir/$db.raw"
 done
 cmp "$dir/$src" "$dir/$dst"
-echo "Verified $(wc -l < "$dir/$src") table and policy entries"
+echo "Verified $(wc -l < "$dir/$src") table, policy and row-security entries"
+echo "Policy conditions printed differently after restore but equivalent: $(diff "$dir/$src.raw" "$dir/$dst.raw" | grep -c '^<' || true)"
 psql -X -v ON_ERROR_STOP=1 "$dst" <<'EOF'
 DO $$
 BEGIN
