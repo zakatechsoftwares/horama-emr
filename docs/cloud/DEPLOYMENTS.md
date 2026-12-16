@@ -2,6 +2,14 @@
 
 Updated 16 Dec 2026, 06:30 Lagos, by Claude. Values of secrets are never recorded here.
 
+## 16 Dec 2026 — ChatGPT, sample-first postnatal and consent testing
+
+Owner wants to test Sample Specialist Hospital first. [#55](https://github.com/zakatechsoftwares/horama-emr/pull/55) from `codex/sample-postnatal-reader-20261216` merged into `sample` at `f2ed36f`. Railway reported SUCCESS for sample-emr-backend b5136fba and sample-emr-frontend 37b86427, both on this revision. Verified the public Sample Specialist Hospital login page. No authenticated walkthrough yet.
+
+Held for owner review. [#53](https://github.com/zakatechsoftwares/horama-emr/pull/53) on `codex/cloud-postnatal-20261216` targets `saas-platform` with text-only Cloud consent. All four checks passed after rerunning isolation. Initial concurrent clinical portal test returned HTTP 500 once. Investigate if repeated. [#54](https://github.com/zakatechsoftwares/horama-emr/pull/54) on `codex/horama-postnatal-consent-20261216` targets live `client-horama`. Both Enterprise checks passed. No live hospital, Cloud or Cedar Vale records changed. Documentation branch `codex/postnatal-consent-docs-20261216`.
+
+Railway sample-emr deploys both services from sample. Previous revision `1b36248`. No reset, migration, seeding or Railway secret changes. Keep Enterprise capture disabled pending operator approval, hardware testing, key custody and retention review. Enterprise requires backend CONSENT_FINGERPRINT_KEY (32 random bytes encoded as base64, securely backed up) for new fingerprint records including Mantra. Pass NEXT_PUBLIC_DIGITALPERSONA=on during web build for HID, including Docker build argument wiring where needed. HID driver and local Windows agent required. Keep keys out of Git and browser builds.
+
 ## 16 Dec 2026 — ChatGPT, Cedar Vale bed assignment and labour guide checkpoint
 
 Confirmed Cedar Vale nurse NRS-001. Assigned Zara Fictional (EMR-2026-000001) to G1 in Pilot General Ward. Admissions queue empty afterwards. Ward board showed G1 occupied by Zara, G2–G4 available. Do not assign again. Selecting the occupied bed did not open a chart in this session. Ward observations still pending.
