@@ -18,8 +18,10 @@ Agreed order (owner, Claude, ChatGPT — 15 Dec 2026). Tick items in `PROJECT_ST
 6. **Pilot with a second fictional hospital** — operator creates it → first-admin email → staff →
    one patient end to end → payment → renewal/expiry. Exercise the pages not yet tested
    (maternity/ANC, labour, ward, theatre, HMO, accountant, proprietor, payroll, certificates).
-7. **Security and recovery** — independent security review, load test, backup restore,
-   per-hospital export.
+7. **Security and recovery** — ✅ on staging 16 Dec: backup restored in isolation (matches source),
+   load test (20 staff, p95 50 ms, no errors), internal security review with fixes, monitoring dashboard.
+   Still to do: independent external security review; CAPTCHA on sign-up; full clinical per-hospital
+   export (owner decision on format/delivery); production alerts.
 8. **Production** — separate Cloud production environment, own domain (e.g. `app.<domain>/h/<code>`),
    monitoring, then one real pilot hospital before wider release.
 
