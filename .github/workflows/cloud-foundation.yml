@@ -1009,6 +1009,10 @@ jobs:
           name: full-tenant-schema-candidate
           path: audit-output/
           retention-days: 14
+      - name: Test self-service sign-up, payments, trial guards and operator responsibility (staging migrations; last step)
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+        run: bash cloud/tests/horama-self-service.sh
 
   cloud-web-check:
     runs-on: ubuntu-24.04

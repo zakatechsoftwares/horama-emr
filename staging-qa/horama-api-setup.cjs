@@ -87,6 +87,12 @@ if(psql("SELECT to_regprocedure('cloud_core.horama_change_owner(uuid,uuid,text,t
  psql(m122);
  console.log("Installed migration 122 (trial guards: lookalike sign-ups, owner email)");
 }else console.log("Migration 122 already installed");
+if(psql("SELECT to_regprocedure('cloud_core.horama_claim_hospital(uuid,uuid,text,text)') IS NULL")==="t"){
+ const m125=fs.readFileSync("/app/125_horama_stewardship.sql","utf8");
+ if(!/^-- 125:/.test(m125)||!/COMMIT;\s*$/.test(m125))throw Error("Unexpected migration 125 file");
+ psql(m125);
+ console.log("Installed migration 125 (operator responsibility for self-service hospitals)");
+}else console.log("Migration 125 already installed");
 
 psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
  CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;
