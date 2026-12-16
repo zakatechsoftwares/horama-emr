@@ -4,6 +4,12 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 16 Dec 2026 — ChatGPT, Cedar Vale cashier and admission verified
+
+CSH-001 recorded two simulated CASH receipts for Zara Fictional (EMR-2026-000001). INV-2026-000003 Pilot General Ward admission ₦15,000 → REC-2026-000002. INV-2026-000002 general medical report ₦5,000 → REC-2026-000003. Both marked fully paid, zero balance. Do not repeat. No bank or subscription payment. Earlier consultation within 72 hours explains the omitted repeat consultation charge under invoiceService.ts.
+Inpatient Bills confirmed Zara active in Pilot General Ward with no bed and no debt. Next NRS-001 assigns an available bed and records fictional ward observations, then labour observations for Bisi. Theatre still requires a paid or cleared surgical procedure order.
+Records branch `codex/cedar-cashier-20261216`. Staging data only. No code, deployment or production changes.
+
 ## 16 Dec 2026 — ChatGPT, Cedar Vale doctor, ANC and labour checkpoint
 
 DOC-001 submitted Zara Fictional’s new consultation with the ₦2,000 pilot fee and ₦15,000 Pilot General Ward admission request. The queue dropped from two to one. No active admission yet. Confirm the invoice at CSH-001 before NRS-001 assigns a bed. Also check the outstanding MR/2026/1693. Do not repeat the consultation.
