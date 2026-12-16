@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Self-service sign-up, payments, trial guards and operator responsibility (staging migrations 121, 122, 125).
+# Disposable CI PostgreSQL only: run as the last isolation step, after every other test has used the database.
+set -euo pipefail
+[[ "${CLOUD_DISPOSABLE_CI:-}" == true ]]
+export PGHOST=127.0.0.1 PGDATABASE=zakatech_cloud_ci
+ci(){ PGPASSWORD=ci-disposable-only psql -X -qAt -v ON_ERROR_STOP=1 -U ci "$@"; }
+ops(){ PGPASSWORD=ci-ops-disposable-only psql -X -qAt -v ON_ERROR_STOP=1 -U zak_ops_provision -c "$1" 2>&1; }
+api(){ PGPASSWORD=ci-horama-disposable-only PGOPTIONS="-c zakatech.hospital_id=$1" psql -X -qAt -v ON_ERROR_STOP=1 -U zak_ci_horama -c "$2" 2>&1; }
+fail(){ echo "FAIL: $*"; exit 1; }
+has(){ [[ "$1" == *"$2"* ]] || fail "$3 — got: $1"; }
+lacks(){ [[ "$1" != *"$2"* ]] || fail "$3 — got: $1"; }
+
+# Prerequisites that staging already has.
+[[ "$(ci -c "SELECT count(*) FROM pg_roles WHERE rolname='zak_ops_provision'")" == 0 ]] && \
+ ci -c "CREATE ROLE zak_ops_provision LOGIN NOSUPERUSER NOBYPASSRLS IN ROLE zak_cloud_provision PASSWORD 'ci-ops-disposable-only'"
+[[ "$(ci -c "SELECT to_regclass('cloud_core.facility_applications') IS NULL")" == t ]] && ci -f cloud/staging/085_applications_and_renewals.sql
+O=7c1e0000-0000-4000-8000-0000000000a1 X=7c1e0000-0000-4000-8000-0000000000a2
+ci -c "INSERT INTO cloud_core.platform_operators(id,email,billing_enabled,overview_enabled) VALUES('$O','ci-steward@example.invalid',true,true)" >/dev/null
+ci -c "INSERT INTO cloud_core.platform_operator_sessions(id,operator_id,expires_at) VALUES('$X','$O',now()+interval '1 hour')" >/dev/null
+if [[ "$(ci -c "SELECT count(*) FROM cloud_core.plans WHERE code='DEMO_MONTHLY_V1'")" == 0 ]]; then
+ ci -c "INSERT INTO cloud_core.plans(code,name,monthly_minor_units) VALUES('DEMO_MONTHLY_V1','Demo',120000)" >/dev/null
+ ci -c "INSERT INTO cloud_core.platform_plan_versions(code,family,revision,monthly_kobo,operator_id,session_id,reference) VALUES('DEMO_MONTHLY_V1','DEMO_MONTHLY',1,120000,'$O','$X','ci')" >/dev/null
+fi
+for m in staging-qa/121_horama_self_service.sql staging-qa/122_horama_trial_guards.sql staging-qa/125_horama_stewardship.sql; do ci -f "$m"; done
+OX="'$O'::uuid,'$X'::uuid"
+signup(){ ops "SELECT cloud_core.horama_signup('$1','$2','$3','DEMO_MONTHLY_V1','Ada','Okafor',${4:-false})"; }
+hid(){ ci -c "SELECT id FROM cloud_core.hospitals WHERE slug='$1'"; }
+pay(){ # token amount -> settle result (fake Monnify transaction)
+ local r; r=$(ops "SELECT cloud_core.horama_pay_prepare('$1')->>'reference'")
+ ops "SELECT cloud_core.horama_pay_confirm('$1','$r','MNFY|CI|$r','https://sandbox.sdk.monnify.com/checkout/ci')" >/dev/null
+ ops "SELECT cloud_core.horama_pay_settle('$r','MNFY|CI|$r',$2)"; }
+
+# Sign-up: instant onboarding with a trial; repeat and lookalike sign-ups.
+has "$(signup 'CI Okafor Clinic' ci-okafor ci.okafor.clinic@gmail.com)" '"slug": "ci-okafor"' 'automatic sign-up'
+has "$(signup 'Other Hospital' ci-okafor someone@gmail.com)" 'already in use' 'hospital code reuse refused'
+has "$(signup 'Another One' ci-another ci.okafor.clinic@gmail.com)" 'already in use' 'email reuse refused'
+has "$(signup 'The CI Okafor Specialist Hospital' ci-okafor-2 bola@yahoo.com)" '"lookalike": true' 'same name held'
+has "$(signup 'Bright Star' ci-bright ci.okafor.clinic@yahoo.com)" '"lookalike": true' 'same mailbox name held'
+has "$(signup 'The CI Okafor Specialist Hospital' ci-okafor-2 bola@yahoo.com true)" '"review": true' 'different hospital goes to review'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.hospitals WHERE slug IN ('ci-okafor-2','ci-bright')")" == 0 ]] || fail 'held sign-ups must not create hospitals'
+H=$(hid ci-okafor)
+has "$(api "$H" "SELECT cloud_core.horama_access(false)")" '"setupFeeDue": true' 'trial with setup fee due'
+
+# Setup fee, then monthly payment: immediate activation; wrong amounts refused; settling twice harmless.
+T=$(api "$H" "SELECT cloud_core.horama_pay_link()->>'token'")
+has "$(api "$H" "SELECT cloud_core.horama_pay_link()->>'kind'")" SETUP 'setup fee owed first'
+R=$(ops "SELECT cloud_core.horama_pay_prepare('$T')->>'reference'")
+ops "SELECT cloud_core.horama_pay_confirm('$T','$R','MNFY|CI|bad','https://sandbox.sdk.monnify.com/checkout/ci')" >/dev/null
+has "$(ops "SELECT cloud_core.horama_pay_settle('$R','MNFY|CI|bad',49999999)")" 'Exact payment' 'short payment refused'
+has "$(ops "SELECT cloud_core.horama_pay_settle('$R','MNFY|CI|bad',50000000)")" '"settled": true' 'setup fee settled'
+has "$(ops "SELECT cloud_core.horama_pay_settle('$R','MNFY|CI|bad',50000000)")" '"alreadyPaid": true' 'repeat settlement harmless'
+has "$(api "$H" "SELECT cloud_core.horama_access(false)")" '"status": "SETUP_PAID"' 'setup paid'
+T2=$(api "$H" "SELECT cloud_core.horama_pay_link()->>'token'")
+has "$(api "$H" "SELECT cloud_core.horama_pay_link()->>'kind'")" MONTHLY 'first monthly invoice owed'
+has "$(pay "$T2" 120000)" '"settled": true' 'monthly settled'
+has "$(api "$H" "SELECT cloud_core.horama_access(false)")" '"status": "ACTIVE"' 'subscription active at once'
+[[ -z "$(api "$H" "SELECT cloud_core.horama_pay_link()")" ]] || fail 'nothing owed after paying'
+has "$(api "$H" "SELECT cloud_core.horama_pay_settle('x','y',1)")" 'permission denied' 'hospital login cannot settle payments'
+has "$(api "$H" "SELECT cloud_core.horama_change_owner($OX,'ci-okafor','x@y.ng','reason')")" 'permission denied' 'hospital login cannot change owner'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.platform_operator_sessions WHERE operator_id=cloud_core.horama_automation() AND revoked_at IS NULL")" == 0 ]] || fail 'automation sessions left open'
+
+# Operator review of a held sign-up, owner email change, and taking responsibility.
+A=$(ci -c "SELECT id FROM cloud_core.facility_applications WHERE slug='ci-okafor-2' AND decision='PENDING'")
+has "$(ops "SELECT cloud_core.ops_queue($OX)->'requests'")" 'Looks like ci-okafor' 'review list shows the reason'
+has "$(ops "SELECT cloud_core.review_facility($OX,'$A',true,'Checked by phone','x')")" '"selfService": true' 'held sign-up approved'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.horama_self_service s JOIN cloud_core.hospitals h ON h.id=s.hospital_id WHERE h.slug='ci-okafor-2' AND h.status='ACTIVE' AND s.owner_identity IS NOT NULL")" == 1 ]] || fail 'approved sign-up onboarded'
+has "$(ops "SELECT cloud_core.horama_change_owner($OX,'ci-okafor','owner@ci-okafor.ng','Verified by phone')")" '"newEmail": "owner@ci-okafor.ng"' 'owner email changed'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.identities i JOIN cloud_core.staff_links k ON k.identity_id=i.id JOIN cloud_emr.users u ON u.hospital_id=k.hospital_id AND u.id=k.staff_id WHERE i.email='owner@ci-okafor.ng' AND u.email='owner@ci-okafor.ng'")" == 1 ]] || fail 'owner email changed in both records'
+has "$(ops "SELECT cloud_core.horama_change_owner($OX,'ci-okafor','bola@yahoo.com','Verified')")" 'already in use' 'owner email must be unused'
+has "$(ops "SELECT cloud_core.horama_claim_hospital($OX,'ci-okafor','Owner called; I will look after it')")" '"slug": "ci-okafor"' 'operator takes responsibility'
+has "$(ops "SELECT cloud_core.horama_claim_hospital($OX,'ci-okafor','again')")" 'already has a responsible operator' 'only once'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.hospital_onboarding o JOIN cloud_core.hospitals h ON h.id=o.hospital_id WHERE h.slug='ci-okafor' AND o.operator_id='$O'")" == 1 ]] || fail 'responsibility recorded'
+echo "PASS self-service sign-up, payments, trial guards and operator responsibility"
