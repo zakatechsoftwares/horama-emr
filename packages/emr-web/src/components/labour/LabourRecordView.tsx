@@ -1,5 +1,6 @@
 "use client";
 
+import { MotherActions } from "./PostnatalCare";
 import React, { useEffect, useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getLabourRecordById, startNewGuide } from "@/lib/api/labour";
@@ -61,6 +62,11 @@ export default function LabourRecordView({ labourId }: { labourId: string }) {
         </button>
       </div>
 
+      {record.status==="DELIVERED" && <section className="glass" style={{padding:20}}>
+        <h2 className="section-title">Postnatal care</h2>
+        <p style={{marginBlock:10}}>Delivery recorded. Review the mother’s medicines and confirm her destination ward before discharge.</p>
+        <MotherActions record={record}/>
+      </section>}
       {/* Header Summary */}
       <div className="glass" style={{ padding: "24px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "16px", flexWrap: "wrap" }}>
         <div>

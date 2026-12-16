@@ -1,0 +1,75 @@
+const assert = require('node:assert/strict');
+process.env.CLOUD_TENANT_MODE = process.argv.includes('cloud') ? 'on' : 'off';
+function mock(name,exports) {
+  require.cache[require.resolve('../dist/'+name)]={loaded:true,exports:{__esModule:true,...exports}};
+}
+const guide={id:'guide',patientId:'mother',admissionId:'stay',status:'ACTIVE'};
+const db={
+  $transaction:fn=>fn(db),
+  labourRecord:{
+    findFirst:({where})=>where.patientId===guide.patientId && guide.status==='ACTIVE'?guide:null,
+    updateMany:({data})=>{Object.assign(guide,data);return {count:1}},
+    findMany:()=>[guide]
+  },
+  admission:{findMany:()=>[{id:'stay',status:'ACTIVE'}]},
+  patient:{findUnique:()=>({id:'mother'}),create:({data})=>{assert.equal(data.guardianPatientId,'mother');return {id:'baby'}}},
+  labourDeliveryOutcome:{create:({data})=>data},
+  theaterCase:{findFirst:()=>({id:'case'})}
+};
+mock('lib/prisma',{default:db});
+mock('middleware/authMiddleware',{authenticate:(q,r,n)=>n(),authorize:()=> (q,r,n)=>n()});
+mock('lib/wsManager',{wsManager:{broadcast(){}}});
+for(const name of ['lib/notify','services/numberService','services/invoiceService']) mock(name,{});
+mock('services/invoiceService',{withBillingPaymentType:p=>p});
+mock('lib/notify',{notifyRoles:async()=>{}});
+const wards=require('../dist/controllers/admissionsController').default;
+const router=require('../dist/controllers/labourController').default;
+async function call(path,body,controller=router) {
+ const res={code:200,status(code){this.code=code;return this},json(data){this.data=data}};
+ await controller.stack.find(l=>l.route?.path===path).route.stack.at(-1).handle({body,params:{id:'stay'},user:{id:'doctor'},query:{}},res,e=>{throw e});
+ return res;
+}
+(async()=>{
+ const body={labourRecordId:'guide',patientId:'mother',deliveries:[{babyOutcome:'Live birth'}]};
+ assert.equal((await call('/delivery',{...body,patientId:'other'})).code,409);
+ const first=await call('/delivery',body);
+ assert.equal(first.code,201,JSON.stringify(first.data));
+ assert.equal(guide.status,'DELIVERED');
+ assert.equal(guide.admissionId,'stay');
+ assert.equal(first.data[0].babyPatientId,'baby');
+ assert.equal((await call('/delivery',body)).code,409);
+ assert.equal((await call('/postnatal')).data.items[0].admission.id,'stay');
+ db.admission.findMany=()=>[{id:'one'},{id:'two'}];
+ assert.equal((await call('/postnatal')).data.items[0].admission,undefined);
+ let stay={id:'stay',patient:{},status:'ACTIVE',wardId:'labour',bedId:'old',admissionDate:'original'};
+ const beds={old:{status:'OCCUPIED'},next:{status:'AVAILABLE',wardId:'postnatal'}};
+ db.ward={findUnique:()=>({name:'Postnatal'})};
+ db.bed={
+   findUnique:({where})=>beds[where.id],
+   update:({where,data})=>Object.assign(beds[where.id],data),
+   updateMany:({where,data})=>{assert.equal(beds[where.id].status,where.status);Object.assign(beds[where.id],data);return {count:1}}
+ };
+ db.admission.findUnique=()=>({...stay});
+ db.admission.updateMany=({where,data})=>{assert.equal(stay.status,where.status);stay={...stay,...data};return {count:1}};
+ db.admission.findFirst=()=>null;
+ db.labourRecord.findFirst=({where})=>where.admissionId===guide.admissionId?guide:null;
+ assert.equal((await call('/:id/transfer-ward',{wardId:'postnatal'},wards)).code,200);
+ assert.equal(stay.status,'PENDING_BED_ASSIGNMENT');
+ assert.equal(beds.old.status,'AVAILABLE');
+ assert.equal((await call('/:id/assign-bed',{bedId:'next'},wards)).code,200);
+ assert.equal(beds.next.status,'OCCUPIED');
+ assert.equal(stay.status,'ACTIVE');
+ assert.equal(stay.id,guide.admissionId);
+ assert.equal(stay.admissionDate,'original');
+ stay.status='DISCHARGED';
+ assert.equal((await call('/:id/transfer-ward',{wardId:'labour'},wards)).code,400);
+ if(process.argv.includes('cloud')){
+  const consents=require('../dist/controllers/consentController').default;
+  const res={status(code){this.code=code;return this},json(){}};
+  for(const method of ['POST','PATCH']){
+   res.code=0;
+   consents.stack[1].handle({method,body:{thumbprintImage:'fake'}},res,()=>{});
+   assert.equal(res.code,403);
+  }
+ }
+})().catch(e=>{console.error(e);process.exitCode=1});

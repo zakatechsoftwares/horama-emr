@@ -1,0 +1,32 @@
+import {createCipheriv,createDecipheriv,randomBytes} from "node:crypto";
+
+function key(){
+  const value=process.env.CONSENT_FINGERPRINT_KEY || "";
+  const bytes=Buffer.from(value,"base64");
+  if(bytes.length!==32 || bytes.toString("base64")!==value) throw Error("Evidence key unavailable");
+  return bytes;
+}
+function binding(row:any){
+  return Buffer.from(JSON.stringify([row.id,row.patientId,row.encounterId,row.admissionId,row.createdById,
+    row.patientName,row.relationship,row.procedureName,row.procedureDetails,row.risksAndComplications,
+    row.alternatives,row.anaesthesiaTypes,row.witnessName,row.consentGiven,row.consentDate,row.captureMethod]));
+}
+export function seal(row:any,image:string){
+  const iv=randomBytes(12);
+  const cipher=createCipheriv("aes-256-gcm",key(),iv);
+  cipher.setAAD(binding(row));
+  const payload=Buffer.concat([cipher.update(JSON.stringify({image,recordedAt:new Date().toISOString()})),cipher.final()]);
+  return "fp1:"+Buffer.concat([iv,cipher.getAuthTag(),payload]).toString("base64");
+}
+export function verified(row:any){
+  try {
+    const data=Buffer.from(row.thumbprintImage.slice(4),"base64");
+    const cipher=createDecipheriv("aes-256-gcm",key(),data.subarray(0,12));
+    cipher.setAuthTag(data.subarray(12,28));
+    cipher.setAAD(binding(row));
+    const plain=cipher.update(data.subarray(28));
+    try {cipher.final();return true} finally {plain.fill(0)}
+  }catch{return false}
+}
+
+export function evidenceReady(){try{key();return true}catch{return false}}
