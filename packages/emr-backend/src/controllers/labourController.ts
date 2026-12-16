@@ -104,6 +104,17 @@ router.get("/active", authenticate, async (req: Request, res: Response) => {
   }
 });
 
+// Older guides have no foreign key. Never link a later readmission or guess between stays.
+async function resolveStay<T extends {patientId:string;deliveryTime:Date|null;admission:unknown}>(row:T) {
+  if (row.admission || !row.deliveryTime) return row;
+  const stays = await prisma.admission.findMany({
+    where:{patientId:row.patientId,createdAt:{lte:row.deliveryTime},
+      OR:[{dischargeDate:null},{dischargeDate:{gte:row.deliveryTime}}]},
+    take:2,select:{id:true,status:true,wardId:true,ward:{select:{name:true}},bed:{select:{bedNo:true}}}
+  });
+  return stays.length===1 ? {...row,admission:stays[0]} : row;
+}
+
 // Postnatal records stay reachable after labour has ended, including after discharge.
 router.get("/postnatal", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE), async (req, res, next) => {
   try {
@@ -120,7 +131,7 @@ router.get("/postnatal", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
         patient:{select:{firstName:true,lastName:true,hospitalNumber:true}},
         admission:{select:{id:true,status:true,ward:{select:{name:true}},bed:{select:{bedNo:true}}}}}
     });
-    res.json({items:rows.slice(0,25),more:rows.length>25});
+    res.json({items:await Promise.all(rows.slice(0,25).map(resolveStay)),more:rows.length>25});
   } catch(e){next(e)}
 });
 
@@ -155,7 +166,7 @@ router.get("/records/:labourId", authenticate, async (req: Request, res: Respons
       },
     });
     if (!record) return res.status(404).json({ error: "Not found" });
-    res.json(record);
+    res.json(record.status==="DELIVERED" ? await resolveStay(record) : record);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

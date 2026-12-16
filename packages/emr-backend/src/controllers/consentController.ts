@@ -6,6 +6,9 @@ import { UserRole } from "@emr/shared";
 import { cloudMode } from "../lib/tenant";
 const router = Router();
 router.use(authenticate);
+function visible<T>(row:T) {
+  return cloudMode ? {...row,signatureImage:null,thumbprintImage:null,witnessSignatureImage:null} : row;
+}
 router.use((req, res, next) => {
   if (cloudMode && ["POST","PATCH","PUT"].includes(req.method)) {
     const b=req.body || {};
@@ -29,7 +32,7 @@ router.get("/patient/:patientId", async (req: AuthRequest, res: Response) => {
         patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, dobEstimated: true, gender: true } },
       },
     });
-    return res.json(consents);
+    return res.json(consents.map(visible));
   } catch (err) {
     console.error("Error fetching consents:", err);
     return res.status(500).json({ error: "Failed to fetch consents" });
@@ -46,7 +49,7 @@ router.get("/admission/:admissionId", async (req: AuthRequest, res: Response) =>
         createdBy: { select: { firstName: true, lastName: true } },
       },
     });
-    return res.json(consents);
+    return res.json(consents.map(visible));
   } catch (err) {
     return res.status(500).json({ error: "Failed to fetch consents" });
   }
@@ -62,7 +65,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
         patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, dobEstimated: true, gender: true } },
       },
     });
-    return res.json(consent);
+    return res.json(visible(consent));
   } catch (err) {
     return res.status(404).json({ error: "Consent not found" });
   }
@@ -125,7 +128,7 @@ router.post(
         },
       });
 
-      return res.status(201).json(consent);
+      return res.status(201).json(visible(consent));
     } catch (err) {
       console.error("Error creating consent:", err);
       return res.status(500).json({ error: "Failed to create consent" });
@@ -147,7 +150,7 @@ router.patch("/:id", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req: Aut
         witnessName: witnessName !== undefined ? witnessName : undefined,
       },
     });
-    return res.json(updated);
+    return res.json(visible(updated));
   } catch (err) {
     return res.status(500).json({ error: "Failed to update consent" });
   }

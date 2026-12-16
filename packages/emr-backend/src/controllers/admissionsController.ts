@@ -232,10 +232,10 @@ router.post(
       });
       if (claimed.count === 0) return "Admission is not pending bed assignment";
 
-      const bedClaim = await tx.bed.updateMany({where:{id:bedId,wardId:admission.wardId,status:"AVAILABLE"},data:{status:"OCCUPIED"}});
+      const bedClaim = await tx.bed.updateMany({where:{id:bedId,wardId:bed.wardId,status:"AVAILABLE"},data:{status:"OCCUPIED"}});
       if (!bedClaim.count) throw new Error("Bed is no longer available");
       return null;
-    });
+    }).catch(() => "Bed assignment failed. Refresh and try again.");
     if (conflict) return res.status(400).json({ error: conflict });
 
     return res.json({ success: true });
@@ -304,16 +304,16 @@ router.post(
     const newWard = await prisma.ward.findUnique({ where: { id: wardId } });
     if (!newWard) return res.status(404).json({ error: "Ward not found" });
 
-    await prisma.$transaction(async (tx) => {
-      if (admission.bedId) {
-        await tx.bed.update({ where: { id: admission.bedId }, data: { status: "AVAILABLE" } });
-      }
+    const transferred = await prisma.$transaction(async (tx) => {
       const moved = await tx.admission.updateMany({
         where: { id: admission.id, status:"ACTIVE", bedId:admission.bedId, wardId:admission.wardId },
         data: { wardId, bedId: null, status: "PENDING_BED_ASSIGNMENT" },
       });
-      if (!moved.count) throw new Error("Admission changed. Refresh before transferring.");
-    });
+      if (!moved.count) return false;
+      if (admission.bedId) await tx.bed.update({where:{id:admission.bedId},data:{status:"AVAILABLE"}});
+      return true;
+    }).catch(() => false);
+    if (!transferred) return res.status(409).json({error:"Transfer failed. Refresh the admission and retry."});
 
     await notifyRoles(
       [UserRole.NURSE],
