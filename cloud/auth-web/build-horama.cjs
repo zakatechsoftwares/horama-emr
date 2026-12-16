@@ -8,7 +8,7 @@ const output=join(__dirname,"lib/horama/generated");
 const adaptClinical=require("./adapt-horama-clinical.cjs");
 const pages=[
  {path:"radiology/queue/page.tsx",output:"radiology-queue.js",blob:"c8c8b94430e1f4f355a6c0b785cc7e4389522a88"},
- {path:"nurse/ward/page.tsx",output:"ward-board.js",blob:"3af529d7a6cb2628a5ae52f298e3dfdd67302128"},
+ {path:"nurse/ward/page.tsx",output:"ward-board.js",blob:"7bda83ae339cb7754d1ef3aea96374d1632da498"},
  {path:"../../components/LatestDiagnosis.tsx",output:"latest-diagnosis.js",blob:"655eef2c3d9c7bf7719e5395f024efcef75e20ac"},
  {"path":"doctor/inpatients/page.tsx","output":"doctor-inpatients.js","blob":"7c860d4d291345b15a1945320216d89e19b367a8"},
  {"path":"laboratory/queue/page.tsx","output":"lab-queue.js","blob":"303c8e6245c146b72f6a35289104a40983fe2721"},

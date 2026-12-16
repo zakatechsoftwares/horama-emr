@@ -1048,6 +1048,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build --workspace=packages/emr-backend
+      - run: node packages/emr-backend/tests/postnatal.cjs cloud
       - run: node cloud/tests/access-http.cjs
       - run: node cloud/tests/access-http.cjs enterprise
 
