@@ -553,23 +553,11 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
     staleTime: 5 * 60 * 1000,
   });
 
-  // ANC bookings live in a separate module from ordinary Encounters, but a doctor
-  // reviewing "Past Medical Records" needs to see antenatal care history too —
-  // this list only carries booking metadata; full detail is fetched on selection.
-  const { data: ancBookings = [] } = useQuery({
-    queryKey: ["patient-anc-bookings", patientId],
-    queryFn: () => api.get(`/maternity/bookings/patient/${patientId}`).then(r => r.data),
-  });
-
   const [selectedEncounter, setSelectedEncounter] = useState<any>(null);
-  const [selectedAncId, setSelectedAncId] = useState<string | null>(null);
+  const [selected,choose]=useState<HistoryEntry|null>(null);
   const [viewerImages, setViewerImages] = useState<{ images: RadiologyImageItem[]; index: number; title: string } | null>(null);
 
-  const { data: ancDetail, isLoading: loadingAncDetail } = useQuery({
-    queryKey: ["patient-anc-detail", selectedAncId],
-    queryFn: () => api.get(`/maternity/bookings/${selectedAncId}`).then(r => r.data),
-    enabled: !!selectedAncId,
-  });
+
 
   return (
     <>
@@ -588,13 +576,14 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
             {isLoading && <div style={{ padding: 20, textAlign: "center", color: "var(--text-muted)" }}>Loading...</div>}
             {!isLoading && encounters.length === 0 && (
               <div style={{ padding: 20, textAlign: "center", color: "var(--text-muted)", fontSize: "0.9rem" }}>
-                No submitted records found.
+                No other submitted encounters.
               </div>
             )}
+            <HistoryChoices patientId={patientId} selected={selected} choose={item=>{choose(item);setSelectedEncounter(null)}}/>
             {encounters.map((enc: any) => (
               <div
                 key={enc.id}
-                onClick={() => { setSelectedEncounter(enc); setSelectedAncId(null); }}
+                onClick={() => { setSelectedEncounter(enc); choose(null); }}
                 style={{
                   padding: "10px 14px",
                   marginBottom: 6,
@@ -614,46 +603,11 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
               </div>
             ))}
 
-            {ancBookings.length > 0 && (
-              <>
-                <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)", margin: "16px 4px 8px" }}>
-                  🤰 Antenatal Care (ANC)
-                </div>
-                {ancBookings.map((b: any) => (
-                  <div
-                    key={b.id}
-                    onClick={() => { setSelectedAncId(b.id); setSelectedEncounter(null); }}
-                    style={{
-                      padding: "10px 14px",
-                      marginBottom: 6,
-                      borderRadius: "var(--radius-md)",
-                      cursor: "pointer",
-                      background: selectedAncId === b.id ? "rgba(26,94,140,0.15)" : "rgba(255,255,255,0.02)",
-                      border: `1px solid ${selectedAncId === b.id ? "var(--teal-500)" : "var(--border-color)"}`,
-                      transition: "all 0.15s"
-                    }}
-                  >
-                    <div style={{ fontWeight: 600, color: "var(--teal-400)", fontSize: "0.85rem", marginBottom: 4 }}>
-                      {new Date(b.bookingDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
-                    </div>
-                    <div style={{ fontSize: "0.8rem", marginBottom: 4 }}>{b.ancNumber}</div>
-                    <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: 4 }}>Gravida {b.gravida} · Para {b.para}</div>
-                    {statusBadge(b.status)}
-                  </div>
-                ))}
-              </>
-            )}
-          </div>
+                      </div>
 
           {/* Main Content - Encounter Details */}
           <div style={{ flex: 1, overflowY: "auto", padding: 24 }}>
-            {selectedAncId ? (
-              loadingAncDetail || !ancDetail ? (
-                <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" }}>Loading ANC record...</div>
-              ) : (
-                <AncRecordDetail booking={ancDetail} />
-              )
-            ) : !selectedEncounter ? (
+            {selected ? <HistoryDetail patientId={patientId} item={selected}/> : !selectedEncounter ? (
               <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", flexDirection: "column", gap: 10 }}>
                 <div style={{ fontSize: "2rem" }}>📋</div>
                 <div>Select a record on the left to view details</div>
@@ -1067,4 +1021,112 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
     )}
     </>
   );
+}
+
+type HistoryEntry={kind:"anc"|"guide"|"stay";id:string;date:string;title:string;subtitle:string};
+const dateLabel=(value:string)=>value?new Date(value).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short"}):"";
+function useMaternityHistory(patientId:string){
+  const anc=useQuery({queryKey:["patient-anc-bookings",patientId],
+    queryFn:()=>api.get(`/maternity/bookings/patient/${patientId}`).then(r=>r.data)});
+  const history=useQuery({queryKey:["patient-maternity-history",patientId],
+    queryFn:()=>api.get(`/labour/history/${patientId}`).then(r=>r.data)});
+  const entries:HistoryEntry[]=[];
+  for(const b of anc.data??[]) entries.push({kind:"anc",id:b.id,date:b.bookingDate,
+    title:"Antenatal care · "+b.ancNumber,subtitle:"Booking and follow-up visits · "+b.status});
+  const guides=history.data?.guides??[];
+  for(const g of guides) entries.push({kind:"guide",id:g.id,date:g.createdAt,
+    title:"Labour ward · Care Guide "+g.guideNumber,subtitle:g.deliveryTime?"Delivery recorded "+dateLabel(g.deliveryTime):g.status});
+  for(const stay of history.data?.stays??[]){
+    const postnatal=guides.some((g:any)=>g.admissionId===stay.id && g.status==="DELIVERED");
+    entries.push({kind:"stay",id:stay.id,date:stay.admissionDate,
+      title:postnatal?"Postnatal care · Admission and discharge":"Admission and discharge",
+      subtitle:[stay.ward?.name,stay.dischargeDate?"Discharged "+dateLabel(stay.dischargeDate):stay.status.replaceAll("_"," ")].filter(Boolean).join(" · ")});
+  }
+  entries.sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
+  return {entries,failed:anc.isError||history.isError,loading:anc.isLoading||history.isLoading};
+}
+
+function HistoryChoices({patientId,selected,choose}:{patientId:string;selected:HistoryEntry|null;choose:(item:HistoryEntry)=>void}){
+  const {entries,failed,loading}=useMaternityHistory(patientId);
+  if(!entries.length && !failed && !loading)return null;
+  return <section style={{marginBottom:16}}>
+    <h3 className="section-title">Maternity and admissions</h3>
+    {loading && <p>Loading history…</p>}
+    {failed && <p role="alert">Some history could not be loaded. Reopen the folder to retry.</p>}
+    {entries.map(item=><button type="button" key={item.kind+item.id}
+      aria-pressed={selected?.id===item.id && selected.kind===item.kind}
+      style={{display:"block",textAlign:"left",width:"100%",cursor:"pointer",padding:12,marginTop:6,borderRadius:8,
+        color:"inherit",border:"1px solid var(--border-color)",background:selected?.id===item.id?"rgba(26,150,150,.16)":"transparent"}}
+      onClick={()=>choose(item)}>
+      <strong>{item.title}</strong><br/>{dateLabel(item.date)}<br/><small>{item.subtitle}</small>
+    </button>)}
+  </section>;
+}
+
+function clinicalText(value:any):string{
+  if(value==null)return "";
+  if(Array.isArray(value))return value.map(clinicalText).join(", ");
+  if(typeof value==="object")return Object.entries(value).map(([key,val])=>key+" "+clinicalText(val)).join(" · ");
+  return typeof value==="boolean"?(value?"Yes":"No"):String(value);
+}
+function ClinicalFields({row,fields}:{row:any;fields:string}){
+  return <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(185px,1fr))",gap:10,marginBlock:12}}>
+    {fields.split(" ").filter(k=>row[k]!=null && row[k]!=="").map(k=><div key={k} style={{overflowWrap:"anywhere",whiteSpace:"pre-wrap"}}>
+      <small style={{display:"block",color:"var(--text-muted)",textTransform:"capitalize"}}>{k.replace(/([A-Z])/g," $1")}</small>
+      {typeof row[k]==="string" && /^\d{4}-\d\d-\d\dT/.test(row[k])?dateLabel(row[k]):clinicalText(row[k])}
+    </div>)}
+  </div>;
+}
+function HistoryDetail({patientId,item}:{patientId:string;item:HistoryEntry}){
+  const path=item.kind==="anc"?`/maternity/bookings/${item.id}`:item.kind==="guide"?`/labour/records/${item.id}`:`/labour/history/${patientId}/stays/${item.id}`;
+  const {data:r,isLoading,refetch}=useQuery({queryKey:["clinical-history-detail",patientId,path],
+    queryFn:()=>api.get(path).then(res=>res.data)});
+  if(isLoading)return <p>Loading record…</p>;
+  if(!r || r.patientId!==patientId)return <button className="btn btn-secondary" onClick={()=>refetch()}>Record unavailable. Retry</button>;
+  if(item.kind==="anc")return <AncRecordDetail booking={r}/>;
+  if(item.kind==="guide")return <>
+    <SectionCard title={item.title}>
+      <ClinicalFields row={r} fields="status wardBed parity labourOnsetTime labourOnsetType activeLabourDiagnosisTime romDate romTime romType riskFactors"/>
+      <a className="btn btn-secondary btn-sm" href={`/doctor/labour/${r.id}`}>Open Labour Care Guide</a>
+    </SectionCard>
+    <SectionCard title="Labour Care Guide observations">
+      {!r.observations.length && <p>No observations recorded.</p>}
+      {r.observations.map((o:any)=><details key={o.id}><summary>{dateLabel(o.observationTime)} · {o.stage} · {o.initials}</summary>
+        <ClinicalFields row={o} fields="cervicalDilatationCm stage pushingBegun fetalDescent fhrBaseline fhrDeceleration amnioticFluid fetalPosition caput moulding contractionsPer10Min contractionDurationSec pulseBpm systolicBp diastolicBp temperatureC urineProtein urineAcetone oxytocinUnitsPerLitre oxytocinDropsPerMin medicine ivFluids birthCompanion painRelief oralFluids posture alertsTriggered alertActioned alertActionNotes alertActionedAt"/>
+      </details>)}
+    </SectionCard>
+    {r.deliveryOutcomes.map((d:any,i:number)=><SectionCard title={"Delivery and immediate postnatal care · Baby "+(i+1)} key={d.id}>
+      <ClinicalFields row={d} fields="deliveryDatetime modeOfDelivery indication secondStageDurationMin thirdStageManagement placentaDeliveryTime bloodLossMl perineum complications babyBirthWeightG babySex babyApgar1Min babyApgar5Min babyApgar10Min babyResuscitation babyOutcome immediatePostnatalBp immediatePostnatalPulse notes"/>
+    </SectionCard>)}
+  </>;
+  return <>
+    <SectionCard title={item.title}>
+      <strong>{r.ward?.name}</strong>
+      <ClinicalFields row={r} fields="status admissionDate admissionDiagnosis admissionType dischargeDate finalDiagnosis dischargeSummary"/>
+    </SectionCard>
+    <SectionCard title="Ward rounds during this admission">
+      {!r.progressNotes.length && <p>No submitted ward rounds.</p>}
+      {r.progressNotes.map((n:any)=><article key={n.id}><strong>{dateLabel(n.createdAt)} · {n.doctor?.firstName} {n.doctor?.lastName}</strong>
+        <ClinicalFields row={n} fields="consultationPlace consultationType intervalEvents presentingComplaints historyOfPresentingComplaint problemList managementPlan"/></article>)}
+    </SectionCard>
+    <SectionCard title="Medication history">
+      {!r.prescriptions.length && <p>No prescriptions recorded.</p>}
+      {r.prescriptions.map((p:any)=><article key={p.id}>{dateLabel(p.createdAt)} · {p.status}
+        {p.lines.map((l:any)=><ClinicalFields key={l.id} row={l} fields="drugName dose route frequency duration notes status"/>)}</article>)}
+    </SectionCard>
+    <SectionCard title="Nursing observations">
+      {!r.inpatientVitals.length && <p>No observations recorded.</p>}
+      {r.inpatientVitals.map((n:any)=><details key={n.id}><summary>{dateLabel(n.recordedAt)}</summary>
+        <ClinicalFields row={n} fields="temperature bloodPressureSystolic bloodPressureDiastolic pulseRate respiratoryRate spo2 painScore bloodGlucose oralFluid ivFluid urineOutput notes"/></details>)}
+    </SectionCard>
+  </>;
+}
+export function MaternityHistory({patientId}:{patientId:string}){
+  const [selected,choose]=useState<HistoryEntry|null>(null);
+  return <div><HistoryChoices patientId={patientId} selected={selected} choose={choose}/>
+    {selected && <div className="glass" style={{padding:16,marginBottom:18}}>
+      <button className="btn btn-secondary btn-sm" onClick={()=>choose(null)}>Close record</button>
+      <HistoryDetail patientId={patientId} item={selected}/>
+    </div>}
+  </div>;
 }
