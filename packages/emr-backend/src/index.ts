@@ -96,8 +96,10 @@ app.use(cors({
   credentials: true,
 }));
 app.use("/api", cloudFilePolicy);
+// Cloud stores no files, so requests stay small; Enterprise keeps its 50 MB limit for inline uploads.
+const bodyLimit = cloudMode ? "5mb" : "50mb";
 app.use(express.json({
-  limit: "50mb",
+  limit: bodyLimit,
   verify: (req: any, res, buf) => {
     // Only buffer raw body for Moniepoint webhook HMAC verification to save memory
     if (req.originalUrl?.includes("webhook")) {
@@ -105,7 +107,7 @@ app.use(express.json({
     }
   }
 }));
-app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+app.use(express.urlencoded({ extended: true, limit: bodyLimit }));
 
 // Zakatech EMR Cloud: select the request's hospital (no-op in the single-hospital build).
 app.use(tenantMiddleware);
