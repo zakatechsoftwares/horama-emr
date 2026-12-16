@@ -4,6 +4,13 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 16 Dec 2026 — ChatGPT, Cedar Vale doctor, ANC and labour checkpoint
+
+DOC-001 submitted Zara Fictional’s new consultation with the ₦2,000 pilot fee and ₦15,000 Pilot General Ward admission request. The queue dropped from two to one. No active admission yet. Confirm the invoice at CSH-001 before NRS-001 assigns a bed. Also check the outstanding MR/2026/1693. Do not repeat the consultation.
+Bisi Fictional (EMR-2026-000002) booked ANC/2026/0001 with pay-as-you-go and synthetic LMP 20 March 2026. EDD 25 December 2026 appeared on reload. Verified the saved fictional primary assessment, linked triage and active labour record (0+0, no observations yet). Nurse to enter labour observations. Do not repeat booking.
+Theatre listing empty. Booking requires a paid or cleared surgical procedure order from the previous seven days. Confirm a procedure exists in the Cedar Vale catalogue before ordering. No case or payment recorded in this pass.
+Records branch `codex/cedar-doctor-pilot-20261216`. Staging data only. No code, deployment or production changes.
+
 ## 16 Dec 2026 — ChatGPT, Cedar Vale nurse triage completed
 
 Resumed from Claude’s handover in cedar-vale-pilot-02 as NRS-001. Entered fictional observations on the two existing visits. Verified 0 pending, 2 recorded and both Zara Fictional (EMR-2026-000001) and Bisi Fictional (EMR-2026-000002) WAITING DOCTOR with Dr Dayo Pilot (DOC-001). Do not register, check in or triage again. Next sign in as DOC-001 for Zara’s inpatient consultation and admission to Pilot General Ward, then Bisi’s ANC booking in Maternity Clinic. The owner enters passwords. Remaining work and findings in Claude’s entry below still apply.
