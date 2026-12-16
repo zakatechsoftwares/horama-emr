@@ -26,6 +26,12 @@ function psql(input,vars={}){
 if(psql("SELECT current_database()='zakatech_cloud_staging' AND to_regprocedure('cloud_core.any_staff()') IS NOT NULL")!=="t")throw Error("Reviewed Cloud database is required");
 if(psql(`SELECT count(*) FROM cloud_core.hospitals WHERE id='${demo}' AND slug='zakatech-demo' AND status='ACTIVE'`)!=="1")throw Error("Demo hospital not found");
 
+// RESTORE_DRILL=on: back up staging and restore it into a separate throwaway database, compare, drop; nothing else.
+if(env.RESTORE_DRILL==="on"){
+ require("/app/restore-drill.cjs")();
+ process.exit(0);
+}
+
 // An isolated schema upgrade must not replay setup, fixture or payment walkthroughs.
 if(env.CLOUD_PLAN_MIGRATION==="124"){
  const installed="SELECT to_regprocedure('cloud_core.horama_administration(text,text,text,text,boolean)') IS NOT NULL";
