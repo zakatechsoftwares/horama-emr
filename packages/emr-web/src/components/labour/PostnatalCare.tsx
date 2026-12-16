@@ -38,7 +38,7 @@ export function PostnatalList(){
   const {data,isError,isLoading,refetch}=useQuery<{items:Mother[];more:boolean}>({
     queryKey:["postnatal",user?.id,q,page],
     queryFn:async()=>(await api.get("/labour/postnatal",{params:{q,page}})).data,
-    staleTime:0,refetchOnMount:"always"
+    refetchInterval:15000,refetchOnWindowFocus:"always",staleTime:0,refetchOnMount:"always"
   });
   return <section className="glass" style={{padding:20}}>
     <h2 className="section-title">Postnatal care</h2>
@@ -48,7 +48,7 @@ export function PostnatalList(){
     </form>
     {isLoading && <p>Loading deliveries…</p>}
     {isError && <button className="btn btn-secondary" onClick={()=>refetch()}>Could not load deliveries. Retry</button>}
-    {data?.items.length===0 && <p>No matching deliveries.</p>}
+    {data?.items.length===0 && <p>No matching mothers awaiting discharge.</p>}
     {data?.items.map(r=><article key={r.id} style={{paddingBlock:16,borderTop:"1px solid var(--border-color)"}}>
       <strong>{r.patient.firstName} {r.patient.lastName} · {r.patient.hospitalNumber}</strong>
       <p style={{marginBlock:8}}>Recorded {new Date(r.deliveryTime).toLocaleString()} · {r.admission?.ward?.name || "No ward linked"} {r.admission?.bed?.bedNo}</p>

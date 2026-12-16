@@ -110,28 +110,79 @@ async function resolveStay<T extends {patientId:string;deliveryTime:Date|null;ad
   const stays = await prisma.admission.findMany({
     where:{patientId:row.patientId,createdAt:{lte:row.deliveryTime},
       OR:[{dischargeDate:null},{dischargeDate:{gte:row.deliveryTime}}]},
-    take:2,select:{id:true,status:true,wardId:true,ward:{select:{name:true}},bed:{select:{bedNo:true}}}
+    take:2,select:{id:true,status:true,dischargeDate:true,wardId:true,ward:{select:{name:true}},bed:{select:{bedNo:true}}}
   });
   return stays.length===1 ? {...row,admission:stays[0]} : row;
 }
 
-// Postnatal records stay reachable after labour has ended, including after discharge.
+// The admission remains the source of truth after delivery. Never copy or delete it.
+router.get("/history/:patientId", authenticate, authorize(UserRole.DOCTOR,UserRole.NURSE,UserRole.ADMIN), async(req,res,next)=>{
+  try {
+    const patientId=req.params.patientId as string;
+    const [guides,stays]=await Promise.all([
+      prisma.labourRecord.findMany({where:{patientId},orderBy:{createdAt:"desc"},
+        select:{id:true,patientId:true,admissionId:true,createdAt:true,guideNumber:true,status:true,deliveryTime:true}}),
+      prisma.admission.findMany({where:{patientId},orderBy:{admissionDate:"desc"},
+        select:{id:true,createdAt:true,status:true,admissionDate:true,dischargeDate:true,ward:{select:{name:true}}}})
+    ]);
+    const deliveries=guides.map(g=>{
+      const time=g.deliveryTime;
+      const matches=g.admissionId ? stays.filter(a=>a.id===g.admissionId) :
+        time ? stays.filter(a=>a.createdAt<=time && (!a.dischargeDate || a.dischargeDate>=time)) : [];
+      return {...g,admissionId:matches.length===1?matches[0].id:null};
+    });
+    res.json({guides:deliveries,stays});
+  }catch(err){next(err)}
+});
+
+router.get("/history/:patientId/stays/:id",authenticate,authorize(UserRole.DOCTOR,UserRole.NURSE,UserRole.ADMIN),async(req,res,next)=>{
+  try{
+    const patientId=req.params.patientId as string;
+    const stay=await prisma.admission.findFirst({
+      where:{patientId,id:req.params.id as string},
+      include:{ward:{select:{name:true}},
+        progressNotes:{where:{patientId,status:{in:["SUBMITTED","LOCKED"]}},orderBy:{createdAt:"desc"},
+          select:{id:true,createdAt:true,consultationType:true,consultationPlace:true,historyOfPresentingComplaint:true,
+            presentingComplaints:true,intervalEvents:true,problemList:true,managementPlan:true,doctor:{select:{firstName:true,lastName:true}}}},
+        inpatientVitals:{orderBy:{recordedAt:"desc"}}
+      }
+    });
+    if(!stay){res.status(404).json({error:"Admission not found"});return}
+    const prescriptions=await prisma.prescription.findMany({
+      where:{patientId,encounter:{status:{in:["SUBMITTED","LOCKED"]}},OR:[{encounterId:stay.encounterId},{encounter:{admissionId:stay.id}}]},
+      orderBy:{createdAt:"desc"},include:{lines:true}
+    });
+    res.json({...stay,prescriptions});
+  }catch(err){next(err)}
+});
 router.get("/postnatal", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE), async (req, res, next) => {
   try {
     const search = String(req.query.q || "").trim().slice(0,100);
     const page = Math.max(0, Math.min(100000, parseInt(String(req.query.page),10)||0));
+    const items:any[]=[];
+    let remaining=page*25;
+    // Exclude linked discharges in SQL. Resolve legacy records before counting page slots.
+    for(let offset=0;items.length<26;offset+=50){
     const rows = await prisma.labourRecord.findMany({
-      where: {status:"DELIVERED", ...(search ? {patient:{AND:search.split(/\s+/).map(word=>({OR:[
+      where: {status:"DELIVERED",OR:[{admissionId:null},{admission:{is:{status:{not:"DISCHARGED"},dischargeDate:null}}}], ...(search ? {patient:{AND:search.split(/\s+/).map(word=>({OR:[
         {firstName:{contains:word,mode:"insensitive" as const}},
         {lastName:{contains:word,mode:"insensitive" as const}},
         {hospitalNumber:{contains:word,mode:"insensitive" as const}}
       ]}))}} : {})},
-      orderBy:[{deliveryTime:"desc"},{id:"desc"}],skip:page*25,take:26,
+      orderBy:[{deliveryTime:"desc"},{id:"desc"}],skip:offset,take:50,
       select:{id:true,patientId:true,deliveryTime:true,
         patient:{select:{firstName:true,lastName:true,hospitalNumber:true}},
-        admission:{select:{id:true,status:true,ward:{select:{name:true}},bed:{select:{bedNo:true}}}}}
+        admission:{select:{id:true,status:true,dischargeDate:true,ward:{select:{name:true}},bed:{select:{bedNo:true}}}}}
     });
-    res.json({items:await Promise.all(rows.slice(0,25).map(resolveStay)),more:rows.length>25});
+    for(const row of await Promise.all(rows.map(resolveStay))){
+      if(row.admission?.status==="DISCHARGED" || row.admission?.dischargeDate) continue;
+      if(remaining>0){remaining--;continue}
+      items.push(row);
+      if(items.length===26)break;
+    }
+    if(rows.length<50)break;
+    }
+    res.json({items:items.slice(0,25),more:items.length>25});
   } catch(e){next(e)}
 });
 
@@ -162,7 +213,7 @@ router.get("/records/:labourId", authenticate, async (req: Request, res: Respons
           orderBy: { triggeredAt: 'asc' },
         },
         deliveryOutcomes: true,
-        admission:{select:{id:true,status:true,wardId:true,ward:{select:{name:true}},bed:{select:{bedNo:true}}}},
+        admission:{select:{id:true,status:true,dischargeDate:true,wardId:true,ward:{select:{name:true}},bed:{select:{bedNo:true}}}},
       },
     });
     if (!record) return res.status(404).json({ error: "Not found" });
