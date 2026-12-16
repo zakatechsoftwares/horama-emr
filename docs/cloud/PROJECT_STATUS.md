@@ -1,6 +1,12 @@
 # Zakatech EMR Cloud — Project status
 
-Updated 15 Dec 2026 by ChatGPT after the Cloud text-only rollout. Staging only; no Cloud production yet.
+Updated 16 Dec 2026 by ChatGPT at handover to Claude. Staging only; no Cloud production yet.
+
+## 16 Dec 2026 — ChatGPT handover to Claude
+
+Records branch `codex/claude-handover-20261216` on main. Claude takes over at Cedar Vale ward setup. Outpatient visit complete. Inpatient, maternity, theatre, HMO, finance, subscription checkout and release checks remain open. See HANDOVER.md for the full sequence.
+
+[PR #41](https://github.com/zakatechsoftwares/horama-emr/pull/41) remains open on `codex/cloud-restore-pilot-20261216` at 8159bf6 against `saas-platform` (e2a2c5e). Three checks passed. [Isolation job](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49721071072/job/153164508115) failed in cloud/tests/restore-drill.sh. Dump and restore finished in 2 seconds, then cmp found a difference at byte 90663, line 614. Cause unknown. Identify the table or policy with a redacted diff and verify equivalence before merging. The 16-client, 1,600-transaction read test did not run. No staging deployment or Railway restore occurred.
 
 ## 16 Dec 2026 — ChatGPT, Cedar Vale outpatient pilot
 
