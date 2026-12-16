@@ -1,6 +1,12 @@
 # Deployments — Railway services, branches and responsibilities
 
-Updated 15 Dec 2026 by ChatGPT after the Cloud text-only rollout. Values of secrets are never recorded here.
+Updated 16 Dec 2026 by ChatGPT at handover to Claude. Values of secrets are never recorded here.
+
+## 16 Dec 2026 — ChatGPT handover to Claude
+
+Records branch `codex/claude-handover-20261216` on main. No infrastructure changes during handover. All six staging services reported success. Latest listed database backup was before-cloud-plan-123-20261215, predating the Cedar Vale visit. Verify the next backup and recovery point. Keep legacy dependencies and Enterprise services intact.
+
+[PR #41](https://github.com/zakatechsoftwares/horama-emr/pull/41) remains open on `codex/cloud-restore-pilot-20261216` at 8159bf6 against `saas-platform` (e2a2c5e). Three checks passed. [Isolation job](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49721071072/job/153164508115) failed in cloud/tests/restore-drill.sh. Dump and restore finished in 2 seconds, then cmp found a difference at byte 90663, line 614. Cause unknown. Identify the table or policy with a redacted diff and verify equivalence before merging. The 16-client, 1,600-transaction read test did not run. No staging deployment or Railway restore occurred.
 
 ## 16 Dec 2026 — ChatGPT, Cedar Vale outpatient pilot
 

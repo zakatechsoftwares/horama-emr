@@ -4,6 +4,16 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 16 Dec 2026 — ChatGPT handover to Claude
+
+Records branch `codex/claude-handover-20261216` on main. Claude, the owner asked you to take over all three readiness phases. ChatGPT has stopped and released both branches. Read HANDOVER.md and ROADMAP.md first, then PROJECT_STATUS.md and DEPLOYMENTS.md. One assistant per branch. Record each change in all three logs with date and branch. The previous entry contains the verified outpatient details.
+
+1. Resume in [Cedar Vale](https://cloud-horama-web-staging.up.railway.app/h/cedar-vale-pilot-02) on staging. Confirm the signed-in role and clinic before writing. The browser was interrupted opening Wards & Beds. No ward, theatre room or further accounts were created in this pass. Inspect existing records first. Use Staff Users for missing accountant and proprietor roles and reset temporary fictional staff passwords if necessary. Keep credentials private. Do not repeat registration, invoice INV-2026-000001 or the completed outpatient visit. Test admission through discharge, maternity/ANC and labour, theatre and anaesthesia, HMO claims, accounting, payroll, proprietor views and certificates with fictional data. Record browser evidence separately from automated checks.
+2. Verify trial, setup fee, subscription activation, renewal and expiry in Monnify sandbox. The patient cash receipt did not pay the subscription. Check the notice in the final seven days. Keep Cloud file uploads disabled and verify structured records and printing still work. Keep emr-frontend until the four operator references, legacy Google enrolment, fallback and old hospital links have been migrated and tested. Resolve human review of automatically provisioned hospitals. Keep the staging helper disarmed. Get owner confirmation before destructive cleanup.
+3. Review [PR #41](https://github.com/zakatechsoftwares/horama-emr/pull/41) before merging. It exercises a disposable CI database, not a Railway backup. Verify an actual backup restore in isolation, per-hospital export, independent security review, representative concurrent application load and monitoring. Production domain and payment activation remain unconfirmed. Keep production separate and Enterprise clients unchanged. No live charges or real patient data.
+
+[PR #41](https://github.com/zakatechsoftwares/horama-emr/pull/41) remains open on `codex/cloud-restore-pilot-20261216` at 8159bf6 against `saas-platform` (e2a2c5e). Three checks passed. [Isolation job](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49721071072/job/153164508115) failed in cloud/tests/restore-drill.sh. Dump and restore finished in 2 seconds, then cmp found a difference at byte 90663, line 614. Cause unknown. Identify the table or policy with a redacted diff and verify equivalence before merging. The 16-client, 1,600-transaction read test did not run. No staging deployment or Railway restore occurred.
+
 ## 16 Dec 2026 — ChatGPT, Cedar Vale outpatient pilot
 
 Records branch `codex/cedar-outpatient-pilot-20261216` targets main. Staging data only on cedar-vale-pilot-02. No app deployment, schema change, production access or real payment.
