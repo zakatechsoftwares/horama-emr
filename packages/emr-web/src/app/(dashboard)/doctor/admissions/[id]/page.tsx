@@ -89,6 +89,9 @@ export default function DoctorWardRoundPage() {
   const [showBirthCertModal, setShowBirthCertModal] = useState(false);
   const [showDeathCertModal, setShowDeathCertModal] = useState(false);
   const [showTransferWard, setShowTransferWard] = useState(false);
+  useEffect(() => {
+    if(new URLSearchParams(window.location.search).get("transfer")==="1") setShowTransferWard(true);
+  },[admissionId]);
   const [transferWardId, setTransferWardId] = useState("");
   const [transferring, setTransferring] = useState(false);
 
@@ -1613,7 +1616,7 @@ export default function DoctorWardRoundPage() {
         />
       )}
 
-      {showTransferWard && (
+      {showTransferWard && admission?.status==="ACTIVE" && (
         <div className="modal-backdrop">
           <div className="glass modal-content animate-scale-in" style={{ width: "100%", maxWidth: 420, padding: 24 }}>
             <h2 style={{ marginTop: 0, marginBottom: 8, fontSize: "1.25rem" }}>Transfer to Another Ward</h2>

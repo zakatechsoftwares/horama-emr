@@ -9,6 +9,7 @@ import { LatestDiagnosis, LatestPlan, type LatestDiagnosisData, type LatestPlanD
 import { matchesSearch } from "@/lib/search";
 
 interface Admission {
+  id: string;
   patient: { firstName: string; lastName: string; hospitalNumber: string };
   admissionDiagnosis: string;
   latestDiagnosis?: LatestDiagnosisData | null;
@@ -164,6 +165,7 @@ export default function WardBoardPage() {
                               </div>
                               <div style={{ fontSize: "0.75rem", color: "var(--teal-500)", marginTop: 12, fontWeight: 600 }}>
                                 Admitted: {new Date(activeAdmission.admissionDate).toLocaleDateString()}
+                                <a style={{display:"block", marginTop:10}} className="btn btn-secondary btn-sm" href={`/nurse/admissions/${activeAdmission.id}`}>Open ward chart</a>
                               </div>
                             </div>
                           ) : (
