@@ -26,7 +26,7 @@ const wards=require('../dist/controllers/admissionsController').default;
 const router=require('../dist/controllers/labourController').default;
 async function call(path,body,controller=router) {
  const res={code:200,status(code){this.code=code;return this},json(data){this.data=data}};
- await controller.stack.find(l=>l.route?.path===path).route.stack.at(-1).handle({body,params:{id:'stay'},user:{id:'doctor'},query:{}},res,e=>{throw e});
+ await controller.stack.find(l=>l.route?.path===path).route.stack.at(-1).handle({body,params:{id:'stay',patientId:'mother'},user:{id:'doctor'},query:{}},res,e=>{throw e});
  return res;
 }
 (async()=>{
@@ -62,7 +62,25 @@ async function call(path,body,controller=router) {
  assert.equal(stay.id,guide.admissionId);
  assert.equal(stay.admissionDate,'original');
  stay.status='DISCHARGED';
+ guide.admission={...stay};
+ assert.deepEqual((await call('/postnatal')).data.items,[]);
+ guide.admission=null;
+ db.admission.findMany=()=>[stay];
+ assert.deepEqual((await call('/postnatal')).data.items,[]);
+ const history=(await call('/history/:patientId')).data;
+ assert.equal(history.stays[0].status,'DISCHARGED');
+ assert.equal(history.guides[0].admissionId,'stay');
+ assert.equal((await call('/history/:patientId/stays/:id')).code,404);
  assert.equal((await call('/:id/transfer-ward',{wardId:'labour'},wards)).code,400);
+ db.admission.findFirst=({where})=>where.patientId==='mother' && where.id==='stay'?stay:null;
+ db.prescription={findMany:({where})=>{assert.equal(where.patientId,'mother');return [{id:'medication'}]}};
+ const details=(await call('/history/:patientId/stays/:id')).data;
+ assert.equal(details.id,'stay');
+ assert.equal(details.prescriptions[0].id,'medication');
+ guide.admissionId=null;
+ db.admission.findMany=()=>[{...stay,createdAt:new Date(0),dischargeDate:guide.deliveryTime},
+    {id:'later',createdAt:new Date(guide.deliveryTime.getTime()+10000)}];
+ assert.equal((await call('/history/:patientId')).data.guides[0].admissionId,'stay');
  if(process.argv.includes('cloud')){
   const consents=require('../dist/controllers/consentController').default;
   const res={status(code){this.code=code;return this},json(){}};

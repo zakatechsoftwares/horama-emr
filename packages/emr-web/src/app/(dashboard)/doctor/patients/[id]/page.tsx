@@ -10,7 +10,7 @@ import { TopBar } from "@/components/TopBar";
 import { DebtBadge, DebtBanner } from "@/components/DebtBadge";
 import { useAuthStore } from "@/store/authStore";
 import ConsentHistoryPanel from "@/components/consent/ConsentHistoryPanel";
-import { PatientHistoryModal } from "@/components/PatientHistoryModal";
+import { PatientHistoryModal, MaternityHistory } from "@/components/PatientHistoryModal";
 import { LegacyDocumentsSection } from "@/components/LegacyDocumentsSection";
 import { ScanImage } from "@/components/ScanImage";
 import { RadiologyImageViewer, RadiologyImageItem } from "@/components/radiology/RadiologyImageViewer";
@@ -207,6 +207,7 @@ export default function DoctorPatientProfilePage() {
           </div>
         </div>
 
+        <MaternityHistory key={id} patientId={id} />
         {/* Past Clinical Encounters */}
         {patient.encounters?.length > 0 && (
           <div className="glass animate-fade-up" style={{ marginTop: 20, padding: "24px" }}>
