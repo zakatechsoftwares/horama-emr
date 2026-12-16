@@ -4,6 +4,12 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 16 Dec 2026 — ChatGPT, Cedar Vale nursing observations
+
+Staging only. NRS-001 saved one inpatient observation for Zara Fictional in G1 and verified the doctor’s plan. MAR has no active prescriptions. Saved one observation on Bisi Fictional’s existing labour guide, confirmed after reload. No delivery, bill, service change or production access. Records branch `codex/cedar-nursing-observations-20261216`. No deployment.
+
+Do not repeat the observations. Labour billing is required and the LABOUR category showed no services. Obtain a fresh Cedar Vale administrator session to configure a fictional delivery service, then resume with clinical staff. A stale admin tab showed NRS-001 after navigation and exposed service controls. No privileged changes attempted. Check role enforcement. Guide puts first observation at Hour 1 regardless of start time (16:42 vs 21:45) and uses UTC defaults in local date inputs. Review before relying on timing.
+
 ## 16 Dec 2026 — ChatGPT, approved maternity rollout
 
 This supersedes the sample-only hold. Owner approved deployment and explicitly excluded fingerprinting from Cloud. Both releases include the sample #57 discharge filter and history work.
