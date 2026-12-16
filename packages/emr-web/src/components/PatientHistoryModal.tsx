@@ -1,5 +1,6 @@
 "use client";
 import { paediatricHistorySummary } from "@/lib/paediatrics";
+import { useAuthStore } from "@/store/authStore";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -1078,6 +1079,7 @@ function ClinicalFields({row,fields}:{row:any;fields:string}){
   </div>;
 }
 function HistoryDetail({patientId,item}:{patientId:string;item:HistoryEntry}){
+  const role=useAuthStore(state=>state.user?.role);
   const path=item.kind==="anc"?`/maternity/bookings/${item.id}`:item.kind==="guide"?`/labour/records/${item.id}`:`/labour/history/${patientId}/stays/${item.id}`;
   const {data:r,isLoading,refetch}=useQuery({queryKey:["clinical-history-detail",patientId,path],
     queryFn:()=>api.get(path).then(res=>res.data)});
@@ -1087,7 +1089,7 @@ function HistoryDetail({patientId,item}:{patientId:string;item:HistoryEntry}){
   if(item.kind==="guide")return <>
     <SectionCard title={item.title}>
       <ClinicalFields row={r} fields="status wardBed parity labourOnsetTime labourOnsetType activeLabourDiagnosisTime romDate romTime romType riskFactors"/>
-      <a className="btn btn-secondary btn-sm" href={`/doctor/labour/${r.id}`}>Open Labour Care Guide</a>
+      {(role==="DOCTOR"||role==="NURSE") && <a className="btn btn-secondary btn-sm" href={`/${role==="DOCTOR"?"doctor":"nurse"}/labour/${r.id}`}>Open Labour Care Guide</a>}
     </SectionCard>
     <SectionCard title="Labour Care Guide observations">
       {!r.observations.length && <p>No observations recorded.</p>}
@@ -1102,7 +1104,11 @@ function HistoryDetail({patientId,item}:{patientId:string;item:HistoryEntry}){
   return <>
     <SectionCard title={item.title}>
       <strong>{r.ward?.name}</strong>
-      <ClinicalFields row={r} fields="status admissionDate admissionDiagnosis admissionType dischargeDate finalDiagnosis dischargeSummary"/>
+      <ClinicalFields row={r} fields="status admissionDate admissionDiagnosis admissionType dischargeDate finalDiagnosis"/>
+      {r.status==="DISCHARGED" && <>
+        <DischargeReview summary={r.dischargeSummary}/>
+        <a className="btn btn-secondary btn-sm" href={`/inpatient/${r.id}/discharge-summary`}>View or print discharge summary</a>
+      </>}
     </SectionCard>
     <SectionCard title="Ward rounds during this admission">
       {!r.progressNotes.length && <p>No submitted ward rounds.</p>}
@@ -1129,4 +1135,13 @@ export function MaternityHistory({patientId}:{patientId:string}){
       <HistoryDetail patientId={patientId} item={selected}/>
     </div>}
   </div>;
+}
+
+function DischargeReview({summary}:{summary:string|null}){
+  if(!summary)return null;
+  try{
+    const record=JSON.parse(summary);
+    if(record?.clinicalSummary)return <ClinicalFields row={record} fields="principalDiagnosis clinicalSummary keyInvestigations dischargeCondition ttoMedications followUpPlan followUpDate followUpTime followUpReason"/>;
+  }catch{ /* Older discharge records were saved as plain text. */ }
+  return <p style={{whiteSpace:"pre-wrap"}}>{summary}</p>;
 }

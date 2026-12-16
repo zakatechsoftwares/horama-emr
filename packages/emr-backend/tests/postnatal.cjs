@@ -72,6 +72,15 @@ async function call(path,body,controller=router) {
  assert.equal(history.guides[0].admissionId,'stay');
  assert.equal((await call('/history/:patientId/stays/:id')).code,404);
  assert.equal((await call('/:id/transfer-ward',{wardId:'labour'},wards)).code,400);
+ db.admission.findFirst=({where})=>where.patientId==='mother' && where.id==='stay'?stay:null;
+ db.prescription={findMany:({where})=>{assert.equal(where.patientId,'mother');return [{id:'medication'}]}};
+ const details=(await call('/history/:patientId/stays/:id')).data;
+ assert.equal(details.id,'stay');
+ assert.equal(details.prescriptions[0].id,'medication');
+ guide.admissionId=null;
+ db.admission.findMany=()=>[{...stay,createdAt:new Date(0),dischargeDate:guide.deliveryTime},
+    {id:'later',createdAt:new Date(guide.deliveryTime.getTime()+10000)}];
+ assert.equal((await call('/history/:patientId')).data.guides[0].admissionId,'stay');
  if(process.argv.includes('cloud')){
   const consents=require('../dist/controllers/consentController').default;
   const res={status(code){this.code=code;return this},json(){}};
