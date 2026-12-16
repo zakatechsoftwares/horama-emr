@@ -12,7 +12,7 @@ const db={
     findMany:()=>[guide]
   },
   admission:{findMany:()=>[{id:'stay',status:'ACTIVE'}]},
-  patient:{findUnique:()=>({id:'mother'}),create:()=>({id:'baby'})},
+  patient:{findUnique:()=>({id:'mother'}),create:({data})=>{assert.equal(data.guardianPatientId,'mother');return {id:'baby'}}},
   labourDeliveryOutcome:{create:({data})=>data},
   theaterCase:{findFirst:()=>({id:'case'})}
 };
@@ -20,10 +20,13 @@ mock('lib/prisma',{default:db});
 mock('middleware/authMiddleware',{authenticate:(q,r,n)=>n(),authorize:()=> (q,r,n)=>n()});
 mock('lib/wsManager',{wsManager:{broadcast(){}}});
 for(const name of ['lib/notify','services/numberService','services/invoiceService']) mock(name,{});
+mock('services/invoiceService',{withBillingPaymentType:p=>p});
+mock('lib/notify',{notifyRoles:async()=>{}});
+const wards=require('../dist/controllers/admissionsController').default;
 const router=require('../dist/controllers/labourController').default;
-async function call(path,body) {
+async function call(path,body,controller=router) {
  const res={code:200,status(code){this.code=code;return this},json(data){this.data=data}};
- await router.stack.find(l=>l.route?.path===path).route.stack.at(-1).handle({body,user:{id:'doctor'},query:{}},res,e=>{throw e});
+ await controller.stack.find(l=>l.route?.path===path).route.stack.at(-1).handle({body,params:{id:'stay'},user:{id:'doctor'},query:{}},res,e=>{throw e});
  return res;
 }
 (async()=>{
@@ -38,6 +41,28 @@ async function call(path,body) {
  assert.equal((await call('/postnatal')).data.items[0].admission.id,'stay');
  db.admission.findMany=()=>[{id:'one'},{id:'two'}];
  assert.equal((await call('/postnatal')).data.items[0].admission,undefined);
+ let stay={id:'stay',patient:{},status:'ACTIVE',wardId:'labour',bedId:'old',admissionDate:'original'};
+ const beds={old:{status:'OCCUPIED'},next:{status:'AVAILABLE',wardId:'postnatal'}};
+ db.ward={findUnique:()=>({name:'Postnatal'})};
+ db.bed={
+   findUnique:({where})=>beds[where.id],
+   update:({where,data})=>Object.assign(beds[where.id],data),
+   updateMany:({where,data})=>{assert.equal(beds[where.id].status,where.status);Object.assign(beds[where.id],data);return {count:1}}
+ };
+ db.admission.findUnique=()=>({...stay});
+ db.admission.updateMany=({where,data})=>{assert.equal(stay.status,where.status);stay={...stay,...data};return {count:1}};
+ db.admission.findFirst=()=>null;
+ db.labourRecord.findFirst=({where})=>where.admissionId===guide.admissionId?guide:null;
+ assert.equal((await call('/:id/transfer-ward',{wardId:'postnatal'},wards)).code,200);
+ assert.equal(stay.status,'PENDING_BED_ASSIGNMENT');
+ assert.equal(beds.old.status,'AVAILABLE');
+ assert.equal((await call('/:id/assign-bed',{bedId:'next'},wards)).code,200);
+ assert.equal(beds.next.status,'OCCUPIED');
+ assert.equal(stay.status,'ACTIVE');
+ assert.equal(stay.id,guide.admissionId);
+ assert.equal(stay.admissionDate,'original');
+ stay.status='DISCHARGED';
+ assert.equal((await call('/:id/transfer-ward',{wardId:'labour'},wards)).code,400);
  if(process.argv.includes('cloud')){
   const consents=require('../dist/controllers/consentController').default;
   const res={status(code){this.code=code;return this},json(){}};
