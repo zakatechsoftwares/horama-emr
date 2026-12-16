@@ -3,6 +3,7 @@ import React, { useState, lazy, Suspense, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { consentApi } from "@/lib/api/consents";
+import { CLOUD } from "@/lib/hospital";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
@@ -42,7 +43,7 @@ export default function ConsentFormModal({
     consentDate: new Date().toISOString().slice(0, 10),
     anaesthesiaTypes: [] as string[],
   });
-  const [captureMode, setCaptureMode] = useState<CaptureMode>("DIGITAL_SIGNATURE");
+  const [captureMode, setCaptureMode] = useState<CaptureMode>(CLOUD ? "UNSIGNED" : "DIGITAL_SIGNATURE");
   const [signatureImage, setSignatureImage] = useState<string | null>(null);
   const [thumbprintImage, setThumbprintImage] = useState<string | null>(null);
   const [witnessSignatureImage, setWitnessSignatureImage] = useState<string | null>(null);
@@ -252,12 +253,12 @@ export default function ConsentFormModal({
           {/* Capture Mode */}
           <div style={{ marginBottom: 20 }}>
             <h3 style={{ margin: "0 0 12px", fontSize: "0.95rem", fontWeight: 700, color: "#1e3a5f", borderBottom: "2px solid #e5e7eb", paddingBottom: 6 }}>
-              ✍️ Signature / Biometric Capture
+              {CLOUD ? "Printed consent" : "Signature / Biometric Capture"}
             </h3>
 
             {/* Mode tabs */}
             <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-              {(["DIGITAL_SIGNATURE", "BIOMETRIC_THUMB", "UNSIGNED"] as CaptureMode[]).map((mode) => {
+              {((CLOUD ? ["UNSIGNED"] : ["DIGITAL_SIGNATURE", "BIOMETRIC_THUMB", "UNSIGNED"]) as CaptureMode[]).map((mode) => {
                 const labels: Record<CaptureMode, string> = {
                   DIGITAL_SIGNATURE: "✍️ Digital Signature",
                   BIOMETRIC_THUMB: "👍 Biometric Thumbprint",
@@ -332,7 +333,7 @@ export default function ConsentFormModal({
 
               {captureMode === "UNSIGNED" && (
                 <div style={{ padding: "16px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8, fontSize: "0.85rem", color: "#78350f" }}>
-                  ⚠️ No digital capture — the patient/relative has signed the <strong>physical printed form</strong>. This record will be marked as <strong>Physical Signature Only</strong>.
+                  No signature image will be saved. Print the form and retain the signed copy according to hospital policy.
                 </div>
               )}
             </Suspense>

@@ -3,8 +3,20 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 
+import { cloudMode } from "../lib/tenant";
 const router = Router();
 router.use(authenticate);
+router.use((req, res, next) => {
+  if (cloudMode && ["POST","PATCH","PUT"].includes(req.method)) {
+    const b=req.body || {};
+    if ((b.captureMethod && b.captureMethod !== "UNSIGNED") ||
+        b.thumbprintImage || b.signatureImage || b.witnessSignatureImage) {
+      res.status(403).json({error:"Cloud consent records are text only. Use the printed form for signatures."});
+      return;
+    }
+  }
+  next();
+});
 
 // GET /api/consents/patient/:patientId — list all consents for a patient
 router.get("/patient/:patientId", async (req: AuthRequest, res: Response) => {

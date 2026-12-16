@@ -118,7 +118,7 @@ router.get("/postnatal", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
       orderBy:[{deliveryTime:"desc"},{id:"desc"}],skip:page*25,take:26,
       select:{id:true,patientId:true,deliveryTime:true,
         patient:{select:{firstName:true,lastName:true,hospitalNumber:true}},
-        admission:{select:{id:true,status:true,ward:{select:{name:true}},bed:{select:{bedNo:true}}}}
+        admission:{select:{id:true,status:true,ward:{select:{name:true}},bed:{select:{bedNo:true}}}}}
     });
     res.json({items:rows.slice(0,25),more:rows.length>25});
   } catch(e){next(e)}
@@ -298,7 +298,7 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
         data:{status:"DELIVERED",deliveryTime:new Date(),admissionId}});
       if (!claimed.count) throw new Error("Delivery already recorded");
       if (guide.ancBookingId) await tx.ancBooking.update({where:{id:guide.ancBookingId},data:{status:"DELIVERED"}});
-      const createdDeliveries = [];
+      const createdDeliveries: any[] = [];
 
     // The mother becomes each baby's parent/guardian (linked record + next of kin).
     const mother = patientId
