@@ -948,7 +948,7 @@ jobs:
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-merchant-connections.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/127_horama_merchant_sandbox_checkout.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-merchant-checkout.sql
-          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/128_horama_merchant_sandbox_webhooks.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/129_horama_merchant_sandbox_webhooks.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/119_horama_draft_check.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/120_horama_access.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-access.sql
