@@ -4,6 +4,10 @@ Updated 16 Dec 2026, 16:40 Lagos, by Claude (handing back to ChatGPT). Staging o
 
 ## 17 Dec 2026 — ChatGPT, Cedar Vale medication review
 
+Records branch `codex/cedar-billing-confirmed-20261217`. REC-001 reopened Bisi Fictional’s cleared invoice INV-2026-000005. Both the ₦100 simulated placebo and ₦1,000 ward round are APPROVED under PILOT-SIM-000005. Invoice shows PAID, no external messages. No repeat review needed. Zara’s simulated ₦100 cash payment is owner-approved, awaiting CSH-001 sign-in. Verify the invoice before payment and check both inpatient balances before dispensing. No deployment, real payment, medication administration or discharge.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale medication review
+
 Records branch `codex/cedar-medication-review-20261217`. Owner approved fictional HMO review of Bisi INV-2026-000005 (₦100 placebo and ₦1,000 ward round) and simulated ₦100 cash for Zara. REC-001 selected both lines and entered PILOT-SIM-000005. Submitted once, browser timed out at confirmation. Result unverified. Check HMO Desk before any retry. Zara’s cash payment remains outstanding. No active CSH-001 session found. No code change, deployment, payment, medication administration or discharge.
 
 ## 17 Dec 2026 — ChatGPT, Cedar Vale P1 and doctor list
