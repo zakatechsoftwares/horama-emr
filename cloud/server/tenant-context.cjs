@@ -5,7 +5,8 @@ const ISSUER="zakatech-cloud",AUDIENCE="zakatech-cloud-api";
 class CloudError extends Error {
  constructor(status,message){super(message);this.status=status;}
 }
-function createTenantContext(db,{secret,transactionTimeoutMs=10000}){
+// maxWait: how long a request may queue for a pooled connection before Prisma gives up (P2028).
+function createTenantContext(db,{secret,transactionTimeoutMs=10000,maxWaitMs=15000}){
  if(typeof secret!=="string"||Buffer.byteLength(secret)<32||secret==="dev-secret")throw Error("A distinct strong Cloud signing secret is required");
  function authenticate(header){
   if(typeof header!=="string"||!header.startsWith("Bearer ")||header.length>8192)throw new CloudError(401,"Authentication required");
@@ -30,7 +31,7 @@ function createTenantContext(db,{secret,transactionTimeoutMs=10000}){
    if(write&&status!=="ACTIVE")throw new CloudError(403,"Hospital settings are read-only");
    if(role&&actualRole!==role)throw new CloudError(403,"Insufficient permissions");
    return handler(tx,Object.freeze({...principal,hospitalId,role:actualRole,status}));
-  },{maxWait:5000,timeout:transactionTimeoutMs});
+  },{maxWait:maxWaitMs,timeout:transactionTimeoutMs});
  }
  return {run,authenticate};
 }
