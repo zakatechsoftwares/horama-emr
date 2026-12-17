@@ -1,0 +1,115 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {selfService} = require('../server/self-service.cjs');
+const origin = 'https://hospital.example.invalid';
+const fields = {name:'Fictional Hospital',slug:'fictional-hospital',first:'Ada',last:'Pilot',email:'Ada@example.invalid',plan:'DEMO_MONTHLY_V1'};
+function fixture(fail=false) {
+  let clock=0;
+  const mail=[], writes=[], events=[];
+  const app=selfService({origin,signInOrigin:origin,log:{info:m=>events.push(m)},
+    verificationOptions:{now:()=>clock,send:async(email,code)=>{if(fail)throw Error();mail.push({email,code});}},
+    provision:{$queryRaw:async(sql,...args)=>{
+      assert.match(sql.join('?'),/horama_signup/);
+      writes.push(args);
+      return [{result:args[6]?{review:true}:{lookalike:true,hospital:'Pilot',slug:'pilot'}}];
+    }}
+  });
+  const post=async (values,ip='192.0.2.1')=>app.handle(new Request(origin+'/apply',{method:'POST',
+    headers:{'x-real-ip':ip},body:new URLSearchParams(values)}),(html,status=200)=>({html,status}));
+  async function request() {
+    const {html}=await post(fields);
+    return {challenge:html.match(/name="challenge" value="([a-f0-9]+)"/)[1],code:mail.at(-1).code};
+  }
+  return {post,request,mail,writes,events,advance:ms=>clock+=ms};
+}
+test('no creation before verification, server-held fields, one-time review',async()=>{
+  const f=fixture();
+  const c=await f.request();
+  assert.equal(f.writes.length,0);
+  assert.match(c.code,/^\d{8}$/);
+  const {html}=await f.post({...c,email:'other@example.invalid',different:'yes'});
+  assert.equal(f.writes[0][2],'ada@example.invalid');
+  assert.equal(f.writes[0][6],false);
+  assert.equal((await f.post(c)).status,400);
+  const review=html.match(/name="review" value="([a-f0-9]+)"/)[1];
+  assert.equal((await f.post({review,email:'other@example.invalid'})).status,200);
+  assert.equal(f.writes[1][2],'ada@example.invalid');
+  assert.equal(f.writes[1][6],true);
+  assert.equal((await f.post({review})).status,400);
+  assert.equal(f.writes.length,2);
+  assert.ok(f.events.every(e=>!e.includes(c.code)&&!e.includes('@')));
+});
+test('expired code, five failures and direct review cannot create a hospital',async()=>{
+  const f=fixture(), c=await f.request();
+  for(let i=0;i<5;i++)assert.equal((await f.post({...c,code:'bad'})).status,400);
+  assert.equal((await f.post(c)).status,400);
+  f.advance(61000);
+  const d=await f.request();
+  f.advance(600000);
+  assert.equal((await f.post(d)).status,400);
+  assert.equal((await f.post({...fields,different:'yes'})).status,400);
+  assert.equal(f.writes.length,0);
+});
+test('only one simultaneous submission succeeds',async()=>{
+  const f=fixture(),c=await f.request();
+  await Promise.all([f.post(c),f.post(c)]);
+  assert.equal(f.writes.length,1);
+});
+test('source, email, cooldown and reset limits',async()=>{
+  const f=fixture();
+  await f.request();
+  assert.equal((await f.post({...fields,email:'ada@example.invalid'},'192.0.2.2')).status,429);
+  for(let i=0;i<2;i++){f.advance(61000);await f.request();}
+  f.advance(61000);
+  assert.equal((await f.post(fields,'192.0.2.3')).status,429);
+  assert.equal(f.mail.length,3);
+  for(let i=0;i<7;i++)assert.equal((await f.post({...fields,email:i+'@example.invalid'})).status,200);
+  assert.equal((await f.post({...fields,email:'next@example.invalid'})).status,429);
+  f.advance(3600001);
+  assert.equal((await f.post(fields)).status,200);
+});
+test('missing mail delivery fails closed and no legacy bypass',async()=>{
+  const f=fixture(true);
+  assert.equal((await f.post(fields)).status,503);
+  assert.equal((await f.post({...fields,review:'invalid'})).status,400);
+  assert.equal(f.writes.length,0);
+});
+test('global mail cap across addresses',async()=>{
+  const f=fixture();
+  for(let i=1;i<=61;i++){
+    const r=await f.post({...fields,email:i+'@example.invalid'},'192.0.2.'+i);
+    assert.equal(r.status,i===61?429:200);
+  }
+  assert.equal(f.mail.length,60);
+});
+test('default mail path verifies before provisioning and setup link delivery', async t=>{
+  const original=global.fetch;
+  t.after(()=>{global.fetch=original;});
+  let otp, created=0, setup=0;
+  global.fetch=async(url,options)=>{
+    const body=JSON.parse(options.body);
+    if(url==='https://api.resend.com/emails'){
+      assert.deepEqual(body.to,['ada@example.invalid']);
+      otp=body.text.match(/\b[0-9]{8}\b/)[0];
+    }else{
+      assert.equal(url,origin+'/api/cloud/admin-setup/request');
+      assert.equal(body.email,'ada@example.invalid');
+      assert.equal(created,1);
+      setup++;
+    }
+    return new Response('{}');
+  };
+  const app=selfService({origin,apiOrigin:origin,signInOrigin:origin,log:{},
+    verificationOptions:{env:{RESEND_API_KEY:'test',CLOUD_INVITE_FROM:'test@example.invalid'}},
+    provision:{$queryRaw:async()=>{created++;return [{result:{email:'ada@example.invalid',slug:fields.slug}}];}}});
+  const post=data=>app.handle(new Request(origin+'/apply',{method:'POST',body:new URLSearchParams(data)}),html=>html);
+  const html=await post(fields);
+  assert.equal(created,0);
+  assert.equal(setup,0);
+  assert.ok(!html.includes('value="'+otp+'"'));
+  const challenge=html.match(/name="challenge" value="([a-f0-9]+)"/)[1];
+  assert.match(await post({challenge,code:otp}),/Your hospital is ready/);
+  assert.equal(created,1);
+  assert.equal(setup,1);
+});
