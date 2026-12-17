@@ -2,6 +2,19 @@
 
 Updated 17 Dec 2026 by Claude. Values of secrets are never recorded here.
 
+## 17 Dec 2026 — Claude, sign-up email verified end to end
+
+Records branch `claude/records-signup-email`. Owner-run test on staging /apply with the owner's own mailbox (`zakatechsoftware+signup1@…` and `+signup2@…`); the owner typed every code. **PR #85 is now verified end to end.**
+
+- The code email arrived within seconds from noreply@zakatechsoftware.com.ng. No hospital existed until the code was entered.
+- A correct code created fictional trial hospital **Maple Grove Fictional Hospital** (`maple-grove-test`). A separate password setup email arrived 3 seconds later.
+- A second sign-up using the same hospital name and a different email was verified, but did not create a hospital. It showed "This looks like a hospital already on Zakatech EMR" with a masked owner email and a "This is a different hospital" review button, which was not pressed.
+- Single use: the code is deleted after success, and the unit test "only one simultaneous submission succeeds" covers it. Not retried in the browser.
+- First attempt: the owner's browser lost connection while submitting the code ("This site can't be reached"). The server logs show the request never reached Railway. The code expired unused, and a new code worked. Customer wording could suggest "Start again" if the page fails to load.
+- Logs: `[hospital-signup]` showed code-sent, verified, code-sent, verified, with no mail-failed.
+
+Leftovers: the Maple Grove trial hospital stays on staging as fictional test data. Its unused password setup link expires in 24 hours. Next launch item: commercial acceptance (owner confirms prices, setup fee, trial terms and billing wording).
+
 ## 17 Dec 2026 — Claude, PR #85 merged and registration hardening
 
 Records branch `claude/records-pr85`. Took over [PR #85](https://github.com/zakatechsoftwares/horama-emr/pull/85) and merged it into `saas-platform` at d737153 after review and green checks. The cloud-operator deployment succeeded. /apply now requires the eight-digit email code before any trial or lookalike review exists. No CAPTCHA. Staff sign-in unchanged. Cloud stays text-only.
