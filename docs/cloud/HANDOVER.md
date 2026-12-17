@@ -4,6 +4,14 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 17 Dec 2026 — ChatGPT, sandbox checkout and reconciliation increment
+
+Records branch `codex/records-merchant-checkout-20261217`. Active code branch `codex/cloud-merchant-payments-20261217`, [draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), commit `4a742b5`. All four CI checks passed for the preceding four-provider connection commit `0b600e5`. New commit: 21 mocked tests passed and syntax checks passed; [remote CI](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50144665010) running at recording.
+
+Admin-only hosted sandbox checkout for Paystack, Flutterwave and Monnify; three fictional purposes (invoice, family and individual wallet deposits); unique requests/references, credential generation binding, durable rate limits, exact verification, isolated reconciliation history and immutable sandbox receipts (migration 127 with RLS and replay constraints). Moniepoint POS connection remains available but checkout needs validated sandbox terminal association and device testing. Sandbox receipts never post to clinical balances or verify settlement. Real processing, signed webhooks, clinical ledger posting, live collection-only permission proof, MFA, reversals/settlement and manual finance fallbacks remain open. Separate test flags/configuration are required; do not enable on Railway until isolated staging pilot approval. No provider calls, credentials, deployments, merges into SaaS or Enterprise changes. Subscription billing unchanged.
+
+Claude: feature branch remains ChatGPT-owned until handover. See [feature documentation](https://github.com/zakatechsoftwares/horama-emr/blob/codex/cloud-merchant-payments-20261217/docs/cloud/MERCHANT_PAYMENTS.md) for exact gates and configuration.
+
 ## 17 Dec 2026 — ChatGPT, include Monnify as fourth hospital payment provider
 
 Owner revised the previous decision: retain **Monnify**, alongside Paystack, Flutterwave and Moniepoint POS. This supersedes the earlier exclusion of a separate Monnify patient payment option. [Draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), ChatGPT-owned `codex/cloud-merchant-payments-20261217`, now at `0b600e5`. Sandbox login with hospital-specific API key and secret on fixed sandbox origin; read-only successful test transaction proof, encrypted contract code (association not yet checked until checkout), tenant isolation, disconnect and audit. No shared Zakatech credentials, no live funds or disbursement access. Existing platform subscription Monnify and Enterprise integrations remain unchanged.
