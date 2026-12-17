@@ -4,6 +4,23 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 17 Dec 2026, late — Claude, coordination with ChatGPT
+
+Records branch `claude/coordination-1217`. Nothing changed by ChatGPT since PR #95. Review of PR #92 is posted as [a comment on the PR](https://github.com/zakatechsoftwares/horama-emr/pull/92#issuecomment-7823119608).
+
+**Who owns what (until the owner says otherwise)**
+
+| Area | Owner | Next step |
+|---|---|---|
+| Hospital-owned payment providers, draft PR #92 (`codex/cloud-merchant-payments-20261217`) | **ChatGPT** | "Paid outside the EMR" path for Cloud expenses, bulk expenses and payroll; then the open gates in MERCHANT_PAYMENTS.md. Claude does not edit this branch. |
+| Registration and sessions (PR #85 follow-ups): in-memory throttles and pending codes moved to Postgres so more than one replica can run | **Claude** | New branch from `saas-platform`; no overlap with PR #92 files except `loginThrottle.ts` (ChatGPT's `reauthenticate` imports it — interface kept unchanged). |
+| Plans and pricing | **Owner decision pending** | The owner is choosing between Claude (₦35k/₦75k/₦150k) and ChatGPT (₦25k/₦50k/₦100k) or a middle option (₦30k/₦60k/₦120k). Nobody changes staging prices or builds module gating until the owner decides. |
+| client-horama (live Horama) | Read-only for both | Changes only with explicit owner approval. Latest: Claude `8c06d2a` (single-expense transfer arguments), live. |
+| Horama consent change from PR #54 | **Owner** | Confirm with Horama that printed consents now show a fingerprint status, not the image, and that capture stays on paper until `CONSENT_FINGERPRINT_KEY` is set and the DigitalPersona reader is verified. |
+| Horama WhatsApp error #133010 | **Owner** (Meta setup) | Register the sending number on the WhatsApp Cloud API and check `WHATSAPP_PHONE_NUMBER_ID`. No code change. |
+
+**Rules both follow:** one owner per branch; records go to `main` through a PR; no production, Railway or Enterprise change without the owner's approval; fictional data only; no secrets in docs; Cloud stays text-only.
+
 ## 17 Dec 2026 — Claude, review of ChatGPT's 17 Dec work
 
 Records branch `claude/review-chatgpt-1217`. Read-only review; no code, deployment or Railway change.
