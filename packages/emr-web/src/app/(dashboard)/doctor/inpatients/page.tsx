@@ -9,6 +9,8 @@ import { matchesSearch } from "@/lib/search";
 
 interface Admission {
   id: string;
+  status: string;
+  ward?: { name: string } | null;
   admissionDate: string;
   admissionDiagnosis: string | null;
   admissionType: string;
@@ -32,9 +34,20 @@ export default function DoctorInpatientsPage() {
     refetchInterval: 30_000,
   });
 
-  const filteredAdmissions = admissions.filter((adm) => {
+  // A transfer releases the old bed before nursing assigns the new one.
+  // Keep the active list usable even if the waiting list cannot load.
+  const waiting = useQuery<Admission[]>({
+    queryKey: ["doctor-admissions", "pending-bed"],
+    queryFn: () => api.get("/admissions?status=PENDING_BED_ASSIGNMENT").then(r => r.data),
+    refetchInterval: 30_000,
+  });
+  const activeIds = new Set(admissions.map(a => a.id));
+  const pending = (waiting.data ?? []).filter(a =>
+    a.status === "PENDING_BED_ASSIGNMENT" && !activeIds.has(a.id)
+  );
+  const filteredAdmissions = [...admissions, ...pending].filter((adm) => {
     if (!searchQuery) return true;
-    return matchesSearch(searchQuery, adm.patient.firstName, adm.patient.lastName, adm.patient.hospitalNumber, adm.bed?.ward.name);
+    return matchesSearch(searchQuery, adm.patient.firstName, adm.patient.lastName, adm.patient.hospitalNumber, adm.bed?.ward.name ?? adm.ward?.name);
   });
 
   return (
@@ -44,8 +57,8 @@ export default function DoctorInpatientsPage() {
         <div className="glass animate-fade-up">
           <div className="sticky-toolbar" style={{ padding: "20px 24px", borderBottom: "1px solid var(--border-color)", display: "flex", alignItems: "center", justifyContent: "space-between", borderRadius: "var(--radius-lg) var(--radius-lg) 0 0" }}>
             <div>
-              <div className="section-title">Active Admissions</div>
-              <div className="section-subtitle">{admissions.length} patient(s) currently admitted</div>
+              <div className="section-title">Inpatient Admissions</div>
+              <div className="section-subtitle">{admissions.length} active · {waiting.isError ? "Bed queue unavailable" : waiting.isLoading ? "Checking bed queue…" : `${pending.length} awaiting bed assignment`}</div>
             </div>
             <div style={{ display: "flex", gap: 12 }}>
               <input
@@ -74,8 +87,8 @@ export default function DoctorInpatientsPage() {
                 {isLoading && (
                   <tr><td colSpan={5} style={{ textAlign: "center", padding: "48px 0" }}>Loading inpatients...</td></tr>
                 )}
-                {!isLoading && filteredAdmissions.length === 0 && (
-                  <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No active admissions found.</td></tr>
+                {!isLoading && !waiting.isLoading && filteredAdmissions.length === 0 && (
+                  <tr><td colSpan={5} style={{ textAlign: "center", color: "var(--text-muted)", padding: "48px 0" }}>No matching admissions found.</td></tr>
                 )}
                 {filteredAdmissions.map((adm) => (
                   <tr key={adm.id}>
@@ -92,7 +105,7 @@ export default function DoctorInpatientsPage() {
                           <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Bed: {adm.bed.bedNo}</div>
                         </>
                       ) : (
-                        <span style={{ color: "var(--amber-400)", fontWeight: 600 }}>Unassigned</span>
+                        <span style={{ color: "var(--amber-400)", fontWeight: 600 }}>{adm.ward?.name ?? "Ward unassigned"} · Awaiting bed assignment</span>
                       )}
                     </td>
                     <td>
@@ -112,7 +125,7 @@ export default function DoctorInpatientsPage() {
                           </Link>
                         ) : (
                           <Link href={`/doctor/admissions/${adm.id}`} className="btn btn-primary btn-sm">
-                            Start Ward Round
+                            {adm.status === "PENDING_BED_ASSIGNMENT" ? "Open Chart" : "Start Ward Round"}
                           </Link>
                         )}
                       </div>
