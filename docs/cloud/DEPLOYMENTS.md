@@ -2,6 +2,16 @@
 
 Updated 17 Dec 2026 by Claude. Values of secrets are never recorded here.
 
+## 17 Dec 2026 — ChatGPT, tenant-owned hospital payment integration
+
+Records branch `codex/records-merchant-payments-20261217`. Code: [draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), `codex/cloud-merchant-payments-20261217` at `e5da914` targeting `saas-platform`. ChatGPT owns this feature branch; Claude should avoid editing it until explicitly handed over. Claude's existing registration work and the completed clinical rehearsal are not repeated.
+
+Owner approved hospital-owned Paystack, Flutterwave (replacing a separate Monnify patient-payment option) and Moniepoint POS. Paystack restricted access preferred. Hospitals retain their accounts; patient payment collection is separate from Zakatech subscription billing. Existing platform subscription Monnify sandbox, pricing and Enterprise branches are unchanged.
+
+Draft implements Cloud-only invoice/family/wallet external payment recording, blocks legacy shared Moniepoint/Monnify patient routes and shared merchant access (including outgoing transfers), and adds admin/proprietor self-service sandbox connection checks, password reconfirmation, encrypted hospital/provider-bound credentials, tenant RLS, audit and disconnect. Six local unit tests passed; syntax/transpilation passed; [CI](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50121799368) pending at recording. No live payments, no staging deployment, no real merchant credentials, no changes to Railway or database.
+
+**Do not merge/activate yet:** complete manual expense/payroll/procurement payout and account-validation fallbacks, review entry points, test SQL and authorization isolation, then implement provider-verified payment intents, signed webhooks, atomic idempotent ledger posting, reconciliation and live permission proof. Enforce collection-only provider access, especially Flutterwave; no unrestricted live merchant keys. Step-up MFA and key rotation required before live activation. Details: [merchant payments plan on code branch](https://github.com/zakatechsoftwares/horama-emr/blob/codex/cloud-merchant-payments-20261217/docs/cloud/MERCHANT_PAYMENTS.md). Keep Cloud text-only. No approval to change production or live Enterprise.
+
 ## 17 Dec 2026 — Claude, sign-up email verified end to end
 
 Records branch `claude/records-signup-email`. Owner-run test on staging /apply with the owner's own mailbox (`zakatechsoftware+signup1@…` and `+signup2@…`); the owner typed every code. **PR #85 is now verified end to end.**
