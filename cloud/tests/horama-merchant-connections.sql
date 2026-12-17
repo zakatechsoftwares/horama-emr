@@ -6,8 +6,12 @@ INSERT INTO cloud_emr.users(id,"staffId",email,"passwordHash","firstName","lastN
  VALUES ('ci-merchant-a','CIMA','ci-merchant-a@example.test','DISABLED-NOT-A-PASSWORD-HASH','Ada','Fictional','ADMIN',now());
 INSERT INTO cloud_core.horama_merchant_connections(provider,encrypted_credential,updated_by)
  VALUES ('PAYSTACK','v1.fictional-encrypted-a','ci-merchant-a');
+INSERT INTO cloud_core.horama_merchant_connections(provider,encrypted_credential,updated_by)
+ VALUES ('MONNIFY','v1.fictional-monnify-a','ci-merchant-a');
 INSERT INTO cloud_core.horama_merchant_connection_events(provider,action,actor_id)
  VALUES ('PAYSTACK','SANDBOX_VERIFIED','ci-merchant-a');
+INSERT INTO cloud_core.horama_merchant_connection_events(provider,action,actor_id)
+ VALUES ('MONNIFY','SANDBOX_VERIFIED','ci-merchant-a');
 SET LOCAL zakatech.hospital_id = '10000000-0000-4000-8000-000000000002';
 DO $$
 DECLARE n int;
@@ -47,3 +51,4 @@ DO $$ BEGIN
 END $$;
 ROLLBACK;
 SELECT 'PASS sandbox merchant tenant isolation';
+

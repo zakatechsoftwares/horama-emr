@@ -5,7 +5,7 @@ import prisma from "../lib/prisma";
 import { cloudMode, currentHospital } from "../lib/tenant";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { loginPausedFor, loginFailed, loginSucceeded } from "../lib/loginThrottle";
-import { encryptMerchantSecret, isMerchantProvider, merchantEncryptionKey, MerchantConnectionError, proveSandboxConnection, providers } from "../services/cloudMerchantCredentials";
+import { encryptMerchantSecret, isMerchantProvider, merchantEncryptionKey, MerchantConnectionError, proveSandboxConnection, providers, serializeMerchantCredential } from "../services/cloudMerchantCredentials";
 
 const router = Router();
 router.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
@@ -62,7 +62,7 @@ router.post("/:provider/verify",async(req:AuthRequest,res)=>{
     const key=merchantEncryptionKey();
     if (!key) return res.status(503).json({error:"Credential storage is not available"});
     const hospitalId=currentHospital()!;
-    const encrypted=encryptMerchantSecret(key,hospitalId,provider,token);
+    const encrypted=encryptMerchantSecret(key,hospitalId,provider,serializeMerchantCredential(provider,token,req.body?.reference));
     await prisma.$transaction(async(tx)=>{
       await tx.$executeRaw`INSERT INTO cloud_core.horama_merchant_connections(hospital_id,provider,encrypted_credential,updated_by)
         VALUES(${hospitalId}::uuid,${provider},${encrypted},${req.user!.id})
@@ -93,3 +93,4 @@ router.post("/:provider/disconnect",async(req:AuthRequest,res)=>{
   } catch { return res.status(503).json({error:"Unable to disconnect. You may revoke access directly with your provider."}); }
 });
 export default router;
+

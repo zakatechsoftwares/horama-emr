@@ -8,6 +8,7 @@ import { useAuthStore } from "@/store/authStore";
 const configurations = [
   {provider:"PAYSTACK", name:"Paystack", guide:"In Paystack test mode, create a restricted transactions key (read access for connection testing). Make a fictional test payment on your own dashboard and copy its reference. Do not use an sk_ master key.", dashboard:"https://dashboard.paystack.com/"},
   {provider:"FLUTTERWAVE", name:"Flutterwave",guide:"In Flutterwave test mode, obtain a sandbox secret key (FLWSECK_TEST-…) and a successful fictional NGN transaction reference. Do not supply a live key.",dashboard:"https://dashboard.flutterwave.com/"},
+  {provider:"MONNIFY",name:"Monnify",guide:"From your hospital’s Monnify sandbox dashboard, obtain a test API key (MK_TEST_…), secret and contract code. Provide a successful fictional NGN payment reference. The contract code must be checked during later checkout testing; this step verifies only the sandbox account and transaction.",dashboard:"https://app.monnify.com/"},
   {provider:"MONIEPOINT_POS",name:"Moniepoint POS",guide:"Ask Moniepoint for a sandbox API key scoped to your hospital's business and POS transaction access. Never enter your banking login, OTP or PIN.",dashboard:"https://docs.pos.moniepoint.com/"},
 ] as const;
 type Provider = typeof configurations[number]["provider"];
@@ -33,7 +34,7 @@ export function CloudMerchantConnections() {
     inFlight.current=true;setBusy(true);setMessage("");
     try{
       await api.post(endpoint+"/"+selected+"/"+operation,operation==="verify"
-        ? {credential:data.get("credential"),reference:data.get("reference"),password:data.get("password"),sandboxOnly:data.get("sandbox")==="yes"}
+        ? {credential:selected==="MONNIFY"?{apiKey:data.get("monnifyApiKey"),secretKey:data.get("monnifySecretKey"),contractCode:data.get("monnifyContractCode")}:data.get("credential"),reference:data.get("reference"),password:data.get("password"),sandboxOnly:data.get("sandbox")==="yes"}
         : {password:data.get("password")});
       setMessage(operation==="verify"?"Sandbox connection verified. No live payments have been enabled.":"Connection removed. Revoke the key in your provider dashboard too.");
       setSelected(null);
@@ -74,8 +75,17 @@ export function CloudMerchantConnections() {
       {current&&<form key={selected+operation} onSubmit={submit} style={{border:"1px solid var(--border-color)",padding:16,marginTop:12}}>
         <h3>{operation==="verify"?"Verify sandbox connection":"Disconnect"} — {current.name}</h3>
         {operation==="verify"&&<>
-          <label className="form-label" htmlFor="merchant-test-credential">Test API credential</label>
-          <input id="merchant-test-credential" name="credential" type="password" autoComplete="off" maxLength={512} required className="form-control"/>
+          {selected==="MONNIFY"?<>
+            <label className="form-label" htmlFor="monnify-test-api">Sandbox API key</label>
+            <input id="monnify-test-api" name="monnifyApiKey" type="password" autoComplete="off" maxLength={256} required className="form-control"/>
+            <label className="form-label" htmlFor="monnify-test-secret">Sandbox secret key</label>
+            <input id="monnify-test-secret" name="monnifySecretKey" type="password" autoComplete="off" maxLength={256} required className="form-control"/>
+            <label className="form-label" htmlFor="monnify-test-contract">Sandbox contract code</label>
+            <input id="monnify-test-contract" name="monnifyContractCode" inputMode="numeric" autoComplete="off" maxLength={20} required className="form-control"/>
+          </>:<>
+            <label className="form-label" htmlFor="merchant-test-credential">Test API credential</label>
+            <input id="merchant-test-credential" name="credential" type="password" autoComplete="off" maxLength={512} required className="form-control"/>
+          </>}
           {selected!=="MONIEPOINT_POS"&&<>
             <label className="form-label" htmlFor="merchant-test-reference">Successful test transaction reference</label>
             <input id="merchant-test-reference" name="reference" maxLength={128} required className="form-control" autoComplete="off"/>
@@ -93,3 +103,4 @@ export function CloudMerchantConnections() {
     </div>
   </div>;
 }
+
