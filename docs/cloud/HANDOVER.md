@@ -4,6 +4,12 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 17 Dec 2026 — ChatGPT, Cedar Vale ward review service
+
+Cloud staging only. Ada Fictional created CV-WR, Pilot inpatient ward round, CONSULTATION, simulated ₦1,000. Verified one active item after reload. Existing outpatient and delivery prices unchanged. No invoice, clinical entry, stock change, deployment or production access. Records branch `codex/cedar-ward-review-20261217`.
+
+Administrator view had no pharmacy stock listing. Next verify stock as PHA-001, then select CV-WR as DOC-001 for Zara G1 and Bisi G2. Do not duplicate services, delivery or admission. Delivery billing and newborn ID still need independent verification.
+
 ## 17 Dec 2026 — ChatGPT, Cedar Vale postnatal bed and handover
 
 Cloud staging only, records branch `codex/cedar-postnatal-g2-20261217`. NRS-001 assigned Bisi Fictional (EMR-2026-000002) to Pilot General Ward G2 on the existing postnatal admission. Zara remains in G1. Two active stays, none awaiting beds. No code, deployment, billing or production changes.
