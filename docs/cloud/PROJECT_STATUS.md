@@ -2,6 +2,10 @@
 
 Updated 16 Dec 2026, 16:40 Lagos, by Claude (handing back to ChatGPT). Staging only; no Cloud production yet.
 
+## 17 Dec 2026 — ChatGPT, Cedar Vale postnatal ward
+
+Records branch `codex/cedar-postnatal-ward-20261217`. Cloud staging fresh administrator session created Pilot Postnatal Ward and verified bed P1 available using the existing Pilot General Ward Admission tariff of ₦15,000/night. Bisi still in G2 and Zara in G1. Old doctor tab redirected to admin on navigation. Sign in as DOC-001 to transfer Bisi to Pilot Postnatal Ward, then NRS-001 to assign P1. Verify original admission, notes, medication and charges are preserved. Do not duplicate the ward or orders. No code change, deployment, payment, external communication or discharge.
+
 ## 17 Dec 2026 — ChatGPT, Cedar Vale ward rounds
 
 Records branch `codex/cedar-rounds-verified-20261217`. Cedar Vale staging DOC-001 verified post-delivery folder access for Bisi G2 and inpatient access for Zara G1. Each now has exactly one CV-WR progress note and one simulated CV-SIM-01 tablet STAT. Both MARs showed Awaiting pharmacy and Not given yet after reopening. Do not repeat orders. Bisi showed ₦0, Zara ₦100 due. The invoice service suppresses consultation charges within 72 hours of a prior qualifying line. Zara had a recent consultation. Verify invoice lines before clearance. No billing policy change. Bisi's transfer selector offered no destination. Admin needs to configure a second fictional ward and bed. Then test transfer, nurse bed assignment, medication clearance, dispensing, discharge and history. No payment, administration, transfer or discharge performed. The existing admin tab returned Insufficient permissions when creating Pilot Postnatal Ward P1 with the existing ₦15,000 nightly rate. Only Pilot General Ward exists. Sign in freshly as pilot administrator. PR #74 from codex/cedar-ward-refresh-20261217 merged into saas-platform e95b9ae, four checks passed. Railway cloud-horama-web 99d1d917 SUCCESS. Refresh medication chart and balance after submission and resolve service name for past notes. Verify immediate refresh on next legitimate test note, not by duplicating these orders.
