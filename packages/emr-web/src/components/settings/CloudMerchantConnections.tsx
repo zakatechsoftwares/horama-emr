@@ -1,0 +1,95 @@
+"use client";
+import { useState, useRef, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { hospitalCode } from "@/lib/hospital";
+import { useAuthStore } from "@/store/authStore";
+
+const configurations = [
+  {provider:"PAYSTACK", name:"Paystack", guide:"In Paystack test mode, create a restricted transactions key (read access for connection testing). Make a fictional test payment on your own dashboard and copy its reference. Do not use an sk_ master key.", dashboard:"https://dashboard.paystack.com/"},
+  {provider:"FLUTTERWAVE", name:"Flutterwave",guide:"In Flutterwave test mode, obtain a sandbox secret key (FLWSECK_TEST-…) and a successful fictional NGN transaction reference. Do not supply a live key.",dashboard:"https://dashboard.flutterwave.com/"},
+  {provider:"MONIEPOINT_POS",name:"Moniepoint POS",guide:"Ask Moniepoint for a sandbox API key scoped to your hospital's business and POS transaction access. Never enter your banking login, OTP or PIN.",dashboard:"https://docs.pos.moniepoint.com/"},
+] as const;
+type Provider = typeof configurations[number]["provider"];
+type ConnectionStatus={sandboxEnabled:boolean;liveEnabled:boolean;providers:{provider:Provider;verifiedAt:string|null}[]};
+const endpoint="/cloud/merchant-connections";
+export function CloudMerchantConnections() {
+  const user=useAuthStore(s=>s.user);
+  const [selected,setSelected]=useState<Provider|null>(null);
+  const [operation,setOperation]=useState<"verify"|"disconnect">("verify");
+  const [message,setMessage]=useState("");
+  const [busy,setBusy]=useState(false);
+  const inFlight=useRef(false);
+  const query=useQuery({
+    queryKey:["cloud-merchant-connections",hospitalCode(),user?.id],
+    queryFn:async()=>(await api.get<ConnectionStatus>(endpoint)).data,
+    retry:false
+  });
+  async function submit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!selected||inFlight.current)return;
+    const form=event.currentTarget;
+    const data=new FormData(form);
+    inFlight.current=true;setBusy(true);setMessage("");
+    try{
+      await api.post(endpoint+"/"+selected+"/"+operation,operation==="verify"
+        ? {credential:data.get("credential"),reference:data.get("reference"),password:data.get("password"),sandboxOnly:data.get("sandbox")==="yes"}
+        : {password:data.get("password")});
+      setMessage(operation==="verify"?"Sandbox connection verified. No live payments have been enabled.":"Connection removed. Revoke the key in your provider dashboard too.");
+      setSelected(null);
+      void query.refetch();
+    }catch(e:any){
+      setMessage(e?.response?.data?.error||"Connection setup failed. No payment was recorded.");
+    }finally{
+      form.reset();inFlight.current=false;setBusy(false);
+    }
+  }
+  const current=configurations.find(c=>c.provider===selected);
+  return <div style={{maxWidth:900}} className="glass animate-fade-up">
+    <div style={{padding:24}}>
+      <h2 style={{marginTop:0}}>Payment integrations</h2>
+      <p>Connect your hospital's own payment provider. Your merchant account stays under your control. Zakatech never needs your bank password, PIN or OTP.</p>
+      <div role="status" style={{padding:12,border:"1px solid var(--border-color)",marginBottom:16}}>
+        <strong>Manual payments are available</strong>
+        <p style={{marginBottom:0}}>Cash, external POS and bank transfer: independently verify receipt, then record the payment and reference. Online collections, payouts and automatic confirmation are not enabled by this sandbox setup.</p>
+      </div>
+      {query.isLoading&&<p>Loading connection settings…</p>}
+      {query.isError&&<p role="alert">Connection settings unavailable. Manual payments are unaffected.</p>}
+      {!query.data?.sandboxEnabled&&<p>Sandbox testing is not enabled by the platform yet. No credentials should be shared with support staff.</p>}
+      {configurations.map(c=>{
+        const connected=!!query.data?.providers.find(p=>p.provider===c.provider)?.verifiedAt;
+        return <section key={c.provider} style={{borderTop:"1px solid var(--border-color)",padding:"16px 0"}}>
+          <div style={{display:"flex",gap:12,justifyContent:"space-between",alignItems:"center",flexWrap:"wrap"}}>
+            <strong>{c.name}</strong>
+            <span className={connected?"badge badge-green":"badge badge-slate"}>{connected?"Sandbox verified":"Not connected"}</span>
+          </div>
+          <p style={{color:"var(--text-muted)"}}>{c.guide}</p>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            <a href={c.dashboard} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">Open provider</a>
+            <button type="button" className="btn btn-primary btn-sm" disabled={!query.data?.sandboxEnabled||busy} onClick={()=>{setSelected(c.provider);setOperation("verify");setMessage("");}}>{connected?"Replace test credential":"Test connection"}</button>
+            {connected&&<button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>{setSelected(c.provider);setOperation("disconnect");setMessage("");}}>Disconnect</button>}
+          </div>
+        </section>;
+      })}
+      {current&&<form key={selected+operation} onSubmit={submit} style={{border:"1px solid var(--border-color)",padding:16,marginTop:12}}>
+        <h3>{operation==="verify"?"Verify sandbox connection":"Disconnect"} — {current.name}</h3>
+        {operation==="verify"&&<>
+          <label className="form-label" htmlFor="merchant-test-credential">Test API credential</label>
+          <input id="merchant-test-credential" name="credential" type="password" autoComplete="off" maxLength={512} required className="form-control"/>
+          {selected!=="MONIEPOINT_POS"&&<>
+            <label className="form-label" htmlFor="merchant-test-reference">Successful test transaction reference</label>
+            <input id="merchant-test-reference" name="reference" maxLength={128} required className="form-control" autoComplete="off"/>
+          </>}
+          <label style={{display:"block",margin:"12px 0"}}><input type="checkbox" name="sandbox" value="yes" required/> I am using test credentials only. No real patient transaction will be credited.</label>
+        </>}
+        <label className="form-label" htmlFor="merchant-confirm-password">Your Zakatech administrator password (not your bank password)</label>
+        <input id="merchant-confirm-password" name="password" type="password" autoComplete="current-password" className="form-control" required maxLength={128}/>
+        <div style={{display:"flex",gap:8,marginTop:12}}>
+          <button className="btn btn-primary" type="submit" disabled={busy}>{busy?"Working…":operation==="verify"?"Verify and save test connection":"Confirm disconnect"}</button>
+          <button className="btn btn-secondary" type="button" disabled={busy} onClick={()=>setSelected(null)}>Cancel</button>
+        </div>
+      </form>}
+      {message&&<p role="status">{message}</p>}
+    </div>
+  </div>;
+}

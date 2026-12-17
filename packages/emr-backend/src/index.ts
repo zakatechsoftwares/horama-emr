@@ -12,6 +12,7 @@ import prisma, { forEachHospital, verifyTenantConnections } from "./lib/prisma";
 import { authenticate, authorize, type AuthRequest } from "./middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 import cloudAdminSetupRoutes from "./controllers/cloudAdminSetupController";
+import cloudMerchantRoutes from "./controllers/cloudMerchantController";
 import cron from "node-cron";
 
 // Routes
@@ -138,6 +139,7 @@ import { startVolusonDicomServer } from "./services/volusonDicomService";
 // Zakatech EMR Cloud: the signed-in hospital's own name, contacts and logo for screens and printouts.
 if (cloudMode) {
   app.use("/api/cloud/admin-setup", cloudAdminSetupRoutes);
+  app.use("/api/cloud/merchant-connections", cloudMerchantRoutes);
   // A hospital's own sign-in link (…/h/<code>) shows the hospital's name before anyone signs in.
   app.get("/api/cloud/hospital", async (req, res, next) => {
     try {
@@ -317,3 +319,4 @@ verifyTenantConnections().then(() => server.listen(Number(PORT), "0.0.0.0", () =
 });
 
 export default app;
+

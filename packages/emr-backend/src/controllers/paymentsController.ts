@@ -1,5 +1,6 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
+import { cloudMode } from "../lib/tenant";
 import crypto from "crypto";
 import {
   authenticate,
@@ -32,6 +33,12 @@ import {
 const paymentsInFlight = new Set<string>();
 
 const router = Router();
+// These legacy routes share an Enterprise merchant and include a manual "mark paid" bypass.
+// No patient-payment request on Cloud can reach that merchant, even if environment keys exist.
+router.use((req,res,next)=>{
+  if (cloudMode && /moniepoint|whatsapp-link/i.test(req.path)) return res.status(403).json({error:"Legacy integrated payments are disabled on Cloud. Verify payment outside the EMR and record it manually."});
+  next();
+});
 
 // Handle both GET and POST for the webhook (Monnify sends a ping when saving the URL)
 router.all("/moniepoint-webhook", async (req, res) => {
@@ -303,6 +310,12 @@ async function recordCashierPayment(req: AuthRequest, res: Response) {
         .json({ error: "invoiceId, amount, and method are required" });
     }
     
+    if (cloudMode && method === "PAYMENT_LINK") {
+      return res.status(400).json({error:"Automatic payment links are not enabled for this hospital"});
+    }
+    if (cloudMode && ["POS","BANK_TRANSFER"].includes(method) && (typeof reference !== "string" || !reference.trim() || reference.length>128)) {
+      return res.status(400).json({error:"Enter the independently verified external transaction reference"});
+    }
     if (method === "CASH" && (!reference || !reference.trim())) {
       reference = `CASH-${Date.now()}`;
     }
@@ -1287,3 +1300,4 @@ router.post(
 );
 
 export default router;
+

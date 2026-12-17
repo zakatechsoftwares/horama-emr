@@ -1,3 +1,4 @@
+import { cloudMode } from "../lib/tenant";
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
@@ -114,6 +115,7 @@ router.post(
   authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { amount, method, reference, notes } = req.body;
+    if (cloudMode && ["POS","BANK_TRANSFER"].includes(method) && (typeof reference !== "string" || !reference.trim() || reference.length>128)) return res.status(400).json({error:"Enter the verified external transaction reference"});
     if (!amount || amount <= 0) return res.status(400).json({ error: "Invalid deposit amount" });
     
     try {
@@ -160,3 +162,4 @@ router.get(
 );
 
 export default router;
+

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CLOUD } from "@/lib/hospital";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
@@ -59,6 +60,7 @@ export function FamilyAccountsPage() {
   });
 
   const [payMethod, setPayMethod] = useState("CASH");
+  const [externalReference,setExternalReference]=useState("");
   const [moniepointLink, setMoniepointLink] = useState("");
   const [dynamicAccount, setDynamicAccount] = useState<{ bankName: string; accountName: string; accountNumber: string, transactionRef?: string } | null>(null);
 
@@ -81,6 +83,8 @@ export function FamilyAccountsPage() {
 
   const openDeposit = (f: FamilyProfile) => {
     setDepositFamily(f);
+    setExternalReference("");
+    if(CLOUD) setPayMethod("CASH");
     setAmount("");
     setError("");
     setMoniepointLink("");
@@ -96,14 +100,15 @@ export function FamilyAccountsPage() {
     setDynamicAccount(null);
 
     try {
-      if (payMethod === "CASH") {
+      if (payMethod === "CASH" || (CLOUD && ["POS","BANK_TRANSFER"].includes(payMethod))) {
+        if(CLOUD&&payMethod!=="CASH"&&!externalReference.trim()){setError("Enter the independently verified transaction reference");return;}
         await api.post(`/family/${depositFamily.id}/deposit`, {
           amount: parseFloat(amount),
-          method: "CASH",
-          reference: `CASH-${Date.now()}`,
-          notes: "Cash Deposit",
+          method: CLOUD ? payMethod : "CASH",
+          reference: CLOUD && payMethod!=="CASH" ? externalReference.trim() : `CASH-${Date.now()}`,
+          notes: CLOUD && payMethod!=="CASH" ? "Verified external "+payMethod+" deposit" : "Cash Deposit",
         });
-        toast.success("Cash deposit recorded successfully");
+        toast.success(CLOUD ? "Deposit recorded successfully" : "Cash deposit recorded successfully");
         qc.invalidateQueries({ queryKey: ["family-profiles"] });
         setDepositFamily(null);
       } else if (payMethod === "POS") {
@@ -187,10 +192,11 @@ export function FamilyAccountsPage() {
                 <label className="form-label">Deposit Method</label>
                 <SearchableSelect className="form-control" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
                   <option value="CASH">💵 Cash</option>
-                  <option value="POS">💳 Moniepoint POS</option>
-                  <option value="BANK_TRANSFER">🏦 Moniepoint Bank Transfer</option>
-                  <option value="PAYMENT_LINK">🔗 Moniepoint Payment Link</option>
+                  <option value="POS">{CLOUD ? "External POS (received)" : "💳 Moniepoint POS"}</option>
+                  <option value="BANK_TRANSFER">{CLOUD ? "Bank transfer (received)" : "🏦 Moniepoint Bank Transfer"}</option>
+                  {!CLOUD && <option value="PAYMENT_LINK">🔗 Moniepoint Payment Link</option>}
                 </SearchableSelect>
+                {CLOUD && payMethod!=="CASH" && <><label className="form-label">Verified transaction reference</label><input className="form-control" value={externalReference} onChange={e=>setExternalReference(e.target.value)} required maxLength={128}/></>}
               </div>
             </div>
 
@@ -213,9 +219,9 @@ export function FamilyAccountsPage() {
 
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <button type="submit" className="btn btn-primary" disabled={saving || !amount}>
-                {saving ? "Processing..." : payMethod === "CASH" ? "💵 Record Cash Deposit" : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : "🔗 Generate Payment Link"}
+                {saving ? "Processing..." : CLOUD ? "Record verified deposit" : payMethod === "CASH" ? "💵 Record Cash Deposit" : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : "🔗 Generate Payment Link"}
               </button>
-              <button type="button" className="btn btn-primary" style={{ background: "var(--green-600)", borderColor: "var(--green-500)" }} onClick={async () => {
+              {!CLOUD && <button type="button" className="btn btn-primary" style={{ background: "var(--green-600)", borderColor: "var(--green-500)" }} onClick={async () => {
                 if (!depositFamily?.contactPhone) {
                   toast("Family does not have a contact phone number registered.");
                   return;
@@ -239,7 +245,7 @@ export function FamilyAccountsPage() {
                 }
               }} disabled={saving || !amount}>
                 {saving ? "Sending..." : "💬 Send Link via WhatsApp"}
-              </button>
+              </button>}
               <button type="button" className="btn btn-secondary" onClick={() => setDepositFamily(null)}>Cancel</button>
             </div>
           </form>
@@ -383,3 +389,4 @@ export function FamilyAccountsPage() {
     </>
   );
 }
+
