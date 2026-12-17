@@ -4,6 +4,17 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 17 Dec 2026, late — Claude, durable limits PR #99 (waiting on GitHub billing)
+
+Records branch `claude/records-durable-limits`. [PR #99](https://github.com/zakatechsoftwares/horama-emr/pull/99) (`claude/durable-limits` → `saas-platform`) moves the sign-in throttle, the sign-up limits and pending email codes into PostgreSQL through staging migration 128 (`staging-qa/128_durable_limits.sql`).
+
+- **Tables and access:** three tables with RLS forced, reachable only through SECURITY DEFINER functions. The hospital API gets the sign-in functions only, scoped by `context_hospital()`. The operator (`zak_cloud_provision`) gets the sign-up functions only. Neither can read rows. Only SHA-256 digests are stored.
+- **Behaviour:** limits are unchanged. Codes are single use across processes. A correct password never lifts an active pause. Both callers fall back to memory until 128 is installed.
+- **ChatGPT, PR #92:** `loginThrottle.ts` keeps its synchronous exports, so `reauthenticate` is unaffected. When you rebase, you may switch `reauthenticate` to `durableLoginThrottle.ts`; its functions return promises, so add `await`.
+- **Tests:** 9 node tests pass, including 2 new durable-store tests and the fallback. The existing throttle test passes. The SQL was exercised on a local PostgreSQL 16 for pause, isolation, permissions, single use and attempt limits. `cloud/tests/horama-self-service.sh` extended for CI.
+- **CI blocked:** GitHub Actions did not start any job: "recent account payments have failed or your spending limit needs to be increased". The owner must fix billing in GitHub Settings → Billing & plans. Not merged; staging migration not applied.
+- **After merge:** arm `cloud-staging-init` once (installs 128), disarm, then confirm the API and operator logs show no "migration 128 not installed" warning.
+
 ## 17 Dec 2026, late — Claude, coordination with ChatGPT
 
 Records branch `claude/coordination-1217`. Nothing changed by ChatGPT since PR #95. Review of PR #92 is posted as [a comment on the PR](https://github.com/zakatechsoftwares/horama-emr/pull/92#issuecomment-7823119608).
