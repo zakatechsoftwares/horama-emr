@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 17 Dec 2026 — ChatGPT, Cedar Vale cash receipt verification
+
+Records branch `codex/cedar-cash-receipt-20261217`. Cloud staging CSH-001 recorded the authorized ₦100 simulated cash payment once on Zara Fictional’s INV-2026-000006 for one simulation-only tablet. Receipt REC-2026-000004 and invoice fully paid confirmed. Inpatient list rechecked. Zara G1 ₦15,100 billed/paid and ₦0 due. Bisi P1 ₦11,100 billed, ₦0 cash paid and ₦0 due after HMO approvals. Next PHA-001 verify both orders and dispense only outstanding simulation quantities. Recheck any recalculated ward fees at discharge. No deployment, real payment, medication administration or discharge.
+
 ## 17 Dec 2026 — ChatGPT, Cedar Vale medication review
 
 Records branch `codex/cedar-billing-confirmed-20261217`. REC-001 reopened Bisi Fictional’s cleared invoice INV-2026-000005. Both the ₦100 simulated placebo and ₦1,000 ward round are APPROVED under PILOT-SIM-000005. Invoice shows PAID, no external messages. No repeat review needed. Zara’s simulated ₦100 cash payment is owner-approved, awaiting CSH-001 sign-in. Verify the invoice before payment and check both inpatient balances before dispensing. No deployment, real payment, medication administration or discharge.
