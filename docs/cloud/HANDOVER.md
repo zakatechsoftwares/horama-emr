@@ -4,6 +4,13 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 17 Dec 2026 — ChatGPT, include Monnify as fourth hospital payment provider
+
+Owner revised the previous decision: retain **Monnify**, alongside Paystack, Flutterwave and Moniepoint POS. This supersedes the earlier exclusion of a separate Monnify patient payment option. [Draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), ChatGPT-owned `codex/cloud-merchant-payments-20261217`, now at `0b600e5`. Sandbox login with hospital-specific API key and secret on fixed sandbox origin; read-only successful test transaction proof, encrypted contract code (association not yet checked until checkout), tenant isolation, disconnect and audit. No shared Zakatech credentials, no live funds or disbursement access. Existing platform subscription Monnify and Enterprise integrations remain unchanged.
+
+All four CI jobs on the previous commit passed. Ten local unit tests and TS/TSX syntax transpilation passed after adding Monnify; new full CI pending. No merge to SaaS, no staging deployment, no real merchant keys or provider calls. All prior live activation, webhook, ledger, manual expense/payroll and security gates remain. Monnify must have provider-enforced disbursements disabled and verified contract association before any live collections. Claude should avoid this active Codex branch until handover.
+
+
 ## 17 Dec 2026 — ChatGPT, tenant-owned hospital payment integration
 
 Records branch `codex/records-merchant-payments-20261217`. Code: [draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), `codex/cloud-merchant-payments-20261217` at `e5da914` targeting `saas-platform`. ChatGPT owns this feature branch; Claude should avoid editing it until explicitly handed over. Claude's existing registration work and the completed clinical rehearsal are not repeated.

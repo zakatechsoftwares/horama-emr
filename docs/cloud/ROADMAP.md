@@ -26,6 +26,6 @@ Agreed order (owner, Claude, ChatGPT — 15 Dec 2026). Tick items in `PROJECT_ST
 8. **Production** — separate Cloud production environment, own domain (e.g. `app.<domain>/h/<code>`),
    monitoring, then one real pilot hospital before wider release.
 
-9. **Tenant-owned hospital payments** — owner approved 17 Dec: Paystack, Flutterwave and Moniepoint POS; manual cash/transfer/external POS default; no shared merchant funds or payout permissions. [Draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92) introduces sandbox connection setup and legacy isolation; review, financial workflow fallbacks, automated payment intents, signed webhooks, live provider permissions and security tests remain open. Keep separate from Cloud subscription billing; see HANDOVER.md.
+9. **Tenant-owned hospital payments** — owner approved 17 Dec: Paystack, Flutterwave, Moniepoint POS and Monnify (fourth provider added by owner 17 Dec); manual cash/transfer/external POS default; no shared merchant funds or payout permissions. [Draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92) introduces sandbox connection setup for all four providers and legacy isolation; review, financial workflow fallbacks, automated payment intents, signed webhooks, live provider permissions and security tests remain open. Keep separate from Cloud subscription billing; see HANDOVER.md.
 
 Enterprise hospitals (Horama) continue unchanged throughout.
