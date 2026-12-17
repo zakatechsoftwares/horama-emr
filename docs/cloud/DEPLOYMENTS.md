@@ -2,6 +2,10 @@
 
 Updated 16 Dec 2026, 06:30 Lagos, by Claude. Values of secrets are never recorded here.
 
+## 17 Dec 2026 — ChatGPT, Cedar Vale P1 and doctor list
+
+Records branch `codex/cedar-p1-20261217`. Cedar Vale Cloud staging NRS-001 assigned Bisi Fictional to Pilot Postnatal Ward P1. Verified G2 available without moving Zara from G1, two active admissions and zero awaiting beds. Bisi retained the same admission ID and 16 Dec admission date, nursing observations, ward plan and one simulation-only placebo order awaiting pharmacy. Do not repeat the transfer or prescription. PHA-001 verified both prescriptions at 0/1 and 4 tablets in stock. Bisi’s ₦100 pharmacy item locked pending HMO authorization. Zara’s ₦100 unpaid invoice triggered a debt warning despite enabled dispense buttons. Neither dispensed. PR #78 from codex/cedar-doctor-bed-queue-20261217 merged into saas-platform 71f642f. Railway cloud-horama-web 84e7b946 SUCCESS. Active and awaiting-bed admissions now listed separately by count on the doctor inpatient page. The separate portal retains its active-only view. Updated reference and adaptation after initial build failure. All four checks passed. Verify waiting row during next transfer. Next confirm permission for both simulated billing actions, verify Bisi’s medication at REC-001 and Zara’s bill at CSH-001 before dispensing. No payment, medication administration or discharge.
+
 ## 17 Dec 2026 — ChatGPT, Cedar Vale transfer
 
 Records branch `codex/cedar-transfer-20261217`. Cloud staging DOC-001 transferred Bisi Fictional from G2 to Pilot Postnatal Ward. Reopened same admission via browser history and verified original date, one ward note, one simulation-only prescription awaiting pharmacy, and ₦0 displayed. Doctor list filters ACTIVE only so Bisi disappeared during PENDING_BED_ASSIGNMENT. Verify return after assignment. Do not repeat the transfer or prescription. Latest active session still DOC-001 with only Zara G1 on My Inpatients. Next sign in as NRS-001, check current bed before assigning P1 and verify G2 released. No code change, deployment, payment, medication administration or discharge.
