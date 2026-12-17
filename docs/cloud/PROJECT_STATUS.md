@@ -4,6 +4,10 @@ Updated 16 Dec 2026, 16:40 Lagos, by Claude (handing back to ChatGPT). Staging o
 
 ## 17 Dec 2026 — ChatGPT, Cedar Vale HMO review
 
+Records branch `codex/cedar-hmo-verified-20261217`. Cloud staging REC-001 confirmed one cleared invoice and zero pending. Bisi Fictional INV-2026-000004 reopened with encounter link intact, one ₦10,000 delivery line APPROVED under PILOT-SIM-000004, invoice PAID. Do not resubmit. CSH-001 must still verify the inpatient summary counts that charge once and shows ₦0 patient responsibility for it before discharge testing. No code change, deployment, manual payment, external communication or discharge.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale HMO review
+
 Records branch `codex/cedar-hmo-review-20261217`. Owner approved simulation only. REC-001 selected Approve for Bisi Fictional INV-2026-000004, one linked ₦10,000 delivery, entered PILOT-SIM-000004 and attempted submission once. Browser timed out during confirmation. Result unknown. Check the existing prompt and HMO Desk status before any retry. Verify CSH-001 sees one covered charge with zero patient liability before discharge testing. No code change, deployment, payment, external communication or discharge.
 
 ## 17 Dec 2026 — ChatGPT, Cedar Vale delivery invoice repair verified
