@@ -4,6 +4,16 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 17 Dec 2026 — Claude, PR #85 merged and registration hardening
+
+Records branch `claude/records-pr85`. Took over [PR #85](https://github.com/zakatechsoftwares/horama-emr/pull/85) and merged it into `saas-platform` at d737153 after review and green checks. The cloud-operator deployment succeeded. /apply now requires the eight-digit email code before any trial or lookalike review exists. No CAPTCHA. Staff sign-in unchanged. Cloud stays text-only.
+
+1. **Intermittent HTTP 500 resolved.** [PR #87](https://github.com/zakatechsoftwares/horama-emr/pull/87) merged at 4bde401. The sanitized error category showed Prisma P2028: no pooled connection within the 5-second wait under twelve concurrent tenant transactions. Pools are now 5 (auth), 10 (runtime) and 10 (clinical) connections with a 20-second pool timeout, the transaction wait is 15 seconds, and P2028 returns a retryable 503 instead of 500. Tenant and response assertions unchanged. Isolation then passed three runs in a row.
+2. **Refresh tokens hashed on Cloud.** [PR #89](https://github.com/zakatechsoftwares/horama-emr/pull/89) merged at 53b3e2d. Cloud stores a SHA-256 fingerprint of each refresh token. Existing plaintext sessions keep working until they next rotate. Enterprise storage unchanged. Payment links stay plaintext (accepted risk: a link only pays its own amount and the banner reissues the same link).
+3. **Proxy boundary confirmed.** [PR #88](https://github.com/zakatechsoftwares/horama-emr/pull/88) merged at 2022a84 adds `PROXY_CHECK=on` to cloud-staging-init. Run on staging (deployment bdbabe80): 41 invalid /apply posts each with a different client-supplied X-Real-IP and X-Forwarded-For gave 40 × 400 then 429 on request 41. Railway replaces the client address, so the per-source limits cannot be dodged by spoofing headers. The job was disarmed afterwards (DB_PASS=disarmed, PROXY_CHECK empty, deploy skipped).
+
+Still open for registration: real delivery of the verification email to an authorized fictional mailbox, with the owner entering the code (needs a browser session). During that test confirm no hospital exists before verification, the code works once, duplicate review and the separate password setup email. Sign-in throttle, sign-up limits and pending codes are still in memory: keep one operator and API replica, and move them to shared storage before scaling. No production change, live payment or Enterprise change.
+
 ## 17 Dec 2026 — ChatGPT, Cloud handover to Claude
 
 Records branch `codex/cloud-claude-handoff-20261217`. Claude can take over [PR #85](https://github.com/zakatechsoftwares/horama-emr/pull/85) on `codex/cloud-email-first-20261217` at b7d70d7 targeting `saas-platform`. ChatGPT has stopped editing that branch. **Open, unmerged and not deployed.** Owner chose email verification, rate limiting, duplicate detection and monitoring without CAPTCHA. Keep staff login unchanged. Read ROADMAP.md and LAUNCH_READINESS.md. Do not repeat the Cedar Vale role walkthrough or change Enterprise.
