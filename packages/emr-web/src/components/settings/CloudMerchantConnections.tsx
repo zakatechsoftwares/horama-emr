@@ -1,4 +1,5 @@
 "use client";
+import { CloudMerchantSandbox } from "./CloudMerchantSandbox";
 import { useState, useRef, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -6,13 +7,13 @@ import { hospitalCode } from "@/lib/hospital";
 import { useAuthStore } from "@/store/authStore";
 
 const configurations = [
-  {provider:"PAYSTACK", name:"Paystack", guide:"In Paystack test mode, create a restricted transactions key (read access for connection testing). Make a fictional test payment on your own dashboard and copy its reference. Do not use an sk_ master key.", dashboard:"https://dashboard.paystack.com/"},
+  {provider:"PAYSTACK", name:"Paystack", guide:"In Paystack test mode, create a restricted transactions key (read access for connection testing, initialize access for sandbox checkout). Make a fictional test payment on your own dashboard and copy its reference. Do not use an sk_ master key.", dashboard:"https://dashboard.paystack.com/"},
   {provider:"FLUTTERWAVE", name:"Flutterwave",guide:"In Flutterwave test mode, obtain a sandbox secret key (FLWSECK_TEST-…) and a successful fictional NGN transaction reference. Do not supply a live key.",dashboard:"https://dashboard.flutterwave.com/"},
   {provider:"MONNIFY",name:"Monnify",guide:"From your hospital’s Monnify sandbox dashboard, obtain a test API key (MK_TEST_…), secret and contract code. Provide a successful fictional NGN payment reference. The contract code must be checked during later checkout testing; this step verifies only the sandbox account and transaction.",dashboard:"https://app.monnify.com/"},
   {provider:"MONIEPOINT_POS",name:"Moniepoint POS",guide:"Ask Moniepoint for a sandbox API key scoped to your hospital's business and POS transaction access. Never enter your banking login, OTP or PIN.",dashboard:"https://docs.pos.moniepoint.com/"},
 ] as const;
 type Provider = typeof configurations[number]["provider"];
-type ConnectionStatus={sandboxEnabled:boolean;liveEnabled:boolean;providers:{provider:Provider;verifiedAt:string|null}[]};
+type ConnectionStatus={sandboxEnabled:boolean;checkoutEnabled:boolean;liveEnabled:boolean;providers:{provider:Provider;verifiedAt:string|null}[]};
 const endpoint="/cloud/merchant-connections";
 export function CloudMerchantConnections() {
   const user=useAuthStore(s=>s.user);
@@ -100,6 +101,7 @@ export function CloudMerchantConnections() {
         </div>
       </form>}
       {message&&<p role="status">{message}</p>}
+      {query.data&&<CloudMerchantSandbox enabled={query.data.checkoutEnabled} connected={query.data.providers.filter(p=>p.verifiedAt).map(p=>p.provider)}/>}
     </div>
   </div>;
 }

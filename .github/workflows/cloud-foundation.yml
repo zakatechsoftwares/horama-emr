@@ -45,7 +45,7 @@ jobs:
         run: |
           node --experimental-strip-types cloud/tests/access-policy.mjs
           node --experimental-strip-types cloud/tests/login-throttle.mjs
-          node --experimental-strip-types --test cloud/tests/merchant-connections.mjs
+          node --experimental-strip-types --test cloud/tests/merchant-connections.mjs cloud/tests/merchant-checkout.mjs
       - run: npm ci
       - run: node cloud/tests/operator-google.cjs
       - run: node cloud/tests/pilot-email.cjs
@@ -946,6 +946,8 @@ jobs:
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-admin-setup.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/126_horama_merchant_connections.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-merchant-connections.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/127_horama_merchant_sandbox_checkout.sql
+          PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-merchant-checkout.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/119_horama_draft_check.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/120_horama_access.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-access.sql

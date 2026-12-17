@@ -118,6 +118,6 @@
   "cloud/sql/120_horama_access.sql",
   "cloud/sql/123_horama_plan.sql",
   "cloud/sql/124_horama_administration.sql",
-  "cloud/sql/126_horama_merchant_connections.sql"
+  "cloud/sql/126_horama_merchant_connections.sql",
+  "cloud/sql/127_horama_merchant_sandbox_checkout.sql"
 ]
-

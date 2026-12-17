@@ -45,7 +45,9 @@ function monnifyCredentials(value: unknown): MonnifyCredentials {
 }
 export function serializeMerchantCredential(provider: MerchantProvider, value: unknown, ref: unknown): string {
   if(provider==="MONNIFY") return JSON.stringify(monnifyCredentials(value));
-  return validateCredential(provider,value,ref).credential;
+  const checked=validateCredential(provider,value,ref);
+  if(provider==="PAYSTACK") return JSON.stringify({key:checked.credential,proofReference:checked.reference});
+  return checked.credential;
 }
 async function proveMonnifySandbox(credential: unknown, reference: unknown, request: typeof fetch) {
   const {apiKey,secretKey}=monnifyCredentials(credential);
