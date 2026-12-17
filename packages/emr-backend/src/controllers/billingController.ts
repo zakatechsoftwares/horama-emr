@@ -766,7 +766,7 @@ router.get(
       const allInvoices: any[] = [];
 
       const initialEnc = adm.encounterId ? initialEncounterMap.get(adm.encounterId) : null;
-      const allEncounters = [...adm.progressNotes];
+      const allEncounters = adm.progressNotes.filter(e => e.id !== initialEnc?.id);
       if (initialEnc) {
         allEncounters.push(initialEnc);
       }

@@ -104,3 +104,32 @@ async function call(path,body,controller=router) {
   }
  }
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+const {deliveryEncounter,attachLegacy}=require('../dist/services/deliveryBilling');
+(async()=>{
+  const time=new Date(),admission={id:'stay',patientId:'mother',status:'ACTIVE',encounterId:'initial'};
+  const guide={id:'guide',deliveryTime:time,admission};
+  const writes=[];
+  const tx={
+    admission:{findFirst:()=>admission},
+    encounter:{findFirst:()=>({id:'initial'}),create:({data})=>{assert.equal(data.admissionId,'stay');return {id:'separate'}}},
+    labourRecord:{findMany:()=>[guide]},
+    invoice:{
+      findFirst:()=>({patientId:'mother',createdAt:time,lines:[{quantity:1,approvalStatus:'PENDING',service:{category:'LABOUR'}}]}),
+      findMany:()=>[{id:'bill'}],
+      updateMany:({where,data})=>{assert.equal(where.encounterId,null);writes.push(data);return {count:1}}
+    },
+    auditLog:{create:({data})=>writes.push(data.action)}
+  };
+  assert.equal(await deliveryEncounter(tx,'mother','stay','actor'),'initial');
+  assert.equal(await attachLegacy(tx,'bill','other','actor'),false);
+  assert.equal(await attachLegacy(tx,'bill','stay','actor'),true);
+  assert.deepEqual(writes,[{encounterId:'initial'},'DELIVERY_INVOICE_LINKED']);
+  tx.invoice.findMany=()=>[{id:'bill'},{id:'second'}];
+  assert.equal(await attachLegacy(tx,'bill','stay','actor'),false);
+  tx.invoice.findMany=()=>[{id:'bill'}];
+  tx.encounter.findFirst=()=>null;
+  assert.equal(await attachLegacy(tx,'bill','stay','actor'),false);
+  assert.equal(await deliveryEncounter(tx,'mother','stay','actor'),'separate');
+  assert.equal(writes.length,2);
+})().catch(e=>{console.error(e);process.exitCode=1});

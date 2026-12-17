@@ -1,3 +1,4 @@
+import { deliveryEncounter } from "../services/deliveryBilling";
 import { Router, Request, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize } from "../middleware/authMiddleware";
@@ -345,7 +346,7 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
     }
 
     if (!labourRecordId || !patientId) return res.status(400).json({error:"Patient and guide required"});
-    const createdDeliveries = await prisma.$transaction(async tx => {
+    const result = await prisma.$transaction(async tx => {
       const guide = await tx.labourRecord.findFirst({where:{id:labourRecordId,patientId,status:"ACTIVE"}});
       if (!guide) return null;
       // Older guides did not store admissionId. Only attach an unambiguous current stay.
@@ -413,9 +414,9 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
       createdDeliveries.push(delivery);
     }
 
-      return createdDeliveries;
+      return {createdDeliveries,admissionId};
     }, {isolationLevel:"Serializable"});
-    if (!createdDeliveries) return res.status(409).json({error:"Guide closed or patient mismatch"});
+    if (!result) return res.status(409).json({error:"Guide closed or patient mismatch"});
     // An active theater case already bills the surgery for this labour (see theaterController's
     // POST /cases), so the delivery must not add a second procedure charge on top of it.
     const hasActiveTheaterCase = !!(await prisma.theaterCase.findFirst({
@@ -447,9 +448,12 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
           const isFamilyDeferred = patient.paymentType === "FAMILY_DEFERRED";
           const isDeferredType = isFamilyDeferred || patient.paymentType === "CORPORATE_DEFERRED";
 
-          const newInvoice = await prisma.invoice.create({
+          const newInvoice = await prisma.$transaction(async tx => {
+            const encounterId = await deliveryEncounter(tx, patientId, result.admissionId, user.id);
+            return tx.invoice.create({
             data: {
               invoiceNo,
+              encounterId,
               patientId: patient.id,
               status: "DRAFT",
               paymentType: patient.paymentType,
@@ -471,7 +475,8 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
                 ]
               }
             }
-          });
+            });
+          }, {isolationLevel:"Serializable"});
 
           if (isDeferredType) {
             await chargeDeferredAccount(patient, Number(price), {
@@ -507,7 +512,7 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
     }
 
     wsManager.broadcast(NotificationType.LABOUR_UPDATE, { action: "DELIVERY_RECORDED", recordId: labourRecordId });
-    res.status(201).json(createdDeliveries);
+    res.status(201).json(result.createdDeliveries);
   } catch (err: any) {
     console.error(err);
     res.status(400).json({ error: err.message });
