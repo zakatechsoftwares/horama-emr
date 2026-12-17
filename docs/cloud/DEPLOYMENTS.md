@@ -2,6 +2,14 @@
 
 Updated 17 Dec 2026 by Claude. Values of secrets are never recorded here.
 
+## 17 Dec 2026, late — ChatGPT, sandbox merchant notifications
+
+Active code branch `codex/cloud-merchant-payments-20261217`, [draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), head `8e541f6`. Previous checkout commit `4a742b5` passed all four CI jobs. Current increment: 27/27 local mocked tests plus TS/TSX syntax checks pass. Added actual restricted PostgreSQL/Prisma and loopback HTTP rehearsal with mocked providers; **not yet run** because the first Actions run failed before any steps (same billing blocker Claude documented). Rerun after billing is corrected.
+
+Sandbox-only notification endpoints for Paystack (separate timestamped HMAC secret), Monnify (sandbox HMAC), Flutterwave (V3 shared verif-hash + mandatory provider re-query). Admin password-confirmed encrypted endpoint configuration/rotation/revoke and audit, current credential/endpoint generation checks, independent exact transaction verification and atomic test receipt provenance; no clinical posting. Migration **129** reserved for this branch; Claude's PR #99 owns 128, so rebase and reconcile migration list/CI when both reviewed. Preserve Claude's durable throttle work; switch merchant reauth after merge. Reviewed Claude's PR #92 comment: expense/bulk/payroll manual paid-outside reference path and Moniepoint sandbox terminal proof still open.
+
+Railway read-only inspection: staging healthy and all Cloud app services remain on `saas-platform`, no hospital merchant sandbox flags configured. No provider credentials available for isolated test account, no deployment/mutations, no real provider calls and no live funds or patient postings. Do not reuse the platform subscription Monnify account. Continue with isolated test deployment/actual sandbox callbacks when the owner can securely configure provider test accounts; real posting with clinical ledger/queue/HMO, permission proof/MFA, refunds/reversals, settlement and finance fallbacks remain gates. Cloud text-only and Enterprise untouched. Keep feature branch ChatGPT-owned, no parallel edits until handover.
+
 ## 17 Dec 2026 — ChatGPT, sandbox checkout and reconciliation increment
 
 Records branch `codex/records-merchant-checkout-20261217`. Active code branch `codex/cloud-merchant-payments-20261217`, [draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), commit `4a742b5`. All four CI checks passed for the preceding four-provider connection commit `0b600e5`. New commit: 21 mocked tests passed and syntax checks passed; [remote CI](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50144665010) running at recording.
