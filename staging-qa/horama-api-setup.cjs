@@ -26,6 +26,12 @@ function psql(input,vars={}){
 if(psql("SELECT current_database()='zakatech_cloud_staging' AND to_regprocedure('cloud_core.any_staff()') IS NOT NULL")!=="t")throw Error("Reviewed Cloud database is required");
 if(psql(`SELECT count(*) FROM cloud_core.hospitals WHERE id='${demo}' AND slug='zakatech-demo' AND status='ACTIVE'`)!=="1")throw Error("Demo hospital not found");
 
+// PROXY_CHECK=on: check that Railway's edge overwrites X-Real-IP for the operator's sign-up limits; nothing else.
+if(env.PROXY_CHECK==="on"){
+ require("/app/proxy-check.cjs")().then(()=>process.exit(0),e=>{console.error(e.message);process.exit(1)});
+ return;
+}
+
 // RESTORE_DRILL=on: back up staging and restore it into a separate throwaway database, compare, drop; nothing else.
 if(env.RESTORE_DRILL==="on"){
  require("/app/restore-drill.cjs")();
