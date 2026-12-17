@@ -201,7 +201,7 @@ export default function DoctorWardRoundPage() {
   });
 
   // Fetch inpatient billing summary for cumulative bill
-  const { data: billingSummary } = useQuery({
+  const { data: billingSummary, refetch: refetchBillingSummary } = useQuery({
     queryKey: ["inpatient-summary", admission?.patientId],
     queryFn: () => api.get(`/billing/inpatient-summary?patientId=${admission.patientId}`).then(r => r.data),
     enabled: !!admission?.patientId,
@@ -634,7 +634,7 @@ export default function DoctorWardRoundPage() {
       setCurrentProcId("");
       setNoteTab(0);
 
-      refetchRounds();
+      await Promise.all([refetchRounds(), refetchPrescriptions(), refetchBillingSummary()]);
       setActiveTab("history");
     } catch (err: any) {
       toast.error(err.response?.data?.error || err.message || "Failed to save progress note");
@@ -1287,7 +1287,7 @@ export default function DoctorWardRoundPage() {
               <div key={round.id} className="glass" style={{ padding: 24 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--border-color)", paddingBottom: 12, marginBottom: 16 }}>
                   <div>
-                    <h3 style={{ margin: 0, fontSize: "1.1rem", color: "var(--teal-400)" }}>{round.reviewType}</h3>
+                    <h3 style={{ margin: 0, fontSize: "1.1rem", color: "var(--teal-400)" }}>{services.find((service: any) => service.id === round.reviewType)?.name || round.reviewType}</h3>
                     <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>By Dr. {(round.doctor ? round.doctor.firstName + ' ' + round.doctor.lastName : '')} {round.consultant ? `(Consultant: ${round.consultant})` : ""}</div>
                   </div>
                   <div style={{ textAlign: "right" }}>
