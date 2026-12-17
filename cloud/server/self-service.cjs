@@ -14,7 +14,7 @@ const day=v=>v?new Date(v).toLocaleDateString('en-GB',{timeZone:'Africa/Lagos',d
 const TOKEN=/^\/pay\/([a-f0-9]{64})(\/checkout|\/done)?\/?$/;
 
 function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=console,verificationOptions={}}){
- const signup = require('./signup-verification.cjs').signupVerification({...verificationOptions,log});
+ const signup = require('./signup-verification.cjs').signupVerification({db:provision,...verificationOptions,log});
  const one=async q=>(await q)[0]?.result;
  const view=t=>one(provision.$queryRaw`SELECT cloud_core.horama_pay_view(${t}) AS result`);
 
@@ -83,7 +83,7 @@ function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=consol
      code==='53400'?'<h1>Too many sign-ups right now</h1><p>Please try again in an hour.</p>':'<h1>Check the details</h1><p>Some details were not accepted. Check them and try again.</p><a href="/apply">Back</a>',400);
    }
    if(made.lookalike){
-    const keep=signup.review(verified.fields);
+    const keep=await signup.review(verified.fields);
     const existing=signInOrigin+'/h/'+made.slug;
     return page('<h1>This looks like a hospital already on Zakatech EMR</h1><p><strong>'+escape(made.hospital)+'</strong> is already registered'+(made.ownerHint?', owned by <strong>'+escape(made.ownerHint)+'</strong>':'')+'.</p>'+
      '<p>A hospital’s records stay with the email it first registered with. If this is your hospital, sign in with that email to continue where you left off — a new sign-up would start empty.</p>'+

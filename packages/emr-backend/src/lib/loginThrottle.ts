@@ -3,8 +3,8 @@
 //   sign-in is paused for 15 minutes. A correct password clears the count.
 // - Per hospital: after 100 wrong passwords within 15 minutes (guessing across many accounts),
 //   sign-in for that hospital is paused for 5 minutes.
-// Counts are kept in memory on each server instance (enough for one replica; use a shared store
-// before running several). Not used in the single-hospital Enterprise build.
+// In-memory counts: the fallback when migration 128 is missing (see durableLoginThrottle.ts, used by sign-in),
+// and still used directly by other callers. Not used in the single-hospital Enterprise build.
 type Window = { count: number; since: number; until: number };
 const ACCOUNT_LIMIT = 5, HOSPITAL_LIMIT = 100, WINDOW_MS = 15 * 60_000;
 const ACCOUNT_PAUSE_MS = 15 * 60_000, HOSPITAL_PAUSE_MS = 5 * 60_000;
