@@ -2,6 +2,10 @@
 
 Updated 16 Dec 2026, 06:30 Lagos, by Claude. Values of secrets are never recorded here.
 
+## 17 Dec 2026 — ChatGPT, Cedar Vale pharmacy verification
+
+Records branch `codex/cedar-stock-verified-20261217`. Cloud staging PHA-001 verified one active formulary item, Pilot placebo - simulation only (CV-SIM-01), ₦100 per unit, 4 in shop and 5 in store. No active stock alerts. No stock changes or dispensing. Next DOC-001 to check ward rounds for Zara G1 and Bisi G2 using CV-WR and the simulation item only. Recheck balances after charges and before discharge. No code change, deployment, payment, external communication or discharge.
+
 ## 17 Dec 2026 — ChatGPT, Cedar Vale cashier verification
 
 Records branch `codex/cedar-cashier-verified-20261217`. Cloud staging CSH-001 verified Bisi Fictional in G2. Total billed ₦10,000, total paid ₦0, cumulative balance ₦0. Exactly one invoice INV-2026-000004, balance due ₦0, Cleared for Ward. HMO approval confirmed earlier. Cashier type shows Ward Round for this delivery invoice. Investigate display classification separately. Zara G1 showed ₦15,000 billed and paid, zero balance. Next check pharmacy stock as PHA-001 before ward prescriptions, transfer and repeat clearance before discharge. No code change, deployment, payment, external communication or discharge.
