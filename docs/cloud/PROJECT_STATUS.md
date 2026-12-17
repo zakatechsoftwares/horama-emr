@@ -2,6 +2,14 @@
 
 Updated 16 Dec 2026, 16:40 Lagos, by Claude (handing back to ChatGPT). Staging only; no Cloud production yet.
 
+## 17 Dec 2026 — ChatGPT, Cedar Vale delivery invoice repair verified
+
+Cloud staging [PR #67](https://github.com/zakatechsoftwares/horama-emr/pull/67) merged from `codex/cloud-delivery-invoices-20261217` into `saas-platform` at 1ab762e. Railway cloud-horama-api 2d7dab0c and cloud-horama-web 76ff7109 deployed. Shared records branch `codex/cedar-link-verified-20261217`. No Enterprise, sample or schema changes.
+
+REC-001 linked Bisi Fictional’s INV-2026-000004 to the matching 16 Dec 23:22:44 delivery in Pilot General Ward G2. Reopened from HMO Desk and confirmed the encounter link persisted with one ₦10,000 delivery line, DRAFT and PENDING. No new deployment or code change this step. Use the sidebar HMO Desk and Review link in the signed-in tab. Next verify simulated HMO coverage and cashier totals before discharge.
+
+New delivery bills reuse an unused labour admission encounter or get a separate delivery encounter on that admission. Inpatient summary avoids counting the initial encounter twice. Existing unlinked draft insurance delivery bills require explicit confirmation of a unique match to an unused labour admission, rechecked in a transaction and audited. No bulk backfill.
+
 ## 17 Dec 2026 — ChatGPT, delivery billing and admission linkage
 
 Cloud staging [PR #67](https://github.com/zakatechsoftwares/horama-emr/pull/67) merged from `codex/cloud-delivery-invoices-20261217` into `saas-platform` at 1ab762e. Railway cloud-horama-api 2d7dab0c and cloud-horama-web 76ff7109 deployed. Shared records branch `codex/cedar-billing-fix-docs-20261217`. No Enterprise, sample or schema changes.
