@@ -11,22 +11,22 @@ export function merchantEncryptionKey(value = process.env.CLOUD_MERCHANT_ENCRYPT
   if (!value || !/^[a-f0-9]{64}$/i.test(value)) return null;
   return Buffer.from(value, "hex");
 }
-function aad(hospitalId: string, provider: MerchantProvider) {
-  return Buffer.from(`zakatech:merchant:v1:${hospitalId}:${provider}:sandbox`, "utf8");
+function aad(hospitalId: string, provider: MerchantProvider, purpose: "credential" | "webhook") {
+  return Buffer.from(`zakatech:merchant:v1:${hospitalId}:${provider}:sandbox${purpose === "webhook" ? ":webhook" : ""}`, "utf8");
 }
-export function encryptMerchantSecret(key: Buffer, hospitalId: string, provider: MerchantProvider, value: string): string {
+export function encryptMerchantSecret(key: Buffer, hospitalId: string, provider: MerchantProvider, value: string, purpose: "credential" | "webhook" = "credential"): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
-  cipher.setAAD(aad(hospitalId, provider));
+  cipher.setAAD(aad(hospitalId, provider, purpose));
   const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
   return ["v1", iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
 }
 // Kept for future provider-specific checkout. No route reads or returns the plaintext.
-export function decryptMerchantSecret(key: Buffer, hospitalId: string, provider: MerchantProvider, envelope: string) {
+export function decryptMerchantSecret(key: Buffer, hospitalId: string, provider: MerchantProvider, envelope: string, purpose: "credential" | "webhook" = "credential") {
   const [version, iv, tag, data, extra] = envelope.split(".");
   if (version !== "v1" || !iv || !tag || !data || extra !== undefined) throw new Error("Invalid credential envelope");
   const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
-  decipher.setAAD(aad(hospitalId, provider));
+  decipher.setAAD(aad(hospitalId, provider, purpose));
   decipher.setAuthTag(Buffer.from(tag, "base64url"));
   return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
 }

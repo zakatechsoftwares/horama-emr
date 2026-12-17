@@ -1,0 +1,25 @@
+import prisma from "../lib/prisma";
+import { currentHospital, hospitalByCode, runInHospital } from "../lib/tenant";
+import { socketAllowed } from "../lib/subscriptionGate";
+import { decryptMerchantSecret, merchantEncryptionKey } from "../services/cloudMerchantCredentials";
+import { monnifyWebhookSecret } from "../services/cloudMerchantWebhook";
+import { reconcileSandboxIntent, webhookReady } from "../services/cloudMerchantReconciliation";
+import { createSandboxMerchantWebhookRouter } from "./cloudMerchantWebhookRouter";
+
+export default createSandboxMerchantWebhookRouter({
+  enabled:webhookReady,
+  resolveHospital:hospitalByCode,
+  runInHospital,
+  allowed:socketAllowed,
+  async readSecret(provider,code,endpoint){
+    const key=merchantEncryptionKey(),hospital=currentHospital();
+    if(!key||!hospital)return null;
+    const [r]=await prisma.$queryRaw<{encrypted_credential:string;webhook_encrypted_secret:string|null}[]>`
+      SELECT encrypted_credential,webhook_encrypted_secret FROM cloud_core.horama_merchant_connections
+      WHERE hospital_id=${hospital}::uuid AND provider=${provider} AND webhook_endpoint_id=${endpoint}::uuid AND webhook_hospital_code=${code}`;
+    if(!r)return null;
+    if(provider==="MONNIFY")return monnifyWebhookSecret(decryptMerchantSecret(key,hospital,provider,r.encrypted_credential));
+    return r.webhook_encrypted_secret?decryptMerchantSecret(key,hospital,provider,r.webhook_encrypted_secret,"webhook"):null;
+  },
+  reconcile:(event,provider,endpoint)=>reconcileSandboxIntent(event.intentId,{kind:"WEBHOOK",provider,endpointId:endpoint,transactionId:event.transactionId})
+});

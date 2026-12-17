@@ -2,17 +2,20 @@ import { Router, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
 import { UserRole } from "@emr/shared";
 import prisma from "../lib/prisma";
-import { cloudMode, currentHospital } from "../lib/tenant";
+import { cloudMode, currentHospital, hospitalByCode, isHospitalCode } from "../lib/tenant";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { loginPausedFor, loginFailed, loginSucceeded } from "../lib/loginThrottle";
 import { decryptMerchantSecret, encryptMerchantSecret, isMerchantProvider, merchantEncryptionKey, MerchantConnectionError, proveSandboxConnection, providers, serializeMerchantCredential } from "../services/cloudMerchantCredentials";
 
-import { initializeSandboxCheckout, verifySandboxCheckout, isOnlineProvider, isPaymentPurpose, isUuid, sandboxAmount, sandboxCheckoutConfig, type OnlineProvider, type PaymentPurpose } from "../services/cloudMerchantCheckout";
+import { initializeSandboxCheckout, isOnlineProvider, isPaymentPurpose, isUuid, sandboxAmount, sandboxCheckoutConfig, type OnlineProvider, type PaymentPurpose } from "../services/cloudMerchantCheckout";
 
+import { sandboxReady, checkoutReady, webhookReady, reconcileSandboxIntent, type IntentRow, type ConnectionRow } from "../services/cloudMerchantReconciliation";
+import { validateWebhookSecret, webhookOrigin } from "../services/cloudMerchantWebhook";
 const router = Router();
 router.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
 router.use(authenticate, authorize(UserRole.ADMIN, UserRole.PROPRIETOR));
-const ready = () => cloudMode && process.env.CLOUD_MERCHANT_SANDBOX_MODE === "on" && !!merchantEncryptionKey();
+const ready = sandboxReady;
+
 
 async function activeAdmin(req: AuthRequest, res: Response, next: NextFunction) {
   try {
@@ -46,19 +49,13 @@ router.get("/", async (_req, res) => {
     const rows = await prisma.$queryRaw<{provider:string; verified_at:Date}[]>`
       SELECT provider,verified_at FROM cloud_core.horama_merchant_connections
       WHERE hospital_id=${currentHospital()!}::uuid`;
-    return res.json({sandboxEnabled:ready(),checkoutEnabled:checkoutReady(),liveEnabled:false,providers:providers.map(provider=>({
+    return res.json({sandboxEnabled:ready(),checkoutEnabled:checkoutReady(),webhookEnabled:webhookReady(),liveEnabled:false,providers:providers.map(provider=>({
       provider,verifiedAt:rows.find(r=>r.provider===provider)?.verified_at ?? null
     }))});
   } catch { return res.status(503).json({error:"Payment setup is not available yet"}); }
 });
-// Extra opt-in: the connection-only flag is insufficient to allow hosted test checkout.
-const checkoutReady = () => ready() && process.env.CLOUD_MERCHANT_TEST_CHECKOUT === "on" && !!sandboxCheckoutConfig();
-type IntentRow = {id:string; request_id:string; provider:OnlineProvider; purpose:PaymentPurpose;
-  reference:string; amount_kobo:number; status:string; checkout_url:string|null;
-  initialized_transaction_id:string|null; connection_version:string; created_at:Date};
-type ConnectionRow = {encrypted_credential:string; connection_version:string};
 type PublicIntent = {id:string; provider:OnlineProvider; purpose:PaymentPurpose; reference:string;
-  amount_kobo:number; status:string; checkout_url:string|null; created_at:Date; receipt_no:string|null; verified_at:Date|null;
+  amount_kobo:number; status:string; checkout_url:string|null; created_at:Date; receipt_no:string|null; verified_at:Date|null; verification_source:string|null;
   connection_current:boolean};
 
 async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
@@ -66,7 +63,7 @@ async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
   return prisma.$queryRaw<PublicIntent[]>`
     SELECT i.id::text,i.provider,i.purpose,i.reference,i.amount_kobo,i.status,
       CASE WHEN ${checkoutReady()} AND c.connection_version=i.connection_version AND i.status='PENDING' THEN i.checkout_url ELSE NULL END AS checkout_url,
-      i.created_at,r.receipt_no,r.verified_at,(c.connection_version IS NOT NULL AND c.connection_version=i.connection_version) AS connection_current
+      i.created_at,r.receipt_no,r.verified_at,r.verification_source,(c.connection_version IS NOT NULL AND c.connection_version=i.connection_version) AS connection_current
     FROM cloud_core.horama_merchant_sandbox_intents i
     LEFT JOIN cloud_core.horama_merchant_connections c ON c.hospital_id=i.hospital_id AND c.provider=i.provider
     LEFT JOIN cloud_core.horama_merchant_sandbox_receipts r ON r.hospital_id=i.hospital_id AND r.intent_id=i.id
@@ -131,56 +128,69 @@ router.post("/sandbox/intents",async(req:AuthRequest,res)=>{
 });
 router.post("/sandbox/intents/:id/check",async(req:AuthRequest,res)=>{
   const id=req.params.id;
-  if(!isUuid(id)) return res.status(404).json({error:"Sandbox transaction not found"});
-  const key=merchantEncryptionKey();
-  if(!checkoutReady()||!key) return res.status(503).json({error:"Sandbox checkout is disabled"});
-  const hospital=currentHospital()!,actor=req.user!.id;
+  if(!isUuid(id))return res.status(404).json({error:"Sandbox transaction not found"});
   try{
-    const claimed=await prisma.$transaction(async tx=>{
-      const [intent]=await tx.$queryRaw<IntentRow[]>`SELECT * FROM cloud_core.horama_merchant_sandbox_intents
-        WHERE hospital_id=${hospital}::uuid AND id=${id}::uuid FOR UPDATE`;
-      if(!intent) return {error:"Sandbox transaction not found",code:404} as const;
-      if(intent.status==="VERIFIED") return {intent,connection:null} as const;
-      const [connection]=await tx.$queryRaw<ConnectionRow[]>`SELECT encrypted_credential,connection_version FROM cloud_core.horama_merchant_connections
-        WHERE hospital_id=${hospital}::uuid AND provider=${intent.provider} AND connection_version=${intent.connection_version}::uuid FOR SHARE`;
-      if(!connection) return {error:"Connection replaced or disconnected. Test transaction requires review.",code:409} as const;
-      // Durable per-intent polling limit; initialized requests get time to finish before polling.
-      const n=await tx.$executeRaw`UPDATE cloud_core.horama_merchant_sandbox_intents SET last_checked_at=clock_timestamp()
-        WHERE hospital_id=${hospital}::uuid AND id=${id}::uuid
-        AND (status<>'INITIALIZING' OR created_at<clock_timestamp()-interval '60 seconds')
-        AND (last_checked_at IS NULL OR last_checked_at<clock_timestamp()-interval '60 seconds')`;
-      if(!n) return {error:"Please wait 60 seconds before checking again.",code:429} as const;
-      return {intent,connection} as const;
-    });
-    if("error" in claimed) return res.status(claimed.code ?? 503).json({error:claimed.error});
-    const {intent,connection}=claimed;
-    if(!connection) return replyIntent(res,id);
-    const plaintext=decryptMerchantSecret(key,hospital,intent.provider,connection.encrypted_credential);
-    const verification=await verifySandboxCheckout(intent.provider,plaintext,{reference:intent.reference,amountKobo:intent.amount_kobo},intent.initialized_transaction_id);
-    await prisma.$transaction(async tx=>{
-      const [current]=await tx.$queryRaw<IntentRow[]>`SELECT * FROM cloud_core.horama_merchant_sandbox_intents
-        WHERE hospital_id=${hospital}::uuid AND id=${id}::uuid FOR UPDATE`;
-      if(!current||current.status==="VERIFIED") return;
-      // Disconnect/rotation cannot race receipt creation; hold a lock on the exact connection generation.
-      const [stillConnected]=await tx.$queryRaw<{connection_version:string}[]>`SELECT connection_version FROM cloud_core.horama_merchant_connections
-        WHERE hospital_id=${hospital}::uuid AND provider=${intent.provider} AND connection_version=${intent.connection_version}::uuid FOR SHARE`;
-      if(!stillConnected) return;
-      if(verification.state==="VERIFIED") {
-        // Only one receipt per intent and per provider transaction, across all three fictional purposes.
-        const inserted=await tx.$executeRaw`INSERT INTO cloud_core.horama_merchant_sandbox_receipts
-          (hospital_id,intent_id,provider,transaction_id,amount_kobo,verified_by)
-          SELECT hospital_id,id,provider,${verification.transactionId},amount_kobo,${actor}
-          FROM cloud_core.horama_merchant_sandbox_intents WHERE hospital_id=${hospital}::uuid AND id=${id}::uuid
-          ON CONFLICT DO NOTHING`;
-        await tx.$executeRaw`UPDATE cloud_core.horama_merchant_sandbox_intents SET status=${inserted===1?"VERIFIED":"REVIEW"},checkout_url=NULL
-          WHERE hospital_id=${hospital}::uuid AND id=${id}::uuid`;
-      }else{
-        await tx.$executeRaw`UPDATE cloud_core.horama_merchant_sandbox_intents SET status=${verification.state}
-          WHERE hospital_id=${hospital}::uuid AND id=${id}::uuid`;
-      }
-    });
+    const result=await reconcileSandboxIntent(id,{kind:"MANUAL",actor:req.user!.id});
+    if(result.state==="NOT_FOUND")return res.status(404).json({error:"Sandbox transaction not found"});
+    if(result.state==="UNAVAILABLE")return res.status(503).json({error:"Sandbox checkout is disabled"});
+    if(result.state==="STALE")return res.status(409).json({error:"Connection replaced or disconnected. Test transaction requires review."});
+    if(result.state==="THROTTLED")return res.status(429).json({error:"Please wait 60 seconds before checking again."});
     return replyIntent(res,id);
   }catch{return res.status(503).json({error:"Provider result unavailable. No new receipt was confirmed. Check again later."});}
+});
+router.get("/sandbox/webhooks",async(_req,res)=>{
+  try{
+    const origin=webhookOrigin();
+    const rows=await prisma.$queryRaw<{provider:OnlineProvider;webhook_endpoint_id:string;webhook_hospital_code:string;webhook_configured_at:Date}[]>`
+      SELECT provider,webhook_endpoint_id,webhook_hospital_code,webhook_configured_at FROM cloud_core.horama_merchant_connections
+      WHERE hospital_id=${currentHospital()!}::uuid AND webhook_endpoint_id IS NOT NULL`;
+    return res.json({enabled:webhookReady(),webhooks:rows.map(r=>({provider:r.provider,configuredAt:r.webhook_configured_at,
+      url:webhookReady()&&origin?origin+"/api/cloud/merchant-webhooks/"+r.webhook_hospital_code+"/"+r.provider+"/"+r.webhook_endpoint_id:null}))});
+  }catch{return res.status(503).json({error:"Webhook settings unavailable"});}
+});
+router.post("/sandbox/webhooks/:provider",async(req:AuthRequest,res)=>{
+  const provider=req.params.provider;
+  const {hospitalCode,sandboxOnly,signingSecret}=req.body||{};
+  const key=merchantEncryptionKey();
+  if(!webhookReady()||!key)return res.status(503).json({error:"Sandbox notifications are disabled"});
+  if(!isOnlineProvider(provider)||!isHospitalCode(hospitalCode)||sandboxOnly!==true||
+     (provider!=="MONNIFY"&&!validateWebhookSecret(provider,signingSecret))||
+     (provider==="MONNIFY"&&signingSecret!==undefined&&signingSecret!==""))
+    return res.status(400).json({error:"Provide the test signing secret (or Monnify's existing connection) and confirmation"});
+  const hospital=currentHospital()!,actor=req.user!.id;
+  try{
+    if(!await reauthenticate(req,res))return;
+    const h=await hospitalByCode(hospitalCode);
+    if(h?.id!==hospital)return res.status(403).json({error:"Hospital code does not match this session"});
+    const encrypted=provider==="MONNIFY"?null:encryptMerchantSecret(key,hospital,provider,signingSecret,"webhook");
+    const n=await prisma.$transaction(async tx=>{
+      const count=await tx.$executeRaw`UPDATE cloud_core.horama_merchant_connections
+        SET webhook_endpoint_id=gen_random_uuid(),webhook_hospital_code=${hospitalCode},webhook_encrypted_secret=${encrypted},
+            webhook_configured_at=clock_timestamp(),updated_by=${actor}
+        WHERE hospital_id=${hospital}::uuid AND provider=${provider}`;
+      if(count===1)await tx.$executeRaw`INSERT INTO cloud_core.horama_merchant_connection_events(hospital_id,provider,action,actor_id)
+        VALUES(${hospital}::uuid,${provider},'WEBHOOK_CONFIGURED',${actor})`;
+      return count;
+    });
+    if(n!==1)return res.status(409).json({error:"Verify the provider connection first"});
+    return res.json({configured:true,environment:"SANDBOX"});
+  }catch{return res.status(503).json({error:"Unable to configure sandbox notifications"});}
+});
+router.post("/sandbox/webhooks/:provider/revoke",async(req:AuthRequest,res)=>{
+  const provider=req.params.provider;
+  if(!isOnlineProvider(provider))return res.status(404).json({error:"Unknown provider"});
+  try{
+    if(!await reauthenticate(req,res))return;
+    const hospital=currentHospital()!,actor=req.user!.id;
+    await prisma.$transaction(async tx=>{
+      const count=await tx.$executeRaw`UPDATE cloud_core.horama_merchant_connections SET webhook_endpoint_id=NULL,webhook_hospital_code=NULL,
+        webhook_encrypted_secret=NULL,webhook_configured_at=NULL,updated_by=${actor}
+        WHERE hospital_id=${hospital}::uuid AND provider=${provider} AND webhook_endpoint_id IS NOT NULL`;
+      if(count===1)await tx.$executeRaw`INSERT INTO cloud_core.horama_merchant_connection_events(hospital_id,provider,action,actor_id)
+        VALUES(${hospital}::uuid,${provider},'WEBHOOK_REVOKED',${actor})`;
+    });
+    return res.json({revoked:true});
+  }catch{return res.status(503).json({error:"Unable to revoke sandbox notifications"});}
 });
 router.post("/:provider/verify",async(req:AuthRequest,res)=>{
   const provider=req.params.provider;
@@ -200,7 +210,8 @@ router.post("/:provider/verify",async(req:AuthRequest,res)=>{
       await tx.$executeRaw`INSERT INTO cloud_core.horama_merchant_connections(hospital_id,provider,encrypted_credential,updated_by)
         VALUES(${hospitalId}::uuid,${provider},${encrypted},${req.user!.id})
         ON CONFLICT(hospital_id,provider) DO UPDATE SET encrypted_credential=EXCLUDED.encrypted_credential,
-        verified_at=clock_timestamp(),connection_version=gen_random_uuid(),updated_by=EXCLUDED.updated_by`;
+        verified_at=clock_timestamp(),connection_version=gen_random_uuid(),updated_by=EXCLUDED.updated_by,
+        webhook_endpoint_id=NULL,webhook_hospital_code=NULL,webhook_encrypted_secret=NULL,webhook_configured_at=NULL`;
       await tx.$executeRaw`INSERT INTO cloud_core.horama_merchant_connection_events(hospital_id,provider,action,actor_id)
         VALUES(${hospitalId}::uuid,${provider},'SANDBOX_VERIFIED',${req.user!.id})`;
     });

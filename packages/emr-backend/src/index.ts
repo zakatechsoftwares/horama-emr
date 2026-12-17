@@ -13,6 +13,7 @@ import { authenticate, authorize, type AuthRequest } from "./middleware/authMidd
 import { UserRole } from "@emr/shared";
 import cloudAdminSetupRoutes from "./controllers/cloudAdminSetupController";
 import cloudMerchantRoutes from "./controllers/cloudMerchantController";
+import cloudMerchantWebhookRoutes from "./controllers/cloudMerchantWebhookController";
 import cron from "node-cron";
 
 // Routes
@@ -97,6 +98,9 @@ app.use(cors({
   credentials: true,
 }));
 app.use("/api", cloudFilePolicy);
+// Dedicated raw notification route precedes JSON parsing and generic tenant middleware.
+// It accepts only signed fictional test events and selects hospital by verified endpoint routing.
+if (cloudMode) app.use("/api/cloud/merchant-webhooks", cloudMerchantWebhookRoutes);
 // Cloud stores no files, so requests stay small; Enterprise keeps its 50 MB limit for inline uploads.
 const bodyLimit = cloudMode ? "5mb" : "50mb";
 app.use(express.json({

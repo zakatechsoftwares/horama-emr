@@ -10,7 +10,7 @@ const providers={PAYSTACK:"Paystack",FLUTTERWAVE:"Flutterwave",MONNIFY:"Monnify"
 const purposes={INVOICE:"Sample patient invoice",FAMILY_DEPOSIT:"Sample family deposit",WALLET_DEPOSIT:"Sample patient wallet deposit"} as const;
 type Provider=keyof typeof providers;
 type Purpose=keyof typeof purposes;
-type Intent={id:string;provider:Provider;purpose:Purpose;reference:string;amount_kobo:number;status:string;checkout_url:string|null;receipt_no:string|null;created_at:string;verified_at:string|null;connection_current:boolean};
+type Intent={id:string;provider:Provider;purpose:Purpose;reference:string;amount_kobo:number;status:string;checkout_url:string|null;receipt_no:string|null;created_at:string;verified_at:string|null;verification_source:string|null;connection_current:boolean};
 const statuses:Record<string,string>={INITIALIZING:"Initializing / check history",PENDING:"Awaiting verification",REVIEW:"Needs review",VERIFIED:"Sandbox receipt issued"};
 function amount(kobo:number){return new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN"}).format(kobo/100);}
 export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connected:string[]}) {
@@ -82,7 +82,7 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
     {history.data?.intents.map(i=><article key={i.id} style={{borderTop:"1px solid var(--border-color)",padding:"12px 0",overflowWrap:"anywhere"}}>
       <strong>{providers[i.provider]} · {purposes[i.purpose]} · {amount(i.amount_kobo)}</strong>
       <p>{statuses[i.status]||i.status} · {new Date(i.created_at).toLocaleString()}<br/>Reference: {i.reference}</p>
-      {i.receipt_no&&<div style={{padding:12,border:"1px solid var(--border-color)"}}><strong>SANDBOX RECEIPT — NOT PROOF OF REAL PAYMENT</strong><p>{i.receipt_no}<br/>{amount(i.amount_kobo)} · {i.verified_at&&new Date(i.verified_at).toLocaleString()}</p></div>}
+      {i.receipt_no&&<div style={{padding:12,border:"1px solid var(--border-color)"}}><strong>SANDBOX RECEIPT — NOT PROOF OF REAL PAYMENT</strong><p>{i.receipt_no}<br/>{amount(i.amount_kobo)} · {i.verified_at&&new Date(i.verified_at).toLocaleString()} · {i.verification_source==="WEBHOOK"?"Provider notification":"Manual check"}</p></div>}
       {!i.connection_current&&i.status!=="VERIFIED"&&<p>Connection changed; review using the original provider account. This test cannot be automatically confirmed.</p>}
       <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
         {enabled&&i.checkout_url&&i.status==="PENDING"&&i.connection_current&&<a href={i.checkout_url} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">Open test checkout</a>}

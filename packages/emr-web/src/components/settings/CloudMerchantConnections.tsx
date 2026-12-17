@@ -1,4 +1,5 @@
 "use client";
+import { CloudMerchantWebhookSettings } from "./CloudMerchantWebhookSettings";
 import { CloudMerchantSandbox } from "./CloudMerchantSandbox";
 import { useState, useRef, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -13,7 +14,7 @@ const configurations = [
   {provider:"MONIEPOINT_POS",name:"Moniepoint POS",guide:"Ask Moniepoint for a sandbox API key scoped to your hospital's business and POS transaction access. Never enter your banking login, OTP or PIN.",dashboard:"https://docs.pos.moniepoint.com/"},
 ] as const;
 type Provider = typeof configurations[number]["provider"];
-type ConnectionStatus={sandboxEnabled:boolean;checkoutEnabled:boolean;liveEnabled:boolean;providers:{provider:Provider;verifiedAt:string|null}[]};
+type ConnectionStatus={sandboxEnabled:boolean;checkoutEnabled:boolean;webhookEnabled:boolean;liveEnabled:boolean;providers:{provider:Provider;verifiedAt:string|null}[]};
 const endpoint="/cloud/merchant-connections";
 export function CloudMerchantConnections() {
   const user=useAuthStore(s=>s.user);
@@ -102,6 +103,7 @@ export function CloudMerchantConnections() {
       </form>}
       {message&&<p role="status">{message}</p>}
       {query.data&&<CloudMerchantSandbox enabled={query.data.checkoutEnabled} connected={query.data.providers.filter(p=>p.verifiedAt).map(p=>p.provider)}/>}
+      {query.data&&<CloudMerchantWebhookSettings enabled={query.data.webhookEnabled} connected={query.data.providers.filter(p=>p.verifiedAt).map(p=>p.provider)}/>}
     </div>
   </div>;
 }

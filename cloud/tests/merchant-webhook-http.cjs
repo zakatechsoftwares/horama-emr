@@ -1,0 +1,152 @@
+// End-to-end rehearsal with REAL restricted Prisma/PostgreSQL and loopback HTTP,
+// but simulated provider HTTPS responses. Never run with a real database/merchant key.
+const assert=require("node:assert/strict");
+const {createHmac,randomBytes,randomUUID}=require("node:crypto");
+const path=require("node:path");
+const {once}=require("node:events");
+const expected="postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr";
+assert.equal(process.env.CLOUD_DISPOSABLE_CI,"true");
+assert.equal(process.env.DATABASE_URL,expected);
+Object.assign(process.env,{TS_NODE_PROJECT:path.resolve(__dirname,"../../packages/emr-backend/tsconfig.json"),
+  CLOUD_TENANT_MODE:"on",CLOUD_SUBSCRIPTION_MODE:"off",CLOUD_MERCHANT_SANDBOX_MODE:"on",
+  CLOUD_MERCHANT_TEST_CHECKOUT:"on",CLOUD_MERCHANT_TEST_WEBHOOKS:"on",
+  CLOUD_MERCHANT_TEST_EMAIL:"fictional@example.test",CLOUD_MERCHANT_TEST_RETURN_URL:"https://fictional.example.test/return",
+  CLOUD_MERCHANT_TEST_WEBHOOK_ORIGIN:"https://fictional.example.test",CLOUD_MERCHANT_ENCRYPTION_KEY:randomBytes(32).toString("hex")});
+require("ts-node/register/transpile-only");
+const root="../../packages/emr-backend/src/";
+const {runInHospital,setHospitalCodeResolver}=require(root+"lib/tenant");
+const prisma=require(root+"lib/prisma").default;
+const {encryptMerchantSecret,serializeMerchantCredential,merchantEncryptionKey}=require(root+"services/cloudMerchantCredentials");
+const webhookRouter=require(root+"controllers/cloudMerchantWebhookController").default;
+const {reconcileSandboxIntent}=require(root+"services/cloudMerchantReconciliation");
+const express=require("express");
+const httpFetch=global.fetch;
+const hA="10000000-0000-4000-8000-000000000001",hB="10000000-0000-4000-8000-000000000002";
+const key=merchantEncryptionKey(),pSecret="whsec_fictional_webhook_secret_a_12345",pSecretB="whsec_fictional_webhook_secret_b_12345",
+ fSecret="fictional_flutterwave_webhook_hash_12345",mSecret="fictional_monnify_secret_12345";
+const actor="ci-sandbox-webhook-admin",proof="fictional-test-proof";
+const connections={
+ PAYSTACK:{credential:serializeMerchantCredential("PAYSTACK","rk_fictional_sandbox_only",proof),secret:pSecret},
+ FLUTTERWAVE:{credential:"FLWSECK_TEST-fictional_key",secret:fSecret},
+ MONNIFY:{credential:JSON.stringify({apiKey:"MK_TEST_FICTIONAL",secretKey:mSecret,contractCode:"123456789"}),secret:mSecret}
+};
+const codeFor=h=>h===hA?"sandbox-ci-a":"sandbox-ci-b";
+setHospitalCodeResolver(async code=>code==="sandbox-ci-a"?{id:hA,name:"Fictional A"}:code==="sandbox-ci-b"?{id:hB,name:"Fictional B"}:null);
+const response=x=>new Response(JSON.stringify(x),{status:200,headers:{"Content-Type":"application/json"}});
+const mockResults=new Map();let providerCalls=0;
+const hex=(s,b)=>createHmac("sha512",s).update(b).digest("hex");
+function signature(provider,body,secret){
+ if(provider==="PAYSTACK"){
+  const t=Math.floor(Date.now()/1000);
+  return {"paystack-signature":`t=${t},v1=whk_fixture:${hex(secret,Buffer.concat([Buffer.from(t+"."),body]))}`};
+ }
+ if(provider==="FLUTTERWAVE")return {"verif-hash":secret};
+ return {"monnify-signature":hex(secret,body)};
+}
+function event(provider,id,tx){
+ const reference="ZAK-TEST-"+id;
+ if(provider==="PAYSTACK")return Buffer.from(JSON.stringify({event:"charge.success",data:{domain:"test",status:"success",currency:"NGN",reference,id:tx}}));
+ if(provider==="FLUTTERWAVE")return Buffer.from(JSON.stringify({event:"charge.completed",data:{status:"successful",currency:"NGN",tx_ref:reference,id:tx}}));
+ return Buffer.from(JSON.stringify({eventType:"SUCCESSFUL_TRANSACTION",eventData:{paymentStatus:"PAID",currency:"NGN",paymentReference:reference,transactionReference:tx}}));
+}
+async function fixture(h,provider,secret=connections[provider].secret){
+ const code=codeFor(h),endpoint=randomUUID(),version=randomUUID();
+ await runInHospital(h,async()=>{
+  await prisma.$executeRaw`INSERT INTO cloud_emr.users(id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt")
+   VALUES(${actor},${"CIMWH"},${code+"@example.test"},'DISABLED-NOT-A-PASSWORD-HASH','Test','User','ADMIN',now()) ON CONFLICT DO NOTHING`;
+  const encrypted=encryptMerchantSecret(key,h,provider,connections[provider].credential);
+  const sign=provider==="MONNIFY"?null:encryptMerchantSecret(key,h,provider,secret,"webhook");
+  await prisma.$executeRaw`INSERT INTO cloud_core.horama_merchant_connections(provider,encrypted_credential,updated_by,connection_version,
+   webhook_endpoint_id,webhook_hospital_code,webhook_encrypted_secret,webhook_configured_at)
+   VALUES(${provider},${encrypted},${actor},${version}::uuid,${endpoint}::uuid,${code},${sign},now())`;
+ });
+ return {h,provider,secret,endpoint,version,code};
+}
+async function intent(c,purpose,tx,actualAmount=12345){
+ const id=randomUUID(),reference="ZAK-TEST-"+id;
+ await runInHospital(c.h,()=>prisma.$executeRaw`INSERT INTO cloud_core.horama_merchant_sandbox_intents(id,request_id,provider,connection_version,purpose,amount_kobo,status,initialized_transaction_id,created_by)
+ VALUES(${id}::uuid,${randomUUID()}::uuid,${c.provider},${c.version}::uuid,${purpose},12345,'PENDING',${c.provider==="MONNIFY"?tx:null},${actor})`);
+ mockResults.set(reference,{provider:c.provider,tx,actualAmount});
+ return id;
+}
+async function clinicalSnapshot(h){
+ return runInHospital(h,()=>prisma.$queryRaw`SELECT
+   (SELECT count(*)::text FROM cloud_emr.payments) AS payments,
+   (SELECT count(*)::text FROM cloud_emr.family_transactions) AS family_transactions,
+   (SELECT count(*)::text FROM cloud_emr.patient_wallet_transactions) AS wallet_transactions,
+   (SELECT coalesce(sum("paidAmount"),0)::text FROM cloud_emr.invoices) AS invoice_paid,
+   (SELECT coalesce(sum("accountBalance"),0)::text FROM cloud_emr.family_profiles) AS family_balances,
+   (SELECT coalesce(sum("walletBalance"),0)::text FROM cloud_emr.patients) AS wallet_balances`);
+}
+async function record(h,id){
+ return runInHospital(h,async()=>{
+   const [row]=await prisma.$queryRaw`SELECT i.status,r.receipt_no,r.verification_source,r.verified_by,r.transaction_id
+    FROM cloud_core.horama_merchant_sandbox_intents i LEFT JOIN cloud_core.horama_merchant_sandbox_receipts r
+    ON r.hospital_id=i.hospital_id AND r.intent_id=i.id WHERE i.id=${id}::uuid`;
+   return row;
+ });
+}
+let onVerify=null;
+// Only a fixed set of mocked provider calls is accepted; never network-forward.
+global.fetch=async(url,opts)=>{
+ providerCalls++;
+ const u=new URL(url);assert.equal(opts.redirect,"error");
+ if(u.hostname==="api.paystack.co"&&u.pathname==="/transaction/verify/"+proof){
+  assert.equal(opts.method,"GET");return response({status:true,data:{domain:"test",reference:proof,status:"success",currency:"NGN"}});
+ }
+ if(u.hostname==="sandbox.monnify.com"&&u.pathname==="/api/v1/auth/login")return response({requestSuccessful:true,responseCode:"0",responseBody:{accessToken:"mock_bearer"}});
+ const reference=u.hostname==="api.paystack.co"?decodeURIComponent(u.pathname.split("/").pop()):u.searchParams.get(u.hostname==="api.flutterwave.com"?"tx_ref":"paymentReference");
+ const f=mockResults.get(reference);assert(f,"only fixture references may be queried");
+ if(onVerify){const fn=onVerify;onVerify=null;await fn();}
+ if(f.provider==="PAYSTACK"){assert.equal(u.hostname,"api.paystack.co");return response({status:true,data:{domain:"test",reference,status:"success",currency:"NGN",amount:f.actualAmount,id:f.tx}});}
+ if(f.provider==="FLUTTERWAVE"){assert.equal(u.hostname,"api.flutterwave.com");return response({status:"success",data:{tx_ref:reference,status:"successful",currency:"NGN",amount:f.actualAmount/100,charged_amount:f.actualAmount/100,id:f.tx}});}
+ assert.equal(u.hostname,"sandbox.monnify.com");return response({requestSuccessful:true,responseCode:"0",responseBody:{paymentReference:reference,paymentStatus:"PAID",currencyCode:"NGN",amountPaid:f.actualAmount/100,totalPayable:f.actualAmount/100,transactionReference:f.tx}});
+};
+(async()=>{
+ const a=await fixture(hA,"PAYSTACK"),b=await fixture(hB,"PAYSTACK",pSecretB),f=await fixture(hA,"FLUTTERWAVE"),m=await fixture(hA,"MONNIFY");
+ const beforeA=await clinicalSnapshot(hA),beforeB=await clinicalSnapshot(hB);
+ const app=express();app.use("/api/cloud/merchant-webhooks",webhookRouter);app.use(express.json());
+ const server=app.listen(0,"127.0.0.1");await once(server,"listening");
+ const base="http://127.0.0.1:"+server.address().port+"/api/cloud/merchant-webhooks/";
+ async function send(c,body,headers=signature(c.provider,body,c.secret)){
+  return (await httpFetch(base+c.code+"/"+c.provider+"/"+c.endpoint,{method:"POST",headers:{"Content-Type":"application/json",...headers},body})).status;
+ }
+ try{
+  const id=await intent(a,"INVOICE",100),raw=event("PAYSTACK",id,100);
+  assert.equal(await send(a,raw,{"paystack-signature":"forged"}),401);assert.equal(providerCalls,0);
+  assert.equal(await send(b,raw,signature("PAYSTACK",raw,pSecret)),401);assert.equal(providerCalls,0);
+  assert.equal(await send(b,raw),200);assert.equal(providerCalls,0); // B's valid signature cannot find A's intent.
+  assert.equal(await send(a,Buffer.concat([raw,Buffer.from(" ")]),signature("PAYSTACK",raw,pSecret)),401);
+  const replies=await Promise.all([send(a,raw),send(a,raw)]);
+  assert(replies.includes(200));assert(replies.every(x=>x===200||x===503));
+  assert.equal((await record(hA,id)).status,"VERIFIED");
+  assert.equal((await record(hA,id)).verification_source,"WEBHOOK");
+  assert.equal((await record(hA,id)).verified_by,null);
+  assert.equal(await record(hB,id),undefined);
+  const calls=providerCalls;assert.equal(await send(a,raw),200);assert.equal(providerCalls,calls);
+  const fid=await intent(f,"FAMILY_DEPOSIT",200),fraw=event("FLUTTERWAVE",fid,200);
+  assert.equal(await send(f,fraw),200);assert.equal((await record(hA,fid)).status,"VERIFIED");
+  const mid=await intent(m,"WALLET_DEPOSIT","MNFY|TEST|300"),mraw=event("MONNIFY",mid,"MNFY|TEST|300");
+  assert.equal(await send(m,mraw),200);assert.equal((await record(hA,mid)).status,"VERIFIED");
+  const under=await intent(a,"INVOICE",400,12344);
+  assert.equal(await send(a,event("PAYSTACK",under,400)),200);assert.equal((await record(hA,under)).status,"REVIEW");assert.equal((await record(hA,under)).receipt_no,null);
+  const wrongId=await intent(f,"WALLET_DEPOSIT",500);
+  assert.equal(await send(f,event("FLUTTERWAVE",wrongId,501)),200);assert.equal((await record(hA,wrongId)).status,"REVIEW");assert.equal((await record(hA,wrongId)).receipt_no,null);
+  // Duplicate provider transaction across purposes cannot issue a second receipt.
+  const duplicate=await intent(a,"FAMILY_DEPOSIT",100);
+  assert.equal(await send(a,event("PAYSTACK",duplicate,100)),200);assert.equal((await record(hA,duplicate)).status,"REVIEW");
+  // Automatic path and manual recheck share the exact same receipt transaction.
+  const manual=await intent(m,"INVOICE","MNFY|TEST|MANUAL");
+  assert.equal((await runInHospital(hA,()=>reconcileSandboxIntent(manual,{kind:"MANUAL",actor}))).state,"VERIFIED");
+  assert.equal((await record(hA,manual)).verification_source,"MANUAL");assert.equal((await record(hA,manual)).verified_by,actor);
+  const revoke=await intent(a,"INVOICE",600),revokeRaw=event("PAYSTACK",revoke,600);
+  onVerify=()=>runInHospital(hA,()=>prisma.$executeRaw`UPDATE cloud_core.horama_merchant_connections SET webhook_endpoint_id=NULL,webhook_hospital_code=NULL,
+   webhook_encrypted_secret=NULL,webhook_configured_at=NULL WHERE provider='PAYSTACK'`);
+  assert.equal(await send(a,revokeRaw),200);assert.equal((await record(hA,revoke)).receipt_no,null);
+  assert.equal(await send(a,revokeRaw),404);
+  process.env.CLOUD_MERCHANT_TEST_WEBHOOKS="off";
+  assert.equal(await send(f,fraw),404);
+  assert.deepEqual(await clinicalSnapshot(hA),beforeA);assert.deepEqual(await clinicalSnapshot(hB),beforeB);
+  console.log("PASS actual raw HTTP + restricted database: three fictional providers, tenant isolation, duplicate/amount/ID/revocation checks, no clinical ledger changes");
+ }finally{server.close();global.fetch=httpFetch;}
+})().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});
