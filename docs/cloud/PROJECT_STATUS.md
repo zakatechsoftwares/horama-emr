@@ -2,6 +2,22 @@
 
 Updated 16 Dec 2026, 16:40 Lagos, by Claude (handing back to ChatGPT). Staging only; no Cloud production yet.
 
+## 17 Dec 2026 — ChatGPT, Cloud handover to Claude
+
+Records branch `codex/cloud-claude-handoff-20261217`. Claude can take over [PR #85](https://github.com/zakatechsoftwares/horama-emr/pull/85) on `codex/cloud-email-first-20261217` at b7d70d7 targeting `saas-platform`. ChatGPT has stopped editing that branch. **Open, unmerged and not deployed.** Owner chose email verification, rate limiting, duplicate detection and monitoring without CAPTCHA. Keep staff login unchanged. Read ROADMAP.md and LAUNCH_READINESS.md. Do not repeat the Cedar Vale role walkthrough or change Enterprise.
+
+1. Recheck [CI](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50056552523). Web, access and empty bootstrap passed. Isolation was still running at handover. The previous intermittent HTTP 500 in cloud/tests/staging-http.cjs:35 remains unresolved. Review failures before merging.
+2. Railway staging cloud-operator now has RESEND_API_KEY and CLOUD_INVITE_FROM references to cloud-horama-api with redeployment skipped. No secret values copied. Seven local registration tests and simulated checkout passed. The operator Docker build runs the registration tests. No real verification email sent.
+3. After review and green checks, merge to saas-platform, verify cloud-operator deployment and /apply, then check delivery with an authorized fictional mailbox. Confirm no hospital exists before verification, single-use codes, duplicate review and the separate password setup message. Update shared records. No live billing or production approval.
+
+Proposed behavior in the open branch only, pending deployment:
+
+New self-service hospital applications on /apply must verify an eight-digit email code before the existing sign-up procedure can provision a trial or queue a lookalike review. The code lasts 10 minutes with five guesses and is consumed once. The stored application also controls follow-up review requests. The password setup link is still a separate message. Existing staff sign-in, payments and Enterprise are unchanged.
+
+Staging defaults per operator process are 10 code requests per source address per hour, 3 per normalized email per hour with a 60-second cooldown, 60 outbound codes per hour overall and 40 submissions per source per 10 minutes. Railway X-Real-IP supplies the address. Missing or invalid addresses share a fallback bucket. No CAPTCHA. Keep one replica while counters and pending codes are in memory. A restart clears both. Before production confirm the edge overwrites client-supplied addresses, move limits and challenges to shared storage if scaling, and check real mailbox delivery with an authorized test recipient.
+
+Filter operator logs by [hospital-signup] for code-sent, verified, limited, invalid, incorrect, review-requested and mail-failed. Compare counts during onboarding. Investigate persistent mail-failed events and rising limited counts before adjusting thresholds. The events omit codes, addresses and form data. No automatic alert was enabled.
+
 ## 17 Dec 2026 — ChatGPT, commercial launch review
 
 Records branch `codex/cloud-launch-review-20261217`. See [launch readiness](LAUNCH_READINESS.md). [PR #83](https://github.com/zakatechsoftwares/horama-emr/pull/83) from `codex/cloud-registration-routing-20261217` merged into `saas-platform` at ce9fe0f. Reception follows the saved visit status for cashier and triage messages. Only the zero-price Self-service sign-up placeholder is relabelled in the registration selector. The catalogue and prices remain unchanged. Both local registration tests passed. Local monthly checkout with simulated provider responses covered expired links, redirects, underpayment, exact payment and repeat visits. No provider was contacted for this test.

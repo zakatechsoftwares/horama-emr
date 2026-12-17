@@ -15,7 +15,7 @@
 
 ## Remaining work in order
 
-1. **Public registration and sessions.** Add a per-source sign-up limit with a verified proxy boundary and a bot challenge. Review payment and refresh token storage, session durability and throttling across restarts. Close findings from an independent security review before real data.
+1. **Public registration and sessions.** Review pending PR #85 for email verification and registration limits. Confirm the proxy boundary and monitor abuse. The owner deferred CAPTCHA on 17 December. Review payment and refresh token storage, session durability and throttling across restarts. Close findings from an independent security review before real data.
 2. **Commercial acceptance.** Owner confirms plan prices, setup fee, trial terms and customer-facing billing wording. Use a disposable hospital to exercise the administrator payment banner, renewal and expiry. Preserve Cedar Vale dates. Do not count a patient receipt as a subscription payment.
 3. **Operational readiness.** Agree the scope and secure delivery of a full hospital export. The administrative export excludes clinical records. Assign support and incident contacts, test production alerts, document rollback and rehearse recovery in isolation.
 4. **Separate production.** With owner approval, provision Cloud with its own database, credentials, domain and monitoring. Verify hospital isolation, sign-in, invitation delivery and billing configuration before approving a first customer. The operator currently uses the sandbox connector. Changing keys alone cannot enable live payments.
