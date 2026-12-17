@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 17 Dec 2026 — ChatGPT, Cedar Vale cashier verification
+
+Records branch `codex/cedar-cashier-verified-20261217`. Cloud staging CSH-001 verified Bisi Fictional in G2. Total billed ₦10,000, total paid ₦0, cumulative balance ₦0. Exactly one invoice INV-2026-000004, balance due ₦0, Cleared for Ward. HMO approval confirmed earlier. Cashier type shows Ward Round for this delivery invoice. Investigate display classification separately. Zara G1 showed ₦15,000 billed and paid, zero balance. Next check pharmacy stock as PHA-001 before ward prescriptions, transfer and repeat clearance before discharge. No code change, deployment, payment, external communication or discharge.
+
 ## 17 Dec 2026 — ChatGPT, Cedar Vale HMO review
 
 Records branch `codex/cedar-hmo-verified-20261217`. Cloud staging REC-001 confirmed one cleared invoice and zero pending. Bisi Fictional INV-2026-000004 reopened with encounter link intact, one ₦10,000 delivery line APPROVED under PILOT-SIM-000004, invoice PAID. Do not resubmit. CSH-001 must still verify the inpatient summary counts that charge once and shows ₦0 patient responsibility for it before discharge testing. No code change, deployment, manual payment, external communication or discharge.
