@@ -1,4 +1,4 @@
-# Cloud launch decision • 17 December 2026
+# Cloud launch decision • 17 December 2026 (updated by Claude after PR #85)
 
 **Keep Cloud on staging with fictional records.** The next milestone is one supervised hospital pilot. Live payments and real patient onboarding have not been approved. Enterprise remains separate.
 
@@ -15,7 +15,7 @@
 
 ## Remaining work in order
 
-1. **Public registration and sessions.** Review pending PR #85 for email verification and registration limits. Confirm the proxy boundary and monitor abuse. The owner deferred CAPTCHA on 17 December. Review payment and refresh token storage, session durability and throttling across restarts. Close findings from an independent security review before real data.
+1. **Public registration and sessions.** PR #85 (email verification and registration limits) is merged and deployed on staging. The proxy boundary is confirmed: Railway replaces client-supplied addresses. The intermittent HTTP 500 was pool exhaustion and is fixed (PR #87). Cloud refresh tokens are hashed (PR #89). Remaining: verify real delivery of the code email with an authorized fictional mailbox; move throttles and pending codes to shared storage before running more than one replica; close findings from an independent security review before real data. CAPTCHA stays deferred by the owner.
 2. **Commercial acceptance.** Owner confirms plan prices, setup fee, trial terms and customer-facing billing wording. Use a disposable hospital to exercise the administrator payment banner, renewal and expiry. Preserve Cedar Vale dates. Do not count a patient receipt as a subscription payment.
 3. **Operational readiness.** Agree the scope and secure delivery of a full hospital export. The administrative export excludes clinical records. Assign support and incident contacts, test production alerts, document rollback and rehearse recovery in isolation.
 4. **Separate production.** With owner approval, provision Cloud with its own database, credentials, domain and monitoring. Verify hospital isolation, sign-in, invitation delivery and billing configuration before approving a first customer. The operator currently uses the sandbox connector. Changing keys alone cannot enable live payments.
@@ -29,6 +29,6 @@ Keep emr-frontend while Google operator sign-in, verification and historical enr
 
 [PR #83](https://github.com/zakatechsoftwares/horama-emr/pull/83) from `codex/cloud-registration-routing-20261217` merged into `saas-platform` at ce9fe0f. Reception follows the saved visit status for cashier and triage messages. Only the zero-price Self-service sign-up placeholder is relabelled in the registration selector. The catalogue and prices remain unchanged. Both local registration tests passed. Local monthly checkout with simulated provider responses covered expired links, redirects, underpayment, exact payment and repeat visits. No provider was contacted for this test.
 
-All four [CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50053381168) passed after rerunning isolation. Investigate the intermittent HTTP 500 at cloud/tests/staging-http.cjs line 35 before production. One of twelve concurrent clinical reads in the isolated two-hospital portal rehearsal returned a generic error. This also occurred on PR #67. Capture a sanitized server error category in the disposable rehearsal and repeat the same load without weakening tenant or response assertions. Root cause unresolved.
+All four [CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50053381168) passed after rerunning isolation. The intermittent HTTP 500 at cloud/tests/staging-http.cjs line 35 was Prisma P2028 pool exhaustion; fixed by PR #87 on 17 December.
 
 Railway cloud-horama-web f72ec08f succeeded on staging. Browser verification of the corrected registration wording remains open. No additional fictional patient was registered.

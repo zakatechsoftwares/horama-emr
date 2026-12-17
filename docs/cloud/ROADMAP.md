@@ -21,7 +21,7 @@ Agreed order (owner, Claude, ChatGPT — 15 Dec 2026). Tick items in `PROJECT_ST
    (maternity/ANC, labour, ward, theatre, HMO, accountant, proprietor, payroll, certificates).
 7. **Security and recovery** — ✅ on staging 16 Dec: backup restored in isolation (matches source),
    load test (20 staff, p95 50 ms, no errors), internal security review with fixes, monitoring dashboard.
-   Still to do: independent external security review; monitor public registration abuse (CAPTCHA deferred by owner); full clinical per-hospital
+   Still to do: independent external security review; monitor public registration abuse (email verification and limits live on staging since PR #85, proxy boundary confirmed; CAPTCHA deferred by owner); full clinical per-hospital
    export (owner decision on format/delivery); production alerts.
 8. **Production** — separate Cloud production environment, own domain (e.g. `app.<domain>/h/<code>`),
    monitoring, then one real pilot hospital before wider release.
