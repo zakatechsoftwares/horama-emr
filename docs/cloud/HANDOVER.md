@@ -4,6 +4,12 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 17 Dec 2026 — ChatGPT, Cedar Vale HMO invoice verification
+
+Records branch `codex/cedar-delivery-hmo-20261217`. REC-001 verified one pending delivery invoice INV-2026-000004 for Bisi Fictional in G2. One Pilot spontaneous vaginal delivery line, quantity 1, ₦10,000, Fictional Pilot HMO. No cleared duplicate seen. No authorization, payment, communications, clinical edits, deployment or production changes.
+
+CSH-001 saw no inpatient invoices for Bisi. Pending insurance is excluded from cashier totals. Separately, labourController creates the delivery invoice without encounterId. billingController inpatient-summary only reads encounter invoices. Address linkage and test after simulated authorization before relying on the discharge balance. Do not rebill. Pharmacy stock verification as PHA-001 still pending.
+
 ## 17 Dec 2026 — ChatGPT, Cedar Vale ward review service
 
 Cloud staging only. Ada Fictional created CV-WR, Pilot inpatient ward round, CONSULTATION, simulated ₦1,000. Verified one active item after reload. Existing outpatient and delivery prices unchanged. No invoice, clinical entry, stock change, deployment or production access. Records branch `codex/cedar-ward-review-20261217`.

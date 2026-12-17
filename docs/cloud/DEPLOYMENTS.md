@@ -2,6 +2,10 @@
 
 Updated 16 Dec 2026, 06:30 Lagos, by Claude. Values of secrets are never recorded here.
 
+## 17 Dec 2026 — ChatGPT, Cedar Vale HMO invoice verification
+
+Records branch `codex/cedar-delivery-hmo-20261217`. REC-001 verified one pending delivery invoice INV-2026-000004 for Bisi Fictional in G2. One Pilot spontaneous vaginal delivery line, quantity 1, ₦10,000, Fictional Pilot HMO. No cleared duplicate seen. No authorization, payment, communications, clinical edits, deployment or production changes.
+
 ## 17 Dec 2026 — ChatGPT, Cedar Vale ward review service
 
 Cloud staging only. Ada Fictional created CV-WR, Pilot inpatient ward round, CONSULTATION, simulated ₦1,000. Verified one active item after reload. Existing outpatient and delivery prices unchanged. No invoice, clinical entry, stock change, deployment or production access. Records branch `codex/cedar-ward-review-20261217`.
