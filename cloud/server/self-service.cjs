@@ -13,7 +13,8 @@ const naira=k=>'₦'+(Number(BigInt(k)/100n)).toLocaleString('en-NG')+(BigInt(k)
 const day=v=>v?new Date(v).toLocaleDateString('en-GB',{timeZone:'Africa/Lagos',day:'numeric',month:'long',year:'numeric'}):'';
 const TOKEN=/^\/pay\/([a-f0-9]{64})(\/checkout|\/done)?\/?$/;
 
-function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=console}){
+function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=console,verificationOptions={}}){
+ const signup = require('./signup-verification.cjs').signupVerification({...verificationOptions,log});
  const one=async q=>(await q)[0]?.result;
  const view=t=>one(provision.$queryRaw`SELECT cloud_core.horama_pay_view(${t}) AS result`);
 
@@ -59,21 +60,22 @@ function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=consol
   }catch{return false}
  }
 
- const signUpForm='<h1>Start your hospital on Zakatech EMR Cloud</h1><p>Your hospital is ready as soon as you submit: a 14-day free trial starts at once, and we email you a link to set your administrator password. Staging: use fictional details only, never patient information.</p>'+
+ const signUpForm='<h1>Start your hospital on Zakatech EMR Cloud</h1><p>Verify your administrator email before starting your 14-day trial. Once your hospital is created, we will email a password setup link. Staging: use fictional details only, never patient information.</p>'+
   '<form method="post" action="/apply"><label>Hospital name<input name="name" required minlength="3" maxlength="120"></label>'+
   '<label>Hospital code (used in your sign-in link)<input name="slug" pattern="[a-z][a-z0-9-]{2,39}" required placeholder="demo-hospital"></label>'+
   '<label>Administrator first name<input name="first" required maxlength="80"></label><label>Administrator last name<input name="last" required maxlength="80"></label>'+
   '<label>Administrator email<input name="email" type="email" required maxlength="200"></label>'+
   '<label>Monthly plan<select name="plan"><option value="DEMO_MONTHLY_V1">Demo · ₦1,200 a month</option><option value="DEMO_PLUS_V1">Demo Plus · ₦2,500 a month</option></select></label>'+
-  '<p>After the free trial, a one-time setup fee keeps your hospital fully active; monthly billing follows.</p><button>Create my hospital</button></form>';
+  '<p>After the free trial, a one-time setup fee keeps your hospital fully active; monthly billing follows.</p><button>Email my verification code</button></form>';
 
  async function handle(req,page){
   const url=new URL(req.url),path=url.pathname,post=req.method==='POST';
   if(path==='/apply'){
    if(!post)return page(signUpForm);
-   const d=await req.formData(),v=k=>String(d.get(k)||'').trim();
+   const verified=await signup.verify(req,await req.formData(),page);
+   if(verified.response)return verified.response;
+   const v=k=>verified.fields[k],different=verified.different;
    let made;
-   const different=d.get('different')==='yes';
    try{made=await one(provision.$queryRaw`SELECT cloud_core.horama_signup(${v('name')},${v('slug')},${v('email').toLowerCase()},${v('plan')},${v('first')},${v('last')},${different}::boolean) AS result`);}
    catch(e){
     const code=String(e?.meta?.code||'');
@@ -81,12 +83,12 @@ function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=consol
      code==='53400'?'<h1>Too many sign-ups right now</h1><p>Please try again in an hour.</p>':'<h1>Check the details</h1><p>Some details were not accepted. Check them and try again.</p><a href="/apply">Back</a>',400);
    }
    if(made.lookalike){
-    const keep=['name','slug','first','last','email','plan'].map(k=>'<input type="hidden" name="'+k+'" value="'+escape(v(k))+'">').join('');
+    const keep=signup.review(verified.fields);
     const existing=signInOrigin+'/h/'+made.slug;
     return page('<h1>This looks like a hospital already on Zakatech EMR</h1><p><strong>'+escape(made.hospital)+'</strong> is already registered'+(made.ownerHint?', owned by <strong>'+escape(made.ownerHint)+'</strong>':'')+'.</p>'+
      '<p>A hospital’s records stay with the email it first registered with. If this is your hospital, sign in with that email to continue where you left off — a new sign-up would start empty.</p>'+
      '<a href="'+escape(existing)+'">Sign in to '+escape(made.hospital)+'</a>'+
-     '<form method="post" action="/apply">'+keep+'<input type="hidden" name="different" value="yes"><p>Not the same hospital? Send your sign-up to Zakatech for a quick check instead.</p><button>This is a different hospital</button></form>');
+     '<form method="post" action="/apply">'+keep+'<p>Not the same hospital? Send your sign-up to Zakatech for a quick check instead.</p><button>This is a different hospital</button></form>');
    }
    if(made.review)return page('<h1>Thanks — we will check your sign-up</h1><p>Your hospital looks similar to one already registered, so Zakatech will confirm it before it is created. Once approved, the administrator set-up link is emailed to <strong>'+escape(v('email').toLowerCase())+'</strong>.</p>');
    const link=signInOrigin+'/h/'+made.slug,sent=await emailSetupLink(made.slug,made.email);
