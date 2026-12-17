@@ -2,6 +2,14 @@
 
 Updated 16 Dec 2026, 06:30 Lagos, by Claude. Values of secrets are never recorded here.
 
+## 17 Dec 2026 — ChatGPT, delivery billing and admission linkage
+
+Cloud staging [PR #67](https://github.com/zakatechsoftwares/horama-emr/pull/67) merged from `codex/cloud-delivery-invoices-20261217` into `saas-platform` at 1ab762e. Railway cloud-horama-api 2d7dab0c and cloud-horama-web 76ff7109 deployed. Shared records branch `codex/cedar-billing-fix-docs-20261217`. No Enterprise, sample or schema changes.
+
+Bisi Fictional INV-2026-000004 is still unlinked. REC-001 session expired during deployment. Sign in again, inspect the invoice review page and confirm a single matching delivery in Pilot General Ward G2 before linking. Verify persistence and unchanged ₦10,000 pending amount. Do not discharge yet.
+
+All four checks passed after rerunning isolation. Intermittent HTTP 500 in the 12-request staging portal rehearsal at cloud/tests/staging-http.cjs line 35 remains unexplained. Local synthetic summary check covered pending, authorized, duplicate encounter and separate ward fee cases.
+
 ## 17 Dec 2026 — ChatGPT, Cedar Vale HMO invoice verification
 
 Records branch `codex/cedar-delivery-hmo-20261217`. REC-001 verified one pending delivery invoice INV-2026-000004 for Bisi Fictional in G2. One Pilot spontaneous vaginal delivery line, quantity 1, ₦10,000, Fictional Pilot HMO. No cleared duplicate seen. No authorization, payment, communications, clinical edits, deployment or production changes.
