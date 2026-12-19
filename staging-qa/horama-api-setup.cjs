@@ -117,6 +117,12 @@ if(psql("SELECT to_regprocedure('cloud_core.signup_challenge_take(text,text,text
  psql(m128);
  console.log("Installed migration 128 (durable sign-in throttle and sign-up verification)");
 }else console.log("Migration 128 already installed");
+if(psql("SELECT to_regprocedure('cloud_core.horama_plan_tier()') IS NULL")==="t"){
+ const m132=fs.readFileSync("/app/132_horama_plans.sql","utf8");
+ if(!/^-- 132:/.test(m132)||!/COMMIT;\s*$/.test(m132))throw Error("Unexpected migration 132 file");
+ psql(m132);
+ console.log("Installed migration 132 (Basic, Standard and Premium plans)");
+}else console.log("Migration 132 already installed");
 
 psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
  CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;

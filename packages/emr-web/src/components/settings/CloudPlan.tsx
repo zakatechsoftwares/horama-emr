@@ -18,7 +18,7 @@ export function CloudPlan() {
   });
   const save = useMutation({
     mutationFn:async(code:string)=>(await api.post<Plans>("/cloud/plan",{code})).data,
-    onSuccess:data=>{client.setQueryData(key,data); setChoice("");},
+    onSuccess:data=>{client.setQueryData(key,data); setChoice(""); void client.invalidateQueries({queryKey:["cloud-modules"]});},
     onError:()=>{void query.refetch();}
   });
   const data=query.data;
@@ -36,7 +36,12 @@ export function CloudPlan() {
         <option value="">Choose a plan</option>
         {data.plans.map(p=><option key={p.code} value={p.code}>{p.name} · {price.format(Number(p.kobo)/100)} per month</option>)}
       </select>
-      <p>Saving this choice creates no charge and leaves existing invoices unchanged.</p>
+      <ul style={{margin:"12px 0",paddingLeft:18,lineHeight:1.6}}>
+        <li><strong>Basic</strong>: outpatient clinic (registration, consultations, prescriptions, laboratory, pharmacy and stock, billing, wallets, antenatal care).</li>
+        <li><strong>Standard</strong>: Basic plus admissions and wards, labour ward and newborns, theatre, blood transfusion, HMO and corporate accounts, duty roster and handovers, expense approvals.</li>
+        <li><strong>Premium</strong>: Standard plus payroll.</li>
+      </ul>
+      <p>During the free trial a new choice applies at once; after payment it applies from the next invoice. Saving creates no charge and leaves existing invoices unchanged.</p>
       <button className="btn btn-primary" disabled={save.isPending || !choice || choice===data.selection}>Save plan</button>
     </form>}
     {save.isSuccess && <p role="status">Plan saved for the next invoice.</p>}
