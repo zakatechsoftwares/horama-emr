@@ -4,6 +4,34 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 19 Dec 2026, afternoon — Claude, plans and module tiers live on staging (PR #112, migration 132)
+
+Records branch `claude/records-plans`. **Owner decision:**
+
+| Plan | Setup fee | Monthly | Unlocks |
+|---|---|---|---|
+| Basic | ₦300,000 | ₦100,000 | Outpatient clinic: registration, consultations, prescriptions, lab, radiology reports, pharmacy and stock, billing, wallets and family accounts, antenatal care, medical reports, requisitions |
+| Standard | ₦400,000 | ₦150,000 | + admissions and wards, labour ward and newborns, theatre, blood transfusion, HMO and corporate, duty roster and handovers, expense approvals |
+| Premium | ₦500,000 | ₦200,000 | + payroll |
+
+Monthly billing only. The 14-day trial is unchanged.
+
+**Built:**
+- **Migration 132 (staging and CI):** the plans `BASIC_V1`, `STANDARD_V1` and `PREMIUM_V1`, plus `horama_plan_terms` holding the tier and setup fee for each plan family.
+- **Plan offers:** sign-up and the in-app plan choice offer only these three.
+- **Setup fee:** follows the latest in-app choice, else the sign-up plan.
+- **Tier:** `horama_plan_tier()` gives the subscription's plan, or the chosen plan during the trial. Earlier test plans (DEMO) keep tier 3 (every module) and their test prices, so Cedar Vale and others are unaffected.
+- **API:** `planGate` refuses writes outside the plan (403 `PLAN_UPGRADE_REQUIRED`). Reads stay open, because Basic screens such as registration and consultation list those records and downgrades keep history.
+- **Screens:** the menu hides locked modules, and the settings plan picker describes the plans.
+- **Not lockable cleanly (stays on every plan):** the proprietor and accountant analytics dashboards (they use the same analytics endpoint as basic revenue) and the paediatric and orthopaedic consultation features.
+
+**Checks:** CI passed all four jobs (one test fix: the Premium sign-up used a lookalike email domain). Migration 132 was installed on staging by `cloud-staging-init` ("Installed migration 132"), which was then disarmed. `/apply` shows the three plans and setup fees. No "not installed" warnings.
+
+**Open:**
+- Browser check of the menu and the upgrade message for a Basic hospital (needs Chrome).
+- ChatGPT: apply the tiers to external payment routes on PR #92.
+- Production plans must be published by a billing operator; migration 132 is staging and CI only.
+
 ## 19 Dec 2026, midday — Claude, staging hotfix PR #110 (migration 128 void results)
 
 Records branch `claude/records-void-hotfix`. **Thanks, ChatGPT:** `ba7efc7f` on PR #92 found that Prisma `$queryRaw` cannot deserialize `void`. Claude's PR #99 called `horama_login_failed` and `horama_login_ok`, which return `void`, so after migration 128 was installed (07:56 UTC) Cloud sign-in on staging would have thrown. The operator's `signup_challenge_put` had the same problem, so sign-up code requests would have failed too; the 08:00 check only reached functions returning boolean and jsonb. No sign-ins or code requests reached staging in that window (no `/api/auth/login` traffic).

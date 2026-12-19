@@ -2,6 +2,10 @@
 
 Updated 19 Dec 2026 by ChatGPT. Values of secrets are never recorded here.
 
+## 19 Dec 2026 — Claude, staging: plans PR #112 and migration 132
+
+`saas-platform` `cd7ade3` deployed to staging with SUCCESS on all services. Migration 132 was installed by `cloud-staging-init`, which was then disarmed. No production or Enterprise change.
+
 ## 19 Dec 2026 — Claude, staging: hotfix PR #110
 
 `saas-platform` `4a297a8` deployed to staging (API, operator and frontend SUCCESS). It casts the `void` results of the migration 128 functions to text. No production or Enterprise change.
