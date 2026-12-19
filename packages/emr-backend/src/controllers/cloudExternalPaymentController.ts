@@ -6,7 +6,7 @@ import { UserRole } from "@emr/shared";
 import prisma from "../lib/prisma";
 import { cloudMode,currentHospital } from "../lib/tenant";
 import { authorize,AuthRequest } from "../middleware/authMiddleware";
-import { sendEmail } from "../services/emailService";
+import { cloudEmailConfigured, sendCloudEmail } from "../services/cloudEmail";
 import { exactAmount,normalizeExternalEntries,externalPayloadHash,eligibleExternalStatus,EXTERNAL_PAYMENT_OTP_ATTEMPTS,type ExternalEntry } from "../services/cloudExternalPayment";
 
 const router=Router();
@@ -39,8 +39,8 @@ async function checkEntries(tx:Tx,entries:ExternalEntry[]) {
 router.post("/challenge",async(req:AuthRequest,res)=>{
   const entries=normalizeExternalEntries(req.body?.entries);
   if(!entries||req.body?.paidOutsideEmr!==true) return res.status(400).json({error:"Select 1–50 already-paid records and provide a distinct external reference, positive amount and method for each."});
-  // The legacy email helper logs the OTP in mock mode. Never use mock mode for a financial attestation.
-  if(!["GMAIL_USER","GMAIL_CLIENT_ID","GMAIL_CLIENT_SECRET","GMAIL_REFRESH_TOKEN"].every(k=>!!process.env[k]))
+  // Cloud email goes through Resend only; the Enterprise Gmail helper logs codes in mock mode and is never used here.
+  if(!cloudEmailConfigured())
     return res.status(503).json({error:"Secure email delivery is unavailable. No payment was recorded."});
   const hospital=currentHospital()!,actor=req.user!.id,otp=String(randomInt(100000,1000000)),hash=await bcrypt.hash(otp,10);
   try {
@@ -60,8 +60,9 @@ router.post("/challenge",async(req:AuthRequest,res)=>{
     if(!("id" in result) || !result.id) return res.status(result.status ?? 503).json({error:result.error});
     const total=entries.reduce((sum,e)=>sum+BigInt(e.amount.replace(".","")),0n);
     try {
-      const receipt=await sendEmail(result.email!,"Confirm external payment recording",
-        `Your code: ${otp}\nExpires in five minutes. Record ${entries.length} already-paid ${entries[0].kind.toLowerCase()} item(s), total NGN ${total/100n}.${String(total%100n).padStart(2,"0")}.\nThis does NOT send money. Enter the code only if you independently verified those payments. Do not share it.`);
+      const receipt=await sendCloudEmail(result.email!,"Confirm external payment recording",
+        `Your code: ${otp}\nExpires in five minutes. Record ${entries.length} already-paid ${entries[0].kind.toLowerCase()} item(s), total NGN ${total/100n}.${String(total%100n).padStart(2,"0")}.\nThis does NOT send money. Enter the code only if you independently verified those payments. Do not share it.`,
+        "external-payment:"+result.id);
       if(!receipt.messageId) throw new Error("delivery not confirmed");
     } catch {
       await prisma.$executeRaw`UPDATE cloud_core.horama_external_payment_challenges SET used_at=clock_timestamp() WHERE id=${result.id}::uuid AND actor_id=${actor}`;

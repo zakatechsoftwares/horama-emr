@@ -33,3 +33,30 @@ test("only pending entries can be recorded",()=>{
   assert.equal(eligibleExternalStatus("APPROVED"),true);
   for(const status of ["PAID","CANCELLED","UNKNOWN"]) assert.equal(eligibleExternalStatus(status),false);
 });
+
+// Cloud email goes through Resend only and must confirm delivery.
+import { sendCloudEmail, cloudEmailConfigured } from "../../packages/emr-backend/src/services/cloudEmail.ts";
+test("Cloud email uses Resend and requires a confirmed message id", async () => {
+  const saved = { k: process.env.RESEND_API_KEY, f: process.env.CLOUD_INVITE_FROM, fetch: globalThis.fetch };
+  try {
+    delete process.env.RESEND_API_KEY; delete process.env.CLOUD_INVITE_FROM;
+    assert.equal(cloudEmailConfigured(), false);
+    await assert.rejects(sendCloudEmail("a@example.test", "s", "t", "seed"), /not configured/);
+    process.env.RESEND_API_KEY = "test-only"; process.env.CLOUD_INVITE_FROM = "CI <ci@example.test>";
+    let seen;
+    globalThis.fetch = async (url, init) => { seen = { url, init }; return new Response(JSON.stringify({ id: "msg_1" }), { status: 200 }); };
+    assert.deepEqual(await sendCloudEmail("a@example.test", "Subject", "Body", "external-payment:x"), { messageId: "msg_1" });
+    assert.equal(seen.url, "https://api.resend.com/emails");
+    assert.equal(seen.init.headers.Authorization, "Bearer test-only");
+    assert.match(seen.init.headers["Idempotency-Key"], /^cloud-[0-9a-f]{64}$/);
+    assert.deepEqual(JSON.parse(seen.init.body).to, ["a@example.test"]);
+    globalThis.fetch = async () => new Response("{}", { status: 200 });
+    await assert.rejects(sendCloudEmail("a@example.test", "s", "t", "seed"), /not confirmed/);
+    globalThis.fetch = async () => new Response("no", { status: 422 });
+    await assert.rejects(sendCloudEmail("a@example.test", "s", "t", "seed"), /refused/);
+  } finally {
+    globalThis.fetch = saved.fetch;
+    if (saved.k === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = saved.k;
+    if (saved.f === undefined) delete process.env.CLOUD_INVITE_FROM; else process.env.CLOUD_INVITE_FROM = saved.f;
+  }
+});

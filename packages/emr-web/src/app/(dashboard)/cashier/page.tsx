@@ -13,6 +13,7 @@ import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
 import { useSessionState } from "@/hooks/useSessionState";
 import { matchesSearch } from "@/lib/search";
+import { CLOUD } from "@/lib/hospital";
 
 interface Invoice {
   id: string;
@@ -39,7 +40,7 @@ function RechargeWalletModal({ patient, onClose }: { patient: Invoice["patient"]
   const [amount, setAmount] = useState("");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
-  const [depositMethod, setDepositMethod] = useState<"MANUAL" | "POS" | "BANK_TRANSFER" | "PAYMENT_LINK">("POS");
+  const [depositMethod, setDepositMethod] = useState<"MANUAL" | "POS" | "BANK_TRANSFER" | "PAYMENT_LINK">(CLOUD ? "MANUAL" : "POS");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [dynamicAccount, setDynamicAccount] = useState<{ bankName: string; accountName: string; accountNumber: string } | null>(null);
@@ -58,11 +59,14 @@ function RechargeWalletModal({ patient, onClose }: { patient: Invoice["patient"]
     setDynamicAccount(null);
     setMoniepointLink("");
     try {
-      if (depositMethod === "MANUAL") {
+      // Cloud: record money already received (cash, external POS or bank transfer); never call Moniepoint.
+      if (depositMethod === "MANUAL" || (CLOUD && (depositMethod === "POS" || depositMethod === "BANK_TRANSFER"))) {
+        if (CLOUD && depositMethod !== "MANUAL" && !reference.trim()) { setError("Enter the independently verified external transaction reference"); return; }
         await api.post(`/patient-wallet/${patient.id}/deposit`, {
           amount: parseFloat(amount),
           reference: reference || undefined,
-          notes: notes || undefined,
+          ...(CLOUD ? { method: depositMethod === "MANUAL" ? "CASH" : depositMethod } : {}),
+          notes: CLOUD && depositMethod !== "MANUAL" ? ["Verified external " + depositMethod + " deposit", notes].filter(Boolean).join("; ") : notes || undefined,
         });
         toast.success("Deposit recorded");
         setAmount("");
@@ -119,17 +123,17 @@ function RechargeWalletModal({ patient, onClose }: { patient: Invoice["patient"]
             <div>
               <label className="form-label">Deposit Method</label>
               <SearchableSelect className="form-control" value={depositMethod} onChange={(e) => setDepositMethod(e.target.value as typeof depositMethod)}>
-                <option value="POS">💳 Moniepoint POS</option>
-                <option value="BANK_TRANSFER">🏦 Moniepoint Bank Transfer</option>
-                <option value="PAYMENT_LINK">🔗 Moniepoint Payment Link</option>
-                <option value="MANUAL">📝 Manual (Cash Already Received)</option>
+                <option value="POS">{CLOUD ? "External POS (received)" : "💳 Moniepoint POS"}</option>
+                <option value="BANK_TRANSFER">{CLOUD ? "Bank transfer (received)" : "🏦 Moniepoint Bank Transfer"}</option>
+                {!CLOUD && <option value="PAYMENT_LINK">🔗 Moniepoint Payment Link</option>}
+                <option value="MANUAL">{CLOUD ? "Cash already received" : "📝 Manual (Cash Already Received)"}</option>
               </SearchableSelect>
             </div>
-            {depositMethod === "MANUAL" && (
+            {(depositMethod === "MANUAL" || CLOUD) && (
               <>
                 <div>
-                  <label className="form-label">Reference (Optional)</label>
-                  <input className="form-control" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Receipt/transaction ref..." />
+                  <label className="form-label">{CLOUD && depositMethod !== "MANUAL" ? "Verified transaction reference *" : "Reference (Optional)"}</label>
+                  <input className="form-control" value={reference} onChange={(e) => setReference(e.target.value)} required={CLOUD && depositMethod !== "MANUAL"} maxLength={128} placeholder={CLOUD ? "External payment reference or cash receipt number" : "Receipt/transaction ref..."} />
                 </div>
                 <div style={{ gridColumn: "1 / -1" }}>
                   <label className="form-label">Notes (Optional)</label>
@@ -159,7 +163,7 @@ function RechargeWalletModal({ patient, onClose }: { patient: Invoice["patient"]
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>
             <button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>
             <button type="submit" className="btn btn-primary" disabled={saving || !amount}>
-              {saving ? "Processing..." : depositMethod === "POS" ? "💳 Push to POS Terminal" : depositMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : depositMethod === "PAYMENT_LINK" ? "🔗 Generate Payment Link" : "💰 Record Deposit"}
+              {saving ? "Processing..." : CLOUD ? "Record deposit" : depositMethod === "POS" ? "💳 Push to POS Terminal" : depositMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : depositMethod === "PAYMENT_LINK" ? "🔗 Generate Payment Link" : "💰 Record Deposit"}
             </button>
           </div>
         </form>

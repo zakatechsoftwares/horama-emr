@@ -8,15 +8,18 @@ assert.equal(process.env.CLOUD_DISPOSABLE_CI,"true");
 assert.equal(process.env.DATABASE_URL,"postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr");
 Object.assign(process.env,{TS_NODE_PROJECT:path.resolve(__dirname,"../../packages/emr-backend/tsconfig.json"),
  CLOUD_TENANT_MODE:"on",CLOUD_SUBSCRIPTION_MODE:"off",JWT_SECRET:randomBytes(32).toString("hex"),
- GMAIL_USER:"fictional@example.test",GMAIL_CLIENT_ID:"test-only",GMAIL_CLIENT_SECRET:"test-only",GMAIL_REFRESH_TOKEN:"test-only"});
+ RESEND_API_KEY:"test-only-not-a-key",CLOUD_INVITE_FROM:"Zakatech CI <ci@example.test>"});
 require("ts-node/register/transpile-only");
 const root="../../packages/emr-backend/src/";
 const {tenantMiddleware,runInHospital}=require(root+"lib/tenant");
 const prisma=require(root+"lib/prisma").default;
-const email=require(root+"services/emailService");
+const email=require(root+"services/cloudEmail");
+const legacy=require(root+"services/emailService");
+legacy.sendEmail=async()=>{throw new Error("Cloud must not use the Enterprise Gmail helper");};
 const messages=new Map();
 // Stub before mounting the real authenticated finance router. No real email/provider calls.
-email.sendEmail=async(to,subject,body)=>{
+email.sendCloudEmail=async(to,subject,body,seed)=>{
+ assert.match(seed,/^external-payment:[0-9a-f-]{36}$/);
  assert.equal(subject,"Confirm external payment recording");
  assert.match(to,/@example\.test$/);
  const otp=body.match(/Your code: (\d{6})/);
