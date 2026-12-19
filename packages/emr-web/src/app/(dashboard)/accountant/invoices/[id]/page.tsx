@@ -567,7 +567,7 @@ export default function InvoicePage() {
                       )}
                     </SearchableSelect>
                   </div>
-                  {payMethod !== "CASH" && (CLOUD || (payMethod !== "POS" && payMethod !== "BANK_TRANSFER")) && (
+                  {(CLOUD ? ["POS", "BANK_TRANSFER"].includes(payMethod) : payMethod !== "CASH" && payMethod !== "POS" && payMethod !== "BANK_TRANSFER") && (
                     <div style={{ marginBottom: 14 }}>
                       <label className="form-label">Reference / Transaction ID</label>
                       <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." required={CLOUD && ["POS","BANK_TRANSFER"].includes(payMethod)} />
@@ -581,7 +581,7 @@ export default function InvoicePage() {
                       </button>{" "}
                       on this invoice.{" "}
                       {isOutOfPocket ? (
-                        <>If the patient is paying extra in advance, put it in their wallet with <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a>.</>
+                        <>{CLOUD ? <>If one verified payment includes an advance, use <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a> to record the full amount once, then return here and select Patient Wallet for the invoice balance. Do not reuse the external reference.</> : <>If the patient is paying extra in advance, put it in their wallet with <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a>.</>}</>
                       ) : inv.patient.familyProfile ? (
                         <>If the patient is paying extra in advance, deposit it into their family account.</>
                       ) : null}

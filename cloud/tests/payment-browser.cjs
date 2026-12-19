@@ -63,6 +63,9 @@ async function ready(child){
 }
 async function signIn(page,user,code,home){
  await page.goto(origin+"/login?hospital="+code,{timeout:90000,waitUntil:"domcontentloaded"});
+ // The sign-in form is in SSR HTML before React attaches submit handlers. Wait for the
+ // hospital lookup to complete in the hydrated browser before interacting.
+ await page.getByRole("heading",{name:code==="pilot-browser-a"?"Fictional Payment Pilot A":"Fictional Payment Pilot B",exact:true}).waitFor({timeout:60000});
  await page.locator("#email").fill(user.id,{timeout:60000});
  await page.locator("#password").fill(password);
  const response=page.waitForResponse(r=>r.url().endsWith("/api/auth/login")&&r.request().method()==="POST");
@@ -124,6 +127,7 @@ async function main(){
   const ctx=await newContext(),page=await ctx.newPage();
   page.setDefaultTimeout(30000);
   await signIn(page,cashier,"pilot-browser-a","cashier");
+  console.log("Pilot browser: cashier authenticated");
   const row=page.getByRole("row").filter({hasText:ids.invoiceNo});
   await row.waitFor({timeout:90000});
   await row.getByTitle("Recharge patient wallet").click();
@@ -153,6 +157,7 @@ async function main(){
   let state=await snapshot();
   assert.equal(state.wallet,300);assert.equal(state.deposits,3);
   assert.equal(state.paid,0);assert.equal(state.due,1000);
+  console.log("Pilot browser: three wallet deposits and duplicate rejection verified");
   await modal.getByRole("button",{name:"Close",exact:true}).click();
   await row.getByRole("link",{name:"Process",exact:true}).click();
   await page.waitForURL("**/cashier/invoices/"+ids.invoiceId,{timeout:90000});
@@ -160,8 +165,9 @@ async function main(){
   await form.waitFor({timeout:90000});
   const invoiceAmount=form.locator("input[type=number]");
   await invoiceAmount.fill("1001");
-  assert.equal(await form.getByRole("button",{name:/Record Payment/i}).isDisabled(),true,"overpayment must not be submitted");
   await page.getByText(/More than the balance due/).waitFor();
+  assert.equal(await form.getByRole("button",{name:/Record Payment/i}).isDisabled(),true,"overpayment must not be submitted");
+  await page.getByText(/Do not reuse the external reference/).waitFor();
   await invoiceAmount.fill("200");
   await choose(form,page,"Cash","External POS");
   const invoiceRef=form.getByPlaceholder("Transaction reference...");
@@ -177,17 +183,29 @@ async function main(){
   await acctPage.goto(origin+"/accountant/invoices/"+ids.invoiceId,{timeout:90000,waitUntil:"domcontentloaded"});
   await acctPage.getByText("Invoice "+ids.invoiceNo,{exact:true}).first().waitFor({timeout:90000});
   assert.equal(await acctPage.getByRole("button",{name:"Record verified payment",exact:true}).count(),0);
-  assert.equal(await acctPage.getByRole("button",{name:"Record Payment",exact:true}).count(),0);
+  assert.equal(await acctPage.getByRole("button",{name:/Record Payment/i}).count(),0);
+  assert.equal(await acctPage.getByRole("button",{name:/Fill full balance/}).count(),0);
   assert.equal(await acctPage.getByText("Generate Moniepoint Payment Link",{exact:false}).count(),0);
+  // Using a funded wallet for the invoice is an internal deduction, not a second external receipt.
+  await page.bringToFront();
+  await invoiceAmount.fill("100");
+  await choose(form,page,"External POS","Patient Wallet");
+  await invoiceRef.waitFor({state:"hidden"});
+  const walletPayment=page.waitForResponse(r=>r.url().endsWith("/api/payments")&&r.request().method()==="POST");
+  await form.getByRole("button",{name:/Deduct from Patient Wallet/}).click();
+  assert.equal((await walletPayment).status(),201);
+  state=await snapshot();assert.equal(state.wallet,200);assert.equal(state.paid,300);assert.equal(state.due,700);assert.equal(state.payments,2);
+  console.log("Pilot browser: invoice collection, accountant read-only and internal wallet deduction verified");
   assert.equal(legacyCalls,0,"the Cloud browser attempted a disabled integration");
   const otherWallet=await runInHospital(hB,()=>prisma.patient.findUnique({where:{id:otherId}}));
   assert.equal(Number(otherWallet.walletBalance),0);
-  console.log("PASS fictional-hospital Cloud browser: real staff sign-in, cashier wallet cash/POS/transfer and reference validation, duplicate rejection, invoice overpayment guard and partial POS collection, accountant read-only view, persisted balances, no external integration");
+  console.log("PASS fictional-hospital Cloud browser: real staff sign-in, cashier wallet cash/POS/transfer and reference validation, duplicate rejection, invoice overpayment guard and partial POS collection, internal wallet deduction, accountant read-only view, persisted balances, no external integration");
  }finally{
   if(browser)await browser.close();
   try{process.kill(-child.pid,"SIGTERM");}catch{}
   server.close();
-  await prisma.$disconnect();
+  // Cloud Prisma is a strict tenant proxy; disconnect each actual fixture pool within its context.
+  await Promise.allSettled([hA,hB].map(h=>runInHospital(h,()=>prisma.$disconnect())));
  }
 }
 main().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});
