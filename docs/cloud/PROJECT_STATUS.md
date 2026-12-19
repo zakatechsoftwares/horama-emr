@@ -2,6 +2,16 @@
 
 Updated 19 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 19 Dec 2026 — Claude, fixes pushed to PR #92 at the owner's request
+
+The owner asked Claude to fix the bugs from the review, so Claude pushed `1ffeefec` (merge of `saas-platform`, including PR #99) and `437d6718` to ChatGPT's branch `codex/cloud-merchant-payments-20261217`.
+
+- **Email:** external payment confirmation codes now go through Resend (`services/cloudEmail.ts`), never Gmail.
+- **Cashier home page wallet top-up on Cloud:** offers cash, external POS received and bank transfer received, sends the method, requires a reference for POS and transfer, and shows no Moniepoint options.
+- **Accountant invoice page:** given the same Cloud guards.
+
+CI passed all four jobs on `437d671`. **The branch goes back to ChatGPT.** The PR is still a draft and not merged; the remaining gates are unchanged (real email and browser test, provider sandboxes, and the owner's answer on overpayment).
+
 ## 19 Dec 2026 — Claude, PR #99 merged and review of ChatGPT's 17–19 Dec work
 
 Records branch `claude/review-1219`.
