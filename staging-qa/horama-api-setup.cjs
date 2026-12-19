@@ -123,6 +123,12 @@ if(psql("SELECT to_regprocedure('cloud_core.horama_plan_tier()') IS NULL")==="t"
  psql(m132);
  console.log("Installed migration 132 (Basic, Standard and Premium plans)");
 }else console.log("Migration 132 already installed");
+if(psql("SELECT count(*) FROM information_schema.columns WHERE table_schema='cloud_emr' AND table_name IN ('vital_signs','inpatient_vitals') AND column_name='avpu'")!=="2"){
+ const m133=fs.readFileSync("/app/133_meows_avpu.sql","utf8");
+ if(!/^-- 133:/.test(m133)||!/COMMIT;\s*$/.test(m133))throw Error("Unexpected migration 133 file");
+ psql(m133);
+ console.log("Installed migration 133 (MEOWS consciousness)");
+}else console.log("Migration 133 already installed");
 
 psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
  CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;

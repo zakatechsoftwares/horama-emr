@@ -12,7 +12,8 @@ export type VerifyDocType =
   | "RECEIPT"
   | "INVESTIGATION"
   | "LAB_REPORT"
-  | "CONSENT";
+  | "CONSENT"
+  | "DISCHARGE_SUMMARY";
 
 interface VerificationQRProps {
   type: VerifyDocType;

@@ -8,6 +8,8 @@ import toast from "react-hot-toast";
 import { LatestDiagnosis, LatestPlan } from "@/components/LatestDiagnosis";
 import { FetalHeartSoundsField } from "@/components/FetalHeartSoundsField";
 import { PewsFields, emptyPews, pewsColor, type PewsValue } from "@/components/PewsFields";
+import { MeowsBadge, MeowsPanel, useMeowsStatus } from "@/components/MeowsPanel";
+import { calculateMeows } from "@emr/shared";
 import { AGE_BAND_LABELS, ageBand, calculatePews, formatAge, isPaediatric, vitalFlags, vitalRangesForAge } from "@emr/shared";
 
 export default function NurseChartingPage() {
@@ -26,6 +28,7 @@ export default function NurseChartingPage() {
   });
   const [savingVitals, setSavingVitals] = useState(false);
   const [pews, setPews] = useState<PewsValue>(emptyPews());
+  const [avpu, setAvpu] = useState("");
 
   // Fetch admission
   const { data: admission } = useQuery({
@@ -48,6 +51,7 @@ export default function NurseChartingPage() {
   // Children (under 16): ranges for their age, and PEWS whenever heart or breathing rate is charted.
   const childDob = admission?.patient?.dob ?? null;
   const isChild = isPaediatric(childDob);
+  const meowsStatus = useMeowsStatus(admission?.patientId ?? admission?.patient?.id);
   const ranges = vitalRangesForAge(childDob);
   const num = (v: string) => (v === "" || isNaN(Number(v)) ? null : Number(v));
   const flags = vitalFlags({ temperature: num(vForm.temperature), pulseRate: num(vForm.pulseRate), respiratoryRate: num(vForm.respiratoryRate), bloodPressureSystolic: num(vForm.bloodPressureSystolic), spo2: num(vForm.spo2) }, childDob);
@@ -75,11 +79,17 @@ export default function NurseChartingPage() {
         if (v !== "") payload[k] = stringFields.includes(k) ? v : Number(v);
       }
       if (needsPews) payload.pews = pews;
+      if (meowsStatus.eligible && avpu) payload.avpu = avpu;
+      const meowsNow = meowsStatus.eligible ? calculateMeows({ ...vForm, avpu }) : null;
       const saved = await api.post(`/inpatient/admissions/${admissionId}/vitals`, payload);
       if (saved.data?.pewsScore != null && saved.data.pewsScore >= 5) {
         toast.error(`PEWS ${saved.data.pewsScore}: urgent medical review — the doctors have been alerted.`, { duration: 8000 });
       }
+      if (meowsNow?.triggered) {
+        toast.error("MEOWS trigger: urgent obstetric review — the doctors have been alerted.", { duration: 8000 });
+      }
       setPews(emptyPews());
+      setAvpu("");
       refetchVitals();
       setVForm({
         temperature: "", bloodPressureSystolic: "", bloodPressureDiastolic: "",
@@ -190,6 +200,8 @@ export default function NurseChartingPage() {
                   </div>
                 )}
 
+                <MeowsPanel status={meowsStatus} avpu={avpu} onAvpu={setAvpu} values={vForm} />
+
                 {admission.patient?.gender === "FEMALE" && !isChild && (
                   <FetalHeartSoundsField value={vForm.fetalHeartRate} onChange={(v) => setVForm((p) => ({ ...p, fetalHeartRate: v }))} />
                 )}
@@ -251,6 +263,8 @@ export default function NurseChartingPage() {
                           <td>
                             <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
                               {v.pewsScore != null && <span style={{ fontWeight: 700, color: pewsColor(v.pewsScore) }}>PEWS: {v.pewsScore}/9{v.pewsScore >= 5 ? " ⚠️" : ""}<br/></span>}
+                              {meowsStatus.eligible && <span>MEOWS: <MeowsBadge values={v} /><br/></span>}
+                              {v.avpu && <span>AVPU: {v.avpu}<br/></span>}
                               {v.painScore !== null && <span>Pain: {v.painScore}/10<br/></span>}
                               {v.gcs !== null && <span>GCS: {v.gcs}/15<br/></span>}
                               {v.bloodGlucose !== null && <span>Gluc: {v.bloodGlucose}<br/></span>}
