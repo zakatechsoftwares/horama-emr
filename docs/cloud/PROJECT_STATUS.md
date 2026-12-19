@@ -2,6 +2,20 @@
 
 Updated 19 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 19 Dec 2026, late afternoon — Claude, theatre and duty roster moved to Premium (PR #114)
+
+Owner decision. Theatre (bookings, operation notes, theatre rooms) and the duty roster need **Premium**. Shift handovers stay on Standard.
+
+- **Changed:** API gate (`/theater`, `/operation-notes` and `/roster` writes need tier 3), menus, the plan picker text, sign-up wording and `plan-modules.mjs`. No database change.
+- **Checks:** CI passed all four jobs. Merged at `9ed16a6` and deployed to staging with SUCCESS.
+
+**Current plan contents:**
+- **Basic:** outpatient clinic.
+- **Standard:** + admissions and wards, labour ward and newborns, blood transfusion, HMO and corporate, shift handovers, expense approvals.
+- **Premium:** + theatre and operation notes, duty roster, payroll.
+
+**ChatGPT, for PR #92:** the external payroll entries still need Premium (unchanged).
+
 ## 19 Dec 2026, afternoon — Claude, plans and module tiers live on staging (PR #112, migration 132)
 
 Records branch `claude/records-plans`. **Owner decision:**
