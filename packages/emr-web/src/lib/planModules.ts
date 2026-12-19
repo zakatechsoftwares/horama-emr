@@ -5,8 +5,8 @@ import { api } from "@/lib/api";
 import { CLOUD } from "@/lib/hospital";
 
 export type PlanInfo = { code: string | null; name: string; tier: 1 | 2 | 3 };
-const STANDARD = /^\/(?:nurse\/(?:labour|ward|admissions|theater|blood-transfusion|scbu|discharge-summaries)|doctor\/(?:labour|inpatients|theater|blood-transfusion|scbu|discharge-summaries)|labour(?:\/|$)|laboratory\/blood-bank|(?:cashier|accountant)\/inpatients|reception\/(?:hmo|corporate|discharge-summaries)|admin\/(?:hmo|corporate|wards|theater-rooms|handovers)|(?:accountant|proprietor)\/expenses|staff\/(?:roster|handovers))(?:\/|$)/;
-const PREMIUM = /^\/(?:accountant|proprietor)\/payroll(?:\/|$)/;
+const STANDARD = /^\/(?:nurse\/(?:labour|ward|admissions|blood-transfusion|scbu|discharge-summaries)|doctor\/(?:labour|inpatients|blood-transfusion|scbu|discharge-summaries)|labour(?:\/|$)|laboratory\/blood-bank|(?:cashier|accountant)\/inpatients|reception\/(?:hmo|corporate|discharge-summaries)|admin\/(?:hmo|corporate|wards|handovers)|(?:accountant|proprietor)\/expenses|staff\/handovers)(?:\/|$)/;
+const PREMIUM = /^\/(?:(?:accountant|proprietor)\/payroll|(?:nurse|doctor)\/theater|admin\/theater-rooms|theater|staff\/roster)(?:\/|$)/;
 
 /** The lowest plan tier whose menu shows this link (1 = every plan). */
 export function menuTier(href: string): 1 | 2 | 3 {

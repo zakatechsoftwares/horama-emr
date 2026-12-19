@@ -9,14 +9,14 @@ test("Basic keeps the outpatient clinic", () => {
     "/certificates", "/reports/revenue", "/reports/analytics", "/users", "/settings", "/auth/login", "/cloud/modules"])
     assert.equal(requiredTier(p), 1, p);
 });
-test("Standard unlocks inpatient, maternity ward, theatre, HMO, roster and expenses", () => {
+test("Standard unlocks inpatient, labour ward, HMO, handovers and expenses", () => {
   for (const p of ["/admissions", "/admissions/1/discharge", "/wards", "/inpatient/x", "/labour/records", "/neonatal",
-    "/operation-notes", "/theater/bookings", "/blood-transfusion", "/hmo/providers", "/claims", "/corporate",
-    "/roster", "/handovers", "/finance/expenses", "/finance/expenses/1/pay", "/reports/insurance"])
+    "/blood-transfusion", "/hmo/providers", "/claims", "/corporate",
+    "/handovers", "/finance/expenses", "/finance/expenses/1/pay", "/reports/insurance"])
     assert.equal(requiredTier(p), 2, p);
 });
-test("Premium unlocks payroll", () => {
-  for (const p of ["/finance/payroll", "/finance/payroll/2026-12/pay", "/finance/set-pin", "/finance/wallet-balance"])
+test("Premium unlocks theatre, duty roster and payroll", () => {
+  for (const p of ["/theater/bookings", "/operation-notes", "/roster", "/roster/2026-12", "/finance/payroll", "/finance/payroll/2026-12/pay", "/finance/set-pin", "/finance/wallet-balance"])
     assert.equal(requiredTier(p), 3, p);
 });
 test("prefixes match whole path segments only", () => {
