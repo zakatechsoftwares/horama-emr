@@ -38,8 +38,8 @@ export function CloudPlan() {
       </select>
       <ul style={{margin:"12px 0",paddingLeft:18,lineHeight:1.6}}>
         <li><strong>Basic</strong>: outpatient clinic (registration, consultations, prescriptions, laboratory, pharmacy and stock, billing, wallets, antenatal care).</li>
-        <li><strong>Standard</strong>: Basic plus admissions and wards, labour ward and newborns, theatre, blood transfusion, HMO and corporate accounts, duty roster and handovers, expense approvals.</li>
-        <li><strong>Premium</strong>: Standard plus payroll.</li>
+        <li><strong>Standard</strong>: Basic plus admissions and wards, labour ward and newborns, blood transfusion, HMO and corporate accounts, shift handovers, expense approvals.</li>
+        <li><strong>Premium</strong>: Standard plus theatre and operation notes, duty roster and payroll.</li>
       </ul>
       <p>During the free trial a new choice applies at once; after payment it applies from the next invoice. Saving creates no charge and leaves existing invoices unchanged.</p>
       <button className="btn btn-primary" disabled={save.isPending || !choice || choice===data.selection}>Save plan</button>
