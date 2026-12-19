@@ -2,6 +2,26 @@
 
 Updated 19 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 20 Dec 2026, early — Claude, MEOWS and discharge summary QR (live Horama and Cloud staging)
+
+Owner request; approved for live Horama and Cloud.
+
+**MEOWS (Modified Early Obstetric Warning Score, UK CEMACH chart):**
+- **Who:** women who are pregnant, in labour or up to 42 days after birth (open antenatal booking or labour record, or a delivery in the last 42 days).
+- **Score:** `@emr/shared` `calculateMeows`. Yellow and red zones for respiratory rate, SpO₂, temperature, systolic and diastolic BP, heart rate, consciousness (AVPU) and pain (≥4 out of 10 is yellow). One red or two yellows trigger an urgent obstetric review.
+- **Screens:** triage vitals and the inpatient chart show a live panel with AVPU. Doctor and nurse charts show the score for each set of observations.
+- **Alert:** a trigger on the inpatient chart notifies the doctors.
+- **Data:** new nullable `avpu` column.
+
+**Discharge summary QR:** the printed summary has a QR code to `/verify/DISCHARGE_SUMMARY/<admission>`. It confirms the hospital, patient, hospital number, admission and discharge dates, ward and discharging doctor. No diagnosis or medicines.
+
+**Deployed:**
+- **Horama (live):** client-horama PR #118 (`dc49606`). The PR workflow ran the backend build, clinical tests (new `tests/meows.cjs`) and web type check, all green. Prisma migration `20261220090000_meows_avpu` applied on start at 23:38 UTC. No 5xx afterwards.
+- **Cloud staging:** PR #119 (`97ae0a0`) cherry-picks only that commit. Older client-horama changes, including the PR #54 fingerprint consent change, were deliberately not brought into Cloud, which stays text-only. Cloud migration `cloud/sql/133_meows_avpu.sql` adds the column with a check for A, V, P or U. CI passed all four jobs. `cloud-staging-init` was armed before the deploy wave ("Installed migration 133") and then disarmed.
+- **Production Cloud:** must apply 133 before or with this code.
+
+**Note for ChatGPT:** saas-platform is behind client-horama on earlier commits (`d7aff4b`, `c979052`, `092ee81` partially, and PR #54). Bring them across only commit by commit, keeping Cloud text-only.
+
 ## 19 Dec 2026, evening — Claude, operator sign-in reduced to one page (PR #116)
 
 Owner request: the operator was sent from `cloud-operator-staging…/` to `/google` and then to `zakatech-hms…/platform`, which was redundant.
