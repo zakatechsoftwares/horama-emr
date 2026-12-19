@@ -5,9 +5,20 @@ import { authenticate, authorize, AuthRequest } from "../middleware/authMiddlewa
 import { UserRole, NotificationType } from "@emr/shared";
 import { notifyRoles } from "../lib/notify";
 import { calculatePAYE2025 } from "../utils/taxCalculator";
+import { cloudMode } from "../lib/tenant";
+import cloudExternalPaymentController from "./cloudExternalPaymentController";
 const router = Router();
 
 router.use(authenticate);
+router.use("/cloud/external-payments", cloudExternalPaymentController);
+
+async function externalReceipts(kind: "EXPENSE" | "PAYROLL") {
+  const rows = await prisma.$queryRaw<{expense_id:string|null;payroll_id:string|null;method:string;reference:string;recorded_at:Date}[]>`
+    SELECT expense_id,payroll_id,method,reference,recorded_at FROM cloud_core.horama_external_payments
+    WHERE (${kind}='EXPENSE' AND expense_id IS NOT NULL) OR (${kind}='PAYROLL' AND payroll_id IS NOT NULL)`;
+  return new Map(rows.map(row=>[kind==="EXPENSE"?row.expense_id:row.payroll_id,
+    {method:row.method,reference:row.reference,recordedAt:row.recorded_at}]));
+}
 
 // ----------------------------------------------------------------------
 // EXPENSES
@@ -28,6 +39,10 @@ router.get("/expenses", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), asy
       orderBy: { date: "desc" }
     });
 
+    if (cloudMode) {
+      const receipts = await externalReceipts("EXPENSE");
+      return res.json(expenses.map(e=>({...e,externalPayment:receipts.get(e.id)??null,receiptFileUrl:null})));
+    }
     // Attach receiptFileUrl from linked PurchaseRequisition if it exists
     // Use raw query to bypass stale Prisma client types (schema is correct, run prisma generate to fix types)
     const requisitions = await prisma.$queryRaw<{ expenseId: string; receiptFileUrl: string | null }[]>`
@@ -75,6 +90,7 @@ router.post("/expenses", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), as
 // POST /api/finance/expenses/:id/request-otp
 // Proprietor requests an OTP sent to their email to authorize an expense
 router.post("/expenses/:id/request-otp", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  if (cloudMode) return res.status(403).json({ error: "Automatic payouts are unavailable on Cloud. Record payments already made outside the EMR." });
   try {
     const id = req.params.id as string;
     const expense = await prisma.expense.findUnique({ where: { id } });
@@ -105,6 +121,7 @@ router.post("/expenses/:id/request-otp", authorize(UserRole.PROPRIETOR), async (
 // POST /api/finance/expenses/:id/pay
 // Only the Proprietor can authorize and mark an expense as PAID
 router.post("/expenses/:id/pay", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  if (cloudMode) return res.status(403).json({ error: "Automatic payouts are unavailable on Cloud. Record payments already made outside the EMR." });
   try {
     const id = req.params.id as string;
     
@@ -166,6 +183,7 @@ router.post("/expenses/:id/pay", authorize(UserRole.PROPRIETOR), async (req: Aut
 
 // POST /api/finance/expenses/bulk-request-otp
 router.post("/expenses/bulk-request-otp", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  if (cloudMode) return res.status(403).json({ error: "Automatic payouts are unavailable on Cloud. Record payments already made outside the EMR." });
   try {
     const { expenseIds } = req.body;
     if (!expenseIds || !Array.isArray(expenseIds) || expenseIds.length === 0) {
@@ -201,6 +219,7 @@ router.post("/expenses/bulk-request-otp", authorize(UserRole.PROPRIETOR), async 
 
 // POST /api/finance/expenses/bulk-pay
 router.post("/expenses/bulk-pay", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  if (cloudMode) return res.status(403).json({ error: "Automatic payouts are unavailable on Cloud. Record payments already made outside the EMR." });
   try {
     const { expenseIds, otp } = req.body;
     
@@ -299,7 +318,10 @@ router.delete("/expenses/:id", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETO
     if (!expense) return res.status(404).json({ error: "Expense not found" });
     if (expense.status === "PAID") return res.status(400).json({ error: "Cannot delete a paid expense" });
 
-    await prisma.expense.delete({ where: { id } });
+    if (cloudMode) {
+      const removed=await prisma.expense.deleteMany({where:{id,status:{not:"PAID"}}});
+      if(removed.count!==1) return res.status(409).json({error:"Expense changed; refresh the record"});
+    } else await prisma.expense.delete({ where: { id } });
     res.json({ success: true });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -321,6 +343,10 @@ router.get("/payroll", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), asyn
       },
       orderBy: { monthYear: "desc" }
     });
+    if (cloudMode) {
+      const receipts = await externalReceipts("PAYROLL");
+      return res.json(payroll.map(p=>({...p,externalPayment:receipts.get(p.id)??null})));
+    }
     res.json(payroll);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -402,6 +428,12 @@ router.put("/payroll/:id", authorize(UserRole.ACCOUNTANT, UserRole.PROPRIETOR), 
     const tax = calculatePAYE2025(base + bonus);
     const netPay = base + bonus - deduct - tax;
 
+    if (cloudMode) {
+      const result=await prisma.payroll.updateMany({where:{id,status:{not:"PAID"}},data:{baseSalary:base,bonuses:bonus,deductions:deduct,tax,netPay}});
+      if(result.count!==1) return res.status(409).json({error:"Payroll changed; refresh the record"});
+      const updated=await prisma.payroll.findUnique({where:{id}});
+      return res.json(updated);
+    }
     const updated = await prisma.payroll.update({
       where: { id },
       data: {
@@ -432,6 +464,7 @@ import { validateAccount } from "../services/moniepointService";
 // POST /api/finance/payroll/validate-account
 // Validate a bank account (Accountant, Pharmacist, etc)
 router.post("/payroll/validate-account", authorize(UserRole.ACCOUNTANT, UserRole.PHARMACIST, UserRole.PROPRIETOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  if (cloudMode) return res.status(403).json({ error: "Verify account details directly with your bank. Cloud does not query a shared merchant account." });
   try {
     const { bankName, accountNumber } = req.body;
     if (!bankName || !accountNumber) {
@@ -481,13 +514,17 @@ router.put("/payroll/salary/:userId", authorize(UserRole.PROPRIETOR, UserRole.AC
         const tax = calculatePAYE2025(base + bonus);
         const netPay = base + bonus - deduct - tax;
 
-        await prisma.payroll.update({
+        if(cloudMode) await prisma.payroll.updateMany({
+          where:{id:draft.id,status:"DRAFT"},data:{baseSalary:base,tax,netPay}
+        });
+        else await prisma.payroll.update({
           where: { id: draft.id },
           data: { baseSalary: base, tax, netPay }
         });
       }
     }
     
+    if (cloudMode) return res.json({id:user.id,baseSalary:user.baseSalary,bankCode:user.bankCode,bankAccountNumber:user.bankAccountNumber});
     res.json(user);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -497,6 +534,7 @@ router.put("/payroll/salary/:userId", authorize(UserRole.PROPRIETOR, UserRole.AC
 // POST /api/finance/set-pin
 // Proprietor only: set transaction PIN
 router.post("/set-pin", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  if (cloudMode) return res.status(403).json({ error: "Cloud does not access a shared merchant wallet." });
   try {
     const { pin } = req.body;
     if (!pin || pin.length < 4) return res.status(400).json({ error: "PIN must be at least 4 characters." });
@@ -519,6 +557,7 @@ import { hospitalBrand } from "../lib/hospitalBrand";
 // POST /api/finance/payroll/:monthYear/request-otp
 // Proprietor requests an OTP sent to their email to authorize payroll
 router.post("/payroll/:monthYear/request-otp", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  if (cloudMode) return res.status(403).json({ error: "Automatic payouts are unavailable on Cloud. Record payments already made outside the EMR." });
   try {
     const monthYear = req.params.monthYear as string;
     const proprietor = await prisma.user.findUnique({ where: { id: req.user!.id } });
@@ -546,6 +585,7 @@ router.post("/payroll/:monthYear/request-otp", authorize(UserRole.PROPRIETOR), a
 // POST /api/finance/payroll/:monthYear/pay
 // Only the Proprietor can authorize and mark an entire month's payroll as PAID
 router.post("/payroll/:monthYear/pay", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  if (cloudMode) return res.status(403).json({ error: "Automatic payouts are unavailable on Cloud. Record payments already made outside the EMR." });
   try {
     const monthYear = req.params.monthYear as string;
     const { otp } = req.body;
@@ -624,6 +664,7 @@ router.post("/payroll/:monthYear/pay", authorize(UserRole.PROPRIETOR), async (re
 // GET /api/finance/wallet-balance
 // Proprietor only: check Moniepoint wallet balance
 router.get("/wallet-balance", authorize(UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
+  if (cloudMode) return res.status(403).json({ error: "Cloud does not access a shared merchant wallet." });
   try {
     const { getWalletBalance } = require("../services/moniepointService");
     const balance = await getWalletBalance();
@@ -634,3 +675,4 @@ router.get("/wallet-balance", authorize(UserRole.PROPRIETOR), async (req: AuthRe
 });
 
 export default router;
+
