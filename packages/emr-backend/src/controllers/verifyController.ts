@@ -10,7 +10,7 @@ const router = Router();
 // the physical document itself — this confirms the paper matches a genuine hospital
 // record, it doesn't expose anything the holder couldn't already see on it.
 
-const TYPES = ["MEDICAL_REPORT", "BIRTH_CERTIFICATE", "DEATH_CERTIFICATE", "INVOICE", "RECEIPT", "INVESTIGATION", "LAB_REPORT", "CONSENT"] as const;
+const TYPES = ["MEDICAL_REPORT", "BIRTH_CERTIFICATE", "DEATH_CERTIFICATE", "INVOICE", "RECEIPT", "INVESTIGATION", "LAB_REPORT", "CONSENT", "DISCHARGE_SUMMARY"] as const;
 type VerifyType = (typeof TYPES)[number];
 
 router.get("/:type/:id", async (req: Request, res: Response) => {
@@ -197,6 +197,38 @@ router.get("/:type/:id", async (req: Request, res: Response) => {
         issuedBy: printedBy ? `${printedBy.firstName} ${printedBy.lastName}` : undefined,
         detail: invs.map((i) => `${i.service.name}${i.labResultNo ? ` (${i.labResultNo})` : ""}`).join(", "),
         status: invs.every((i) => i.status === "COMPLETED") ? "COMPLETED" : "AMENDED",
+      });
+    }
+
+    if (type === "DISCHARGE_SUMMARY") {
+      // Proof the printed discharge summary is genuine: who, when and who discharged.
+      // No diagnosis, findings or medicines on this public page.
+      const doc = await prisma.admission.findUnique({
+        where: { id },
+        select: {
+          status: true, admissionDate: true, dischargeDate: true, dischargeSummary: true,
+          patient: { select: { firstName: true, lastName: true, hospitalNumber: true } },
+          ward: { select: { name: true } },
+        },
+      });
+      if (!doc || doc.status !== "DISCHARGED" || !doc.dischargeSummary) return res.status(404).json({ valid: false });
+      let issuedBy: string | undefined;
+      try {
+        const by = JSON.parse(doc.dischargeSummary)?.dischargedBy;
+        if (by?.name) issuedBy = `${by.role === "DOCTOR" ? "Dr. " : ""}${by.name}`;
+      } catch { /* summaries written as plain text carry no discharging clinician */ }
+      const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+      return res.json({
+        valid: true,
+        hospitalName,
+        documentType: "Discharge Summary",
+        referenceNo: `ADM-${id.slice(0, 8).toUpperCase()}`,
+        issuedAt: doc.dischargeDate,
+        status: "DISCHARGED",
+        patientName: `${doc.patient.firstName} ${doc.patient.lastName}`,
+        hospitalNumber: doc.patient.hospitalNumber,
+        issuedBy,
+        detail: `Admitted ${day(doc.admissionDate)}${doc.ward?.name ? ` (${doc.ward.name})` : ""} · Discharged ${day(doc.dischargeDate)}`,
       });
     }
 
