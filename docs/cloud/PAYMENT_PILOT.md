@@ -1,0 +1,10 @@
+# Phase 6 — restricted fictional-hospital browser pilot
+19 Dec 2026 — ChatGPT, PR #92; Claude handed back this branch at 437d671.
+
+Owner confirmed that dedicated hospital-owned provider test accounts are not yet available and asked us to continue with fictional-hospital browser tests. No live credentials or funds, no real patient or email data, no Railway deployment, no shared staging mutation, no new paid cloud services. Keep draft PR #92 unmerged; provider account permissions, independent security and release gates remain.
+
+## Browser rehearsal
+New cloud/tests/payment-browser.cjs runs on the existing disposable CI PostgreSQL database with the restricted role, real tenant middleware, real sign-in and billing/payment/wallet controllers and the Cloud Next.js interface in Chromium. Hospital discovery/branding and notification presentation are fixture endpoints; subscription access is disabled only for the disposable harness. Both hospital IDs are fictional CI fixtures, and all browser network requests outside loopback are blocked. Provider sandbox flags are off. The test asserts actual wallet cash/POS/transfer postings with reference validation, duplicate rejection and persisted balances, invoice overpayment refusal and partial POS collection, accountant read-only invoice view, and no legacy gateway requests. No actual bank payment or email is sent. All new checks are pending until CI has completed.
+
+## Remaining
+Actual Resend delivery on an isolated deployment to an owner-approved test mailbox; realistic signed-in admin/provider self-service and provider-specific test credentials entered by the hospital directly, actual checkout/webhooks (Monnify independent verification only), Moniepoint sandbox terminal, clinical/HMO/settlement/reversals, independent review, and production authorization. Never use Zakatech subscription account or Enterprise credentials. Preserve overpayment guard: use separate wallet/family funding for advances, distinct receipt/reference; never record a single external receipt twice or automatically allocate a single transfer across ledgers without an atomic split workflow.

@@ -1045,6 +1045,16 @@ jobs:
           DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
         run: node cloud/tests/payment-security-http.cjs
 
+      - name: Install pinned browser rehearsal tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/payment-browser" --no-save --package-lock=false --ignore-scripts playwright@1.55.1
+          "$RUNNER_TEMP/payment-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Rehearse actual Cloud cashier browser and payment forms
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
+        run: NODE_PATH="$RUNNER_TEMP/payment-browser/node_modules" node cloud/tests/payment-browser.cjs
+
   cloud-web-check:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
