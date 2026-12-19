@@ -2,6 +2,15 @@
 
 Updated 19 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 19 Dec 2026, evening — Claude, operator sign-in reduced to one page (PR #116)
+
+Owner request: the operator was sent from `cloud-operator-staging…/` to `/google` and then to `zakatech-hms…/platform`, which was redundant.
+
+- **One page:** the operator home page now has one **Continue with Google** button that starts Google sign-in directly (POST `/google`), followed by the authenticator code.
+- **Old links:** `GET /google` redirects to `/`. The old-portal fallback links are removed. Failed sign-ins point back to `/`. Invitations still use `/enroll`.
+- **Old portal:** `zakatech-hms…/platform` redirects to the operator home page when `OPERATOR_ORIGIN` is set (set on staging `emr-frontend` = `https://cloud-operator-staging.up.railway.app`). Without it, the original portal flow remains as a fallback.
+- **Checks:** CI passed all four jobs. Merged at `90e48dd`; operator and `emr-frontend` deployed with SUCCESS. Confirmed live: `/google` → 303 `/`; `/platform` → operator `/`.
+
 ## 19 Dec 2026, late afternoon — Claude, theatre and duty roster moved to Premium (PR #114)
 
 Owner decision. Theatre (bookings, operation notes, theatre rooms) and the duty roster need **Premium**. Shift handovers stay on Standard.
