@@ -2,6 +2,11 @@
 
 Updated 19 Dec 2026 by ChatGPT. Values of secrets are never recorded here.
 
+## 20 Dec 2026 — Claude, MEOWS and discharge summary QR
+
+- **Live Horama (client-horama, owner approved):** `dc49606` deployed with SUCCESS on both services. Prisma migration `20261220090000_meows_avpu` applied.
+- **Cloud staging:** `saas-platform` `97ae0a0` deployed with SUCCESS. Cloud migration 133 installed by `cloud-staging-init`, which was then disarmed.
+
 ## 19 Dec 2026 — Claude, staging: plans PR #112 and migration 132
 
 `saas-platform` `cd7ade3` deployed to staging with SUCCESS on all services. Migration 132 was installed by `cloud-staging-init`, which was then disarmed. No production or Enterprise change.
