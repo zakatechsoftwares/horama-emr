@@ -8,7 +8,7 @@ function fixture(fail=false) {
   let clock=0;
   const mail=[], writes=[], events=[];
   const app=selfService({origin,signInOrigin:origin,log:{info:m=>events.push(m)},
-    verificationOptions:{now:()=>clock,send:async(email,code)=>{if(fail)throw Error();mail.push({email,code});}},
+    verificationOptions:{db:null,now:()=>clock,send:async(email,code)=>{if(fail)throw Error();mail.push({email,code});}},
     provision:{$queryRaw:async(sql,...args)=>{
       assert.match(sql.join('?'),/horama_signup/);
       writes.push(args);
@@ -101,7 +101,7 @@ test('default mail path verifies before provisioning and setup link delivery', a
     return new Response('{}');
   };
   const app=selfService({origin,apiOrigin:origin,signInOrigin:origin,log:{},
-    verificationOptions:{env:{RESEND_API_KEY:'test',CLOUD_INVITE_FROM:'test@example.invalid'}},
+    verificationOptions:{db:null,env:{RESEND_API_KEY:'test',CLOUD_INVITE_FROM:'test@example.invalid'}},
     provision:{$queryRaw:async()=>{created++;return [{result:{email:'ada@example.invalid',slug:fields.slug}}];}}});
   const post=data=>app.handle(new Request(origin+'/apply',{method:'POST',body:new URLSearchParams(data)}),html=>html);
   const html=await post(fields);
@@ -112,4 +112,49 @@ test('default mail path verifies before provisioning and setup link delivery', a
   assert.match(await post({challenge,code:otp}),/Your hospital is ready/);
   assert.equal(created,1);
   assert.equal(setup,1);
+});
+
+// Durable store (migration 128): a fake database that behaves like the SQL functions.
+function fakeDb({missing=false}={}){
+  const limits=new Map(), challenges=new Map(), calls=[];
+  return {calls,challenges,$queryRaw:async(sql,...a)=>{
+    const q=sql.join('?'); calls.push(q.match(/cloud_core\.(\w+)/)?.[1]);
+    if(missing&&/signup_/.test(q)){const e=Error('function cloud_core.signup_allow does not exist');e.meta={code:'42883'};throw e;}
+    if(/signup_allow/.test(q)){const [k,cap]=a;const n=(limits.get(k)||0)+1;limits.set(k,n);return [{ok:n<=cap}];}
+    if(/signup_challenge_put/.test(q)){const [k,kind,f,h]=a;challenges.set(k,{kind,fields:JSON.parse(f),h,left:5});return [{x:null}];}
+    if(/signup_challenge_take/.test(q)){const [k,kind,h]=a;const c=challenges.get(k);
+      if(!c||c.kind!==kind)return [{r:{invalid:true}}];
+      if(kind==='CODE'&&c.h!==h){if(--c.left<=0){challenges.delete(k);return [{r:{invalid:true}}];}return [{r:{incorrect:true}}];}
+      challenges.delete(k);return [{r:{fields:c.fields}}];}
+    if(/horama_signup/.test(q))return [{result:{email:'ada@example.invalid',slug:'pilot'}}];
+    throw Error('unexpected '+q);
+  }};
+}
+async function durableFixture(db){
+  const mail=[];
+  const app=selfService({origin,signInOrigin:origin,log:{info(){},warn(){}},provision:db,
+    verificationOptions:{send:async(email,code)=>{mail.push(code);}}});
+  const post=v=>app.handle(new Request(origin+'/apply',{method:'POST',headers:{'x-real-ip':'192.0.2.9'},body:new URLSearchParams(v)}),(html,status=200)=>({html,status}));
+  return {post,mail};
+}
+test('durable store: challenge held in the database, code single use, survives a new process',async()=>{
+  const db=fakeDb();
+  const a=await durableFixture(db);
+  const {html}=await a.post(fields);
+  const challenge=html.match(/name="challenge" value="([a-f0-9]+)"/)[1];
+  assert.equal(db.challenges.size,1,'challenge stored in the database, not memory');
+  assert.ok(!JSON.stringify([...db.challenges.values()]).includes(a.mail[0]),'code never stored in plain text');
+  const b=await durableFixture(db); // a restarted (or second) operator sees the same challenge
+  assert.equal((await b.post({challenge,code:'00000000'===a.mail[0]?'11111111':'00000000'})).status,400,'wrong code');
+  const ok=await b.post({challenge,code:a.mail[0]});
+  assert.equal(ok.status,200,'right code accepted by another process');
+  assert.match((await a.post({challenge,code:a.mail[0]})).html,/invalid or expired/,'code is single use');
+  assert.ok(db.calls.includes('signup_allow'),'limits counted in the database');
+});
+test('durable store: falls back to memory when migration 128 is missing',async()=>{
+  const db=fakeDb({missing:true});
+  const a=await durableFixture(db);
+  const {html}=await a.post(fields);
+  const challenge=html.match(/name="challenge" value="([a-f0-9]+)"/)[1];
+  assert.equal((await a.post({challenge,code:a.mail[0]})).status,200);
 });

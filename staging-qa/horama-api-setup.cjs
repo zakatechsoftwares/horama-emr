@@ -111,6 +111,12 @@ if(psql("SELECT to_regprocedure('cloud_core.horama_claim_hospital(uuid,uuid,text
  psql(m125);
  console.log("Installed migration 125 (operator responsibility for self-service hospitals)");
 }else console.log("Migration 125 already installed");
+if(psql("SELECT to_regprocedure('cloud_core.signup_challenge_take(text,text,text)') IS NULL")==="t"){
+ const m128=fs.readFileSync("/app/128_durable_limits.sql","utf8");
+ if(!/^-- 128:/.test(m128)||!/COMMIT;\s*$/.test(m128))throw Error("Unexpected migration 128 file");
+ psql(m128);
+ console.log("Installed migration 128 (durable sign-in throttle and sign-up verification)");
+}else console.log("Migration 128 already installed");
 
 psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
  CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;
