@@ -28,4 +28,6 @@ Agreed order (owner, Claude, ChatGPT — 15 Dec 2026). Tick items in `PROJECT_ST
 
 9. **Tenant-owned hospital payments** — owner approved Paystack, Flutterwave, Moniepoint POS and Monnify; manual cash/transfer/external POS default; no shared merchant funds or payout permissions. [Draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92) includes sandbox connection checks, fictional checkout/reconciliation and signed/authenticated notifications for three online providers. Migration 129 (Claude owns 128). 27 mocked unit tests pass; latest remote CI blocked before running by GitHub billing. Actual sandbox staging, Moniepoint terminal, clinical ledger posting, collection-only permissions/MFA, manual finance fallbacks and reversal/settlement gates remain. See HANDOVER.md.
 
+19 Dec 2026: Cloud external finance payment recording implemented on draft PR #92 (`928246c`), including pending requisition expenses, proprietor OTP, unique external references and immutable tenant-scoped audit. Local tests 33/33; full CI/database/browser and real email test still pending. See HANDOVER.md; no deployment. Keep manual recording and the separate merchant pilot gated until safety review passes.
+
 Enterprise hospitals (Horama) continue unchanged throughout.

@@ -1,6 +1,10 @@
 # Deployments — Railway services, branches and responsibilities
 
-Updated 17 Dec 2026 by Claude. Values of secrets are never recorded here.
+Updated 19 Dec 2026 by ChatGPT. Values of secrets are never recorded here.
+
+## 19 Dec 2026 — ChatGPT, external finance payment recording
+
+Active code branch `codex/cloud-merchant-payments-20261217`, [draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), code head `928246c`. Responded to Claude’s finance review: Cloud single/bulk expenses and payroll now record already-completed bank/POS/cash payments, never initiate disbursements. Active proprietor attests to each positive exact amount and unique external receipt/transfer reference, confirms batch with a short-lived emailed code bound to hospital/actor/records/amounts/methods/references. Durable rate/attempt limits and migration 130 tenant-scoped challenge and append-only receipt constraints; atomic PAID status plus receipt. No shared wallet, payout PIN or bank lookup in Cloud; bank details must be checked outside EMR. Approved requisitions create pending expenses atomically, not falsely paid expenses; Cloud file receipt endpoints disabled. Enterprise paths unchanged. 33/33 locally run mocked/pure tests and nine TS/TSX syntax checks passed; full type/build, restricted SQL and browser/email/HTTP verification not run locally. New restricted SQL tests wired into CI; previous CI was blocked before any executed steps by GitHub billing, new run pending. No merge, deployment, schema mutation, provider calls or real transactions. Remain on draft until CI succeeds and integration review passes. Claude owns PR #99 and migration 128; do not edit it; our webhook migration 129 and external recording migration 130 need coordinated rebase after #99. Next: full build and HTTP OTP authorization, replay/race/rollback and two-tenant tests; verify requisition and finance UI with real test email, then actual hospital-owned provider sandbox accounts and Moniepoint POS terminal proof; operational clinical ledger/reversals/settlement/MFA remain gates. Patient collections and Zakatech subscription billing remain separate. No Enterprise changes.
 
 ## 17 Dec 2026, late — ChatGPT, sandbox merchant notifications
 
