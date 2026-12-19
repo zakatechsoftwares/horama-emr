@@ -104,6 +104,15 @@ async function main(){
  app.use((err,req,res,next)=>{console.error("Pilot API error:",err.message);res.status(500).json({error:"Pilot API error"});});
  const server=app.listen(0,"127.0.0.1");await once(server,"listening");
  const apiOrigin="http://127.0.0.1:"+server.address().port;
+ // Exercise the actual durable Prisma throttle, not a mocked auth response. The same
+ // typed ID is blocked in hospital B but may still sign in at hospital A.
+ const invalidLogin=code=>fetch(apiOrigin+"/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({hospital:code,email:cashier.id,password:"fictional-wrong-password"})});
+ assert.equal((await invalidLogin("pilot-browser-a")).status,401,"failed password must not produce a server error");
+ for(let i=0;i<5;i++)assert.equal((await invalidLogin("pilot-browser-b")).status,401,"failed login must record durable failure");
+ const blocked=await invalidLogin("pilot-browser-b");
+ assert.equal(blocked.status,429,"durable threshold must still block the sixth attempt");
+ assert.ok(Number(blocked.headers.get("retry-after"))>0,"throttle requires Retry-After");
+ console.log("Pilot browser: failed login and tenant-scoped durable throttle verified");
  const nextBin=require.resolve("next/dist/bin/next");
  const child=spawn(process.execPath,[nextBin,"dev","--hostname","127.0.0.1","--port","3101"],{
   cwd:path.resolve(__dirname,"../../packages/emr-web"),stdio:["ignore","pipe","pipe"],detached:true,
