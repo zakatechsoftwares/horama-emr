@@ -115,7 +115,8 @@ has "$(api "$HB" "SELECT cloud_core.horama_plan('$SB','DEMO_PLUS_V1')")" 'Unavai
 has "$(api "$HB" "SELECT cloud_core.horama_plan('$SB','STANDARD_V1')->>'selection'")" STANDARD_V1 'upgrade chosen during trial'
 has "$(api "$HB" "SELECT cloud_core.horama_plan_tier()")" '"tier": 2' 'trial follows the chosen plan'
 [[ "$(api "$HB" "SELECT cloud_core.horama_pay_link()->>'amountKobo'")" == 40000000 ]] || fail 'setup fee follows the chosen plan (Standard ₦400,000)'
-HP=$(plan 'CI Premium Hospital' ci-premium ci.premium@example.org PREMIUM_V1 >/dev/null; hid ci-premium)
+has "$(plan 'Zenith Premium Hospital' ci-premium admin@zenith-premium-ci.org PREMIUM_V1)" '"slug": "ci-premium"' 'Premium sign-up'
+HP=$(hid ci-premium)
 [[ "$(api "$HP" "SELECT cloud_core.horama_pay_link()->>'amountKobo'")" == 50000000 ]] || fail 'Premium setup fee ₦500,000'
 has "$(api "$HP" "SELECT count(*) FROM cloud_core.horama_plan_terms")" 'permission denied' 'hospital login cannot read plan terms'
 [[ "$(ci -c "SELECT string_agg(code||'='||monthly_kobo,',' ORDER BY code) FROM cloud_core.platform_plan_versions WHERE family IN ('BASIC','STANDARD','PREMIUM')")" == 'BASIC_V1=10000000,PREMIUM_V1=20000000,STANDARD_V1=15000000' ]] || fail 'monthly prices'
