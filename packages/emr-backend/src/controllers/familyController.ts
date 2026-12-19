@@ -1,4 +1,6 @@
 import { cloudMode } from "../lib/tenant";
+import { CollectionError,activeCashier,reserveCollectionReference } from "../services/cloudCollection";
+import { collectionAmount,collectionReference,incomingMethod,validCollectionNote } from "../services/cloudCollectionValidation";
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
@@ -115,13 +117,20 @@ router.post(
   authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
     const { amount, method, reference, notes } = req.body;
-    if (cloudMode && ["POS","BANK_TRANSFER"].includes(method) && (typeof reference !== "string" || !reference.trim() || reference.length>128)) return res.status(400).json({error:"Enter the verified external transaction reference"});
+    const cloudAmount=cloudMode?collectionAmount(amount):null;
+    const cloudReference=cloudMode&&incomingMethod(method)?collectionReference(method,reference):null;
+    if(cloudMode&&(!cloudAmount||!cloudReference||!incomingMethod(method)||!validCollectionNote(notes)))
+      return res.status(400).json({error:"Enter a positive amount (up to two decimals), cash/POS/transfer method and valid receipt or verified transfer reference."});
     if (!amount || amount <= 0) return res.status(400).json({ error: "Invalid deposit amount" });
     
     try {
       const familyId = req.params.id as string;
-      const depositAmount = parseFloat(amount);
+      const depositAmount = cloudMode ? cloudAmount! : parseFloat(amount);
       const transaction = await prisma.$transaction(async (tx) => {
+        if(cloudMode){
+          await activeCashier(tx,req.user!.id);
+          await reserveCollectionReference(tx,{targetKind:"FAMILY",targetId:familyId,reference:cloudReference!,method,amount:cloudAmount!,actor:req.user!.id});
+        }
         const family = await tx.familyProfile.update({
           where: { id: familyId },
           data: { accountBalance: { increment: depositAmount } }
@@ -132,7 +141,7 @@ router.post(
             familyProfileId: familyId,
             amount: depositAmount,
             type: "DEPOSIT",
-            reference,
+            reference: cloudMode ? cloudReference : reference,
             notes,
             processedById: req.user!.id
           }
@@ -141,8 +150,9 @@ router.post(
       });
       return res.status(201).json(transaction);
     } catch (err) {
-      console.error(err);
-      return res.status(500).json({ error: "Deposit failed" });
+      if(err instanceof CollectionError)return res.status(err.status).json({error:err.message});
+      if(!cloudMode)console.error(err);
+      return res.status(500).json({ error: "Deposit failed; check payment history before retrying" });
     }
   }
 );

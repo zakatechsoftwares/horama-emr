@@ -1,6 +1,9 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { cloudMode } from "../lib/tenant";
+import type { Payment } from "@prisma/client";
+import { CollectionError } from "../services/cloudCollection";
+import { recordCloudInvoiceCollection, type CashierInvoice } from "../services/cloudInvoiceCollection";
 import crypto from "crypto";
 import {
   authenticate,
@@ -288,6 +291,25 @@ router.post(
   "/",
   authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
+    if(cloudMode){
+      let result;
+      try{result=await recordCloudInvoiceCollection(req.body||{},req.user!.id);}
+      catch(err){
+        if(err instanceof CollectionError)return res.status(err.status).json({error:err.message});
+        return res.status(503).json({error:"Unable to confirm payment recording. Check invoice and receipt history before retrying."});
+      }
+      try {
+        // Only committed financial records can advance clinical queues. This preserves the
+        // existing clinical workflow separately from the atomic Cloud collection transaction.
+        if(result.lowBalanceMessage)await notifyRoles([UserRole.ADMIN,UserRole.PROPRIETOR],NotificationType.GENERAL,
+          "Low Family Account Balance",result.lowBalanceMessage,{familyProfileId:result.invoice.patient.familyProfileId});
+        await finishCashierPayment(result.invoice,result.payment,result.receiptNo,result.newBalance,result.newPaidAmount,result.amount,res,result.fullyPaid);
+      }catch{
+        return res.status(201).json({payment:result.payment,receiptNo:result.receiptNo,followUpRequired:true,
+          message:"The payment is recorded; refresh the invoice and review pending clinical clearance before retrying."});
+      }
+      return;
+    }
     const lockKey = typeof req.body?.invoiceId === "string" ? req.body.invoiceId : null;
     if (lockKey && paymentsInFlight.has(lockKey)) {
       return res.status(409).json({ error: "A payment for this invoice is already being recorded. Wait for it to finish, then check the invoice before trying again." });
@@ -495,8 +517,12 @@ async function recordCashierPayment(req: AuthRequest, res: Response) {
       });
     }
 
+    return finishCashierPayment(invoice,payment,receiptNo,newBalance,newPaidAmount,amount,res);
+}
+async function finishCashierPayment(invoice:CashierInvoice,payment:Payment,receiptNo:string,newBalance:number,newPaidAmount:number,amount:string,res:Response,fullyPaidOverride?:boolean){
+    const invoiceId=invoice.id;
     // Check if this payment completes the invoice or fulfills an approved part-payment
-    const isFullyPaid = newBalance <= 0;
+    const isFullyPaid = fullyPaidOverride ?? newBalance <= 0;
     const approvedPartPayment = invoice.partPaymentRequest?.status === "APPROVED" ? invoice.partPaymentRequest : null;
     const isPartPaymentFulfilled = approvedPartPayment && newPaidAmount >= Number(approvedPartPayment.amountNow);
 
@@ -516,10 +542,10 @@ async function recordCashierPayment(req: AuthRequest, res: Response) {
       try {
         await (prisma as any).medicalReport.updateMany({
           where: {
-            OR: [
+            ...(cloudMode?{billId:invoice.id,paymentStatus:"PENDING_PAYMENT"}:{OR: [
               { billId: invoice.id },
               { patientId: invoice.patientId, paymentStatus: "PENDING_PAYMENT" }
-            ]
+            ]})
           },
           data: { paymentStatus: "PAID", status: "ISSUED" }
         });

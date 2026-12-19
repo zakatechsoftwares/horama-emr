@@ -4,7 +4,7 @@ import { UserRole } from "@emr/shared";
 import prisma from "../lib/prisma";
 import { cloudMode, currentHospital, hospitalByCode, isHospitalCode } from "../lib/tenant";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { loginPausedFor, loginFailed, loginSucceeded } from "../lib/loginThrottle";
+import type { Prisma } from "@prisma/client";
 import { decryptMerchantSecret, encryptMerchantSecret, isMerchantProvider, merchantEncryptionKey, MerchantConnectionError, proveSandboxConnection, providers, serializeMerchantCredential } from "../services/cloudMerchantCredentials";
 
 import { initializeSandboxCheckout, isOnlineProvider, isPaymentPurpose, isUuid, sandboxAmount, sandboxCheckoutConfig, type OnlineProvider, type PaymentPurpose } from "../services/cloudMerchantCheckout";
@@ -27,20 +27,35 @@ async function activeAdmin(req: AuthRequest, res: Response, next: NextFunction) 
 }
 router.use(activeAdmin);
 
+async function requireActiveMerchantAdmin(tx:Prisma.TransactionClient,id:string) {
+  const [staff]=await tx.$queryRaw<{role:string;active:boolean;passwordHash:string}[]>`
+    SELECT role::text,"isActive" AS active,"passwordHash" FROM cloud_emr.users WHERE id=${id} FOR SHARE`;
+  if(!staff?.active||!["ADMIN","PROPRIETOR"].includes(staff.role))throw new Error("Merchant administrator access changed");
+  return staff;
+}
 async function reauthenticate(req: AuthRequest, res: Response) {
-  const hospitalId = currentHospital()!;
-  const id = req.user!.id;
-  const throttle = "merchant-setup:" + id;
-  if (loginPausedFor(hospitalId, throttle)) { res.status(429).json({error:"Too many attempts. Try again later."}); return false; }
-  const staff = await prisma.user.findUnique({where:{id},select:{passwordHash:true,isActive:true,role:true}});
-  const password = req.body?.password;
-  if (!staff?.isActive || ![UserRole.ADMIN,UserRole.PROPRIETOR].some(role => role === staff.role) ||
-      typeof password !== "string" || password.length < 1 || password.length > 128 || !await bcrypt.compare(password,staff.passwordHash)) {
-    loginFailed(hospitalId,throttle);
-    res.status(403).json({error:"Administrator password confirmation failed"});
-    return false;
+  const hospitalId=currentHospital()!,id=req.user!.id,password=req.body?.password;
+  if(typeof password!=="string"||password.length<1||password.length>128){
+    res.status(400).json({error:"Enter your administrator password"});return false;
   }
-  loginSucceeded(hospitalId,throttle);
+  // Reserve an attempt before bcrypt or a provider request. A success does not reset the
+  // quota; it also bounds provider proof/checkout requests made with a stolen session.
+  const reservation=await prisma.$transaction(async tx=>{
+    const staff=await requireActiveMerchantAdmin(tx,id);
+    const n=await tx.$executeRaw`INSERT INTO cloud_core.horama_merchant_reconfirm_limits(hospital_id,actor_id)
+      VALUES(${hospitalId}::uuid,${id}) ON CONFLICT(hospital_id,actor_id) DO UPDATE SET
+       attempts=CASE WHEN horama_merchant_reconfirm_limits.window_start<=clock_timestamp()-interval '15 minutes'
+                     THEN 1 ELSE horama_merchant_reconfirm_limits.attempts+1 END,
+       window_start=CASE WHEN horama_merchant_reconfirm_limits.window_start<=clock_timestamp()-interval '15 minutes'
+                         THEN clock_timestamp() ELSE horama_merchant_reconfirm_limits.window_start END
+       WHERE horama_merchant_reconfirm_limits.attempts<10
+          OR horama_merchant_reconfirm_limits.window_start<=clock_timestamp()-interval '15 minutes'`;
+    return {staff,allowed:n===1};
+  });
+  if(!reservation.allowed){res.status(429).json({error:"Too many payment setup confirmations. Try again in 15 minutes."});return false;}
+  if(!await bcrypt.compare(password,reservation.staff.passwordHash)){
+    res.status(403).json({error:"Administrator password confirmation failed"});return false;
+  }
   return true;
 }
 
@@ -89,6 +104,7 @@ router.post("/sandbox/intents",async(req:AuthRequest,res)=>{
   try {
     if(!await reauthenticate(req,res)) return;
     const reserved=await prisma.$transaction(async tx=>{
+      await requireActiveMerchantAdmin(tx,actor);
       // Serialise reservation and hourly quota per hospital, across replicas. No provider network calls in this transaction.
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${"merchant-sandbox:"+hospital},0))`;
       const [existing]=await tx.$queryRaw<IntentRow[]>`SELECT * FROM cloud_core.horama_merchant_sandbox_intents
@@ -145,7 +161,7 @@ router.get("/sandbox/webhooks",async(_req,res)=>{
       SELECT provider,webhook_endpoint_id,webhook_hospital_code,webhook_configured_at FROM cloud_core.horama_merchant_connections
       WHERE hospital_id=${currentHospital()!}::uuid AND webhook_endpoint_id IS NOT NULL`;
     return res.json({enabled:webhookReady(),webhooks:rows.map(r=>({provider:r.provider,configuredAt:r.webhook_configured_at,
-      url:webhookReady()&&origin?origin+"/api/cloud/merchant-webhooks/"+r.webhook_hospital_code+"/"+r.provider+"/"+r.webhook_endpoint_id:null}))});
+      url:r.provider!=="MONNIFY"&&webhookReady()&&origin?origin+"/api/cloud/merchant-webhooks/"+r.webhook_hospital_code+"/"+r.provider+"/"+r.webhook_endpoint_id:null}))});
   }catch{return res.status(503).json({error:"Webhook settings unavailable"});}
 });
 router.post("/sandbox/webhooks/:provider",async(req:AuthRequest,res)=>{
@@ -153,17 +169,20 @@ router.post("/sandbox/webhooks/:provider",async(req:AuthRequest,res)=>{
   const {hospitalCode,sandboxOnly,signingSecret}=req.body||{};
   const key=merchantEncryptionKey();
   if(!webhookReady()||!key)return res.status(503).json({error:"Sandbox notifications are disabled"});
+  // Monnify documents that its sandbox notifications do not carry monnify-signature.
+  // Do not weaken signature verification or invite users to configure an unusable endpoint.
+  if(provider==="MONNIFY")return res.status(409).json({error:"Monnify sandbox notifications are unsigned. Use Check payment for independent sandbox verification."});
   if(!isOnlineProvider(provider)||!isHospitalCode(hospitalCode)||sandboxOnly!==true||
-     (provider!=="MONNIFY"&&!validateWebhookSecret(provider,signingSecret))||
-     (provider==="MONNIFY"&&signingSecret!==undefined&&signingSecret!==""))
+     !validateWebhookSecret(provider,signingSecret))
     return res.status(400).json({error:"Provide the test signing secret (or Monnify's existing connection) and confirmation"});
   const hospital=currentHospital()!,actor=req.user!.id;
   try{
     if(!await reauthenticate(req,res))return;
     const h=await hospitalByCode(hospitalCode);
     if(h?.id!==hospital)return res.status(403).json({error:"Hospital code does not match this session"});
-    const encrypted=provider==="MONNIFY"?null:encryptMerchantSecret(key,hospital,provider,signingSecret,"webhook");
+    const encrypted=encryptMerchantSecret(key,hospital,provider,signingSecret,"webhook");
     const n=await prisma.$transaction(async tx=>{
+      await requireActiveMerchantAdmin(tx,actor);
       const count=await tx.$executeRaw`UPDATE cloud_core.horama_merchant_connections
         SET webhook_endpoint_id=gen_random_uuid(),webhook_hospital_code=${hospitalCode},webhook_encrypted_secret=${encrypted},
             webhook_configured_at=clock_timestamp(),updated_by=${actor}
@@ -183,6 +202,7 @@ router.post("/sandbox/webhooks/:provider/revoke",async(req:AuthRequest,res)=>{
     if(!await reauthenticate(req,res))return;
     const hospital=currentHospital()!,actor=req.user!.id;
     await prisma.$transaction(async tx=>{
+      await requireActiveMerchantAdmin(tx,actor);
       const count=await tx.$executeRaw`UPDATE cloud_core.horama_merchant_connections SET webhook_endpoint_id=NULL,webhook_hospital_code=NULL,
         webhook_encrypted_secret=NULL,webhook_configured_at=NULL,updated_by=${actor}
         WHERE hospital_id=${hospital}::uuid AND provider=${provider} AND webhook_endpoint_id IS NOT NULL`;
@@ -207,6 +227,7 @@ router.post("/:provider/verify",async(req:AuthRequest,res)=>{
     const hospitalId=currentHospital()!;
     const encrypted=encryptMerchantSecret(key,hospitalId,provider,serializeMerchantCredential(provider,token,req.body?.reference));
     await prisma.$transaction(async(tx)=>{
+      await requireActiveMerchantAdmin(tx,req.user!.id);
       await tx.$executeRaw`INSERT INTO cloud_core.horama_merchant_connections(hospital_id,provider,encrypted_credential,updated_by)
         VALUES(${hospitalId}::uuid,${provider},${encrypted},${req.user!.id})
         ON CONFLICT(hospital_id,provider) DO UPDATE SET encrypted_credential=EXCLUDED.encrypted_credential,
@@ -229,6 +250,7 @@ router.post("/:provider/disconnect",async(req:AuthRequest,res)=>{
     if (!await reauthenticate(req,res)) return;
     const hospitalId=currentHospital()!;
     await prisma.$transaction(async(tx)=>{
+      await requireActiveMerchantAdmin(tx,req.user!.id);
       const count=await tx.$executeRaw`DELETE FROM cloud_core.horama_merchant_connections WHERE hospital_id=${hospitalId}::uuid AND provider=${provider}`;
       if(count>0) await tx.$executeRaw`INSERT INTO cloud_core.horama_merchant_connection_events(hospital_id,provider,action,actor_id)
         VALUES(${hospitalId}::uuid,${provider},'DISCONNECTED',${req.user!.id})`;

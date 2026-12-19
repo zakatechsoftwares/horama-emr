@@ -1,0 +1,85 @@
+// Actual tenant/JWT middleware + restricted Prisma/Postgres + loopback HTTP; no real payment or email.
+const assert=require("node:assert/strict"),{randomUUID,randomBytes}=require("node:crypto"),{once}=require("node:events"),path=require("node:path");
+assert.equal(process.env.CLOUD_DISPOSABLE_CI,"true");
+assert.equal(process.env.DATABASE_URL,"postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr");
+Object.assign(process.env,{TS_NODE_PROJECT:path.resolve(__dirname,"../../packages/emr-backend/tsconfig.json"),CLOUD_TENANT_MODE:"on",CLOUD_SUBSCRIPTION_MODE:"off",
+ JWT_SECRET:randomBytes(32).toString("hex"),CLOUD_MERCHANT_SANDBOX_MODE:"on",CLOUD_MERCHANT_ENCRYPTION_KEY:randomBytes(32).toString("hex")});
+require("ts-node/register/transpile-only");
+const root="../../packages/emr-backend/src/",prisma=require(root+"lib/prisma").default,{runInHospital,tenantMiddleware}=require(root+"lib/tenant");
+const jwt=require("jsonwebtoken"),express=require("express"),bcrypt=require("bcryptjs");
+const hA="10000000-0000-4000-8000-000000000001",hB="10000000-0000-4000-8000-000000000002";
+const makeActor=(h,role,suffix)=>({h,role,id:"ci-pay-security-"+suffix,email:"ci-pay-security-"+suffix+"@example.test"});
+const a=makeActor(hA,"CASHIER","cash-a"),b=makeActor(hB,"CASHIER","cash-b"),inactive=makeActor(hA,"CASHIER","inactive"),admin=makeActor(hA,"ADMIN","admin");
+async function actor(s,active=true){
+ await runInHospital(s.h,()=>prisma.user.create({data:{id:s.id,staffId:s.id,email:s.email,passwordHash:bcrypt.hashSync("fictional-test-password",4),firstName:"Fictional",lastName:"Test",role:s.role,isActive:active}}));
+}
+async function fixture(s){
+ const ids={patientId:randomUUID(),familyId:randomUUID(),invoiceId:randomUUID()};
+ await runInHospital(s.h,async()=>{
+  await prisma.patient.create({data:{id:ids.patientId,hospitalNumber:"CI-PAY-"+ids.patientId,firstName:"Fictional",lastName:"Patient",paymentType:"OUT_OF_POCKET",registeredById:s.id,walletBalance:"0.00"}});
+  await prisma.familyProfile.create({data:{id:ids.familyId,familyName:"Fictional Payment "+ids.familyId,accountBalance:"0.00"}});
+  await prisma.invoice.create({data:{id:ids.invoiceId,invoiceNo:"CI-PAY-"+ids.invoiceId,patientId:ids.patientId,totalAmount:"1000.00",netAmount:"1000.00",balanceDue:"1000.00",paymentType:"OUT_OF_POCKET",status:"ISSUED"}});
+ });
+ return ids;
+}
+async function snapshot(s,f){
+ return runInHospital(s.h,async()=>{
+  const [i,p,fa,count]=await Promise.all([prisma.invoice.findUnique({where:{id:f.invoiceId}}),prisma.patient.findUnique({where:{id:f.patientId}}),prisma.familyProfile.findUnique({where:{id:f.familyId}}),prisma.payment.count({where:{invoiceId:f.invoiceId}})]);
+  return {paid:i.paidAmount.toString(),balance:i.balanceDue.toString(),wallet:p.walletBalance.toString(),family:fa.accountBalance.toString(),count};
+ });
+}
+const ref=()=> "CI-PAY-"+randomUUID();
+(async()=>{
+ await actor(a);await actor(b);await actor(inactive,false);await actor(admin);
+ const fa=await fixture(a),fb=await fixture(b);
+ const app=express();app.use(express.json(),tenantMiddleware);
+ app.use("/payments",require(root+"controllers/paymentsController").default);
+ app.use("/family",require(root+"controllers/familyController").default);
+ app.use("/patient-wallet",require(root+"controllers/patientWalletController").default);
+ app.use("/merchant",require(root+"controllers/cloudMerchantController").default);
+ const server=app.listen(0,"127.0.0.1");await once(server,"listening");
+ const base="http://127.0.0.1:"+server.address().port;
+ const call=async(s,route,body,role=s.role)=>{
+  const token=jwt.sign({sub:s.id,hid:s.h,role,email:s.email,firstName:"Fictional",lastName:"Test"},process.env.JWT_SECRET,{expiresIn:"20m"});
+  const r=await fetch(base+route,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify(body)});
+  const data=await r.json();return {status:r.status,data};
+ };
+ const pay=(s,f,amount,reference,method="BANK_TRANSFER")=>call(s,"/payments",{invoiceId:f.invoiceId,amount,reference,method});
+ const wallet=(s,f,amount,reference,method="POS")=>call(s,"/patient-wallet/"+f.patientId+"/deposit",{amount,reference,method});
+ const family=(s,f,amount,reference,method="BANK_TRANSFER")=>call(s,"/family/"+f.familyId+"/deposit",{amount,reference,method});
+ try {
+  assert.equal((await pay(inactive,fa,"10.00",ref())).status,403);
+  assert.equal((await pay(b,fa,"10.00",ref())).status,404);
+  assert.equal((await wallet(a,fa,"10.001",ref())).status,400);
+  assert.equal((await family(a,fa,"5.00",undefined,"BANK_TRANSFER")).status,400);
+  const same=ref();
+  const first=await pay(a,fa,"200.00",same);assert.equal(first.status,201,JSON.stringify(first.data));
+  assert.equal((await wallet(a,fa,"200.00",same.toUpperCase())).status,409);
+  assert.equal((await family(a,fa,"200.00"," "+same.toLowerCase()+" ")).status,409);
+  assert.deepEqual(await snapshot(a,fa),{paid:"200",balance:"800",wallet:"0",family:"0",count:1});
+  assert.equal((await wallet(b,fb,"200.00",same)).status,201); // same reference in a separate hospital
+  const raced=ref(),race=await Promise.all([wallet(a,fa,"100.00",raced),family(a,fa,"100.00",raced)]);
+  assert.deepEqual(race.map(r=>r.status).sort(),[201,409],JSON.stringify(race));
+  const after=await snapshot(a,fa);assert.equal(Number(after.wallet)+Number(after.family),100);
+  const retry=ref();assert.equal((await pay(a,fa,"900.00",retry)).status,409);
+  assert.equal((await pay(a,fa,"300.00",retry)).status,201);
+  const r1=ref(),r2=ref(),over=await Promise.all([pay(a,fa,"400.00",r1),pay(a,fa,"400.00",r2)]);
+  assert.deepEqual(over.map(r=>r.status).sort(),[201,409],JSON.stringify(over));
+  assert.equal((await snapshot(a,fa)).balance,"100");
+  // A rolled-back reservation did not consume a reference or alter another ledger.
+  const unused=over[0].status===409?r1:r2;
+  assert.equal((await wallet(a,fa,"30.00",unused)).status,201);
+  const beforeRefund=Number((await snapshot(a,fa)).wallet);
+  const refund=(amount,reference)=>call(a,"/patient-wallet/"+fa.patientId+"/refund",{amount,reference,cashReturned:true});
+  const rr=await Promise.all([refund(beforeRefund,ref()),refund(beforeRefund,ref())]);
+  assert.deepEqual(rr.map(r=>r.status).sort(),[201,400],JSON.stringify(rr));
+  assert.equal((await snapshot(a,fa)).wallet,"0");
+  // No provider request can occur for wrong-password attempts.
+  const original=global.fetch;
+  global.fetch=async(url,opts)=>{assert(String(url).startsWith(base),"unexpected provider network call");return original(url,opts);};
+  for(let n=0;n<10;n++)assert.equal((await call(admin,"/merchant/PAYSTACK/verify",{password:"wrong"})).status,403);
+  assert.equal((await call(admin,"/merchant/PAYSTACK/verify",{password:"fictional-test-password"})).status,429);
+  global.fetch=original;
+  console.log("PASS payment security HTTP: role/tenant isolation, normalized cross-ledger replay, concurrent invoice/ledger/refund guards, rollback, durable merchant rate limit");
+ }finally{server.close();}
+})().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});

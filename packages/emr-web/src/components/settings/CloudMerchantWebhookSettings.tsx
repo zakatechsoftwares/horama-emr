@@ -39,12 +39,13 @@ export function CloudMerchantWebhookSettings({enabled,connected}:{enabled:boolea
       const provider=id as Provider,configured=query.data?.webhooks.find(w=>w.provider===provider);
       return <div key={id} style={{borderTop:"1px solid var(--border-color)",padding:"12px 0"}}>
         <strong>{name} — {configured?"Endpoint configured":"Not configured"}</strong>
-        {configured?.url&&<div style={{display:"flex",gap:8,margin:"8px 0",flexWrap:"wrap"}}>
+        {provider==="MONNIFY"&&<p>Monnify sandbox notifications do not carry a signature. Use Check payment for independent verification; unsigned callbacks are not accepted.</p>}
+        {provider!=="MONNIFY"&&configured?.url&&<div style={{display:"flex",gap:8,margin:"8px 0",flexWrap:"wrap"}}>
           <input aria-label={name+" sandbox webhook URL"} readOnly value={configured.url} className="form-control" style={{flex:1,minWidth:180}}/>
           <button type="button" className="btn btn-secondary btn-sm" onClick={()=>{void navigator.clipboard.writeText(configured.url!).then(()=>setMessage("Test URL copied."),()=>setMessage("Select and copy the test URL manually."));}}>Copy URL</button>
         </div>}
         <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
-          <button type="button" className="btn btn-secondary btn-sm" disabled={busy||!enabled||!connected.includes(id)} onClick={()=>{setSelection({provider,revoke:false});setMessage("");}}>{configured?"Replace test endpoint":"Configure test endpoint"}</button>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={busy||!enabled||!connected.includes(id)||provider==="MONNIFY"} onClick={()=>{setSelection({provider,revoke:false});setMessage("");}}>{provider==="MONNIFY"?"Manual verification only":configured?"Replace test endpoint":"Configure test endpoint"}</button>
           {configured&&<button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>{setSelection({provider,revoke:true});setMessage("");}}>Revoke</button>}
         </div>
       </div>;
@@ -67,3 +68,4 @@ export function CloudMerchantWebhookSettings({enabled,connected}:{enabled:boolea
     {message&&<p role="status">{message}</p>}
   </section>;
 }
+

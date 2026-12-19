@@ -112,12 +112,13 @@ export function PatientWalletsPage() {
   const handleRefund = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected || !refundAmount) return;
+    if(CLOUD&&!refundReference.trim()){setRefundError("Enter the unique receipt reference for cash already returned.");return;}
     const amt = parseFloat(refundAmount);
     if (amt > Number(selected.walletBalance)) {
       setRefundError("Refund amount exceeds the patient's wallet balance");
       return;
     }
-    if (!window.confirm(`Refund ${fmt(amt)} to ${selected.firstName} ${selected.lastName}? This reduces their wallet balance.`)) return;
+    if (!window.confirm(CLOUD ? `Confirm that ${fmt(amt)} in cash has already been returned to ${selected.firstName} ${selected.lastName}. This records the refund only; it does not transfer money.` : `Refund ${fmt(amt)} to ${selected.firstName} ${selected.lastName}? This reduces their wallet balance.`)) return;
 
     setRefunding(true);
     setRefundError("");
@@ -125,6 +126,7 @@ export function PatientWalletsPage() {
       const { data } = await api.post(`/patient-wallet/${selected.id}/refund`, {
         amount: amt,
         reference: refundReference || undefined,
+        ...(CLOUD?{cashReturned:true}:{}),
         notes: refundNotes || undefined,
       });
       toast.success("Refund recorded");
@@ -356,15 +358,15 @@ export function PatientWalletsPage() {
                   </div>
                   <div>
                     <label className="form-label">Reference (Optional)</label>
-                    <input className="form-control" value={refundReference} onChange={(e) => setRefundReference(e.target.value)} placeholder="Receipt/transaction ref..." />
+                    <input className="form-control" value={refundReference} onChange={(e) => setRefundReference(e.target.value)} required={CLOUD} maxLength={CLOUD?128:undefined} placeholder={CLOUD?"Unique cash refund receipt (required)":"Receipt/transaction ref..."} />
                   </div>
                   <div style={{ gridColumn: "1 / -1" }}>
                     <label className="form-label">Notes (Optional)</label>
                     <input className="form-control" value={refundNotes} onChange={(e) => setRefundNotes(e.target.value)} placeholder="e.g. Patient no longer needs the pre-paid service" />
                   </div>
                 </div>
-                <button type="submit" className="btn btn-secondary" style={{ color: "var(--red-400)", borderColor: "var(--red-400)" }} disabled={refunding || !refundAmount}>
-                  {refunding ? "Processing..." : "↩️ Refund to Patient"}
+                <button type="submit" className="btn btn-secondary" style={{ color: "var(--red-400)", borderColor: "var(--red-400)" }} disabled={refunding || !refundAmount || (CLOUD&&!refundReference.trim())}>
+                  {refunding ? "Processing..." : CLOUD ? "Record cash already refunded" : "↩️ Refund to Patient"}
                 </button>
               </form>
             )}
@@ -418,4 +420,5 @@ export function PatientWalletsPage() {
     </>
   );
 }
+
 

@@ -121,5 +121,6 @@
   "cloud/sql/126_horama_merchant_connections.sql",
   "cloud/sql/127_horama_merchant_sandbox_checkout.sql",
   "cloud/sql/129_horama_merchant_sandbox_webhooks.sql",
-  "cloud/sql/130_horama_external_disbursements.sql"
+  "cloud/sql/130_horama_external_disbursements.sql",
+  "cloud/sql/131_horama_payment_security.sql"
 ]
