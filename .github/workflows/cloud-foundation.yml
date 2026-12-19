@@ -1030,6 +1030,11 @@ jobs:
           CLOUD_DISPOSABLE_CI: "true"
           DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
         run: node cloud/tests/merchant-webhook-http.cjs
+      - name: Rehearse external finance attestation with restricted disposable database
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
+        run: node cloud/tests/external-payments-http.cjs
 
   cloud-web-check:
     runs-on: ubuntu-24.04
