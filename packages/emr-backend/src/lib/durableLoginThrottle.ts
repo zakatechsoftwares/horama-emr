@@ -32,11 +32,13 @@ export function durableLoginPausedFor(hospital: string, typed: string): Promise<
     return Math.max(0, Number(row?.s ?? 0)) * 1000;
   }, () => loginPausedFor(hospital, typed));
 }
+// PostgreSQL returns void from the two mutation functions. Cast to text so Prisma never
+// tries to deserialize a void column; the call still executes with the same tenant and privileges.
 export function durableLoginFailed(hospital: string, typed: string): Promise<void> {
-  return attempt(async () => { await prisma.$queryRaw`SELECT cloud_core.horama_login_failed(${digest(typed)})`; },
+  return attempt(async () => { await prisma.$queryRaw`SELECT cloud_core.horama_login_failed(${digest(typed)})::text AS applied`; },
     () => loginFailed(hospital, typed));
 }
 export function durableLoginSucceeded(hospital: string, typed: string): Promise<void> {
-  return attempt(async () => { await prisma.$queryRaw`SELECT cloud_core.horama_login_ok(${digest(typed)})`; },
+  return attempt(async () => { await prisma.$queryRaw`SELECT cloud_core.horama_login_ok(${digest(typed)})::text AS applied`; },
     () => loginSucceeded(hospital, typed));
 }
