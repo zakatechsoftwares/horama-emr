@@ -49,6 +49,11 @@ api.interceptors.response.use(
         toast.error(error.response.data.error, { id: "hospital-read-only", duration: 6000 });
         return Promise.reject(error);
       }
+      // A module outside the hospital's plan: say which plan includes it.
+      if (error.response.data?.code === "PLAN_UPGRADE_REQUIRED") {
+        toast.error(error.response.data.error + " An administrator can change the plan in Settings.", { id: "plan-upgrade", duration: 7000 });
+        return Promise.reject(error);
+      }
     }
     if (process.env.NEXT_PUBLIC_CLOUD_MODE === "on" && typeof window !== "undefined" &&
         error.response?.data?.code === "HOSPITAL_ACCESS_RESTRICTED" &&

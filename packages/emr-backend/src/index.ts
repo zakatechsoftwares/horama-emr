@@ -7,6 +7,7 @@ import { wsManager } from "./lib/wsManager";
 import { cloudFilePolicy } from "./lib/cloudFiles";
 import { errorHandler } from "./middleware/errorHandler";
 import { subscriptionGate } from "./lib/subscriptionGate";
+import { planGate, currentPlan } from "./lib/planGate";
 import { cloudMode, hospitalByCode, tenantMiddleware } from "./lib/tenant";
 import prisma, { forEachHospital, verifyTenantConnections } from "./lib/prisma";
 import { authenticate, authorize, type AuthRequest } from "./middleware/authMiddleware";
@@ -112,6 +113,7 @@ app.use(express.urlencoded({ extended: true, limit: bodyLimit }));
 // Zakatech EMR Cloud: select the request's hospital (no-op in the single-hospital build).
 app.use(tenantMiddleware);
 app.use("/api", subscriptionGate);
+app.use("/api", planGate);
 
 // ── Health check ────────────────────────────────────────────────────────────
 app.get("/health", (_req, res) => {
@@ -145,6 +147,10 @@ if (cloudMode) {
       if (!h) return res.status(404).json({ error: "Hospital not found" });
       res.json({ name: h.name });
     } catch (e) { next(e); }
+  });
+  // The signed-in hospital's plan and module tier, for menus and upgrade notices.
+  app.get("/api/cloud/modules", authenticate, async (_req, res, next) => {
+    try { res.set("Cache-Control", "no-store").json(await currentPlan()); } catch (e) { next(e); }
   });
   // Self-service payments: the payment this hospital owes now (setup fee or monthly invoice), for its administrators.
   app.get("/api/cloud/hospital/payment", authenticate, authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (_req, res, next) => {
