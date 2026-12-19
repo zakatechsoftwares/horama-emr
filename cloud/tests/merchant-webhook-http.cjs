@@ -50,22 +50,22 @@ function event(provider,id,tx){
  return Buffer.from(JSON.stringify({eventType:"SUCCESSFUL_TRANSACTION",eventData:{paymentStatus:"PAID",currency:"NGN",paymentReference:reference,transactionReference:tx}}));
 }
 async function fixture(h,provider,secret=connections[provider].secret){
- const code=codeFor(h),endpoint=randomUUID(),version=randomUUID();
+ const code=codeFor(h),endpoint=randomUUID(),version=randomUUID(),fixtureActor=h===hA?actor:actor+"-b";
  await runInHospital(h,async()=>{
   await prisma.$executeRaw`INSERT INTO cloud_emr.users(id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt")
-   VALUES(${actor},${"CIMWH"},${code+"@example.test"},'DISABLED-NOT-A-PASSWORD-HASH','Test','User','ADMIN',now()) ON CONFLICT DO NOTHING`;
+   VALUES(${fixtureActor},${h===hA?"CIMWH-A":"CIMWH-B"},${code+"@example.test"},'DISABLED-NOT-A-PASSWORD-HASH','Test','User','ADMIN',now()) ON CONFLICT DO NOTHING`;
   const encrypted=encryptMerchantSecret(key,h,provider,connections[provider].credential);
   const sign=provider==="MONNIFY"?null:encryptMerchantSecret(key,h,provider,secret,"webhook");
   await prisma.$executeRaw`INSERT INTO cloud_core.horama_merchant_connections(provider,encrypted_credential,updated_by,connection_version,
    webhook_endpoint_id,webhook_hospital_code,webhook_encrypted_secret,webhook_configured_at)
-   VALUES(${provider},${encrypted},${actor},${version}::uuid,${endpoint}::uuid,${code},${sign},now())`;
+   VALUES(${provider},${encrypted},${fixtureActor},${version}::uuid,${endpoint}::uuid,${code},${sign},now())`;
  });
- return {h,provider,secret,endpoint,version,code};
+ return {h,provider,secret,endpoint,version,code,actor:fixtureActor};
 }
 async function intent(c,purpose,tx,actualAmount=12345){
  const id=randomUUID(),reference="ZAK-TEST-"+id;
  await runInHospital(c.h,()=>prisma.$executeRaw`INSERT INTO cloud_core.horama_merchant_sandbox_intents(id,request_id,provider,connection_version,purpose,amount_kobo,status,initialized_transaction_id,created_by)
- VALUES(${id}::uuid,${randomUUID()}::uuid,${c.provider},${c.version}::uuid,${purpose},12345,'PENDING',${c.provider==="MONNIFY"?tx:null},${actor})`);
+ VALUES(${id}::uuid,${randomUUID()}::uuid,${c.provider},${c.version}::uuid,${purpose},12345,'PENDING',${c.provider==="MONNIFY"?tx:null},${c.actor})`);
  mockResults.set(reference,{provider:c.provider,tx,actualAmount});
  return id;
 }
