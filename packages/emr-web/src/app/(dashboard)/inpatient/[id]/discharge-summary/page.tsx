@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useParams, useRouter } from "next/navigation";
+import { VerificationQR } from "@/components/print/VerificationQR";
 
 export default function DischargeSummaryDocumentPage() {
   const { id } = useParams<{ id: string }>();
@@ -198,6 +199,16 @@ export default function DischargeSummaryDocumentPage() {
             <div style={{ width: 250, textAlign: "center" }}>
               <div style={{ borderBottom: "1px solid #000", height: 40, marginBottom: 8 }}></div>
               <div style={{ fontSize: "0.85rem", fontWeight: "bold" }}>Patient / Relative</div>
+            </div>
+          </div>
+
+          {/* Scan to confirm this summary matches a genuine hospital record (no clinical details on the check page). */}
+          <div style={{ marginTop: 32, display: "flex", alignItems: "center", gap: 14, pageBreakInside: "avoid" }}>
+            <VerificationQR type="DISCHARGE_SUMMARY" id={admission.id} />
+            <div style={{ fontSize: "0.75rem", color: "#444", lineHeight: 1.4 }}>
+              <div style={{ fontWeight: 700 }}>Verify this document</div>
+              <div>Scan the QR code to confirm this discharge summary was issued by the hospital.</div>
+              <div>Reference: ADM-{String(admission.id).slice(0, 8).toUpperCase()}</div>
             </div>
           </div>
 

@@ -1,10 +1,20 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { UserRole, ageParts, calculatePews, isPaediatric } from "@emr/shared";
+import { UserRole, ageParts, calculatePews, isAvpu, isPaediatric } from "@emr/shared";
+import { maternalStatus } from "../lib/maternalStatus";
 
 const router = Router();
 router.use(authenticate);
+
+// GET /api/vitals/meows-status/:patientId — is this woman pregnant or up to 42 days postnatal (MEOWS applies)?
+router.get(
+  "/meows-status/:patientId",
+  authorize(UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    res.json(await maternalStatus(req.params.patientId as string));
+  }
+);
 
 // POST /api/vitals — nurse records vitals
 router.post(
@@ -17,10 +27,13 @@ router.post(
       pulseRate, respiratoryRate, spo2, weight, height,
       painScore, gcs, bloodGlucose, notes,
       urinalysis, urinalysisProtein, urinalysisGlucose,
-      headCircumference, muac, pews,
+      headCircumference, muac, pews, avpu,
     } = req.body;
 
     if (!visitId) return res.status(400).json({ error: "visitId required" });
+    if (avpu !== undefined && avpu !== null && avpu !== "" && !isAvpu(avpu)) {
+      return res.status(400).json({ error: "Consciousness must be A, V, P or U" });
+    }
 
     if (
       temperature === undefined || temperature === null ||
@@ -59,6 +72,8 @@ router.post(
       headCircumference: num(headCircumference),
       muac: num(muac),
       ...(pewsData !== undefined ? { pews: pewsData, pewsScore } : {}),
+      // MEOWS consciousness (AVPU); the score itself is worked out from the readings (calculateMeows).
+      ...(avpu !== undefined ? { avpu: isAvpu(avpu) ? avpu : null } : {}),
     };
 
     // Auto-calculate BMI

@@ -1,6 +1,7 @@
 "use client";
 import { FluidCalculator } from "@/components/FluidCalculator";
 import { pewsColor } from "@/components/PewsFields";
+import { MeowsBadge, useMeowsStatus } from "@/components/MeowsPanel";
 import { PaediatricDoseHint, PaediatricWeightBar, paediatricDoseInfo } from "@/components/PaediatricDosing";
 import { formatAge, isPaediatric } from "@emr/shared";
 import { useState, useEffect, useMemo } from "react";
@@ -201,6 +202,7 @@ export default function DoctorWardRoundPage() {
   });
 
   // Fetch inpatient billing summary for cumulative bill
+  const meowsStatus = useMeowsStatus(admission?.patientId);
   const { data: billingSummary } = useQuery({
     queryKey: ["inpatient-summary", admission?.patientId],
     queryFn: () => api.get(`/billing/inpatient-summary?patientId=${admission.patientId}`).then(r => r.data),
@@ -1343,6 +1345,8 @@ export default function DoctorWardRoundPage() {
                         <td>
                           <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
                             {v.pewsScore != null && <span style={{ fontWeight: 700, color: pewsColor(v.pewsScore) }}>PEWS: {v.pewsScore}/9{v.pewsScore >= 5 ? " ⚠️ urgent review" : ""}<br/></span>}
+                            {meowsStatus.eligible && <span>MEOWS: <MeowsBadge values={v} /><br/></span>}
+                            {v.avpu && <span>AVPU: {v.avpu}<br/></span>}
                             {v.painScore !== null && <span>Pain: {v.painScore}/10<br/></span>}
                             {v.gcs !== null && <span>GCS: {v.gcs}/15<br/></span>}
                             {v.bloodGlucose !== null && <span>Gluc: {v.bloodGlucose}<br/></span>}

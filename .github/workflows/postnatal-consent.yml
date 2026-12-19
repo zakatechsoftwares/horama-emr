@@ -18,6 +18,7 @@ jobs:
       - run: npm run build --workspace=packages/emr-backend
       - run: node packages/emr-backend/tests/postnatal.cjs
       - run: node packages/emr-backend/tests/consent-evidence.cjs
+      - run: node packages/emr-backend/tests/meows.cjs
       - run: npm run typecheck --workspace=packages/emr-web
   sdk:
     runs-on: ubuntu-24.04
