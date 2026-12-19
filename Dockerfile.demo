@@ -14,6 +14,7 @@ COPY staging-qa/120_horama_access.sql /app/120_horama_access.sql
 COPY staging-qa/121_horama_self_service.sql /app/121_horama_self_service.sql
 COPY staging-qa/122_horama_trial_guards.sql /app/122_horama_trial_guards.sql
 COPY staging-qa/125_horama_stewardship.sql /app/125_horama_stewardship.sql
+COPY staging-qa/128_durable_limits.sql /app/128_durable_limits.sql
 COPY staging-qa/restore-drill.cjs /app/restore-drill.cjs
 COPY staging-qa/load-test.cjs /app/load-test.cjs
 COPY staging-qa/proxy-check.cjs /app/proxy-check.cjs

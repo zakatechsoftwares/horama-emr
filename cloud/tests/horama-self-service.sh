@@ -72,3 +72,30 @@ has "$(ops "SELECT cloud_core.horama_claim_hospital($OX,'ci-okafor','Owner calle
 has "$(ops "SELECT cloud_core.horama_claim_hospital($OX,'ci-okafor','again')")" 'already has a responsible operator' 'only once'
 [[ "$(ci -c "SELECT count(*) FROM cloud_core.hospital_onboarding o JOIN cloud_core.hospitals h ON h.id=o.hospital_id WHERE h.slug='ci-okafor' AND o.operator_id='$O'")" == 1 ]] || fail 'responsibility recorded'
 echo "PASS self-service sign-up, payments, trial guards and operator responsibility"
+
+# Migration 128: sign-in throttle and sign-up verification kept in PostgreSQL (survive restarts, shared by replicas).
+ci -f staging-qa/128_durable_limits.sql
+sha(){ printf '%s' "$1" | sha256sum | cut -c1-64; }
+A=$(sha ci-doc-001) B=$(sha ci-nrs-001)
+for i in 1 2 3 4; do api "$H" "SELECT cloud_core.horama_login_failed('$A')" >/dev/null; done
+[[ "$(api "$H" "SELECT cloud_core.horama_login_wait('$A')")" == 0 ]] || fail '4 wrong passwords still allowed'
+api "$H" "SELECT cloud_core.horama_login_failed('$A')" >/dev/null
+[[ "$(api "$H" "SELECT cloud_core.horama_login_wait('$A')")" -gt 890 ]] || fail '5th wrong password pauses the account'
+[[ "$(api "$H" "SELECT cloud_core.horama_login_wait('$B')")" == 0 ]] || fail 'other accounts unaffected'
+api "$H" "SELECT cloud_core.horama_login_ok('$A')" >/dev/null
+[[ "$(api "$H" "SELECT cloud_core.horama_login_wait('$A')")" -gt 890 ]] || fail 'a correct password cannot lift a pause'
+has "$(api "$H" "SELECT count(*) FROM cloud_core.login_throttle")" 'permission denied' 'hospital login cannot read throttle rows'
+has "$(api "$H" "SELECT cloud_core.signup_allow('mail',1,60)")" 'permission denied' 'hospital login cannot use sign-up limits'
+has "$(ops "SELECT cloud_core.horama_login_wait('$A')")" 'permission denied' 'operator cannot touch sign-in throttle'
+[[ "$(ops "SELECT cloud_core.signup_allow('cooldown:$B',1,60)")" == t ]] || fail 'first request allowed'
+[[ "$(ops "SELECT cloud_core.signup_allow('cooldown:$B',1,60)")" == f ]] || fail 'limit enforced'
+has "$(ops "SELECT cloud_core.signup_allow('anything',1,60)")" 'invalid limit' 'only known buckets'
+K=$(openssl rand -hex 24) RIGHT=$(sha "$K:12345678") WRONG=$(sha "$K:00000000")
+ops "SELECT cloud_core.signup_challenge_put('$K','CODE','{\"slug\":\"ci-x\"}','$RIGHT',600)" >/dev/null
+has "$(ops "SELECT cloud_core.signup_challenge_take('$K','CODE','$WRONG')")" incorrect 'wrong code counted'
+has "$(ops "SELECT cloud_core.signup_challenge_take('$K','REVIEW',null)")" invalid 'kind must match'
+has "$(ops "SELECT cloud_core.signup_challenge_take('$K','CODE','$RIGHT')")" '"slug": "ci-x"' 'right code returns details'
+has "$(ops "SELECT cloud_core.signup_challenge_take('$K','CODE','$RIGHT')")" invalid 'code is single use'
+has "$(ops "SELECT count(*) FROM cloud_core.signup_challenges")" 'permission denied' 'operator cannot read challenges directly'
+[[ "$(ci -c "SELECT bool_and(relrowsecurity AND relforcerowsecurity) FROM pg_class WHERE oid IN ('cloud_core.login_throttle'::regclass,'cloud_core.signup_limits'::regclass,'cloud_core.signup_challenges'::regclass)")" == t ]] || fail 'RLS forced on new tables'
+echo "PASS: durable sign-in throttle and sign-up verification (migration 128)"
