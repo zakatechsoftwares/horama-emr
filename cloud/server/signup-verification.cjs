@@ -38,7 +38,7 @@ function signupVerification({ env = process.env, send, now = Date.now, log = con
       () => allowMemory(key, count, duration));
   }
   function put(key, kind, fields, hash) {
-    return store(async () => { await db.$queryRaw`SELECT cloud_core.signup_challenge_put(${key}, ${kind}, ${JSON.stringify(fields)}::jsonb, ${hash ? hash.toString('hex') : null}, 600)`; },
+    return store(async () => { await db.$queryRaw`SELECT cloud_core.signup_challenge_put(${key}, ${kind}, ${JSON.stringify(fields)}::jsonb, ${hash ? hash.toString('hex') : null}, 600)::text AS stored`; },
       () => { pending.set(key, kind === 'REVIEW' ? { fields, until: now() + 10 * minute, review: true } : { fields, hash, left: 5, until: now() + 10 * minute }); });
   }
   // Returns { fields } once, { incorrect: true } while attempts remain, or { invalid: true }.
