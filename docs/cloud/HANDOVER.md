@@ -4,6 +4,21 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 20 Dec 2026, night — Claude, Cloud table for IV fluid tracking (migration 135)
+
+Owner approved. This closes the gap noted above for `f0be75e`.
+- **PR:** #133 (`54d74e2`) adds `cloud/sql/135_iv_fluids.sql`.
+- **Table:** `cloud_emr.iv_fluid_administrations`, built like 134:
+  - `hospital_id` defaults to `context_hospital()`
+  - hospital-scoped foreign keys to admissions, prescription lines and users
+  - forced RLS, `horama_api_tenant` policy and API grants
+- **Test:** new `cloud/tests/iv-fluids-isolation.sql`, with its own fictional patient, admission and prescription. It passed in CI, as did all four jobs.
+- **Plan:** the routes are under `/inpatient`, already Standard and above.
+- **Staging:** `cloud-staging-init` was armed before the merge and logged "Installed migration 135 (IV fluid tracking)", then disarmed.
+- **Production Cloud:** must apply 135 with this code.
+
+**Note for every session (including ChatGPT and the session that wrote `f0be75e`):** any new Prisma model pushed to `saas-platform` needs a matching numbered `cloud/sql` migration in the same change. Otherwise that feature fails on Cloud.
+
 ## 20 Dec 2026, evening — Claude, specialty modules moved to live Horama and Cloud staging (owner: "Move them")
 
 **Live Horama (client-horama, owner approved):**
