@@ -3,8 +3,18 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 
+import {randomUUID} from "node:crypto";
+import {seal,verified,evidenceReady} from "../lib/consentEvidence";
+function visible(row:any) {
+  const sealed=row.thumbprintImage?.startsWith("fp1:");
+  return {...row,thumbprintImage:null,fingerprintStatus:sealed ?
+    (verified(row)?"SEALED":"CHECK_REQUIRED") : row.thumbprintImage?"LEGACY":null};
+}
 const router = Router();
 router.use(authenticate);
+router.get("/capture/readiness",authorize(UserRole.DOCTOR,UserRole.ADMIN),(_req,res)=>{
+  res.set("Cache-Control","no-store").json({ready:evidenceReady()});
+});
 
 // GET /api/consents/patient/:patientId — list all consents for a patient
 router.get("/patient/:patientId", async (req: AuthRequest, res: Response) => {
@@ -17,7 +27,7 @@ router.get("/patient/:patientId", async (req: AuthRequest, res: Response) => {
         patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, dobEstimated: true, gender: true } },
       },
     });
-    return res.json(consents);
+    return res.json(consents.map(visible));
   } catch (err) {
     console.error("Error fetching consents:", err);
     return res.status(500).json({ error: "Failed to fetch consents" });
@@ -34,7 +44,7 @@ router.get("/admission/:admissionId", async (req: AuthRequest, res: Response) =>
         createdBy: { select: { firstName: true, lastName: true } },
       },
     });
-    return res.json(consents);
+    return res.json(consents.map(visible));
   } catch (err) {
     return res.status(500).json({ error: "Failed to fetch consents" });
   }
@@ -50,7 +60,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
         patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, dobEstimated: true, gender: true } },
       },
     });
-    return res.json(consent);
+    return res.json(visible(consent));
   } catch (err) {
     return res.status(404).json({ error: "Consent not found" });
   }
@@ -86,8 +96,17 @@ router.post(
         return res.status(400).json({ error: "Missing required fields: patientId, procedureName, procedureDetails, risksAndComplications, patientName" });
       }
 
-      const consent = await prisma.procedureConsent.create({
-        data: {
+      const biometric=captureMethod==="BIOMETRIC_THUMB";
+      if (biometric || thumbprintImage != null) {
+        if (!biometric || consentGiven!==true || !witnessName?.trim() || typeof thumbprintImage!=="string" ||
+            thumbprintImage.length>1400000 || thumbprintImage.length<100 ||
+            !/^data:image\/(?:png;base64,iVBORw0KGgo|bmp;base64,Qk)[a-zA-Z0-9+/]+={0,2}$/.test(thumbprintImage)
+            || signatureImage || witnessSignatureImage) {
+          return res.status(400).json({error:"A witnessed consent and valid fingerprint are required."});
+        }
+      }
+      const data = {
+          id:randomUUID(),
           patientId,
           admissionId: admissionId || null,
           encounterId: encounterId || null,
@@ -102,20 +121,26 @@ router.post(
           consentDate: consentDate ? new Date(consentDate) : new Date(),
           captureMethod: captureMethod || "UNSIGNED",
           signatureImage: signatureImage || null,
-          thumbprintImage: thumbprintImage || null,
+          thumbprintImage: null as string|null,
           witnessSignatureImage: witnessSignatureImage || null,
           anaesthesiaTypes: Array.isArray(anaesthesiaTypes) ? anaesthesiaTypes : [],
           createdById: req.user!.id,
-        },
+      };
+      if(biometric){
+        try { data.thumbprintImage=seal(data,thumbprintImage); }
+        catch {return res.status(503).json({error:"Fingerprint encryption is unavailable. Use paper consent."})}
+      }
+      const consent = await prisma.procedureConsent.create({
+        data,
         include: {
           createdBy: { select: { firstName: true, lastName: true } },
           patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true, dobEstimated: true, gender: true } },
         },
       });
 
-      return res.status(201).json(consent);
+      return res.status(201).json(visible(consent));
     } catch (err) {
-      console.error("Error creating consent:", err);
+      
       return res.status(500).json({ error: "Failed to create consent" });
     }
   }
@@ -125,8 +150,10 @@ router.post(
 router.patch("/:id", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
   try {
     const { consentGiven, captureMethod, signatureImage, thumbprintImage, witnessName } = req.body;
+    if (captureMethod==="BIOMETRIC_THUMB" || thumbprintImage!==undefined)
+      return res.status(400).json({error:"Record a new witnessed consent for fingerprint capture."});
     const updated = await prisma.procedureConsent.update({
-      where: { id: req.params.id as string },
+      where: { id: req.params.id as string, thumbprintImage:null },
       data: {
         consentGiven: consentGiven !== undefined ? consentGiven : undefined,
         captureMethod: captureMethod || undefined,
@@ -135,9 +162,9 @@ router.patch("/:id", authorize(UserRole.DOCTOR, UserRole.ADMIN), async (req: Aut
         witnessName: witnessName !== undefined ? witnessName : undefined,
       },
     });
-    return res.json(updated);
+    return res.json(visible(updated));
   } catch (err) {
-    return res.status(500).json({ error: "Failed to update consent" });
+    return res.status(409).json({ error: "Cannot update this record. Create a new consent." });
   }
 });
 

@@ -1376,3 +1376,90 @@ export function newbornAlerts(o: { temperature?: number | null; heartRate?: numb
 /** Weight change since birth, % (negative = loss); a loss over 10% needs review. */
 export const weightChangePercent = (birthWeightG: number, currentWeightG: number) =>
   Math.round(((currentWeightG - birthWeightG) / birthWeightG) * 1000) / 10;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MEOWS — Modified Early Obstetric Warning Score (UK CEMACH chart)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// For women who are pregnant or up to 42 days after birth. Each reading falls in a
+// normal, yellow (moderately abnormal) or red (severely abnormal) zone; ONE red or
+// TWO yellows trigger an urgent obstetric review. Thresholds:
+//   Resp rate   red <10 or >30        yellow 21–30
+//   SpO₂        red <95%
+//   Temperature red <35 or >38 °C     yellow 35–36 °C
+//   Systolic BP red <90 or >160       yellow 90–100 or 150–160
+//   Diastolic   red >100              yellow 90–100
+//   Heart rate  red <40 or >120       yellow 40–50 or 100–120
+//   Consciousness (AVPU) red P or U   yellow V
+//   Pain        yellow moderate–severe (the chart's 2–3 on 0–3; ≥4 on this EMR's 0–10 scale)
+// A screening aid: it draws attention, it does not replace clinical judgement.
+
+export const MEOWS_POSTNATAL_DAYS = 42;
+
+export const AVPU_OPTIONS = [
+  { value: "A", label: "Alert" },
+  { value: "V", label: "Responds to voice" },
+  { value: "P", label: "Responds to pain" },
+  { value: "U", label: "Unresponsive" },
+] as const;
+export type Avpu = (typeof AVPU_OPTIONS)[number]["value"];
+export const isAvpu = (v: unknown): v is Avpu => typeof v === "string" && ["A", "V", "P", "U"].includes(v);
+
+export interface MeowsInput {
+  respiratoryRate?: number | string | null;
+  spo2?: number | string | null;
+  temperature?: number | string | null;
+  bloodPressureSystolic?: number | string | null;
+  bloodPressureDiastolic?: number | string | null;
+  pulseRate?: number | string | null;
+  painScore?: number | string | null; // 0–10
+  avpu?: string | null;
+}
+export type MeowsZone = "RED" | "YELLOW";
+export interface MeowsFinding { parameter: string; value: string; zone: MeowsZone }
+export interface MeowsResult {
+  reds: number;
+  yellows: number;
+  findings: MeowsFinding[];
+  /** 1 red or 2+ yellows. */
+  triggered: boolean;
+  /** How many of the scored readings were entered. */
+  recorded: number;
+  level: "NORMAL" | "WATCH" | "TRIGGER";
+  advice: string;
+}
+
+export function calculateMeows(v: MeowsInput | null | undefined): MeowsResult {
+  const findings: MeowsFinding[] = [];
+  let recorded = 0;
+  const num = (x: unknown): number | null => (x === null || x === undefined || x === "" || isNaN(Number(x)) ? null : Number(x));
+  const zone = (parameter: string, value: number | null, unit: string, red: (x: number) => boolean, yellow?: (x: number) => boolean) => {
+    if (value === null) return;
+    recorded++;
+    if (red(value)) findings.push({ parameter, value: `${value}${unit}`, zone: "RED" });
+    else if (yellow && yellow(value)) findings.push({ parameter, value: `${value}${unit}`, zone: "YELLOW" });
+  };
+  if (v) {
+    zone("Respiratory rate", num(v.respiratoryRate), "/min", x => x < 10 || x > 30, x => x >= 21);
+    zone("SpO₂", num(v.spo2), "%", x => x < 95);
+    zone("Temperature", num(v.temperature), "°C", x => x < 35 || x > 38, x => x <= 36);
+    zone("Systolic BP", num(v.bloodPressureSystolic), " mmHg", x => x < 90 || x > 160, x => x <= 100 || x >= 150);
+    zone("Diastolic BP", num(v.bloodPressureDiastolic), " mmHg", x => x > 100, x => x >= 90);
+    zone("Heart rate", num(v.pulseRate), "/min", x => x < 40 || x > 120, x => x <= 50 || x >= 100);
+    zone("Pain score", num(v.painScore), "/10", () => false, x => x >= 4);
+    if (isAvpu(v.avpu)) {
+      recorded++;
+      const label = AVPU_OPTIONS.find(o => o.value === v.avpu)!.label;
+      if (v.avpu === "P" || v.avpu === "U") findings.push({ parameter: "Consciousness", value: label, zone: "RED" });
+      else if (v.avpu === "V") findings.push({ parameter: "Consciousness", value: label, zone: "YELLOW" });
+    }
+  }
+  const reds = findings.filter(f => f.zone === "RED").length;
+  const yellows = findings.filter(f => f.zone === "YELLOW").length;
+  const triggered = reds >= 1 || yellows >= 2;
+  const level = triggered ? "TRIGGER" : yellows === 1 ? "WATCH" : "NORMAL";
+  const advice = triggered
+    ? "MEOWS trigger: urgent obstetric review"
+    : yellows === 1 ? "One yellow: repeat observations and watch closely" : "No trigger";
+  return { reds, yellows, findings, triggered, recorded, level, advice };
+}

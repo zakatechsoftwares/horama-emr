@@ -239,7 +239,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
       invoices: {
         orderBy: { createdAt: "desc" },
         take: 5,
-        select: { id: true, invoiceNo: true, status: true, totalAmount: true, balanceDue: true },
+        select: { id: true, invoiceNo: true, status: true, totalAmount: true, paidAmount: true, balanceDue: true },
       },
     },
   });

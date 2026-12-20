@@ -236,7 +236,7 @@ export default function RadiologyResultPage() {
                       Requesting doctor: Dr. {inv.encounter.doctor.firstName + ' ' + inv.encounter.doctor.lastName}
                     </div>
                   )}
-                  {inv.notes && (
+                  {(inv.clinicalDetails || inv.notes) && (
                     <div
                       style={{
                         marginTop: 8,
@@ -247,7 +247,7 @@ export default function RadiologyResultPage() {
                         borderRadius: "var(--radius-sm)",
                       }}
                     >
-                      📝 Indications/Notes: {inv.notes}
+                      📝 Indications/Notes: {[inv.clinicalDetails, inv.notes].filter(Boolean).join(" — ")}
                     </div>
                   )}
                 </div>
