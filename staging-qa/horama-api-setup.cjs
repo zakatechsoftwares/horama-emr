@@ -135,6 +135,12 @@ if(psql("SELECT to_regclass('cloud_emr.fertility_couples') IS NULL")==="t"){
  psql(m134);
  console.log("Installed migration 134 (Fertility clinic and ENT)");
 }else console.log("Migration 134 already installed");
+if(psql("SELECT to_regclass('cloud_emr.iv_fluid_administrations') IS NULL")==="t"){
+ const m135=fs.readFileSync("/app/135_iv_fluids.sql","utf8");
+ if(!/^-- 135:/.test(m135)||!/COMMIT;\s*$/.test(m135))throw Error("Unexpected migration 135 file");
+ psql(m135);
+ console.log("Installed migration 135 (IV fluid tracking)");
+}else console.log("Migration 135 already installed");
 
 psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
  CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;
