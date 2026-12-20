@@ -29,6 +29,7 @@ export default function NurseChartingPage() {
   const [savingVitals, setSavingVitals] = useState(false);
   const [pews, setPews] = useState<PewsValue>(emptyPews());
   const [avpu, setAvpu] = useState("");
+  const [ivForm, setIvForm] = useState<Record<string, { dropsPerMinute: string; volumeMl: string; notes: string }>>({});
 
   // Fetch admission
   const { data: admission } = useQuery({
@@ -47,6 +48,7 @@ export default function NurseChartingPage() {
     queryKey: ["prescriptions", admissionId],
     queryFn: () => api.get(`/inpatient/admissions/${admissionId}/prescriptions`).then(r => r.data),
   });
+  const ivFluidLines = prescriptions.flatMap((rx: any) => rx.lines.filter((l: any) => l.drugItem?.form === "IV_FLUID"));
 
   // Children (under 16): ranges for their age, and PEWS whenever heart or breathing rate is charted.
   const childDob = admission?.patient?.dob ?? null;
@@ -124,6 +126,47 @@ export default function NurseChartingPage() {
     }
   };
 
+  const getIvForm = (lineId: string) => ivForm[lineId] || { dropsPerMinute: "", volumeMl: "", notes: "" };
+
+  const startIvFluid = async (lineId: string) => {
+    const f = getIvForm(lineId);
+    try {
+      await api.post(`/inpatient/admissions/${admissionId}/iv-fluids/${lineId}`, {
+        dropsPerMinute: f.dropsPerMinute || undefined,
+        volumeMl: f.volumeMl || undefined,
+        notes: f.notes || undefined,
+      });
+      setIvForm((p) => ({ ...p, [lineId]: { dropsPerMinute: "", volumeMl: "", notes: "" } }));
+      refetchPrescriptions();
+      toast.success("IV fluid started");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Failed to start IV fluid");
+    }
+  };
+
+  const adjustIvRate = async (administrationId: string) => {
+    const rate = prompt("New rate (drops per minute):");
+    if (!rate) return;
+    try {
+      await api.patch(`/inpatient/iv-fluids/${administrationId}`, { dropsPerMinute: rate });
+      refetchPrescriptions();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Failed to update rate");
+    }
+  };
+
+  const stopIvFluid = async (administrationId: string) => {
+    if (!confirm("Mark this IV fluid as finished/stopped?")) return;
+    const notes = prompt("Note (optional) — e.g. completed, stopped early, reaction:") || undefined;
+    try {
+      await api.patch(`/inpatient/iv-fluids/${administrationId}`, { stop: true, notes });
+      refetchPrescriptions();
+      toast.success("IV fluid stopped");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Failed to stop IV fluid");
+    }
+  };
+
   if (!admission) return <div className="page-content">Loading chart...</div>;
 
   return (
@@ -137,6 +180,9 @@ export default function NurseChartingPage() {
           </button>
           <button className={`btn ${activeTab === "mar" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("mar")}>
             Medications (MAR)
+          </button>
+          <button className={`btn ${activeTab === "ivfluids" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("ivfluids")}>
+            IV Fluids
           </button>
           <button className={`btn ${activeTab === "plan" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("plan")}>
             Doctor&apos;s Plan
@@ -394,6 +440,81 @@ export default function NurseChartingPage() {
                   </table></div>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === "ivfluids" && (
+          <div className="glass animate-fade-up" style={{ padding: 20 }}>
+            <h3 style={{ margin: "0 0 16px 0", fontSize: "1.1rem" }}>IV Fluids</h3>
+            {ivFluidLines.length === 0 && <p style={{ color: "var(--text-muted)" }}>No IV fluids prescribed.</p>}
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {ivFluidLines.map((line: any) => {
+                const running = line.ivFluidAdministrations?.find((a: any) => !a.stoppedAt);
+                const history = line.ivFluidAdministrations?.filter((a: any) => a.stoppedAt) || [];
+                const f = getIvForm(line.id);
+                return (
+                  <div key={line.id} style={{ border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", padding: 16, opacity: line.status === "CANCELLED" ? 0.6 : 1 }}>
+                    <div>
+                      <strong>{line.drugItem?.brandName ? `${line.drugItem.brandName} — ${line.drugItem.genericName}` : line.drugName}</strong>{" "}
+                      <span style={{ color: "var(--teal-400)" }}>{line.dose}</span>
+                      {line.status === "CANCELLED" && <span style={{ marginLeft: 8, fontSize: "0.7rem", background: "var(--red-400)", color: "#fff", padding: "2px 6px", borderRadius: 10 }}>Discontinued</span>}
+                      {line.status === "PENDING" && <span style={{ marginLeft: 8, fontSize: "0.7rem", background: "var(--amber-500)", color: "#000", padding: "2px 6px", borderRadius: 10 }}>Awaiting pharmacy</span>}
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{line.frequency} for {line.duration} • {line.route}</div>
+                    </div>
+
+                    {running ? (
+                      <div style={{ marginTop: 12, padding: "10px 12px", background: "rgba(52,211,153,0.08)", border: "1px solid rgba(52,211,153,0.3)", borderRadius: "var(--radius-md)" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                          <div style={{ fontSize: "0.85rem" }}>
+                            <span style={{ color: "var(--green-400)", fontWeight: 700 }}>● Running</span> — started {new Date(running.startedAt).toLocaleString()} by {running.startedBy?.firstName} {running.startedBy?.lastName}
+                            {running.dropsPerMinute != null && <> • {running.dropsPerMinute} drops/min</>}
+                            {running.volumeMl != null && <> • {running.volumeMl} ml</>}
+                          </div>
+                          <div style={{ display: "flex", gap: 8 }}>
+                            <button className="btn btn-secondary btn-sm" onClick={() => adjustIvRate(running.id)}>Adjust Rate</button>
+                            <button className="btn btn-danger btn-sm" onClick={() => stopIvFluid(running.id)}>Stop / Finished</button>
+                          </div>
+                        </div>
+                        {running.notes && <div style={{ fontSize: "0.75rem", color: "var(--orange-400)", marginTop: 6 }}>{running.notes}</div>}
+                      </div>
+                    ) : line.status !== "CANCELLED" && (
+                      <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+                        <div>
+                          <label className="form-label">Drops/min</label>
+                          <input type="number" className="form-control" style={{ width: 100 }} value={f.dropsPerMinute} onChange={(e) => setIvForm((p) => ({ ...p, [line.id]: { ...getIvForm(line.id), dropsPerMinute: e.target.value } }))} />
+                        </div>
+                        <div>
+                          <label className="form-label">Volume (ml)</label>
+                          <input type="number" className="form-control" style={{ width: 100 }} value={f.volumeMl} onChange={(e) => setIvForm((p) => ({ ...p, [line.id]: { ...getIvForm(line.id), volumeMl: e.target.value } }))} />
+                        </div>
+                        <div style={{ flex: 1, minWidth: 140 }}>
+                          <label className="form-label">Notes</label>
+                          <input className="form-control" value={f.notes} onChange={(e) => setIvForm((p) => ({ ...p, [line.id]: { ...getIvForm(line.id), notes: e.target.value } }))} />
+                        </div>
+                        <button className="btn btn-primary btn-sm" disabled={line.status === "PENDING"} title={line.status === "PENDING" ? "Awaiting pharmacy" : undefined} onClick={() => startIvFluid(line.id)}>Start Bag</button>
+                      </div>
+                    )}
+
+                    {history.length > 0 && (
+                      <div style={{ marginTop: 12 }}>
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: 4 }}>History</div>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                          {history.map((a: any) => (
+                            <div key={a.id} style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                              {new Date(a.startedAt).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} → {new Date(a.stoppedAt).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                              {a.dropsPerMinute != null && ` • ${a.dropsPerMinute} drops/min`}
+                              {a.volumeMl != null && ` • ${a.volumeMl} ml`}
+                              {" "}by {a.startedBy?.firstName} {a.startedBy?.lastName}
+                              {a.notes && <span style={{ color: "var(--orange-400)" }}> — {a.notes}</span>}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
