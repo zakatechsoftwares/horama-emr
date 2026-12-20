@@ -121,6 +121,10 @@ model User {
   anaesthesiaEventsRecorded        AnaesthesiaEvent[]   @relation("anaesthesiaEventRecordedBy")
   immunizationsGiven               Immunization[]       @relation("immunizationsGiven")
   neonatalObsRecorded              NeonatalObservation[] @relation("neonatalObsRecordedBy")
+  dialysisProfilesUpdated          DialysisProfile[]     @relation("dialysisProfileUpdatedBy")
+  dialysisSessionsStarted          DialysisSession[]     @relation("dialysisSessionStartedBy")
+  dialysisSessionsEnded            DialysisSession[]     @relation("dialysisSessionEndedBy")
+  dialysisObsRecorded              DialysisObservation[] @relation("dialysisObsRecordedBy")
   icuStaysStarted                  IcuStay[]             @relation("icuStayStartedBy")
   icuStaysEnded                    IcuStay[]             @relation("icuStayEndedBy")
   icuObsRecorded                   IcuObservation[]      @relation("icuObsRecordedBy")
@@ -218,6 +222,8 @@ model Patient {
   birthCertificates     BirthCertificate[]         @relation("motherBirthCertificates")
   immunizations         Immunization[]             @relation("patientImmunizations")
   bilirubinMeasurements BilirubinMeasurement[]     @relation("patientBilirubin")
+  dialysisProfile       DialysisProfile?
+  dialysisSessions      DialysisSession[]
   deathCertificates     DeathCertificate[]         @relation("patientDeathCertificates")
 
   transfusionRequests   TransfusionRequest[]
@@ -630,6 +636,7 @@ model Admission {
   inpatientVitals    InpatientVitals[]
   neonatalObservations NeonatalObservation[] @relation("admissionNeonatalObs")
   icuStays           IcuStay[]
+  dialysisSessions   DialysisSession[]
   icuObservations    IcuObservation[]
   icuInfusions       IcuInfusion[]
   icuSofaScores      IcuSofaScore[]
@@ -2893,4 +2900,120 @@ model IcuSofaScore {
 
   @@index([admissionId, assessedAt])
   @@map("icu_sofa_scores")
+}
+
+// Dialysis: each patient's dialysis profile (indication, dry weight, access, virology,
+// standing prescription), the unit's machines, and each session with its
+// intradialytic observations and adequacy (URR, Kt/V).
+model DialysisProfile {
+  id               String    @id @default(uuid())
+  patientId        String    @unique
+  modality         String    @default("Haemodialysis")
+  indication       String?
+  dryWeightKg      Float?
+  accessType       String?
+  accessSite       String?
+  accessCreatedAt  DateTime?
+  hbsAg            String    @default("Unknown") // Negative, Positive, Unknown
+  hcv              String    @default("Unknown")
+  hiv              String    @default("Unknown")
+  virologyDate     DateTime?
+  sessionsPerWeek  Int?
+  durationHours    Float?
+  bloodFlow        Int?      // ml/min
+  dialysateFlow    Int?      // ml/min
+  dialyser         String?
+  anticoagulation  String?
+  heparinDose      String?
+  notes            String?
+  active           Boolean   @default(true)
+  updatedById      String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  patient          Patient   @relation(fields: [patientId], references: [id])
+  updatedBy        User      @relation("dialysisProfileUpdatedBy", fields: [updatedById], references: [id])
+
+  @@map("dialysis_profiles")
+}
+
+model DialysisMachine {
+  id        String            @id @default(uuid())
+  name      String            @unique
+  isolation String            @default("None") // None, Hepatitis B, Hepatitis C
+  active    Boolean           @default(true)
+  createdAt DateTime          @default(now())
+  sessions  DialysisSession[]
+
+  @@map("dialysis_machines")
+}
+
+model DialysisSession {
+  id              String                @id @default(uuid())
+  patientId       String
+  admissionId     String?
+  machineId       String?
+  status          String                @default("IN_PROGRESS") // IN_PROGRESS, COMPLETED, ABANDONED
+  startedAt       DateTime              @default(now())
+  endedAt         DateTime?
+  startedById     String
+  endedById       String?
+  durationHours   Float?
+  bloodFlow       Int?
+  dialysateFlow   Int?
+  dialyser        String?
+  anticoagulation String?
+  ufGoalMl        Int?
+  preWeightKg     Float?
+  preSystolic     Int?
+  preDiastolic    Int?
+  prePulse        Int?
+  preTemperature  Float?
+  accessCheck     String?
+  postWeightKg    Float?
+  postSystolic    Int?
+  postDiastolic   Int?
+  postPulse       Int?
+  ufAchievedMl    Int?
+  preUrea         Float?
+  postUrea        Float?
+  urr             Float?
+  ktv             Float?
+  complications   Json?
+  notes           String?
+  serviceId       String?
+  invoiceLineId   String?
+  billingNote     String?
+  patient         Patient               @relation(fields: [patientId], references: [id])
+  admission       Admission?            @relation(fields: [admissionId], references: [id])
+  machine         DialysisMachine?      @relation(fields: [machineId], references: [id])
+  startedBy       User                  @relation("dialysisSessionStartedBy", fields: [startedById], references: [id])
+  endedBy         User?                 @relation("dialysisSessionEndedBy", fields: [endedById], references: [id])
+  observations    DialysisObservation[]
+
+  @@index([patientId, startedAt])
+  @@index([status])
+  @@map("dialysis_sessions")
+}
+
+model DialysisObservation {
+  id               String          @id @default(uuid())
+  sessionId        String
+  recordedById     String
+  recordedAt       DateTime        @default(now())
+  systolic         Int?
+  diastolic        Int?
+  pulse            Int?
+  temperature      Float?
+  bloodFlow        Int?
+  venousPressure   Int?
+  arterialPressure Int?
+  tmp              Int?
+  ufRemovedMl      Int?
+  symptoms         Json?
+  notes            String?
+  session          DialysisSession @relation(fields: [sessionId], references: [id])
+  recordedBy       User            @relation("dialysisObsRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([sessionId, recordedAt])
+  @@map("dialysis_observations")
 }

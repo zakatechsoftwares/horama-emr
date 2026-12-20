@@ -1589,3 +1589,61 @@ export function fluidBalance(obs: { ivIntakeMl?: number | null; enteralIntakeMl?
   }
   return { intakeMl: Math.round(intake), outputMl: Math.round(output), urineMl: Math.round(urine), balanceMl: Math.round(intake - output) };
 }
+
+// ── Dialysis ────────────────────────────────────────────────────────────────────
+// Haemodialysis sessions: adequacy (URR, single-pool Kt/V), weight gain between
+// sessions and the intradialytic alerts.
+
+export const DIALYSIS_MODALITIES = ["Haemodialysis", "Peritoneal dialysis"] as const;
+export const DIALYSIS_INDICATIONS = ["CKD stage 5 (ESKD)", "Acute kidney injury", "Acute on chronic kidney disease", "Poisoning / toxin removal", "Other"] as const;
+export const VASCULAR_ACCESS_TYPES = ["AV fistula", "AV graft", "Tunnelled catheter", "Temporary (non-tunnelled) catheter", "PD catheter"] as const;
+export const VIRAL_STATUS = ["Negative", "Positive", "Unknown"] as const;
+export const DIALYSIS_ANTICOAGULATION = ["Heparin (standard)", "Low-dose heparin", "Heparin-free (saline flushes)", "LMWH", "Citrate lock"] as const;
+export const DIALYSIS_COMPLICATIONS = ["Hypotension", "Cramps", "Nausea / vomiting", "Headache", "Chest pain", "Itching", "Fever / rigors", "Access bleeding", "Clotted circuit", "Arrhythmia", "Seizure"] as const;
+
+/** Urea reduction ratio, %: (pre − post) / pre × 100. */
+export function ureaReductionRatio(preUrea?: number | null, postUrea?: number | null): number | null {
+  if (preUrea == null || postUrea == null || preUrea <= 0 || postUrea < 0 || postUrea >= preUrea) return null;
+  return Math.round(((preUrea - postUrea) / preUrea) * 1000) / 10;
+}
+
+/**
+ * Single-pool Kt/V by Daugirdas' second-generation formula:
+ * −ln(R − 0.008 t) + (4 − 3.5 R) × UF / W, with R = post/pre urea, t = hours,
+ * UF = litres removed, W = post-dialysis weight (kg). Units of urea cancel.
+ */
+export function ktvDaugirdas(preUrea?: number | null, postUrea?: number | null, hours?: number | null, ufLitres?: number | null, postWeightKg?: number | null): number | null {
+  if (preUrea == null || postUrea == null || hours == null || postWeightKg == null || preUrea <= 0 || postUrea <= 0 || postUrea >= preUrea || hours <= 0 || postWeightKg <= 0) return null;
+  const R = postUrea / preUrea;
+  const inner = R - 0.008 * hours;
+  if (inner <= 0) return null;
+  const v = -Math.log(inner) + (4 - 3.5 * R) * ((ufLitres ?? 0) / postWeightKg);
+  return Math.round(v * 100) / 100;
+}
+
+/** Adequacy against KDOQI minimums for thrice-weekly HD: URR ≥ 65 %, spKt/V ≥ 1.2. */
+export function dialysisAdequacy(urr: number | null, ktv: number | null): "ADEQUATE" | "INADEQUATE" | null {
+  if (urr == null && ktv == null) return null;
+  if ((ktv != null && ktv < 1.2) || (urr != null && urr < 65)) return "INADEQUATE";
+  return "ADEQUATE";
+}
+
+/** Weight gained since the last session's post weight, in kg and % of dry weight. */
+export function interdialyticWeightGain(preWeightKg?: number | null, lastPostWeightKg?: number | null, dryWeightKg?: number | null) {
+  if (preWeightKg == null || lastPostWeightKg == null) return null;
+  const kg = Math.round((preWeightKg - lastPostWeightKg) * 10) / 10;
+  const pct = dryWeightKg ? Math.round((kg / dryWeightKg) * 1000) / 10 : null;
+  return { kg, percentOfDryWeight: pct, high: pct != null ? pct > 4 : kg > 3 };
+}
+
+/** Alerts during a session. URGENT ones page the doctors. */
+export function dialysisAlerts(r: { systolic?: number | null; preSystolic?: number | null; pulse?: number | null; temperature?: number | null; symptoms?: string[] | null }) {
+  const out: { level: "URGENT" | "WATCH"; text: string }[] = [];
+  if (r.systolic != null && r.systolic < 90) out.push({ level: "URGENT", text: `Systolic BP ${r.systolic} on dialysis` });
+  else if (r.systolic != null && r.preSystolic != null && r.preSystolic - r.systolic >= 30) out.push({ level: "WATCH", text: `BP fell ${r.preSystolic - r.systolic} mmHg from pre-dialysis` });
+  if (r.systolic != null && r.systolic >= 200) out.push({ level: "WATCH", text: `Systolic BP ${r.systolic}` });
+  if (r.pulse != null && (r.pulse > 130 || r.pulse < 45)) out.push({ level: "URGENT", text: `Pulse ${r.pulse}` });
+  if (r.temperature != null && r.temperature >= 38) out.push({ level: "WATCH", text: `Temperature ${r.temperature} °C (line infection?)` });
+  for (const s of r.symptoms || []) if (["Chest pain", "Seizure", "Arrhythmia"].includes(s)) out.push({ level: "URGENT", text: s });
+  return out;
+}
