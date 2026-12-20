@@ -478,6 +478,14 @@ router.get(
             administrations: {
               orderBy: { administeredAt: "desc" },
               include: { administeredBy: { select: { firstName: true, lastName: true } } }
+            },
+            drugItem: { select: { form: true, genericName: true, brandName: true, strength: true } },
+            ivFluidAdministrations: {
+              orderBy: { startedAt: "desc" },
+              include: {
+                startedBy: { select: { firstName: true, lastName: true } },
+                stoppedBy: { select: { firstName: true, lastName: true } },
+              }
             }
           }
         }
@@ -600,6 +608,79 @@ router.post(
     return res.status(201).json(admin);
   }
 );
+
+// ─────────────────────────────────────────────────────────────────────────────
+// IV FLUIDS — one record per bag/run against an IV fluid PrescriptionLine: when it
+// was hung, the rate in drops per minute, and when it finished or was stopped.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// POST /api/inpatient/admissions/:id/iv-fluids/:prescriptionLineId — hang a new bag
+router.post(
+  "/admissions/:id/iv-fluids/:prescriptionLineId",
+  authorize(UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { dropsPerMinute, volumeMl, notes } = req.body;
+
+    const line = await prisma.prescriptionLine.findUnique({
+      where: { id: req.params.prescriptionLineId as string },
+      select: { status: true },
+    });
+    if (!line) return res.status(404).json({ error: "Prescription line not found" });
+    if (line.status === "PENDING") {
+      return res.status(409).json({ error: "This fluid hasn't been dispensed by pharmacy yet" });
+    }
+    if (line.status === "CANCELLED") {
+      return res.status(409).json({ error: "This fluid has been discontinued" });
+    }
+
+    const admin = await prisma.ivFluidAdministration.create({
+      data: {
+        admissionId: req.params.id as string,
+        prescriptionLineId: req.params.prescriptionLineId as string,
+        startedById: req.user!.id,
+        dropsPerMinute: dropsPerMinute != null && dropsPerMinute !== "" ? Number(dropsPerMinute) : null,
+        volumeMl: volumeMl != null && volumeMl !== "" ? Number(volumeMl) : null,
+        notes: notes || null,
+      },
+      include: {
+        startedBy: { select: { firstName: true, lastName: true } },
+        stoppedBy: { select: { firstName: true, lastName: true } },
+      }
+    });
+
+    return res.status(201).json(admin);
+  }
+);
+
+// PATCH /api/inpatient/iv-fluids/:id — change the rate, or mark finished/stopped
+router.patch(
+  "/iv-fluids/:id",
+  authorize(UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { dropsPerMinute, volumeMl, stop, notes } = req.body;
+
+    const existing = await prisma.ivFluidAdministration.findUnique({ where: { id: req.params.id as string } });
+    if (!existing) return res.status(404).json({ error: "IV fluid record not found" });
+    if (existing.stoppedAt) return res.status(409).json({ error: "This infusion has already finished" });
+
+    const updated = await prisma.ivFluidAdministration.update({
+      where: { id: req.params.id as string },
+      data: {
+        dropsPerMinute: dropsPerMinute != null && dropsPerMinute !== "" ? Number(dropsPerMinute) : existing.dropsPerMinute,
+        volumeMl: volumeMl != null && volumeMl !== "" ? Number(volumeMl) : existing.volumeMl,
+        notes: notes !== undefined ? notes : existing.notes,
+        ...(stop ? { stoppedAt: new Date(), stoppedById: req.user!.id } : {}),
+      },
+      include: {
+        startedBy: { select: { firstName: true, lastName: true } },
+        stoppedBy: { select: { firstName: true, lastName: true } },
+      }
+    });
+
+    return res.json(updated);
+  }
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // SINGLE ADMISSION
 // ─────────────────────────────────────────────────────────────────────────────

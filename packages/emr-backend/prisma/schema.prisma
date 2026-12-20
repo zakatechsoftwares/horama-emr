@@ -122,6 +122,8 @@ model User {
   immunizationsGiven               Immunization[]       @relation("immunizationsGiven")
   neonatalObsRecorded              NeonatalObservation[] @relation("neonatalObsRecordedBy")
   bilirubinRecorded                BilirubinMeasurement[] @relation("bilirubinRecordedBy")
+  ivFluidsStarted                  IvFluidAdministration[] @relation("ivFluidStartedBy")
+  ivFluidsStopped                  IvFluidAdministration[] @relation("ivFluidStoppedBy")
 
   @@map("users")
 }
@@ -522,6 +524,7 @@ model PrescriptionLine {
   doseOverrideReason String?
   dispenses       Dispense[]
   administrations MedicationAdministration[]
+  ivFluidAdministrations IvFluidAdministration[]
   drugItem        DrugItem?                  @relation(fields: [drugItemId], references: [id])
   prescription    Prescription               @relation(fields: [prescriptionId], references: [id])
   parent          PrescriptionLine?          @relation("LineDevices", fields: [parentLineId], references: [id])
@@ -625,6 +628,7 @@ model Admission {
   inpatientVitals    InpatientVitals[]
   neonatalObservations NeonatalObservation[] @relation("admissionNeonatalObs")
   operationNotes     OperationNote[]   @relation("AdmissionOperationNotes")
+  ivFluidAdministrations IvFluidAdministration[]
 
   labourRecords      LabourRecord[]
   procedureConsents  ProcedureConsent[]
@@ -1097,6 +1101,31 @@ model MedicationAdministration {
   prescriptionLine   PrescriptionLine     @relation(fields: [prescriptionLineId], references: [id])
 
   @@map("medication_administrations")
+}
+
+// A continuous IV infusion run against a doctor's prescription line (the fluid type,
+// route and rate ordered live on the line itself) — the nurse records when a bag was
+// hung, the rate in drops per minute, and when it finished or was stopped. One
+// PrescriptionLine can have several of these over its course, one per bag/run.
+model IvFluidAdministration {
+  id                 String    @id @default(uuid())
+  admissionId        String
+  prescriptionLineId String
+  startedAt          DateTime  @default(now())
+  startedById        String
+  dropsPerMinute     Int?
+  volumeMl           Float?
+  stoppedAt          DateTime?
+  stoppedById        String?
+  notes              String?
+  admission          Admission        @relation(fields: [admissionId], references: [id])
+  prescriptionLine   PrescriptionLine @relation(fields: [prescriptionLineId], references: [id])
+  startedBy          User             @relation("ivFluidStartedBy", fields: [startedById], references: [id])
+  stoppedBy          User?            @relation("ivFluidStoppedBy", fields: [stoppedById], references: [id])
+
+  @@index([admissionId])
+  @@index([prescriptionLineId])
+  @@map("iv_fluid_administrations")
 }
 
 model HmoCompany {
