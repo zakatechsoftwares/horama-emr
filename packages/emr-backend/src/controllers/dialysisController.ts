@@ -5,7 +5,7 @@ import {
   DIALYSIS_COMPLICATIONS, NotificationType, UserRole, dialysisAdequacy, dialysisAlerts, interdialyticWeightGain, ktvDaugirdas, ureaReductionRatio,
 } from "@emr/shared";
 import { notifyRoles } from "../lib/notify";
-import { statusAfterCharge } from "../lib/invoiceStatus";
+import { addServiceCharge } from "../lib/serviceCharge";
 import { searchWhere } from "../lib/search";
 
 // Dialysis unit: a doctor sets up the patient's dialysis profile (indication, dry
@@ -50,43 +50,6 @@ export function machineCheck(profile: { hbsAg: string; hcv: string }, machine: {
   if (profile.hcv !== "Positive" && machine.isolation === "Hepatitis C") return { warn: `${machine.name} is kept for Hepatitis C patients` };
   if (profile.hbsAg === "Unknown") return { warn: "Hepatitis B status unknown — check HBsAg" };
   return {};
-}
-
-/** Adds the session charge to the admission's invoice, or today's visit invoice. */
-async function chargeSession(patientId: string, admissionId: string | null, serviceId: string): Promise<{ invoiceLineId: string | null; note: string }> {
-  const service = await prisma.service.findFirst({ where: { id: serviceId, isActive: true, category: { in: [...BILLABLE] } } });
-  if (!service) return { invoiceLineId: null, note: "Not billed: service not found" };
-  let invoice = null;
-  if (admissionId) {
-    const a = await prisma.admission.findUnique({ where: { id: admissionId }, select: { encounterId: true } });
-    if (a?.encounterId) invoice = await prisma.invoice.findUnique({ where: { encounterId: a.encounterId } });
-  }
-  if (!invoice) {
-    const today = new Date(new Date().toDateString());
-    invoice = await prisma.invoice.findFirst({ where: { patientId, encounterId: { not: null }, createdAt: { gte: today }, status: { not: "WAIVED" } }, orderBy: { createdAt: "desc" } });
-  }
-  if (!invoice) return { invoiceLineId: null, note: "Not billed: no admission or visit today — bill at the cashier" };
-  const price = Number(service.price);
-  const line = await prisma.invoiceLine.create({
-    data: { invoiceId: invoice.id, serviceId: service.id, description: service.name, quantity: 1, unitPrice: service.price, totalPrice: price },
-  });
-  if (invoice.paymentType === "INSURANCE") {
-    const { recalculateInsuranceInvoice } = await import("../services/invoiceService");
-    await recalculateInsuranceInvoice(invoice.id);
-  } else {
-    const total = Number(invoice.totalAmount) + price;
-    const net = Math.max(0, total - Number(invoice.discount));
-    const balance = Math.max(0, net - Number(invoice.paidAmount));
-    await prisma.invoice.update({
-      where: { id: invoice.id },
-      data: {
-        totalAmount: total, netAmount: net, balanceDue: balance,
-        status: statusAfterCharge(balance, Number(invoice.paidAmount), invoice.status),
-        hasUnclearedAddition: (invoice.isClearedToQueue || invoice.isClearedForInpatient) && balance > 0 && invoice.paymentType !== "FAMILY_DEFERRED",
-      },
-    });
-  }
-  return { invoiceLineId: line.id, note: `Billed ${service.name} to ${invoice.invoiceNo}` };
 }
 
 async function page(admissionId: string | null, patientId: string, title: string, body: string) {
@@ -229,7 +192,7 @@ router.post("/patients/:patientId/sessions", authorize(...CLINICAL), safe(async 
   if (!inRange(data.ufGoalMl, 0, 6000)) return res.status(400).json({ error: "UF goal should be 0–6000 ml" });
   const admission = await prisma.admission.findFirst({ where: { patientId, status: { in: ["ACTIVE", "PENDING_BED_ASSIGNMENT"] } }, select: { id: true } });
   let billing: { invoiceLineId: string | null; note: string } = { invoiceLineId: null, note: "Not billed" };
-  if (b.serviceId) billing = await chargeSession(patientId, admission?.id ?? null, b.serviceId);
+  if (b.serviceId) billing = await addServiceCharge(patientId, admission?.id ?? null, b.serviceId, BILLABLE);
   const session = await prisma.dialysisSession.create({
     data: {
       patientId, admissionId: admission?.id ?? null, machineId: b.machineId || null, startedById: req.user!.id, ...data,

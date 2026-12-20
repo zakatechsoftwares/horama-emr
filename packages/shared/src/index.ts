@@ -1729,3 +1729,62 @@ export function parseFollicles(text: string | null | undefined): number[] {
   if (!text) return [];
   return String(text).split(/[\s,;/]+/).map((x) => Number(x)).filter((x) => !isNaN(x) && x > 0 && x < 60).map((x) => Math.round(x * 10) / 10);
 }
+
+// ── ENT ─────────────────────────────────────────────────────────────────────────
+// Structured ENT examination, pure-tone audiometry with the WHO 2021 hearing
+// grades, tympanometry, and ENT clinic procedures.
+
+export const AUDIO_FREQUENCIES = [250, 500, 1000, 2000, 4000, 8000] as const;
+export const TYMPANOGRAM_TYPES = ["A", "As", "Ad", "B", "C"] as const;
+export const ENT_PROCEDURES = [
+  "Microsuction / aural toilet", "Ear syringing", "Foreign body removal — ear", "Foreign body removal — nose", "Foreign body removal — throat",
+  "Nasal packing (epistaxis)", "Nasal cautery (epistaxis)", "Myringotomy / grommet insertion", "Incision and drainage — peritonsillar abscess",
+  "Nasal endoscopy", "Flexible laryngoscopy", "Biopsy", "Other",
+] as const;
+
+/** WHO World Report on Hearing (2021) grades by better-ear 4-frequency average (0.5, 1, 2, 4 kHz). */
+export function hearingGrade(pta: number | null): string | null {
+  if (pta == null) return null;
+  if (pta < 20) return "Normal";
+  if (pta < 35) return "Mild";
+  if (pta < 50) return "Moderate";
+  if (pta < 65) return "Moderately severe";
+  if (pta < 80) return "Severe";
+  if (pta < 95) return "Profound";
+  return "Complete";
+}
+
+type Thresholds = Partial<Record<(typeof AUDIO_FREQUENCIES)[number] | string, number | null>>;
+const at = (t: Thresholds | null | undefined, f: number) => { const v = t?.[f] ?? t?.[String(f)]; return v == null || isNaN(Number(v)) ? null : Number(v); };
+
+/** Average of 0.5, 1, 2 and 4 kHz; null unless all four are present. */
+export function pureToneAverage(t: Thresholds | null | undefined): number | null {
+  const v = [500, 1000, 2000, 4000].map((f) => at(t, f));
+  if (v.some((x) => x == null)) return null;
+  return Math.round(((v as number[]).reduce((a, b) => a + b, 0) / 4) * 10) / 10;
+}
+
+/** One ear: PTA, WHO grade and type (conductive when the mean air–bone gap ≥ 15 dB; mixed if bone is also > 20). */
+export function analyseEar(air: Thresholds | null | undefined, bone: Thresholds | null | undefined) {
+  const pta = pureToneAverage(air);
+  const grade = hearingGrade(pta);
+  const gaps = [500, 1000, 2000, 4000].map((f) => { const a = at(air, f), b = at(bone, f); return a != null && b != null ? a - b : null; }).filter((x): x is number => x != null);
+  const meanGap = gaps.length ? Math.round((gaps.reduce((a, b) => a + b, 0) / gaps.length) * 10) / 10 : null;
+  const bonePta = pureToneAverage(bone);
+  let type: string | null = null;
+  if (pta != null) {
+    if (pta < 20) type = meanGap != null && meanGap >= 15 ? "Normal (air–bone gap present)" : "Normal";
+    else if (meanGap == null) type = "Hearing loss (bone conduction not tested)";
+    else if (meanGap >= 15) type = bonePta != null && bonePta > 20 ? "Mixed" : "Conductive";
+    else type = "Sensorineural";
+  }
+  return { pta, grade, meanAirBoneGap: meanGap, type };
+}
+
+/** Both ears and the better-ear grade used for disability / hearing-aid decisions. */
+export function analyseAudiogram(a: { rightAir?: Thresholds | null; rightBone?: Thresholds | null; leftAir?: Thresholds | null; leftBone?: Thresholds | null }) {
+  const right = analyseEar(a.rightAir, a.rightBone), left = analyseEar(a.leftAir, a.leftBone);
+  const better = right.pta != null && left.pta != null ? Math.min(right.pta, left.pta) : right.pta ?? left.pta;
+  const asymmetric = right.pta != null && left.pta != null && Math.abs(right.pta - left.pta) >= 15;
+  return { right, left, betterEarPta: better, betterEarGrade: hearingGrade(better), asymmetric };
+}
