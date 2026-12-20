@@ -121,7 +121,7 @@ router.post("/patients/:patientId/assessments", authorize(...PRESCRIBER), safe(a
   };
   if (!data.complaint && !data.diagnosis && !data.ears && !data.nose && !data.throat && !data.neck) return res.status(400).json({ error: "Enter the complaint, findings or diagnosis" });
   const rec = await prisma.entAssessment.create({
-    data: { patientId, recordedById: req.user!.id, assessedAt: assessedAt ?? new Date(), ...data, ears: data.ears ?? undefined, nose: data.nose ?? undefined, throat: data.throat ?? undefined, neck: data.neck ?? undefined },
+    data: { patientId, recordedById: req.user!.id, assessedAt: assessedAt ?? new Date(), ...data, ears: (data.ears ?? undefined) as any, nose: (data.nose ?? undefined) as any, throat: (data.throat ?? undefined) as any, neck: (data.neck ?? undefined) as any },
   });
   return res.status(201).json(rec);
 }));
