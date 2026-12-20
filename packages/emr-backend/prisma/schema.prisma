@@ -121,6 +121,22 @@ model User {
   anaesthesiaEventsRecorded        AnaesthesiaEvent[]   @relation("anaesthesiaEventRecordedBy")
   immunizationsGiven               Immunization[]       @relation("immunizationsGiven")
   neonatalObsRecorded              NeonatalObservation[] @relation("neonatalObsRecordedBy")
+  dialysisProfilesUpdated          DialysisProfile[]     @relation("dialysisProfileUpdatedBy")
+  fertilityCouplesCreated          FertilityCouple[]     @relation("fertilityCoupleCreatedBy")
+  entAssessmentsRecorded           EntAssessment[]       @relation("entAssessmentRecordedBy")
+  audiogramsRecorded               Audiogram[]           @relation("audiogramRecordedBy")
+  entProceduresPerformed           EntProcedure[]        @relation("entProcedurePerformedBy")
+  semenAnalysesReported            SemenAnalysis[]       @relation("semenAnalysisReportedBy")
+  fertilityCyclesCreated           FertilityCycle[]      @relation("fertilityCycleCreatedBy")
+  follicleScansRecorded            FollicleScan[]        @relation("follicleScanRecordedBy")
+  dialysisSessionsStarted          DialysisSession[]     @relation("dialysisSessionStartedBy")
+  dialysisSessionsEnded            DialysisSession[]     @relation("dialysisSessionEndedBy")
+  dialysisObsRecorded              DialysisObservation[] @relation("dialysisObsRecordedBy")
+  icuStaysStarted                  IcuStay[]             @relation("icuStayStartedBy")
+  icuStaysEnded                    IcuStay[]             @relation("icuStayEndedBy")
+  icuObsRecorded                   IcuObservation[]      @relation("icuObsRecordedBy")
+  icuInfusionsStarted              IcuInfusion[]         @relation("icuInfusionStartedBy")
+  icuSofaRecorded                  IcuSofaScore[]        @relation("icuSofaRecordedBy")
   bilirubinRecorded                BilirubinMeasurement[] @relation("bilirubinRecordedBy")
   ivFluidsStarted                  IvFluidAdministration[] @relation("ivFluidStartedBy")
   ivFluidsStopped                  IvFluidAdministration[] @relation("ivFluidStoppedBy")
@@ -215,6 +231,14 @@ model Patient {
   birthCertificates     BirthCertificate[]         @relation("motherBirthCertificates")
   immunizations         Immunization[]             @relation("patientImmunizations")
   bilirubinMeasurements BilirubinMeasurement[]     @relation("patientBilirubin")
+  dialysisProfile       DialysisProfile?
+  fertilityAsFemale     FertilityCouple[]          @relation("fertilityFemale")
+  fertilityAsMale       FertilityCouple[]          @relation("fertilityMale")
+  semenAnalyses         SemenAnalysis[]            @relation("semenAnalysisPatient")
+  entAssessments        EntAssessment[]
+  audiograms            Audiogram[]
+  entProcedures         EntProcedure[]
+  dialysisSessions      DialysisSession[]
   deathCertificates     DeathCertificate[]         @relation("patientDeathCertificates")
 
   transfusionRequests   TransfusionRequest[]
@@ -627,6 +651,11 @@ model Admission {
   progressNotes      Encounter[]       @relation("AdmissionEncounters")
   inpatientVitals    InpatientVitals[]
   neonatalObservations NeonatalObservation[] @relation("admissionNeonatalObs")
+  icuStays           IcuStay[]
+  dialysisSessions   DialysisSession[]
+  icuObservations    IcuObservation[]
+  icuInfusions       IcuInfusion[]
+  icuSofaScores      IcuSofaScore[]
   operationNotes     OperationNote[]   @relation("AdmissionOperationNotes")
   ivFluidAdministrations IvFluidAdministration[]
 
@@ -2809,4 +2838,400 @@ model InvestigationImage {
 
   @@index([investigationId])
   @@map("investigation_images")
+}
+
+// ICU / HDU: a period of critical care within an admission, with its hourly chart,
+// running infusions and daily SOFA score. The bed and its charge stay with the ward.
+model IcuStay {
+  id           String    @id @default(uuid())
+  admissionId  String
+  level        String    // ICU or HDU
+  reason       String?
+  startedAt    DateTime  @default(now())
+  startedById  String
+  endedAt      DateTime?
+  endedById    String?
+  outcome      String?   // Stepped down to ward, Transferred out, Died, Discharged
+  admission    Admission @relation(fields: [admissionId], references: [id])
+  startedBy    User      @relation("icuStayStartedBy", fields: [startedById], references: [id])
+  endedBy      User?     @relation("icuStayEndedBy", fields: [endedById], references: [id])
+
+  @@index([admissionId])
+  @@index([endedAt])
+  @@map("icu_stays")
+}
+
+model IcuObservation {
+  id                     String    @id @default(uuid())
+  admissionId            String
+  recordedById           String
+  recordedAt             DateTime  @default(now())
+  heartRate              Int?
+  bloodPressureSystolic  Int?
+  bloodPressureDiastolic Int?
+  respiratoryRate        Int?
+  spo2                   Float?
+  temperature            Float?
+  cvp                    Float?    // cmH₂O
+  gcsEye                 Int?
+  gcsVerbal              String?   // 1–5, or T when intubated
+  gcsMotor               Int?
+  gcsTotal               Int?
+  pupils                 String?   // e.g. "L 3 reactive, R 3 reactive"
+  rass                   Int?      // -5 … +4
+  painScore              Int?
+  oxygenDevice           String?
+  fio2                   Int?      // %
+  oxygenFlowLMin         Float?
+  ventMode               String?
+  peep                   Float?
+  tidalVolumeMl          Int?
+  setRate                Int?
+  peakPressure           Float?
+  ivIntakeMl             Float?
+  enteralIntakeMl        Float?
+  oralIntakeMl           Float?
+  urineMl                Float?
+  drainMl                Float?
+  ngMl                   Float?
+  otherOutputMl          Float?
+  bloodGlucose           Float?    // mmol/L
+  notes                  String?
+  admission              Admission @relation(fields: [admissionId], references: [id])
+  recordedBy             User      @relation("icuObsRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([admissionId, recordedAt])
+  @@map("icu_observations")
+}
+
+model IcuInfusion {
+  id            String    @id @default(uuid())
+  admissionId   String
+  drug          String
+  concentration String?   // e.g. "4 mg in 50 ml"
+  rateMlHr      Float?
+  dose          String?   // e.g. "0.08 µg/kg/min"
+  startedAt     DateTime  @default(now())
+  startedById   String
+  stoppedAt     DateTime?
+  notes         String?
+  admission     Admission @relation(fields: [admissionId], references: [id])
+  startedBy     User      @relation("icuInfusionStartedBy", fields: [startedById], references: [id])
+
+  @@index([admissionId])
+  @@map("icu_infusions")
+}
+
+model IcuSofaScore {
+  id                 String    @id @default(uuid())
+  admissionId        String
+  recordedById       String
+  assessedAt         DateTime  @default(now())
+  pao2Fio2           Float?
+  respiratorySupport Boolean?
+  plateletsK         Float?
+  bilirubinUmolL     Float?
+  cardiovascular     Int?
+  gcs                Int?
+  creatinineUmolL    Float?
+  urineMl24h         Float?
+  total              Int
+  breakdown          Json
+  admission          Admission @relation(fields: [admissionId], references: [id])
+  recordedBy         User      @relation("icuSofaRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([admissionId, assessedAt])
+  @@map("icu_sofa_scores")
+}
+
+// Dialysis: each patient's dialysis profile (indication, dry weight, access, virology,
+// standing prescription), the unit's machines, and each session with its
+// intradialytic observations and adequacy (URR, Kt/V).
+model DialysisProfile {
+  id               String    @id @default(uuid())
+  patientId        String    @unique
+  modality         String    @default("Haemodialysis")
+  indication       String?
+  dryWeightKg      Float?
+  accessType       String?
+  accessSite       String?
+  accessCreatedAt  DateTime?
+  hbsAg            String    @default("Unknown") // Negative, Positive, Unknown
+  hcv              String    @default("Unknown")
+  hiv              String    @default("Unknown")
+  virologyDate     DateTime?
+  sessionsPerWeek  Int?
+  durationHours    Float?
+  bloodFlow        Int?      // ml/min
+  dialysateFlow    Int?      // ml/min
+  dialyser         String?
+  anticoagulation  String?
+  heparinDose      String?
+  notes            String?
+  active           Boolean   @default(true)
+  updatedById      String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  patient          Patient   @relation(fields: [patientId], references: [id])
+  updatedBy        User      @relation("dialysisProfileUpdatedBy", fields: [updatedById], references: [id])
+
+  @@map("dialysis_profiles")
+}
+
+model DialysisMachine {
+  id        String            @id @default(uuid())
+  name      String            @unique
+  isolation String            @default("None") // None, Hepatitis B, Hepatitis C
+  active    Boolean           @default(true)
+  createdAt DateTime          @default(now())
+  sessions  DialysisSession[]
+
+  @@map("dialysis_machines")
+}
+
+model DialysisSession {
+  id              String                @id @default(uuid())
+  patientId       String
+  admissionId     String?
+  machineId       String?
+  status          String                @default("IN_PROGRESS") // IN_PROGRESS, COMPLETED, ABANDONED
+  startedAt       DateTime              @default(now())
+  endedAt         DateTime?
+  startedById     String
+  endedById       String?
+  durationHours   Float?
+  bloodFlow       Int?
+  dialysateFlow   Int?
+  dialyser        String?
+  anticoagulation String?
+  ufGoalMl        Int?
+  preWeightKg     Float?
+  preSystolic     Int?
+  preDiastolic    Int?
+  prePulse        Int?
+  preTemperature  Float?
+  accessCheck     String?
+  postWeightKg    Float?
+  postSystolic    Int?
+  postDiastolic   Int?
+  postPulse       Int?
+  ufAchievedMl    Int?
+  preUrea         Float?
+  postUrea        Float?
+  urr             Float?
+  ktv             Float?
+  complications   Json?
+  notes           String?
+  serviceId       String?
+  invoiceLineId   String?
+  billingNote     String?
+  patient         Patient               @relation(fields: [patientId], references: [id])
+  admission       Admission?            @relation(fields: [admissionId], references: [id])
+  machine         DialysisMachine?      @relation(fields: [machineId], references: [id])
+  startedBy       User                  @relation("dialysisSessionStartedBy", fields: [startedById], references: [id])
+  endedBy         User?                 @relation("dialysisSessionEndedBy", fields: [endedById], references: [id])
+  observations    DialysisObservation[]
+
+  @@index([patientId, startedAt])
+  @@index([status])
+  @@map("dialysis_sessions")
+}
+
+model DialysisObservation {
+  id               String          @id @default(uuid())
+  sessionId        String
+  recordedById     String
+  recordedAt       DateTime        @default(now())
+  systolic         Int?
+  diastolic        Int?
+  pulse            Int?
+  temperature      Float?
+  bloodFlow        Int?
+  venousPressure   Int?
+  arterialPressure Int?
+  tmp              Int?
+  ufRemovedMl      Int?
+  symptoms         Json?
+  notes            String?
+  session          DialysisSession @relation(fields: [sessionId], references: [id])
+  recordedBy       User            @relation("dialysisObsRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([sessionId, recordedAt])
+  @@map("dialysis_observations")
+}
+
+// Fertility clinic: a couple's work-up, semen analyses (WHO 2021), and treatment
+// cycles (OI, IUI, IVF/ICSI, FET) with follicle-tracking scans and outcome.
+model FertilityCouple {
+  id               String           @id @default(uuid())
+  femalePatientId  String
+  malePatientId    String?
+  partnerName      String?          // partner not registered as a patient
+  infertilityType  String?          // Primary, Secondary
+  durationYears    Float?
+  diagnoses        Json?            // string[] from FERTILITY_DIAGNOSES
+  femaleHistory    String?
+  maleHistory      String?
+  workup           Json?            // { amh, fsh, lh, e2, prolactin, tsh, hsg, ... }
+  notes            String?
+  status           String           @default("ACTIVE") // ACTIVE, PREGNANT, CLOSED
+  closedAt         DateTime?
+  closeReason      String?          // Closed by doctor, Booked for antenatal care, Delivered, No activity for 12 months
+  createdById      String
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  female           Patient          @relation("fertilityFemale", fields: [femalePatientId], references: [id])
+  male             Patient?         @relation("fertilityMale", fields: [malePatientId], references: [id])
+  createdBy        User             @relation("fertilityCoupleCreatedBy", fields: [createdById], references: [id])
+  semenAnalyses    SemenAnalysis[]
+  cycles           FertilityCycle[]
+
+  @@index([femalePatientId])
+  @@index([status])
+  @@map("fertility_couples")
+}
+
+model SemenAnalysis {
+  id                  String           @id @default(uuid())
+  coupleId            String?
+  patientId           String?
+  collectedAt         DateTime         @default(now())
+  abstinenceDays      Float?
+  volumeMl            Float?
+  concentrationMPerMl Float?
+  totalMotilityPct    Float?
+  progressivePct      Float?
+  morphologyNormalPct Float?
+  vitalityPct         Float?
+  ph                  Float?
+  wbcMPerMl           Float?
+  totalCount          Float?
+  diagnosis           String?
+  findings            Json?
+  notes               String?
+  reportedById        String
+  createdAt           DateTime         @default(now())
+  couple              FertilityCouple? @relation(fields: [coupleId], references: [id])
+  patient             Patient?         @relation("semenAnalysisPatient", fields: [patientId], references: [id])
+  reportedBy          User             @relation("semenAnalysisReportedBy", fields: [reportedById], references: [id])
+
+  @@index([coupleId])
+  @@map("semen_analyses")
+}
+
+model FertilityCycle {
+  id                  String          @id @default(uuid())
+  coupleId            String
+  type                String
+  cycleStartDate      DateTime        // day 1 of the cycle (LMP)
+  protocol            String?
+  medications         String?
+  status              String          @default("ACTIVE") // ACTIVE, TRIGGERED, PROCEDURE_DONE, COMPLETED, CANCELLED
+  triggerAt           DateTime?
+  triggerDrug         String?
+  procedureAt         DateTime?       // IUI, or egg collection for IVF/ICSI
+  oocytesRetrieved    Int?
+  matureOocytes       Int?
+  fertilised          Int?
+  transferAt          DateTime?
+  embryosTransferred  Int?
+  embryosFrozen       Int?
+  betaHcg             Float?          // IU/L
+  betaHcgAt           DateTime?
+  outcome             String?
+  cancelReason        String?
+  notes               String?
+  createdById         String
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  couple              FertilityCouple @relation(fields: [coupleId], references: [id])
+  createdBy           User            @relation("fertilityCycleCreatedBy", fields: [createdById], references: [id])
+  scans               FollicleScan[]
+
+  @@index([coupleId])
+  @@map("fertility_cycles")
+}
+
+model FollicleScan {
+  id             String         @id @default(uuid())
+  cycleId        String
+  scannedAt      DateTime       @default(now())
+  endometriumMm  Float?
+  rightFollicles Json?          // number[] in mm
+  leftFollicles  Json?
+  oestradiol     Float?         // pmol/L
+  notes          String?
+  recordedById   String
+  cycle          FertilityCycle @relation(fields: [cycleId], references: [id])
+  recordedBy     User           @relation("follicleScanRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([cycleId, scannedAt])
+  @@map("follicle_scans")
+}
+
+// ENT clinic: structured ear / nose / throat / neck examination, pure-tone
+// audiograms (thresholds in dB HL as JSON keyed by frequency) with tympanometry,
+// and clinic procedures.
+model EntAssessment {
+  id            String   @id @default(uuid())
+  patientId     String
+  assessedAt    DateTime @default(now())
+  complaint     String?
+  history       String?
+  ears          Json?    // { right: {...}, left: {...}, rinneRight, rinneLeft, weber }
+  nose          Json?
+  throat        Json?
+  neck          Json?
+  diagnosis     String?
+  plan          String?
+  recordedById  String
+  patient       Patient  @relation(fields: [patientId], references: [id])
+  recordedBy    User     @relation("entAssessmentRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([patientId, assessedAt])
+  @@map("ent_assessments")
+}
+
+model Audiogram {
+  id              String   @id @default(uuid())
+  patientId       String
+  testedAt        DateTime @default(now())
+  rightAir        Json?
+  rightBone       Json?
+  leftAir         Json?
+  leftBone        Json?
+  tympRight       String?  // A, As, Ad, B, C
+  tympLeft        String?
+  rightPta        Float?
+  leftPta         Float?
+  betterEarGrade  String?
+  summary         Json?
+  notes           String?
+  recordedById    String
+  patient         Patient  @relation(fields: [patientId], references: [id])
+  recordedBy      User     @relation("audiogramRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([patientId, testedAt])
+  @@map("audiograms")
+}
+
+model EntProcedure {
+  id             String   @id @default(uuid())
+  patientId      String
+  performedAt    DateTime @default(now())
+  procedure      String
+  side           String?  // Right, Left, Bilateral
+  anaesthesia    String?  // None, Topical, Local, General
+  findings       String?
+  complications  String?
+  notes          String?
+  serviceId      String?
+  invoiceLineId  String?
+  billingNote    String?
+  performedById  String
+  patient        Patient  @relation(fields: [patientId], references: [id])
+  performedBy    User     @relation("entProcedurePerformedBy", fields: [performedById], references: [id])
+
+  @@index([patientId, performedAt])
+  @@map("ent_procedures")
 }

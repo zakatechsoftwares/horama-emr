@@ -19,6 +19,11 @@ jobs:
       - run: node packages/emr-backend/tests/postnatal.cjs
       - run: node packages/emr-backend/tests/consent-evidence.cjs
       - run: node packages/emr-backend/tests/meows.cjs
+      - run: node packages/emr-backend/tests/icu.cjs
+      - run: node packages/emr-backend/tests/dialysis.cjs
+      - run: node packages/emr-backend/tests/fertility.cjs
+      - run: node packages/emr-backend/tests/fertility-autoclose.cjs
+      - run: node packages/emr-backend/tests/ent.cjs
       - run: npm run typecheck --workspace=packages/emr-web
   sdk:
     runs-on: ubuntu-24.04

@@ -1463,3 +1463,328 @@ export function calculateMeows(v: MeowsInput | null | undefined): MeowsResult {
     : yellows === 1 ? "One yellow: repeat observations and watch closely" : "No trigger";
   return { reds, yellows, findings, triggered, recorded, level, advice };
 }
+
+// ── ICU / HDU ───────────────────────────────────────────────────────────────────
+// Hourly critical-care chart, daily SOFA score and the alerts that page a doctor.
+
+export const ICU_LEVELS = ["ICU", "HDU"] as const;
+export type IcuLevel = (typeof ICU_LEVELS)[number];
+export const isIcuLevel = (v: unknown): v is IcuLevel => typeof v === "string" && (ICU_LEVELS as readonly string[]).includes(v);
+
+export const ICU_OXYGEN_DEVICES = ["Room air", "Nasal cannula", "Face mask", "Non-rebreather", "High-flow nasal", "CPAP", "BiPAP", "Ventilator"] as const;
+export const ICU_VENT_MODES = ["SIMV-VC", "SIMV-PC", "AC-VC", "AC-PC", "PSV", "CPAP/PS", "PRVC", "Other"] as const;
+
+/** RASS (Richmond Agitation–Sedation Scale), +4 combative … -5 unrousable. */
+export const RASS_SCALE = [
+  { value: 4, label: "+4 Combative" }, { value: 3, label: "+3 Very agitated" }, { value: 2, label: "+2 Agitated" },
+  { value: 1, label: "+1 Restless" }, { value: 0, label: "0 Alert and calm" }, { value: -1, label: "-1 Drowsy" },
+  { value: -2, label: "-2 Light sedation" }, { value: -3, label: "-3 Moderate sedation" }, { value: -4, label: "-4 Deep sedation" },
+  { value: -5, label: "-5 Unrousable" },
+] as const;
+
+/** Glasgow Coma Scale total from eye (1–4), verbal (1–5, or "T" intubated) and motor (1–6). */
+export function gcsTotal(eye?: number | null, verbal?: number | string | null, motor?: number | null): { total: number | null; text: string | null } {
+  const e = eye != null && eye >= 1 && eye <= 4 ? Math.round(eye) : null;
+  const m = motor != null && motor >= 1 && motor <= 6 ? Math.round(motor) : null;
+  const intubated = verbal === "T";
+  const v = !intubated && verbal != null && verbal !== "" && Number(verbal) >= 1 && Number(verbal) <= 5 ? Math.round(Number(verbal)) : null;
+  if (e == null || m == null || (v == null && !intubated)) return { total: null, text: null };
+  // Intubated: verbal can't be assessed; written E?VTM? with the total of E and M plus "T".
+  if (intubated) return { total: e + m + 1, text: `E${e}VTM${m} (${e + m}T)` };
+  return { total: e + v! + m, text: `E${e}V${v}M${m} = ${e + v! + m}` };
+}
+
+/** Mean arterial pressure, rounded: (SBP + 2 × DBP) / 3. */
+export function meanArterialPressure(sbp?: number | null, dbp?: number | null): number | null {
+  if (sbp == null || dbp == null || sbp <= 0 || dbp <= 0) return null;
+  return Math.round((sbp + 2 * dbp) / 3);
+}
+
+/** Cardiovascular support tiers for SOFA (vasopressor doses in µg/kg/min). */
+export const SOFA_CVS_OPTIONS = [
+  { value: 0, label: "MAP ≥ 70, no vasopressors" },
+  { value: 1, label: "MAP < 70, no vasopressors" },
+  { value: 2, label: "Dopamine ≤ 5 or any dobutamine" },
+  { value: 3, label: "Dopamine > 5, or adrenaline / noradrenaline ≤ 0.1" },
+  { value: 4, label: "Dopamine > 15, or adrenaline / noradrenaline > 0.1" },
+] as const;
+
+export interface SofaInput {
+  pao2Fio2?: number | null;           // PaO₂ (mmHg) ÷ FiO₂ (fraction)
+  respiratorySupport?: boolean | null; // ventilated / CPAP — needed for scores 3–4
+  plateletsK?: number | null;         // × 10⁹/L
+  bilirubinUmolL?: number | null;
+  cardiovascular?: number | null;     // tier 0–4 from SOFA_CVS_OPTIONS
+  gcs?: number | null;
+  creatinineUmolL?: number | null;
+  urineMl24h?: number | null;
+}
+
+/**
+ * SOFA (Sequential Organ Failure Assessment; Vincent et al., Intensive Care Med 1996),
+ * with bilirubin and creatinine in µmol/L. A component left blank scores 0 and is
+ * listed in `missing`, so the total is a minimum.
+ */
+export function calculateSofa(i: SofaInput) {
+  const missing: string[] = [];
+  const has = (v: unknown, name: string) => { if (v == null || (typeof v === "number" && isNaN(v))) { missing.push(name); return false; } return true; };
+  let respiratory = 0;
+  if (has(i.pao2Fio2, "Respiratory (PaO₂/FiO₂)")) {
+    const r = i.pao2Fio2!;
+    respiratory = r < 100 && i.respiratorySupport ? 4 : r < 200 && i.respiratorySupport ? 3 : r < 300 ? 2 : r < 400 ? 1 : 0;
+  }
+  let coagulation = 0;
+  if (has(i.plateletsK, "Platelets")) { const p = i.plateletsK!; coagulation = p < 20 ? 4 : p < 50 ? 3 : p < 100 ? 2 : p < 150 ? 1 : 0; }
+  let liver = 0;
+  if (has(i.bilirubinUmolL, "Bilirubin")) { const b = i.bilirubinUmolL!; liver = b >= 204 ? 4 : b >= 102 ? 3 : b >= 33 ? 2 : b >= 20 ? 1 : 0; }
+  let cardiovascular = 0;
+  if (has(i.cardiovascular, "Cardiovascular")) cardiovascular = Math.max(0, Math.min(4, Math.round(i.cardiovascular!)));
+  let cns = 0;
+  if (has(i.gcs, "GCS")) { const g = i.gcs!; cns = g < 6 ? 4 : g < 10 ? 3 : g < 13 ? 2 : g < 15 ? 1 : 0; }
+  let renal = 0;
+  const hasCr = i.creatinineUmolL != null, hasUo = i.urineMl24h != null;
+  if (!hasCr && !hasUo) missing.push("Renal (creatinine or urine output)");
+  if (hasCr) { const c = i.creatinineUmolL!; renal = c > 440 ? 4 : c >= 300 ? 3 : c >= 171 ? 2 : c >= 110 ? 1 : 0; }
+  if (hasUo) { const u = i.urineMl24h!; renal = Math.max(renal, u < 200 ? 4 : u < 500 ? 3 : 0); }
+  const parts = { respiratory, coagulation, liver, cardiovascular, cns, renal };
+  return { ...parts, total: respiratory + coagulation + liver + cardiovascular + cns + renal, missing };
+}
+
+export interface IcuReading {
+  heartRate?: number | null; bloodPressureSystolic?: number | null; bloodPressureDiastolic?: number | null;
+  respiratoryRate?: number | null; spo2?: number | null; temperature?: number | null;
+  gcs?: number | null; previousGcs?: number | null; urineMlPerHour?: number | null; bloodGlucose?: number | null;
+}
+
+/** Alerts from one set of ICU observations. URGENT ones page the doctors. */
+export function icuAlerts(r: IcuReading): { level: "URGENT" | "WATCH"; text: string }[] {
+  const out: { level: "URGENT" | "WATCH"; text: string }[] = [];
+  const add = (level: "URGENT" | "WATCH", text: string) => out.push({ level, text });
+  const map = meanArterialPressure(r.bloodPressureSystolic, r.bloodPressureDiastolic);
+  if (map != null && map < 65) add("URGENT", `MAP ${map} mmHg (below 65)`);
+  if (r.bloodPressureSystolic != null && r.bloodPressureSystolic < 90) add("URGENT", `Systolic BP ${r.bloodPressureSystolic}`);
+  if (r.heartRate != null && (r.heartRate > 130 || r.heartRate < 40)) add("URGENT", `Heart rate ${r.heartRate}`);
+  else if (r.heartRate != null && (r.heartRate > 110 || r.heartRate < 50)) add("WATCH", `Heart rate ${r.heartRate}`);
+  if (r.spo2 != null && r.spo2 < 90) add("URGENT", `SpO₂ ${r.spo2}%`);
+  else if (r.spo2 != null && r.spo2 < 94) add("WATCH", `SpO₂ ${r.spo2}%`);
+  if (r.respiratoryRate != null && (r.respiratoryRate > 35 || r.respiratoryRate < 8)) add("URGENT", `Respiratory rate ${r.respiratoryRate}`);
+  else if (r.respiratoryRate != null && r.respiratoryRate > 25) add("WATCH", `Respiratory rate ${r.respiratoryRate}`);
+  if (r.temperature != null && (r.temperature >= 39.5 || r.temperature < 35)) add("URGENT", `Temperature ${r.temperature} °C`);
+  else if (r.temperature != null && r.temperature >= 38.3) add("WATCH", `Temperature ${r.temperature} °C`);
+  if (r.gcs != null && r.previousGcs != null && r.previousGcs - r.gcs >= 2) add("URGENT", `GCS fell from ${r.previousGcs} to ${r.gcs}`);
+  else if (r.gcs != null && r.gcs <= 8) add("WATCH", `GCS ${r.gcs}`);
+  if (r.urineMlPerHour != null && r.urineMlPerHour < 30) add("WATCH", `Urine ${r.urineMlPerHour} ml in the hour`);
+  if (r.bloodGlucose != null && r.bloodGlucose < 4) add("URGENT", `Blood glucose ${r.bloodGlucose} mmol/L`);
+  else if (r.bloodGlucose != null && r.bloodGlucose > 15) add("WATCH", `Blood glucose ${r.bloodGlucose} mmol/L`);
+  return out;
+}
+
+/** Intake, output and balance (ml) over the observations given. */
+export function fluidBalance(obs: { ivIntakeMl?: number | null; enteralIntakeMl?: number | null; oralIntakeMl?: number | null; urineMl?: number | null; drainMl?: number | null; ngMl?: number | null; otherOutputMl?: number | null }[]) {
+  let intake = 0, output = 0, urine = 0;
+  for (const o of obs) {
+    intake += (o.ivIntakeMl || 0) + (o.enteralIntakeMl || 0) + (o.oralIntakeMl || 0);
+    output += (o.urineMl || 0) + (o.drainMl || 0) + (o.ngMl || 0) + (o.otherOutputMl || 0);
+    urine += o.urineMl || 0;
+  }
+  return { intakeMl: Math.round(intake), outputMl: Math.round(output), urineMl: Math.round(urine), balanceMl: Math.round(intake - output) };
+}
+
+// ── Dialysis ────────────────────────────────────────────────────────────────────
+// Haemodialysis sessions: adequacy (URR, single-pool Kt/V), weight gain between
+// sessions and the intradialytic alerts.
+
+export const DIALYSIS_MODALITIES = ["Haemodialysis", "Peritoneal dialysis"] as const;
+export const DIALYSIS_INDICATIONS = ["CKD stage 5 (ESKD)", "Acute kidney injury", "Acute on chronic kidney disease", "Poisoning / toxin removal", "Other"] as const;
+export const VASCULAR_ACCESS_TYPES = ["AV fistula", "AV graft", "Tunnelled catheter", "Temporary (non-tunnelled) catheter", "PD catheter"] as const;
+export const VIRAL_STATUS = ["Negative", "Positive", "Unknown"] as const;
+export const DIALYSIS_ANTICOAGULATION = ["Heparin (standard)", "Low-dose heparin", "Heparin-free (saline flushes)", "LMWH", "Citrate lock"] as const;
+export const DIALYSIS_COMPLICATIONS = ["Hypotension", "Cramps", "Nausea / vomiting", "Headache", "Chest pain", "Itching", "Fever / rigors", "Access bleeding", "Clotted circuit", "Arrhythmia", "Seizure"] as const;
+
+/** Urea reduction ratio, %: (pre − post) / pre × 100. */
+export function ureaReductionRatio(preUrea?: number | null, postUrea?: number | null): number | null {
+  if (preUrea == null || postUrea == null || preUrea <= 0 || postUrea < 0 || postUrea >= preUrea) return null;
+  return Math.round(((preUrea - postUrea) / preUrea) * 1000) / 10;
+}
+
+/**
+ * Single-pool Kt/V by Daugirdas' second-generation formula:
+ * −ln(R − 0.008 t) + (4 − 3.5 R) × UF / W, with R = post/pre urea, t = hours,
+ * UF = litres removed, W = post-dialysis weight (kg). Units of urea cancel.
+ */
+export function ktvDaugirdas(preUrea?: number | null, postUrea?: number | null, hours?: number | null, ufLitres?: number | null, postWeightKg?: number | null): number | null {
+  if (preUrea == null || postUrea == null || hours == null || postWeightKg == null || preUrea <= 0 || postUrea <= 0 || postUrea >= preUrea || hours <= 0 || postWeightKg <= 0) return null;
+  const R = postUrea / preUrea;
+  const inner = R - 0.008 * hours;
+  if (inner <= 0) return null;
+  const v = -Math.log(inner) + (4 - 3.5 * R) * ((ufLitres ?? 0) / postWeightKg);
+  return Math.round(v * 100) / 100;
+}
+
+/** Adequacy against KDOQI minimums for thrice-weekly HD: URR ≥ 65 %, spKt/V ≥ 1.2. */
+export function dialysisAdequacy(urr: number | null, ktv: number | null): "ADEQUATE" | "INADEQUATE" | null {
+  if (urr == null && ktv == null) return null;
+  if ((ktv != null && ktv < 1.2) || (urr != null && urr < 65)) return "INADEQUATE";
+  return "ADEQUATE";
+}
+
+/** Weight gained since the last session's post weight, in kg and % of dry weight. */
+export function interdialyticWeightGain(preWeightKg?: number | null, lastPostWeightKg?: number | null, dryWeightKg?: number | null) {
+  if (preWeightKg == null || lastPostWeightKg == null) return null;
+  const kg = Math.round((preWeightKg - lastPostWeightKg) * 10) / 10;
+  const pct = dryWeightKg ? Math.round((kg / dryWeightKg) * 1000) / 10 : null;
+  return { kg, percentOfDryWeight: pct, high: pct != null ? pct > 4 : kg > 3 };
+}
+
+/** Alerts during a session. URGENT ones page the doctors. */
+export function dialysisAlerts(r: { systolic?: number | null; preSystolic?: number | null; pulse?: number | null; temperature?: number | null; symptoms?: string[] | null }) {
+  const out: { level: "URGENT" | "WATCH"; text: string }[] = [];
+  if (r.systolic != null && r.systolic < 90) out.push({ level: "URGENT", text: `Systolic BP ${r.systolic} on dialysis` });
+  else if (r.systolic != null && r.preSystolic != null && r.preSystolic - r.systolic >= 30) out.push({ level: "WATCH", text: `BP fell ${r.preSystolic - r.systolic} mmHg from pre-dialysis` });
+  if (r.systolic != null && r.systolic >= 200) out.push({ level: "WATCH", text: `Systolic BP ${r.systolic}` });
+  if (r.pulse != null && (r.pulse > 130 || r.pulse < 45)) out.push({ level: "URGENT", text: `Pulse ${r.pulse}` });
+  if (r.temperature != null && r.temperature >= 38) out.push({ level: "WATCH", text: `Temperature ${r.temperature} °C (line infection?)` });
+  for (const s of r.symptoms || []) if (["Chest pain", "Seizure", "Arrhythmia"].includes(s)) out.push({ level: "URGENT", text: s });
+  return out;
+}
+
+// ── Fertility clinic ────────────────────────────────────────────────────────────
+// Couple work-up, semen analysis against WHO 2021 reference limits, cycle tracking
+// with follicle scans (trigger readiness, multiple-pregnancy and OHSS risk).
+
+export const FERTILITY_DIAGNOSES = ["Ovulatory (e.g. PCOS)", "Tubal factor", "Male factor", "Uterine (fibroids, adhesions)", "Endometriosis", "Diminished ovarian reserve", "Unexplained", "Other"] as const;
+export const FERTILITY_CYCLE_TYPES = ["Natural / timed intercourse", "Ovulation induction", "IUI", "IVF", "ICSI", "Frozen embryo transfer"] as const;
+export const FERTILITY_OUTCOMES = ["Negative pregnancy test", "Biochemical pregnancy", "Clinical pregnancy", "Miscarriage", "Ectopic pregnancy", "Cycle cancelled"] as const;
+export const isIvfCycle = (t: string | null | undefined) => t === "IVF" || t === "ICSI";
+
+/** WHO laboratory manual, 6th edition (2021): lower reference limits (5th centiles). */
+export const WHO_2021_SEMEN = { volumeMl: 1.4, concentration: 16, totalCount: 39, totalMotility: 42, progressive: 30, vitality: 54, normalForms: 4, ph: 7.2 } as const;
+
+export interface SemenInput {
+  volumeMl?: number | null; concentrationMPerMl?: number | null; totalMotilityPct?: number | null; progressivePct?: number | null;
+  morphologyNormalPct?: number | null; vitalityPct?: number | null; ph?: number | null; wbcMPerMl?: number | null;
+}
+
+/** Total count, findings below WHO 2021 limits and the descriptive diagnosis. */
+export function classifySemen(s: SemenInput) {
+  const L = WHO_2021_SEMEN;
+  const totalCount = s.volumeMl != null && s.concentrationMPerMl != null ? Math.round(s.volumeMl * s.concentrationMPerMl * 10) / 10 : null;
+  const findings: string[] = [];
+  if (s.concentrationMPerMl === 0) {
+    return { totalCount: 0, findings: ["No sperm seen"], terms: ["Azoospermia"], diagnosis: "Azoospermia", normal: false, leukocytospermia: (s.wbcMPerMl ?? 0) > 1 };
+  }
+  const low = (v: number | null | undefined, lim: number) => v != null && v < lim;
+  if (low(s.volumeMl, L.volumeMl)) findings.push(`Volume ${s.volumeMl} ml (< ${L.volumeMl})`);
+  const oligo = low(s.concentrationMPerMl, L.concentration) || low(totalCount, L.totalCount);
+  if (low(s.concentrationMPerMl, L.concentration)) findings.push(`Concentration ${s.concentrationMPerMl} M/ml (< ${L.concentration})`);
+  if (low(totalCount, L.totalCount)) findings.push(`Total count ${totalCount} M (< ${L.totalCount})`);
+  const astheno = low(s.progressivePct, L.progressive) || low(s.totalMotilityPct, L.totalMotility);
+  if (low(s.progressivePct, L.progressive)) findings.push(`Progressive motility ${s.progressivePct}% (< ${L.progressive})`);
+  if (low(s.totalMotilityPct, L.totalMotility)) findings.push(`Total motility ${s.totalMotilityPct}% (< ${L.totalMotility})`);
+  const terato = low(s.morphologyNormalPct, L.normalForms);
+  if (terato) findings.push(`Normal forms ${s.morphologyNormalPct}% (< ${L.normalForms})`);
+  if (low(s.vitalityPct, L.vitality)) findings.push(`Vitality ${s.vitalityPct}% (< ${L.vitality})`);
+  if (low(s.ph, L.ph)) findings.push(`pH ${s.ph} (< ${L.ph})`);
+  const leukocytospermia = s.wbcMPerMl != null && s.wbcMPerMl > 1;
+  if (leukocytospermia) findings.push(`Leukocytes ${s.wbcMPerMl} M/ml (> 1)`);
+  const terms: string[] = [];
+  if (s.concentrationMPerMl != null && s.concentrationMPerMl < 5) terms.push("Severe oligozoospermia");
+  else if (oligo) terms.push("Oligozoospermia");
+  if (astheno) terms.push("Asthenozoospermia");
+  if (terato) terms.push("Teratozoospermia");
+  const assessed = [s.concentrationMPerMl, s.progressivePct ?? s.totalMotilityPct, s.morphologyNormalPct].every((v) => v != null);
+  const diagnosis = terms.length ? (terms.length === 3 && !terms[0].startsWith("Severe") ? "Oligoasthenoteratozoospermia (OAT)" : terms.join(" + ")) : assessed ? "Normozoospermia" : "Incomplete analysis";
+  return { totalCount, findings, terms, diagnosis, normal: terms.length === 0 && assessed && findings.length === 0, leukocytospermia };
+}
+
+/**
+ * One follicle-tracking scan: count and leading follicle, trigger readiness and risk.
+ * OI / IUI: trigger when the lead follicle is ≥ 18 mm; > 3 follicles ≥ 14 mm risks
+ * multiples. IVF / ICSI: trigger when ≥ 3 follicles are ≥ 17 mm; ≥ 20 follicles ≥ 10 mm
+ * (or ≥ 25 in total) flags OHSS risk.
+ */
+export function follicleSummary(right: number[] | null | undefined, left: number[] | null | undefined, cycleType: string | null | undefined, endometriumMm?: number | null) {
+  const all = [...(right || []), ...(left || [])].filter((x) => typeof x === "number" && x > 0 && x < 60).sort((a, b) => b - a);
+  const lead = all[0] ?? null;
+  const atLeast = (mm: number) => all.filter((x) => x >= mm).length;
+  const ivf = isIvfCycle(cycleType);
+  const notes: { level: "INFO" | "WATCH" | "URGENT"; text: string }[] = [];
+  let triggerReady = false;
+  if (ivf) {
+    triggerReady = atLeast(17) >= 3;
+    if (triggerReady) notes.push({ level: "INFO", text: `${atLeast(17)} follicles ≥ 17 mm — consider trigger` });
+    if (atLeast(10) >= 20 || all.length >= 25) notes.push({ level: "URGENT", text: `${atLeast(10)} follicles ≥ 10 mm — high OHSS risk (consider agonist trigger / freeze-all)` });
+  } else if (cycleType) {
+    triggerReady = lead != null && lead >= 18;
+    if (triggerReady) notes.push({ level: "INFO", text: `Lead follicle ${lead} mm — consider trigger` });
+    if (atLeast(14) > 3) notes.push({ level: "URGENT", text: `${atLeast(14)} follicles ≥ 14 mm — risk of multiple pregnancy (consider cancelling or converting)` });
+    else if (atLeast(14) >= 2) notes.push({ level: "WATCH", text: `${atLeast(14)} follicles ≥ 14 mm — risk of twins${atLeast(14) === 3 ? " or triplets" : ""}; counsel` });
+  }
+  if (endometriumMm != null && endometriumMm < 7 && (triggerReady || lead != null && lead >= 14)) notes.push({ level: "WATCH", text: `Thin endometrium ${endometriumMm} mm` });
+  return { count: all.length, lead, atLeast10: atLeast(10), atLeast14: atLeast(14), atLeast17: atLeast(17), triggerReady, notes };
+}
+
+/** Parses follicle sizes typed as "18, 16 14" → [18, 16, 14]. */
+export function parseFollicles(text: string | null | undefined): number[] {
+  if (!text) return [];
+  return String(text).split(/[\s,;/]+/).map((x) => Number(x)).filter((x) => !isNaN(x) && x > 0 && x < 60).map((x) => Math.round(x * 10) / 10);
+}
+
+// ── ENT ─────────────────────────────────────────────────────────────────────────
+// Structured ENT examination, pure-tone audiometry with the WHO 2021 hearing
+// grades, tympanometry, and ENT clinic procedures.
+
+export const AUDIO_FREQUENCIES = [250, 500, 1000, 2000, 4000, 8000] as const;
+export const TYMPANOGRAM_TYPES = ["A", "As", "Ad", "B", "C"] as const;
+export const ENT_PROCEDURES = [
+  "Microsuction / aural toilet", "Ear syringing", "Foreign body removal — ear", "Foreign body removal — nose", "Foreign body removal — throat",
+  "Nasal packing (epistaxis)", "Nasal cautery (epistaxis)", "Myringotomy / grommet insertion", "Incision and drainage — peritonsillar abscess",
+  "Nasal endoscopy", "Flexible laryngoscopy", "Biopsy", "Other",
+] as const;
+
+/** WHO World Report on Hearing (2021) grades by better-ear 4-frequency average (0.5, 1, 2, 4 kHz). */
+export function hearingGrade(pta: number | null): string | null {
+  if (pta == null) return null;
+  if (pta < 20) return "Normal";
+  if (pta < 35) return "Mild";
+  if (pta < 50) return "Moderate";
+  if (pta < 65) return "Moderately severe";
+  if (pta < 80) return "Severe";
+  if (pta < 95) return "Profound";
+  return "Complete";
+}
+
+type Thresholds = Partial<Record<(typeof AUDIO_FREQUENCIES)[number] | string, number | null>>;
+const at = (t: Thresholds | null | undefined, f: number) => { const v = t?.[f] ?? t?.[String(f)]; return v == null || isNaN(Number(v)) ? null : Number(v); };
+
+/** Average of 0.5, 1, 2 and 4 kHz; null unless all four are present. */
+export function pureToneAverage(t: Thresholds | null | undefined): number | null {
+  const v = [500, 1000, 2000, 4000].map((f) => at(t, f));
+  if (v.some((x) => x == null)) return null;
+  return Math.round(((v as number[]).reduce((a, b) => a + b, 0) / 4) * 10) / 10;
+}
+
+/** One ear: PTA, WHO grade and type (conductive when the mean air–bone gap ≥ 15 dB; mixed if bone is also > 20). */
+export function analyseEar(air: Thresholds | null | undefined, bone: Thresholds | null | undefined) {
+  const pta = pureToneAverage(air);
+  const grade = hearingGrade(pta);
+  const gaps = [500, 1000, 2000, 4000].map((f) => { const a = at(air, f), b = at(bone, f); return a != null && b != null ? a - b : null; }).filter((x): x is number => x != null);
+  const meanGap = gaps.length ? Math.round((gaps.reduce((a, b) => a + b, 0) / gaps.length) * 10) / 10 : null;
+  const bonePta = pureToneAverage(bone);
+  let type: string | null = null;
+  if (pta != null) {
+    if (pta < 20) type = meanGap != null && meanGap >= 15 ? "Normal (air–bone gap present)" : "Normal";
+    else if (meanGap == null) type = "Hearing loss (bone conduction not tested)";
+    else if (meanGap >= 15) type = bonePta != null && bonePta > 20 ? "Mixed" : "Conductive";
+    else type = "Sensorineural";
+  }
+  return { pta, grade, meanAirBoneGap: meanGap, type };
+}
+
+/** Both ears and the better-ear grade used for disability / hearing-aid decisions. */
+export function analyseAudiogram(a: { rightAir?: Thresholds | null; rightBone?: Thresholds | null; leftAir?: Thresholds | null; leftBone?: Thresholds | null }) {
+  const right = analyseEar(a.rightAir, a.rightBone), left = analyseEar(a.leftAir, a.leftBone);
+  const better = right.pta != null && left.pta != null ? Math.min(right.pta, left.pta) : right.pta ?? left.pta;
+  const asymmetric = right.pta != null && left.pta != null && Math.abs(right.pta - left.pta) >= 15;
+  return { right, left, betterEarPta: better, betterEarGrade: hearingGrade(better), asymmetric };
+}
