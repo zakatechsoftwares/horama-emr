@@ -1,7 +1,8 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { UserRole, NotificationType, getPacksNeeded, isPaediatric, calculatePews } from "@emr/shared";
+import { UserRole, NotificationType, getPacksNeeded, isPaediatric, calculatePews, calculateMeows, isAvpu } from "@emr/shared";
+import { maternalStatus } from "../lib/maternalStatus";
 import { notifyRoles } from "../lib/notify";
 import { hasBeenChargedConsultationRecently } from "../services/invoiceService";
 import { statusAfterCharge } from "../lib/invoiceStatus";
@@ -39,8 +40,11 @@ router.post(
     const {
       temperature, bloodPressureSystolic, bloodPressureDiastolic,
       pulseRate, respiratoryRate, spo2, painScore, gcs, bloodGlucose,
-      oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes, pews
+      oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes, pews, avpu
     } = req.body;
+    if (avpu !== undefined && avpu !== null && avpu !== "" && !isAvpu(avpu)) {
+      return res.status(400).json({ error: "Consciousness must be A, V, P or U" });
+    }
 
     // Children (under 16): an entry with heart or breathing rate is a set of
     // observations, so the PEWS observations are required and the score is worked out
@@ -48,7 +52,7 @@ router.post(
     // balance / bowels / notes don't need PEWS.
     const admission = await prisma.admission.findUnique({
       where: { id: admissionId },
-      select: { admittedById: true, patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true } }, ward: { select: { name: true } }, bed: { select: { bedNo: true } } },
+      select: { admittedById: true, patientId: true, patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true } }, ward: { select: { name: true } }, bed: { select: { bedNo: true } } },
     });
     if (!admission) return res.status(404).json({ error: "Admission not found" });
     let pewsData: any = undefined;
@@ -76,6 +80,7 @@ router.post(
         pulseRate, respiratoryRate, spo2, painScore, gcs, bloodGlucose,
         oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes,
         ...(pewsData !== undefined ? { pews: pewsData, pewsScore } : {}),
+        ...(avpu !== undefined ? { avpu: isAvpu(avpu) ? avpu : null } : {}),
       },
       include: {
         recordedBy: { select: { firstName: true, lastName: true } }
@@ -92,6 +97,28 @@ router.post(
         await notifyRoles([UserRole.DOCTOR], NotificationType.GENERAL, title, message, payload);
       } catch (err) {
         console.error("PEWS alert failed:", err);
+      }
+    }
+
+    // MEOWS: women who are pregnant or up to 42 days after birth. One red or two yellows
+    // alert the doctors for urgent obstetric review.
+    if (isObsSet || (bloodPressureSystolic != null && bloodPressureSystolic !== "") || (spo2 != null && spo2 !== "") || (temperature != null && temperature !== "") || isAvpu(avpu)) {
+      try {
+        const status = await maternalStatus(admission.patientId);
+        if (status.eligible) {
+          const meows = calculateMeows({ respiratoryRate, spo2, temperature, bloodPressureSystolic, bloodPressureDiastolic, pulseRate, painScore, avpu });
+          if (meows.triggered) {
+            const p = admission.patient;
+            const where = [admission.ward?.name, admission.bed ? `bed ${admission.bed.bedNo}` : null].filter(Boolean).join(", ");
+            const list = meows.findings.map(f => `${f.parameter} ${f.value} (${f.zone === "RED" ? "red" : "yellow"})`).join(", ");
+            await notifyRoles([UserRole.DOCTOR], NotificationType.GENERAL,
+              `URGENT: MEOWS trigger — ${p.firstName} ${p.lastName}`,
+              `${p.firstName} ${p.lastName} (${p.hospitalNumber})${where ? `, ${where}` : ""} has triggered MEOWS: ${list}. Urgent obstetric review needed.`,
+              { admissionId, type: "MEOWS_ALERT", reds: meows.reds, yellows: meows.yellows });
+          }
+        }
+      } catch (err) {
+        console.error("MEOWS alert failed:", err);
       }
     }
 
