@@ -2,6 +2,10 @@
 
 Updated 19 Dec 2026 by ChatGPT. Values of secrets are never recorded here.
 
+## 20 Dec 2026, night — Claude, Cloud migration 135 (IV fluids)
+
+- **Cloud staging:** `saas-platform` `54d74e2` (PR #133) deployed. Migration 135 installed by `cloud-staging-init`, which was then disarmed.
+
 ## 20 Dec 2026, evening — Claude, specialty modules to Horama and Cloud staging
 
 - **Live Horama (owner approved):** `ab7f62d` (PR #130) deployed with SUCCESS on both services. Prisma migrations for ICU/HDU, Dialysis, Fertility, ENT and fertility auto-close applied. 0 HTTP 5xx afterwards.
