@@ -4,6 +4,33 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 20 Dec 2026, evening — Claude, specialty modules moved to live Horama and Cloud staging (owner: "Move them")
+
+**Live Horama (client-horama, owner approved):**
+- **Change:** PR #130 (`ab7f62d`), cherry-picks of sample #122 ICU/HDU, #123 Dialysis, #124 Fertility, #125 ENT and #129 fertility auto-close. All applied cleanly.
+- **Checks:** CI (clinical, sdk) green.
+- **Deploy:** SUCCESS at 19:49 UTC. Prisma applied `20261220140000_icu_hdu`, `…160000_dialysis`, `…180000_fertility`, `…200000_ent` and `…210000_fertility_autoclose`. No HTTP 5xx afterwards.
+
+**Cloud staging (saas-platform):**
+- **Change:** PR #131 (`dae70e8`). Fertility and ENT only; ICU/HDU and Dialysis are Enterprise only (owner decision).
+  - The code was copied from sample without the ICU and Dialysis parts. A cherry-pick would have dragged them in as context.
+- **Migration:** `cloud/sql/134_fertility_ent.sql` adds 7 `cloud_emr` tables, built the way `generate-tenant-schema.cjs` builds Horama tables:
+  - `hospital_id` defaults to `context_hospital()`
+  - `UNIQUE(hospital_id,id)`
+  - hospital-scoped foreign keys
+  - forced RLS, the `horama_api_tenant` policy and API grants
+- **Tests:**
+  - New `cloud/tests/fertility-ent-isolation.sql`: rows are stamped with their hospital; another hospital can't see, change or link to them; no hospital selected sees nothing.
+  - Node tests for fertility, auto-close and ENT added to `cloud-foundation.yml`.
+- **Plan tiers in `planModules`:** `/fertility` is tier 3 and `/ent` is tier 2, in both the API and the menu, with tests.
+- **Auto-close:** the 12-month inactivity close runs once per hospital through `forEachHospital` in Cloud mode.
+- **Install:** the installer and `Dockerfile.demo` install 134. `cloud-staging-init` was armed and logged "Installed migration 134 (Fertility clinic and ENT)", then disarmed. The API restarted without errors.
+- **Production Cloud:** must apply 134 with this code.
+
+**Noticed, not mine:**
+- `f0be75e` (IV fluid administration tracking) went straight onto saas-platform and client-horama from another session.
+- It adds the Prisma model `iv_fluid_administrations`, but there's no Cloud SQL table or RLS for it. The IV Fluids tab will fail on Cloud until a migration like 134 is added.
+
 ## 20 Dec 2026 — Owner decision: ICU/HDU and Dialysis are Enterprise only
 
 ICU/HDU and Dialysis are **not** to be offered on Zakatech EMR Cloud at any plan. They are for Enterprise installs only (sample, then live Horama after owner approval).
