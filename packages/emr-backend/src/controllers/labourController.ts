@@ -1,6 +1,7 @@
 import { deliveryEncounter } from "../services/deliveryBilling";
 import { Router, Request, Response } from "express";
 import prisma from "../lib/prisma";
+import { closeFertilityRecordsFor } from "../lib/fertilityAutoClose";
 import { authenticate, authorize } from "../middleware/authMiddleware";
 import { wsManager } from "../lib/wsManager";
 import { notifyRoles } from "../lib/notify";
@@ -417,6 +418,7 @@ router.post("/delivery", authenticate, authorize(UserRole.DOCTOR, UserRole.NURSE
       return {createdDeliveries,admissionId};
     }, {isolationLevel:"Serializable"});
     if (!result) return res.status(409).json({error:"Guide closed or patient mismatch"});
+    await closeFertilityRecordsFor(patientId, "Delivered");
     // An active theater case already bills the surgery for this labour (see theaterController's
     // POST /cases), so the delivery must not add a second procedure charge on top of it.
     const hasActiveTheaterCase = !!(await prisma.theaterCase.findFirst({
