@@ -707,6 +707,7 @@ export default function DoctorWardRoundPage() {
                 {admission.patient.dob && (Date.now() - new Date(admission.patient.dob).getTime()) / 86400000 < 90 && (
                   <a href={`/doctor/scbu/${admissionId}`} className="btn btn-secondary btn-sm" style={{ marginLeft: 10 }}>🍼 Newborn chart</a>
                 )}
+                <a href={`/doctor/icu/${admissionId}`} className="btn btn-secondary btn-sm" style={{ marginLeft: 10 }}>🫁 ICU / HDU</a>
               </div>
             </div>
           )}

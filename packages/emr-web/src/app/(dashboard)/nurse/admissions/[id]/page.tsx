@@ -192,6 +192,9 @@ export default function NurseChartingPage() {
               🍼 Newborn chart
             </a>
           )}
+          <a className="btn btn-secondary" href={`/nurse/icu/${admissionId}`}>
+            🫁 ICU / HDU chart
+          </a>
         </div>
 
         {/* Doctor's latest diagnosis and management plan, so the nurse charting

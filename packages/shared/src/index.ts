@@ -1463,3 +1463,129 @@ export function calculateMeows(v: MeowsInput | null | undefined): MeowsResult {
     : yellows === 1 ? "One yellow: repeat observations and watch closely" : "No trigger";
   return { reds, yellows, findings, triggered, recorded, level, advice };
 }
+
+// ── ICU / HDU ───────────────────────────────────────────────────────────────────
+// Hourly critical-care chart, daily SOFA score and the alerts that page a doctor.
+
+export const ICU_LEVELS = ["ICU", "HDU"] as const;
+export type IcuLevel = (typeof ICU_LEVELS)[number];
+export const isIcuLevel = (v: unknown): v is IcuLevel => typeof v === "string" && (ICU_LEVELS as readonly string[]).includes(v);
+
+export const ICU_OXYGEN_DEVICES = ["Room air", "Nasal cannula", "Face mask", "Non-rebreather", "High-flow nasal", "CPAP", "BiPAP", "Ventilator"] as const;
+export const ICU_VENT_MODES = ["SIMV-VC", "SIMV-PC", "AC-VC", "AC-PC", "PSV", "CPAP/PS", "PRVC", "Other"] as const;
+
+/** RASS (Richmond Agitation–Sedation Scale), +4 combative … -5 unrousable. */
+export const RASS_SCALE = [
+  { value: 4, label: "+4 Combative" }, { value: 3, label: "+3 Very agitated" }, { value: 2, label: "+2 Agitated" },
+  { value: 1, label: "+1 Restless" }, { value: 0, label: "0 Alert and calm" }, { value: -1, label: "-1 Drowsy" },
+  { value: -2, label: "-2 Light sedation" }, { value: -3, label: "-3 Moderate sedation" }, { value: -4, label: "-4 Deep sedation" },
+  { value: -5, label: "-5 Unrousable" },
+] as const;
+
+/** Glasgow Coma Scale total from eye (1–4), verbal (1–5, or "T" intubated) and motor (1–6). */
+export function gcsTotal(eye?: number | null, verbal?: number | string | null, motor?: number | null): { total: number | null; text: string | null } {
+  const e = eye != null && eye >= 1 && eye <= 4 ? Math.round(eye) : null;
+  const m = motor != null && motor >= 1 && motor <= 6 ? Math.round(motor) : null;
+  const intubated = verbal === "T";
+  const v = !intubated && verbal != null && verbal !== "" && Number(verbal) >= 1 && Number(verbal) <= 5 ? Math.round(Number(verbal)) : null;
+  if (e == null || m == null || (v == null && !intubated)) return { total: null, text: null };
+  // Intubated: verbal can't be assessed; written E?VTM? with the total of E and M plus "T".
+  if (intubated) return { total: e + m + 1, text: `E${e}VTM${m} (${e + m}T)` };
+  return { total: e + v! + m, text: `E${e}V${v}M${m} = ${e + v! + m}` };
+}
+
+/** Mean arterial pressure, rounded: (SBP + 2 × DBP) / 3. */
+export function meanArterialPressure(sbp?: number | null, dbp?: number | null): number | null {
+  if (sbp == null || dbp == null || sbp <= 0 || dbp <= 0) return null;
+  return Math.round((sbp + 2 * dbp) / 3);
+}
+
+/** Cardiovascular support tiers for SOFA (vasopressor doses in µg/kg/min). */
+export const SOFA_CVS_OPTIONS = [
+  { value: 0, label: "MAP ≥ 70, no vasopressors" },
+  { value: 1, label: "MAP < 70, no vasopressors" },
+  { value: 2, label: "Dopamine ≤ 5 or any dobutamine" },
+  { value: 3, label: "Dopamine > 5, or adrenaline / noradrenaline ≤ 0.1" },
+  { value: 4, label: "Dopamine > 15, or adrenaline / noradrenaline > 0.1" },
+] as const;
+
+export interface SofaInput {
+  pao2Fio2?: number | null;           // PaO₂ (mmHg) ÷ FiO₂ (fraction)
+  respiratorySupport?: boolean | null; // ventilated / CPAP — needed for scores 3–4
+  plateletsK?: number | null;         // × 10⁹/L
+  bilirubinUmolL?: number | null;
+  cardiovascular?: number | null;     // tier 0–4 from SOFA_CVS_OPTIONS
+  gcs?: number | null;
+  creatinineUmolL?: number | null;
+  urineMl24h?: number | null;
+}
+
+/**
+ * SOFA (Sequential Organ Failure Assessment; Vincent et al., Intensive Care Med 1996),
+ * with bilirubin and creatinine in µmol/L. A component left blank scores 0 and is
+ * listed in `missing`, so the total is a minimum.
+ */
+export function calculateSofa(i: SofaInput) {
+  const missing: string[] = [];
+  const has = (v: unknown, name: string) => { if (v == null || (typeof v === "number" && isNaN(v))) { missing.push(name); return false; } return true; };
+  let respiratory = 0;
+  if (has(i.pao2Fio2, "Respiratory (PaO₂/FiO₂)")) {
+    const r = i.pao2Fio2!;
+    respiratory = r < 100 && i.respiratorySupport ? 4 : r < 200 && i.respiratorySupport ? 3 : r < 300 ? 2 : r < 400 ? 1 : 0;
+  }
+  let coagulation = 0;
+  if (has(i.plateletsK, "Platelets")) { const p = i.plateletsK!; coagulation = p < 20 ? 4 : p < 50 ? 3 : p < 100 ? 2 : p < 150 ? 1 : 0; }
+  let liver = 0;
+  if (has(i.bilirubinUmolL, "Bilirubin")) { const b = i.bilirubinUmolL!; liver = b >= 204 ? 4 : b >= 102 ? 3 : b >= 33 ? 2 : b >= 20 ? 1 : 0; }
+  let cardiovascular = 0;
+  if (has(i.cardiovascular, "Cardiovascular")) cardiovascular = Math.max(0, Math.min(4, Math.round(i.cardiovascular!)));
+  let cns = 0;
+  if (has(i.gcs, "GCS")) { const g = i.gcs!; cns = g < 6 ? 4 : g < 10 ? 3 : g < 13 ? 2 : g < 15 ? 1 : 0; }
+  let renal = 0;
+  const hasCr = i.creatinineUmolL != null, hasUo = i.urineMl24h != null;
+  if (!hasCr && !hasUo) missing.push("Renal (creatinine or urine output)");
+  if (hasCr) { const c = i.creatinineUmolL!; renal = c > 440 ? 4 : c >= 300 ? 3 : c >= 171 ? 2 : c >= 110 ? 1 : 0; }
+  if (hasUo) { const u = i.urineMl24h!; renal = Math.max(renal, u < 200 ? 4 : u < 500 ? 3 : 0); }
+  const parts = { respiratory, coagulation, liver, cardiovascular, cns, renal };
+  return { ...parts, total: respiratory + coagulation + liver + cardiovascular + cns + renal, missing };
+}
+
+export interface IcuReading {
+  heartRate?: number | null; bloodPressureSystolic?: number | null; bloodPressureDiastolic?: number | null;
+  respiratoryRate?: number | null; spo2?: number | null; temperature?: number | null;
+  gcs?: number | null; previousGcs?: number | null; urineMlPerHour?: number | null; bloodGlucose?: number | null;
+}
+
+/** Alerts from one set of ICU observations. URGENT ones page the doctors. */
+export function icuAlerts(r: IcuReading): { level: "URGENT" | "WATCH"; text: string }[] {
+  const out: { level: "URGENT" | "WATCH"; text: string }[] = [];
+  const add = (level: "URGENT" | "WATCH", text: string) => out.push({ level, text });
+  const map = meanArterialPressure(r.bloodPressureSystolic, r.bloodPressureDiastolic);
+  if (map != null && map < 65) add("URGENT", `MAP ${map} mmHg (below 65)`);
+  if (r.bloodPressureSystolic != null && r.bloodPressureSystolic < 90) add("URGENT", `Systolic BP ${r.bloodPressureSystolic}`);
+  if (r.heartRate != null && (r.heartRate > 130 || r.heartRate < 40)) add("URGENT", `Heart rate ${r.heartRate}`);
+  else if (r.heartRate != null && (r.heartRate > 110 || r.heartRate < 50)) add("WATCH", `Heart rate ${r.heartRate}`);
+  if (r.spo2 != null && r.spo2 < 90) add("URGENT", `SpO₂ ${r.spo2}%`);
+  else if (r.spo2 != null && r.spo2 < 94) add("WATCH", `SpO₂ ${r.spo2}%`);
+  if (r.respiratoryRate != null && (r.respiratoryRate > 35 || r.respiratoryRate < 8)) add("URGENT", `Respiratory rate ${r.respiratoryRate}`);
+  else if (r.respiratoryRate != null && r.respiratoryRate > 25) add("WATCH", `Respiratory rate ${r.respiratoryRate}`);
+  if (r.temperature != null && (r.temperature >= 39.5 || r.temperature < 35)) add("URGENT", `Temperature ${r.temperature} °C`);
+  else if (r.temperature != null && r.temperature >= 38.3) add("WATCH", `Temperature ${r.temperature} °C`);
+  if (r.gcs != null && r.previousGcs != null && r.previousGcs - r.gcs >= 2) add("URGENT", `GCS fell from ${r.previousGcs} to ${r.gcs}`);
+  else if (r.gcs != null && r.gcs <= 8) add("WATCH", `GCS ${r.gcs}`);
+  if (r.urineMlPerHour != null && r.urineMlPerHour < 30) add("WATCH", `Urine ${r.urineMlPerHour} ml in the hour`);
+  if (r.bloodGlucose != null && r.bloodGlucose < 4) add("URGENT", `Blood glucose ${r.bloodGlucose} mmol/L`);
+  else if (r.bloodGlucose != null && r.bloodGlucose > 15) add("WATCH", `Blood glucose ${r.bloodGlucose} mmol/L`);
+  return out;
+}
+
+/** Intake, output and balance (ml) over the observations given. */
+export function fluidBalance(obs: { ivIntakeMl?: number | null; enteralIntakeMl?: number | null; oralIntakeMl?: number | null; urineMl?: number | null; drainMl?: number | null; ngMl?: number | null; otherOutputMl?: number | null }[]) {
+  let intake = 0, output = 0, urine = 0;
+  for (const o of obs) {
+    intake += (o.ivIntakeMl || 0) + (o.enteralIntakeMl || 0) + (o.oralIntakeMl || 0);
+    output += (o.urineMl || 0) + (o.drainMl || 0) + (o.ngMl || 0) + (o.otherOutputMl || 0);
+    urine += o.urineMl || 0;
+  }
+  return { intakeMl: Math.round(intake), outputMl: Math.round(output), urineMl: Math.round(urine), balanceMl: Math.round(intake - output) };
+}
