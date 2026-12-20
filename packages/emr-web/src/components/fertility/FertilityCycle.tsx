@@ -166,7 +166,7 @@ export function FertilityCycle({ cycleId, base, canPrescribe }: { cycleId: strin
             )}
           </div>
         )}
-        {c.outcome === "Clinical pregnancy" && <div style={{ color: "var(--green-400)" }}>Book her into the antenatal clinic in the usual way.</div>}
+        {c.outcome === "Clinical pregnancy" && <div style={{ color: "var(--green-400)" }}>Book her into the antenatal clinic in the usual way — the fertility record then closes automatically.</div>}
       </div>
     </div>
   );

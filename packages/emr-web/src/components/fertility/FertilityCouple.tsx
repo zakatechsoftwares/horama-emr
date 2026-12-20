@@ -54,7 +54,7 @@ export function FertilityCouple({ coupleId, base, canPrescribe }: { coupleId: st
         <div><span style={lbl}>Woman</span><strong>{c.female.firstName} {c.female.lastName}</strong> <span style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{c.female.hospitalNumber}</span> · {formatAge(c.female.dob)}</div>
         <div><span style={lbl}>Partner</span>{c.male ? <><strong>{c.male.firstName} {c.male.lastName}</strong> <span style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{c.male.hospitalNumber}</span> · {formatAge(c.male.dob)}</> : c.partnerName || "—"}</div>
         <div><span style={lbl}>Infertility</span>{c.infertilityType || "—"}{c.durationYears ? `, ${c.durationYears} years` : ""}</div>
-        <div><span style={lbl}>Status</span><span className={`badge ${c.status === "PREGNANT" ? "badge-green" : c.status === "CLOSED" ? "" : "badge-teal"}`}>{c.status.toLowerCase()}</span></div>
+        <div><span style={lbl}>Status</span><span className={`badge ${c.status === "PREGNANT" ? "badge-green" : c.status === "CLOSED" ? "" : "badge-teal"}`}>{c.status.toLowerCase()}</span>{c.status === "CLOSED" && c.closeReason && <span style={{ color: "var(--text-muted)" }}> — {c.closeReason}{c.closedAt ? `, ${new Date(c.closedAt).toLocaleDateString("en-GB")}` : ""}</span>}</div>
         {canPrescribe && (
           <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
             {c.status !== "ACTIVE" && <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => run(() => api.patch(`/fertility/couples/${coupleId}`, { status: "ACTIVE" }), "Reopened")}>Reopen</button>}

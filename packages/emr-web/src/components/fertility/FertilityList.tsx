@@ -83,7 +83,7 @@ export function FertilityList({ base, canPrescribe }: { base: string; canPrescri
                   <td style={{ fontSize: "0.8rem" }}>{c.infertilityType || "—"}{c.durationYears ? ` · ${c.durationYears} yr` : ""}{(c.diagnoses || []).length ? <div style={{ color: "var(--text-muted)" }}>{c.diagnoses.join(", ")}</div> : null}</td>
                   <td style={{ fontSize: "0.8rem" }}>{sa ? <span style={{ color: sa.diagnosis === "Normozoospermia" ? "var(--green-400)" : "var(--amber-400)" }}>{sa.diagnosis}</span> : "—"}</td>
                   <td style={{ fontSize: "0.8rem" }}>{cy ? <>{cy.type}<div style={{ color: "var(--text-muted)" }}>{new Date(cy.cycleStartDate).toLocaleDateString("en-GB")} · {cy.outcome || cy.status.replace("_", " ").toLowerCase()}</div></> : "—"}</td>
-                  <td><span className={`badge ${c.status === "PREGNANT" ? "badge-green" : c.status === "CLOSED" ? "" : "badge-teal"}`}>{c.status.toLowerCase()}</span></td>
+                  <td><span className={`badge ${c.status === "PREGNANT" ? "badge-green" : c.status === "CLOSED" ? "" : "badge-teal"}`}>{c.status.toLowerCase()}</span>{c.status === "CLOSED" && c.closeReason && <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{c.closeReason}</div>}</td>
                   <td><Link className="btn btn-primary btn-sm" href={`${base}/${c.id}`}>Open</Link></td>
                 </tr>
               );
