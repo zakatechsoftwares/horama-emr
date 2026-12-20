@@ -121,6 +121,11 @@ model User {
   anaesthesiaEventsRecorded        AnaesthesiaEvent[]   @relation("anaesthesiaEventRecordedBy")
   immunizationsGiven               Immunization[]       @relation("immunizationsGiven")
   neonatalObsRecorded              NeonatalObservation[] @relation("neonatalObsRecordedBy")
+  icuStaysStarted                  IcuStay[]             @relation("icuStayStartedBy")
+  icuStaysEnded                    IcuStay[]             @relation("icuStayEndedBy")
+  icuObsRecorded                   IcuObservation[]      @relation("icuObsRecordedBy")
+  icuInfusionsStarted              IcuInfusion[]         @relation("icuInfusionStartedBy")
+  icuSofaRecorded                  IcuSofaScore[]        @relation("icuSofaRecordedBy")
   bilirubinRecorded                BilirubinMeasurement[] @relation("bilirubinRecordedBy")
 
   @@map("users")
@@ -624,6 +629,10 @@ model Admission {
   progressNotes      Encounter[]       @relation("AdmissionEncounters")
   inpatientVitals    InpatientVitals[]
   neonatalObservations NeonatalObservation[] @relation("admissionNeonatalObs")
+  icuStays           IcuStay[]
+  icuObservations    IcuObservation[]
+  icuInfusions       IcuInfusion[]
+  icuSofaScores      IcuSofaScore[]
   operationNotes     OperationNote[]   @relation("AdmissionOperationNotes")
 
   labourRecords      LabourRecord[]
@@ -2780,4 +2789,108 @@ model InvestigationImage {
 
   @@index([investigationId])
   @@map("investigation_images")
+}
+
+// ICU / HDU: a period of critical care within an admission, with its hourly chart,
+// running infusions and daily SOFA score. The bed and its charge stay with the ward.
+model IcuStay {
+  id           String    @id @default(uuid())
+  admissionId  String
+  level        String    // ICU or HDU
+  reason       String?
+  startedAt    DateTime  @default(now())
+  startedById  String
+  endedAt      DateTime?
+  endedById    String?
+  outcome      String?   // Stepped down to ward, Transferred out, Died, Discharged
+  admission    Admission @relation(fields: [admissionId], references: [id])
+  startedBy    User      @relation("icuStayStartedBy", fields: [startedById], references: [id])
+  endedBy      User?     @relation("icuStayEndedBy", fields: [endedById], references: [id])
+
+  @@index([admissionId])
+  @@index([endedAt])
+  @@map("icu_stays")
+}
+
+model IcuObservation {
+  id                     String    @id @default(uuid())
+  admissionId            String
+  recordedById           String
+  recordedAt             DateTime  @default(now())
+  heartRate              Int?
+  bloodPressureSystolic  Int?
+  bloodPressureDiastolic Int?
+  respiratoryRate        Int?
+  spo2                   Float?
+  temperature            Float?
+  cvp                    Float?    // cmH₂O
+  gcsEye                 Int?
+  gcsVerbal              String?   // 1–5, or T when intubated
+  gcsMotor               Int?
+  gcsTotal               Int?
+  pupils                 String?   // e.g. "L 3 reactive, R 3 reactive"
+  rass                   Int?      // -5 … +4
+  painScore              Int?
+  oxygenDevice           String?
+  fio2                   Int?      // %
+  oxygenFlowLMin         Float?
+  ventMode               String?
+  peep                   Float?
+  tidalVolumeMl          Int?
+  setRate                Int?
+  peakPressure           Float?
+  ivIntakeMl             Float?
+  enteralIntakeMl        Float?
+  oralIntakeMl           Float?
+  urineMl                Float?
+  drainMl                Float?
+  ngMl                   Float?
+  otherOutputMl          Float?
+  bloodGlucose           Float?    // mmol/L
+  notes                  String?
+  admission              Admission @relation(fields: [admissionId], references: [id])
+  recordedBy             User      @relation("icuObsRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([admissionId, recordedAt])
+  @@map("icu_observations")
+}
+
+model IcuInfusion {
+  id            String    @id @default(uuid())
+  admissionId   String
+  drug          String
+  concentration String?   // e.g. "4 mg in 50 ml"
+  rateMlHr      Float?
+  dose          String?   // e.g. "0.08 µg/kg/min"
+  startedAt     DateTime  @default(now())
+  startedById   String
+  stoppedAt     DateTime?
+  notes         String?
+  admission     Admission @relation(fields: [admissionId], references: [id])
+  startedBy     User      @relation("icuInfusionStartedBy", fields: [startedById], references: [id])
+
+  @@index([admissionId])
+  @@map("icu_infusions")
+}
+
+model IcuSofaScore {
+  id                 String    @id @default(uuid())
+  admissionId        String
+  recordedById       String
+  assessedAt         DateTime  @default(now())
+  pao2Fio2           Float?
+  respiratorySupport Boolean?
+  plateletsK         Float?
+  bilirubinUmolL     Float?
+  cardiovascular     Int?
+  gcs                Int?
+  creatinineUmolL    Float?
+  urineMl24h         Float?
+  total              Int
+  breakdown          Json
+  admission          Admission @relation(fields: [admissionId], references: [id])
+  recordedBy         User      @relation("icuSofaRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([admissionId, assessedAt])
+  @@map("icu_sofa_scores")
 }
