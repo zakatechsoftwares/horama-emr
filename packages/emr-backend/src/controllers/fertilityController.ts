@@ -122,6 +122,8 @@ router.patch("/couples/:id", authorize(...PRESCRIBER), safe(async (req, res) => 
   if (b.status !== undefined) {
     if (!COUPLE_STATUS.includes(b.status)) return res.status(400).json({ error: "Status: ACTIVE, PREGNANT or CLOSED" });
     data.status = b.status;
+    if (b.status === "CLOSED") { data.closedAt = new Date(); data.closeReason = "Closed by doctor"; }
+    else { data.closedAt = null; data.closeReason = null; }
   }
   if (b.infertilityType !== undefined) data.infertilityType = b.infertilityType === "Primary" || b.infertilityType === "Secondary" ? b.infertilityType : null;
   if (b.durationYears !== undefined) data.durationYears = num(b.durationYears);
