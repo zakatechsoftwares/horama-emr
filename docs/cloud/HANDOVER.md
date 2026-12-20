@@ -4,6 +4,20 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 20 Dec 2026, night — Claude, consent thumbprints from SecuGen and DigitalPersona readers (live Horama)
+
+The owner's readers are a **SecuGen Hamster Pro 20 (HU20)** and a **DigitalPersona U.are.U 4500**. The old capture code only knew the Mantra MFS100. The owner approved both for client-horama.
+
+- **Change:** PR #135 (`b357439`) adds `packages/emr-web/src/lib/fingerprintScanners.ts`. `BiometricCapture.tsx` now uses whichever reader answers, and remembers it for next time.
+  - **SecuGen:** WebAPI `SGIFPCapture` at `https://localhost:8443`, then `:8000`. Returns `BMPBase64`.
+    - **Licence:** an optional key goes in the build variable `NEXT_PUBLIC_SECUGEN_LICENSE`. Without one, SecuGen's WebAPI runs for 60 days.
+  - **DigitalPersona:** HID Authentication Device Client, reached through HID's WebSdk script, vendored with its MIT licence in `public/vendor/digitalpersona/`. Uses the "fingerprints" channel and gets a PNG sample.
+- **Server:** unchanged. It already accepted PNG/BMP data URLs and seals them with `CONSENT_FINGERPRINT_KEY`.
+- **Test:** `packages/emr-web/tests/fingerprint-scanners.mjs`, against fake versions of each maker's program, added to `postnatal-consent.yml`. CI passed.
+- **Deploy:** the web deploy succeeded. The API deploy was skipped because there was no backend change.
+- **Not yet tested with the real readers:** that needs the owner's Windows consent computer.
+- **Cloud:** unaffected; it stays text-only.
+
 ## 20 Dec 2026, night — Claude, Cloud table for IV fluid tracking (migration 135)
 
 Owner approved. This closes the gap noted above for `f0be75e`.

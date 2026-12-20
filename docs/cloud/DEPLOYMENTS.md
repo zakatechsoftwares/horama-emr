@@ -2,6 +2,10 @@
 
 Updated 19 Dec 2026 by ChatGPT. Values of secrets are never recorded here.
 
+## 20 Dec 2026, night — Claude, Horama fingerprint readers
+
+- **Live Horama web (owner approved):** `b357439` (PR #135) deployed with SUCCESS. The API was skipped (no backend change).
+
 ## 20 Dec 2026, night — Claude, Cloud migration 135 (IV fluids)
 
 - **Cloud staging:** `saas-platform` `54d74e2` (PR #133) deployed. Migration 135 installed by `cloud-staging-init`, which was then disarmed.
