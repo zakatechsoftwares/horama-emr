@@ -2,6 +2,11 @@
 
 Updated 19 Dec 2026 by ChatGPT. Values of secrets are never recorded here.
 
+## 20 Dec 2026 — Claude, sample: MEOWS/QR and four specialty modules
+
+- **sample-emr:** PR #121 (MEOWS and discharge QR, `fe2824d`), #122 ICU/HDU, #123 Dialysis, #124 Fertility, #125 ENT (`42711b1`). Both sample services deployed with SUCCESS after each merge. Migrations `20261220090000_meows_avpu`, `…140000_icu_hdu`, `…160000_dialysis`, `…180000_fertility` and `…200000_ent` were applied on start.
+- **No change to live Horama or Cloud staging in this step.**
+
 ## 20 Dec 2026 — Claude, MEOWS and discharge summary QR
 
 - **Live Horama (client-horama, owner approved):** `dc49606` deployed with SUCCESS on both services. Prisma migration `20261220090000_meows_avpu` applied.
