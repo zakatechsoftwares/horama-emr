@@ -3046,6 +3046,8 @@ model FertilityCouple {
   workup           Json?            // { amh, fsh, lh, e2, prolactin, tsh, hsg, ... }
   notes            String?
   status           String           @default("ACTIVE") // ACTIVE, PREGNANT, CLOSED
+  closedAt         DateTime?
+  closeReason      String?          // Closed by doctor, Booked for antenatal care, Delivered, No activity for 12 months
   createdById      String
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
