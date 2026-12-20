@@ -2,6 +2,11 @@
 
 Updated 19 Dec 2026 by ChatGPT. Values of secrets are never recorded here.
 
+## 20 Dec 2026, evening — Claude, specialty modules to Horama and Cloud staging
+
+- **Live Horama (owner approved):** `ab7f62d` (PR #130) deployed with SUCCESS on both services. Prisma migrations for ICU/HDU, Dialysis, Fertility, ENT and fertility auto-close applied. 0 HTTP 5xx afterwards.
+- **Cloud staging:** `dae70e8` (PR #131) deployed with SUCCESS. Cloud migration 134 (Fertility, ENT) installed by `cloud-staging-init`, which was then disarmed.
+
 ## 20 Dec 2026 — Claude, sample: MEOWS/QR and four specialty modules
 
 - **sample-emr:** PR #121 (MEOWS and discharge QR, `fe2824d`), #122 ICU/HDU, #123 Dialysis, #124 Fertility, #125 ENT (`42711b1`). Both sample services deployed with SUCCESS after each merge. Migrations `20261220090000_meows_avpu`, `…140000_icu_hdu`, `…160000_dialysis`, `…180000_fertility` and `…200000_ent` were applied on start.
