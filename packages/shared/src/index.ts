@@ -1463,3 +1463,144 @@ export function calculateMeows(v: MeowsInput | null | undefined): MeowsResult {
     : yellows === 1 ? "One yellow: repeat observations and watch closely" : "No trigger";
   return { reds, yellows, findings, triggered, recorded, level, advice };
 }
+
+// ── Fertility clinic ────────────────────────────────────────────────────────────
+// Couple work-up, semen analysis against WHO 2021 reference limits, cycle tracking
+// with follicle scans (trigger readiness, multiple-pregnancy and OHSS risk).
+
+export const FERTILITY_DIAGNOSES = ["Ovulatory (e.g. PCOS)", "Tubal factor", "Male factor", "Uterine (fibroids, adhesions)", "Endometriosis", "Diminished ovarian reserve", "Unexplained", "Other"] as const;
+export const FERTILITY_CYCLE_TYPES = ["Natural / timed intercourse", "Ovulation induction", "IUI", "IVF", "ICSI", "Frozen embryo transfer"] as const;
+export const FERTILITY_OUTCOMES = ["Negative pregnancy test", "Biochemical pregnancy", "Clinical pregnancy", "Miscarriage", "Ectopic pregnancy", "Cycle cancelled"] as const;
+export const isIvfCycle = (t: string | null | undefined) => t === "IVF" || t === "ICSI";
+
+/** WHO laboratory manual, 6th edition (2021): lower reference limits (5th centiles). */
+export const WHO_2021_SEMEN = { volumeMl: 1.4, concentration: 16, totalCount: 39, totalMotility: 42, progressive: 30, vitality: 54, normalForms: 4, ph: 7.2 } as const;
+
+export interface SemenInput {
+  volumeMl?: number | null; concentrationMPerMl?: number | null; totalMotilityPct?: number | null; progressivePct?: number | null;
+  morphologyNormalPct?: number | null; vitalityPct?: number | null; ph?: number | null; wbcMPerMl?: number | null;
+}
+
+/** Total count, findings below WHO 2021 limits and the descriptive diagnosis. */
+export function classifySemen(s: SemenInput) {
+  const L = WHO_2021_SEMEN;
+  const totalCount = s.volumeMl != null && s.concentrationMPerMl != null ? Math.round(s.volumeMl * s.concentrationMPerMl * 10) / 10 : null;
+  const findings: string[] = [];
+  if (s.concentrationMPerMl === 0) {
+    return { totalCount: 0, findings: ["No sperm seen"], terms: ["Azoospermia"], diagnosis: "Azoospermia", normal: false, leukocytospermia: (s.wbcMPerMl ?? 0) > 1 };
+  }
+  const low = (v: number | null | undefined, lim: number) => v != null && v < lim;
+  if (low(s.volumeMl, L.volumeMl)) findings.push(`Volume ${s.volumeMl} ml (< ${L.volumeMl})`);
+  const oligo = low(s.concentrationMPerMl, L.concentration) || low(totalCount, L.totalCount);
+  if (low(s.concentrationMPerMl, L.concentration)) findings.push(`Concentration ${s.concentrationMPerMl} M/ml (< ${L.concentration})`);
+  if (low(totalCount, L.totalCount)) findings.push(`Total count ${totalCount} M (< ${L.totalCount})`);
+  const astheno = low(s.progressivePct, L.progressive) || low(s.totalMotilityPct, L.totalMotility);
+  if (low(s.progressivePct, L.progressive)) findings.push(`Progressive motility ${s.progressivePct}% (< ${L.progressive})`);
+  if (low(s.totalMotilityPct, L.totalMotility)) findings.push(`Total motility ${s.totalMotilityPct}% (< ${L.totalMotility})`);
+  const terato = low(s.morphologyNormalPct, L.normalForms);
+  if (terato) findings.push(`Normal forms ${s.morphologyNormalPct}% (< ${L.normalForms})`);
+  if (low(s.vitalityPct, L.vitality)) findings.push(`Vitality ${s.vitalityPct}% (< ${L.vitality})`);
+  if (low(s.ph, L.ph)) findings.push(`pH ${s.ph} (< ${L.ph})`);
+  const leukocytospermia = s.wbcMPerMl != null && s.wbcMPerMl > 1;
+  if (leukocytospermia) findings.push(`Leukocytes ${s.wbcMPerMl} M/ml (> 1)`);
+  const terms: string[] = [];
+  if (s.concentrationMPerMl != null && s.concentrationMPerMl < 5) terms.push("Severe oligozoospermia");
+  else if (oligo) terms.push("Oligozoospermia");
+  if (astheno) terms.push("Asthenozoospermia");
+  if (terato) terms.push("Teratozoospermia");
+  const assessed = [s.concentrationMPerMl, s.progressivePct ?? s.totalMotilityPct, s.morphologyNormalPct].every((v) => v != null);
+  const diagnosis = terms.length ? (terms.length === 3 && !terms[0].startsWith("Severe") ? "Oligoasthenoteratozoospermia (OAT)" : terms.join(" + ")) : assessed ? "Normozoospermia" : "Incomplete analysis";
+  return { totalCount, findings, terms, diagnosis, normal: terms.length === 0 && assessed && findings.length === 0, leukocytospermia };
+}
+
+/**
+ * One follicle-tracking scan: count and leading follicle, trigger readiness and risk.
+ * OI / IUI: trigger when the lead follicle is ≥ 18 mm; > 3 follicles ≥ 14 mm risks
+ * multiples. IVF / ICSI: trigger when ≥ 3 follicles are ≥ 17 mm; ≥ 20 follicles ≥ 10 mm
+ * (or ≥ 25 in total) flags OHSS risk.
+ */
+export function follicleSummary(right: number[] | null | undefined, left: number[] | null | undefined, cycleType: string | null | undefined, endometriumMm?: number | null) {
+  const all = [...(right || []), ...(left || [])].filter((x) => typeof x === "number" && x > 0 && x < 60).sort((a, b) => b - a);
+  const lead = all[0] ?? null;
+  const atLeast = (mm: number) => all.filter((x) => x >= mm).length;
+  const ivf = isIvfCycle(cycleType);
+  const notes: { level: "INFO" | "WATCH" | "URGENT"; text: string }[] = [];
+  let triggerReady = false;
+  if (ivf) {
+    triggerReady = atLeast(17) >= 3;
+    if (triggerReady) notes.push({ level: "INFO", text: `${atLeast(17)} follicles ≥ 17 mm — consider trigger` });
+    if (atLeast(10) >= 20 || all.length >= 25) notes.push({ level: "URGENT", text: `${atLeast(10)} follicles ≥ 10 mm — high OHSS risk (consider agonist trigger / freeze-all)` });
+  } else if (cycleType) {
+    triggerReady = lead != null && lead >= 18;
+    if (triggerReady) notes.push({ level: "INFO", text: `Lead follicle ${lead} mm — consider trigger` });
+    if (atLeast(14) > 3) notes.push({ level: "URGENT", text: `${atLeast(14)} follicles ≥ 14 mm — risk of multiple pregnancy (consider cancelling or converting)` });
+    else if (atLeast(14) >= 2) notes.push({ level: "WATCH", text: `${atLeast(14)} follicles ≥ 14 mm — risk of twins${atLeast(14) === 3 ? " or triplets" : ""}; counsel` });
+  }
+  if (endometriumMm != null && endometriumMm < 7 && (triggerReady || lead != null && lead >= 14)) notes.push({ level: "WATCH", text: `Thin endometrium ${endometriumMm} mm` });
+  return { count: all.length, lead, atLeast10: atLeast(10), atLeast14: atLeast(14), atLeast17: atLeast(17), triggerReady, notes };
+}
+
+/** Parses follicle sizes typed as "18, 16 14" → [18, 16, 14]. */
+export function parseFollicles(text: string | null | undefined): number[] {
+  if (!text) return [];
+  return String(text).split(/[\s,;/]+/).map((x) => Number(x)).filter((x) => !isNaN(x) && x > 0 && x < 60).map((x) => Math.round(x * 10) / 10);
+}
+
+// ── ENT ─────────────────────────────────────────────────────────────────────────
+// Structured ENT examination, pure-tone audiometry with the WHO 2021 hearing
+// grades, tympanometry, and ENT clinic procedures.
+
+export const AUDIO_FREQUENCIES = [250, 500, 1000, 2000, 4000, 8000] as const;
+export const TYMPANOGRAM_TYPES = ["A", "As", "Ad", "B", "C"] as const;
+export const ENT_PROCEDURES = [
+  "Microsuction / aural toilet", "Ear syringing", "Foreign body removal — ear", "Foreign body removal — nose", "Foreign body removal — throat",
+  "Nasal packing (epistaxis)", "Nasal cautery (epistaxis)", "Myringotomy / grommet insertion", "Incision and drainage — peritonsillar abscess",
+  "Nasal endoscopy", "Flexible laryngoscopy", "Biopsy", "Other",
+] as const;
+
+/** WHO World Report on Hearing (2021) grades by better-ear 4-frequency average (0.5, 1, 2, 4 kHz). */
+export function hearingGrade(pta: number | null): string | null {
+  if (pta == null) return null;
+  if (pta < 20) return "Normal";
+  if (pta < 35) return "Mild";
+  if (pta < 50) return "Moderate";
+  if (pta < 65) return "Moderately severe";
+  if (pta < 80) return "Severe";
+  if (pta < 95) return "Profound";
+  return "Complete";
+}
+
+type Thresholds = Partial<Record<(typeof AUDIO_FREQUENCIES)[number] | string, number | null>>;
+const at = (t: Thresholds | null | undefined, f: number) => { const v = t?.[f] ?? t?.[String(f)]; return v == null || isNaN(Number(v)) ? null : Number(v); };
+
+/** Average of 0.5, 1, 2 and 4 kHz; null unless all four are present. */
+export function pureToneAverage(t: Thresholds | null | undefined): number | null {
+  const v = [500, 1000, 2000, 4000].map((f) => at(t, f));
+  if (v.some((x) => x == null)) return null;
+  return Math.round(((v as number[]).reduce((a, b) => a + b, 0) / 4) * 10) / 10;
+}
+
+/** One ear: PTA, WHO grade and type (conductive when the mean air–bone gap ≥ 15 dB; mixed if bone is also > 20). */
+export function analyseEar(air: Thresholds | null | undefined, bone: Thresholds | null | undefined) {
+  const pta = pureToneAverage(air);
+  const grade = hearingGrade(pta);
+  const gaps = [500, 1000, 2000, 4000].map((f) => { const a = at(air, f), b = at(bone, f); return a != null && b != null ? a - b : null; }).filter((x): x is number => x != null);
+  const meanGap = gaps.length ? Math.round((gaps.reduce((a, b) => a + b, 0) / gaps.length) * 10) / 10 : null;
+  const bonePta = pureToneAverage(bone);
+  let type: string | null = null;
+  if (pta != null) {
+    if (pta < 20) type = meanGap != null && meanGap >= 15 ? "Normal (air–bone gap present)" : "Normal";
+    else if (meanGap == null) type = "Hearing loss (bone conduction not tested)";
+    else if (meanGap >= 15) type = bonePta != null && bonePta > 20 ? "Mixed" : "Conductive";
+    else type = "Sensorineural";
+  }
+  return { pta, grade, meanAirBoneGap: meanGap, type };
+}
+
+/** Both ears and the better-ear grade used for disability / hearing-aid decisions. */
+export function analyseAudiogram(a: { rightAir?: Thresholds | null; rightBone?: Thresholds | null; leftAir?: Thresholds | null; leftBone?: Thresholds | null }) {
+  const right = analyseEar(a.rightAir, a.rightBone), left = analyseEar(a.leftAir, a.leftBone);
+  const better = right.pta != null && left.pta != null ? Math.min(right.pta, left.pta) : right.pta ?? left.pta;
+  const asymmetric = right.pta != null && left.pta != null && Math.abs(right.pta - left.pta) >= 15;
+  return { right, left, betterEarPta: better, betterEarGrade: hearingGrade(better), asymmetric };
+}
