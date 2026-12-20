@@ -193,12 +193,8 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
                 alt="Patient Signature"
                 style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
               />
-            ) : consent.captureMethod === "BIOMETRIC_THUMB" && consent.thumbprintImage ? (
-              <img
-                src={consent.thumbprintImage}
-                alt="Thumbprint"
-                style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", filter: "contrast(1.4)" }}
-              />
+            ) : consent.captureMethod === "BIOMETRIC_THUMB" ? (
+              <small>Fingerprint · {({SEALED:"Encrypted record",LEGACY:"Legacy record",CHECK_REQUIRED:"Review required"} as Record<string,string>)[(consent as any).fingerprintStatus] || "Unavailable"}<br/>{consent.id}</small>
             ) : (
               <span style={{ fontSize: "0.75rem", color: "#aaa" }}>Physical signature only</span>
             )}
