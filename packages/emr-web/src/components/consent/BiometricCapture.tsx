@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useCallback } from "react";
+import { captureThumbprint, SCANNER_NAMES, type ScannerKind } from "@/lib/fingerprintScanners";
 
 interface BiometricCaptureProps {
   onCapture: (dataUrl: string | null) => void;
@@ -7,57 +8,33 @@ interface BiometricCaptureProps {
 
 type Status = "idle" | "capturing" | "captured" | "error" | "unavailable";
 
-const MANTRA_API_URL = "http://127.0.0.1:8000/mfs100/capture";
 const TIMEOUT_MS = 15000;
 
 export default function BiometricCapture({ onCapture }: BiometricCaptureProps) {
   const [status, setStatus] = useState<Status>("idle");
   const [errorMsg, setErrorMsg] = useState("");
   const [preview, setPreview] = useState<string | null>(null);
+  const [scanner, setScanner] = useState<ScannerKind | null>(null);
 
+  // Either reader Horama owns — SecuGen Hamster Pro 20 or DigitalPersona U.are.U 4500 —
+  // through its maker's program on this computer (see lib/fingerprintScanners.ts).
   const handleCapture = useCallback(async () => {
     setStatus("capturing");
     setErrorMsg("");
     setPreview(null);
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-
     try {
-      const response = await fetch(MANTRA_API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ timeout: 10, quality: 60 }),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timer);
-
-      if (!response.ok) {
-        throw new Error(`Device returned HTTP ${response.status}`);
-      }
-
-      const data = await response.json();
-
-      // Mantra MFS100 returns BitmapData (WSQ) or ISOTemplate
-      // We convert to a displayable data URL
-      const imgBase64 = data.BitmapData || data.ISOTemplate;
-      if (!imgBase64) {
-        throw new Error("No fingerprint data received from device");
-      }
-
-      const dataUrl = `data:image/bmp;base64,${imgBase64}`;
-      setPreview(dataUrl);
+      const capture = await captureThumbprint({ timeoutMs: TIMEOUT_MS, license: process.env.NEXT_PUBLIC_SECUGEN_LICENSE || "" });
+      setPreview(capture.dataUrl);
+      setScanner(capture.scanner);
       setStatus("captured");
-      onCapture(dataUrl);
+      onCapture(capture.dataUrl);
     } catch (err: any) {
-      clearTimeout(timer);
-      if (err.name === "AbortError" || err.message?.includes("fetch")) {
+      if (err?.unavailable) {
         setStatus("unavailable");
-        setErrorMsg("Biometric reader not detected. Make sure the Mantra MFS100 is connected and the RD Service is running.");
+        setErrorMsg("No fingerprint reader found on this computer.");
       } else {
         setStatus("error");
-        setErrorMsg(err.message || "Capture failed");
+        setErrorMsg(err?.message || "Capture failed");
       }
       onCapture(null);
     }
@@ -67,6 +44,7 @@ export default function BiometricCapture({ onCapture }: BiometricCaptureProps) {
     setStatus("idle");
     setPreview(null);
     setErrorMsg("");
+    setScanner(null);
     onCapture(null);
   };
 
@@ -117,6 +95,11 @@ export default function BiometricCapture({ onCapture }: BiometricCaptureProps) {
             Please place thumb on the scanner...
           </span>
         )}
+        {status === "captured" && scanner && (
+          <span style={{ fontSize: "0.8rem", color: "#888", marginLeft: 4 }}>
+            {SCANNER_NAMES[scanner]}
+          </span>
+        )}
       </div>
 
       {/* Error message */}
@@ -134,9 +117,11 @@ export default function BiometricCapture({ onCapture }: BiometricCaptureProps) {
         >
           ⚠️ {errorMsg}
           {status === "unavailable" && (
-            <div style={{ marginTop: 6, color: "#888" }}>
-              💡 Tip: Install the{" "}
-              <strong>Mantra RD Service</strong> from the USB device CD or download from Mantra's website.
+            <div style={{ marginTop: 6, color: "#666" }}>
+              💡 Plug the reader in and make sure its program is installed and running on this computer:
+              <div style={{ marginTop: 4 }}>• <strong>SecuGen Hamster Pro 20</strong> — SecuGen WebAPI (webapi.secugen.com)</div>
+              <div>• <strong>DigitalPersona U.are.U 4500</strong> — HID Authentication Device Client (formerly Lite Client)</div>
+              <div style={{ marginTop: 4 }}>If the browser asks to allow access to devices on this computer, choose Allow. Otherwise use paper consent.</div>
             </div>
           )}
         </div>
