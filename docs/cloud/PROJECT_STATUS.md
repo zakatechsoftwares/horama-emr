@@ -2,6 +2,59 @@
 
 Updated 19 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 20 Dec 2026, afternoon — Claude, four specialty modules on Sample Specialist Hospital
+
+The owner asked for ICU/HDU, Dialysis, Fertility clinic and ENT. Choices:
+- **Rollout:** sample first; Horama and Cloud only after owner approval.
+- **Scope:** core clinical workflow.
+- **Cloud plans:** ICU, Dialysis and Fertility are Premium; ENT is Standard.
+
+All four are on `sample` with new tables only. Each has its own test in `postnatal-consent.yml`, and CI passed. Sample deploys succeeded and each Prisma migration was applied.
+
+| Module | PR → `sample` | Migration | Test |
+| --- | --- | --- | --- |
+| ICU / HDU | #122 (`0403038`) | `20261220140000_icu_hdu` | `tests/icu.cjs` |
+| Dialysis | #123 (`b5f8060`) | `20261220160000_dialysis` | `tests/dialysis.cjs` |
+| Fertility clinic | #124 (`96db3a0`) | `20261220180000_fertility` | `tests/fertility.cjs` |
+| ENT clinic | #125 (`42711b1`) | `20261220200000_ent` | `tests/ent.cjs` |
+
+**What each module does:**
+- **ICU / HDU:**
+  - A doctor moves an admitted patient into ICU or HDU. This creates an `IcuStay`; the ward, bed and bed charge are unchanged.
+  - Hourly chart: vitals, automatic MAP, GCS (including T when intubated), pupils, RASS, oxygen or ventilator settings, intake and output.
+  - Running fluid balance, infusions (start, change rate, stop) and a daily SOFA score (Vincent 1996, SI units).
+  - Urgent alerts page the doctors: MAP < 65, SBP < 90, HR > 130 or < 40, SpO₂ < 90, RR > 35 or < 8, GCS drop ≥ 2, glucose < 4, temperature ≥ 39.5 or < 35.
+- **Dialysis:**
+  - A doctor sets up the patient's dialysis profile: indication, dry weight, access, HBsAg/HCV/HIV and standing prescription.
+  - Machines are marked general, Hepatitis B or Hepatitis C. A mismatch with the patient's HBsAg status is blocked; an HCV mismatch only warns.
+  - Sessions record pre-dialysis checks, weight gain since the last session, checks during dialysis, and post values. URR and spKt/V (Daugirdas II) are judged against the KDOQI targets.
+  - Doctors are paged for SBP < 90, pulse > 130 or < 45, chest pain, arrhythmia or seizure.
+- **Fertility:**
+  - Couple record: the woman, plus her partner as a registered patient or by name. History, work-up and diagnosis.
+  - Semen analysis is classified against the WHO 2021 lower reference limits.
+  - Cycle types: natural, OI, IUI, IVF, ICSI and FET.
+  - Follicle scans have a growth chart and flag trigger readiness, multiple-pregnancy risk and OHSS risk.
+  - Each cycle records trigger, IUI or egg collection, transfer, βhCG and outcome. A clinical pregnancy marks the couple PREGNANT.
+- **ENT:**
+  - Structured ear, nose, throat and neck examination, with tuning forks and Brodsky tonsil grade.
+  - Pure-tone audiogram with chart and tympanometry. Each ear gets a WHO 2021 grade and is classed as conductive, sensorineural or mixed; asymmetry is flagged.
+  - Clinic procedures.
+
+**Shared pieces:**
+- Calculations live in `@emr/shared`.
+- Dialysis and ENT can bill a service through the new `lib/serviceCharge.ts`. It charges the admission's invoice, otherwise today's visit invoice, otherwise records "not billed — bill at the cashier".
+
+**Access:** nurses and doctors get menu items. Starting or ending ICU stays, SOFA, dialysis profiles, fertility couples and cycles, ENT examinations and procedures are doctor-only. Audiograms and semen analysis can also be entered by nurses; semen analysis also by lab staff, through the API only, with no lab screen yet.
+
+**Not done yet:**
+- No browser walkthrough.
+- Not on client-horama or saas-platform.
+- **To port to Cloud, ChatGPT/Claude will need:**
+  - Cloud SQL migrations for the 15 new tables, with RLS like the other `cloud_emr` tables.
+  - API role grants.
+  - Plan tiers in `planModules`: `/icu`, `/dialysis` and `/fertility` at tier 3; `/ent` at tier 2.
+  - Cherry-picks of #122–#125.
+
 ## 20 Dec 2026, early — Claude, MEOWS and discharge summary QR (live Horama and Cloud staging)
 
 Owner request; approved for live Horama and Cloud.
