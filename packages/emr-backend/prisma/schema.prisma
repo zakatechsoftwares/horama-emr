@@ -123,6 +123,9 @@ model User {
   neonatalObsRecorded              NeonatalObservation[] @relation("neonatalObsRecordedBy")
   dialysisProfilesUpdated          DialysisProfile[]     @relation("dialysisProfileUpdatedBy")
   fertilityCouplesCreated          FertilityCouple[]     @relation("fertilityCoupleCreatedBy")
+  entAssessmentsRecorded           EntAssessment[]       @relation("entAssessmentRecordedBy")
+  audiogramsRecorded               Audiogram[]           @relation("audiogramRecordedBy")
+  entProceduresPerformed           EntProcedure[]        @relation("entProcedurePerformedBy")
   semenAnalysesReported            SemenAnalysis[]       @relation("semenAnalysisReportedBy")
   fertilityCyclesCreated           FertilityCycle[]      @relation("fertilityCycleCreatedBy")
   follicleScansRecorded            FollicleScan[]        @relation("follicleScanRecordedBy")
@@ -230,6 +233,9 @@ model Patient {
   fertilityAsFemale     FertilityCouple[]          @relation("fertilityFemale")
   fertilityAsMale       FertilityCouple[]          @relation("fertilityMale")
   semenAnalyses         SemenAnalysis[]            @relation("semenAnalysisPatient")
+  entAssessments        EntAssessment[]
+  audiograms            Audiogram[]
+  entProcedures         EntProcedure[]
   dialysisSessions      DialysisSession[]
   deathCertificates     DeathCertificate[]         @relation("patientDeathCertificates")
 
@@ -3130,4 +3136,71 @@ model FollicleScan {
 
   @@index([cycleId, scannedAt])
   @@map("follicle_scans")
+}
+
+// ENT clinic: structured ear / nose / throat / neck examination, pure-tone
+// audiograms (thresholds in dB HL as JSON keyed by frequency) with tympanometry,
+// and clinic procedures.
+model EntAssessment {
+  id            String   @id @default(uuid())
+  patientId     String
+  assessedAt    DateTime @default(now())
+  complaint     String?
+  history       String?
+  ears          Json?    // { right: {...}, left: {...}, rinneRight, rinneLeft, weber }
+  nose          Json?
+  throat        Json?
+  neck          Json?
+  diagnosis     String?
+  plan          String?
+  recordedById  String
+  patient       Patient  @relation(fields: [patientId], references: [id])
+  recordedBy    User     @relation("entAssessmentRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([patientId, assessedAt])
+  @@map("ent_assessments")
+}
+
+model Audiogram {
+  id              String   @id @default(uuid())
+  patientId       String
+  testedAt        DateTime @default(now())
+  rightAir        Json?
+  rightBone       Json?
+  leftAir         Json?
+  leftBone        Json?
+  tympRight       String?  // A, As, Ad, B, C
+  tympLeft        String?
+  rightPta        Float?
+  leftPta         Float?
+  betterEarGrade  String?
+  summary         Json?
+  notes           String?
+  recordedById    String
+  patient         Patient  @relation(fields: [patientId], references: [id])
+  recordedBy      User     @relation("audiogramRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([patientId, testedAt])
+  @@map("audiograms")
+}
+
+model EntProcedure {
+  id             String   @id @default(uuid())
+  patientId      String
+  performedAt    DateTime @default(now())
+  procedure      String
+  side           String?  // Right, Left, Bilateral
+  anaesthesia    String?  // None, Topical, Local, General
+  findings       String?
+  complications  String?
+  notes          String?
+  serviceId      String?
+  invoiceLineId  String?
+  billingNote    String?
+  performedById  String
+  patient        Patient  @relation(fields: [patientId], references: [id])
+  performedBy    User     @relation("entProcedurePerformedBy", fields: [performedById], references: [id])
+
+  @@index([patientId, performedAt])
+  @@map("ent_procedures")
 }
