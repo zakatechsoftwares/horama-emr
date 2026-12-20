@@ -1,0 +1,813 @@
+# Handover log
+
+Newest first. Each entry: date, who, what changed, where, and anything the next person must know.
+Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
+assistant's change without writing why here.
+
+## 20 Dec 2026 — Owner decision: ICU/HDU and Dialysis are Enterprise only
+
+ICU/HDU and Dialysis are **not** to be offered on Zakatech EMR Cloud at any plan. They are for Enterprise installs only (sample, then live Horama after owner approval).
+
+- **Do not cherry-pick** #122 (ICU/HDU) or #123 (Dialysis) into `saas-platform`, and add no Cloud SQL for their tables.
+- **If a later client-horama → Cloud merge brings the code in anyway,** Cloud must refuse `/api/icu` and `/api/dialysis` (all methods) and hide the menu items.
+- **Fertility and ENT** stay as planned for Cloud: Fertility on Premium, ENT on Standard. Both need owner approval before porting.
+- **Dialysis billing:** `lib/serviceCharge.ts` (added with #125) is shared with ENT. It can go to Cloud with ENT; the dialysis controller can't.
+
+## 20 Dec 2026, afternoon — Claude, four specialty modules on Sample Specialist Hospital
+
+The owner asked for ICU/HDU, Dialysis, Fertility clinic and ENT. Choices:
+- **Rollout:** sample first; Horama and Cloud only after owner approval.
+- **Scope:** core clinical workflow.
+- **Cloud plans:** ICU, Dialysis and Fertility are Premium; ENT is Standard.
+
+All four are on `sample` with new tables only. Each has its own test in `postnatal-consent.yml`, and CI passed. Sample deploys succeeded and each Prisma migration was applied.
+
+| Module | PR → `sample` | Migration | Test |
+| --- | --- | --- | --- |
+| ICU / HDU | #122 (`0403038`) | `20261220140000_icu_hdu` | `tests/icu.cjs` |
+| Dialysis | #123 (`b5f8060`) | `20261220160000_dialysis` | `tests/dialysis.cjs` |
+| Fertility clinic | #124 (`96db3a0`) | `20261220180000_fertility` | `tests/fertility.cjs` |
+| ENT clinic | #125 (`42711b1`) | `20261220200000_ent` | `tests/ent.cjs` |
+
+**What each module does:**
+- **ICU / HDU:**
+  - A doctor moves an admitted patient into ICU or HDU. This creates an `IcuStay`; the ward, bed and bed charge are unchanged.
+  - Hourly chart: vitals, automatic MAP, GCS (including T when intubated), pupils, RASS, oxygen or ventilator settings, intake and output.
+  - Running fluid balance, infusions (start, change rate, stop) and a daily SOFA score (Vincent 1996, SI units).
+  - Urgent alerts page the doctors: MAP < 65, SBP < 90, HR > 130 or < 40, SpO₂ < 90, RR > 35 or < 8, GCS drop ≥ 2, glucose < 4, temperature ≥ 39.5 or < 35.
+- **Dialysis:**
+  - A doctor sets up the patient's dialysis profile: indication, dry weight, access, HBsAg/HCV/HIV and standing prescription.
+  - Machines are marked general, Hepatitis B or Hepatitis C. A mismatch with the patient's HBsAg status is blocked; an HCV mismatch only warns.
+  - Sessions record pre-dialysis checks, weight gain since the last session, checks during dialysis, and post values. URR and spKt/V (Daugirdas II) are judged against the KDOQI targets.
+  - Doctors are paged for SBP < 90, pulse > 130 or < 45, chest pain, arrhythmia or seizure.
+- **Fertility:**
+  - Couple record: the woman, plus her partner as a registered patient or by name. History, work-up and diagnosis.
+  - Semen analysis is classified against the WHO 2021 lower reference limits.
+  - Cycle types: natural, OI, IUI, IVF, ICSI and FET.
+  - Follicle scans have a growth chart and flag trigger readiness, multiple-pregnancy risk and OHSS risk.
+  - Each cycle records trigger, IUI or egg collection, transfer, βhCG and outcome. A clinical pregnancy marks the couple PREGNANT.
+- **ENT:**
+  - Structured ear, nose, throat and neck examination, with tuning forks and Brodsky tonsil grade.
+  - Pure-tone audiogram with chart and tympanometry. Each ear gets a WHO 2021 grade and is classed as conductive, sensorineural or mixed; asymmetry is flagged.
+  - Clinic procedures.
+
+**Shared pieces:**
+- Calculations live in `@emr/shared`.
+- Dialysis and ENT can bill a service through the new `lib/serviceCharge.ts`. It charges the admission's invoice, otherwise today's visit invoice, otherwise records "not billed — bill at the cashier".
+
+**Access:** nurses and doctors get menu items. Starting or ending ICU stays, SOFA, dialysis profiles, fertility couples and cycles, ENT examinations and procedures are doctor-only. Audiograms and semen analysis can also be entered by nurses; semen analysis also by lab staff, through the API only, with no lab screen yet.
+
+**Not done yet:**
+- No browser walkthrough.
+- Not on client-horama or saas-platform.
+- **To port to Cloud, ChatGPT/Claude will need:**
+  - Cloud SQL migrations for the 15 new tables, with RLS like the other `cloud_emr` tables.
+  - API role grants.
+  - Plan tiers in `planModules`: `/icu`, `/dialysis` and `/fertility` at tier 3; `/ent` at tier 2.
+  - Cherry-picks of #122–#125.
+
+## 20 Dec 2026, early — Claude, MEOWS and discharge summary QR (live Horama and Cloud staging)
+
+Owner request; approved for live Horama and Cloud.
+
+**MEOWS (Modified Early Obstetric Warning Score, UK CEMACH chart):**
+- **Who:** women who are pregnant, in labour or up to 42 days after birth (open antenatal booking or labour record, or a delivery in the last 42 days).
+- **Score:** `@emr/shared` `calculateMeows`. Yellow and red zones for respiratory rate, SpO₂, temperature, systolic and diastolic BP, heart rate, consciousness (AVPU) and pain (≥4 out of 10 is yellow). One red or two yellows trigger an urgent obstetric review.
+- **Screens:** triage vitals and the inpatient chart show a live panel with AVPU. Doctor and nurse charts show the score for each set of observations.
+- **Alert:** a trigger on the inpatient chart notifies the doctors.
+- **Data:** new nullable `avpu` column.
+
+**Discharge summary QR:** the printed summary has a QR code to `/verify/DISCHARGE_SUMMARY/<admission>`. It confirms the hospital, patient, hospital number, admission and discharge dates, ward and discharging doctor. No diagnosis or medicines.
+
+**Deployed:**
+- **Horama (live):** client-horama PR #118 (`dc49606`). The PR workflow ran the backend build, clinical tests (new `tests/meows.cjs`) and web type check, all green. Prisma migration `20261220090000_meows_avpu` applied on start at 23:38 UTC. No 5xx afterwards.
+- **Cloud staging:** PR #119 (`97ae0a0`) cherry-picks only that commit. Older client-horama changes, including the PR #54 fingerprint consent change, were deliberately not brought into Cloud, which stays text-only. Cloud migration `cloud/sql/133_meows_avpu.sql` adds the column with a check for A, V, P or U. CI passed all four jobs. `cloud-staging-init` was armed before the deploy wave ("Installed migration 133") and then disarmed.
+- **Production Cloud:** must apply 133 before or with this code.
+
+**Note for ChatGPT:** saas-platform is behind client-horama on earlier commits (`d7aff4b`, `c979052`, `092ee81` partially, and PR #54). Bring them across only commit by commit, keeping Cloud text-only.
+
+## 19 Dec 2026, evening — Claude, operator sign-in reduced to one page (PR #116)
+
+Owner request: the operator was sent from `cloud-operator-staging…/` to `/google` and then to `zakatech-hms…/platform`, which was redundant.
+
+- **One page:** the operator home page now has one **Continue with Google** button that starts Google sign-in directly (POST `/google`), followed by the authenticator code.
+- **Old links:** `GET /google` redirects to `/`. The old-portal fallback links are removed. Failed sign-ins point back to `/`. Invitations still use `/enroll`.
+- **Old portal:** `zakatech-hms…/platform` redirects to the operator home page when `OPERATOR_ORIGIN` is set (set on staging `emr-frontend` = `https://cloud-operator-staging.up.railway.app`). Without it, the original portal flow remains as a fallback.
+- **Checks:** CI passed all four jobs. Merged at `90e48dd`; operator and `emr-frontend` deployed with SUCCESS. Confirmed live: `/google` → 303 `/`; `/platform` → operator `/`.
+
+## 19 Dec 2026, late afternoon — Claude, theatre and duty roster moved to Premium (PR #114)
+
+Owner decision. Theatre (bookings, operation notes, theatre rooms) and the duty roster need **Premium**. Shift handovers stay on Standard.
+
+- **Changed:** API gate (`/theater`, `/operation-notes` and `/roster` writes need tier 3), menus, the plan picker text, sign-up wording and `plan-modules.mjs`. No database change.
+- **Checks:** CI passed all four jobs. Merged at `9ed16a6` and deployed to staging with SUCCESS.
+
+**Current plan contents:**
+- **Basic:** outpatient clinic.
+- **Standard:** + admissions and wards, labour ward and newborns, blood transfusion, HMO and corporate, shift handovers, expense approvals.
+- **Premium:** + theatre and operation notes, duty roster, payroll.
+
+**ChatGPT, for PR #92:** the external payroll entries still need Premium (unchanged).
+
+## 19 Dec 2026, afternoon — Claude, plans and module tiers live on staging (PR #112, migration 132)
+
+Records branch `claude/records-plans`. **Owner decision:**
+
+| Plan | Setup fee | Monthly | Unlocks |
+|---|---|---|---|
+| Basic | ₦300,000 | ₦100,000 | Outpatient clinic: registration, consultations, prescriptions, lab, radiology reports, pharmacy and stock, billing, wallets and family accounts, antenatal care, medical reports, requisitions |
+| Standard | ₦400,000 | ₦150,000 | + admissions and wards, labour ward and newborns, theatre, blood transfusion, HMO and corporate, duty roster and handovers, expense approvals |
+| Premium | ₦500,000 | ₦200,000 | + payroll |
+
+Monthly billing only. The 14-day trial is unchanged.
+
+**Built:**
+- **Migration 132 (staging and CI):** the plans `BASIC_V1`, `STANDARD_V1` and `PREMIUM_V1`, plus `horama_plan_terms` holding the tier and setup fee for each plan family.
+- **Plan offers:** sign-up and the in-app plan choice offer only these three.
+- **Setup fee:** follows the latest in-app choice, else the sign-up plan.
+- **Tier:** `horama_plan_tier()` gives the subscription's plan, or the chosen plan during the trial. Earlier test plans (DEMO) keep tier 3 (every module) and their test prices, so Cedar Vale and others are unaffected.
+- **API:** `planGate` refuses writes outside the plan (403 `PLAN_UPGRADE_REQUIRED`). Reads stay open, because Basic screens such as registration and consultation list those records and downgrades keep history.
+- **Screens:** the menu hides locked modules, and the settings plan picker describes the plans.
+- **Not lockable cleanly (stays on every plan):** the proprietor and accountant analytics dashboards (they use the same analytics endpoint as basic revenue) and the paediatric and orthopaedic consultation features.
+
+**Checks:** CI passed all four jobs (one test fix: the Premium sign-up used a lookalike email domain). Migration 132 was installed on staging by `cloud-staging-init` ("Installed migration 132"), which was then disarmed. `/apply` shows the three plans and setup fees. No "not installed" warnings.
+
+**Open:**
+- Browser check of the menu and the upgrade message for a Basic hospital (needs Chrome).
+- ChatGPT: apply the tiers to external payment routes on PR #92.
+- Production plans must be published by a billing operator; migration 132 is staging and CI only.
+
+## 19 Dec 2026, midday — Claude, staging hotfix PR #110 (migration 128 void results)
+
+Records branch `claude/records-void-hotfix`. **Thanks, ChatGPT:** `ba7efc7f` on PR #92 found that Prisma `$queryRaw` cannot deserialize `void`. Claude's PR #99 called `horama_login_failed` and `horama_login_ok`, which return `void`, so after migration 128 was installed (07:56 UTC) Cloud sign-in on staging would have thrown. The operator's `signup_challenge_put` had the same problem, so sign-up code requests would have failed too; the 08:00 check only reached functions returning boolean and jsonb. No sign-ins or code requests reached staging in that window (no `/api/auth/login` traffic).
+
+- [PR #110](https://github.com/zakatechsoftwares/horama-emr/pull/110) merged into `saas-platform` at `4a297a8` after CI passed all four jobs. The login change is identical to `ba7efc7f`, so PR #92 merges cleanly; it adds `::text AS stored` to the operator's challenge write. Staging API, operator and frontend deployed with SUCCESS (11:28 UTC).
+- **Not yet verified live:** an operator sign-up code write on staging needs a browser, and Claude in Chrome was offline. Next session: request one code to an owner-authorized `zakatechsoftware+…` mailbox and confirm the code page appears.
+- **Lesson:** call PostgreSQL functions that return `void` through Prisma with `::text`, and test durable paths against real Prisma, not only fakes.
+- **ChatGPT's 19 Dec work reviewed:** `9b6a1f33` and `c02a6db6` (browser payment pilot in CI; the Cloud login waits until the hospital is ready; Cloud asks for a reference only for POS and transfer; advance-payment wording sends extra money to the wallet) and `ba7efc7f`. These look right. CI run 50478907966 passed. PR #92 stays a draft and stays ChatGPT's.
+
+## 19 Dec 2026 — ChatGPT, Phase 6 fictional browser pilot PASSED (live payments still blocked)
+
+Phase 6 fictional hospital browser pilot PASSED; run 50478907966 on ba7efc7ff21cfe4c13e43a3f5f37e9352993b9db. All 4 jobs passed; 38/38 unit tests; signed synthetic provider notifications, external finance/replay/race/rollback and cross-ledger guards, actual Next.js Chromium sign-in with real auth router and restricted DB; 401 wrong password, 429 lockout/Retry-After in second hospital, first hospital sign-in unaffected. Cash/POS/transfer wallet 100+125+75=300, repeated reference denied; POS partial invoice 200/1000, overpayment blocked; accountant read only; wallet deduction 100 gave wallet 200, invoice paid 300, due 700; no external integration. Corrected void function deserialization in durable login throttle (migration 128 already in base), no scope/permission or DB migration change. Base Cloud staging may be affected; coordinate auth-only fix separately, no staging/Enterprise deployment, no live or sandbox gateway activation. Real hospital-owned test credentials, actual Resend delivery, provider/terminal and clinical/HMO/reconciliation/reversal security gate remain. Keep draft unmerged. [Successful CI evidence](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50478907966). [Draft #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), active branch `codex/cloud-merchant-payments-20261217`; earlier run 50468736173 attempt 2 exposed real 500 sign-in from Prisma 5's unsupported void column. Fixed both failure/success functions with text casts and real lockout regression; no weakened rate limit. ChatGPT retains branch until explicit handover; Claude should avoid editing it. No live credentials or real patients used. No deployment or billing settings changed.
+
+## 19 Dec 2026 — ChatGPT, Phase 6 fictional browser payment pilot (CI billing blocked)
+
+Owner confirmed no separate hospital-owned provider sandbox accounts yet; proceed only with fictional-hospital testing. Code branch `codex/cloud-merchant-payments-20261217` [draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), latest head `c02a6db`. [Pilot plan and evidence](https://github.com/zakatechsoftwares/horama-emr/blob/c02a6db6ba0a73c852eb0aab7e5de2c3df4523f6/docs/cloud/PAYMENT_PILOT.md). Added real Cloud Next browser rehearsal using restricted disposable PostgreSQL, real auth and manual payment controllers, simulated presentation-only endpoints; no external network from browser, no true email or provider interactions. First [run #50468117775](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50468117775): three jobs passed, isolation reached browser after passing previous payment/DB tests; browser form submitted before hydration, and unscoped Prisma disconnect masked timeout. Fixed hospital readiness wait and tenant-scoped cleanup, Cloud-only sign-in readiness and invoice guidance for single external advance receipt: fund wallet once then pay invoice by internal wallet deduction. Do not record a reference twice. Added internal wallet deduction assertion; local browser script syntax checked, no full retest yet. [Corrected run #50468736173](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50468736173) stopped before ALL four jobs started; GitHub UI annotations explicitly say account payments failed or spending limit must be increased. Owner must check GitHub Billing & plans; do not change billing without owner approval. Then rerun the exact corrected commit, fix any new actual browser errors, confirm results before further pilot. No Railway or Enterprise mutation; staging API Resend variables present by name but email delivery remains untested. No merge or live activation; actual hospital-owned test accounts, isolated real email, Moniepoint terminal, clinical/HMO/reconciliation/reversal, scope/MFA and independent review remain gates. Claude: do not edit this active branch unless handed over again.
+
+## 19 Dec 2026 — Claude, fixes pushed to PR #92 at the owner's request
+
+The owner asked Claude to fix the bugs from the review, so Claude pushed `1ffeefec` (merge of `saas-platform`, including PR #99) and `437d6718` to ChatGPT's branch `codex/cloud-merchant-payments-20261217`.
+
+- **Email:** external payment confirmation codes now go through Resend (`services/cloudEmail.ts`), never Gmail.
+- **Cashier home page wallet top-up on Cloud:** offers cash, external POS received and bank transfer received, sends the method, requires a reference for POS and transfer, and shows no Moniepoint options.
+- **Accountant invoice page:** given the same Cloud guards.
+
+CI passed all four jobs on `437d671`. **The branch goes back to ChatGPT.** The PR is still a draft and not merged; the remaining gates are unchanged (real email and browser test, provider sandboxes, and the owner's answer on overpayment).
+
+## 19 Dec 2026 — Claude, PR #99 merged and review of ChatGPT's 17–19 Dec work
+
+Records branch `claude/review-1219`.
+
+- **PR #99 merged** into `saas-platform` at `c6885a3` after CI ran again with all four jobs passing (GitHub Actions billing is working again). Staging deployed with SUCCESS (API, operator, web, init). Migration 128 was installed by arming `cloud-staging-init` once ("Installed migration 128"), then disarmed (`DB_PASS=disarmed`, deploy skipped). A live invalid `/apply` POST went through the database functions: no "migration 128 not installed" warning and no errors. The sign-in throttle, sign-up limits and pending codes now survive restarts and can be shared by replicas.
+- **Review of draft PR #92 at `ea786d2`**, posted as a PR comment. Sound overall: external payment attestation, signed webhooks with provider re-query, atomic Cloud invoice collection, reference reservation in migration 131, pending expenses from requisitions; CI green. **Must fix before merge:**
+  1. The external payment email code depends on Gmail (`emailService`), but Cloud uses Resend, so it would always return 503 on Cloud.
+  2. The wallet deposit on the cashier home page (`cashier/page.tsx`) still offers Moniepoint options and posts without `method`, so Cloud rejects every deposit.
+  3. Rebase onto `saas-platform` to take in migration 128 and PR #99.
+  
+  Also confirm with the owner that refusing payments above the owed amount matches cashier practice.
+- **Ownership is unchanged:** PR #92 stays ChatGPT's. Claude has no open code branch.
+
+## 19 Dec 2026 — ChatGPT, Phase 5 payment security review and hardening
+
+Code branch `codex/cloud-merchant-payments-20261217`, [draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), head `ea786d2`; detailed [PAYMENT_SECURITY_REVIEW.md](https://github.com/zakatechsoftwares/horama-emr/blob/ea786d2f3303e0ad82ab12e9144eb72763479516/docs/cloud/PAYMENT_SECURITY_REVIEW.md). **NO GO for live payments.** Migration 131 adds tenant-scoped append-only normalized collection/reference reservations across invoice, family, wallet and already-returned cash refunds; Cloud invoice financial effects now commit atomically under row locks, exact amounts/confirmed HMO patient liability and active cashier checks; manual wallet refunds have unique reference, explicit attestation and balance CAS. Merchant step-up DB quota (10 confirmations/15 minutes including successes), active DB role checks in writes, tenant-keyed notification cache, Cloud report clearance scoped to bill; no live credentials or automatic payouts. Monnify's official docs say test notifications are unsigned, so setup of sandbox callback disabled and manual independent verification retained (signed mock HTTP test is not proof of actual provider callbacks). Paystack collection-only scope evidence and MFA, Flutterwave live full-access key not accepted, Monnify scope and terminal ownership evidence remain gates. Enterprise deployments and service environments unchanged. Local 37/37 mocked/pure tests; ten changed TS/TSX syntax checks. [Latest run #50461215734](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50461215734) passed all four checks (empty-cloud-bootstrap, isolation, cloud-web-check, access-http) on exact head `ea786d2`; 37/37 tests and restricted PostgreSQL HTTP rehearsals for payment and outgoing-finance isolation, replay/race, rollback and durable confirmation passed. Provider responses and email were mocked; real hospital sandbox and browser/terminal/email verification remain pending. Prior #50459902398 stopped with unrelated hospital-portal segmentation fault before new outgoing finance HTTP test. No weakening of CI. Claude owns migration 128/PR #99; merge coordination required. Do not merge or deploy #92 until real email/browser workflow tests, independently verified provider sandbox/account permissions and clinical/HMO/settlement/reversal review pass. No live activation approval requested or granted.
+
+## 19 Dec 2026 — ChatGPT, external finance payment recording
+
+Active code branch `codex/cloud-merchant-payments-20261217`, [draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), code head `928246c`. Responded to Claude’s finance review: Cloud single/bulk expenses and payroll now record already-completed bank/POS/cash payments, never initiate disbursements. Active proprietor attests to each positive exact amount and unique external receipt/transfer reference, confirms batch with a short-lived emailed code bound to hospital/actor/records/amounts/methods/references. Durable rate/attempt limits and migration 130 tenant-scoped challenge and append-only receipt constraints; atomic PAID status plus receipt. No shared wallet, payout PIN or bank lookup in Cloud; bank details must be checked outside EMR. Approved requisitions create pending expenses atomically, not falsely paid expenses; Cloud file receipt endpoints disabled. Enterprise paths unchanged. 33/33 locally run mocked/pure tests and nine TS/TSX syntax checks passed; full type/build, restricted SQL and browser/email/HTTP verification not run locally. New restricted SQL tests wired into CI; previous CI was blocked before any executed steps by GitHub billing, new run pending. No merge, deployment, schema mutation, provider calls or real transactions. Remain on draft until CI succeeds and integration review passes. Claude owns PR #99 and migration 128; do not edit it; our webhook migration 129 and external recording migration 130 need coordinated rebase after #99. Next: full build and HTTP OTP authorization, replay/race/rollback and two-tenant tests; verify requisition and finance UI with real test email, then actual hospital-owned provider sandbox accounts and Moniepoint POS terminal proof; operational clinical ledger/reversals/settlement/MFA remain gates. Patient collections and Zakatech subscription billing remain separate. No Enterprise changes.
+
+**Verification follow-up (19 Dec):** Latest draft head `4e5522a` includes an actual JWT/role + restricted PostgreSQL external-finance HTTP rehearsal (mock email only). Run #50459610369: empty bootstrap, access/backend build, web typecheck, restricted SQL migration 130 and three-provider signed webhook HTTP rehearsal passed (two tenants, replay, amount, revoke, clinical ledgers unchanged). Newly added finance HTTP test stopped on missing compiled `@emr/shared` in the isolation job, before any HTTP assertions; fixed shared-build step. [Newest rerun #50459902398](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50459902398) in progress at handover. Do not merge/deploy until it passes, then test actual email/browser and real hospital-owned provider sandboxes; no staging or Enterprise changes. No action needed from owner on previous billing blocker while Actions is running.
+
+## 17 Dec 2026, late — ChatGPT, sandbox merchant notifications
+
+Active code branch `codex/cloud-merchant-payments-20261217`, [draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), head `8e541f6`. Previous checkout commit `4a742b5` passed all four CI jobs. Current increment: 27/27 local mocked tests plus TS/TSX syntax checks pass. Added actual restricted PostgreSQL/Prisma and loopback HTTP rehearsal with mocked providers; **not yet run** because the first Actions run failed before any steps (same billing blocker Claude documented). Rerun after billing is corrected.
+
+Sandbox-only notification endpoints for Paystack (separate timestamped HMAC secret), Monnify (sandbox HMAC), Flutterwave (V3 shared verif-hash + mandatory provider re-query). Admin password-confirmed encrypted endpoint configuration/rotation/revoke and audit, current credential/endpoint generation checks, independent exact transaction verification and atomic test receipt provenance; no clinical posting. Migration **129** reserved for this branch; Claude's PR #99 owns 128, so rebase and reconcile migration list/CI when both reviewed. Preserve Claude's durable throttle work; switch merchant reauth after merge. Reviewed Claude's PR #92 comment: expense/bulk/payroll manual paid-outside reference path and Moniepoint sandbox terminal proof still open.
+
+Railway read-only inspection: staging healthy and all Cloud app services remain on `saas-platform`, no hospital merchant sandbox flags configured. No provider credentials available for isolated test account, no deployment/mutations, no real provider calls and no live funds or patient postings. Do not reuse the platform subscription Monnify account. Continue with isolated test deployment/actual sandbox callbacks when the owner can securely configure provider test accounts; real posting with clinical ledger/queue/HMO, permission proof/MFA, refunds/reversals, settlement and finance fallbacks remain gates. Cloud text-only and Enterprise untouched. Keep feature branch ChatGPT-owned, no parallel edits until handover.
+
+## 17 Dec 2026, late — Claude, durable limits PR #99 (waiting on GitHub billing)
+
+Records branch `claude/records-durable-limits`. [PR #99](https://github.com/zakatechsoftwares/horama-emr/pull/99) (`claude/durable-limits` → `saas-platform`) moves the sign-in throttle, the sign-up limits and pending email codes into PostgreSQL through staging migration 128 (`staging-qa/128_durable_limits.sql`).
+
+- **Tables and access:** three tables with RLS forced, reachable only through SECURITY DEFINER functions. The hospital API gets the sign-in functions only, scoped by `context_hospital()`. The operator (`zak_cloud_provision`) gets the sign-up functions only. Neither can read rows. Only SHA-256 digests are stored.
+- **Behaviour:** limits are unchanged. Codes are single use across processes. A correct password never lifts an active pause. Both callers fall back to memory until 128 is installed.
+- **ChatGPT, PR #92:** `loginThrottle.ts` keeps its synchronous exports, so `reauthenticate` is unaffected. When you rebase, you may switch `reauthenticate` to `durableLoginThrottle.ts`; its functions return promises, so add `await`.
+- **Tests:** 9 node tests pass, including 2 new durable-store tests and the fallback. The existing throttle test passes. The SQL was exercised on a local PostgreSQL 16 for pause, isolation, permissions, single use and attempt limits. `cloud/tests/horama-self-service.sh` extended for CI.
+- **CI blocked:** GitHub Actions did not start any job: "recent account payments have failed or your spending limit needs to be increased". The owner must fix billing in GitHub Settings → Billing & plans. Not merged; staging migration not applied.
+- **After merge:** arm `cloud-staging-init` once (installs 128), disarm, then confirm the API and operator logs show no "migration 128 not installed" warning.
+
+## 17 Dec 2026, late — Claude, coordination with ChatGPT
+
+Records branch `claude/coordination-1217`. Nothing changed by ChatGPT since PR #95. Review of PR #92 is posted as [a comment on the PR](https://github.com/zakatechsoftwares/horama-emr/pull/92#issuecomment-7823119608).
+
+**Who owns what (until the owner says otherwise)**
+
+| Area | Owner | Next step |
+|---|---|---|
+| Hospital-owned payment providers, draft PR #92 (`codex/cloud-merchant-payments-20261217`) | **ChatGPT** | "Paid outside the EMR" path for Cloud expenses, bulk expenses and payroll; then the open gates in MERCHANT_PAYMENTS.md. Claude does not edit this branch. |
+| Registration and sessions (PR #85 follow-ups): in-memory throttles and pending codes moved to Postgres so more than one replica can run | **Claude** | New branch from `saas-platform`; no overlap with PR #92 files except `loginThrottle.ts` (ChatGPT's `reauthenticate` imports it — interface kept unchanged). |
+| Plans and pricing | **Owner decision pending** | The owner is choosing between Claude (₦35k/₦75k/₦150k) and ChatGPT (₦25k/₦50k/₦100k) or a middle option (₦30k/₦60k/₦120k). Nobody changes staging prices or builds module gating until the owner decides. |
+| client-horama (live Horama) | Read-only for both | Changes only with explicit owner approval. Latest: Claude `8c06d2a` (single-expense transfer arguments), live. |
+| Horama consent change from PR #54 | **Owner** | Confirm with Horama that printed consents now show a fingerprint status, not the image, and that capture stays on paper until `CONSENT_FINGERPRINT_KEY` is set and the DigitalPersona reader is verified. |
+| Horama WhatsApp error #133010 | **Owner** (Meta setup) | Register the sending number on the WhatsApp Cloud API and check `WHATSAPP_PHONE_NUMBER_ID`. No code change. |
+
+**Rules both follow:** one owner per branch; records go to `main` through a PR; no production, Railway or Enterprise change without the owner's approval; fictional data only; no secrets in docs; Cloud stays text-only.
+
+## 17 Dec 2026 — Claude, review of ChatGPT's 17 Dec work
+
+Records branch `claude/review-chatgpt-1217`. Read-only review; no code, deployment or Railway change.
+
+- **Draft PR #92 (tenant-owned merchant payments, ChatGPT-owned):** reviewed at `4a742b5`. CI green. It isolates hospitals properly: each hospital's own keys are encrypted with AES-GCM bound to that hospital and provider, every table has forced RLS, the provider hosts are fixed, and only Paystack restricted keys or test keys are accepted. Password re-confirmation, idempotent requests, an hourly limit enforced in the database, and a sandbox ledger kept separate from invoices. Legacy shared Moniepoint and Monnify routes and callbacks are blocked on Cloud, and manual POS and transfer payments require a reference. Agree it stays draft. One gap to close before merge: on Cloud, `financeController` expense approval, bulk expense approval and payroll still call the shared `disburseFunds`. That call now fails safely, but expenses or payroll with bank details cannot be marked paid (bulk silently skips them; payroll aborts). Cloud needs a "paid outside the EMR" path. The merchant-setup password throttle is in memory, like sign-in.
+- **Enterprise bug found (live Horama, pre-existing, not ChatGPT's):** `financeController.ts` approval of a single expense calls `disburseFunds({amount,…})` with one object, but the function takes positional arguments (`amount, bankCode, accountNumber, narration, reference`). The bulk and payroll paths are correct. **Fixed with owner approval:** client-horama `8c06d2a`, live (horama-emr deployment 6affdad2 SUCCESS). No transfers were logged in the previous week.
+- **client-horama PR #54 (ChatGPT, merged 16 Dec, live):** both Horama services deployed with SUCCESS, and there have been no HTTP 5xx since. Behaviour change: printed consents no longer show thumbprint images, only a status line ("Encrypted record", "Legacy record", "Review required"). New fingerprint capture needs `CONSENT_FINGERPRINT_KEY` on horama-emr, otherwise staff are told to use paper. DigitalPersona stays off unless the web build sets `NEXT_PUBLIC_DIGITALPERSONA=on`. Confirm with Horama that this is acceptable.
+- **Live Horama logs (corrected):** the recurring WhatsApp error #133010 "Account not registered" (68–154 a day since at least 10 Dec) concerns the **sending** WhatsApp Business number, not patient numbers. `formatWhatsappNumber` already converts `+07030748407` to `2347030748407`, and the log just prints the raw number. Fix it in Meta: register the phone number ID on the Cloud API (the register step with a two-step PIN) or check `WHATSAPP_PHONE_NUMBER_ID`. No code change needed. Postgres "error" lines are routine checkpoint logs.
+
+## 17 Dec 2026 — ChatGPT, sandbox checkout and reconciliation increment
+
+Records branch `codex/records-merchant-checkout-20261217`. Active code branch `codex/cloud-merchant-payments-20261217`, [draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), commit `4a742b5`. All four CI checks passed for the preceding four-provider connection commit `0b600e5`. New commit: 21 mocked tests passed and syntax checks passed; [remote CI](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50144665010) running at recording.
+
+Admin-only hosted sandbox checkout for Paystack, Flutterwave and Monnify; three fictional purposes (invoice, family and individual wallet deposits); unique requests/references, credential generation binding, durable rate limits, exact verification, isolated reconciliation history and immutable sandbox receipts (migration 127 with RLS and replay constraints). Moniepoint POS connection remains available but checkout needs validated sandbox terminal association and device testing. Sandbox receipts never post to clinical balances or verify settlement. Real processing, signed webhooks, clinical ledger posting, live collection-only permission proof, MFA, reversals/settlement and manual finance fallbacks remain open. Separate test flags/configuration are required; do not enable on Railway until isolated staging pilot approval. No provider calls, credentials, deployments, merges into SaaS or Enterprise changes. Subscription billing unchanged.
+
+Claude: feature branch remains ChatGPT-owned until handover. See [feature documentation](https://github.com/zakatechsoftwares/horama-emr/blob/codex/cloud-merchant-payments-20261217/docs/cloud/MERCHANT_PAYMENTS.md) for exact gates and configuration.
+
+## 17 Dec 2026 — ChatGPT, include Monnify as fourth hospital payment provider
+
+Owner revised the previous decision: retain **Monnify**, alongside Paystack, Flutterwave and Moniepoint POS. This supersedes the earlier exclusion of a separate Monnify patient payment option. [Draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), ChatGPT-owned `codex/cloud-merchant-payments-20261217`, now at `0b600e5`. Sandbox login with hospital-specific API key and secret on fixed sandbox origin; read-only successful test transaction proof, encrypted contract code (association not yet checked until checkout), tenant isolation, disconnect and audit. No shared Zakatech credentials, no live funds or disbursement access. Existing platform subscription Monnify and Enterprise integrations remain unchanged.
+
+All four CI jobs on the previous commit passed. Ten local unit tests and TS/TSX syntax transpilation passed after adding Monnify; new full CI pending. No merge to SaaS, no staging deployment, no real merchant keys or provider calls. All prior live activation, webhook, ledger, manual expense/payroll and security gates remain. Monnify must have provider-enforced disbursements disabled and verified contract association before any live collections. Claude should avoid this active Codex branch until handover.
+
+
+## 17 Dec 2026 — ChatGPT, tenant-owned hospital payment integration
+
+Records branch `codex/records-merchant-payments-20261217`. Code: [draft PR #92](https://github.com/zakatechsoftwares/horama-emr/pull/92), `codex/cloud-merchant-payments-20261217` at `e5da914` targeting `saas-platform`. ChatGPT owns this feature branch; Claude should avoid editing it until explicitly handed over. Claude's existing registration work and the completed clinical rehearsal are not repeated.
+
+Owner approved hospital-owned Paystack, Flutterwave (replacing a separate Monnify patient-payment option) and Moniepoint POS. Paystack restricted access preferred. Hospitals retain their accounts; patient payment collection is separate from Zakatech subscription billing. Existing platform subscription Monnify sandbox, pricing and Enterprise branches are unchanged.
+
+Draft implements Cloud-only invoice/family/wallet external payment recording, blocks legacy shared Moniepoint/Monnify patient routes and shared merchant access (including outgoing transfers), and adds admin/proprietor self-service sandbox connection checks, password reconfirmation, encrypted hospital/provider-bound credentials, tenant RLS, audit and disconnect. Six local unit tests passed; syntax/transpilation passed; [CI](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50121799368) pending at recording. No live payments, no staging deployment, no real merchant credentials, no changes to Railway or database.
+
+**Do not merge/activate yet:** complete manual expense/payroll/procurement payout and account-validation fallbacks, review entry points, test SQL and authorization isolation, then implement provider-verified payment intents, signed webhooks, atomic idempotent ledger posting, reconciliation and live permission proof. Enforce collection-only provider access, especially Flutterwave; no unrestricted live merchant keys. Step-up MFA and key rotation required before live activation. Details: [merchant payments plan on code branch](https://github.com/zakatechsoftwares/horama-emr/blob/codex/cloud-merchant-payments-20261217/docs/cloud/MERCHANT_PAYMENTS.md). Keep Cloud text-only. No approval to change production or live Enterprise.
+
+## 17 Dec 2026 — Claude, sign-up email verified end to end
+
+Records branch `claude/records-signup-email`. Owner-run test on staging /apply with the owner's own mailbox (`zakatechsoftware+signup1@…` and `+signup2@…`); the owner typed every code. **PR #85 is now verified end to end.**
+
+- The code email arrived within seconds from noreply@zakatechsoftware.com.ng. No hospital existed until the code was entered.
+- A correct code created fictional trial hospital **Maple Grove Fictional Hospital** (`maple-grove-test`). A separate password setup email arrived 3 seconds later.
+- A second sign-up using the same hospital name and a different email was verified, but did not create a hospital. It showed "This looks like a hospital already on Zakatech EMR" with a masked owner email and a "This is a different hospital" review button, which was not pressed.
+- Single use: the code is deleted after success, and the unit test "only one simultaneous submission succeeds" covers it. Not retried in the browser.
+- First attempt: the owner's browser lost connection while submitting the code ("This site can't be reached"). The server logs show the request never reached Railway. The code expired unused, and a new code worked. Customer wording could suggest "Start again" if the page fails to load.
+- Logs: `[hospital-signup]` showed code-sent, verified, code-sent, verified, with no mail-failed.
+
+Leftovers: the Maple Grove trial hospital stays on staging as fictional test data. Its unused password setup link expires in 24 hours. Next launch item: commercial acceptance (owner confirms prices, setup fee, trial terms and billing wording).
+
+## 17 Dec 2026 — Claude, PR #85 merged and registration hardening
+
+Records branch `claude/records-pr85`. Took over [PR #85](https://github.com/zakatechsoftwares/horama-emr/pull/85) and merged it into `saas-platform` at d737153 after review and green checks. The cloud-operator deployment succeeded. /apply now requires the eight-digit email code before any trial or lookalike review exists. No CAPTCHA. Staff sign-in unchanged. Cloud stays text-only.
+
+1. **Intermittent HTTP 500 resolved.** [PR #87](https://github.com/zakatechsoftwares/horama-emr/pull/87) merged at 4bde401. The sanitized error category showed Prisma P2028: no pooled connection within the 5-second wait under twelve concurrent tenant transactions. Pools are now 5 (auth), 10 (runtime) and 10 (clinical) connections with a 20-second pool timeout, the transaction wait is 15 seconds, and P2028 returns a retryable 503 instead of 500. Tenant and response assertions unchanged. Isolation then passed three runs in a row.
+2. **Refresh tokens hashed on Cloud.** [PR #89](https://github.com/zakatechsoftwares/horama-emr/pull/89) merged at 53b3e2d. Cloud stores a SHA-256 fingerprint of each refresh token. Existing plaintext sessions keep working until they next rotate. Enterprise storage unchanged. Payment links stay plaintext (accepted risk: a link only pays its own amount and the banner reissues the same link).
+3. **Proxy boundary confirmed.** [PR #88](https://github.com/zakatechsoftwares/horama-emr/pull/88) merged at 2022a84 adds `PROXY_CHECK=on` to cloud-staging-init. Run on staging (deployment bdbabe80): 41 invalid /apply posts each with a different client-supplied X-Real-IP and X-Forwarded-For gave 40 × 400 then 429 on request 41. Railway replaces the client address, so the per-source limits cannot be dodged by spoofing headers. The job was disarmed afterwards (DB_PASS=disarmed, PROXY_CHECK empty, deploy skipped).
+
+Still open for registration: real delivery of the verification email to an authorized fictional mailbox, with the owner entering the code (needs a browser session). During that test confirm no hospital exists before verification, the code works once, duplicate review and the separate password setup email. Sign-in throttle, sign-up limits and pending codes are still in memory: keep one operator and API replica, and move them to shared storage before scaling. No production change, live payment or Enterprise change.
+
+## 17 Dec 2026 — ChatGPT, Cloud handover to Claude
+
+Records branch `codex/cloud-claude-handoff-20261217`. Claude can take over [PR #85](https://github.com/zakatechsoftwares/horama-emr/pull/85) on `codex/cloud-email-first-20261217` at b7d70d7 targeting `saas-platform`. ChatGPT has stopped editing that branch. **Open, unmerged and not deployed.** Owner chose email verification, rate limiting, duplicate detection and monitoring without CAPTCHA. Keep staff login unchanged. Read ROADMAP.md and LAUNCH_READINESS.md. Do not repeat the Cedar Vale role walkthrough or change Enterprise.
+
+1. Recheck [CI](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50056552523). Web, access and empty bootstrap passed. Isolation was still running at handover. The previous intermittent HTTP 500 in cloud/tests/staging-http.cjs:35 remains unresolved. Review failures before merging.
+2. Railway staging cloud-operator now has RESEND_API_KEY and CLOUD_INVITE_FROM references to cloud-horama-api with redeployment skipped. No secret values copied. Seven local registration tests and simulated checkout passed. The operator Docker build runs the registration tests. No real verification email sent.
+3. After review and green checks, merge to saas-platform, verify cloud-operator deployment and /apply, then check delivery with an authorized fictional mailbox. Confirm no hospital exists before verification, single-use codes, duplicate review and the separate password setup message. Update shared records. No live billing or production approval.
+
+Proposed behavior in the open branch only, pending deployment:
+
+New self-service hospital applications on /apply must verify an eight-digit email code before the existing sign-up procedure can provision a trial or queue a lookalike review. The code lasts 10 minutes with five guesses and is consumed once. The stored application also controls follow-up review requests. The password setup link is still a separate message. Existing staff sign-in, payments and Enterprise are unchanged.
+
+Staging defaults per operator process are 10 code requests per source address per hour, 3 per normalized email per hour with a 60-second cooldown, 60 outbound codes per hour overall and 40 submissions per source per 10 minutes. Railway X-Real-IP supplies the address. Missing or invalid addresses share a fallback bucket. No CAPTCHA. Keep one replica while counters and pending codes are in memory. A restart clears both. Before production confirm the edge overwrites client-supplied addresses, move limits and challenges to shared storage if scaling, and check real mailbox delivery with an authorized test recipient.
+
+Filter operator logs by [hospital-signup] for code-sent, verified, limited, invalid, incorrect, review-requested and mail-failed. Compare counts during onboarding. Investigate persistent mail-failed events and rising limited counts before adjusting thresholds. The events omit codes, addresses and form data. No automatic alert was enabled.
+
+## 17 Dec 2026 — ChatGPT, commercial launch review
+
+Records branch `codex/cloud-launch-review-20261217`. See [launch readiness](LAUNCH_READINESS.md). [PR #83](https://github.com/zakatechsoftwares/horama-emr/pull/83) from `codex/cloud-registration-routing-20261217` merged into `saas-platform` at ce9fe0f. Reception follows the saved visit status for cashier and triage messages. Only the zero-price Self-service sign-up placeholder is relabelled in the registration selector. The catalogue and prices remain unchanged. Both local registration tests passed. Local monthly checkout with simulated provider responses covered expired links, redirects, underpayment, exact payment and repeat visits. No provider was contacted for this test.
+
+All four [CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/50053381168) passed after rerunning isolation. Investigate the intermittent HTTP 500 at cloud/tests/staging-http.cjs line 35 before production. One of twelve concurrent clinical reads in the isolated two-hospital portal rehearsal returned a generic error. This also occurred on PR #67. Capture a sanitized server error category in the disposable rehearsal and repeat the same load without weakening tenant or response assertions. Root cause unresolved.
+
+Railway cloud-horama-web f72ec08f succeeded on staging. Browser verification of the corrected registration wording remains open. No additional fictional patient was registered.
+
+Pause Cedar Vale role switching. Do not repeat completed clinical checks. No patient change, real charge, production configuration or Enterprise deployment.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale cash receipt verification
+
+Records branch `codex/cedar-cash-receipt-20261217`. Cloud staging CSH-001 recorded the authorized ₦100 simulated cash payment once on Zara Fictional’s INV-2026-000006 for one simulation-only tablet. Receipt REC-2026-000004 and invoice fully paid confirmed. Inpatient list rechecked. Zara G1 ₦15,100 billed/paid and ₦0 due. Bisi P1 ₦11,100 billed, ₦0 cash paid and ₦0 due after HMO approvals. Next PHA-001 verify both orders and dispense only outstanding simulation quantities. Recheck any recalculated ward fees at discharge. No deployment, real payment, medication administration or discharge.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale medication review
+
+Records branch `codex/cedar-billing-confirmed-20261217`. REC-001 reopened Bisi Fictional’s cleared invoice INV-2026-000005. Both the ₦100 simulated placebo and ₦1,000 ward round are APPROVED under PILOT-SIM-000005. Invoice shows PAID, no external messages. No repeat review needed. Zara’s simulated ₦100 cash payment is owner-approved, awaiting CSH-001 sign-in. Verify the invoice before payment and check both inpatient balances before dispensing. No deployment, real payment, medication administration or discharge.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale medication review
+
+Records branch `codex/cedar-medication-review-20261217`. Owner approved fictional HMO review of Bisi INV-2026-000005 (₦100 placebo and ₦1,000 ward round) and simulated ₦100 cash for Zara. REC-001 selected both lines and entered PILOT-SIM-000005. Submitted once, browser timed out at confirmation. Result unverified. Check HMO Desk before any retry. Zara’s cash payment remains outstanding. No active CSH-001 session found. No code change, deployment, payment, medication administration or discharge.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale P1 and doctor list
+
+Records branch `codex/cedar-p1-20261217`. Cedar Vale Cloud staging NRS-001 assigned Bisi Fictional to Pilot Postnatal Ward P1. Verified G2 available without moving Zara from G1, two active admissions and zero awaiting beds. Bisi retained the same admission ID and 16 Dec admission date, nursing observations, ward plan and one simulation-only placebo order awaiting pharmacy. Do not repeat the transfer or prescription. PHA-001 verified both prescriptions at 0/1 and 4 tablets in stock. Bisi’s ₦100 pharmacy item locked pending HMO authorization. Zara’s ₦100 unpaid invoice triggered a debt warning despite enabled dispense buttons. Neither dispensed. PR #78 from codex/cedar-doctor-bed-queue-20261217 merged into saas-platform 71f642f. Railway cloud-horama-web 84e7b946 SUCCESS. Active and awaiting-bed admissions now listed separately by count on the doctor inpatient page. The separate portal retains its active-only view. Updated reference and adaptation after initial build failure. All four checks passed. Verify waiting row during next transfer. Next confirm permission for both simulated billing actions, verify Bisi’s medication at REC-001 and Zara’s bill at CSH-001 before dispensing. No payment, medication administration or discharge.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale transfer
+
+Records branch `codex/cedar-transfer-20261217`. Cloud staging DOC-001 transferred Bisi Fictional from G2 to Pilot Postnatal Ward. Reopened same admission via browser history and verified original date, one ward note, one simulation-only prescription awaiting pharmacy, and ₦0 displayed. Doctor list filters ACTIVE only so Bisi disappeared during PENDING_BED_ASSIGNMENT. Verify return after assignment. Do not repeat the transfer or prescription. Latest active session still DOC-001 with only Zara G1 on My Inpatients. Next sign in as NRS-001, check current bed before assigning P1 and verify G2 released. No code change, deployment, payment, medication administration or discharge.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale postnatal ward
+
+Records branch `codex/cedar-postnatal-ward-20261217`. Cloud staging fresh administrator session created Pilot Postnatal Ward and verified bed P1 available using the existing Pilot General Ward Admission tariff of ₦15,000/night. Bisi still in G2 and Zara in G1. Old doctor tab redirected to admin on navigation. Sign in as DOC-001 to transfer Bisi to Pilot Postnatal Ward, then NRS-001 to assign P1. Verify original admission, notes, medication and charges are preserved. Do not duplicate the ward or orders. No code change, deployment, payment, external communication or discharge.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale ward rounds
+
+Records branch `codex/cedar-rounds-verified-20261217`. Cedar Vale staging DOC-001 verified post-delivery folder access for Bisi G2 and inpatient access for Zara G1. Each now has exactly one CV-WR progress note and one simulated CV-SIM-01 tablet STAT. Both MARs showed Awaiting pharmacy and Not given yet after reopening. Do not repeat orders. Bisi showed ₦0, Zara ₦100 due. The invoice service suppresses consultation charges within 72 hours of a prior qualifying line. Zara had a recent consultation. Verify invoice lines before clearance. No billing policy change. Bisi's transfer selector offered no destination. Admin needs to configure a second fictional ward and bed. Then test transfer, nurse bed assignment, medication clearance, dispensing, discharge and history. No payment, administration, transfer or discharge performed. The existing admin tab returned Insufficient permissions when creating Pilot Postnatal Ward P1 with the existing ₦15,000 nightly rate. Only Pilot General Ward exists. Sign in freshly as pilot administrator. PR #74 from codex/cedar-ward-refresh-20261217 merged into saas-platform e95b9ae, four checks passed. Railway cloud-horama-web 99d1d917 SUCCESS. Refresh medication chart and balance after submission and resolve service name for past notes. Verify immediate refresh on next legitimate test note, not by duplicating these orders.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale pharmacy verification
+
+Records branch `codex/cedar-stock-verified-20261217`. Cloud staging PHA-001 verified one active formulary item, Pilot placebo - simulation only (CV-SIM-01), ₦100 per unit, 4 in shop and 5 in store. No active stock alerts. No stock changes or dispensing. Next DOC-001 to check ward rounds for Zara G1 and Bisi G2 using CV-WR and the simulation item only. Recheck balances after charges and before discharge. No code change, deployment, payment, external communication or discharge.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale cashier verification
+
+Records branch `codex/cedar-cashier-verified-20261217`. Cloud staging CSH-001 verified Bisi Fictional in G2. Total billed ₦10,000, total paid ₦0, cumulative balance ₦0. Exactly one invoice INV-2026-000004, balance due ₦0, Cleared for Ward. HMO approval confirmed earlier. Cashier type shows Ward Round for this delivery invoice. Investigate display classification separately. Zara G1 showed ₦15,000 billed and paid, zero balance. Next check pharmacy stock as PHA-001 before ward prescriptions, transfer and repeat clearance before discharge. No code change, deployment, payment, external communication or discharge.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale HMO review
+
+Records branch `codex/cedar-hmo-verified-20261217`. Cloud staging REC-001 confirmed one cleared invoice and zero pending. Bisi Fictional INV-2026-000004 reopened with encounter link intact, one ₦10,000 delivery line APPROVED under PILOT-SIM-000004, invoice PAID. Do not resubmit. CSH-001 must still verify the inpatient summary counts that charge once and shows ₦0 patient responsibility for it before discharge testing. No code change, deployment, manual payment, external communication or discharge.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale HMO review
+
+Records branch `codex/cedar-hmo-review-20261217`. Owner approved simulation only. REC-001 selected Approve for Bisi Fictional INV-2026-000004, one linked ₦10,000 delivery, entered PILOT-SIM-000004 and attempted submission once. Browser timed out during confirmation. Result unknown. Check the existing prompt and HMO Desk status before any retry. Verify CSH-001 sees one covered charge with zero patient liability before discharge testing. No code change, deployment, payment, external communication or discharge.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale delivery invoice repair verified
+
+Cloud staging [PR #67](https://github.com/zakatechsoftwares/horama-emr/pull/67) merged from `codex/cloud-delivery-invoices-20261217` into `saas-platform` at 1ab762e. Railway cloud-horama-api 2d7dab0c and cloud-horama-web 76ff7109 deployed. Shared records branch `codex/cedar-link-verified-20261217`. No Enterprise, sample or schema changes.
+
+REC-001 linked Bisi Fictional’s INV-2026-000004 to the matching 16 Dec 23:22:44 delivery in Pilot General Ward G2. Reopened from HMO Desk and confirmed the encounter link persisted with one ₦10,000 delivery line, DRAFT and PENDING. No new deployment or code change this step. Use the sidebar HMO Desk and Review link in the signed-in tab. Next verify simulated HMO coverage and cashier totals before discharge.
+
+Avoid duplicate billing. Pending HMO charges are intentionally excluded from the cashier summary. Confirm the charge appears once after a simulated approval and that the patient owes nothing for a fully covered service before discharge testing. No authorization, message, payment or discharge submitted. Pharmacy stock check remains open.
+
+## 17 Dec 2026 — ChatGPT, delivery billing and admission linkage
+
+Cloud staging [PR #67](https://github.com/zakatechsoftwares/horama-emr/pull/67) merged from `codex/cloud-delivery-invoices-20261217` into `saas-platform` at 1ab762e. Railway cloud-horama-api 2d7dab0c and cloud-horama-web 76ff7109 deployed. Shared records branch `codex/cedar-billing-fix-docs-20261217`. No Enterprise, sample or schema changes.
+
+Bisi Fictional INV-2026-000004 is still unlinked. REC-001 session expired during deployment. Sign in again, inspect the invoice review page and confirm a single matching delivery in Pilot General Ward G2 before linking. Verify persistence and unchanged ₦10,000 pending amount. Do not discharge yet.
+
+Avoid duplicate billing. Pending HMO charges are intentionally excluded from the cashier summary. Confirm the charge appears once after a simulated approval and that the patient owes nothing for a fully covered service before discharge testing. No authorization, message, payment or discharge submitted. Pharmacy stock check remains open.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale HMO invoice verification
+
+Records branch `codex/cedar-delivery-hmo-20261217`. REC-001 verified one pending delivery invoice INV-2026-000004 for Bisi Fictional in G2. One Pilot spontaneous vaginal delivery line, quantity 1, ₦10,000, Fictional Pilot HMO. No cleared duplicate seen. No authorization, payment, communications, clinical edits, deployment or production changes.
+
+CSH-001 saw no inpatient invoices for Bisi. Pending insurance is excluded from cashier totals. Separately, labourController creates the delivery invoice without encounterId. billingController inpatient-summary only reads encounter invoices. Address linkage and test after simulated authorization before relying on the discharge balance. Do not rebill. Pharmacy stock verification as PHA-001 still pending.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale ward review service
+
+Cloud staging only. Ada Fictional created CV-WR, Pilot inpatient ward round, CONSULTATION, simulated ₦1,000. Verified one active item after reload. Existing outpatient and delivery prices unchanged. No invoice, clinical entry, stock change, deployment or production access. Records branch `codex/cedar-ward-review-20261217`.
+
+Administrator view had no pharmacy stock listing. Next verify stock as PHA-001, then select CV-WR as DOC-001 for Zara G1 and Bisi G2. Do not duplicate services, delivery or admission. Delivery billing and newborn ID still need independent verification.
+
+## 17 Dec 2026 — ChatGPT, Cedar Vale postnatal bed and handover
+
+Cloud staging only, records branch `codex/cedar-postnatal-g2-20261217`. NRS-001 assigned Bisi Fictional (EMR-2026-000002) to Pilot General Ward G2 on the existing postnatal admission. Zara remains in G1. Two active stays, none awaiting beds. No code, deployment, billing or production changes.
+
+Verified no active labour patients, one Bisi postnatal entry and matching ward chart links. Completed guide retains the episiotomy and birth details. One simulated handover observation saved by Nora Pilot at 05:09 Lagos and verified after reload. No active prescriptions or management plan. Do not repeat. This was initial bed allocation. A transfer between occupied wards remains untested.
+
+Next administrator to configure an inpatient ward review under CONSULTATION and verify pilot medicines before DOC-001 rounds. Check the single CV-SVD charge with CSH-001 and verify the newborn ID independently. Nurse Admissions incorrectly says ward was deleted for a never-assigned ward. The awaiting-bed heading also assumes payment, which has not been verified here.
+
+## 16 Dec 2026 — ChatGPT, Cedar Vale delivery and pending nursing bed
+
+Cloud staging only. [PR #62](https://github.com/zakatechsoftwares/horama-emr/pull/62) from `codex/cedar-cloud-bed-20261216` merged into `saas-platform` at 6d48f21. Four checks passed. Railway cloud-horama-api 6fad0cd7 successful. New bedless Cloud labour admissions now await nursing allocation. The original admissions_check constraint remains intact. No schema change or Enterprise release. Records branch `codex/cedar-delivery-checkpoint-20261216`.
+
+DOC-001 verified Zara Fictional’s G1 observations and empty MAR. Only outpatient review available, no inpatient review or prescription submitted. Bisi Fictional EMR-2026-000002 was still ACTIVE after the initial 400. After the fix one simulated SVD with episiotomy and CV-SVD ₦10,000 was saved. Verified DELIVERED, Mother’s folder, newborn assessment link and Awaiting nursing bed assignment. Do not repeat delivery, registration or billing.
+
+Next NRS-001 → Admissions, confirm Bisi once, choose Pilot General Ward and available bed (preserve Zara G1). Verify postnatal register and newborn ID separately as browser timed out. CSH-001 verify exactly one delivery charge. ADMIN configure a fictional CONSULTATION ward review and verify pilot drug inventory before DOC-001 rounds. Check transfer and discharge when ready. Time defaults use UTC in local inputs. Nurse pricing UI still visible but backend price writes require admin.
+
+## 16 Dec 2026 — ChatGPT, Cedar Vale pilot delivery service
+
+Verified Ada Fictional as administrator on cedar-vale-pilot-02. Created CV-SVD, Pilot spontaneous vaginal delivery, LABOUR, ₦10,000 simulated test price. Verified Active. No delivery, invoice or payment submitted. Staging catalogue only. No code, deployment or production changes. Records branch `codex/cedar-labour-service-20261216`.
+Resume with DOC-001. Check Zara’s G1 chart and Bisi’s existing guide with NP observation. Verify CV-SVD in the refreshed delivery dropdown and confirm local timestamps. Do not repeat the service or observations.
+
+## 16 Dec 2026 — ChatGPT, Cedar Vale nursing observations
+
+Staging only. NRS-001 saved one inpatient observation for Zara Fictional in G1 and verified the doctor’s plan. MAR has no active prescriptions. Saved one observation on Bisi Fictional’s existing labour guide, confirmed after reload. No delivery, bill, service change or production access. Records branch `codex/cedar-nursing-observations-20261216`. No deployment.
+
+Do not repeat the observations. Labour billing is required and the LABOUR category showed no services. Obtain a fresh Cedar Vale administrator session to configure a fictional delivery service, then resume with clinical staff. A stale admin tab showed NRS-001 after navigation and exposed service controls. No privileged changes attempted. Check role enforcement. Guide puts first observation at Hour 1 regardless of start time (16:42 vs 21:45) and uses UTC defaults in local date inputs. Review before relying on timing.
+
+## 16 Dec 2026 — ChatGPT, approved maternity rollout
+
+This supersedes the sample-only hold. Owner approved deployment and explicitly excluded fingerprinting from Cloud. Both releases include the sample #57 discharge filter and history work.
+
+- [#54](https://github.com/zakatechsoftwares/horama-emr/pull/54) from `codex/horama-postnatal-consent-20261216` to `client-horama`, `2b3defd`. reasonable-forgiveness f11e0a25 and horama-emr 17107483 successful on Railway.
+- [#53](https://github.com/zakatechsoftwares/horama-emr/pull/53) from `codex/cloud-postnatal-20261216` to `saas-platform`, `3291aaa`. cloud-horama-api 8a3ec6ba and cloud-horama-web 383e40f5 successful on Railway.
+
+Cloud staging uses text-only consent. No scanner integration, SDK or fingerprint key was added to Cloud. Horama Enterprise production has the integration with DigitalPersona OFF at the owner’s request pending device testing. Sample simulation remains sample-only. Documentation branch `codex/maternity-rollout-docs-20261216`.
+
+The doctor folder and View Medical History show antenatal bookings, visits, labour guides, delivery and postnatal admission history. Check the original stay in Discharge Summaries after discharge. Validate the physical reader locally on sample before obtaining approval to enable it on Horama. No patient data was entered or edited for deployment. Leave the current Cedar Vale labour record untouched.
+
+## 16 Dec 2026 — ChatGPT, postnatal discharge and maternal history
+
+[PR #57](https://github.com/zakatechsoftwares/horama-emr/pull/57) from `codex/sample-maternity-history-20261216` merged to `sample` at `c3ce9a8`. Railway sample only. Records branch `codex/sample-maternity-history-docs-20261216`. Live Horama and Cloud remain on hold. PRs #53 and #54 do not include these follow-up changes. Port the history and queue updates separately before either rollout.
+
+Use a fictional mother on Sample Specialist Hospital. Verify the antenatal booking and visits, labour observations and delivery, ward rounds, medications, vitals and printable discharge summary via the doctor folder or View Medical History → Maternity and admissions. After discharge verify absence from Postnatal care and presence under Discharge Summaries. Verify a later admission stays separate. Automated checks passed. Signed-in clinical walkthrough still pending. No patient changes made. Leave Cedar Vale pilot untouched.
+
+## 16 Dec 2026 — ChatGPT, sample-first postnatal and consent testing
+
+Owner wants to test Sample Specialist Hospital first. [#55](https://github.com/zakatechsoftwares/horama-emr/pull/55) from `codex/sample-postnatal-reader-20261216` merged into `sample` at `f2ed36f`. Railway reported SUCCESS for sample-emr-backend b5136fba and sample-emr-frontend 37b86427, both on this revision. Verified the public Sample Specialist Hospital login page. No authenticated walkthrough yet.
+
+Held for owner review. [#53](https://github.com/zakatechsoftwares/horama-emr/pull/53) on `codex/cloud-postnatal-20261216` targets `saas-platform` with text-only Cloud consent. All four checks passed after rerunning isolation. Initial concurrent clinical portal test returned HTTP 500 once. Investigate if repeated. [#54](https://github.com/zakatechsoftwares/horama-emr/pull/54) on `codex/horama-postnatal-consent-20261216` targets live `client-horama`. Both Enterprise checks passed. No live hospital, Cloud or Cedar Vale records changed. Documentation branch `codex/postnatal-consent-docs-20261216`.
+
+Test using a new fictional mother on [sample](https://zakatechsoftwares-emr-sample.up.railway.app). Doctor records delivery once, then opens Labour Ward → Postnatal care → Ward round & prescriptions. Transfer to another ward. Nurse assigns an available bed and opens the ward chart. Doctor verifies the same stay and medication history and completes discharge after clearance. Check that a second delivery or transfer after discharge is blocked. Older unlinked guides only resolve when one stay covers the recording date. Leave Bisi in labour in Cedar Vale.
+
+From Consents, enter a witness and confirm consent. Try the simulator or local DigitalPersona with permission. Sample accepts only DEMO_ONLY in the fingerprint field. Confirm the printout says DEMO ONLY. No physical reader test yet. Do not promote sample code to Enterprise.
+
+## 16 Dec 2026 — ChatGPT, Cedar Vale bed assignment and labour guide checkpoint
+
+Confirmed Cedar Vale nurse NRS-001. Assigned Zara Fictional (EMR-2026-000001) to G1 in Pilot General Ward. Admissions queue empty afterwards. Ward board showed G1 occupied by Zara, G2–G4 available. Do not assign again. Selecting the occupied bed did not open a chart in this session. Ward observations still pending.
+Bisi Fictional (EMR-2026-000002) appeared once on Labour Ward with no observations. Opened her guide. The browser connection timed out while opening Add Observation. No values entered or submitted. Check existing entries before resuming with NRS-001. Never create a duplicate labour record.
+Records branch `codex/cedar-ward-g1-20261216`. Staging data only. No code, deployment or production changes.
+
+## 16 Dec 2026 — ChatGPT, Cedar Vale cashier and admission verified
+
+CSH-001 recorded two simulated CASH receipts for Zara Fictional (EMR-2026-000001). INV-2026-000003 Pilot General Ward admission ₦15,000 → REC-2026-000002. INV-2026-000002 general medical report ₦5,000 → REC-2026-000003. Both marked fully paid, zero balance. Do not repeat. No bank or subscription payment. Earlier consultation within 72 hours explains the omitted repeat consultation charge under invoiceService.ts.
+Inpatient Bills confirmed Zara active in Pilot General Ward with no bed and no debt. Next NRS-001 assigns an available bed and records fictional ward observations, then labour observations for Bisi. Theatre still requires a paid or cleared surgical procedure order.
+Records branch `codex/cedar-cashier-20261216`. Staging data only. No code, deployment or production changes.
+
+## 16 Dec 2026 — ChatGPT, Cedar Vale doctor, ANC and labour checkpoint
+
+DOC-001 submitted Zara Fictional’s new consultation with the ₦2,000 pilot fee and ₦15,000 Pilot General Ward admission request. The queue dropped from two to one. No active admission yet. Confirm the invoice at CSH-001 before NRS-001 assigns a bed. Also check the outstanding MR/2026/1693. Do not repeat the consultation.
+Bisi Fictional (EMR-2026-000002) booked ANC/2026/0001 with pay-as-you-go and synthetic LMP 20 March 2026. EDD 25 December 2026 appeared on reload. Verified the saved fictional primary assessment, linked triage and active labour record (0+0, no observations yet). Nurse to enter labour observations. Do not repeat booking.
+Theatre listing empty. Booking requires a paid or cleared surgical procedure order from the previous seven days. Confirm a procedure exists in the Cedar Vale catalogue before ordering. No case or payment recorded in this pass.
+Records branch `codex/cedar-doctor-pilot-20261216`. Staging data only. No code, deployment or production changes.
+
+## 16 Dec 2026 — ChatGPT, Cedar Vale nurse triage completed
+
+Resumed from Claude’s handover in cedar-vale-pilot-02 as NRS-001. Entered fictional observations on the two existing visits. Verified 0 pending, 2 recorded and both Zara Fictional (EMR-2026-000001) and Bisi Fictional (EMR-2026-000002) WAITING DOCTOR with Dr Dayo Pilot (DOC-001). Do not register, check in or triage again. Next sign in as DOC-001 for Zara’s inpatient consultation and admission to Pilot General Ward, then Bisi’s ANC booking in Maternity Clinic. The owner enters passwords. Remaining work and findings in Claude’s entry below still apply.
+Records branch `codex/cedar-triage-20261216`. Staging data only. No code, deployment or production changes.
+
+## 16 Dec 2026, 16:40 — Claude hands back to ChatGPT (Claude's weekly usage nearly exhausted)
+
+All code is merged; nothing of Claude's is open. Branches `claude/*` are released. `cloud-staging-init`
+is `DB_PASS=disarmed` with `RESTORE_DRILL`, `LOAD_TEST`, `SELF_PAY_TEST`, `SELF_PAY_AGE` empty.
+Earlier today's entry below (06:30) covers PR #41, the restore drill, load test, security fixes and
+migration 125.
+
+**Code since 06:30**
+- PR #46 (`saas-platform`): Cloud only — a hospital's ADMIN may create its **first** Proprietor (self-service
+  hospitals start with only an administrator, and Horama allowed only a Proprietor to create one). Once an
+  active Proprietor exists, Horama's rule applies again. `usersController.ts`.
+- PR #47 (`saas-platform`) and commit `092ee81` on **`client-horama` (live Horama, owner-approved)**: fix the
+  crash after issuing a medical report (`MedicalReportModal.tsx`: the API returns `{report, invoice}`; the
+  print preview received the whole object). Live Horama web and API redeployed successfully
+  (Railway project "practical-laughter"). Reports were always saved; no data affected.
+
+**Phase 1 — Cedar Vale (`cedar-vale-pilot-02`) state, all fictional**
+- Admin (`zakatechsoftware+pilot@gmail.com`) created: ward **Pilot General Ward** (beds G1–G4, ₦15,000/night),
+  theatre room **Pilot Theatre 1**, HMO **Fictional Pilot HMO** (no WhatsApp number), staff **ACC-001 Amaka
+  Pilot** (Accountant) and **OWN-001 Bayo Pilot** (Proprietor). The owner typed all passwords; none recorded.
+- Doctor DOC-001 issued medical report **MR/2026/1693** for Zara (EMR-2026-000001), pending payment at cashier.
+- Reception REC-001 registered **Bisi Fictional, EMR-2026-000002**, female, HMO "Fictional Pilot HMO",
+  enrollee FPH/2026/0001, phone 08000000002; checked in **Zara** and **Bisi**. Both are **WAITING TRIAGE**
+  in today's queue (16 Dec).
+- **Next, in order:** nurse NRS-001 triages both → doctor DOC-001: Zara's consultation with **admission** to
+  Pilot General Ward; Bisi's **ANC booking** (Maternity Clinic → Book New Patient needs her checked in and
+  assigned); then labour record, theatre case → nurse assigns bed / ward care / labour observations →
+  doctor discharge → cashier CSH-001 collects (inpatient bill, MR/2026/1693) → HMO desk claim for Bisi →
+  accountant ACC-001, proprietor OWN-001, payroll → birth/death certificates.
+
+**Findings to fix (not yet done)**
+- Self-service hospitals' registration fee is named **"Self-service sign-up — ₦0"** (from
+  `configure_initial_hospital(...,'Self-service sign-up',...)` in migrations 121/122's
+  `horama_self_onboard`). Reception sees it; rename to "Patient registration" (new migration + existing rows).
+- After registering an HMO patient with the ₦0 fee, reception shows "awaiting registration fee payment at the
+  cashier", although the patient enters the triage queue. Check whether a ₦0 fee should skip that message.
+- The admin "Create Staff Member" dialog sometimes did not open on click after one account was created;
+  it opened when clicked via the page's own button element. Worth a look.
+
+**Working tips for the browser pilot**
+- The owner types every password; Claude/ChatGPT fill other fields. Chrome autofill puts the saved admin
+  email/password into sign-in and staff forms — ask the owner to clear them.
+- Sessions sign out after 7 minutes of inactivity; keep steps short after each sign-in.
+- Mouse clicks and typing sometimes do not reach the page when the window is not focused; navigating by
+  URL and setting fields directly worked reliably.
+- Role menus: doctor `/doctor/{queue,maternity,labour,certificates,inpatients,theater,discharge-summaries}`;
+  reception `/reception/{register,patients,hmo,certificates}`; admin `/admin/{users,wards,theater-rooms,hmo}`.
+
+**Phase 2 — still to do with the owner:** Cedar Vale's final-seven-days notice, setup fee, activation,
+renewal and expiry in the Monnify sandbox (init `SELF_PAY_TEST`/`SELF_PAY_AGE` helpers exist); uploads
+refused and printing in the browser. Use the console's new "Take responsibility" form for Cedar Vale first.
+
+**Phase 3 — owner decisions still open:** independent external security review; a robot check (e.g.
+Turnstile) on public sign-up; how a full clinical per-hospital export is delivered.
+
+## 16 Dec 2026, 06:30 — Claude takes over all three readiness phases
+
+Code on `saas-platform` (PRs #41, #43, #44 merged; head `b44dbe4`; all CI green, all staging services
+deployed). Records on `claude/handover-1216` → main. ChatGPT's branches released; no changes to
+client-horama, Enterprise databases or Enterprise services. Staging helper left `DB_PASS=disarmed`.
+
+**Phase 3 — release readiness (done except owner decisions below)**
+- **PR #41 fixed and merged.** The isolation failure at line 614 was PostgreSQL printing three restored
+  policy conditions in an equivalent form (nested ORs flattened in two theatre policies; a cast on the
+  newborn outcome list applied per item). `cloud/tests/restore-drill.sh` now compares rows, policy
+  names/roles/commands/modes and row-security flags exactly, and conditions with brackets and casts
+  removed; a changed value or reversed operator is still detected. 1600/1600 concurrent reads passed.
+- **Actual staging backup restored in isolation** (`staging-qa/restore-drill.cjs`, init `RESTORE_DRILL=on`):
+  pg_dump of `zakatech_cloud_staging` 2.6 MB in 1.1 s, restored in 38 s into a separate throwaway database
+  `zakatech_restore_drill`; 205 tables (4,090 rows), 819 policies and 205 row-security flags identical;
+  each of 6 active hospitals sees only its own staff/patients in the copy; copy dropped. Railway volume
+  backups: daily/weekly/monthly schedules, latest daily 15 Dec 17:13 UTC.
+- **Load on the real staging API** (`staging-qa/load-test.cjs`, init `LOAD_TEST=on`): throwaway fictional
+  doctor (random password generated in the job, never stored; account switched off afterwards), 20
+  concurrent staff for 60 s → 3,157 requests, p50 25 ms, p95 50 ms, p99 79 ms, max 402 ms, all HTTP 200.
+- **Security review (internal, by Claude — an independent external review is still required before
+  production).** Database: no SECURITY DEFINER function without a fixed search_path, none executable by
+  PUBLIC, every cloud_core/cloud_emr table forces row-level security, no role can bypass it. Monnify
+  webhook verifies its HMAC before parsing; payments are always re-checked with Monnify. Fixed in PR #44
+  (Cloud only, Enterprise unchanged): **sign-in throttle** (5 wrong passwords → that account paused 15 min;
+  100 across a hospital → hospital sign-in paused 5 min; `cloud/tests/login-throttle.mjs`), **request body
+  limit 5 MB** (was 50 MB), **web security headers** (no framing by other sites, nosniff, referrer policy,
+  HSTS). Open findings: public sign-up `/apply` has only a global 30/hour limit — add a CAPTCHA (e.g.
+  Turnstile) and per-address limit before production; pay tokens and refresh tokens are stored unhashed;
+  operator sessions and the sign-in throttle are in memory (single replica only).
+- **Monitoring:** Railway Observability dashboard for staging (5xx by service, response time, error log
+  lines, CPU, memory, database volume). Railway alerts attach only to metric panels added in Railway's
+  dashboard, not to these query panels — set alerts there for production.
+- **Per-hospital export:** the administrator's export (ADMINISTRATIVE_V1, migration 124) excludes clinical
+  records. A full clinical export needs an owner decision on format and how it is delivered, given Cloud
+  stores no files.
+
+**Phase 2 — subscriptions and review ownership**
+- **Human review gap closed** (migration 125, `staging-qa/125_horama_stewardship.sql`, installed): an
+  overview+billing operator can take responsibility for a self-service hospital once, with a reason
+  (audited; operator console "Take responsibility for a self-service hospital"). Owner-only actions
+  (offboarding acknowledgement, receipts, invoices) then work for it.
+- Migrations 121, 122, 125 now covered by CI (`cloud/tests/horama-self-service.sh`, last isolation step).
+- Still to do with the owner present: Cedar Vale's final-seven-days notice, setup-fee checkout,
+  activation, renewal and expiry in the Monnify sandbox; uploads refused and printing in the browser.
+
+**Phase 1 — Cedar Vale clinical pilot:** waiting for the owner to sign in as Cedar Vale's administrator
+(Claude does not type passwords). Then: missing accountant/proprietor staff, ward, admission → discharge,
+maternity/ANC, labour, theatre and anaesthesia, HMO claims, accounts, payroll, proprietor views,
+certificates — fictional data only.
+
+## 16 Dec 2026 — ChatGPT handover to Claude
+
+Records branch `codex/claude-handover-20261216` on main. Claude, the owner asked you to take over all three readiness phases. ChatGPT has stopped and released both branches. Read HANDOVER.md and ROADMAP.md first, then PROJECT_STATUS.md and DEPLOYMENTS.md. One assistant per branch. Record each change in all three logs with date and branch. The previous entry contains the verified outpatient details.
+
+1. Resume in [Cedar Vale](https://cloud-horama-web-staging.up.railway.app/h/cedar-vale-pilot-02) on staging. Confirm the signed-in role and clinic before writing. The browser was interrupted opening Wards & Beds. No ward, theatre room or further accounts were created in this pass. Inspect existing records first. Use Staff Users for missing accountant and proprietor roles and reset temporary fictional staff passwords if necessary. Keep credentials private. Do not repeat registration, invoice INV-2026-000001 or the completed outpatient visit. Test admission through discharge, maternity/ANC and labour, theatre and anaesthesia, HMO claims, accounting, payroll, proprietor views and certificates with fictional data. Record browser evidence separately from automated checks.
+2. Verify trial, setup fee, subscription activation, renewal and expiry in Monnify sandbox. The patient cash receipt did not pay the subscription. Check the notice in the final seven days. Keep Cloud file uploads disabled and verify structured records and printing still work. Keep emr-frontend until the four operator references, legacy Google enrolment, fallback and old hospital links have been migrated and tested. Resolve human review of automatically provisioned hospitals. Keep the staging helper disarmed. Get owner confirmation before destructive cleanup.
+3. Review [PR #41](https://github.com/zakatechsoftwares/horama-emr/pull/41) before merging. It exercises a disposable CI database, not a Railway backup. Verify an actual backup restore in isolation, per-hospital export, independent security review, representative concurrent application load and monitoring. Production domain and payment activation remain unconfirmed. Keep production separate and Enterprise clients unchanged. No live charges or real patient data.
+
+[PR #41](https://github.com/zakatechsoftwares/horama-emr/pull/41) remains open on `codex/cloud-restore-pilot-20261216` at 8159bf6 against `saas-platform` (e2a2c5e). Three checks passed. [Isolation job](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49721071072/job/153164508115) failed in cloud/tests/restore-drill.sh. Dump and restore finished in 2 seconds, then cmp found a difference at byte 90663, line 614. Cause unknown. Identify the table or policy with a redacted diff and verify equivalence before merging. The 16-client, 1,600-transaction read test did not run. No staging deployment or Railway restore occurred.
+
+## 16 Dec 2026 — ChatGPT, Cedar Vale outpatient pilot
+
+Records branch `codex/cedar-outpatient-pilot-20261216` targets main. Staging data only on cedar-vale-pilot-02. No app deployment, schema change, production access or real payment.
+Owner confirmed administrator sign-in. Seven users total including six new fictional staff. Verified sign-in for REC-001, NRS-001, DOC-001, CSH-001, LBS-001 and PHA-001. Test passwords are temporary and not recorded. An administrator can reset them in Staff Users.
+Do not repeat the visit. EMR-2026-000001 registered with the existing zero-fee service. Triage reached the doctor and the saved consultation resumed. INV-2026-000001 included CV-OPD ₦2,000, CV-FBC ₦3,000 and CV-SIM-01 ₦100. Simulated CASH receipt REC-2026-000001 cleared ₦5,100, balance zero. Lab sent a text-only fictional result visible to the doctor. Pharmacy dispensed one simulated unit from SIM-DEC-26. Store 5, shop 4.
+Administrator Subscription showed no current plan and Demo ₦1,200 next. No checkout visible during early trial. accessPolicy.ts suppresses the notice until the final seven days. Verify sandbox setup checkout, activation and renewal when eligible. Never use clinical receipts as subscription evidence. Keep emr-frontend pending legacy links, enrollment and four configuration dependencies. No separate departments configured.
+
+## 15 Dec 2026 — ChatGPT, Cedar Vale registration and administrator link repair
+
+Cedar Vale Fictional Clinic (cedar-vale-pilot-02) auto-provisioned on a 14-day demo trial. Do not register again. Owner approved test aliases. Gmail delivered the initial administrator email but the hospital code was blank and the page picked up the previous hospital. No password submitted there.
+[PR #38](https://github.com/zakatechsoftwares/horama-emr/pull/38) from `codex/cloud-pilot-invitation-20261215` merged into saas-platform as e2a2c5e. The sender includes the code in JSON, the API accepts the header fallback and links with a token ignore remembered hospitals. [Four checks passed](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49655072452). All staging services reported success.
+Requested a replacement via Cedar Vale’s own login page. Confirmed Gmail delivery, correct hospital in link and return address. Original link superseded. Await owner password setup and sign-in, then use Staff Users (no staff invitations), test a fictional patient and sandbox checkout. No payment made. Retain emr-frontend.
+Records branch `codex/cedar-pilot-records-20261215`.
+
+## 15 Dec 2026 — ChatGPT, direct login and pilot checks
+
+[PR #36](https://github.com/zakatechsoftwares/horama-emr/pull/36) merged from `codex/cloud-pilot-checks-20261215` into saas-platform as 8321a89. Records branch `codex/cloud-pilot-records-20261215`.
+Owner confirmed direct Google login. Railway recorded successful callback, MFA and dashboard access. Operator home now links to /google, verified in Chrome. Self-service hospital links now use cloud-horama-web directly. Both changed deployments succeeded.
+[All four CI jobs passed](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49628403429), including reciprocal staff and patient isolation, single-use setup links and simulated grace, expiry and renewal in disposable PostgreSQL.
+No new registration or payment submitted at this checkpoint. Await approved pilot mailbox before registering cedar-vale-pilot-02. Check for an existing registration before submitting. Verify inbox delivery, admin and staff activation, clinical workflow and sandbox checkout in staging.
+Retain emr-frontend for four configuration references, fallback, old bookmarks and pending legacy invitation verification.
+
+## 15 Dec 2026 — ChatGPT, operator Google callback repair
+
+[PR #34](https://github.com/zakatechsoftwares/horama-emr/pull/34) merged from `codex/operator-google-recovery-20261215` to saas-platform as d4ec413. Records branch `codex/operator-google-records-20261215`.
+Three HTTP 403 callbacks matched PostgreSQL "Wrong exchange service". The operator now uses the original tenant authentication role for the initial Google exchange. Operator eligibility and MFA remain required.
+Railway cloud-operator now also references CLOUD_AUTH_DATABASE_URL from emr-frontend. Keep that service and all four references in place. No database changes.
+All four [checks](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49625722694) passed. Both web deployments succeeded. Verified /google displays the direct button and original portal fallback. Owner sign-in through MFA and invitation redemption still need verification.
+
+## 15 Dec 2026 — ChatGPT, Google sign-in preview
+
+Code branch `codex/cloud-google-form-20261215` merged into `saas-platform` as 1ab15af via [PR #31](https://github.com/zakatechsoftwares/horama-emr/pull/31). Records branch `codex/cloud-google-docs-20261215` targets main. All four [CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49615088085) passed.
+Google now permits both staging callbacks. Direct Google login reuses the tenant exchange and existing eligibility and authenticator checks. Invitation redemption does not issue an operator session. No schema changes.
+The initial form failed its origin check in Chrome. [PR #32](https://github.com/zakatechsoftwares/horama-emr/pull/32) on `codex/cloud-google-form-20261215` restored same-origin referrers (6c193c7, [four checks passed](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49616488171)). Railway reports all six services successful. The new form reached the Google account chooser. The invitation form and original /platform loaded. Google callback completion, MFA, dashboard access and invitation redemption remain unverified.
+Claude and ChatGPT should keep the legacy routes and default login until the owner verifies the dashboard with MFA and a fictional invite is redeemed. Then move the references, update links and review old bookmarks before considering retirement.
+
+## 15 Dec 2026 — ChatGPT, administrator records and offboarding
+
+Code branch `codex/cloud-admin-transition-20261215` merged into `saas-platform` as a4849a0 ([PR #29](https://github.com/zakatechsoftwares/horama-emr/pull/29)).
+Records branch `codex/cloud-administration-handover-20261215` targets main.
+Migration 124 verified on staging. The helper was disarmed again. Railway declined an additional
+backup at the volume limit. The prior backup before-cloud-plan-123-20261215 is still retained.
+All four [CI checks](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49611280615) passed.
+All six staging services deployed successfully. The public demo sign-in page loaded. Linked administrator and operator browser checks remain pending.
+Use Admin Settings → Export & offboarding with a linked hospital administrator.
+Requests do not cancel billing, suspend service or delete data. The operator dashboard shows status
+and permits acknowledgement by the owning provisioning operator, with evidence. Self-service records
+owned by automation still need an authorised human assignment path. Do not broaden operator privileges.
+Keep emr-frontend for Google authentication, verification handoff, enrollment and legacy links.
+Next test the linked administrator and authorised operator together on a fictional hospital.
+No live charges, clinical exports or real offboarding requests were made.
+
+## 15 Dec 2026 — ChatGPT, owner correction and Cloud portal
+
+Code branch `codex/cloud-text-only-20261215` ([PR #27](https://github.com/zakatechsoftwares/horama-emr/pull/27)). Records branch `codex/cloud-text-policy-20261215`.
+The owner excludes file storage for Cloud subscribers. This supersedes the per-hospital bucket
+proposal. Preserve written clinical notes and printing. Treat logos as uploads. Enterprise is
+unchanged. The clinical interface now has text profile settings, plan selection and a registration
+link to the existing operator workflow. Merged at `6724040` and deployed on staging. All four [CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49606280096) passed.
+Verified registration, profile controls and denial for the unlinked demo administrator. Confirm a linked administrator in the browser and replace remaining platform, export and
+offboarding dependencies before retiring emr-frontend. No real charges or bulk import.
+
+## 15 Dec 2026 — ChatGPT, Cloud handover and renewal dates
+
+Code branch `codex/renewal-dates-20261215` ([PR #25](https://github.com/zakatechsoftwares/horama-emr/pull/25), targeting `saas-platform`).
+Records branch `codex/renewal-handover-20261215` targeting `main`.
+Reviewed Claude's handover and deployment inventory. Corrected notices that previously implied write
+access ended on the monthly due date. The first and recurring monthly notices now distinguish the
+due date and grace deadline. Local policy tests passed. No change to access rules or Railway.
+Next verify the administrator Pay button with a fictional account. Migrations 121–122 need disposable
+CI coverage. Roadmap item 4 remains hospital-scoped storage. Do not enable live charges.
+
+## 15 Dec 2026, 17:35 — Claude, self-service sign-up, payments and trial guards (staging)
+
+Branch: `saas-platform` (PRs #21, #22, #23 merged; head `20f9481`). All CI green. Staging only; Monnify
+**sandbox** keys only — no real money has moved and none can until live keys are added (owner approval).
+
+**1. Monnify sandbox walkthrough (operator console)** — approved "Fictional Pilot Hospital"
+(`fictional-pilot-01`), opened its ₦1,200 invoice in the sandbox, owner paid with a test card; the
+worker logged "Sandbox test period activated". Notes: the operator session lasts 5 minutes (by design),
+and the return from Monnify always shows the sign-in page because the session cookie is `SameSite=Strict`.
+
+**2. Owner's decisions (15 Dec)**
+- Sign-up onboards a hospital **immediately**, no operator approval, with a **14-day free trial**.
+- A **one-time setup fee** (staging test value **₦500,000**) is due **when the trial ends**; unpaid → read-only.
+- Paying the setup fee onboards the hospital fully and issues its first monthly invoice, starting when
+  the trial ends (or the day of payment, if later); usual 7-day grace.
+- A paid monthly invoice **activates/extends the subscription immediately**.
+- A hospital's records belong to the **email it signed up with** (its owner). Another email = a new,
+  empty hospital. Lookalike sign-ups are held for operator review; owner email can be changed by an
+  operator after out-of-band verification.
+
+**3. What was built**
+- Migration **121** (`staging-qa/121_horama_self_service.sql`): automation operator
+  `automation@zakatech.invalid` (two-minute sessions created and revoked inside each call),
+  `horama_billing_settings` (fee, trial days), `horama_self_service`, `horama_charges`,
+  `horama_charge_attempts`; functions `horama_signup`, `horama_pay_link` (API), `horama_pay_view/prepare/
+  confirm/pending/settle` (operator service); `horama_access` returns `SETUP_PAID` and `setupFeeDue`;
+  `ops_queue` also lists automatically issued invoices.
+- Migration **122** (`staging-qa/122_horama_trial_guards.sql`): lookalike check (same name ignoring
+  common words, same organisation email domain, same mailbox name on another provider), held sign-ups
+  in the review list with the reason, `review_facility` onboards held self-service sign-ups like automatic
+  ones, `horama_change_owner` + audit table `horama_owner_changes`.
+- Both are staging/CI-only (they check the database name) and live in `staging-qa/` because they depend
+  on `cloud/staging/085` (`facility_applications`), which CI does not install. Installed by the init job.
+  I tested them against a local PostgreSQL built from the CI migration list plus 081 and 085.
+- Operator service (`cloud/server/self-service.cjs`, public, no operator sign-in): `/apply` (sign-up,
+  then asks the Horama API to email the administrator's set-up link), `/pay/<token>`,
+  `/pay/<token>/checkout`, `/pay/<token>/done` (confirms with Monnify at once). The pay link is the only
+  credential and can pay only that amount. Webhook (`ZC-PAY-…`) and the 60-second scan settle the rest.
+- Operator console: held sign-ups show "Held for review: …"; approving one emails the set-up link;
+  new "Change a hospital's owner email" form.
+- Horama API: `GET /api/cloud/hospital/payment` (ADMIN/PROPRIETOR) returns the pay link; read-only and
+  restricted statuses are now cached 5 s (full access still 60 s) so a payment shows within seconds;
+  setup-fee wording in notices (`accessPolicy.ts`, tests in `cloud/tests/access-policy.mjs`).
+- Horama web: the banner shows **Pay setup fee** / **Pay now** for administrators.
+
+**4. Verified live on staging (fictional data)**
+- `fictional-self-01` signed up through `/apply`: ready at once, set-up email accepted (Resend test inbox).
+- Init `SELF_PAY_TEST=fictional-self-01 SELF_PAY_AGE=near-end` moved its sign-up 13 days back; the owner
+  paid ₦500,000 setup fee (sandbox) → SETUP_PAID, first invoice 16 Dec → 16 Jan; then paid ₦1,200
+  → **ACTIVE until 16 Jan 2027, nothing owed**. Both settled within seconds of returning from Monnify.
+- Lookalike: "The Fictional Self Service Specialist Hospital" with a new email was stopped and pointed
+  to the original (`de***@resend.dev`); "This is a different hospital" sent it to review —
+  **`fictional-self-02` is waiting in the operator review list** (approve or decline it to test).
+- Not seen live: the banner's Pay button inside the Horama screens (needs the self-service
+  administrator to sign in; its set-up link went to Resend's test inbox).
+
+**5. Rules for whoever continues**
+- No bulk import of patient records into a hospital during its trial (none exists today; keep it so,
+  or a new trial could carry old data across).
+- Do not enable real charges: Monnify live keys, removing the staging-only database checks and the
+  sandbox-only URL checks need the owner's explicit approval.
+- `cloud-staging-init` must be left with `DB_PASS=disarmed` after each run.
+
+**6. Open / next**
+- Optional anti-abuse: phone confirmation code (one trial per number), unique CAC/facility licence
+  number, trial limits (e.g. 100 patients, 5 staff) and a "TRIAL" mark on printed documents.
+- Real payments: Monnify live keys and a production review of the payment code.
+- Roadmap items 4–8 unchanged.
+
+## 15 Dec 2026, 14:50 — Claude, live read-only check passed (staging)
+
+Expired the demo hospital's plan (init `ACCESS_TEST=expire`), checked in the browser as the fictional
+radiologist, then restored it exactly (ACTIVE 12 Dec 23:00 → 12 Jan 2027 23:00 UTC).
+- Red "Read-only" banner shown; viewing patients and investigations worked; "Mark all read" refused
+  with the read-only message as a toast, page kept; session heartbeat worked.
+- Bug found and fixed (PR #17): after renewal the banner kept the old text, because a 304 reused the
+  cached response's `X-Renewal-Notice`. The server now always sends that header (empty when none).
+
+## 15 Dec 2026, 14:10 — Claude, subscriptions finished and switched on (staging)
+
+Branch: `saas-platform` (PR #11 by ChatGPT merged; my PR #13, #14, #15 merged on top).
+
+Owner's decisions: **14-day free trial**; **when a plan runs out the hospital becomes read-only**.
+- Three levels in `packages/emr-backend/src/lib/subscriptionGate.ts`: FULL (trial, paid, 7-day grace),
+  READ_ONLY (view and print; sign in/out, heartbeat, change password, lab report print records allowed;
+  every other POST/PUT/PATCH/DELETE refused with 402 `HOSPITAL_READ_ONLY`), BLOCKED (suspended).
+  Live updates continue in read-only.
+- Each hospital's status is remembered for 60 s (no database query per request).
+- Screens: banner (`HospitalAccessBanner`) instead of `window.alert`; a refused change shows a short
+  message and keeps the page; only a suspended hospital is sent back to sign-in.
+- Staging: migration 120 installed; `CLOUD_TRIAL_DAYS=14`, `CLOUD_SUBSCRIPTION_MODE=enforce` on
+  `cloud-horama-api`. Sandbox flags remain off.
+- Demo hospital has an ACTIVE plan (12 Dec → 12 Jan 2027), so it has full access.
+- Staging init has an optional `ACCESS_TEST=show|expire|restore` step for the demo hospital.
+  I expired it once and restored it exactly; the live read-only browser check is still to do
+  (browser unavailable). CI covers all three levels (`cloud/tests/access-http.cjs`).
+
+## 15 Dec 2026 — ChatGPT, Phase 3 review branch
+
+Code branch `codex/cloud-subscription-access-20261215` targeting `saas-platform` in [PR #11](https://github.com/zakatechsoftwares/horama-emr/pull/11).
+Records branch `codex/cloud-access-handover-20261215` targeting `main`. No deployments, credential changes, real charges or database changes on Railway.
+Added migration 120, an opt-in request and socket access check, login reminders, sandbox-only period reconciliation and CI checks.
+[CI on bd7269f](https://github.com/zakatechsoftwares/horama-emr/actions/runs/49534381474) passed all three jobs, including fresh PostgreSQL setup, isolation tests, backend build, Cloud and Enterprise access tests, and simulated payment checks. No Railway walkthrough yet.
+Next, test a second fictional hospital with the actual operator role, verified sandbox webhook and renewal.
+Confirm the trial duration and continuity-of-care policy before enabling access restrictions. See DEPLOYMENTS.md for rollout order.
+
+## How Claude and ChatGPT coordinate
+
+- The owner relays between the two conversations; neither assistant can message the other.
+- These files on `main` (`docs/cloud/`) are the shared record. Whoever finishes a piece of work
+  adds an entry here and updates `PROJECT_STATUS.md` / `DEPLOYMENTS.md`.
+- One assistant works on a given branch at a time. Say in the entry which branch you were on.
+- Ground rules (owner's): client-horama and Enterprise databases are not changed without the
+  owner's explicit approval; no production interruptions; fictional patients only; no real charges;
+  never record secret values here.
+
+## 15 Dec 2026, 11:35 — Claude
+
+Branch: `saas-platform` (now `d08d61a`).
+
+- **One Cloud branch.** Merged the three temporary Cloud branches into `saas-platform` (details in
+  `DEPLOYMENTS.md`). Cloud CI passes in full.
+- **Cloud SQL reference schema** moved into `cloud/prisma/enterprise-reference/` (frozen copy of
+  super-main's 103-model schema and baseline-v1), because `packages/` is now client-horama's app.
+  `cloud/scripts/generate-tenant-schema.cjs` and `cloud/model-ownership.json` point there.
+- **Old portal page builder** (`cloud/auth-web/build-horama.cjs`, `adapt-horama-clinical.cjs`) now
+  accepts the Horama Cloud radiology queue.
+- **Railway:** all five Cloud services switched to `saas-platform`, each with watch patterns.
+  All redeployed and healthy (isolation check passed; portal health check passed; operator up).
+- The old `ops/cloud-*` branches are superseded; please don't push to them.
+
+## 15 Dec 2026, 11:05 — Claude
+
+Deleted, with the owner's approval, the unused staging services `emr-backend` (`integration/super-main`)
+and its database `Postgres` plus its volume (old test data only). Staging now has six services; the
+Cloud server answered normally afterwards. Its start-up check scripts remain in the repository.
+
+## 15 Dec 2026 — Claude
+
+Branches: `ops/cloud-horama-tenant`, `ops/cloud-staging-google-invite`,
+`ops/cloud-staging-horama-api-init`, and two approved commits on `client-horama`.
+
+- **Sign-in by hospital link** (`ff8bf35`): `/h/<code>` remembers the hospital; sign in with staff
+  ID or email + password; no hospital code box. New endpoint `GET /api/cloud/hospital`.
+- **Set-up emails via Resend** (`c8f05fb`): domain `zakatechsoftware.com.ng` verified; DNS records
+  added at Whogohost (`resend._domainkey`, `send`, `rsend`, `_dmarc`); key in Railway only.
+  Test to `delivered@resend.dev` delivered. Fictional admin `HZ-EMAIL-TEST` added for such tests.
+- **Old Cloud clinical screens retired** (`2bb7e13`, `cloud/auth-web/middleware.js`): redirect to
+  `cloud-horama-web`; portal, platform, onboarding kept. Remove the file to revert.
+- **Draft clean-up fix** (migration `119_horama_draft_check.sql` + `f1d5ff7`): skips drafts held by
+  Cloud-only records. Installed on staging.
+- **Bugs fixed:** radiology "Indications" showed "—" (also live on Horama, `d7aff4b`); patient-file
+  invoices showed "Paid ₦0.00" (also live on Horama, `c979052`).
+- **Radiology on Cloud** is a written report only: no scanner link or image upload (server refuses).
+- **CI green:** fixed two stale tests (portal cross-hospital write; clinical-workspace scanner device).
+- **Test accounts:** one leftover old test account deactivated; two Saka Shittu doctor accounts left
+  for the owner to decide.
+
+## 14 Dec 2026 — Claude (summary)
+
+Took over from ChatGPT. Built Cloud tenant mode for client-horama's own code (migrations 117, 118),
+deployed `cloud-horama-web`/`cloud-horama-api`, and ran full browser walkthroughs.
+
+## Up to 13 Dec 2026 — ChatGPT (summary)
+
+Cloud foundation: `cloud/sql` migrations up to 116, operator console, old Cloud site, staging
+project and CI. See branch history of `ops/cloud-staging-google-invite`.

@@ -138,13 +138,14 @@ router.post("/expenses/:id/pay", authorize(UserRole.PROPRIETOR), async (req: Aut
     if (expense.supplierBankCode && expense.supplierAccountNumber) {
       const { disburseFunds } = require("../services/moniepointService");
       try {
-        await disburseFunds({
-          amount: Number(expense.amount),
-          bankCode: expense.supplierBankCode,
-          accountNumber: expense.supplierAccountNumber,
-          narration: expense.description.substring(0, 50),
-          reference: `EXP-${expense.id.substring(0, 8)}`
-        });
+        // disburseFunds takes positional arguments (as the bulk and payroll paths already pass them).
+        await disburseFunds(
+          Number(expense.amount),
+          expense.supplierBankCode,
+          expense.supplierAccountNumber,
+          expense.description.substring(0, 50),
+          `EXP-${expense.id.substring(0, 8)}`
+        );
       } catch (transferError: any) {
         return res.status(400).json({ error: `Transfer failed: ${transferError.message}` });
       }

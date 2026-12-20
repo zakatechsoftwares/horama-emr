@@ -10,7 +10,6 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 const SignaturePadComponent = lazy(() => import("./SignaturePad"));
 const DigitalPersona = lazy(() => import("./DigitalPersona"));
 
-
 type CaptureMode = "DIGITAL_SIGNATURE" | "BIOMETRIC_THUMB" | "UNSIGNED";
 
 interface Props {

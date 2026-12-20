@@ -41,7 +41,7 @@ export default function LabourDashboard() {
         <button className={postnatal?"btn btn-primary":"btn btn-secondary"} aria-pressed={postnatal} onClick={()=>setPostnatal(true)}>Postnatal care</button>
       </nav>
       {postnatal ? <PostnatalList/> : <>
-      {user?.role === "DOCTOR" && (
+      {(user?.role === "DOCTOR" || user?.role === "NURSE") && (
         <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
           <button
             onClick={() => setIsAdmitModalOpen(true)}
