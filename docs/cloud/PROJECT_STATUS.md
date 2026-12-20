@@ -2,6 +2,15 @@
 
 Updated 19 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 20 Dec 2026 — Owner decision: ICU/HDU and Dialysis are Enterprise only
+
+ICU/HDU and Dialysis are **not** to be offered on Zakatech EMR Cloud at any plan. They are for Enterprise installs only (sample, then live Horama after owner approval).
+
+- **Do not cherry-pick** #122 (ICU/HDU) or #123 (Dialysis) into `saas-platform`, and add no Cloud SQL for their tables.
+- **If a later client-horama → Cloud merge brings the code in anyway,** Cloud must refuse `/api/icu` and `/api/dialysis` (all methods) and hide the menu items.
+- **Fertility and ENT** stay as planned for Cloud: Fertility on Premium, ENT on Standard. Both need owner approval before porting.
+- **Dialysis billing:** `lib/serviceCharge.ts` (added with #125) is shared with ENT. It can go to Cloud with ENT; the dialysis controller can't.
+
 ## 20 Dec 2026, afternoon — Claude, four specialty modules on Sample Specialist Hospital
 
 The owner asked for ICU/HDU, Dialysis, Fertility clinic and ENT. Choices:
