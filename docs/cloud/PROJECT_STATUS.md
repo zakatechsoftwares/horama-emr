@@ -2,6 +2,19 @@
 
 Updated 19 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 21 Dec 2026, evening — Claude, fingerprint consent is DigitalPersona only
+
+- **Owner decision:** remove SecuGen.
+- **Change:** PRs #148 (client-horama) and #149 (sample) drop the SecuGen WebAPI code, the `NEXT_PUBLIC_SECUGEN_LICENSE` setting and its tests. Capture uses only the DigitalPersona U.are.U 4500, through the HID Authentication Device Client.
+- **Since #135, the same day:**
+  - The "no reader found" message now shows the reason.
+  - A stale HID connection is dropped, so the next scan reconnects.
+  - "Place your thumb" shows only when the reader is really waiting.
+- **Owner's computer, status:**
+  - HID's client is running: `https://127.0.0.1:52181/get_connection` answers.
+  - Windows no longer detects the reader in Device Manager, a hardware or USB issue.
+  - The page may also be blocked by Chrome's local network access permission.
+
 ## 21 Dec 2026, morning — Claude, thumbprint on the printed consent (live Horama and sample)
 
 **Owner reports and requests:**
