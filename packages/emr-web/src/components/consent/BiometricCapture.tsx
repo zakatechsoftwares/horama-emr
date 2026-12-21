@@ -17,8 +17,8 @@ export default function BiometricCapture({ onCapture }: BiometricCaptureProps) {
   const [scanner, setScanner] = useState<ScannerKind | null>(null);
   const [ready, setReady] = useState(false);
 
-  // Either reader Horama owns — SecuGen Hamster Pro 20 or DigitalPersona U.are.U 4500 —
-  // through its maker's program on this computer (see lib/fingerprintScanners.ts).
+  // Horama's DigitalPersona U.are.U 4500 reader, through HID's program on this computer
+  // (see lib/fingerprintScanners.ts).
   const handleCapture = useCallback(async () => {
     setStatus("capturing");
     setReady(false);
@@ -26,7 +26,7 @@ export default function BiometricCapture({ onCapture }: BiometricCaptureProps) {
     setPreview(null);
     try {
       const capture = await captureThumbprint({
-        timeoutMs: TIMEOUT_MS, license: process.env.NEXT_PUBLIC_SECUGEN_LICENSE || "",
+        timeoutMs: TIMEOUT_MS,
         onReady: (kind) => { setScanner(kind); setReady(true); },
       });
       setPreview(capture.dataUrl);
@@ -124,9 +124,8 @@ export default function BiometricCapture({ onCapture }: BiometricCaptureProps) {
           ⚠️ {errorMsg}
           {status === "unavailable" && (
             <div style={{ marginTop: 6, color: "#666" }}>
-              💡 Plug the reader in and make sure its program is installed and running on this computer:
-              <div style={{ marginTop: 4 }}>• <strong>SecuGen Hamster Pro 20</strong> — SecuGen WebAPI (webapi.secugen.com)</div>
-              <div>• <strong>DigitalPersona U.are.U 4500</strong> — HID Authentication Device Client (formerly Lite Client)</div>
+              💡 Plug in the <strong>DigitalPersona U.are.U 4500</strong> reader, and make sure its driver and the
+              <strong> HID Authentication Device Client</strong> are installed and running on this computer.
               <div style={{ marginTop: 4 }}>If the browser asks to allow access to devices on this computer, choose Allow. Otherwise use paper consent.</div>
             </div>
           )}

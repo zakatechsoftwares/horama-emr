@@ -1,8 +1,8 @@
-// Consent thumbprints from either reader: SecuGen WebAPI and DigitalPersona WebSdk, against fake
-// versions of each maker's local program (the real readers are tested on the consent computer).
+// Consent thumbprints from the DigitalPersona reader through HID's WebSdk, against a fake HID
+// Authentication Device Client (the real reader is tested on the consent computer).
 // Run: node --experimental-strip-types packages/emr-web/tests/fingerprint-scanners.mjs
 import assert from "node:assert/strict";
-import { captureSecuGen, captureDigitalPersona, captureThumbprint, pngFromSamples, base64UrlToBase64, resetDigitalPersona } from "../src/lib/fingerprintScanners.ts";
+import { captureDigitalPersona, captureThumbprint, pngFromSamples, base64UrlToBase64, resetDigitalPersona } from "../src/lib/fingerprintScanners.ts";
 
 const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const BMP_B64 = "Qk1GAAAAAAAAADYAAAAoAAAAAQAAAAEAAAABABgAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAA////AA==";
@@ -16,37 +16,6 @@ assert.equal(pngFromSamples(JSON.stringify([toUrl(PNG_B64)])), `data:image/png;b
 assert.equal(pngFromSamples([{ Data: toUrl(PNG_B64) }]), `data:image/png;base64,${PNG_B64}`);
 assert.equal(pngFromSamples(JSON.stringify([toUrl(BMP_B64)])), null, "only PNG accepted from DigitalPersona");
 assert.equal(pngFromSamples(undefined), null);
-
-// ── SecuGen ──
-const calls = [];
-const secugenAt = (port, reply) => async (url, init) => {
-  calls.push({ url, body: init.body });
-  if (!url.includes(`:${port}/`)) throw new TypeError("Failed to fetch");
-  return { ok: true, json: async () => reply };
-};
-let c = await captureSecuGen({ fetchImpl: secugenAt(8000, { ErrorCode: 0, BMPBase64: BMP_B64, ImageQuality: 80 }), license: "LIC" });
-assert.equal(c.dataUrl, `data:image/bmp;base64,${BMP_B64}`);
-assert.equal(c.scanner, "SECUGEN");
-assert.deepEqual(calls.map((x) => x.url), ["https://localhost:8443/SGIFPCapture", "https://localhost:8000/SGIFPCapture"], "8443 first, then 8000");
-const params = new URLSearchParams(calls[1].body);
-assert.equal(params.get("Timeout"), "10000");
-assert.equal(params.get("licstr"), "LIC");
-await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(8443, { ErrorCode: 54 }) }), (e) => !e.unavailable && /in time/.test(e.message), "timeout is a real error");
-await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(8443, { ErrorCode: 55 }) }), (e) => e.unavailable === true, "no reader → unavailable");
-await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(8443, { ErrorCode: 10003 }) }), /licence/);
-await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(9999, {}) }), (e) => e.unavailable === true, "program not installed");
-// "Place your thumb" only when the WebAPI is really holding the request open (owner saw it flicker
-// although SecuGen's program isn't installed).
-{
-  let readyCalls = 0;
-  await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(9999, {}), onReady: () => readyCalls++ }), (e) => e.unavailable === true);
-  await new Promise((r) => setTimeout(r, 900));
-  assert.equal(readyCalls, 0, "no prompt when the program is missing");
-  const slow = async (url) => { if (!url.includes(":8443/")) throw new TypeError("Failed to fetch"); await new Promise((r) => setTimeout(r, 1000)); return { ok: true, json: async () => ({ ErrorCode: 0, BMPBase64: BMP_B64 }) }; };
-  c = await captureSecuGen({ fetchImpl: slow, onReady: () => readyCalls++ });
-  assert.equal(readyCalls, 1, "prompt once the WebAPI is waiting for the thumb");
-}
-await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(8443, { ErrorCode: 0, BMPBase64: "" }) }), /no image/);
 
 // ── DigitalPersona ──
 // A fake HID Authentication Device Client: one reader; a thumb arrives only while acquisition is on
@@ -76,7 +45,7 @@ function fakeWebSdk({ devices = ["dev-1"], fail = false } = {}) {
 }
 let f = fakeWebSdk();
 let ready = 0;
-c = await captureDigitalPersona({ webSdk: f.sdk, onReady: () => ready++ });
+let c = await captureDigitalPersona({ webSdk: f.sdk, onReady: () => ready++ });
 assert.equal(c.dataUrl, `data:image/png;base64,${PNG_B64}`);
 assert.equal(c.scanner, "DIGITALPERSONA");
 assert.equal(ready, 1, "told the user to place the thumb once the reader was ready");
@@ -129,14 +98,11 @@ f = fakeWebSdk({ devices: [] });
 await assert.rejects(captureDigitalPersona({ webSdk: f.sdk }), (e) => e.unavailable === true && /no reader/.test(e.message));
 resetDigitalPersona();
 
-// ── Either reader ──
+// ── Capture ──
 const unavailable = (msg) => async () => { throw Object.assign(new Error(msg), { unavailable: true }); };
-const ok = (kind) => async () => ({ dataUrl: "data:image/png;base64,x", scanner: kind });
-c = await captureThumbprint({ digitalPersona: unavailable("no DP"), secugen: ok("SECUGEN") });
-assert.equal(c.scanner, "SECUGEN", "falls through to SecuGen");
-c = await captureThumbprint({ digitalPersona: ok("DIGITALPERSONA"), secugen: async () => { throw new Error("should not be called"); } });
+c = await captureThumbprint({ digitalPersona: async () => ({ dataUrl: "data:image/png;base64,x", scanner: "DIGITALPERSONA" }) });
 assert.equal(c.scanner, "DIGITALPERSONA");
-await assert.rejects(captureThumbprint({ digitalPersona: async () => { throw new Error("No thumb was placed on the DigitalPersona reader in time."); }, secugen: ok("SECUGEN") }), /in time/, "a real error is not hidden by trying the other reader");
-await assert.rejects(captureThumbprint({ digitalPersona: unavailable("client not found"), secugen: unavailable("WebAPI not found") }),
-  (e) => e.unavailable && /DigitalPersona U.are.U 4500: client not found/.test(e.message) && /SecuGen Hamster Pro 20: WebAPI not found/.test(e.message));
-console.log("PASS fingerprint capture from SecuGen and DigitalPersona readers");
+await assert.rejects(captureThumbprint({ digitalPersona: unavailable("client not found") }),
+  (e) => e.unavailable && /No fingerprint reader found\. DigitalPersona U\.are\.U 4500: client not found/.test(e.message) && !/SecuGen/.test(e.message));
+await assert.rejects(captureThumbprint({ digitalPersona: async () => { throw new Error("No thumb was placed on the DigitalPersona reader in time."); } }), /in time/);
+console.log("PASS fingerprint capture from the DigitalPersona reader");
