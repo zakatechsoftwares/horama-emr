@@ -17,6 +17,14 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
     queryFn: () => api.get("/settings").then((r) => r.data),
   });
 
+  // The thumbprint is stored encrypted; it is opened only here, for the printed consent.
+  const sealedThumb = consent.captureMethod === "BIOMETRIC_THUMB" && (consent as any).fingerprintStatus === "SEALED";
+  const { data: thumbprint, isError: thumbError } = useQuery({
+    queryKey: ["consent-thumbprint", consent.id],
+    queryFn: () => api.get(`/consents/${consent.id}/thumbprint`).then((r) => r.data.image as string),
+    enabled: sealedThumb, retry: false, staleTime: 0, gcTime: 0,
+  });
+
   const hospitalName = settings?.HOSPITAL_NAME || "Horama Specialist Hospital";
   const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
   const hospitalPhone = settings?.HOSPITAL_PHONE || "";
@@ -194,7 +202,11 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
                 style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
               />
             ) : consent.captureMethod === "BIOMETRIC_THUMB" ? (
-              <small>Fingerprint · {({SEALED:"Encrypted record",LEGACY:"Legacy record",CHECK_REQUIRED:"Review required"} as Record<string,string>)[(consent as any).fingerprintStatus] || "Unavailable"}<br/>{consent.id}</small>
+              thumbprint ? (
+                <img src={thumbprint} alt="Thumbprint" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", filter: "contrast(1.2)" }} />
+              ) : (
+                <small>Fingerprint · {sealedThumb ? (thumbError ? "Encrypted record (image unavailable)" : "Loading…") : ({LEGACY:"Legacy record",CHECK_REQUIRED:"Review required"} as Record<string,string>)[(consent as any).fingerprintStatus] || "Unavailable"}<br/>{consent.id}</small>
+              )
             ) : (
               <span style={{ fontSize: "0.75rem", color: "#aaa" }}>Physical signature only</span>
             )}

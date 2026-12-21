@@ -4,7 +4,7 @@ import { authenticate, authorize, AuthRequest } from "../middleware/authMiddlewa
 import { UserRole } from "@emr/shared";
 
 import {randomUUID} from "node:crypto";
-import {seal,verified,evidenceReady} from "../lib/consentEvidence";
+import {seal,verified,evidenceReady,openThumbprint} from "../lib/consentEvidence";
 function visible(row:any) {
   const sealed=row.thumbprintImage?.startsWith("fp1:");
   return {...row,thumbprintImage:null,fingerprintStatus:sealed ?
@@ -51,6 +51,23 @@ router.get("/admission/:admissionId", async (req: AuthRequest, res: Response) =>
 });
 
 // GET /api/consents/:id — single consent
+// GET /api/consents/:id/thumbprint — the sealed thumbprint, opened only to print or view the consent
+// (owner request, 21 Dec 2026). Clinical staff only; never cached.
+router.get("/:id/thumbprint", authorize(UserRole.DOCTOR, UserRole.NURSE, UserRole.ADMIN), async (req: AuthRequest, res: Response) => {
+  try {
+    const row = await prisma.procedureConsent.findUnique({ where: { id: req.params.id as string } });
+    if (!row || row.captureMethod !== "BIOMETRIC_THUMB" || !row.thumbprintImage?.startsWith("fp1:"))
+      return res.status(404).json({ error: "No sealed thumbprint for this consent" });
+    const image = openThumbprint(row);
+    if (!image) return res.status(409).json({ error: "The thumbprint could not be verified for this consent" });
+    res.set("Cache-Control", "no-store, private");
+    return res.json({ image });
+  } catch (err) {
+    console.error("Consent thumbprint error:", err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 router.get("/:id", async (req: AuthRequest, res: Response) => {
   try {
     const consent = await prisma.procedureConsent.findUniqueOrThrow({

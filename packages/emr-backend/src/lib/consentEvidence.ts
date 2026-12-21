@@ -29,4 +29,19 @@ export function verified(row:any){
   }catch{return false}
 }
 
+/** The sealed thumbprint image for the printed consent, or null if it can't be opened or no longer matches its consent. */
+export function openThumbprint(row:any):string|null{
+  try {
+    const data=Buffer.from(row.thumbprintImage.slice(4),"base64");
+    const cipher=createDecipheriv("aes-256-gcm",key(),data.subarray(0,12));
+    cipher.setAuthTag(data.subarray(12,28));
+    cipher.setAAD(binding(row));
+    const plain=Buffer.concat([cipher.update(data.subarray(28)),cipher.final()]);
+    try {
+      const image=JSON.parse(plain.toString("utf8")).image;
+      return typeof image==="string" && /^data:image\/(?:png|bmp);base64,/.test(image) ? image : null;
+    } finally {plain.fill(0)}
+  }catch{return null}
+}
+
 export function evidenceReady(){try{key();return true}catch{return false}}
