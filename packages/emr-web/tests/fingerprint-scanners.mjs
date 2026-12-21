@@ -20,7 +20,7 @@ assert.equal(pngFromSamples(undefined), null);
 // ── DigitalPersona ──
 // A fake HID Authentication Device Client: one reader; a thumb arrives only while acquisition is on
 // and only if `thumb` is set when it starts.
-function fakeWebSdk({ devices = ["dev-1"], fail = false } = {}) {
+function fakeWebSdk({ devices = ["dev-1"], fail = false, notifyDevice = null, quality = false } = {}) {
   const state = { log: [], connects: 0, acquiring: false, thumb: true, errorEvent: false, clients: 0 };
   class WebChannelClient {
     constructor(path) { state.clients++; state.log.push(["path", path]); this.open = false; }
@@ -31,11 +31,13 @@ function fakeWebSdk({ devices = ["dev-1"], fail = false } = {}) {
       const cmd = dec(data);
       state.log.push(["send", cmd.Method, cmd.Parameters ? dec(cmd.Parameters) : undefined]);
       const respond = (extra) => setTimeout(() => this.onDataReceivedTxt(enc({ Type: 0, Data: enc({ Method: cmd.Method, Result: 0, ...extra }) })), 1);
-      const notify = (n) => setTimeout(() => this.onDataReceivedTxt(enc({ Type: 1, Data: enc({ Device: devices[0], ...n }) })), 5);
+      const notify = (n, ms = 5) => setTimeout(() => this.onDataReceivedTxt(enc({ Type: 1, Data: enc({ Device: notifyDevice ?? devices[0], ...n }) })), ms);
       if (cmd.Method === 1) respond({ Data: enc({ DeviceCount: devices.length, DeviceIDs: JSON.stringify(devices) }) });
       else if (cmd.Method === 3) {
         if (state.acquiring) { respond({ Result: 0x80004005 | 0 }); return; } // busy: an earlier scan was never stopped
         state.acquiring = true; respond({});
+        notify({ Event: 11 }, 2);
+        if (quality) notify({ Event: 4, Data: enc({ Quality: 3 }) }, 3);
         if (state.thumb) notify({ Event: 0, Data: enc({ SampleFormat: 5, Samples: JSON.stringify([toUrl(PNG_B64)]) }) });
         if (state.errorEvent) notify({ Event: 1, Data: enc({ uError: 1 }) });
       } else if (cmd.Method === 4) { state.acquiring = false; respond({}); }
@@ -88,6 +90,19 @@ f.state.thumb = true; f.state.errorEvent = false;
   c = await captureDigitalPersona({ webSdk: g.sdk });
   assert.equal(c.scanner, "DIGITALPERSONA", "works again after the stale connection");
   assert.equal(g.state.clients, before + 1, "a fresh connection was opened");
+}
+// The owner's reader: notifications carry the device ID written differently from the device list.
+// The thumb must still be accepted (it was silently ignored, so every scan timed out).
+{
+  resetDigitalPersona();
+  const g = fakeWebSdk({ devices: ["{6c43d2a1-0000-4000-8000-000000000001}"], notifyDevice: "{6C43D2A1-0000-4000-8000-000000000001}" });
+  c = await captureDigitalPersona({ webSdk: g.sdk });
+  assert.equal(c.scanner, "DIGITALPERSONA", "thumb accepted despite the device ID's spelling");
+  // A real timeout says what the reader reported
+  resetDigitalPersona();
+  const h = fakeWebSdk({ quality: true });
+  h.state.thumb = false;
+  await assert.rejects(captureDigitalPersona({ webSdk: h.sdk, timeoutMs: 60 }), (e) => /in time/.test(e.message) && /Reader reported: ready, poor-quality touch/.test(e.message));
 }
 // Not installed / no reader
 resetDigitalPersona();

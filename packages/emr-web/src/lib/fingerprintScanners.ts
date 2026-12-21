@@ -159,10 +159,16 @@ async function dpCapture(opts: { timeoutMs?: number; connectTimeoutMs?: number; 
   const device = String(devices[0] ?? ANY_DEVICE);
   // Clear any scan still waiting from before (an earlier timeout, or another tab) before starting.
   try { await withTimeout(dpSend(ch, 4, { DeviceID: device }), 2000, new Error("stop")); } catch { /* none was running */ }
+  // What the reader reported during this scan, for the message if no thumb arrives.
+  const seen: string[] = [];
+  const EVENT_NAMES: Record<number, string> = { 2: "disconnected", 3: "connected", 4: "poor-quality touch", 10: "stopped", 11: "ready" };
+  // Every notification on the channel belongs to this scan: HID's own @digitalpersona/devices does not
+  // filter by device ID either (the ID in notifications isn't always written as in the device list).
   const sample = new Promise<Capture>((resolve, reject) => {
     ch.onLost = reject;
     ch.onNotification = (n: any) => {
-      if (n?.Device && n.Device !== device) return;
+      const name = EVENT_NAMES[n?.Event as number];
+      if (name && seen[seen.length - 1] !== name) seen.push(name);
       if (n?.Event === 0) {
         const png = pngFromSamples(decodeJson(n.Data)?.Samples);
         png ? resolve({ dataUrl: png, scanner: "DIGITALPERSONA" }) : reject(new Error("The DigitalPersona reader returned no image. Try again."));
@@ -177,7 +183,11 @@ async function dpCapture(opts: { timeoutMs?: number; connectTimeoutMs?: number; 
   try {
     await dpSend(ch, 3, { DeviceID: device, SampleType: 5 });
     opts.onReady?.();
-    return await withTimeout(sample, timeoutMs, new Error("No thumb was placed on the DigitalPersona reader in time. Lift your thumb, press Scan again, then place it once the screen says so."));
+    const timeout = new Error("No thumb was placed on the DigitalPersona reader in time. Lift your thumb, press Scan again, then place it once the screen says so.");
+    return await withTimeout(sample, timeoutMs, timeout).catch((e) => {
+      if (e === timeout && seen.length) e.message += ` (Reader reported: ${seen.join(", ")}.)`;
+      throw e;
+    });
   } finally {
     ch.onNotification = null;
     ch.onLost = null;
