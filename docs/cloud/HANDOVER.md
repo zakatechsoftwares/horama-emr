@@ -4,6 +4,23 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 21 Dec 2026, morning — Claude, thumbprint on the printed consent (live Horama and sample)
+
+**Owner reports and requests:**
+- The first real DigitalPersona scan worked, but a repeat scan timed out.
+- The owner asked for the thumbprint to appear on the printed consent.
+
+**Changes:**
+- **Repeat-scan fix (#139 Horama, #140 sample):** one WebSdk connection per page, reused for every scan. Any acquisition still running is stopped before a new one starts. The screen says "Place your thumb on the scanner now" only once the reader is ready.
+- **Printed thumbprint on live Horama (#141, `2736098`):**
+  - New `GET /api/consents/:id/thumbprint`, for DOCTOR, NURSE and ADMIN, sent `no-store`. It opens the sealed print only if it still matches its consent.
+  - `PrintableConsent` shows the image. Consent list and detail responses still never include it.
+  - Removed the leftover `NEXT_PUBLIC_DIGITALPERSONA` reader dropdown and the old `DigitalPersona.tsx`.
+  - Tests are in `consent-evidence.cjs`.
+- **Sample (#142, `ff3519e`):** the server still saves only `DEMO_ONLY`. The scan is kept in the scanning tab's `sessionStorage` and shown on the printout, labelled "DEMO · shown from this browser, not saved".
+
+**Status:** CI passed and all deploys succeeded. The printed thumbprint on live Horama needs `CONSENT_FINGERPRINT_KEY` set; the owner is checking.
+
 ## 21 Dec 2026, early — Claude, thumbprint demo on Sample Specialist Hospital
 
 - **Change:** PR #137 (`7dbc944`, owner request) gives the sample the same two-reader capture as live Horama (#135): SecuGen Hamster Pro 20 and DigitalPersona U.are.U 4500.
