@@ -2,7 +2,7 @@
 // versions of each maker's local program (the real readers are tested on the consent computer).
 // Run: node --experimental-strip-types packages/emr-web/tests/fingerprint-scanners.mjs
 import assert from "node:assert/strict";
-import { captureSecuGen, captureDigitalPersona, captureThumbprint, pngFromSamples, base64UrlToBase64 } from "../src/lib/fingerprintScanners.ts";
+import { captureSecuGen, captureDigitalPersona, captureThumbprint, pngFromSamples, base64UrlToBase64, resetDigitalPersona } from "../src/lib/fingerprintScanners.ts";
 
 const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const BMP_B64 = "Qk1GAAAAAAAAADYAAAAoAAAAAQAAAAEAAAABABgAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAA////AA==";
@@ -38,43 +38,71 @@ await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(9999, {}) }), (e) => 
 await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(8443, { ErrorCode: 0, BMPBase64: "" }) }), /no image/);
 
 // ── DigitalPersona ──
-function fakeWebSdk({ devices = ["dev-1"], fail = false, complete = true, errorEvent = false } = {}) {
-  const log = [];
+// A fake HID Authentication Device Client: one reader; a thumb arrives only while acquisition is on
+// and only if `thumb` is set when it starts.
+function fakeWebSdk({ devices = ["dev-1"], fail = false } = {}) {
+  const state = { log: [], connects: 0, acquiring: false, thumb: true, errorEvent: false, clients: 0 };
   class WebChannelClient {
-    constructor(path) { this.path = path; log.push(["path", path]); }
-    connect() { setTimeout(() => (fail ? this.onConnectionFailed() : this.onConnectionSucceed()), 1); }
-    disconnect() { log.push(["disconnect"]); }
+    constructor(path) { state.clients++; state.log.push(["path", path]); this.open = false; }
+    connect() { state.connects++; setTimeout(() => { if (fail) return this.onConnectionFailed(); this.open = true; this.onConnectionSucceed(); }, 1); }
+    isConnected() { return this.open; }
+    disconnect() { this.open = false; state.log.push(["disconnect"]); }
     sendDataTxt(data) {
       const cmd = dec(data);
-      log.push(["send", cmd.Method, cmd.Parameters ? dec(cmd.Parameters) : undefined]);
+      state.log.push(["send", cmd.Method, cmd.Parameters ? dec(cmd.Parameters) : undefined]);
       const respond = (extra) => setTimeout(() => this.onDataReceivedTxt(enc({ Type: 0, Data: enc({ Method: cmd.Method, Result: 0, ...extra }) })), 1);
+      const notify = (n) => setTimeout(() => this.onDataReceivedTxt(enc({ Type: 1, Data: enc({ Device: devices[0], ...n }) })), 5);
       if (cmd.Method === 1) respond({ Data: enc({ DeviceCount: devices.length, DeviceIDs: JSON.stringify(devices) }) });
       else if (cmd.Method === 3) {
-        respond({});
-        if (complete) setTimeout(() => this.onDataReceivedTxt(enc({ Type: 1, Data: enc({ Event: 0, Device: devices[0], Data: enc({ SampleFormat: 5, Samples: JSON.stringify([toUrl(PNG_B64)]) }) }) })), 5);
-        if (errorEvent) setTimeout(() => this.onDataReceivedTxt(enc({ Type: 1, Data: enc({ Event: 1, Device: devices[0], Data: enc({ uError: 1 }) }) })), 5);
-      } else if (cmd.Method === 4) respond({});
+        if (state.acquiring) { respond({ Result: 0x80004005 | 0 }); return; } // busy: an earlier scan was never stopped
+        state.acquiring = true; respond({});
+        if (state.thumb) notify({ Event: 0, Data: enc({ SampleFormat: 5, Samples: JSON.stringify([toUrl(PNG_B64)]) }) });
+        if (state.errorEvent) notify({ Event: 1, Data: enc({ uError: 1 }) });
+      } else if (cmd.Method === 4) { state.acquiring = false; respond({}); }
     }
   }
-  return { sdk: { WebChannelClient }, log };
+  return { sdk: { WebChannelClient }, state };
 }
 let f = fakeWebSdk();
-c = await captureDigitalPersona({ webSdk: f.sdk });
+let ready = 0;
+c = await captureDigitalPersona({ webSdk: f.sdk, onReady: () => ready++ });
 assert.equal(c.dataUrl, `data:image/png;base64,${PNG_B64}`);
 assert.equal(c.scanner, "DIGITALPERSONA");
-assert.deepEqual(f.log[0], ["path", "fingerprints"]);
-assert.deepEqual(f.log.filter((x) => x[0] === "send").map((x) => x[1]), [1, 3, 4], "enumerate, start, stop");
-assert.deepEqual(f.log.find((x) => x[1] === 3)[2], { DeviceID: "dev-1", SampleType: 5 }, "PNG from the first reader");
-assert.ok(f.log.some((x) => x[0] === "disconnect"), "channel closed");
+assert.equal(ready, 1, "told the user to place the thumb once the reader was ready");
+assert.deepEqual(f.state.log[0], ["path", "fingerprints"]);
+assert.deepEqual(f.state.log.filter((x) => x[0] === "send").map((x) => x[1]), [1, 4, 3, 4], "enumerate, clear, start, stop");
+assert.deepEqual(f.state.log.find((x) => x[1] === 3)[2], { DeviceID: "dev-1", SampleType: 5 }, "PNG from the first reader");
+assert.equal(f.state.acquiring, false, "acquisition stopped after the scan");
+// The owner's report: the second scan timed out. The second (and third) scan reuse the open connection.
+c = await captureDigitalPersona({ webSdk: f.sdk });
+assert.equal(c.scanner, "DIGITALPERSONA", "second scan works");
+c = await captureDigitalPersona({ webSdk: f.sdk });
+assert.equal(f.state.clients, 1, "one connection per page");
+assert.equal(f.state.connects, 1, "connected once");
+assert.ok(!f.state.log.some((x) => x[0] === "disconnect"), "connection kept open between scans");
+// A timeout (no thumb) leaves the reader ready for the next scan
+f.state.thumb = false;
+await assert.rejects(captureDigitalPersona({ webSdk: f.sdk, timeoutMs: 50 }), (e) => !e.unavailable && /in time/.test(e.message));
+assert.equal(f.state.acquiring, false, "stopped after the timeout");
+f.state.thumb = true;
+c = await captureDigitalPersona({ webSdk: f.sdk });
+assert.equal(c.scanner, "DIGITALPERSONA", "scan after a timeout works");
+// Even if a scan was left running (another tab, a crash), the next one clears it first
+f.state.acquiring = true;
+c = await captureDigitalPersona({ webSdk: f.sdk });
+assert.equal(c.scanner, "DIGITALPERSONA", "stale acquisition cleared before starting");
+// Reader error
+f.state.thumb = false; f.state.errorEvent = true;
+await assert.rejects(captureDigitalPersona({ webSdk: f.sdk }), /could not read/);
+f.state.thumb = true; f.state.errorEvent = false;
+// Not installed / no reader
+resetDigitalPersona();
 f = fakeWebSdk({ fail: true });
 await assert.rejects(captureDigitalPersona({ webSdk: f.sdk }), (e) => e.unavailable === true, "client not installed");
+resetDigitalPersona();
 f = fakeWebSdk({ devices: [] });
 await assert.rejects(captureDigitalPersona({ webSdk: f.sdk }), (e) => e.unavailable === true && /no reader/.test(e.message));
-f = fakeWebSdk({ complete: false });
-await assert.rejects(captureDigitalPersona({ webSdk: f.sdk, timeoutMs: 50 }), (e) => !e.unavailable && /in time/.test(e.message));
-assert.ok(f.log.some((x) => x[1] === 4), "stopped after the timeout");
-f = fakeWebSdk({ complete: false, errorEvent: true });
-await assert.rejects(captureDigitalPersona({ webSdk: f.sdk }), /could not read/);
+resetDigitalPersona();
 
 // ── Either reader ──
 const unavailable = (msg) => async () => { throw Object.assign(new Error(msg), { unavailable: true }); };
