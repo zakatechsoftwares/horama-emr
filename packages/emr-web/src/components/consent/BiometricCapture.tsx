@@ -36,7 +36,7 @@ export default function BiometricCapture({ onCapture }: BiometricCaptureProps) {
     } catch (err: any) {
       if (err?.unavailable) {
         setStatus("unavailable");
-        setErrorMsg("No fingerprint reader found on this computer.");
+        setErrorMsg(err?.message || "No fingerprint reader found on this computer.");
       } else {
         setStatus("error");
         setErrorMsg(err?.message || "Capture failed");

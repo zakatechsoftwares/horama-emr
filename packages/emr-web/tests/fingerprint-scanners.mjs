@@ -95,6 +95,20 @@ assert.equal(c.scanner, "DIGITALPERSONA", "stale acquisition cleared before star
 f.state.thumb = false; f.state.errorEvent = true;
 await assert.rejects(captureDigitalPersona({ webSdk: f.sdk }), /could not read/);
 f.state.thumb = true; f.state.errorEvent = false;
+// A connection that stops answering (computer slept, HID's program restarted) is dropped,
+// so the next scan connects again instead of failing for the rest of the page's life.
+{
+  const g = fakeWebSdk();
+  await captureDigitalPersona({ webSdk: g.sdk });
+  const Real = g.sdk.WebChannelClient.prototype.sendDataTxt;
+  g.sdk.WebChannelClient.prototype.sendDataTxt = function () { /* silent: no reply */ };
+  await assert.rejects(captureDigitalPersona({ webSdk: g.sdk, connectTimeoutMs: 30 }), (e) => e.unavailable === true && /did not answer/.test(e.message));
+  g.sdk.WebChannelClient.prototype.sendDataTxt = Real;
+  const before = g.state.clients;
+  c = await captureDigitalPersona({ webSdk: g.sdk });
+  assert.equal(c.scanner, "DIGITALPERSONA", "works again after the stale connection");
+  assert.equal(g.state.clients, before + 1, "a fresh connection was opened");
+}
 // Not installed / no reader
 resetDigitalPersona();
 f = fakeWebSdk({ fail: true });
