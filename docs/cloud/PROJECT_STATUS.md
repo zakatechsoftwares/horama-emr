@@ -2,6 +2,17 @@
 
 Updated 19 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 21 Dec 2026, early — Claude, thumbprint demo on Sample Specialist Hospital
+
+- **Change:** PR #137 (`7dbc944`, owner request) gives the sample the same two-reader capture as live Horama (#135): SecuGen Hamster Pro 20 and DigitalPersona U.are.U 4500.
+- **Replaced:** the sample's DigitalPersona-only `DigitalPersona.tsx`. It loaded `/digitalpersona/*.js` scripts that were never added, so it couldn't work.
+- **Demo rule kept:**
+  - The scanned image stays in the browser.
+  - The server stores only the `DEMO_ONLY` marker.
+  - The "Simulate scan without reader" button stays.
+- **Checks:** CI passed.
+- **Deploy:** the sample web deploy succeeded. The API was skipped (no backend change).
+
 ## 20 Dec 2026, night — Claude, consent thumbprints from SecuGen and DigitalPersona readers (live Horama)
 
 The owner's readers are a **SecuGen Hamster Pro 20 (HU20)** and a **DigitalPersona U.are.U 4500**. The old capture code only knew the Mantra MFS100. The owner approved both for client-horama.
