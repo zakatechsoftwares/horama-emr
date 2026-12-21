@@ -1,21 +1,12 @@
-// Thumbprint capture for consent forms from the two readers Horama owns, through each maker's
-// own program on the consent computer (owner request, 20 Dec 2026):
-//
-//  • SecuGen Hamster Pro 20 (HU20) — SecuGen WebAPI client (webapi.secugen.com). The page POSTs to
-//    https://localhost:8443/SGIFPCapture (8000 is the documented default; both are tried) and gets a
-//    JSON reply with ErrorCode (0 = success) and BMPBase64, the fingerprint as a BMP.
-//    Without a domain licence key the WebAPI works for 60 days; put the key, if bought, in
-//    NEXT_PUBLIC_SECUGEN_LICENSE.
-//  • DigitalPersona U.are.U 4500 — HID Authentication Device Client (formerly "Lite Client").
-//    The page talks to it through HID's WebSdk script (MIT, public/vendor/digitalpersona) on the
-//    "fingerprints" channel: EnumerateDevices, StartAcquisition as a PNG, a Completed notification
-//    with the sample, StopAcquisition — the same messages as HID's @digitalpersona/devices.
-//
-// captureThumbprint() uses whichever reader answers, trying the one that worked last time first.
-// The result is a data URL (image/bmp or image/png), which the consent API seals with AES-GCM.
+// Thumbprint capture for consent forms from Horama's DigitalPersona U.are.U 4500 reader, through
+// the HID Authentication Device Client on the consent computer. The page talks to it through HID's
+// WebSdk script (MIT, public/vendor/digitalpersona) on the "fingerprints" channel: EnumerateDevices,
+// StartAcquisition as a PNG, a Completed notification with the sample, StopAcquisition — the same
+// messages as HID's @digitalpersona/devices. (SecuGen support was removed at the owner's request,
+// 21 Dec 2026.) The result is a data URL (image/png), which the consent API seals with AES-GCM.
 
-export type ScannerKind = "SECUGEN" | "DIGITALPERSONA";
-export const SCANNER_NAMES: Record<ScannerKind, string> = { SECUGEN: "SecuGen Hamster Pro 20", DIGITALPERSONA: "DigitalPersona U.are.U 4500" };
+export type ScannerKind = "DIGITALPERSONA";
+export const SCANNER_NAMES: Record<ScannerKind, string> = { DIGITALPERSONA: "DigitalPersona U.are.U 4500" };
 
 export interface Capture { dataUrl: string; scanner: ScannerKind; quality?: number | null }
 
@@ -23,60 +14,6 @@ export interface Capture { dataUrl: string; scanner: ScannerKind; quality?: numb
 export class ScannerUnavailable extends Error {
   readonly unavailable = true;
   constructor(message: string) { super(message); this.name = "ScannerUnavailable"; }
-}
-
-const SECUGEN_PORTS = [8443, 8000];
-const SECUGEN_ERRORS: Record<number, string> = {
-  1: "SecuGen reader driver error — reinstall the SecuGen driver",
-  2: "SecuGen reader not set up correctly — reinstall the SecuGen driver",
-  3: "SecuGen reader not set up correctly — reinstall the SecuGen driver",
-  53: "SecuGen reader connection dropped — unplug it and plug it back in",
-  54: "No thumb was placed on the SecuGen reader in time. Try again.",
-  55: "SecuGen program is running but no reader is plugged in",
-  57: "SecuGen reader returned a bad image. Clean the glass and try again.",
-  59: "SecuGen reader is busy — close other programs using it and try again",
-  61: "This SecuGen reader model isn't supported by the installed WebAPI",
-  10001: "SecuGen WebAPI licence error",
-  10002: "SecuGen WebAPI licence is not for this web address",
-  10003: "SecuGen WebAPI licence has expired (or the 60-day trial ended)",
-  10004: "SecuGen WebAPI licence has expired (or the 60-day trial ended)",
-};
-
-/** SecuGen WebAPI: one request that waits for the thumb. */
-/** How long a SecuGen request must stay open before we take it as "waiting for a thumb": a missing program fails at once. */
-export const SECUGEN_WAITING_MS = 800;
-
-export async function captureSecuGen(opts: { timeoutMs?: number; license?: string; fetchImpl?: typeof fetch; onReady?: () => void } = {}): Promise<Capture> {
-  const f = opts.fetchImpl ?? fetch;
-  const timeoutMs = opts.timeoutMs ?? 10000;
-  const body = new URLSearchParams({ Timeout: String(timeoutMs), Quality: "50", licstr: opts.license ?? "", templateFormat: "ISO", imageWSQRate: "0" }).toString();
-  let reply: any = null;
-  for (const port of SECUGEN_PORTS) {
-    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs + 5000) : null;
-    // The WebAPI holds the request open while it waits for the thumb, so only then say "place it now".
-    const waiting = opts.onReady ? setTimeout(opts.onReady, SECUGEN_WAITING_MS) : null;
-    try {
-      const res = await f(`https://localhost:${port}/SGIFPCapture`, {
-        method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body, signal: controller?.signal,
-      });
-      if (!res.ok) continue;
-      reply = await res.json();
-      break;
-    } catch {
-      // Nothing listening on this port (or its certificate isn't trusted): try the next.
-    } finally {
-      if (timer) clearTimeout(timer);
-      if (waiting) clearTimeout(waiting);
-    }
-  }
-  if (!reply) throw new ScannerUnavailable("SecuGen WebAPI program not found");
-  const code = Number(reply.ErrorCode);
-  if (code === 55 || code === 1 || code === 2 || code === 3) throw new ScannerUnavailable(SECUGEN_ERRORS[code]);
-  if (code !== 0) throw new Error(SECUGEN_ERRORS[code] ?? `SecuGen reader error ${code}`);
-  const bmp = String(reply.BMPBase64 || "").replace(/\s+/g, "");
-  if (!bmp) throw new Error("The SecuGen reader returned no image");
-  return { dataUrl: `data:image/bmp;base64,${bmp}`, scanner: "SECUGEN", quality: reply.ImageQuality ?? null };
 }
 
 // ── DigitalPersona ─────────────────────────────────────────────────────────────
@@ -255,40 +192,17 @@ function withTimeout<T>(p: Promise<T>, ms: number, err: Error): Promise<T> {
   });
 }
 
-// ── Either reader ──────────────────────────────────────────────────────────────
-const LAST_KEY = "horama.fingerprintScanner";
-function rememberedScanner(): ScannerKind | null {
-  try { const v = localStorage.getItem(LAST_KEY); return v === "SECUGEN" || v === "DIGITALPERSONA" ? v : null; } catch { return null; }
-}
-function remember(kind: ScannerKind) { try { localStorage.setItem(LAST_KEY, kind); } catch { /* storage unavailable */ } }
-
-/**
- * Scans a thumb with whichever reader is installed. A reader that isn't there is skipped; any
- * other error (thumb not placed, bad image, licence) is reported as it is, without trying the next.
- */
+// ── Capture ────────────────────────────────────────────────────────────────────
+/** Scans a thumb with the DigitalPersona reader. */
 export async function captureThumbprint(opts: {
-  secugen?: (o: { timeoutMs: number; license?: string; onReady?: () => void }) => Promise<Capture>;
   digitalPersona?: (o: { timeoutMs: number; onReady?: () => void }) => Promise<Capture>;
-  license?: string;
   timeoutMs?: number;
   onReady?: (scanner: ScannerKind) => void;
 } = {}): Promise<Capture> {
-  const run: Record<ScannerKind, () => Promise<Capture>> = {
-    SECUGEN: () => (opts.secugen ?? captureSecuGen)({ timeoutMs: opts.timeoutMs ?? 10000, license: opts.license, onReady: () => opts.onReady?.("SECUGEN") }),
-    DIGITALPERSONA: () => (opts.digitalPersona ?? captureDigitalPersona)({ timeoutMs: opts.timeoutMs ?? 20000, onReady: () => opts.onReady?.("DIGITALPERSONA") }),
-  };
-  const first = rememberedScanner() ?? "DIGITALPERSONA"; // DigitalPersona answers "no reader" quickly; SecuGen waits for a thumb
-  const order: ScannerKind[] = first === "SECUGEN" ? ["SECUGEN", "DIGITALPERSONA"] : ["DIGITALPERSONA", "SECUGEN"];
-  const missing: string[] = [];
-  for (const kind of order) {
-    try {
-      const c = await run[kind]();
-      remember(kind);
-      return c;
-    } catch (e: any) {
-      if (e?.unavailable) { missing.push(`${SCANNER_NAMES[kind]}: ${e.message}`); continue; }
-      throw e;
-    }
+  try {
+    return await (opts.digitalPersona ?? captureDigitalPersona)({ timeoutMs: opts.timeoutMs ?? 20000, onReady: () => opts.onReady?.("DIGITALPERSONA") });
+  } catch (e: any) {
+    if (e?.unavailable) throw new ScannerUnavailable(`No fingerprint reader found. ${SCANNER_NAMES.DIGITALPERSONA}: ${e.message}.`);
+    throw e;
   }
-  throw new ScannerUnavailable(`No fingerprint reader found. ${missing.join(". ")}.`);
 }
