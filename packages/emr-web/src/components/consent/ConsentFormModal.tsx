@@ -8,7 +8,7 @@ import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
 const SignaturePadComponent = lazy(() => import("./SignaturePad"));
-const DigitalPersona = lazy(() => import("./DigitalPersona"));
+const BiometricCapture = lazy(() => import("./BiometricCapture"));
 
 type CaptureMode = "DIGITAL_SIGNATURE" | "BIOMETRIC_THUMB" | "UNSIGNED";
 
@@ -336,7 +336,7 @@ export default function ConsentFormModal({
                   {!readiness.data ? <p>{readiness.isLoading?"Checking encryption…":"Fingerprint capture unavailable. Use paper consent."}</p> : !form.consentGiven || !form.witnessName.trim() ? <p>Confirm consent and enter the witness name first.</p> : <>
                     <label><input type="checkbox" checked={permission} onChange={e=>{permit(e.target.checked);setThumbprintImage(null)}} /> Demo only. I agree to test locally. Only a test marker will be saved.</label>
                     {permission && <>
-                      <DigitalPersona onCapture={image=>setThumbprintImage(image?"DEMO_ONLY":null)}/>
+                      <Suspense fallback={<p>Loading reader…</p>}><BiometricCapture onCapture={image=>setThumbprintImage(image?"DEMO_ONLY":null)}/></Suspense>
                       <button type="button" className="btn btn-secondary" onClick={()=>setThumbprintImage("DEMO_ONLY")}>Simulate scan without reader</button>
                       {thumbprintImage && <p>Demo marker ready. No fingerprint will be sent.</p>}
                     </>}
