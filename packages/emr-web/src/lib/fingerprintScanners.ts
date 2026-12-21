@@ -43,7 +43,10 @@ const SECUGEN_ERRORS: Record<number, string> = {
 };
 
 /** SecuGen WebAPI: one request that waits for the thumb. */
-export async function captureSecuGen(opts: { timeoutMs?: number; license?: string; fetchImpl?: typeof fetch } = {}): Promise<Capture> {
+/** How long a SecuGen request must stay open before we take it as "waiting for a thumb": a missing program fails at once. */
+export const SECUGEN_WAITING_MS = 800;
+
+export async function captureSecuGen(opts: { timeoutMs?: number; license?: string; fetchImpl?: typeof fetch; onReady?: () => void } = {}): Promise<Capture> {
   const f = opts.fetchImpl ?? fetch;
   const timeoutMs = opts.timeoutMs ?? 10000;
   const body = new URLSearchParams({ Timeout: String(timeoutMs), Quality: "50", licstr: opts.license ?? "", templateFormat: "ISO", imageWSQRate: "0" }).toString();
@@ -51,6 +54,8 @@ export async function captureSecuGen(opts: { timeoutMs?: number; license?: strin
   for (const port of SECUGEN_PORTS) {
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs + 5000) : null;
+    // The WebAPI holds the request open while it waits for the thumb, so only then say "place it now".
+    const waiting = opts.onReady ? setTimeout(opts.onReady, SECUGEN_WAITING_MS) : null;
     try {
       const res = await f(`https://localhost:${port}/SGIFPCapture`, {
         method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body, signal: controller?.signal,
@@ -62,6 +67,7 @@ export async function captureSecuGen(opts: { timeoutMs?: number; license?: strin
       // Nothing listening on this port (or its certificate isn't trusted): try the next.
     } finally {
       if (timer) clearTimeout(timer);
+      if (waiting) clearTimeout(waiting);
     }
   }
   if (!reply) throw new ScannerUnavailable("SecuGen WebAPI program not found");
@@ -261,14 +267,14 @@ function remember(kind: ScannerKind) { try { localStorage.setItem(LAST_KEY, kind
  * other error (thumb not placed, bad image, licence) is reported as it is, without trying the next.
  */
 export async function captureThumbprint(opts: {
-  secugen?: (o: { timeoutMs: number; license?: string }) => Promise<Capture>;
+  secugen?: (o: { timeoutMs: number; license?: string; onReady?: () => void }) => Promise<Capture>;
   digitalPersona?: (o: { timeoutMs: number; onReady?: () => void }) => Promise<Capture>;
   license?: string;
   timeoutMs?: number;
   onReady?: (scanner: ScannerKind) => void;
 } = {}): Promise<Capture> {
   const run: Record<ScannerKind, () => Promise<Capture>> = {
-    SECUGEN: () => { opts.onReady?.("SECUGEN"); return (opts.secugen ?? captureSecuGen)({ timeoutMs: opts.timeoutMs ?? 10000, license: opts.license }); },
+    SECUGEN: () => (opts.secugen ?? captureSecuGen)({ timeoutMs: opts.timeoutMs ?? 10000, license: opts.license, onReady: () => opts.onReady?.("SECUGEN") }),
     DIGITALPERSONA: () => (opts.digitalPersona ?? captureDigitalPersona)({ timeoutMs: opts.timeoutMs ?? 20000, onReady: () => opts.onReady?.("DIGITALPERSONA") }),
   };
   const first = rememberedScanner() ?? "DIGITALPERSONA"; // DigitalPersona answers "no reader" quickly; SecuGen waits for a thumb

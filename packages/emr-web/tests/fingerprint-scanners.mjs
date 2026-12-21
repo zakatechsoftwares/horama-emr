@@ -35,6 +35,17 @@ await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(8443, { ErrorCode: 54
 await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(8443, { ErrorCode: 55 }) }), (e) => e.unavailable === true, "no reader → unavailable");
 await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(8443, { ErrorCode: 10003 }) }), /licence/);
 await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(9999, {}) }), (e) => e.unavailable === true, "program not installed");
+// "Place your thumb" only when the WebAPI is really holding the request open (owner saw it flicker
+// although SecuGen's program isn't installed).
+{
+  let readyCalls = 0;
+  await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(9999, {}), onReady: () => readyCalls++ }), (e) => e.unavailable === true);
+  await new Promise((r) => setTimeout(r, 900));
+  assert.equal(readyCalls, 0, "no prompt when the program is missing");
+  const slow = async (url) => { if (!url.includes(":8443/")) throw new TypeError("Failed to fetch"); await new Promise((r) => setTimeout(r, 1000)); return { ok: true, json: async () => ({ ErrorCode: 0, BMPBase64: BMP_B64 }) }; };
+  c = await captureSecuGen({ fetchImpl: slow, onReady: () => readyCalls++ });
+  assert.equal(readyCalls, 1, "prompt once the WebAPI is waiting for the thumb");
+}
 await assert.rejects(captureSecuGen({ fetchImpl: secugenAt(8443, { ErrorCode: 0, BMPBase64: "" }) }), /no image/);
 
 // ── DigitalPersona ──
