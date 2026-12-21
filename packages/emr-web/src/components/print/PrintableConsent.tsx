@@ -1,5 +1,6 @@
 "use client";
-import React, { forwardRef } from "react";
+import React, { forwardRef, useEffect, useState } from "react";
+import { demoThumbprint } from "@/lib/demoThumbprint";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
@@ -16,6 +17,12 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
     queryKey: ["app-settings"],
     queryFn: () => api.get("/settings").then((r) => r.data),
   });
+
+  // Sample hospital: the scan exists only in the browser tab that took it (see lib/demoThumbprint).
+  const [demoThumb, setDemoThumb] = useState<string | null>(null);
+  useEffect(() => {
+    setDemoThumb((consent as any).fingerprintStatus === "DEMO" ? demoThumbprint(consent.id) : null);
+  }, [consent.id, (consent as any).fingerprintStatus]);
 
   const hospitalName = settings?.HOSPITAL_NAME || "Sample Specialist Hospital";
   const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
@@ -194,7 +201,14 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
                 style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
               />
             ) : consent.captureMethod === "BIOMETRIC_THUMB" ? (
-              <small>DEMO ONLY · {({SEALED:"Encrypted record",DEMO:"Test marker only",LEGACY:"Legacy record",CHECK_REQUIRED:"Review required"} as Record<string,string>)[(consent as any).fingerprintStatus] || "Unavailable"}<br/>{consent.id}</small>
+              demoThumb ? (
+                <div style={{ position: "relative", width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <img src={demoThumb} alt="Thumbprint (demo)" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", filter: "contrast(1.2)" }} />
+                  <span style={{ position: "absolute", bottom: 2, left: 0, right: 0, fontSize: "0.6rem", color: "#b45309", background: "rgba(255,255,255,0.8)" }}>DEMO · shown from this browser, not saved</span>
+                </div>
+              ) : (
+                <small>DEMO ONLY · {({SEALED:"Encrypted record",DEMO:"Test marker only",LEGACY:"Legacy record",CHECK_REQUIRED:"Review required"} as Record<string,string>)[(consent as any).fingerprintStatus] || "Unavailable"}<br/>{consent.id}</small>
+              )
             ) : (
               <span style={{ fontSize: "0.75rem", color: "#aaa" }}>Physical signature only</span>
             )}
