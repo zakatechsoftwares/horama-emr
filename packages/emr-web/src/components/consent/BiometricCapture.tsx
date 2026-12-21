@@ -8,22 +8,27 @@ interface BiometricCaptureProps {
 
 type Status = "idle" | "capturing" | "captured" | "error" | "unavailable";
 
-const TIMEOUT_MS = 15000;
+const TIMEOUT_MS = 20000;
 
 export default function BiometricCapture({ onCapture }: BiometricCaptureProps) {
   const [status, setStatus] = useState<Status>("idle");
   const [errorMsg, setErrorMsg] = useState("");
   const [preview, setPreview] = useState<string | null>(null);
   const [scanner, setScanner] = useState<ScannerKind | null>(null);
+  const [ready, setReady] = useState(false);
 
   // Either reader Horama owns — SecuGen Hamster Pro 20 or DigitalPersona U.are.U 4500 —
   // through its maker's program on this computer (see lib/fingerprintScanners.ts).
   const handleCapture = useCallback(async () => {
     setStatus("capturing");
+    setReady(false);
     setErrorMsg("");
     setPreview(null);
     try {
-      const capture = await captureThumbprint({ timeoutMs: TIMEOUT_MS, license: process.env.NEXT_PUBLIC_SECUGEN_LICENSE || "" });
+      const capture = await captureThumbprint({
+        timeoutMs: TIMEOUT_MS, license: process.env.NEXT_PUBLIC_SECUGEN_LICENSE || "",
+        onReady: (kind) => { setScanner(kind); setReady(true); },
+      });
       setPreview(capture.dataUrl);
       setScanner(capture.scanner);
       setStatus("captured");
@@ -91,8 +96,8 @@ export default function BiometricCapture({ onCapture }: BiometricCaptureProps) {
           {statusLabel[status]}
         </span>
         {status === "capturing" && (
-          <span style={{ fontSize: "0.8rem", color: "#888", marginLeft: 4 }}>
-            Please place thumb on the scanner...
+          <span style={{ fontSize: "0.8rem", color: ready ? "#16a34a" : "#888", marginLeft: 4, fontWeight: ready ? 600 : 400 }}>
+            {ready ? "Place your thumb on the scanner now" : "Preparing the reader… keep your thumb off"}
           </span>
         )}
         {status === "captured" && scanner && (
