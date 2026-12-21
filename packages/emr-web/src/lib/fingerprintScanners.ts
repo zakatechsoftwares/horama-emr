@@ -196,6 +196,16 @@ function dpSend(ch: DpChannel, method: number, params?: unknown) {
  * once the reader is ready (`onReady` is called then, to tell the user to place the thumb).
  */
 export async function captureDigitalPersona(opts: { timeoutMs?: number; connectTimeoutMs?: number; webSdk?: any; onReady?: () => void } = {}): Promise<Capture> {
+  try {
+    return await dpCapture(opts);
+  } catch (e: any) {
+    // A stale connection (computer slept, HID's program restarted) must not stick: start fresh next time.
+    if (e?.unavailable) resetDigitalPersona();
+    throw e;
+  }
+}
+
+async function dpCapture(opts: { timeoutMs?: number; connectTimeoutMs?: number; webSdk?: any; onReady?: () => void }): Promise<Capture> {
   const sdk = opts.webSdk ?? (await loadWebSdk(typeof document !== "undefined" ? document : undefined));
   const timeoutMs = opts.timeoutMs ?? 20000, connectTimeoutMs = opts.connectTimeoutMs ?? 4000;
   const ch = await dpOpen(sdk, connectTimeoutMs);
