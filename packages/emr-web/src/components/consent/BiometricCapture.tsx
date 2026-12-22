@@ -124,13 +124,17 @@ export default function BiometricCapture({ onCapture }: BiometricCaptureProps) {
           ⚠️ {errorMsg}
           {status === "unavailable" && (
             <div style={{ marginTop: 6, color: "#666" }}>
-              💡 Plug in the <strong>DigitalPersona U.are.U 4500</strong> reader, and make sure its driver and the
-              <strong> HID Authentication Device Client</strong> are installed and running on this computer.
+              💡 Plug in the <strong>DigitalPersona U.are.U 4500</strong> reader, and make sure the
+              <strong> HID Authentication Device Client</strong> (and no other DigitalPersona software) is installed on this computer.
               <div style={{ marginTop: 4 }}>If the browser asks to allow access to devices on this computer, choose Allow. Otherwise use paper consent.</div>
             </div>
           )}
         </div>
       )}
+
+      <div style={{ fontSize: "0.72rem", marginTop: 4 }}>
+        <a href="/consent/thumbprint-setup" target="_blank" rel="noopener" style={{ color: "#0d9488" }}>Set up or test the fingerprint reader ↗</a>
+      </div>
 
       {/* Thumbprint preview */}
       {preview && status === "captured" && (
