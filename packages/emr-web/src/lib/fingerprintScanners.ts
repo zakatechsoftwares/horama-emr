@@ -148,6 +148,28 @@ export async function captureDigitalPersona(opts: { timeoutMs?: number; connectT
   }
 }
 
+/**
+ * Reader check for the setup page: is HID's program reachable from this browser, and how many
+ * DigitalPersona readers does it see? Never scans or saves anything.
+ */
+export async function checkDigitalPersona(opts: { connectTimeoutMs?: number; webSdk?: any } = {}): Promise<{ program: boolean; readers: number; problem?: string }> {
+  const connectTimeoutMs = opts.connectTimeoutMs ?? 4000;
+  let sdk: any;
+  try { sdk = opts.webSdk ?? (await loadWebSdk(typeof document !== "undefined" ? document : undefined)); }
+  catch { return { program: false, readers: 0, problem: "The page could not load the reader script. Reload the page and try again." }; }
+  try {
+    const ch = await dpOpen(sdk, connectTimeoutMs);
+    const list = await withTimeout(dpSend(ch, 1), connectTimeoutMs, new ScannerUnavailable("DigitalPersona client did not answer"));
+    let devices: unknown = decodeJson(list?.Data)?.DeviceIDs ?? [];
+    if (typeof devices === "string") { try { devices = JSON.parse(devices || "[]"); } catch { devices = []; } }
+    const readers = Array.isArray(devices) ? devices.length : 0;
+    return readers ? { program: true, readers } : { program: true, readers: 0, problem: "HID's program is running, but no reader is plugged in (or Windows hasn't finished setting it up)." };
+  } catch {
+    resetDigitalPersona();
+    return { program: false, readers: 0, problem: "This browser can't reach the HID Authentication Device Client. It may not be installed or running, or Chrome is blocking local network access for this site." };
+  }
+}
+
 async function dpCapture(opts: { timeoutMs?: number; connectTimeoutMs?: number; webSdk?: any; onReady?: () => void }): Promise<Capture> {
   const sdk = opts.webSdk ?? (await loadWebSdk(typeof document !== "undefined" ? document : undefined));
   const timeoutMs = opts.timeoutMs ?? 20000, connectTimeoutMs = opts.connectTimeoutMs ?? 4000;

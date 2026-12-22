@@ -2,7 +2,7 @@
 // Authentication Device Client (the real reader is tested on the consent computer).
 // Run: node --experimental-strip-types packages/emr-web/tests/fingerprint-scanners.mjs
 import assert from "node:assert/strict";
-import { captureDigitalPersona, captureThumbprint, pngFromSamples, base64UrlToBase64, resetDigitalPersona } from "../src/lib/fingerprintScanners.ts";
+import { captureDigitalPersona, captureThumbprint, pngFromSamples, base64UrlToBase64, resetDigitalPersona, checkDigitalPersona } from "../src/lib/fingerprintScanners.ts";
 
 const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const BMP_B64 = "Qk1GAAAAAAAAADYAAAAoAAAAAQAAAAEAAAABABgAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAA////AA==";
@@ -120,4 +120,19 @@ assert.equal(c.scanner, "DIGITALPERSONA");
 await assert.rejects(captureThumbprint({ digitalPersona: unavailable("client not found") }),
   (e) => e.unavailable && /No fingerprint reader found\. DigitalPersona U\.are\.U 4500: client not found/.test(e.message) && !/SecuGen/.test(e.message));
 await assert.rejects(captureThumbprint({ digitalPersona: async () => { throw new Error("No thumb was placed on the DigitalPersona reader in time."); } }), /in time/);
+
+// ── Setup page reader check: never starts a scan ──
+resetDigitalPersona();
+let k = fakeWebSdk();
+let chk = await checkDigitalPersona({ webSdk: k.sdk });
+assert.deepEqual(chk, { program: true, readers: 1 });
+assert.ok(!k.state.log.some((x) => x[0] === "send" && x[1] === 3), "the check never starts acquisition");
+resetDigitalPersona();
+chk = await checkDigitalPersona({ webSdk: fakeWebSdk({ devices: [] }).sdk });
+assert.equal(chk.program, true); assert.equal(chk.readers, 0); assert.match(chk.problem, /no reader/);
+resetDigitalPersona();
+chk = await checkDigitalPersona({ webSdk: fakeWebSdk({ fail: true }).sdk, connectTimeoutMs: 50 });
+assert.equal(chk.program, false); assert.match(chk.problem, /can't reach the HID Authentication Device Client/);
+resetDigitalPersona();
+
 console.log("PASS fingerprint capture from the DigitalPersona reader");
