@@ -1,5 +1,6 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
+import { listCurrentPatients } from "../lib/currentPatients";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import {
   NotificationType, UserRole, calculateSofa, fluidBalance, gcsTotal, icuAlerts, isIcuLevel, meanArterialPressure,
@@ -78,6 +79,11 @@ function summarise(obs: any[], infusions: any[], sofa: any[]) {
 }
 
 // GET /api/icu/board — patients currently in ICU or HDU
+// GET /api/icu/current-patients — patients on admission (ICU/HDU needs an admission), for the dropdown
+router.get("/current-patients", authorize(...CLINICAL), safe(async (_req, res) => {
+  return res.json(await listCurrentPatients({ admittedOnly: true }));
+}));
+
 router.get("/board", authorize(...CLINICAL), safe(async (_req, res) => {
   const stays = await prisma.icuStay.findMany({
     where: { endedAt: null },

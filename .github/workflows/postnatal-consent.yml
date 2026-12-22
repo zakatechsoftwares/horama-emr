@@ -24,6 +24,7 @@ jobs:
       - run: node packages/emr-backend/tests/fertility.cjs
       - run: node packages/emr-backend/tests/fertility-autoclose.cjs
       - run: node packages/emr-backend/tests/ent.cjs
+      - run: node packages/emr-backend/tests/current-patients.cjs
       - run: node --experimental-strip-types packages/emr-web/tests/fingerprint-scanners.mjs
       - run: npm run typecheck --workspace=packages/emr-web
   sdk:

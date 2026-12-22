@@ -1,5 +1,6 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
+import { listCurrentPatients } from "../lib/currentPatients";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import {
   DIALYSIS_COMPLICATIONS, NotificationType, UserRole, dialysisAdequacy, dialysisAlerts, interdialyticWeightGain, ktvDaugirdas, ureaReductionRatio,
@@ -83,6 +84,11 @@ router.get("/board", authorize(...CLINICAL), safe(async (_req, res) => {
   ]);
   const busy = new Set(sessions.filter((s) => s.status === "IN_PROGRESS" && s.machineId).map((s) => s.machineId));
   return res.json({ sessions, profiles, machines: machines.map((m) => ({ ...m, inUse: busy.has(m.id) })) });
+}));
+
+// GET /api/dialysis/current-patients — patients on admission or on today's triage queue, for the dropdown
+router.get("/current-patients", authorize(...CLINICAL), safe(async (_req, res) => {
+  return res.json(await listCurrentPatients());
 }));
 
 // GET /api/dialysis/patient-search?q= — find a registered patient to add to the unit
