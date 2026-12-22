@@ -1,5 +1,6 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
+import { listCurrentPatients } from "../lib/currentPatients";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { FERTILITY_CYCLE_TYPES, FERTILITY_DIAGNOSES, FERTILITY_OUTCOMES, UserRole, classifySemen, follicleSummary, isIvfCycle, parseFollicles } from "@emr/shared";
 import { searchWhere } from "../lib/search";
@@ -58,6 +59,12 @@ router.get("/couples", authorize(...CLINICAL), safe(async (req, res) => {
     },
   });
   return res.json(couples);
+}));
+
+// GET /api/fertility/current-patients — patients on admission or on today's triage queue, for the dropdown
+router.get("/current-patients", authorize(...CLINICAL), safe(async (req, res) => {
+  const gender = req.query.gender === "MALE" || req.query.gender === "FEMALE" ? (req.query.gender as "MALE" | "FEMALE") : undefined;
+  return res.json(await listCurrentPatients({ gender }));
 }));
 
 // GET /api/fertility/patient-search?q=&gender=FEMALE

@@ -2,6 +2,8 @@
 /** Dialysis unit board: today's sessions, the unit's patients, machines, and adding a patient. */
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { CurrentPatientSelect } from "@/components/CurrentPatientSelect";
 import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { api } from "@/lib/api";
@@ -12,8 +14,7 @@ const STATUS_BADGE: Record<string, string> = { IN_PROGRESS: "badge-teal", COMPLE
 
 export function DialysisUnit({ base }: { base: string }) {
   const { data, refetch, isLoading } = useQuery<any>({ queryKey: ["dialysis-board"], queryFn: () => api.get("/dialysis/board").then((r) => r.data), refetchInterval: 60_000 });
-  const [q, setQ] = useState("");
-  const { data: found = [] } = useQuery<any[]>({ queryKey: ["dialysis-search", q], queryFn: () => api.get("/dialysis/patient-search", { params: { q } }).then((r) => r.data), enabled: q.trim().length >= 2 });
+  const router = useRouter();
   const [machine, setMachine] = useState({ name: "", isolation: "None" });
 
   const addMachine = async () => {
@@ -57,24 +58,14 @@ export function DialysisUnit({ base }: { base: string }) {
       <div className="glass" style={{ padding: 0, overflowX: "auto" }}>
         <div style={{ padding: "12px 16px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <h3 style={{ margin: 0 }}>Dialysis patients</h3>
-          <div style={{ position: "relative", marginLeft: "auto", width: 320 }}>
-            <input className="form-control" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Add a patient: search name or number…" />
-            {q.trim().length >= 2 && (
-              <div className="glass" style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 20, maxHeight: 260, overflowY: "auto", padding: 4 }}>
-                {found.length === 0 && <div style={{ padding: 8, color: "var(--text-muted)" }}>No patients found</div>}
-                {found.map((p) => (
-                  <Link key={p.id} href={`${base}/patients/${p.id}`} style={{ display: "block", padding: "6px 8px" }}>
-                    {p.firstName} {p.lastName} <span style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{p.hospitalNumber}</span>{p.dialysisProfile?.active ? " · on the unit" : ""}
-                  </Link>
-                ))}
-              </div>
-            )}
+          <div style={{ marginLeft: "auto", width: 380 }}>
+            <CurrentPatientSelect endpoint="/dialysis/current-patients" value={null} onChange={(p) => p && router.push(`${base}/patients/${p.id}`)} placeholder="Add a patient: select from admitted / triaged…" />
           </div>
         </div>
         <table className="emr-table">
           <thead><tr><th>Patient</th><th>Indication</th><th>Access</th><th>Hepatitis B / C</th><th>Schedule</th><th>Last session</th><th /></tr></thead>
           <tbody>
-            {data.profiles.length === 0 && empty(7, "No patients on the unit yet. Search above to add one; a doctor sets up the dialysis profile.")}
+            {data.profiles.length === 0 && empty(7, "No patients on the unit yet. Select one above to add them; a doctor sets up the dialysis profile.")}
             {data.profiles.map((pr: any) => {
               const p = pr.patient, last = p.dialysisSessions[0];
               return (

@@ -1,6 +1,8 @@
 "use client";
 /** ICU / HDU board: every patient currently in critical care, with latest vitals, fluid balance, SOFA and alerts. */
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { CurrentPatientSelect } from "@/components/CurrentPatientSelect";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { formatAge } from "@emr/shared";
@@ -13,7 +15,15 @@ export function IcuBoard({ chartBase }: { chartBase: string }) {
     queryFn: () => api.get("/icu/board").then((r) => r.data),
     refetchInterval: 60_000,
   });
+  const router = useRouter();
   return (
+    <div style={{ display: "grid", gap: 12 }}>
+    <div className="glass" style={{ padding: 12, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+      <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Bring a patient into ICU / HDU</span>
+      <div style={{ flex: 1, minWidth: 280, maxWidth: 480 }}>
+        <CurrentPatientSelect endpoint="/icu/current-patients" value={null} onChange={(p) => p?.admissionId && router.push(`${chartBase}/${p.admissionId}`)} placeholder="Select an admitted patient…" emptyText="No patients on admission. ICU / HDU needs an admission first." />
+      </div>
+    </div>
     <div className="glass" style={{ padding: 0, overflowX: "auto" }}>
       <table className="emr-table">
         <thead>
@@ -23,7 +33,7 @@ export function IcuBoard({ chartBase }: { chartBase: string }) {
           {isLoading && <tr><td colSpan={9} style={{ textAlign: "center", padding: 32, color: "var(--text-muted)" }}>Loading…</td></tr>}
           {!isLoading && rows.length === 0 && (
             <tr><td colSpan={9} style={{ textAlign: "center", padding: 32, color: "var(--text-muted)" }}>
-              No patients in ICU or HDU. A doctor moves an admitted patient in from the admission record (🫁 ICU / HDU).
+              No patients in ICU or HDU. Select an admitted patient above, or use 🫁 ICU / HDU on the admission record.
             </td></tr>
           )}
           {rows.map((r) => {
@@ -83,6 +93,7 @@ export function IcuBoard({ chartBase }: { chartBase: string }) {
           })}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }
