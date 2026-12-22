@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, Fragment } from "react";
+import { IvRateHistory } from "@/components/IvRateHistory";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -151,8 +152,10 @@ export default function NurseChartingPage() {
   const adjustIvRate = async (administrationId: string) => {
     const rate = prompt("New rate (drops per minute):");
     if (!rate) return;
+    const reason = prompt("Reason for the change (optional):") || undefined;
     try {
-      await api.patch(`/inpatient/iv-fluids/${administrationId}`, { dropsPerMinute: rate });
+      await api.patch(`/inpatient/iv-fluids/${administrationId}`, { dropsPerMinute: rate, reason });
+      toast.success("Rate change recorded");
       refetchPrescriptions();
     } catch (err: any) {
       toast.error(err?.response?.data?.error || "Failed to update rate");
@@ -488,6 +491,7 @@ export default function NurseChartingPage() {
                           </div>
                         </div>
                         {running.notes && <div style={{ fontSize: "0.75rem", color: "var(--orange-400)", marginTop: 6 }}>{running.notes}</div>}
+                        <IvRateHistory changes={running.changes} />
                       </div>
                     ) : line.status !== "CANCELLED" && (
                       <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
@@ -518,6 +522,8 @@ export default function NurseChartingPage() {
                               {a.volumeMl != null && ` • ${a.volumeMl} ml`}
                               {" "}by {a.startedBy?.firstName} {a.startedBy?.lastName}
                               {a.notes && <span style={{ color: "var(--orange-400)" }}> — {a.notes}</span>}
+                              {a.stoppedBy && <span> · stopped by {a.stoppedBy.firstName} {a.stoppedBy.lastName}</span>}
+                              <IvRateHistory changes={a.changes} />
                             </div>
                           ))}
                         </div>
