@@ -147,6 +147,12 @@ if(psql("SELECT count(*) FROM information_schema.columns WHERE table_schema='clo
  psql(m136);
  console.log("Installed migration 136 (child growth on ward vitals)");
 }else console.log("Migration 136 already installed");
+if(psql("SELECT to_regclass('cloud_emr.iv_fluid_changes') IS NULL")==="t"){
+ const m137=fs.readFileSync("/app/137_iv_fluid_changes.sql","utf8");
+ if(!/^-- 137:/.test(m137)||!/COMMIT;\s*$/.test(m137))throw Error("Unexpected migration 137 file");
+ psql(m137);
+ console.log("Installed migration 137 (IV fluid rate log)");
+}else console.log("Migration 137 already installed");
 
 psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
  CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;

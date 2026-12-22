@@ -20,6 +20,7 @@ COPY cloud/sql/133_meows_avpu.sql /app/133_meows_avpu.sql
 COPY cloud/sql/134_fertility_ent.sql /app/134_fertility_ent.sql
 COPY cloud/sql/135_iv_fluids.sql /app/135_iv_fluids.sql
 COPY cloud/sql/136_child_growth.sql /app/136_child_growth.sql
+COPY cloud/sql/137_iv_fluid_changes.sql /app/137_iv_fluid_changes.sql
 COPY staging-qa/restore-drill.cjs /app/restore-drill.cjs
 COPY staging-qa/load-test.cjs /app/load-test.cjs
 COPY staging-qa/proxy-check.cjs /app/proxy-check.cjs
