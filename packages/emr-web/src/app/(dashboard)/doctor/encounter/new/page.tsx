@@ -5,7 +5,7 @@ import { emptyPaediatricHistory, type PaediatricHistory } from "@/lib/paediatric
 import { GrowthCharts } from "@/components/GrowthCharts";
 import { ImmunisationPanel } from "@/components/ImmunisationPanel";
 import { PaediatricDoseHint, PaediatricWeightBar, paediatricDoseInfo } from "@/components/PaediatricDosing";
-import { formatAge, vitalFlags, vitalRangesForAge, muacStatus, isPaediatric } from "@emr/shared";
+import { formatAge, vitalFlags, vitalRangesForAge, muacStatus, isPaediatric, weightForLengthZ, wflColour } from "@emr/shared";
 import { useState, useEffect, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -1100,6 +1100,15 @@ export default function NewEncounterPage() {
                   </strong>
                 </div>
               )}
+              {(() => {
+                const z = weightForLengthZ(currentVitals.weight, currentVitals.height, patient?.gender, patient?.dob, currentVitals.createdAt || currentVitals.recordedAt || new Date());
+                return z ? (
+                  <div>
+                    <span style={{ color: "var(--text-muted)", fontSize: "0.72rem", display: "block", textTransform: "uppercase" }}>{z.indicator === "WFL" ? "Weight-for-length" : "Weight-for-height"} (WHO)</span>
+                    <strong style={{ color: wflColour(z.level) }} title={z.label}>z {z.z > 0 ? "+" : ""}{z.z.toFixed(2)}{z.level !== "NORMAL" ? ` · ${z.level.replace("_", " ").toLowerCase()}` : ""}</strong>
+                  </div>
+                ) : null;
+              })()}
               {currentVitals.pewsScore != null && (
                 <div>
                   <span style={{ color: "var(--text-muted)", fontSize: "0.72rem", display: "block", textTransform: "uppercase" }}>PEWS</span>

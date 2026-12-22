@@ -1111,6 +1111,11 @@ model InpatientVitals {
   pewsScore              Int?
   // Pregnant or up to 42 days postnatal: consciousness (AVPU) for MEOWS, as on triage vitals.
   avpu                   String?
+  // Children: weight (kg), length (lying, under 2) or height (cm), MUAC (cm) for growth and the
+  // WHO weight-for-length / weight-for-height z-score.
+  weight                 Float?
+  height                 Float?
+  muac                   Float?
   notes                  String?
   recordedAt             DateTime  @default(now())
   admission              Admission @relation(fields: [admissionId], references: [id])
