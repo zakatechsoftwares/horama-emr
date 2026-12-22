@@ -2,6 +2,12 @@
 
 Updated 19 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 22 Dec 2026, night — Claude, specialty modules pick patients from a dropdown
+
+- **Owner request:** adding a patient to ICU/HDU, Dialysis, Fertility or ENT uses a searchable dropdown instead of a typed search. It lists patients on admission (ACTIVE or waiting for a bed) and on today's queue (waiting for triage or triaged, Nigeria time). ICU/HDU lists admitted patients only.
+- **Code:** `src/lib/currentPatients.ts`, a `GET /<module>/current-patients` route in each module, and the web component `CurrentPatientSelect.tsx`. Test: `tests/current-patients.cjs`.
+- **Where:** sample #154, live Horama #155 (both services deployed SUCCESS), Cloud #156 (Fertility and ENT only). No database change.
+
 ## 22 Dec 2026, evening — Claude, DigitalPersona reader working on real hardware
 
 - **Fix:** PRs #151 (client-horama) and #152 (sample) stop filtering reader notifications by device ID. HID's own `@digitalpersona/devices` does not filter either. A scan that times out now says what the reader reported, for example "(Reader reported: connected, ready.)".
