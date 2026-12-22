@@ -4,6 +4,20 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 22 Dec 2026, night — Claude, child growth on ward vitals and WHO weight-for-length z-score
+
+- **Owner request:** ward (admission) vitals for children now record weight, length (lying, under 2 years) or height, and MUAC (6–59 months). Triage vitals already had these fields.
+- **New z-score:** the WHO weight-for-length (under 2 years) or weight-for-height (2–5 years) z-score is shown on:
+  - triage vitals
+  - ward vitals
+  - the doctor's encounter page
+  - the ward-round page
+- **Method:** WHO 2006 LMS tables in `packages/shared/src/whoGrowth.ts`, with the WHO restricted method beyond ±3 SD, through `weightForLengthZ()`. Test: `tests/wfl.cjs`.
+- **Where:**
+  - sample #158
+  - live Horama #159 (Prisma migration `20261222190000_inpatient_child_growth`, both services SUCCESS)
+  - Cloud #160 (`cloud/sql/136_child_growth.sql`, installed on staging; init job disarmed)
+
 ## 22 Dec 2026, night — Claude, specialty modules pick patients from a dropdown
 
 - **Owner request:** adding a patient to ICU/HDU, Dialysis, Fertility or ENT uses a searchable dropdown instead of a typed search. It lists patients on admission (ACTIVE or waiting for a bed) and on today's queue (waiting for triage or triaged, Nigeria time). ICU/HDU lists admitted patients only.
