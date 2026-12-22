@@ -1,5 +1,6 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
+import { listCurrentPatients } from "../lib/currentPatients";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { AUDIO_FREQUENCIES, ENT_PROCEDURES, TYMPANOGRAM_TYPES, UserRole, analyseAudiogram } from "@emr/shared";
 import { searchWhere } from "../lib/search";
@@ -76,6 +77,11 @@ router.get("/recent", authorize(...CLINICAL), safe(async (_req, res) => {
     ...procedures.map((p) => ({ kind: "Procedure", at: p.performedAt, text: p.procedure, patient: p.patient })),
   ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 100);
   return res.json(rows);
+}));
+
+// GET /api/ent/current-patients — patients on admission or on today's triage queue, for the dropdown
+router.get("/current-patients", authorize(...CLINICAL), safe(async (_req, res) => {
+  return res.json(await listCurrentPatients());
 }));
 
 // GET /api/ent/patient-search?q=
