@@ -136,6 +136,8 @@ model User {
   icuStaysEnded                    IcuStay[]             @relation("icuStayEndedBy")
   icuObsRecorded                   IcuObservation[]      @relation("icuObsRecordedBy")
   icuInfusionsStarted              IcuInfusion[]         @relation("icuInfusionStartedBy")
+  icuInfusionsStopped              IcuInfusion[]         @relation("icuInfusionStoppedBy")
+  icuInfusionChanges               IcuInfusionChange[]   @relation("icuInfusionChangedBy")
   icuSofaRecorded                  IcuSofaScore[]        @relation("icuSofaRecordedBy")
   bilirubinRecorded                BilirubinMeasurement[] @relation("bilirubinRecordedBy")
   ivFluidsStarted                  IvFluidAdministration[] @relation("ivFluidStartedBy")
@@ -2919,12 +2921,34 @@ model IcuInfusion {
   startedAt     DateTime  @default(now())
   startedById   String
   stoppedAt     DateTime?
+  stoppedById   String?
   notes         String?
   admission     Admission @relation(fields: [admissionId], references: [id])
   startedBy     User      @relation("icuInfusionStartedBy", fields: [startedById], references: [id])
+  stoppedBy     User?     @relation("icuInfusionStoppedBy", fields: [stoppedById], references: [id])
+  changes       IcuInfusionChange[]
 
   @@index([admissionId])
   @@map("icu_infusions")
+}
+
+// Every start, rate/dose change and stop of an ICU infusion: old and new values, when, and who.
+model IcuInfusionChange {
+  id           String      @id @default(uuid())
+  infusionId   String
+  action       String      // START | CHANGE | STOP
+  fromRateMlHr Float?
+  toRateMlHr   Float?
+  fromDose     String?
+  toDose       String?
+  reason       String?
+  changedAt    DateTime    @default(now())
+  changedById  String
+  infusion     IcuInfusion @relation(fields: [infusionId], references: [id], onDelete: Cascade)
+  changedBy    User        @relation("icuInfusionChangedBy", fields: [changedById], references: [id])
+
+  @@index([infusionId, changedAt])
+  @@map("icu_infusion_changes")
 }
 
 model IcuSofaScore {

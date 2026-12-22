@@ -126,7 +126,7 @@ router.get("/admissions/:admissionId", authorize(...CLINICAL), safe(async (req, 
   const [stays, observations, infusions, sofa] = await Promise.all([
     prisma.icuStay.findMany({ where: { admissionId: admission.id }, orderBy: { startedAt: "asc" }, include: { startedBy: by, endedBy: by } }),
     prisma.icuObservation.findMany({ where: { admissionId: admission.id }, orderBy: { recordedAt: "asc" }, include: { recordedBy: by } }),
-    prisma.icuInfusion.findMany({ where: { admissionId: admission.id }, orderBy: { startedAt: "asc" }, include: { startedBy: by } }),
+    prisma.icuInfusion.findMany({ where: { admissionId: admission.id }, orderBy: { startedAt: "asc" }, include: { startedBy: by, stoppedBy: by, changes: { orderBy: { changedAt: "asc" }, include: { changedBy: by } } } }),
     prisma.icuSofaScore.findMany({ where: { admissionId: admission.id }, orderBy: { assessedAt: "asc" }, include: { recordedBy: by } }),
   ]);
   const current = stays.find((s) => !s.endedAt) ?? null;
@@ -152,7 +152,14 @@ router.patch("/stays/:id", authorize(...PRESCRIBER), safe(async (req, res) => {
   const { level, end, outcome } = req.body || {};
   if (end) {
     if (!STAY_OUTCOMES.includes(outcome)) return res.status(400).json({ error: `Choose an outcome: ${STAY_OUTCOMES.join(", ")}` });
-    await prisma.icuInfusion.updateMany({ where: { admissionId: stay.admissionId, stoppedAt: null }, data: { stoppedAt: new Date() } });
+    const now = new Date();
+    const running = await prisma.icuInfusion.findMany({ where: { admissionId: stay.admissionId, stoppedAt: null }, select: { id: true, rateMlHr: true, dose: true } });
+    if (running.length) {
+      await prisma.$transaction([
+        prisma.icuInfusion.updateMany({ where: { id: { in: running.map((i) => i.id) } }, data: { stoppedAt: now, stoppedById: req.user!.id } }),
+        prisma.icuInfusionChange.createMany({ data: running.map((i) => ({ infusionId: i.id, action: "STOP", fromRateMlHr: i.rateMlHr, toRateMlHr: 0, fromDose: i.dose, reason: `ICU / HDU stay ended (${outcome})`, changedAt: now, changedById: req.user!.id })) }),
+      ]);
+    }
     return res.json(await prisma.icuStay.update({ where: { id: stay.id }, data: { endedAt: new Date(), endedById: req.user!.id, outcome } }));
   }
   if (!isIcuLevel(level)) return res.status(400).json({ error: "Choose ICU or HDU" });
@@ -231,7 +238,10 @@ router.post("/admissions/:admissionId/infusions", authorize(...CLINICAL), safe(a
   const startedAt = when(b.startedAt);
   if (!startedAt) return res.status(400).json({ error: "Enter a valid start time (not in the future)" });
   const inf = await prisma.icuInfusion.create({
-    data: { admissionId, drug, concentration: str(b.concentration), rateMlHr: rate, dose: str(b.dose), notes: str(b.notes), startedAt, startedById: req.user!.id },
+    data: {
+      admissionId, drug, concentration: str(b.concentration), rateMlHr: rate, dose: str(b.dose), notes: str(b.notes), startedAt, startedById: req.user!.id,
+      changes: { create: { action: "START", toRateMlHr: rate, toDose: str(b.dose), changedAt: startedAt, changedById: req.user!.id } },
+    },
   });
   return res.status(201).json(inf);
 }));
@@ -241,14 +251,28 @@ router.patch("/infusions/:id", authorize(...CLINICAL), safe(async (req, res) => 
   const inf = await prisma.icuInfusion.findUniqueOrThrow({ where: { id: req.params.id as string } });
   if (inf.stoppedAt) return res.status(400).json({ error: "This infusion has already been stopped" });
   const b = req.body || {};
-  if (b.stop) return res.json(await prisma.icuInfusion.update({ where: { id: inf.id }, data: { stoppedAt: new Date() } }));
+  const now = new Date();
+  const userId = req.user!.id;
+  const reason = str(b.reason);
+  const fromRateMlHr = inf.rateMlHr, fromDose = inf.dose; // the values before this change
+  // Each start, change and stop is logged with the old and new values, the time and the staff member.
+  if (b.stop) {
+    const [updated] = await prisma.$transaction([
+      prisma.icuInfusion.update({ where: { id: inf.id }, data: { stoppedAt: now, stoppedById: userId } }),
+      prisma.icuInfusionChange.create({ data: { infusionId: inf.id, action: "STOP", fromRateMlHr, toRateMlHr: 0, fromDose, reason, changedAt: now, changedById: userId } }),
+    ]);
+    return res.json(updated);
+  }
   const rate = num(b.rateMlHr);
   if (!inRange(rate, 0, 1000)) return res.status(400).json({ error: "Rate should be 0–1000 ml/h" });
-  const note = `${new Date().toISOString().slice(0, 16).replace("T", " ")}: ${inf.rateMlHr ?? "?"} → ${rate ?? inf.rateMlHr ?? "?"} ml/h${str(b.dose) ? `, ${str(b.dose)}` : ""}`;
-  return res.json(await prisma.icuInfusion.update({
-    where: { id: inf.id },
-    data: { rateMlHr: rate ?? inf.rateMlHr, dose: str(b.dose) ?? inf.dose, notes: [inf.notes, note].filter(Boolean).join("\n") },
-  }));
+  const newRate = rate ?? inf.rateMlHr;
+  const newDose = str(b.dose) ?? inf.dose;
+  if (newRate === inf.rateMlHr && newDose === inf.dose) return res.status(400).json({ error: "Enter a new rate or dose" });
+  const [updated] = await prisma.$transaction([
+    prisma.icuInfusion.update({ where: { id: inf.id }, data: { rateMlHr: newRate, dose: newDose } }),
+    prisma.icuInfusionChange.create({ data: { infusionId: inf.id, action: "CHANGE", fromRateMlHr, toRateMlHr: newRate, fromDose, toDose: newDose, reason, changedAt: now, changedById: userId } }),
+  ]);
+  return res.json(updated);
 }));
 
 // POST /api/icu/admissions/:admissionId/sofa — daily SOFA score (doctor)
