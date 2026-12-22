@@ -6,24 +6,8 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { api } from "@/lib/api";
+import { CurrentPatientSelect } from "@/components/CurrentPatientSelect";
 import { formatAge } from "@emr/shared";
-
-function PatientPicker({ gender, value, onPick, placeholder }: { gender: "FEMALE" | "MALE"; value: any; onPick: (p: any) => void; placeholder: string }) {
-  const [q, setQ] = useState("");
-  const { data: found = [] } = useQuery<any[]>({ queryKey: ["fertility-search", gender, q], queryFn: () => api.get("/fertility/patient-search", { params: { q, gender } }).then((r) => r.data), enabled: q.trim().length >= 2 });
-  if (value) return <div className="form-control" style={{ display: "flex", justifyContent: "space-between" }}><span>{value.firstName} {value.lastName} <span style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{value.hospitalNumber}</span></span><button type="button" onClick={() => onPick(null)} style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer" }}>✕</button></div>;
-  return (
-    <div style={{ position: "relative" }}>
-      <input className="form-control" value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} />
-      {q.trim().length >= 2 && (
-        <div className="glass" style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 20, maxHeight: 240, overflowY: "auto", padding: 4 }}>
-          {found.length === 0 && <div style={{ padding: 8, color: "var(--text-muted)" }}>No {gender === "FEMALE" ? "female" : "male"} patients found</div>}
-          {found.map((p) => <button type="button" key={p.id} onClick={() => { onPick(p); setQ(""); }} style={{ display: "block", width: "100%", textAlign: "left", padding: "6px 8px", background: "none", border: "none", color: "inherit", cursor: "pointer" }}>{p.firstName} {p.lastName} <span style={{ fontFamily: "monospace", color: "var(--teal-400)" }}>{p.hospitalNumber}</span> · {formatAge(p.dob)}</button>)}
-        </div>
-      )}
-    </div>
-  );
-}
 
 export function FertilityList({ base, canPrescribe }: { base: string; canPrescribe: boolean }) {
   const router = useRouter();
@@ -55,10 +39,10 @@ export function FertilityList({ base, canPrescribe }: { base: string; canPrescri
         <div className="glass" style={{ padding: 16, display: "grid", gap: 10 }}>
           <h3 style={{ margin: 0 }}>Open a fertility record</h3>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <div><span style={lbl}>Woman (registered patient)</span><PatientPicker gender="FEMALE" value={f.female} onPick={(p) => setF({ ...f, female: p })} placeholder="Search name or number…" /></div>
+            <div><span style={lbl}>Woman (registered patient)</span><CurrentPatientSelect endpoint="/fertility/current-patients" params={{ gender: "FEMALE" }} value={f.female} onChange={(p) => setF({ ...f, female: p })} placeholder="Select from admitted / triaged women…" emptyText="No women on admission or on today\u2019s triage queue." /></div>
             <div>
               <span style={lbl}>Partner (registered patient, or his name)</span>
-              <PatientPicker gender="MALE" value={f.male} onPick={(p) => setF({ ...f, male: p })} placeholder="Search name or number…" />
+              <CurrentPatientSelect endpoint="/fertility/current-patients" params={{ gender: "MALE" }} value={f.male} onChange={(p) => setF({ ...f, male: p })} placeholder="Select from admitted / triaged men…" emptyText="No men on admission or on today\u2019s queue. Type his name below instead." />
               {!f.male && <input className="form-control" style={{ marginTop: 6 }} value={f.partnerName} onChange={(e) => setF({ ...f, partnerName: e.target.value })} placeholder="…or type his name if not registered" />}
             </div>
             <div><span style={lbl}>Infertility</span><select className="form-control" value={f.infertilityType} onChange={(e) => setF({ ...f, infertilityType: e.target.value })}><option value="">—</option><option>Primary</option><option>Secondary</option></select></div>
