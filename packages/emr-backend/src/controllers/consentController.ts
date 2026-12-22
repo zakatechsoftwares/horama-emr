@@ -18,10 +18,15 @@ const router = Router();
 router.use(authenticate);
 // Cloud: text-only consent, except a sealed thumbprint when the hospital has switched it on.
 router.use(async (req, res, next) => {
-  if (!cloudMode || !["POST","PATCH","PUT"].includes(req.method) || req.path.startsWith("/capture/")) return next();
+  if (!cloudMode || !["POST","PATCH","PUT"].includes(req.method) || (req.path || "").startsWith("/capture/")) return next();
   const b=req.body || {};
   if (b.signatureImage || b.witnessSignatureImage || (b.captureMethod && !["UNSIGNED","BIOMETRIC_THUMB"].includes(b.captureMethod))) {
     res.status(403).json({error:"Cloud consent records are text only. Use the printed form for signatures."});
+    return;
+  }
+  // A thumbprint only comes with a new consent recorded by thumbprint, never on its own or in an edit.
+  if ((b.thumbprintImage || b.captureMethod === "BIOMETRIC_THUMB") && (req.method !== "POST" || b.captureMethod !== "BIOMETRIC_THUMB")) {
+    res.status(403).json({error:"Record a new witnessed consent for fingerprint capture."});
     return;
   }
   if (b.captureMethod === "BIOMETRIC_THUMB" || b.thumbprintImage) {
