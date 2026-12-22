@@ -40,8 +40,17 @@ router.post(
     const {
       temperature, bloodPressureSystolic, bloodPressureDiastolic,
       pulseRate, respiratoryRate, spo2, painScore, gcs, bloodGlucose,
-      oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes, pews, avpu
+      oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes, pews, avpu,
+      weight, height, muac
     } = req.body;
+    // Child growth measurements: optional, but must be sensible numbers when given.
+    const growth: Record<string, number | null> = {};
+    for (const [key, value, min, max, label] of [["weight", weight, 0.3, 300, "Weight (kg)"], ["height", height, 20, 250, "Length / height (cm)"], ["muac", muac, 5, 60, "MUAC (cm)"]] as const) {
+      if (value === undefined || value === null || value === "") continue;
+      const n = Number(value);
+      if (!Number.isFinite(n) || n < min || n > max) return res.status(400).json({ error: `${label} should be between ${min} and ${max}` });
+      growth[key] = n;
+    }
     if (avpu !== undefined && avpu !== null && avpu !== "" && !isAvpu(avpu)) {
       return res.status(400).json({ error: "Consciousness must be A, V, P or U" });
     }
@@ -79,6 +88,7 @@ router.post(
         temperature, bloodPressureSystolic, bloodPressureDiastolic,
         pulseRate, respiratoryRate, spo2, painScore, gcs, bloodGlucose,
         oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes,
+        ...growth,
         ...(pewsData !== undefined ? { pews: pewsData, pewsScore } : {}),
         ...(avpu !== undefined ? { avpu: isAvpu(avpu) ? avpu : null } : {}),
       },
