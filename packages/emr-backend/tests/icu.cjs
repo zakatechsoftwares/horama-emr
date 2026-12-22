@@ -53,7 +53,7 @@ assert.deepEqual(fluidBalance([{ ivIntakeMl: 100, enteralIntakeMl: 50, urineMl: 
   { intakeMl: 250, outputMl: 110, urineMl: 60, balanceMl: 140 });
 
 (async () => {
-  const db = { stays: [], obs: [], inf: [], sofa: [], notes: [], admission: { status: 'ACTIVE' } };
+  const db = { stays: [], obs: [], inf: [], sofa: [], notes: [], changes: [], admission: { status: 'ACTIVE' } };
   let id = 0;
   mock('lib/notify', { notifyRoles: async (roles, type, title, body) => { db.notes.push({ roles, title, body }); } });
   mock('lib/prisma', { default: {
@@ -74,9 +74,15 @@ assert.deepEqual(fluidBalance([{ ivIntakeMl: 100, enteralIntakeMl: 50, urineMl: 
       },
       create: async ({ data }) => { const o = { id: 'o' + ++id, ...data }; db.obs.push(o); return o; },
     },
+    $transaction: async (ops) => Promise.all(ops),
+    icuInfusionChange: {
+      create: async ({ data }) => { db.changes.push(data); return data; },
+      createMany: async ({ data }) => { db.changes.push(...data); return { count: data.length }; },
+    },
     icuInfusion: {
-      create: async ({ data }) => { const i = { id: 'i' + ++id, stoppedAt: null, ...data }; db.inf.push(i); return i; },
-      updateMany: async ({ data }) => { db.inf.forEach(i => { if (!i.stoppedAt) Object.assign(i, data); }); },
+      create: async ({ data }) => { const { changes, ...rest } = data; const i = { id: 'i' + ++id, stoppedAt: null, ...rest }; db.inf.push(i); if (changes) db.changes.push({ infusionId: i.id, ...changes.create }); return i; },
+      findMany: async ({ where }) => db.inf.filter(i => !i.stoppedAt && i.admissionId === where.admissionId),
+      updateMany: async ({ where, data }) => { db.inf.forEach(i => { if (!i.stoppedAt && (!where.id || where.id.in.includes(i.id))) Object.assign(i, data); }); },
       findUniqueOrThrow: async ({ where }) => db.inf.find(i => i.id === where.id),
       update: async ({ where, data }) => Object.assign(db.inf.find(i => i.id === where.id), data),
     },
@@ -129,7 +135,11 @@ assert.deepEqual(fluidBalance([{ ivIntakeMl: 100, enteralIntakeMl: 50, urineMl: 
   assert.equal(r.status, 201);
   r = await call('patch', '/infusions/:id', 'NURSE', { rateMlHr: 8, dose: '0.1 µg/kg/min' }, { id: r.body.id });
   assert.equal(r.body.rateMlHr, 8);
-  assert.match(r.body.notes, /5 → 8 ml\/h/);
+  // Every change is logged with the old and new rate, the time and who changed it.
+  assert.deepEqual(db.changes.map(c => [c.action, c.fromRateMlHr ?? null, c.toRateMlHr, c.changedById]), [['START', null, 5, 'u-NURSE'], ['CHANGE', 5, 8, 'u-NURSE']]);
+  assert.equal(db.changes[1].toDose, '0.1 µg/kg/min');
+  assert.ok(db.changes[1].changedAt instanceof Date);
+  assert.equal((await call('patch', '/infusions/:id', 'NURSE', { rateMlHr: 8 }, { id: r.body.id })).status, 400, 'same rate is not a change');
 
   // SOFA: doctor only, computed on the server
   assert.equal((await call('post', '/admissions/:admissionId/sofa', 'NURSE', { gcs: 11 }, A)).status, 403);
@@ -145,6 +155,8 @@ assert.deepEqual(fluidBalance([{ ivIntakeMl: 100, enteralIntakeMl: 50, urineMl: 
   r = await call('patch', '/stays/:id', 'DOCTOR', { end: true, outcome: 'Stepped down to ward' }, { id: st.body.id });
   assert.ok(r.body.endedAt);
   assert.ok(db.inf.every(i => i.stoppedAt), 'running infusions stopped when the stay ends');
+  assert.deepEqual(db.changes.slice(-1).map(c => [c.action, c.fromRateMlHr, c.changedById]), [['STOP', 8, 'u-DOCTOR']], 'stopping is logged with who');
+  assert.ok(db.inf.every(i => i.stoppedById === 'u-DOCTOR'));
   assert.equal((await call('post', '/admissions/:admissionId/observations', 'NURSE', { heartRate: 80 }, A)).status, 400, 'no charting after the stay ends');
 
   // Discharged patients can't be moved in
