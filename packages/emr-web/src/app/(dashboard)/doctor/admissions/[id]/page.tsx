@@ -1,5 +1,6 @@
 "use client";
 import { FluidCalculator, FluidPrescribeLine } from "@/components/FluidCalculator";
+import { IvRateHistory } from "@/components/IvRateHistory";
 import { GrowthResult } from "@/components/ChildGrowthFields";
 import { pewsColor } from "@/components/PewsFields";
 import { MeowsBadge, useMeowsStatus } from "@/components/MeowsPanel";
@@ -1530,6 +1531,7 @@ export default function DoctorWardRoundPage() {
                         {running.dropsPerMinute != null && <> • {running.dropsPerMinute} drops/min</>}
                         {running.volumeMl != null && <> • {running.volumeMl} ml</>}
                         {running.notes && <div style={{ fontSize: "0.75rem", color: "var(--orange-400)", marginTop: 6 }}>{running.notes}</div>}
+                        <IvRateHistory changes={running.changes} />
                       </div>
                     ) : (
                       <div style={{ marginTop: 12, fontSize: "0.85rem", color: "var(--text-muted)", fontStyle: "italic" }}>Not currently running</div>
@@ -1546,6 +1548,8 @@ export default function DoctorWardRoundPage() {
                               {a.volumeMl != null && ` • ${a.volumeMl} ml`}
                               {" "}by {a.startedBy?.firstName} {a.startedBy?.lastName}
                               {a.notes && <span style={{ color: "var(--orange-400)" }}> — {a.notes}</span>}
+                              {a.stoppedBy && <span> · stopped by {a.stoppedBy.firstName} {a.stoppedBy.lastName}</span>}
+                              <IvRateHistory changes={a.changes} />
                             </div>
                           ))}
                         </div>

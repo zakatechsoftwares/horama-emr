@@ -495,6 +495,7 @@ router.get(
               include: {
                 startedBy: { select: { firstName: true, lastName: true } },
                 stoppedBy: { select: { firstName: true, lastName: true } },
+                changes: { orderBy: { changedAt: "asc" }, include: { changedBy: { select: { firstName: true, lastName: true } } } },
               }
             }
           }
@@ -643,14 +644,17 @@ router.post(
       return res.status(409).json({ error: "This fluid has been discontinued" });
     }
 
+    const startRate = dropsPerMinute != null && dropsPerMinute !== "" ? Math.round(Number(dropsPerMinute)) : null;
+    if (startRate != null && !(startRate >= 0 && startRate <= 500)) return res.status(400).json({ error: "Drops per minute should be 0–500" });
     const admin = await prisma.ivFluidAdministration.create({
       data: {
         admissionId: req.params.id as string,
         prescriptionLineId: req.params.prescriptionLineId as string,
         startedById: req.user!.id,
-        dropsPerMinute: dropsPerMinute != null && dropsPerMinute !== "" ? Number(dropsPerMinute) : null,
+        dropsPerMinute: startRate,
         volumeMl: volumeMl != null && volumeMl !== "" ? Number(volumeMl) : null,
         notes: notes || null,
+        changes: { create: { action: "START", toDropsPerMinute: startRate, changedById: req.user!.id } },
       },
       include: {
         startedBy: { select: { firstName: true, lastName: true } },
@@ -667,25 +671,41 @@ router.patch(
   "/iv-fluids/:id",
   authorize(UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
-    const { dropsPerMinute, volumeMl, stop, notes } = req.body;
+    const { dropsPerMinute, volumeMl, stop, notes, reason } = req.body;
 
     const existing = await prisma.ivFluidAdministration.findUnique({ where: { id: req.params.id as string } });
     if (!existing) return res.status(404).json({ error: "IV fluid record not found" });
     if (existing.stoppedAt) return res.status(409).json({ error: "This infusion has already finished" });
 
-    const updated = await prisma.ivFluidAdministration.update({
-      where: { id: req.params.id as string },
-      data: {
-        dropsPerMinute: dropsPerMinute != null && dropsPerMinute !== "" ? Number(dropsPerMinute) : existing.dropsPerMinute,
-        volumeMl: volumeMl != null && volumeMl !== "" ? Number(volumeMl) : existing.volumeMl,
-        notes: notes !== undefined ? notes : existing.notes,
-        ...(stop ? { stoppedAt: new Date(), stoppedById: req.user!.id } : {}),
-      },
-      include: {
-        startedBy: { select: { firstName: true, lastName: true } },
-        stoppedBy: { select: { firstName: true, lastName: true } },
-      }
-    });
+    // Every rate change and stop is logged with the old and new rate, the time and the staff member.
+    const now = new Date();
+    const fromRate = existing.dropsPerMinute;
+    const newRate = dropsPerMinute != null && dropsPerMinute !== "" ? Math.round(Number(dropsPerMinute)) : existing.dropsPerMinute;
+    if (newRate != null && !(newRate >= 0 && newRate <= 500)) return res.status(400).json({ error: "Drops per minute should be 0–500" });
+    const why = typeof reason === "string" && reason.trim() ? reason.trim() : null;
+    const log = stop
+      ? { action: "STOP", fromDropsPerMinute: fromRate, toDropsPerMinute: 0, reason: why ?? (typeof notes === "string" && notes.trim() ? notes.trim() : null) }
+      : newRate !== fromRate
+        ? { action: "CHANGE", fromDropsPerMinute: fromRate, toDropsPerMinute: newRate, reason: why }
+        : null;
+    if (!stop && !log && (volumeMl == null || volumeMl === "") && notes === undefined) return res.status(400).json({ error: "Enter a new rate" });
+
+    const [updated] = await prisma.$transaction([
+      prisma.ivFluidAdministration.update({
+        where: { id: req.params.id as string },
+        data: {
+          dropsPerMinute: newRate,
+          volumeMl: volumeMl != null && volumeMl !== "" ? Number(volumeMl) : existing.volumeMl,
+          notes: notes !== undefined ? notes : existing.notes,
+          ...(stop ? { stoppedAt: now, stoppedById: req.user!.id } : {}),
+        },
+        include: {
+          startedBy: { select: { firstName: true, lastName: true } },
+          stoppedBy: { select: { firstName: true, lastName: true } },
+        }
+      }),
+      ...(log ? [prisma.ivFluidChange.create({ data: { administrationId: existing.id, ...log, changedAt: now, changedById: req.user!.id } })] : []),
+    ]);
 
     return res.json(updated);
   }
