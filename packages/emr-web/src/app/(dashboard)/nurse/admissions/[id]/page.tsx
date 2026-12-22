@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { LatestDiagnosis, LatestPlan } from "@/components/LatestDiagnosis";
 import { FetalHeartSoundsField } from "@/components/FetalHeartSoundsField";
 import { PewsFields, emptyPews, pewsColor, type PewsValue } from "@/components/PewsFields";
+import { ChildGrowthFields, GrowthResult, emptyGrowth, type GrowthValue } from "@/components/ChildGrowthFields";
 import { MeowsBadge, MeowsPanel, useMeowsStatus } from "@/components/MeowsPanel";
 import { calculateMeows } from "@emr/shared";
 import { AGE_BAND_LABELS, ageBand, calculatePews, formatAge, isPaediatric, vitalFlags, vitalRangesForAge } from "@emr/shared";
@@ -29,6 +30,7 @@ export default function NurseChartingPage() {
   const [savingVitals, setSavingVitals] = useState(false);
   const [pews, setPews] = useState<PewsValue>(emptyPews());
   const [avpu, setAvpu] = useState("");
+  const [growth, setGrowth] = useState<GrowthValue>(emptyGrowth());
   const [ivForm, setIvForm] = useState<Record<string, { dropsPerMinute: string; volumeMl: string; notes: string }>>({});
 
   // Fetch admission
@@ -81,6 +83,7 @@ export default function NurseChartingPage() {
         if (v !== "") payload[k] = stringFields.includes(k) ? v : Number(v);
       }
       if (needsPews) payload.pews = pews;
+      if (isChild) for (const [k, v] of Object.entries(growth)) if (v !== "") payload[k] = Number(v);
       if (meowsStatus.eligible && avpu) payload.avpu = avpu;
       const meowsNow = meowsStatus.eligible ? calculateMeows({ ...vForm, avpu }) : null;
       const saved = await api.post(`/inpatient/admissions/${admissionId}/vitals`, payload);
@@ -92,6 +95,7 @@ export default function NurseChartingPage() {
       }
       setPews(emptyPews());
       setAvpu("");
+      setGrowth(emptyGrowth());
       refetchVitals();
       setVForm({
         temperature: "", bloodPressureSystolic: "", bloodPressureDiastolic: "",
@@ -246,6 +250,8 @@ export default function NurseChartingPage() {
                   </div>
                 )}
 
+                {isChild && <ChildGrowthFields value={growth} onChange={setGrowth} sex={admission.patient?.gender} dob={childDob} />}
+
                 <MeowsPanel status={meowsStatus} avpu={avpu} onAvpu={setAvpu} values={vForm} />
 
                 {admission.patient?.gender === "FEMALE" && !isChild && (
@@ -309,6 +315,8 @@ export default function NurseChartingPage() {
                           <td>
                             <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
                               {v.pewsScore != null && <span style={{ fontWeight: 700, color: pewsColor(v.pewsScore) }}>PEWS: {v.pewsScore}/9{v.pewsScore >= 5 ? " ⚠️" : ""}<br/></span>}
+                              {(v.weight != null || v.height != null || v.muac != null) && <span>{[v.weight != null && `Wt ${v.weight} kg`, v.height != null && `Len/Ht ${v.height} cm`, v.muac != null && `MUAC ${v.muac} cm`].filter(Boolean).join(" · ")}<br/></span>}
+                              {isChild && <GrowthResult weight={v.weight} height={v.height} muac={v.muac} sex={admission.patient?.gender} dob={childDob} on={v.recordedAt} />}
                               {meowsStatus.eligible && <span>MEOWS: <MeowsBadge values={v} /><br/></span>}
                               {v.avpu && <span>AVPU: {v.avpu}<br/></span>}
                               {v.painScore !== null && <span>Pain: {v.painScore}/10<br/></span>}

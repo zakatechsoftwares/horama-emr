@@ -1,5 +1,6 @@
 "use client";
 import { FluidCalculator, FluidPrescribeLine } from "@/components/FluidCalculator";
+import { GrowthResult } from "@/components/ChildGrowthFields";
 import { pewsColor } from "@/components/PewsFields";
 import { MeowsBadge, useMeowsStatus } from "@/components/MeowsPanel";
 import { PaediatricDoseHint, PaediatricWeightBar, paediatricDoseInfo } from "@/components/PaediatricDosing";
@@ -1384,6 +1385,8 @@ export default function DoctorWardRoundPage() {
                         <td>
                           <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
                             {v.pewsScore != null && <span style={{ fontWeight: 700, color: pewsColor(v.pewsScore) }}>PEWS: {v.pewsScore}/9{v.pewsScore >= 5 ? " ⚠️ urgent review" : ""}<br/></span>}
+                            {(v.weight != null || v.height != null || v.muac != null) && <span>{[v.weight != null && `Wt ${v.weight} kg`, v.height != null && `Len/Ht ${v.height} cm`, v.muac != null && `MUAC ${v.muac} cm`].filter(Boolean).join(" · ")}<br/></span>}
+                            {isPaediatric(admission?.patient?.dob) && <GrowthResult weight={v.weight} height={v.height} muac={v.muac} sex={admission?.patient?.gender} dob={admission?.patient?.dob} on={v.recordedAt} />}
                             {meowsStatus.eligible && <span>MEOWS: <MeowsBadge values={v} /><br/></span>}
                             {v.avpu && <span>AVPU: {v.avpu}<br/></span>}
                             {v.painScore !== null && <span>Pain: {v.painScore}/10<br/></span>}

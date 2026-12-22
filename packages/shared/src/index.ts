@@ -1,3 +1,5 @@
+import { WHO_WFL_MALE, WHO_WFL_FEMALE, WHO_WFH_MALE, WHO_WFH_FEMALE } from "./whoGrowth";
+export * from "./whoGrowth";
 // ─────────────────────────────────────────────────────────────────────────────
 // EMR Shared Enums & Types
 // Used by both emr-backend and emr-web
@@ -941,6 +943,60 @@ export function muacStatus(muacCm: number | null | undefined): { level: "SAM" | 
   if (m < 11.5) return { level: "SAM", label: "Severe acute malnutrition (MUAC < 11.5 cm)" };
   if (m < 12.5) return { level: "MAM", label: "Moderate acute malnutrition (MUAC 11.5–12.4 cm)" };
   return { level: "NORMAL", label: "Normal (MUAC ≥ 12.5 cm)" };
+}
+
+// ── Weight-for-length / weight-for-height z-score (WHO Child Growth Standards 2006) ──
+export type WflLevel = "SEVERE_WASTING" | "WASTING" | "NORMAL" | "RISK_OVERWEIGHT" | "OVERWEIGHT" | "OBESE";
+export interface WflResult { z: number; indicator: "WFL" | "WFH"; level: WflLevel; label: string }
+
+/**
+ * Weight-for-length (under 2 years, length 45–110 cm) or weight-for-height (2–5 years,
+ * height 65–120 cm) z-score, by the WHO LMS method. Beyond ±3 SD the WHO "restricted"
+ * method is used, so very low or very high weights don't give exaggerated z-scores.
+ * Length is assumed measured lying under 2 years and standing from 2 years.
+ * Returns null when the child is 5 or older, the sex is unknown, or the measurement
+ * is outside the WHO table.
+ */
+export function weightForLengthZ(
+  weightKg: number | string | null | undefined,
+  lengthCm: number | string | null | undefined,
+  sex: string | null | undefined,
+  dob: string | Date | null | undefined,
+  on: string | Date = new Date(),
+): WflResult | null {
+  const w = Number(weightKg), h = Number(lengthCm);
+  if (weightKg == null || lengthCm == null || weightKg === "" || lengthCm === "" || !(w > 0) || !(h > 0)) return null;
+  const age = ageParts(dob, on);
+  if (!age || age.totalMonths >= 60) return null;
+  const male = sex === "MALE", female = sex === "FEMALE";
+  if (!male && !female) return null;
+  const indicator: "WFL" | "WFH" = age.totalMonths < 24 ? "WFL" : "WFH";
+  const t = indicator === "WFL" ? (male ? WHO_WFL_MALE : WHO_WFL_FEMALE) : (male ? WHO_WFH_MALE : WHO_WFH_FEMALE);
+  const i = Math.round((Math.round(h * 10) / 10 - t.start) * 10);
+  if (i < 0 || i >= t.M.length) return null;
+  const L = t.L, M = t.M[i], S = t.S[i];
+  const at = (sd: number) => M * Math.pow(1 + L * S * sd, 1 / L);
+  let z = (Math.pow(w / M, L) - 1) / (L * S);
+  if (z > 3) z = 3 + (w - at(3)) / (at(3) - at(2));
+  else if (z < -3) z = -3 + (w - at(-3)) / (at(-2) - at(-3));
+  z = Math.round(z * 100) / 100 || 0;
+  const name = indicator === "WFL" ? "Weight-for-length" : "Weight-for-height";
+  const level: WflLevel = z < -3 ? "SEVERE_WASTING" : z < -2 ? "WASTING" : z > 3 ? "OBESE" : z > 2 ? "OVERWEIGHT" : z > 1 ? "RISK_OVERWEIGHT" : "NORMAL";
+  const words: Record<WflLevel, string> = {
+    SEVERE_WASTING: "severe wasting (< −3 SD): severe acute malnutrition",
+    WASTING: "wasting (−3 to −2 SD): moderate acute malnutrition",
+    NORMAL: "normal",
+    RISK_OVERWEIGHT: "possible risk of overweight (> +1 SD)",
+    OVERWEIGHT: "overweight (> +2 SD)",
+    OBESE: "obese (> +3 SD)",
+  };
+  const zs = `${z > 0 ? "+" : z < 0 ? "−" : ""}${Math.abs(z).toFixed(2)}`;
+  return { z, indicator, level, label: `${name} z ${zs}: ${words[level]}` };
+}
+
+/** Colour for a weight-for-length result (CSS variable). */
+export function wflColour(level: WflLevel | undefined | null): string {
+  return level === "SEVERE_WASTING" || level === "OBESE" ? "var(--red-400)" : level === "WASTING" || level === "OVERWEIGHT" ? "var(--amber-400)" : level === "RISK_OVERWEIGHT" ? "var(--amber-300, var(--amber-400))" : "var(--green-400)";
 }
 
 // ── PEWS (Brighton Paediatric Early Warning Score) ───────────────────────────

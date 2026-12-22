@@ -141,6 +141,12 @@ if(psql("SELECT to_regclass('cloud_emr.iv_fluid_administrations') IS NULL")==="t
  psql(m135);
  console.log("Installed migration 135 (IV fluid tracking)");
 }else console.log("Migration 135 already installed");
+if(psql("SELECT count(*) FROM information_schema.columns WHERE table_schema='cloud_emr' AND table_name='inpatient_vitals' AND column_name IN ('weight','height','muac')")!=="3"){
+ const m136=fs.readFileSync("/app/136_child_growth.sql","utf8");
+ if(!/^-- 136:/.test(m136)||!/COMMIT;\s*$/.test(m136))throw Error("Unexpected migration 136 file");
+ psql(m136);
+ console.log("Installed migration 136 (child growth on ward vitals)");
+}else console.log("Migration 136 already installed");
 
 psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
  CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;
