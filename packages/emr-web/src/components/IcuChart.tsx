@@ -37,6 +37,7 @@ export function IcuChart({ admissionId, canPrescribe }: { admissionId: string; c
   const [outcome, setOutcome] = useState("");
   const [busy, setBusy] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [tab, setTab] = useState<"record" | "chart" | "infusions" | "sofa">("record");
 
   if (!data) return <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Loading ICU chart…</div>;
   const stay = data.currentStay, s = data.summary;
@@ -161,7 +162,14 @@ export function IcuChart({ admissionId, canPrescribe }: { admissionId: string; c
         </div>
       )}
 
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        {([["record", "Record observations"], ["chart", `Chart (${obs.length})`], ["infusions", `Infusions (${running.length} running)`], ["sofa", "Daily SOFA"]] as const).map(([k, label]) => (
+          <button key={k} type="button" className={`btn btn-sm ${tab === k ? "btn-primary" : "btn-secondary"}`} onClick={() => setTab(k)}>{label}</button>
+        ))}
+      </div>
+
       {/* Hourly observations */}
+      {tab === "record" && (
       <form className="glass" style={{ padding: 16, display: "grid", gap: 12 }} onSubmit={saveObs}>
         <h3 style={{ margin: 0 }}>Record observations</h3>
         <div style={grid}>
@@ -208,8 +216,10 @@ export function IcuChart({ admissionId, canPrescribe }: { admissionId: string; c
         {liveAlerts.length > 0 && liveAlerts.map((a, i) => <div key={i} style={{ color: a.level === "URGENT" ? "var(--red-400)" : "var(--amber-400)", fontWeight: 600 }}>{a.level === "URGENT" ? "⛔" : "⚠️"} {a.text}{a.level === "URGENT" ? " — doctors will be alerted on save" : ""}</div>)}
         <div><button className="btn btn-primary" disabled={busy} type="submit">Save observations</button></div>
       </form>
+      )}
 
       {/* Chart history */}
+      {tab === "chart" && (
       <div className="glass" style={{ padding: 0, overflowX: "auto" }}>
         <div style={{ padding: "12px 16px", display: "flex", justifyContent: "space-between" }}><h3 style={{ margin: 0 }}>Chart</h3>{obs.length > 24 && <button className="btn btn-secondary btn-sm" onClick={() => setShowAll(!showAll)}>{showAll ? "Last 24 entries" : `Show all ${obs.length}`}</button>}</div>
         <table className="emr-table" style={{ fontSize: "0.76rem" }}>
@@ -241,8 +251,10 @@ export function IcuChart({ admissionId, canPrescribe }: { admissionId: string; c
           </tbody>
         </table>
       </div>
+      )}
 
       {/* Infusions */}
+      {tab === "infusions" && (
       <div className="glass" style={{ padding: 16, display: "grid", gap: 10 }}>
         <h3 style={{ margin: 0 }}>Infusions</h3>
         {running.length === 0 && <div style={{ color: "var(--text-muted)" }}>No infusions running.</div>}
@@ -258,8 +270,10 @@ export function IcuChart({ admissionId, canPrescribe }: { admissionId: string; c
         </div>
         {stopped.length > 0 && <details><summary style={{ cursor: "pointer", color: "var(--text-muted)" }}>Stopped infusions ({stopped.length})</summary>{stopped.map((i: any) => <div key={i.id} style={{ marginTop: 4 }}>{i.drug} {i.concentration ? `(${i.concentration})` : ""}: {dt(i.startedAt)} → {dt(i.stoppedAt)}</div>)}</details>}
       </div>
+      )}
 
       {/* SOFA */}
+      {tab === "sofa" && (
       <div className="glass" style={{ padding: 16, display: "grid", gap: 10 }}>
         <h3 style={{ margin: 0 }}>Daily SOFA score</h3>
         {canPrescribe && (
@@ -293,6 +307,7 @@ export function IcuChart({ admissionId, canPrescribe }: { admissionId: string; c
           </table>
         )}
       </div>
+      )}
     </div>
   );
 }
