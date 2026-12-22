@@ -26,6 +26,7 @@ jobs:
       - run: node packages/emr-backend/tests/ent.cjs
       - run: node packages/emr-backend/tests/current-patients.cjs
       - run: node packages/emr-backend/tests/wfl.cjs
+      - run: node packages/emr-backend/tests/iv-fluid-changes.cjs
       - run: node --experimental-strip-types packages/emr-web/tests/fingerprint-scanners.mjs
       - run: npm run typecheck --workspace=packages/emr-web
   sdk:
