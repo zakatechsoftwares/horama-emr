@@ -4,6 +4,15 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 22 Dec 2026, evening — Claude, DigitalPersona reader working on real hardware
+
+- **Fix:** PRs #151 (client-horama) and #152 (sample) stop filtering reader notifications by device ID. HID's own `@digitalpersona/devices` does not filter either. A scan that times out now says what the reader reported, for example "(Reader reported: connected, ready.)".
+- **Root cause on the owner's Windows PC:** the HID Authentication Device Client and the separate "HID DigitalPersona 4500 Non-WBF Driver" were both installed. The page reached the reader and it reported ready, but the reader never lit up or sensed a thumb.
+- **Fix on the PC:** uninstall both, restart, then install **only** the HID Authentication Device Client (x64). Scans then worked.
+- **Setup for each thumbprint PC:** HID Authentication Device Client only, no Non-WBF driver. Use Chrome, and allow local network access if Chrome asks. In Device Manager the reader shows as "U.are.U® Fingerprint Reader" under Authentication Devices.
+- **Server:** the owner reports `CONSENT_FINGERPRINT_KEY` is set on horama-emr (value not recorded here). The last API deployment I saw was 21 Dec 06:09 UTC. If the key was added after that, Railway may still hold it as a pending change until it is applied. Confirm with one test consent saved and printed on live Horama.
+- **Cloud:** unchanged. Text-only consent, no fingerprint capture.
+
 ## 21 Dec 2026, evening — Claude, fingerprint consent is DigitalPersona only
 
 - **Owner decision:** remove SecuGen.
