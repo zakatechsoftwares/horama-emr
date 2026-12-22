@@ -6,6 +6,7 @@ import { consentApi } from "@/lib/api/consents";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import BiometricCapture from "@/components/consent/BiometricCapture";
 
 
 
@@ -40,6 +41,13 @@ export default function ConsentFormModal({
     anaesthesiaTypes: [] as string[],
   });
   const [printAfterSave, setPrintAfterSave] = useState(false);
+  // Thumbprint (only when this hospital's administrator has switched it on and the server can encrypt).
+  const [captureMode, setCaptureMode] = useState<"UNSIGNED" | "BIOMETRIC_THUMB">("UNSIGNED");
+  const [thumbprintImage, setThumbprintImage] = useState<string | null>(null);
+  const [permission, permit] = useState(false);
+  const readiness = useQuery({ queryKey: ["consent-reader-ready"], retry: false,
+    queryFn: async () => (await api.get("/consents/capture/readiness")).data.ready === true });
+  const thumbOffered = readiness.data === true;
   const [savedConsent, setSavedConsent] = useState<any>(null);
   const [mounted, setMounted] = useState(false);
 
@@ -67,7 +75,8 @@ export default function ConsentFormModal({
         admissionId,
         encounterId,
         ...form,
-        captureMethod: 'UNSIGNED',
+        captureMethod: captureMode,
+        thumbprintImage: captureMode === "BIOMETRIC_THUMB" ? thumbprintImage || undefined : undefined,
         consentDate: new Date(form.consentDate).toISOString(),
       }),
     onSuccess: (data) => {
@@ -118,7 +127,8 @@ export default function ConsentFormModal({
     form.procedureName.trim() &&
     form.procedureDetails.trim() &&
     form.risksAndComplications.trim() &&
-    form.patientName.trim();
+    form.patientName.trim() &&
+    (captureMode === "UNSIGNED" || (permission && form.consentGiven && form.witnessName.trim() && thumbprintImage));
 
   const modalContent = (
     <div className="modal-backdrop">
@@ -239,12 +249,30 @@ export default function ConsentFormModal({
           {/* Capture Mode */}
           <div style={{ marginBottom: 20 }}>
             <h3 style={{ margin: "0 0 12px", fontSize: "0.95rem", fontWeight: 700, color: "#1e3a5f", borderBottom: "2px solid #e5e7eb", paddingBottom: 6 }}>
-              Printed consent
+              {thumbOffered ? "Signing" : "Printed consent"}
             </h3>
-
+            {thumbOffered && (
+              <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+                {([["UNSIGNED", "📄 Printed form"], ["BIOMETRIC_THUMB", "👍 Thumbprint"]] as const).map(([m, label]) => (
+                  <button key={m} type="button" onClick={() => { setCaptureMode(m); setThumbprintImage(null); permit(false); }}
+                    style={{ padding: "6px 12px", borderRadius: 6, cursor: "pointer", fontSize: "0.85rem", border: captureMode === m ? "2px solid #2563eb" : "1px solid #d1d5db", background: captureMode === m ? "#eff6ff" : "#fff", color: "#1e3a5f", fontWeight: captureMode === m ? 700 : 500 }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {captureMode === "UNSIGNED" ? (
                 <div style={{ padding: "16px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8, fontSize: "0.85rem", color: "#78350f" }}>
                   No signature image will be saved. Print the form and retain the signed copy according to hospital policy.
                 </div>
+            ) : !form.consentGiven || !form.witnessName.trim() ? (
+              <p style={{ fontSize: "0.85rem", color: "#78350f" }}>Confirm consent and enter the witness name first.</p>
+            ) : (
+              <div style={{ fontSize: "0.85rem", color: "#1e3a5f", display: "grid", gap: 8 }}>
+                <label><input type="checkbox" checked={permission} onChange={(e) => { permit(e.target.checked); setThumbprintImage(null); }} /> The signer agreed to storage of an encrypted thumbprint with this consent. Paper signing is available.</label>
+                {permission && <BiometricCapture onCapture={setThumbprintImage} />}
+              </div>
+            )}
           </div>
 
           {/* Action buttons */}

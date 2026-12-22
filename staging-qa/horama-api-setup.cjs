@@ -153,6 +153,12 @@ if(psql("SELECT to_regclass('cloud_emr.iv_fluid_changes') IS NULL")==="t"){
  psql(m137);
  console.log("Installed migration 137 (IV fluid rate log)");
 }else console.log("Migration 137 already installed");
+if(psql("SELECT to_regclass('cloud_emr.consent_capture_settings') IS NULL")==="t"){
+ const m138=fs.readFileSync("/app/138_consent_capture_settings.sql","utf8");
+ if(!/^-- 138:/.test(m138)||!/COMMIT;\s*$/.test(m138))throw Error("Unexpected migration 138 file");
+ psql(m138);
+ console.log("Installed migration 138 (thumbprint consent switch)");
+}else console.log("Migration 138 already installed");
 
 psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
  CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;
