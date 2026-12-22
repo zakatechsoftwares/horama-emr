@@ -2,6 +2,28 @@
 
 Updated 19 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 23 Dec 2026, after midnight — Claude, rate logs and thumbprint self-setup
+
+- **ICU infusion log:** every start, rate/dose change and stop of an ICU infusion is logged with the old and new values, the time and the staff member. Table `icu_infusion_changes`.
+  - sample #166, merged.
+  - Horama #167, **waiting for owner approval**.
+- **Ward IV fluid log:** the same for ward IV fluid drip rates. Table `iv_fluid_changes`.
+  - sample #168, merged.
+  - Cloud #169 (`137_iv_fluid_changes.sql`), installed on staging.
+  - Horama #170, built on #167, **waiting for owner approval**.
+- **Thumbprint reader self-setup page** at `/consent/thumbprint-setup`, also a Settings tab:
+  - install guide: HID Authentication Device Client only
+  - Test reader: checks for the program and a reader, without scanning
+  - Test scan: shows the image and never saves it
+  - Horama's page also shows whether the server can seal thumbprints
+  - sample #171 and Horama #172 merged; Cloud #173.
+- **Cloud thumbprint consent (#173), off by default:**
+  - The hospital administrator switches it on in Settings → Thumbprint Reader. The switch is stored in `cloud_emr.consent_capture_settings` (`138_consent_capture_settings.sql`, installed on staging; init job disarmed).
+  - Each thumbprint is sealed with a per-hospital key derived by HKDF from the platform secret `CLOUD_EVIDENCE_MASTER_KEY` plus the hospital id. No key is stored in the database.
+  - Signatures stay text-only.
+  - **The owner must set `CLOUD_EVIDENCE_MASTER_KEY` on the Cloud API service** (32 random bytes, base64; value never recorded). Until then the switch can't be turned on.
+  - Compliance before production: NDPA sensitive data, consent wording, and compliant production hosting.
+
 ## 22 Dec 2026, night — Claude, child growth on ward vitals and WHO weight-for-length z-score
 
 - **Owner request:** ward (admission) vitals for children now record weight, length (lying, under 2 years) or height, and MUAC (6–59 months). Triage vitals already had these fields.
