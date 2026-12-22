@@ -1,5 +1,6 @@
 "use client";
 import { ImmunisationPanel } from "@/components/ImmunisationPanel";
+import { GrowthResult } from "@/components/ChildGrowthFields";
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +9,7 @@ import { TopBar } from "@/components/TopBar";
 import { DebtBanner } from "@/components/DebtBadge";
 import { NursePrescribeModal } from "@/components/NursePrescribeModal";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { AGE_BAND_LABELS, PEWS_OPTIONS, ageBand, ageParts, calculatePews, formatAge, isPaediatric, muacStatus, vitalFlags, vitalRangesForAge } from "@emr/shared";
+import { weightForLengthZ, AGE_BAND_LABELS, PEWS_OPTIONS, ageBand, ageParts, calculatePews, formatAge, isPaediatric, muacStatus, vitalFlags, vitalRangesForAge } from "@emr/shared";
 import { MeowsPanel, useMeowsStatus } from "@/components/MeowsPanel";
 
 interface VFieldProps {
@@ -217,6 +218,11 @@ export default function RecordVitalsPage() {
                       {muacInfo.label}
                     </div>
                   )}
+                </div>
+              )}
+              {isChild && weightForLengthZ(n(form.weight), n(form.height), visit?.patient?.gender, dob) && (
+                <div style={{ gridColumn: "1 / -1" }}>
+                  <GrowthResult weight={n(form.weight)} height={n(form.height)} muac={null} sex={visit?.patient?.gender} dob={dob} />
                 </div>
               )}
               <div>
