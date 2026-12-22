@@ -15,6 +15,7 @@ const STATUS_BADGE: Record<string, string> = { IN_PROGRESS: "badge-teal", COMPLE
 export function DialysisUnit({ base }: { base: string }) {
   const { data, refetch, isLoading } = useQuery<any>({ queryKey: ["dialysis-board"], queryFn: () => api.get("/dialysis/board").then((r) => r.data), refetchInterval: 60_000 });
   const router = useRouter();
+  const [tab, setTab] = useState<"sessions" | "patients" | "machines">("sessions");
   const [machine, setMachine] = useState({ name: "", isolation: "None" });
 
   const addMachine = async () => {
@@ -31,12 +32,19 @@ export function DialysisUnit({ base }: { base: string }) {
 
   return (
     <div style={{ display: "grid", gap: 16, fontSize: "0.85rem" }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        {([["sessions", `Today's sessions (${data.sessions.length})`], ["patients", `Dialysis patients (${data.profiles.length})`], ["machines", `Machines (${data.machines.length})`]] as const).map(([k, label]) => (
+          <button key={k} className={`btn btn-sm ${tab === k ? "btn-primary" : "btn-secondary"}`} onClick={() => setTab(k)}>{label}</button>
+        ))}
+      </div>
+
+      {tab === "sessions" && (
       <div className="glass" style={{ padding: 0, overflowX: "auto" }}>
         <h3 style={{ margin: 0, padding: "12px 16px" }}>Today&apos;s sessions</h3>
         <table className="emr-table">
           <thead><tr><th>Patient</th><th>Machine</th><th>Started</th><th>Status</th><th>Latest check</th><th>UF</th><th /></tr></thead>
           <tbody>
-            {data.sessions.length === 0 && empty(7, "No sessions today. Open a patient below to start one.")}
+            {data.sessions.length === 0 && empty(7, "No sessions today. Open a patient from the Dialysis patients tab to start one.")}
             {data.sessions.map((s: any) => {
               const o = s.observations[0];
               return (
@@ -54,7 +62,9 @@ export function DialysisUnit({ base }: { base: string }) {
           </tbody>
         </table>
       </div>
+      )}
 
+      {tab === "patients" && (
       <div className="glass" style={{ padding: 0, overflowX: "auto" }}>
         <div style={{ padding: "12px 16px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <h3 style={{ margin: 0 }}>Dialysis patients</h3>
@@ -86,7 +96,9 @@ export function DialysisUnit({ base }: { base: string }) {
           </tbody>
         </table>
       </div>
+      )}
 
+      {tab === "machines" && (
       <div className="glass" style={{ padding: 16 }}>
         <h3 style={{ marginTop: 0 }}>Machines</h3>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
@@ -106,6 +118,7 @@ export function DialysisUnit({ base }: { base: string }) {
           <button className="btn btn-secondary btn-sm" disabled={!machine.name.trim()} onClick={addMachine}>Add machine</button>
         </div>
       </div>
+      )}
     </div>
   );
 }
