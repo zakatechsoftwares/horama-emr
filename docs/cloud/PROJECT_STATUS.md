@@ -2,6 +2,15 @@
 
 Updated 19 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 23 Dec 2026, morning — Claude, fertility and ENT removed from Cloud
+
+- **Owner decision:** dialysis, the fertility clinic and the ENT clinic are not part of Cloud. ICU/HDU was already Enterprise only. All four stay on sample and live Horama.
+- **Cloud #175 removed:**
+  - the `/api/fertility` and `/api/ent` routes
+  - the fertility auto-close job and its labour/ANC hooks
+  - the web pages, menu entries, plan rules (Fertility Premium / ENT Standard) and their tests
+- **Left in place:** the empty Cloud tables from `134_fertility_ent.sql` (unused, RLS-protected). Drop them later only if the owner asks.
+
 ## 23 Dec 2026, after midnight — Claude, rate logs and thumbprint self-setup
 
 - **ICU infusion log:** every start, rate/dose change and stop of an ICU infusion is logged with the old and new values, the time and the staff member. Table `icu_infusion_changes`.
