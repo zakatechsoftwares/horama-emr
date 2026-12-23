@@ -4,16 +4,13 @@
 //                medical reports, requisitions, staff and settings.
 //   2 Standard — + admissions, wards and inpatient care, labour ward and newborns, blood transfusion,
 //                HMO and corporate accounts, shift handovers, expense approvals.
-//                ENT clinic (owner decision, 20 Dec 2026).
-//   3 Premium  — + theatre and operation notes, duty roster, payroll (owner decision, 19 Dec 2026),
-//                fertility clinic (owner decision, 20 Dec 2026).
-// ICU / HDU and dialysis are Enterprise only and are not part of Cloud at any tier.
+//   3 Premium  — + theatre and operation notes, duty roster, payroll (owner decision, 19 Dec 2026).
+// ICU / HDU, dialysis, the fertility clinic and the ENT clinic are Enterprise only and are not part of
+// Cloud at any tier (owner decisions, 20 and 23 Dec 2026).
 // Paths are relative to /api. Pure: shared by the API gate and its tests.
 const RULES: Array<[RegExp, 2 | 3]> = [
   [/^\/finance\/(?:payroll|set-pin|wallet-balance)(?:\/|$)/i, 3],
   [/^\/(?:theater|operation-notes|roster)(?:\/|$)/i, 3],
-  [/^\/fertility(?:\/|$)/i, 3],
-  [/^\/ent(?:\/|$)/i, 2],
   [/^\/finance\/expenses(?:\/|$)/i, 2],
   [/^\/(?:admissions|wards|inpatient|labour|neonatal|blood-transfusion|hmo|claims|corporate|handovers)(?:\/|$)/i, 2],
   [/^\/reports\/insurance(?:\/|$)/i, 2],

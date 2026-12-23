@@ -2,7 +2,6 @@ import { Router } from "express";
 import { authenticate, authorize } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 import prisma from "../lib/prisma";
-import { closeFertilityRecordsFor } from "../lib/fertilityAutoClose";
 import { Prisma } from "@prisma/client";
 import { calculateEDD, calculateEGA, calculateGestationalAgeDays } from "../utils/ancCalculators";
 
@@ -146,7 +145,6 @@ router.post("/bookings", async (req, res) => {
         billingPlan: billingPlan === "ALL_INCLUSIVE" ? "ALL_INCLUSIVE" : "PAY_AS_YOU_GO"
       }
     });
-    await closeFertilityRecordsFor(patientId, "Booked for antenatal care");
     res.status(201).json(booking);
   } catch (error: any) {
     console.error("Error creating booking:", error);
@@ -469,8 +467,6 @@ router.post("/pelvic-assessment", async (req, res) => {
         where: { id: bookingId },
         data: { status: "DELIVERED" }
       });
-      const delivered = await prisma.ancBooking.findUnique({ where: { id: bookingId }, select: { patientId: true } });
-      if (delivered) await closeFertilityRecordsFor(delivered.patientId, "Delivered");
     }
 
     res.json(assessment);
