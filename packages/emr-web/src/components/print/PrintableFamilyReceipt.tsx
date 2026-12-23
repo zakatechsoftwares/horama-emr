@@ -1,4 +1,5 @@
 import React from 'react';
+import { LetterheadHeader, LetterheadFooter } from "@/components/print/HoramaLetterhead";
 import { useAuthStore } from '@/store/authStore';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -24,22 +25,13 @@ export const PrintableFamilyReceipt = React.forwardRef<HTMLDivElement, Printable
     if (!transaction || !family) return null;
 
     const hospitalName = settings?.HOSPITAL_NAME || "Horama Specialist Hospital";
-    const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
-    const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 800 000 0000";
-    const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
 
     return (
-      <div ref={ref} style={{ padding: "40px 50px", fontFamily: "'Inter', sans-serif", color: "#000", background: "#fff", minHeight: "100vh" }}>
+      <div ref={ref} style={{ padding: "40px 50px", fontFamily: "'Inter', sans-serif", color: "#000", background: "#fff", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+        <LetterheadHeader />
         {/* Header */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "2px solid #000", paddingBottom: 20, marginBottom: 30 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <img src="/logo.jpg" alt="Logo" width={80} height={80} style={{ objectFit: "contain", borderRadius: 8 }} />
-            <div>
-              <h1 style={{ margin: 0, fontSize: "1.8rem", fontWeight: 800, color: "#111" }}>{hospitalName}</h1>
-              <p style={{ margin: "4px 0 0", fontSize: "0.9rem", color: "#555" }}>{hospitalTagline}</p>
-              <p style={{ margin: "2px 0 0", fontSize: "0.85rem", color: "#555" }}>Email: {hospitalEmail} | Tel: {hospitalPhone}</p>
-            </div>
-          </div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid #a8c5d3", paddingBottom: 12, marginBottom: 24 }}>
+          <div />
           <div style={{ textAlign: "right" }}>
             <h2 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700, color: "#333", textTransform: "uppercase", letterSpacing: 1 }}>Family Account Deposit Receipt</h2>
             <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 8 }}>
@@ -95,6 +87,7 @@ export const PrintableFamilyReceipt = React.forwardRef<HTMLDivElement, Printable
           <p style={{ margin: 0, fontSize: "0.85rem", color: "#555" }}>Thank you for choosing {hospitalName}.</p>
           <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "#555" }}>Printed by {user ? `${user.firstName} ${user.lastName}` : 'System'} on {new Date().toLocaleString()}</p>
         </div>
+        <LetterheadFooter />
       </div>
     );
   }

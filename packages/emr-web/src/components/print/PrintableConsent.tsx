@@ -1,5 +1,6 @@
 "use client";
 import React, { forwardRef } from "react";
+import { LetterheadHeader, LetterheadFooter } from "@/components/print/HoramaLetterhead";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
@@ -26,10 +27,6 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
   });
 
   const hospitalName = settings?.HOSPITAL_NAME || "Horama Specialist Hospital";
-  const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
-  const hospitalPhone = settings?.HOSPITAL_PHONE || "";
-  const hospitalEmail = settings?.HOSPITAL_EMAIL || "";
-  const hospitalAddress = settings?.HOSPITAL_ADDRESS || "";
 
   const captureLabel: Record<string, string> = {
     DIGITAL_SIGNATURE: "Digital Signature",
@@ -48,44 +45,25 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
         background: "#fff",
         padding: "40px 60px",
         minHeight: "100vh",
+        display: "flex",
+        flexDirection: "column",
         maxWidth: 800,
         margin: "0 auto",
       }}
     >
+      <LetterheadHeader />
       {/* Hospital Header */}
       <div
         style={{
           display: "flex",
           justifyContent: "space-between",
           alignItems: "flex-start",
-          borderBottom: "3px solid #000",
-          paddingBottom: 16,
+          borderBottom: "1px solid #a8c5d3",
+          paddingBottom: 12,
           marginBottom: 24,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <img
-            src="/logo.jpg"
-            alt="Logo"
-            width={70}
-            height={70}
-            style={{ objectFit: "contain" }}
-          />
-          <div>
-            <div style={{ fontSize: "1.5rem", fontWeight: 900, letterSpacing: 0.5 }}>{hospitalName}</div>
-            {hospitalTagline && (
-              <div style={{ fontSize: "0.9rem", fontStyle: "italic", color: "#444" }}>{hospitalTagline}</div>
-            )}
-            {hospitalAddress && <div style={{ fontSize: "0.8rem", color: "#555" }}>{hospitalAddress}</div>}
-            {(hospitalPhone || hospitalEmail) && (
-              <div style={{ fontSize: "0.8rem", color: "#555" }}>
-                {hospitalPhone && `Tel: ${hospitalPhone}`}
-                {hospitalPhone && hospitalEmail && " | "}
-                {hospitalEmail && `Email: ${hospitalEmail}`}
-              </div>
-            )}
-          </div>
-        </div>
+        <div />
         <div style={{ textAlign: "center" }}>
           <div
             style={{
@@ -283,6 +261,7 @@ const PrintableConsent = forwardRef<HTMLDivElement, Props>(({ consent }, ref) =>
           </p>
         </div>
       </div>
+      <LetterheadFooter />
     </div>
   );
 });
