@@ -8,6 +8,7 @@
  * record read-only. Also: WhatsApp reminder to the parent (nurses), printable card.
  */
 import { Fragment, useRef, useState } from "react";
+import { LetterheadHeader, LetterheadFooter } from "@/components/print/HoramaLetterhead";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReactToPrint } from "react-to-print";
 import toast from "react-hot-toast";
@@ -217,6 +218,7 @@ export function ImmunisationPanel({ patientId, canRecord = false }: { patientId:
       {/* Printable immunisation card */}
       <div style={{ display: "none" }}>
         <div ref={cardRef} style={{ padding: 24, fontFamily: "Arial, sans-serif", color: "#111", fontSize: 12 }}>
+          <LetterheadHeader compact />
           <h2 style={{ margin: "0 0 4px", fontSize: 18 }}>Child Immunisation Card</h2>
           <div style={{ marginBottom: 12 }}>
             <strong>{data.patient.firstName} {data.patient.lastName}</strong> · {data.patient.hospitalNumber} · {data.patient.gender === "MALE" ? "Male" : data.patient.gender === "FEMALE" ? "Female" : "—"}<br />
@@ -243,6 +245,7 @@ export function ImmunisationPanel({ patientId, canRecord = false }: { patientId:
             </div>
           ))}
           <div style={{ marginTop: 12, fontSize: 10, color: "#555" }}>Nigerian National Programme on Immunization (NPI) routine schedule. Bring this card to every visit.</div>
+          <LetterheadFooter />
         </div>
       </div>
     </div>

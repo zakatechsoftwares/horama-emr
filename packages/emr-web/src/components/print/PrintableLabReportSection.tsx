@@ -1,4 +1,5 @@
 import React from 'react';
+import { LetterheadHeader } from "@/components/print/HoramaLetterhead";
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { formatExponents } from '@/lib/labFormat';
@@ -24,27 +25,18 @@ export function ReportHeader({
     queryFn: () => api.get("/settings").then((res) => res.data),
   });
 
-  const hospitalName = settings?.HOSPITAL_NAME || "Horama Specialist Hospital";
-  const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
-  const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 800 000 0000";
-  const hospitalEmail = settings?.HOSPITAL_EMAIL || "contact@horamahospital.com";
-
   return (
-    <div className="lab-print-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "2px solid #000", paddingBottom: 20, marginBottom: 30 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-        <img src="/logo.jpg" alt="Logo" width={80} height={80} style={{ objectFit: "contain", borderRadius: 8 }} />
-        <div>
-          <h1 style={{ margin: 0, fontSize: "1.8rem", fontWeight: 800, color: "#111" }}>{hospitalName}</h1>
-          <p style={{ margin: "4px 0 0", fontSize: "0.9rem", color: "#555" }}>{hospitalTagline}</p>
-          <p style={{ margin: "2px 0 0", fontSize: "0.85rem", color: "#555" }}>Email: {hospitalEmail} | Tel: {hospitalPhone}</p>
-        </div>
-      </div>
+    <>
+    <LetterheadHeader compact />
+    <div className="lab-print-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid #a8c5d3", paddingBottom: 12, marginBottom: 24 }}>
+      <div />
       <div style={{ textAlign: "right" }}>
         <h2 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700, color: "#333", textTransform: "uppercase", letterSpacing: 1 }}>{documentTitle}</h2>
         <div style={{ fontSize: "1rem", fontWeight: 600, marginTop: 8 }}>#{referenceNo}</div>
         <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Report Date: {reportDate}</div>
       </div>
     </div>
+    </>
   );
 }
 

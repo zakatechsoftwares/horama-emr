@@ -1,4 +1,5 @@
 import React from 'react';
+import { LetterheadFooter } from "@/components/print/HoramaLetterhead";
 import { useAuthStore } from '@/store/authStore';
 import { LabResultTable, ReportHeader, PatientInfoPanel, CriticalBanner, authorisedBy } from './PrintableLabReportSection';
 import { VerificationQR } from './VerificationQR';
@@ -118,6 +119,7 @@ export const PrintableLabReportBatch = React.forwardRef<HTMLDivElement, Printabl
             </div>
           </div>
         </div>
+        <LetterheadFooter />
       </div>
     );
   }

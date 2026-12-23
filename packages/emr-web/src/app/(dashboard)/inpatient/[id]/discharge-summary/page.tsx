@@ -1,5 +1,6 @@
 "use client";
 import { formatAge } from "@emr/shared";
+import { LetterheadHeader, LetterheadFooter } from "@/components/print/HoramaLetterhead";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -15,14 +16,6 @@ export default function DischargeSummaryDocumentPage() {
     queryFn: () => api.get(`/inpatient/admissions/${id}`).then((r) => r.data),
   });
 
-  const { data: settings } = useQuery({
-    queryKey: ["app-settings"],
-    queryFn: () => api.get("/settings").then((res) => res.data),
-  });
-
-  const hospitalName = settings?.HOSPITAL_NAME || "HORAMA SPECIALIST HOSPITAL";
-  const hospitalAddress = settings?.HOSPITAL_ADDRESS || "12 Hospital Road, Medical District, Ikeja, Lagos State";
-  const hospitalPhone = settings?.HOSPITAL_PHONE || "+234 (0) 800 123 4567";
 
   if (isLoading || !admission) {
     return (
@@ -90,11 +83,10 @@ export default function DischargeSummaryDocumentPage() {
           borderRadius: 8
         }}>
           
-          {/* Header */}
-          <div style={{ textAlign: "center", borderBottom: "2px solid #000", paddingBottom: 20, marginBottom: 24 }}>
-            <h1 style={{ margin: "0 0 8px", fontSize: "1.8rem", color: "#000" }}>{hospitalName}</h1>
-            <div style={{ fontSize: "0.9rem", color: "#333" }}>{hospitalAddress} • Contact: {hospitalPhone}</div>
-            <h2 style={{ margin: "20px 0 0", fontSize: "1.4rem", color: "#000", textTransform: "uppercase" }}>Medical Discharge Summary</h2>
+          {/* Header: hospital letterhead */}
+          <LetterheadHeader />
+          <div style={{ textAlign: "center", borderBottom: "1px solid #a8c5d3", paddingBottom: 12, marginBottom: 24 }}>
+            <h2 style={{ margin: "8px 0 0", fontSize: "1.4rem", color: "#000", textTransform: "uppercase" }}>Medical Discharge Summary</h2>
           </div>
 
           {/* Patient Demographics */}
@@ -212,6 +204,7 @@ export default function DischargeSummaryDocumentPage() {
             </div>
           </div>
 
+          <LetterheadFooter />
         </div>
       </div>
       <style dangerouslySetInnerHTML={{__html: `
