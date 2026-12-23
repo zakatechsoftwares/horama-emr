@@ -8,11 +8,16 @@ import { ThumbprintSetup } from "@/components/consent/ThumbprintSetup";
 function ServerStatus() {
   const q = useQuery({
     queryKey: ["consent-capture-settings"],
-    queryFn: async () => (await api.get("/consents/capture/readiness")).data as { ready: boolean; enabled?: boolean; keyReady?: boolean },
+    queryFn: async () => (await api.get("/consents/capture/readiness")).data as { ready: boolean; enabled?: boolean; planOk?: boolean; requiredPlan?: string; keyReady?: boolean },
     retry: false,
   });
   if (q.isLoading || q.isError) return null;
   const d = q.data!;
+  if (d.planOk === false) return (
+    <div className="glass" style={{ padding: 12, borderLeft: "4px solid var(--amber-400)", fontSize: "0.85rem" }}>
+      🔒 Thumbprint consent is part of the <strong>{d.requiredPlan || "Premium"}</strong> plan. An administrator can upgrade in Settings → Subscription. You can still set up and test the reader here.
+    </div>
+  );
   if (d.enabled === false) return (
     <div className="glass" style={{ padding: 12, borderLeft: "4px solid var(--amber-400)", fontSize: "0.85rem" }}>
       Thumbprint consent is switched <strong>off</strong> for this hospital. An administrator can switch it on in Settings → Thumbprint Reader. You can still set up and test the reader here.
