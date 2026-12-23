@@ -6,7 +6,9 @@
 import { useState } from "react";
 import { checkDigitalPersona, captureThumbprint } from "@/lib/fingerprintScanners";
 
-export const HID_CLIENT_GUIDE = "https://docs.hidglobal.com/auth-user/docs/ssp/download-authdevice-client.htm";
+// HID's own download (version 5.2.0, Windows 10/11 64-bit). The page lists the installer and its SHA-256.
+export const HID_CLIENT_DOWNLOAD = "https://digitalpersona.hidglobal.com/lite-client/store/5.2.0/HID%20Authentication%20Device%20Client.exe";
+export const HID_CLIENT_PAGE = "https://digitalpersona.hidglobal.com/lite-client/store/5.2.0/index.html";
 
 type Step = { state: "idle" | "busy" | "ok" | "fail"; text?: string };
 const icon = (s: Step["state"]) => (s === "ok" ? "✅" : s === "fail" ? "❌" : s === "busy" ? "⏳" : "◻️");
@@ -54,8 +56,12 @@ export function ThumbprintSetup({ serverStatus }: { serverStatus?: React.ReactNo
         <h3 style={{ marginTop: 0 }}>1. Set up each consent computer (once)</h3>
         <ol style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6, fontSize: "0.88rem" }}>
           <li>You need a <strong>DigitalPersona U.are.U 4500</strong> fingerprint reader and a Windows computer.</li>
-          <li>Download and install the <strong>HID Authentication Device Client</strong> (64-bit for most computers) from HID:{" "}
-            <a href={HID_CLIENT_GUIDE} target="_blank" rel="noopener noreferrer" style={{ color: "var(--teal-400)" }}>HID&apos;s download page ↗</a></li>
+          <li>Download and install the free <strong>HID Authentication Device Client</strong> (Windows 10 or 11, 64-bit):
+            <div style={{ margin: "6px 0", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <a href={HID_CLIENT_DOWNLOAD} className="btn btn-primary btn-sm" rel="noopener noreferrer">⬇ Download HID Authentication Device Client</a>
+              <a href={HID_CLIENT_PAGE} target="_blank" rel="noopener noreferrer" style={{ color: "var(--teal-400)", fontSize: "0.8rem" }}>HID&apos;s download page ↗</a>
+            </div>
+            Open the downloaded file and follow the installer.</li>
           <li><strong>Restart</strong> the computer, then plug the reader straight into the computer (not a USB hub).</li>
           <li>Use <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong>. If the browser asks to let this site reach devices on your local network, click <strong>Allow</strong>.</li>
         </ol>
