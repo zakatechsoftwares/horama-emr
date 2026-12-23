@@ -125,7 +125,7 @@ export default function BiometricCapture({ onCapture }: BiometricCaptureProps) {
           {status === "unavailable" && (
             <div style={{ marginTop: 6, color: "#666" }}>
               💡 Plug in the <strong>DigitalPersona U.are.U 4500</strong> reader, and make sure the
-              <strong> HID Authentication Device Client</strong> (and no other DigitalPersona software) is installed on this computer.
+              <strong> HID Authentication Device Client</strong> is installed on this computer.
               <div style={{ marginTop: 4 }}>If the browser asks to allow access to devices on this computer, choose Allow. Otherwise use paper consent.</div>
             </div>
           )}
