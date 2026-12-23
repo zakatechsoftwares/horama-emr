@@ -4,6 +4,16 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 23 Dec 2026, morning — Claude, Cloud thumbprint consent is Premium only
+
+- **Owner decision:** thumbprint consent on Cloud is part of the Premium plan (#183).
+- **Rules:**
+  - A new thumbprint needs both the Premium plan and the hospital's switch turned on.
+  - The switch can't be turned on below Premium.
+  - After a downgrade, thumbprints already saved still print, but no new ones can be taken.
+- Settings and the setup page explain the plan. Test: `tests/thumbprint-plan.cjs`.
+- The owner's Cloud outreach message lists thumbprint-signed consent under Premium.
+
 ## 23 Dec 2026, morning — Claude, fertility and ENT removed from Cloud
 
 - **Owner decision:** dialysis, the fertility clinic and the ENT clinic are not part of Cloud. ICU/HDU was already Enterprise only. All four stay on sample and live Horama.
