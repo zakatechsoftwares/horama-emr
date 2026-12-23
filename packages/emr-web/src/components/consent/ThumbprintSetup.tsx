@@ -56,9 +56,8 @@ export function ThumbprintSetup({ serverStatus }: { serverStatus?: React.ReactNo
           <li>You need a <strong>DigitalPersona U.are.U 4500</strong> fingerprint reader and a Windows computer.</li>
           <li>Download and install the <strong>HID Authentication Device Client</strong> (64-bit for most computers) from HID:{" "}
             <a href={HID_CLIENT_GUIDE} target="_blank" rel="noopener noreferrer" style={{ color: "var(--teal-400)" }}>HID&apos;s download page ↗</a></li>
-          <li><strong>Install only that program.</strong> Don&apos;t also install the separate &quot;4500 Non-WBF driver&quot; or other DigitalPersona software. HID says the client can&apos;t share a computer with other DigitalPersona products, and with both installed the reader stays dark and never senses a thumb. If something else is installed, uninstall all HID/DigitalPersona programs, restart, then install only the client.</li>
           <li><strong>Restart</strong> the computer, then plug the reader straight into the computer (not a USB hub).</li>
-          <li>Use <strong>Google Chrome</strong>. If Chrome asks to let this site reach devices on your local network, click <strong>Allow</strong>.</li>
+          <li>Use <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong>. If the browser asks to let this site reach devices on your local network, click <strong>Allow</strong>.</li>
         </ol>
       </div>
 
@@ -80,9 +79,9 @@ export function ThumbprintSetup({ serverStatus }: { serverStatus?: React.ReactNo
       <div className="glass" style={{ padding: 16, fontSize: "0.85rem" }}>
         <h3 style={{ marginTop: 0 }}>If it doesn&apos;t work</h3>
         <ul style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 4 }}>
-          <li><strong>&quot;Can&apos;t reach HID&apos;s program&quot;</strong>: the client isn&apos;t installed or running (restart the computer), or Chrome blocked local network access. Check Site settings → Local network access → Allow.</li>
+          <li><strong>&quot;Can&apos;t reach HID&apos;s program&quot;</strong>: the client isn&apos;t installed or running (restart the computer), or the browser blocked local network access. Check the site&apos;s settings (the icon left of the web address) → Local network access → Allow.</li>
           <li><strong>&quot;No reader plugged in&quot;</strong>: plug it into another USB port. In Device Manager it shows as &quot;U.are.U® Fingerprint Reader&quot; under Authentication Devices.</li>
-          <li><strong>Reader ready but the thumb is never sensed, and the reader doesn&apos;t light up</strong>: another DigitalPersona program or driver is installed alongside the client. Uninstall all of them, restart, and install only the HID Authentication Device Client.</li>
+          <li><strong>Reader ready but the thumb is never sensed, and the reader doesn&apos;t light up</strong>: uninstall and reinstall the HID Authentication Device Client, restart the computer, then test again.</li>
         </ul>
       </div>
     </div>
