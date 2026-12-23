@@ -166,7 +166,7 @@ export async function checkDigitalPersona(opts: { connectTimeoutMs?: number; web
     return readers ? { program: true, readers } : { program: true, readers: 0, problem: "HID's program is running, but no reader is plugged in (or Windows hasn't finished setting it up)." };
   } catch {
     resetDigitalPersona();
-    return { program: false, readers: 0, problem: "This browser can't reach the HID Authentication Device Client. It may not be installed or running, or Chrome is blocking local network access for this site." };
+    return { program: false, readers: 0, problem: "This browser can't reach the HID Authentication Device Client. It may not be installed or running, or the browser is blocking local network access for this site." };
   }
 }
 
