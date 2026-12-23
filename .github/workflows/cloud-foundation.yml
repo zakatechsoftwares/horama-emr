@@ -1064,6 +1064,7 @@ jobs:
       - run: node packages/emr-backend/tests/iv-fluid-changes.cjs
       - run: node packages/emr-backend/tests/consent-evidence.cjs
       - run: node packages/emr-backend/tests/consent-cloud-key.cjs
+      - run: node packages/emr-backend/tests/thumbprint-plan.cjs
       - run: node --experimental-strip-types packages/emr-web/tests/fingerprint-scanners.mjs
       - run: node cloud/tests/access-http.cjs
       - run: node cloud/tests/access-http.cjs enterprise

@@ -8,7 +8,7 @@ export function CloudThumbprintSwitch() {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["consent-capture-settings"],
-    queryFn: async () => (await api.get("/consents/capture/readiness")).data as { ready: boolean; enabled: boolean; keyReady: boolean },
+    queryFn: async () => (await api.get("/consents/capture/readiness")).data as { ready: boolean; enabled: boolean; switchOn?: boolean; planOk?: boolean; requiredPlan?: string; keyReady: boolean },
     retry: false,
   });
   const save = useMutation({
@@ -31,12 +31,13 @@ export function CloudThumbprintSwitch() {
         it being stored. Each thumbprint is encrypted with this hospital&apos;s own key and can only be opened to print that consent.
         Fingerprints are sensitive personal data: make sure your consent wording and policies cover them.
       </p>
+      {s.planOk === false && <div style={{ color: "var(--amber-400)", fontSize: "0.85rem" }}>🔒 Thumbprint consent is part of the {s.requiredPlan || "Premium"} plan. Upgrade your plan in Settings → Subscription to switch it on.{s.switchOn ? " (It was switched on before; thumbprints already saved still print.)" : ""}</div>}
       {!s.keyReady && <div style={{ color: "var(--amber-400)", fontSize: "0.85rem" }}>⚠️ Fingerprint encryption isn&apos;t set up on the server yet, so it can&apos;t be switched on. Please contact Zakatech support.</div>}
       <div>
         {s.enabled ? (
           <button className="btn btn-secondary" disabled={save.isPending} onClick={() => confirm("Switch off thumbprint consent? Thumbprints already saved stay on their consent forms.") && save.mutate(false)}>Switch off</button>
         ) : (
-          <button className="btn btn-primary" disabled={save.isPending || !s.keyReady} onClick={() => save.mutate(true)}>Switch on thumbprint consent</button>
+          <button className="btn btn-primary" disabled={save.isPending || !s.keyReady || s.planOk === false} onClick={() => save.mutate(true)}>Switch on thumbprint consent</button>
         )}
       </div>
     </div>

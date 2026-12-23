@@ -6,7 +6,7 @@ import { UserRole } from "@emr/shared";
 import {randomUUID} from "node:crypto";
 import {seal,verified,evidenceReady,openThumbprint} from "../lib/consentEvidence";
 import { cloudMode } from "../lib/tenant";
-import { thumbprintEnabled, setThumbprintEnabled } from "../lib/thumbprintSetting";
+import { setThumbprintEnabled, thumbprintPlanOk, thumbprintSwitchOn, THUMBPRINT_PLAN } from "../lib/thumbprintSetting";
 function visible(row:any) {
   const sealed=row.thumbprintImage?.startsWith("fp1:");
   const out={...row,thumbprintImage:null,fingerprintStatus:sealed ?
@@ -31,21 +31,24 @@ router.use(async (req, res, next) => {
   }
   if (b.captureMethod === "BIOMETRIC_THUMB" || b.thumbprintImage) {
     try {
-      if (!(await thumbprintEnabled())) { res.status(403).json({error:"Thumbprint consent is switched off for this hospital. An administrator can switch it on in Settings."}); return; }
+      if (!(await thumbprintPlanOk())) { res.status(403).json({error:`Thumbprint consent is part of the ${THUMBPRINT_PLAN} plan.`,code:"PLAN_UPGRADE_REQUIRED",requiredPlan:THUMBPRINT_PLAN}); return; }
+      if (!(await thumbprintSwitchOn())) { res.status(403).json({error:"Thumbprint consent is switched off for this hospital. An administrator can switch it on in Settings."}); return; }
     } catch { res.status(503).json({error:"Fingerprint capture is unavailable. Use paper consent."}); return; }
   }
   next();
 });
 router.get("/capture/readiness",authorize(UserRole.DOCTOR,UserRole.ADMIN),async (_req,res)=>{
-  let enabled=false;
-  try { enabled=await thumbprintEnabled(); } catch { /* treat as off */ }
-  res.set("Cache-Control","no-store").json({ready:enabled && evidenceReady(),enabled,keyReady:evidenceReady()});
+  let switchOn=false, planOk=false;
+  try { [planOk, switchOn]=await Promise.all([thumbprintPlanOk(), thumbprintSwitchOn()]); } catch { /* treat as off */ }
+  const enabled=planOk && switchOn;
+  res.set("Cache-Control","no-store").json({ready:enabled && evidenceReady(),enabled,switchOn,planOk,requiredPlan:THUMBPRINT_PLAN,keyReady:evidenceReady()});
 });
 // Cloud: the hospital's own thumbprint switch (administrators). Off by default.
 router.put("/capture/settings",authorize(UserRole.ADMIN),async (req:AuthRequest,res:Response)=>{
   if (!cloudMode) return res.status(404).json({error:"Not available"});
   const enabled=req.body?.thumbprintEnabled;
   if (typeof enabled!=="boolean") return res.status(400).json({error:"thumbprintEnabled must be true or false"});
+  if (enabled && !(await thumbprintPlanOk().catch(() => false))) return res.status(403).json({error:`Thumbprint consent is part of the ${THUMBPRINT_PLAN} plan. Upgrade to switch it on.`,code:"PLAN_UPGRADE_REQUIRED",requiredPlan:THUMBPRINT_PLAN});
   if (enabled && !evidenceReady()) return res.status(503).json({error:"Fingerprint encryption isn't set up on the server yet. Please contact Zakatech support."});
   try {
     await setThumbprintEnabled(enabled, req.user!.id);
