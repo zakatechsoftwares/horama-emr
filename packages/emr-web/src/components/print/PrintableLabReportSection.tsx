@@ -240,30 +240,8 @@ export function LabResultTable({ labResult }: { labResult: any }) {
               // Blood Grouping — handled explicitly for the same reason MCS is: the
               // generic fallback below doesn't understand its nested shape.
               if (data.bloodGrouping) {
-                const { forwardGrouping, reverseGrouping, interpretedGroup, method, remarks } = data.bloodGrouping;
+                const { interpretedGroup, method, remarks } = data.bloodGrouping;
                 const rows: React.ReactNode[] = [];
-                rows.push(
-                  <tr key="fg-header">
-                    <td colSpan={3} style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.95rem", fontWeight: 700, background: "#f3f4f6" }}>Forward (Cell) Grouping</td>
-                  </tr>
-                );
-                ([["antiA", "Anti-A"], ["antiB", "Anti-B"], ["antiD", "Anti-D (Rh)"]] as const).forEach(([k, label]) => rows.push(
-                  <tr key={`fg-${k}`}>
-                    <td style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>{label}</td>
-                    <td colSpan={2} style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{forwardGrouping?.[k] || "--"}</td>
-                  </tr>
-                ));
-                rows.push(
-                  <tr key="rg-header">
-                    <td colSpan={3} style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.95rem", fontWeight: 700, background: "#f3f4f6" }}>Reverse (Serum) Grouping</td>
-                  </tr>
-                );
-                ([["aCells", "A-Cells"], ["bCells", "B-Cells"]] as const).forEach(([k, label]) => rows.push(
-                  <tr key={`rg-${k}`}>
-                    <td style={{ padding: "8px 12px 8px 24px", border: "1px solid #ddd", fontSize: "0.9rem" }}>{label}</td>
-                    <td colSpan={2} style={{ padding: "8px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 600 }}>{reverseGrouping?.[k] || "--"}</td>
-                  </tr>
-                ));
                 rows.push(
                   <tr key="bg-interpretation">
                     <td style={{ padding: "10px 12px", border: "1px solid #ddd", fontSize: "0.9rem", fontWeight: 500 }}>Interpreted Blood Group</td>
