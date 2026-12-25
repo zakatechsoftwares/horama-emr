@@ -1,4 +1,4 @@
-type Period = {status:string; end:string|null; created:string|null; asOf:string; setupFeeDue?:boolean};
+type Period = {status:string; end:string|null; created:string|null; asOf:string; setupFeeDue?:boolean; complimentaryUntil?:string|null};
 const day = 86400000;
 const when = (t:number) => new Date(t).toLocaleString("en-GB",{timeZone:"Africa/Lagos"}) + " WAT";
 
@@ -30,6 +30,14 @@ export function decideAccess(period: Period, trialDays: number) {
     monthly ? monthlyNotice :
     (status === "TRIAL" ? "Free trial ends " : "Subscription ends ") + when(end) +
     ". After that, records stay viewable but nothing can be added or changed until your administrator renews the plan.";
+  // An audited owner grant is a distinct, temporary entitlement, never a paid period.
+  // A suspension or unknown facility status always wins; ordinary paid access may outlast the grant.
+  const courtesyEnd = Date.parse(period.complimentaryUntil || "");
+  if (["TRIAL","ACTIVE","SANDBOX","SETUP_PAID","GRACE","NOT_STARTED","PAST_DUE","CANCELLED","FUTURE"].includes(status)
+      && Number.isFinite(now) && courtesyEnd > now && !allowed) {
+    return {allowed:true, notice:"Complimentary access until " + when(courtesyEnd) +
+      ". This grant does not settle any invoice or change your payment due date.", status:"COMPLIMENTARY", remainingMs:courtesyEnd-now};
+  }
   // Never cache full access across the paid/trial expiry boundary, even for a minute.
   return {allowed, notice, status, remainingMs: allowed ? end - now : 0};
 }

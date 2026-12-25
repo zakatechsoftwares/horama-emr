@@ -65,4 +65,19 @@ assert.equal(test("ACTIVE",1).remainingMs,1);
 assert.equal(test("ACTIVE",0).allowed,false);
 assert.match(test("ACTIVE",0).notice,/Read-only access/);
 assert.equal(test("GRACE",0).remainingMs,0);
+const courtesy=(status,end,grant,days=0,age=0)=>decideAccess({status,end:end===null?null:iso(end),created:iso(-age),asOf:iso(0),complimentaryUntil:iso(grant)},days);
+for(const status of ["GRACE","PAST_DUE","SETUP_PAID","CANCELLED"]) {
+ const result=courtesy(status,-day,day);
+ assert.equal(result.allowed,true);
+ assert.equal(result.status,"COMPLIMENTARY");
+ assert.equal(result.remainingMs,day);
+ assert.match(result.notice,/does not settle any invoice/);
+ assert.equal(courtesy(status,-day,0).allowed,false);
+}
+assert.equal(courtesy("UNAVAILABLE",null,day).allowed,false);
+assert.equal(courtesy("unknown",null,day).allowed,false);
+assert.equal(courtesy("ACTIVE",2*day,day).status,"ACTIVE");
+assert.equal(courtesy("NOT_STARTED",null,day,14,0).status,"TRIAL");
+assert.equal(courtesy("NOT_STARTED",null,day,14,15*day).status,"COMPLIMENTARY");
+assert.equal(courtesy("ACTIVE",day,2*day).remainingMs,day);
 console.log("PASS access boundaries and read-only grace reminders");

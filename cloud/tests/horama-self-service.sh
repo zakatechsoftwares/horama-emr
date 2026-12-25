@@ -228,3 +228,51 @@ has "$(ops "SELECT cloud_core.horama_pay_settle('$SR','MNFY|CI|$SR',50000000)")"
 [[ "$(ci -c "SELECT count(*) FROM cloud_core.horama_payment_reviews WHERE reference='$SR' AND reason='HOSPITAL_INACTIVE'")" == 1 ]] || fail 'reason recorded'
 [[ "$(ci -c "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid='cloud_core.horama_payment_reviews'::regclass")" == t ]] || fail 'review RLS forced'
 echo "PASS: post-grace fresh-month reactivation, exact payment, immutable history, duplicate review, grace renewal and suspension"
+
+# Owner controls, separate from bills: last, disposable only.
+ci -f staging-qa/20261225_horama_owner_controls.sql
+ACT1=$(ci -c "SELECT gen_random_uuid()")
+ACT2=$(ci -c "SELECT gen_random_uuid()")
+ACT3=$(ci -c "SELECT gen_random_uuid()")
+ACT4=$(ci -c "SELECT gen_random_uuid()")
+OTHER=7c1e0000-0000-4000-8000-0000000000b1 OTHER_SESSION=7c1e0000-0000-4000-8000-0000000000b2
+ci -c "INSERT INTO cloud_core.platform_operators(id,email,billing_enabled,overview_enabled) VALUES('$OTHER','ci-readonly-operator@example.invalid',false,true); INSERT INTO cloud_core.platform_operator_sessions(id,operator_id,expires_at) VALUES('$OTHER_SESSION','$OTHER',now()+interval '1 hour')" >/dev/null
+# A claimed hospital is managed by the responsible billing+overview operator only.
+has "$(ops "SELECT cloud_core.horama_manage_facility('$OTHER','$OTHER_SESSION','$H','$ACT1',NULL,'SUSPEND',NULL,'CI test')")" 'Billing operator' 'overview-only operator cannot suspend'
+has "$(ops "SELECT cloud_core.horama_manage_facility($OX,'$HB','$ACT1',NULL,'EXTEND',3,'CI test')")" 'not managed' 'unclaimed hospital not managed'
+has "$(api "$H" "SELECT cloud_core.horama_manage_facility($OX,'$H','$ACT1',NULL,'SUSPEND',NULL,'CI test')")" 'permission denied' 'tenant cannot suspend'
+has "$(api "$H" "SELECT * FROM cloud_core.horama_facility_actions")" 'permission denied' 'tenant cannot read audit'
+has "$(ops "SELECT * FROM cloud_core.horama_facility_actions")" 'permission denied' 'provisioning login cannot directly read audit'
+snapshot(){ ci -c "SELECT md5(coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY hospital_id)::text FROM cloud_core.subscriptions s WHERE hospital_id='$H'),'')||coalesce((SELECT jsonb_agg(to_jsonb(i) ORDER BY id)::text FROM cloud_core.subscription_invoices i WHERE hospital_id='$H'),'')||coalesce((SELECT jsonb_agg(to_jsonb(r) ORDER BY id)::text FROM cloud_core.subscription_receipts r WHERE hospital_id='$H'),''))"; }
+OLD_LEDGER=$(snapshot)
+manage(){ ops "SELECT cloud_core.horama_manage_facility($OX,'$H','$1',$2,'$3',$4,'$5')"; }
+has "$(manage "$ACT1" NULL EXTEND 31 'Too long')" 'Valid action' 'extension cap enforced'
+has "$(manage "$ACT1" NULL EXTEND 3 'Verified complimentary grant')" '"operation": "EXTEND"' 'extension recorded'
+UNTIL=$(api "$H" "SELECT cloud_core.horama_access(false)->>'complimentaryUntil'")
+[[ -n "$UNTIL" ]] || fail 'courtesy field available to own tenant'
+[[ "$(ci -c "SELECT ('$UNTIL'::timestamptz=period_end+interval '72 hours') FROM cloud_core.subscriptions WHERE hospital_id='$H'")" == t ]] || fail 'grant adds days after paid end'
+[[ -z "$(api "$HB" "SELECT cloud_core.horama_access(false)->>'complimentaryUntil'")" ]] || fail 'extension isolated by hospital'
+has "$(manage "$ACT1" NULL EXTEND 3 'Verified complimentary grant')" '"replayed": true' 'extension replay harmless'
+has "$(manage "$ACT4" NULL EXTEND 3 'Stale form')" 'reload the dashboard' 'stale action rejected'
+has "$(manage "$ACT2" "'$ACT1'" SUSPEND NULL 'Verified administrative suspension')" '"facilityStatus": "SUSPENDED"' 'suspension recorded'
+has "$(api "$H" "SELECT cloud_core.horama_access(false)")" '"status": "UNAVAILABLE"' 'suspension wins over complimentary grant'
+[[ -z "$(api "$H" "SELECT cloud_core.horama_access(false)->>'complimentaryUntil'")" ]] || fail 'no grant while suspended'
+[[ -z "$(api "$H" "SELECT cloud_core.horama_pay_link()")" ]] || fail 'suspended cannot initiate payment'
+has "$(manage "$ACT4" "'$ACT2'" EXTEND 3 'No extension while suspended')" 'current facility status' 'suspended facility cannot get extension'
+has "$(manage "$ACT3" "'$ACT2'" REINSTATE NULL 'Verified reinstatement')" '"facilityStatus": "ACTIVE"' 'reinstatement recorded'
+[[ "$(api "$H" "SELECT cloud_core.horama_access(false)->>'complimentaryUntil'")" == "$UNTIL" ]] || fail 'unexpired grant restored'
+[[ "$(snapshot)" == "$OLD_LEDGER" ]] || fail 'owner action changed commercial ledger'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.horama_facility_actions WHERE hospital_id='$H'")" == 3 ]] || fail 'exactly three audit events'
+[[ "$(ci -c "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid='cloud_core.horama_facility_actions'::regclass")" == t ]] || fail 'audit RLS forced'
+has "$(ops "SELECT cloud_core.horama_operator_management($OX,NULL,50)->'actions'")" 'Verified reinstatement' 'audit visible to responsible operator'
+[[ "$(ops "SELECT cloud_core.horama_operator_management('$OTHER','$OTHER_SESSION',NULL,50)->'actions'")" == '[]' ]] || fail 'overview-only role cannot read audit reasons'
+has "$(ops "SELECT cloud_core.horama_operator_management($OX,NULL,50)->'controls'->'$H'")" '"canManage": true' 'management capability'
+# Shift ONLY the disposable paid fixture clock to prove ordinary overdue date remains visible,
+# even while a complementary grant permits clinical access.
+ci -c "UPDATE cloud_core.subscriptions SET period_start=now()-interval '1 month 8 days',period_end=now()-interval '8 days' WHERE hospital_id='$H'" >/dev/null
+WATCH=$(ops "SELECT cloud_core.horama_operator_management($OX,NULL,50)->'watch'")
+has "$WATCH" 'ci-okafor' 'overdue hospital in watch'
+has "$WATCH" '"overdue": true' 'overdue flag'
+has "$(api "$H" "SELECT cloud_core.horama_access(false)")" '"status": "PAST_DUE"' 'billing status remains overdue during complimentary entitlement'
+[[ "$(api "$H" "SELECT cloud_core.horama_access(false)->>'complimentaryUntil'")" == "$UNTIL" ]] || fail 'courtesy entitlement separate from overdue commercial state'
+echo "PASS: authorized owner extension, audited suspend/reinstate, isolation, stale/replay protection, unchanged billing ledger and overdue monitoring"

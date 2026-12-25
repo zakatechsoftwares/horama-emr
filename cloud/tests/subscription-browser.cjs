@@ -2,7 +2,10 @@
 "use strict";
 const assert=require("node:assert/strict");
 const {spawn,spawnSync}=require("node:child_process");
-const {randomBytes}=require("node:crypto");
+const {randomBytes,randomUUID}=require("node:crypto");
+const jwt=require("jsonwebtoken");
+const {dashboard}=require("../server/operator-dashboard.cjs");
+const {createProvisioning,ISSUER,AUDIENCE}=require("../server/provisioning.cjs");
 const {once}=require("node:events");
 const http=require("node:http");
 const path=require("node:path");
@@ -127,10 +130,11 @@ async function main(){
  await page.waitForURL("**/admin",{timeout:90000});
  const row=page.getByRole("row").filter({hasText:nurse});
  await row.waitFor({timeout:90000});
+ let staffAuthorization;
  const patch=async (label,status,readOnly=false)=>{
   const response=page.waitForResponse(r=>r.url().endsWith("/api/users/"+nurse)&&r.request().method()==="PATCH");
   await row.getByRole("button",{name:label,exact:true}).click();
-  const r=await response;assert.equal(r.status(),status);
+  const r=await response;assert.equal(r.status(),status);staffAuthorization=(await r.request().allHeaders()).authorization;
   assert.equal(r.headers()["x-hospital-access"],readOnly?"read-only":"full");
   if(readOnly){
    assert.equal((await r.json()).code,"HOSPITAL_READ_ONLY");
@@ -190,6 +194,46 @@ async function main(){
  await row.waitFor({timeout:90000});await banner.waitFor({state:"hidden",timeout:60000});
  await patch("Deactivate",200);await patch("Activate",200);
  console.log("PASS exact verified payment: fresh Lagos-calendar month, one receipt, old invoice retained, replay harmless, full access restored in browser");
+ // Exercise the actual authenticated owner dashboard handler, restricted control-plane DB and
+ // existing browser session; never use a live operator account or any live provider.
+ const o="7c1e0000-0000-4000-8000-0000000000a1",x="7c1e0000-0000-4000-8000-0000000000a2";
+ const secret=randomBytes(48).toString("hex");
+ const controls=createProvisioning(provision,{secret,tenantSecret:randomBytes(48).toString("hex")});
+ const opsOrigin="https://ci-owner.example.invalid";
+ const ownerUI=dashboard({origin:opsOrigin,tenantOrigin:"https://tenant.example.invalid",authentication:{},provisioning:controls});
+ const ownerToken=()=>jwt.sign({sub:o,jti:x},secret,{algorithm:"HS256",issuer:ISSUER,audience:AUDIENCE,expiresIn:300});
+ const requestOwner=(path,fields)=>ownerUI(new Request(opsOrigin+path,{headers:{origin:opsOrigin,cookie:"__Host-zak-operator="+ownerToken()},...(fields?{method:"POST",body:new URLSearchParams(fields)}:{})}));
+ const claim=await requestOwner("/claim",{hospital:slug,reason:"Fictional owner acceptance",checked:"yes"});assert.equal(claim.status,200);
+ const overview=await requestOwner("/");assert.equal(overview.status,200);assert.match(await overview.text(),/Renewal watch/);
+ // Move the latest paid period past the grace cutoff, only in this synthetic CI fixture.
+ sql("UPDATE cloud_core.subscriptions SET period_start=now()-interval '1 month 8 days',period_end=now()-interval '8 days' WHERE hospital_id="+quote(hospital));
+ const ledger=()=>sql("SELECT md5(coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY hospital_id)::text FROM cloud_core.subscriptions s WHERE hospital_id="+quote(hospital)+"),'')||coalesce((SELECT jsonb_agg(to_jsonb(i) ORDER BY id)::text FROM cloud_core.subscription_invoices i WHERE hospital_id="+quote(hospital)+"),'')||coalesce((SELECT jsonb_agg(to_jsonb(r) ORDER BY id)::text FROM cloud_core.subscription_receipts r WHERE hospital_id="+quote(hospital)+"),''))");
+ const originalLedger=ledger();
+ const action=async(operation,revision,days)=>{
+  const request=randomUUID();
+  const response=await requestOwner("/facility-action",{hospital,request,revision:revision||"",operation,reason:"Fictional owner acceptance",confirmed:"yes",...(days?{days:String(days)}:{})});
+  assert.equal(response.status,200);assert.match(await response.text(),/recorded/);return request;
+ };
+ const grant=await action("EXTEND",null,1);
+ assert.equal(state(),"PAST_DUE");assert.equal(ledger(),originalLedger);
+ await delay(61000);await page.reload({waitUntil:"domcontentloaded"});await row.waitFor({timeout:60000});
+ // Full access is proved with an actual browser PATCH, not inferred from a dashboard badge.
+ await patch("Deactivate",200);await patch("Activate",200);
+ console.log("PASS owner complimentary grant: actual dashboard POST, unpaid ledger unchanged and browser writes restored");
+ const suspension=await action("SUSPEND",grant);
+ assert.equal(state(),"UNAVAILABLE");
+ await delay(61000);
+ assert.ok(staffAuthorization,"real signed staff authorization required");
+ const blocked=await ctx.request.get(api+"/api/users",{headers:{authorization:staffAuthorization}});
+ assert.equal(blocked.status(),402);assert.equal((await blocked.json()).code,"HOSPITAL_ACCESS_RESTRICTED");
+ await action("REINSTATE",suspension);
+ await delay(6000);
+ await page.reload({waitUntil:"domcontentloaded"});await row.waitFor({timeout:60000});
+ await patch("Deactivate",200);await patch("Activate",200);
+ // The UI can obtain a renewal quote after reinstatement; financial receipts, dates and prior invoices never changed.
+ assert.equal(receipts(),before+1);
+ assert.equal(sql("SELECT count(*) FROM cloud_core.horama_facility_actions WHERE hospital_id="+quote(hospital)),"3");
+ console.log("PASS owner suspension and reinstatement: actual dashboard authenticated POST, existing session blocked then restored, three audit events");
  await ctx.close();
 }
 async function stop(child){

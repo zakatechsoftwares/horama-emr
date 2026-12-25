@@ -2,6 +2,18 @@ const assert=require('node:assert/strict');
 const {dashboard}=require('../server/operator-dashboard.cjs');
 const origin='https://operators.example.invalid',tenantOrigin='https://hospital.example.invalid',signInOrigin='https://clinical.example.invalid';
 const provisioning={acknowledgeOffboarding:async(h,id,ref,notes)=>{assert.equal(id,'demo');assert.equal(ref,'AUTH');assert.equal(notes,'Checked')},publishPlan:async(h,f,n,r,k)=>{assert.equal(k,'125050');return {code:'DEMO_TRIAL_V1'}},queue:async()=>({requests:[],audit:[],invoices:[{id:'id',hospital_id:'h',slug:'test',amount_kobo:'125050'},{id:'restart',hospital_id:'h2',slug:'expired',amount_kobo:'125050',reactivation:true}],paymentReviews:[{slug:'review-fixture',reason:'DUPLICATE_PAYMENT',amount_kobo:'125050',reference:'<ref>',transaction_reference:'<provider>',recorded_at:'today'}]}),metrics:async h=>{if(h!=='Bearer demo')throw Object.assign(Error(),{status:403});return {hospitalCount:2,activeHospitalCount:2,attestedReceiptsKobo:'120000',unpaidKobo:'0'}},overview:async()=>({hospitals:[{name:'<test>',id:'demo',slug:'fictional-hospital',offboarding:'Requested',canReview:true},{name:'Unsafe slug fixture',id:'bad',slug:'//evil.example.invalid',offboarding:'None'}]})};
+const id='7c1e0000-0000-4000-8000-000000000010',reqId='7c1e0000-0000-4000-8000-000000000011';
+let actionCount=0;
+const oldOverview=provisioning.overview;
+provisioning.overview=async()=>({hospitals:[...(await oldOverview()).hospitals,{id,name:'Management fixture',slug:'manage-test',hospitalStatus:'ACTIVE'}]});
+provisioning.management=async header=>{
+ await provisioning.metrics(header);
+ return {summary:{dueSoon:1,overdue:1},watch:[{slug:'manage-test',name:'<due>',dueAt:'2026-12-25T10:00:00Z',kind:'MONTHLY',overdue:true,unpaidKobo:'10000'}],controls:{[id]:{canManage:true,revision:null,complimentaryUntil:null}},actions:[{slug:'manage-test',operation:'EXTEND',beforeStatus:'ACTIVE',afterStatus:'ACTIVE',reason:'<audit reason>',operator:'owner@example.invalid',recordedAt:'2026-12-25T10:00:00Z'}]};
+};
+provisioning.manageFacility=async(h,hospital,request,revision,op,days,reason)=>{
+ await provisioning.metrics(h);assert.equal(hospital,id);assert.equal(request,reqId);assert.equal(revision,null);assert.equal(reason,'Verified fictional request');actionCount++;
+ return {slug:'manage-test',operation:op,facilityStatus:op==='SUSPEND'?'SUSPENDED':'ACTIVE',complimentaryUntil:op==='EXTEND'?'2026-12-29T10:00:00Z':null};
+};
 const authentication={exchange:async(a,k)=>{assert.equal(k,'OPERATOR');if(a!=='sample')throw Object.assign(Error(),{status:401});return {kind:k,accessToken:'demo',expiresIn:300}}};
 const gateway={initialize:async()=>({checkoutUrl:'https://sandbox.sdk.monnify.com/checkout/test'}),verify:async()=>({sandboxVerified:true})};
 const serve=dashboard({origin,tenantOrigin,signInOrigin,authentication,provisioning,gateway});
@@ -38,5 +50,19 @@ const request=(path,fields,token='demo',site=origin)=>serve(new Request(origin+p
  assert.equal((await request('/plans',plan,'tenant')).status,403);
  assert.match(await (await request('/plans',plan)).text(),/DEMO_TRIAL_V1/);
  assert.match(await (await request('/')).text(),/Start test checkout/);
+ assert.match(view,/Renewal watch/);assert.match(view,/Grant complimentary extension/);
+ assert.match(view,/&lt;audit reason&gt;/);assert.match(view,/&lt;due&gt;/);
+ const action={hospital:id,request:reqId,revision:'',operation:'EXTEND',days:'7',reason:'Verified fictional request',confirmed:'yes'};
+ assert.equal((await request('/facility-action',{...action,days:'31'})).status,400);
+ assert.equal((await request('/facility-action',{...action,confirmed:''})).status,400);
+ assert.equal((await request('/facility-action',action,'demo',tenantOrigin)).status,403);
+ assert.equal((await request('/facility-action',action,'tenant')).status,403);
+ assert.equal(actionCount,0);
+ assert.match(await (await request('/facility-action',action)).text(),/No invoice was paid or changed/);
+ const suspend={...action,operation:'SUSPEND'};delete suspend.days;
+ assert.match(await (await request('/facility-action',suspend)).text(),/Facility status: SUSPENDED/);
+ const reinstate={...suspend,operation:'REINSTATE'};
+ assert.match(await (await request('/facility-action',reinstate)).text(),/Facility status: ACTIVE/);
+ assert.equal(actionCount,3);
  console.log('PASS dashboard routes, session controls and simulated checkout');
 })().catch(e=>{console.error(e);process.exitCode=1});

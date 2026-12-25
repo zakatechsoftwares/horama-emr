@@ -27,6 +27,21 @@ function createProvisioning(db,{secret,tenantSecret}){
   changeOwner(header,slug,email,reason){const p=authenticate(header);
    if(typeof slug!=="string"||!/^[a-z0-9][a-z0-9-]{1,62}$/.test(slug))throw new CloudError(400,"Valid hospital code required");
    return run(()=>db.$queryRaw`SELECT cloud_core.horama_change_owner(${p.sub}::uuid,${p.jti}::uuid,${slug},${field(email,200).trim().toLowerCase()},${field(reason,150)}) AS result`);},
+  async management(header,after=null,limit=50){
+   const p=authenticate(header);
+   if(!Number.isInteger(limit)||limit<1||limit>50)throw new CloudError(400,"Invalid page size");
+   // Old staging schemas can continue serving the existing dashboard while the explicit migration is reviewed.
+   const [ready]=await db.$queryRaw`SELECT to_regprocedure('cloud_core.horama_operator_management(uuid,uuid,text,integer)') IS NOT NULL AS ready`;
+   if(!ready?.ready)return null;
+   return run(()=>db.$queryRaw`SELECT cloud_core.horama_operator_management(${p.sub}::uuid,${p.jti}::uuid,${after===null?null:field(after,63)}::text,${limit}::int) AS result`);
+  },
+  manageFacility(header,h,req,revision,operation,days,reason){
+   const p=authenticate(header);
+   if(!["SUSPEND","REINSTATE","EXTEND"].includes(operation)||
+      (operation==="EXTEND"?(!Number.isInteger(days)||days<1||days>30):days!==null)||
+      typeof reason!=="string"||reason.trim().length<3)throw new CloudError(400,"Invalid management action");
+   return run(()=>db.$queryRaw`SELECT cloud_core.horama_manage_facility(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(req)}::uuid,${revision===null?null:uuid(revision)}::uuid,${operation},${days}::int,${field(reason,250)}) AS result`);
+  },
   initialSetup(header,h,revision,name,reference,req){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.configure_initial_hospital(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${rev(revision)}::int,${field(name,200)},${field(reference,250)},${uuid(req)}::uuid) AS result`);},
   sandboxPrepare(header,h,i){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.prepare_monnify_sandbox(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid) AS result`);},
   sandboxConfirm(header,h,i,r,t,u){const p=authenticate(header);return run(()=>db.$queryRaw`SELECT cloud_core.confirm_monnify_sandbox(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${uuid(i)}::uuid,${field(r,100)},${field(t,250)},${field(u,2048)}) AS result`);},
