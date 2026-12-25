@@ -226,9 +226,18 @@ async function main(){
  assert.ok(staffAuthorization,"real signed staff authorization required");
  const blocked=await ctx.request.get(api+"/api/users",{headers:{authorization:staffAuthorization}});
  assert.equal(blocked.status(),402);assert.equal((await blocked.json()).code,"HOSPITAL_ACCESS_RESTRICTED");
+ console.log("PASS owner suspension: existing signed staff authorization blocked with HTTP 402");
  await action("REINSTATE",suspension);
  await delay(6000);
- await page.reload({waitUntil:"domcontentloaded"});await row.waitFor({timeout:60000});
+ // Suspension deliberately sends the real UI to /login?renew=1 and clears its session.
+ // Reinstatement allows a new sign-in; it must not silently restore a cleared browser session.
+ await page.goto(web+"/login?hospital="+slug,{waitUntil:"domcontentloaded",timeout:90000});
+ await page.getByRole("heading",{name,exact:true}).waitFor({timeout:60000});
+ await page.locator("#email").fill(email);await page.locator("#password").fill(password);
+ const relogin=page.waitForResponse(r=>r.url().endsWith("/api/auth/login")&&r.request().method()==="POST");
+ await page.getByRole("button",{name:"Sign In",exact:true}).click();
+ assert.equal((await relogin).status(),200);
+ await page.waitForURL("**/admin",{timeout:90000});await row.waitFor({timeout:90000});
  await patch("Deactivate",200);await patch("Activate",200);
  // The UI can obtain a renewal quote after reinstatement; financial receipts, dates and prior invoices never changed.
  assert.equal(receipts(),before+1);
