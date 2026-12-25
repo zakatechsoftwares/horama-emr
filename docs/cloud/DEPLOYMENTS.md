@@ -1,6 +1,14 @@
 # Deployments — Railway services, branches and responsibilities
 
-Updated 19 Dec 2026 by ChatGPT. Values of secrets are never recorded here.
+Updated 25 Dec 2026 by ChatGPT. Values of secrets are never recorded here.
+
+## 25 Dec 2026, evening WAT — ChatGPT/Codex, owner controls deployed to Cloud staging
+
+- [PR #205](https://github.com/zakatechsoftwares/horama-emr/pull/205) merged into `saas-platform` at `d0edc26e719fe5bc97bdabff7c74a909230409d2`. Exact reviewed head `7ac5d70e813be74c36274b8e8f341d7433497c80`, [CI #51818205405](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51818205405), all four jobs passed. PR #204 superseded and closed; regression coverage retained.
+- Owner controls: audited complimentary temporary full access (no paid-period/invoice status changes), suspension including existing staff sessions, reinstatement subject to actual entitlement, renewal watch; ordinary seven-day grace remains read-only, post-grace reactivation starts a fresh paid month. Authenticated browser acceptance in CI used a fictional hospital; no real subscriber was suspended, granted access, or charged. New authenticated controls were not manually exercised on live staging.
+- Cloud staging only: fresh native backup `7a475cf3-8961-48cd-a5a9-16a5d8723181` (994 MB, 17:23 UTC). One-off migration helper branch `codex/staging-owner-controls-rollout-20261225` commit `53b303e779806930c990b0c3dcdb8384c486e02d` executed the reviewed migration `staging-qa/20261225_horama_owner_controls.sql`. Private restored-copy rehearsal `41091df2-9854-468f-825a-a964e569f011` passed hospital, subscription, invoice, receipt, charge and DB security checks and removed the disposable copy. Explicit apply `7cae03d0-9d8d-40ee-b798-8f62d559e8aa` passed (17:27 UTC); disarm `961a26ab-e2da-48e2-8f91-d0cf303feac4` passed before merge. Helper is not merged, and temporary privileged configuration was disarmed.
+- Railway project `352c0475-0844-49d9-8e2f-a7130cfa86c5`, staging environment `8191156f-0889-4eac-b9ef-3872603d7832`: new API `1daab09d-e0d4-4810-9391-c00cb87eb3bb`, operator `2e66cf4b-c3ce-4ec3-9edb-98086b116053`, legacy frontend `bcb894bb-3ba4-4c07-bf18-b170d139f505`, init `9ef0b27c-3066-4fea-872b-049d936dcb04` all SUCCESS at merged SHA. Existing Cloud web and PostgreSQL deployments remained online. Final environment status: all six online, no critical/warning issues, no pending work; recent API/operator/init logs reported no error-level lines.
+- Owner portal: https://cloud-operator-staging.up.railway.app/. No new permanent infrastructure, Enterprise branch, live client-horama, provider API, or real hospital business records changed. Next: automated renewal reminders (separate opt-in/dedupe/delivery design), then outstanding payment provider sandbox readiness; do not activate providers or touch production without approval.
 
 ## 25 Dec 2026, 15:14 WAT — ChatGPT/Codex, post-grace reactivation deployed to Cloud staging
 
