@@ -9,7 +9,7 @@ const digest = value => createHash('sha256').update(value).digest();
 // With `db` (the operator's provisioning client, migration 128) limits and pending challenges live in
 // PostgreSQL: they survive restarts and are shared by replicas. Without it (unit tests, or before
 // migration 128 is installed) they are kept in memory, which suits a single replica only.
-function signupVerification({ env = process.env, send, now = Date.now, log = console, db = null } = {}) {
+function signupVerification({ env = process.env, send, now = Date.now, log = console, db = null, renderForm } = {}) {
   const pending = new Map();
   const windows = new Map();
   function prune() {
@@ -100,6 +100,10 @@ function signupVerification({ env = process.env, send, now = Date.now, log = con
     const error = (message, status) => ({ response: page('<p>' + message + '</p><a href="/apply">Start again</a>', status) });
     const limited = () => finish('limited', error('Too many requests. Please try again later.', 429));
     const invalid = () => finish('invalid', error('This request is invalid or expired. Start a new registration.', 400));
+    // Ordinary field mistakes are not expired verification challenges. Keep the form and report
+    // only the field category to logs, never the submitted values, addresses, tokens or codes.
+    const fieldError = (field, message, fields = {}) => finish('invalid-form:' + field,
+      renderForm ? { response: page(renderForm(fields, message), 400) } : error(message, 400));
     // Railway edge sends X-Real-IP. Never use the first value of a forwarded chain.
     const ip = req.headers.get('x-real-ip') || '';
     const family = isIP(ip);
@@ -119,14 +123,26 @@ function signupVerification({ env = process.env, send, now = Date.now, log = con
     if (form.has('different') || form.has('code')) return invalid();
     const fields = {};
     for (const k of ['name','slug','first','last','email','plan']) {
-      if (form.getAll(k).length !== 1 || typeof form.get(k) !== 'string') return invalid();
+      if (form.getAll(k).length !== 1 || typeof form.get(k) !== 'string')
+        return fieldError('structure', 'Please complete each registration field once and submit again.');
       fields[k] = form.get(k).trim();
     }
     fields.email = fields.email.toLowerCase();
-    if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(fields.email) || fields.email.length > 200 ||
-        !/^[a-z][a-z0-9-]{2,39}$/.test(fields.slug) || fields.name.length < 3 || fields.name.length > 120 ||
-        !fields.first || !fields.last || fields.first.length > 80 || fields.last.length > 80 ||
-        !['BASIC_V1','STANDARD_V1','PREMIUM_V1'].includes(fields.plan)) return invalid();
+    // Case and whitespace are formatting differences, not distinct hospital identities.
+    // Keep the existing canonical ASCII route and database validation; do not strip other punctuation.
+    fields.slug = fields.slug.toLowerCase().replace(/\s+/g, '-');
+    if (fields.name.length < 3 || fields.name.length > 120)
+      return fieldError('name', 'Hospital name must contain 3–120 characters.', fields);
+    if (!/^[a-z][a-z0-9-]{2,39}$/.test(fields.slug))
+      return fieldError('slug', 'Hospital code must start with a letter and contain 3–40 letters, numbers or hyphens. Example: unity-hospital.', fields);
+    if (!fields.first || fields.first.length > 80)
+      return fieldError('first', 'Enter the administrator’s first name (1–80 characters).', fields);
+    if (!fields.last || fields.last.length > 80)
+      return fieldError('last', 'Enter the administrator’s last name (1–80 characters).', fields);
+    if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(fields.email) || fields.email.length > 200)
+      return fieldError('email', 'Enter a valid administrator email address, for example admin@example.com.', fields);
+    if (!['BASIC_V1','STANDARD_V1','PREMIUM_V1'].includes(fields.plan))
+      return fieldError('plan', 'Choose Basic, Standard or Premium.', fields);
     const mailbox = digest(fields.email).toString('hex');
     if (!await allow('source:' + address, 10, 60 * minute) ||
         !await allow('cooldown:' + mailbox, 1, minute) ||

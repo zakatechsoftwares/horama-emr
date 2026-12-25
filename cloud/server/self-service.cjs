@@ -14,7 +14,7 @@ const day=v=>v?new Date(v).toLocaleDateString('en-GB',{timeZone:'Africa/Lagos',d
 const TOKEN=/^\/pay\/([a-f0-9]{64})(\/checkout|\/done)?\/?$/;
 
 function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=console,verificationOptions={}}){
- const signup = require('./signup-verification.cjs').signupVerification({db:provision,...verificationOptions,log});
+ const signup = require('./signup-verification.cjs').signupVerification({db:provision,...verificationOptions,log,renderForm:signUpForm});
  const one=async q=>(await q)[0]?.result;
  const view=t=>one(provision.$queryRaw`SELECT cloud_core.horama_pay_view(${t}) AS result`);
 
@@ -60,18 +60,26 @@ function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=consol
   }catch{return false}
  }
 
- const signUpForm='<h1>Start your hospital on Zakatech EMR Cloud</h1><p>Verify your administrator email before starting your 14-day trial. Once your hospital is created, we will email a password setup link. Staging: use fictional details only, never patient information.</p>'+
-  '<form method="post" action="/apply"><label>Hospital name<input name="name" required minlength="3" maxlength="120"></label>'+
-  '<label>Hospital code (used in your sign-in link)<input name="slug" pattern="[a-z][a-z0-9-]{2,39}" required placeholder="demo-hospital"></label>'+
-  '<label>Administrator first name<input name="first" required maxlength="80"></label><label>Administrator last name<input name="last" required maxlength="80"></label>'+
-  '<label>Administrator email<input name="email" type="email" required maxlength="200"></label>'+
-  '<label>Plan<select name="plan"><option value="BASIC_V1">Basic · outpatient clinic · ₦100,000 a month</option><option value="STANDARD_V1" selected>Standard · whole hospital · ₦150,000 a month</option><option value="PREMIUM_V1">Premium · + theatre, duty roster, payroll · ₦200,000 a month</option></select></label>'+
-  '<p>Your 14-day free trial includes your plan\'s modules. When it ends, a one-time setup fee keeps your hospital fully active (Basic ₦300,000, Standard ₦400,000, Premium ₦500,000), then monthly billing follows. You can change plan later from your hospital\'s settings.</p><button>Email my verification code</button></form>';
+ function signUpForm(fields={},message=''){
+  const value=(k,max)=>escape(String(fields[k]??'').slice(0,max));
+  const allowed=['BASIC_V1','STANDARD_V1','PREMIUM_V1'];
+  const plan=allowed.includes(fields.plan)?fields.plan:'STANDARD_V1';
+  const selected=k=>plan===k?' selected':'';
+  return '<h1>Start your hospital on Zakatech EMR Cloud</h1><p>Verify your administrator email before starting your 14-day trial. Once your hospital is created, we will email a password setup link. Staging: use fictional details only, never patient information.</p>'+
+   (message?'<p role="alert"><strong>'+escape(message)+'</strong></p>':'')+
+   '<form method="post" action="/apply"><label>Hospital name<input name="name" required minlength="3" maxlength="120" value="'+value('name',120)+'"></label>'+
+   '<label>Hospital code (used in your sign-in link)<input name="slug" required minlength="3" maxlength="40" autocapitalize="none" spellcheck="false" placeholder="unity-hospital" value="'+value('slug',40)+'" aria-describedby="slug-help"></label>'+
+   '<p id="slug-help">Start with a letter; use 3–40 letters, numbers or hyphens. Uppercase letters and spaces will be converted to lowercase and hyphens, for example Unity Hospital becomes unity-hospital.</p>'+
+   '<label>Administrator first name<input name="first" required maxlength="80" value="'+value('first',80)+'"></label><label>Administrator last name<input name="last" required maxlength="80" value="'+value('last',80)+'"></label>'+
+   '<label>Administrator email<input name="email" type="email" required maxlength="200" autocomplete="email" value="'+value('email',200)+'"></label>'+
+   '<label>Plan<select name="plan"><option value="BASIC_V1"'+selected('BASIC_V1')+'>Basic · outpatient clinic · ₦100,000 a month</option><option value="STANDARD_V1"'+selected('STANDARD_V1')+'>Standard · whole hospital · ₦150,000 a month</option><option value="PREMIUM_V1"'+selected('PREMIUM_V1')+'>Premium · + theatre, duty roster, payroll · ₦200,000 a month</option></select></label>'+
+   '<p>Your 14-day free trial includes your plan’s modules. When it ends, a one-time setup fee keeps your hospital fully active (Basic ₦300,000, Standard ₦400,000, Premium ₦500,000), then monthly billing follows. You can change plan later from your hospital’s settings.</p><button>Email my verification code</button></form>';
+ }
 
  async function handle(req,page){
   const url=new URL(req.url),path=url.pathname,post=req.method==='POST';
   if(path==='/apply'){
-   if(!post)return page(signUpForm);
+   if(!post)return page(signUpForm());
    const verified=await signup.verify(req,await req.formData(),page);
    if(verified.response)return verified.response;
    const v=k=>verified.fields[k],different=verified.different;
