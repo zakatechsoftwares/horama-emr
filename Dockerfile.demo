@@ -29,5 +29,7 @@ COPY cloud/sql/123_horama_plan.sql /app/123_horama_plan.sql
 COPY cloud/sql/124_horama_administration.sql /app/124_horama_administration.sql
 COPY staging-qa/20261225_horama_reactivation.sql /app/20261225_horama_reactivation.sql
 COPY staging-qa/reactivation-rollout.cjs /app/reactivation-rollout.cjs
+COPY staging-qa/20261225_horama_owner_controls.sql /app/20261225_horama_owner_controls.sql
+COPY staging-qa/owner-controls-rollout.cjs /app/owner-controls-rollout.cjs
 COPY staging-qa/horama-api-setup.cjs /app/setup.cjs
 CMD ["node","/app/setup.cjs"]

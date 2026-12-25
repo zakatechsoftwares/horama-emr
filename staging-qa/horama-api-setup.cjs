@@ -13,6 +13,10 @@ if(env.DB_PASS==="disarmed") {
  console.log("Staging migration helper disarmed");
  process.exit(0);
 }
+if(env.OWNER_CONTROLS_MODE){
+ require("/app/owner-controls-rollout.cjs")();
+ process.exit(0);
+}
 if(env.REACTIVATION_MODE){
  require("/app/reactivation-rollout.cjs")();
  process.exit(0);
