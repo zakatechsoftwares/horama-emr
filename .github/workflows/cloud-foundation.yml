@@ -1023,10 +1023,21 @@ jobs:
           name: full-tenant-schema-candidate
           path: audit-output/
           retention-days: 14
-      - name: Test self-service sign-up, payments, trial guards and operator responsibility (staging migrations; last step)
+      - name: Test self-service sign-up, payments, trial guards and operator responsibility (staging migrations; before browser rehearsal)
         env:
           CLOUD_DISPOSABLE_CI: "true"
         run: bash cloud/tests/horama-self-service.sh
+      - name: Install pinned subscription browser test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/subscription-browser" --no-save --package-lock=false --ignore-scripts playwright@1.55.1
+          "$RUNNER_TEMP/subscription-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Rehearse subscription lifecycle using actual Cloud browser and synthetic provider
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
+        run: |
+          npm run build --workspace=packages/emr-backend
+          NODE_PATH="$RUNNER_TEMP/subscription-browser/node_modules" node cloud/tests/subscription-browser.cjs
 
   cloud-web-check:
     runs-on: ubuntu-24.04
