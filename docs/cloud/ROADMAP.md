@@ -6,6 +6,8 @@ See [launch readiness](LAUNCH_READINESS.md) for the 17 December decision, eviden
 
 **25 Dec afternoon checkpoint:** Hospital registration confirmed by owner. PR #197 merged and deployed: hospital directory and clinical login URLs in the operator dashboard. PR #198 merged and deployed: seven-day read-only grace from exact due time. All four CI jobs passed per PR. Owner-approved post-grace restart (new paid month, no inactive-time arrears) is NOT implemented; [issue #199](https://github.com/zakatechsoftwares/horama-emr/issues/199) is a commercial launch blocker. See HANDOVER and PROJECT_STATUS.
 
+**25 Dec, reactivation implementation:** draft [PR #201](https://github.com/zakatechsoftwares/horama-emr/pull/201) implements issue #199 with an explicit staging/CI migration, immutable invoice history, exact provider verification, and reconciliation queue. All four CI jobs passed; no staging deployment or migration yet; require reviewed rollout and reconciliation process. See HANDOVER.
+
 Agreed order (owner, Claude, ChatGPT — 15 Dec 2026). Tick items in `PROJECT_STATUS.md` as they finish.
 
 1. **Tidy staging** — ✅ `emr-backend` and its `Postgres` (with its volume) deleted 15 Dec, owner-approved.
