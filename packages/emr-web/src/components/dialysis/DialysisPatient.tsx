@@ -155,6 +155,7 @@ export function DialysisPatient({ patientId, base, canPrescribe }: { patientId: 
                   <option value="">—</option>
                   {machines.filter((m) => m.active).map((m) => <option key={m.id} value={m.id}>{m.name}{m.isolation !== "None" ? ` (${m.isolation})` : ""}</option>)}
                 </select>
+                {machines.filter((m) => m.active).length === 0 && <div style={{ fontSize: "0.75rem", color: "var(--amber-400)" }}>No machines yet. <Link href={base} style={{ textDecoration: "underline" }}>Add them on the Dialysis unit page</Link> (Machines box at the bottom).</div>}
                 {chosenMachine && profile.hbsAg === "Positive" && chosenMachine.isolation !== "Hepatitis B" && <div style={{ color: "var(--red-400)", fontSize: "0.75rem" }}>HBsAg positive: needs a Hepatitis B machine</div>}
               </div>
               {sIn("Pre weight kg", "preWeightKg")}
