@@ -198,3 +198,26 @@ test('mobile-friendly hospital code formatting is canonical before verification 
   assert.equal((await f.post({challenge,code:f.mail[0].code})).status,400);
   assert.equal(f.writes.length,1);
 });
+
+test('post-grace quote does not claim an expired service period; paid and review links are clear',async()=>{
+  const token='a'.repeat(64);
+  let state={hospital:'Fictional <Hospital>',slug:'fictional-hospital',kind:'MONTHLY',amountKobo:'15000000',paid:false,payable:true,reactivation:true,periodStart:null,periodEnd:null};
+  const app=selfService({origin,signInOrigin:origin,verificationOptions:{db:null},provision:{$queryRaw:async(sql)=>{
+    if(sql.join('?').includes('horama_pay_pending'))return [];
+    assert.match(sql.join('?'),/horama_pay_view/);
+    return [{result:state}];
+  }}});
+  const get=step=>app.handle(new Request(origin+'/pay/'+token+(step||'')),(html,status=200)=>({html,status}));
+  const before=await get();
+  assert.match(before.html,/one month starting when payment is verified/);
+  assert.match(before.html,/No charge for inactive time/);
+  assert.match(before.html,/Fictional &lt;Hospital&gt;/);
+  assert.doesNotMatch(before.html,/Monthly subscription,  to /);
+  assert.match((await get('/done')).html,/Payment not confirmed yet/);
+  state={...state,payable:false,reviewRequired:true};
+  assert.equal((await get()).status,409);
+  assert.match((await get('/done')).html,/do not pay again/);
+  state={...state,paid:true,reviewRequired:false,periodStart:'2026-12-25T10:00:00Z',periodEnd:'2027-01-25T10:00:00Z'};
+  assert.match((await get('/done')).html,/Reactivated monthly subscription, 25 December 2026 to 25 January 2027/);
+  assert.match((await get()).html,/Already paid/);
+});
