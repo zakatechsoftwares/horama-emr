@@ -43,16 +43,12 @@ const EMPTY_MCS: McsData = {
 };
 
 interface BgData {
-  forwardGrouping: { antiA: "" | "Positive" | "Negative"; antiB: "" | "Positive" | "Negative"; antiD: "" | "Positive" | "Negative" };
-  reverseGrouping: { aCells: "" | "Positive" | "Negative"; bCells: "" | "Positive" | "Negative" };
   interpretedGroup: string; // BloodGroup enum value, e.g. "A_POSITIVE"
   method: string;
   remarks: string;
 }
 
 const EMPTY_BG: BgData = {
-  forwardGrouping: { antiA: "", antiB: "", antiD: "" },
-  reverseGrouping: { aCells: "", bCells: "" },
   interpretedGroup: "",
   method: "",
   remarks: "",
@@ -787,48 +783,6 @@ export default function LabResultPage() {
               ) : isBg ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
                   <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", padding: 20 }}>
-                    <div style={{ fontWeight: 700, marginBottom: 16 }}>Forward (Cell) Grouping</div>
-                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16 }}>
-                      {([["antiA", "Anti-A"], ["antiB", "Anti-B"], ["antiD", "Anti-D (Rh)"]] as const).map(([key, label]) => (
-                        <div key={key}>
-                          <label className="form-label">{label}</label>
-                          <SearchableSelect
-                            className="form-control"
-                            value={bgData.forwardGrouping[key]}
-                            onChange={(e) => setBgData((prev) => ({ ...prev, forwardGrouping: { ...prev.forwardGrouping, [key]: e.target.value } }))}
-                            disabled={!canEdit || bgLocked}
-                          >
-                            <option value="">-- Select --</option>
-                            <option value="Positive">Positive</option>
-                            <option value="Negative">Negative</option>
-                          </SearchableSelect>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", padding: 20 }}>
-                    <div style={{ fontWeight: 700, marginBottom: 16 }}>Reverse (Serum) Grouping</div>
-                    <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                      {([["aCells", "A-Cells"], ["bCells", "B-Cells"]] as const).map(([key, label]) => (
-                        <div key={key}>
-                          <label className="form-label">{label}</label>
-                          <SearchableSelect
-                            className="form-control"
-                            value={bgData.reverseGrouping[key]}
-                            onChange={(e) => setBgData((prev) => ({ ...prev, reverseGrouping: { ...prev.reverseGrouping, [key]: e.target.value } }))}
-                            disabled={!canEdit || bgLocked}
-                          >
-                            <option value="">-- Select --</option>
-                            <option value="Positive">Positive</option>
-                            <option value="Negative">Negative</option>
-                          </SearchableSelect>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-color)", padding: 20 }}>
                     <div style={{ fontWeight: 700, marginBottom: 16 }}>Interpretation</div>
                     <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
                       <div>
@@ -863,7 +817,7 @@ export default function LabResultPage() {
                         value={bgData.remarks}
                         onChange={(e) => setBgData((prev) => ({ ...prev, remarks: e.target.value }))}
                         disabled={!canEdit || bgLocked}
-                        placeholder="e.g. Forward/reverse grouping discrepancy noted, repeat sample requested..."
+                        placeholder="e.g. Discrepancy noted, repeat sample requested..."
                       />
                     </div>
                   </div>
@@ -1076,9 +1030,7 @@ export default function LabResultPage() {
                 </>
               ) : isBg ? (
                 <>
-                  <div><strong>Forward Grouping:</strong> Anti-A {bgData.forwardGrouping.antiA || "—"}, Anti-B {bgData.forwardGrouping.antiB || "—"}, Anti-D {bgData.forwardGrouping.antiD || "—"}</div>
-                  <div style={{ marginTop: 6 }}><strong>Reverse Grouping:</strong> A-Cells {bgData.reverseGrouping.aCells || "—"}, B-Cells {bgData.reverseGrouping.bCells || "—"}</div>
-                  <div style={{ marginTop: 6 }}><strong>Interpreted Blood Group:</strong> {bgData.interpretedGroup ? bloodGroupLabel(bgData.interpretedGroup) : "N/A"}</div>
+                  <div><strong>Interpreted Blood Group:</strong> {bgData.interpretedGroup ? bloodGroupLabel(bgData.interpretedGroup) : "N/A"}</div>
                   {bgData.method && <div style={{ marginTop: 6 }}><strong>Method:</strong> {bgData.method}</div>}
                   {bgData.remarks && <div style={{ marginTop: 6 }}><strong>Remarks:</strong> {bgData.remarks}</div>}
                 </>

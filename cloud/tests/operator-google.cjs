@@ -24,7 +24,10 @@ async function test(){
   return (state=request.state)=>route(new Request(origin+callback+'?code=fake&state='+state,{headers:{cookie}}));
  }
  const legacy=await route(new Request(origin+'/google'));
- assert((await legacy.text()).includes('https://zakatech-hms.up.railway.app/platform'));
+ assert.equal(legacy.status,303,'old /google links go to the one sign-in page');
+ assert.equal(legacy.headers.get('location'),'/');
+ const invitation=await route(new Request(origin+'/enroll'));
+ assert.match(await invitation.text(),/Accept a Google invitation/);
  let finish=await start();
  profile.email='ZakatechSoftware@gmail.com';
  assert.equal((await finish('wrong')).status,403);

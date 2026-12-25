@@ -823,9 +823,7 @@ export function PatientHistoryModal({ patientId, onClose }: { patientId: string;
                                       Blood Grouping:
                                     </div>
                                     <div style={{ background: "rgba(0,0,0,0.25)", padding: 10, borderRadius: 6, border: "1px solid rgba(255,255,255,0.05)", fontSize: "0.85rem" }}>
-                                      <div><strong>Forward Grouping:</strong> Anti-A {inv.resultData.bloodGrouping.forwardGrouping?.antiA || "—"}, Anti-B {inv.resultData.bloodGrouping.forwardGrouping?.antiB || "—"}, Anti-D {inv.resultData.bloodGrouping.forwardGrouping?.antiD || "—"}</div>
-                                      <div style={{ marginTop: 6 }}><strong>Reverse Grouping:</strong> A-Cells {inv.resultData.bloodGrouping.reverseGrouping?.aCells || "—"}, B-Cells {inv.resultData.bloodGrouping.reverseGrouping?.bCells || "—"}</div>
-                                      <div style={{ marginTop: 6 }}><strong>Interpreted Blood Group:</strong> {inv.resultData.bloodGrouping.interpretedGroup ? bloodGroupLabel(inv.resultData.bloodGrouping.interpretedGroup) : "N/A"}</div>
+                                      <div><strong>Interpreted Blood Group:</strong> {inv.resultData.bloodGrouping.interpretedGroup ? bloodGroupLabel(inv.resultData.bloodGrouping.interpretedGroup) : "N/A"}</div>
                                       {inv.resultData.bloodGrouping.method && <div style={{ marginTop: 6 }}><strong>Method:</strong> {inv.resultData.bloodGrouping.method}</div>}
                                       {inv.resultData.bloodGrouping.remarks && <div style={{ marginTop: 6 }}><strong>Remarks:</strong> {inv.resultData.bloodGrouping.remarks}</div>}
                                     </div>

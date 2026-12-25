@@ -1,3 +1,5 @@
+import { WHO_WFL_MALE, WHO_WFL_FEMALE, WHO_WFH_MALE, WHO_WFH_FEMALE } from "./whoGrowth";
+export * from "./whoGrowth";
 // ─────────────────────────────────────────────────────────────────────────────
 // EMR Shared Enums & Types
 // Used by both emr-backend and emr-web
@@ -943,6 +945,60 @@ export function muacStatus(muacCm: number | null | undefined): { level: "SAM" | 
   return { level: "NORMAL", label: "Normal (MUAC ≥ 12.5 cm)" };
 }
 
+// ── Weight-for-length / weight-for-height z-score (WHO Child Growth Standards 2006) ──
+export type WflLevel = "SEVERE_WASTING" | "WASTING" | "NORMAL" | "RISK_OVERWEIGHT" | "OVERWEIGHT" | "OBESE";
+export interface WflResult { z: number; indicator: "WFL" | "WFH"; level: WflLevel; label: string }
+
+/**
+ * Weight-for-length (under 2 years, length 45–110 cm) or weight-for-height (2–5 years,
+ * height 65–120 cm) z-score, by the WHO LMS method. Beyond ±3 SD the WHO "restricted"
+ * method is used, so very low or very high weights don't give exaggerated z-scores.
+ * Length is assumed measured lying under 2 years and standing from 2 years.
+ * Returns null when the child is 5 or older, the sex is unknown, or the measurement
+ * is outside the WHO table.
+ */
+export function weightForLengthZ(
+  weightKg: number | string | null | undefined,
+  lengthCm: number | string | null | undefined,
+  sex: string | null | undefined,
+  dob: string | Date | null | undefined,
+  on: string | Date = new Date(),
+): WflResult | null {
+  const w = Number(weightKg), h = Number(lengthCm);
+  if (weightKg == null || lengthCm == null || weightKg === "" || lengthCm === "" || !(w > 0) || !(h > 0)) return null;
+  const age = ageParts(dob, on);
+  if (!age || age.totalMonths >= 60) return null;
+  const male = sex === "MALE", female = sex === "FEMALE";
+  if (!male && !female) return null;
+  const indicator: "WFL" | "WFH" = age.totalMonths < 24 ? "WFL" : "WFH";
+  const t = indicator === "WFL" ? (male ? WHO_WFL_MALE : WHO_WFL_FEMALE) : (male ? WHO_WFH_MALE : WHO_WFH_FEMALE);
+  const i = Math.round((Math.round(h * 10) / 10 - t.start) * 10);
+  if (i < 0 || i >= t.M.length) return null;
+  const L = t.L, M = t.M[i], S = t.S[i];
+  const at = (sd: number) => M * Math.pow(1 + L * S * sd, 1 / L);
+  let z = (Math.pow(w / M, L) - 1) / (L * S);
+  if (z > 3) z = 3 + (w - at(3)) / (at(3) - at(2));
+  else if (z < -3) z = -3 + (w - at(-3)) / (at(-2) - at(-3));
+  z = Math.round(z * 100) / 100 || 0;
+  const name = indicator === "WFL" ? "Weight-for-length" : "Weight-for-height";
+  const level: WflLevel = z < -3 ? "SEVERE_WASTING" : z < -2 ? "WASTING" : z > 3 ? "OBESE" : z > 2 ? "OVERWEIGHT" : z > 1 ? "RISK_OVERWEIGHT" : "NORMAL";
+  const words: Record<WflLevel, string> = {
+    SEVERE_WASTING: "severe wasting (< −3 SD): severe acute malnutrition",
+    WASTING: "wasting (−3 to −2 SD): moderate acute malnutrition",
+    NORMAL: "normal",
+    RISK_OVERWEIGHT: "possible risk of overweight (> +1 SD)",
+    OVERWEIGHT: "overweight (> +2 SD)",
+    OBESE: "obese (> +3 SD)",
+  };
+  const zs = `${z > 0 ? "+" : z < 0 ? "−" : ""}${Math.abs(z).toFixed(2)}`;
+  return { z, indicator, level, label: `${name} z ${zs}: ${words[level]}` };
+}
+
+/** Colour for a weight-for-length result (CSS variable). */
+export function wflColour(level: WflLevel | undefined | null): string {
+  return level === "SEVERE_WASTING" || level === "OBESE" ? "var(--red-400)" : level === "WASTING" || level === "OVERWEIGHT" ? "var(--amber-400)" : level === "RISK_OVERWEIGHT" ? "var(--amber-300, var(--amber-400))" : "var(--green-400)";
+}
+
 // ── PEWS (Brighton Paediatric Early Warning Score) ───────────────────────────
 
 export interface PewsOption { value: string; label: string; score: number }
@@ -1376,3 +1432,231 @@ export function newbornAlerts(o: { temperature?: number | null; heartRate?: numb
 /** Weight change since birth, % (negative = loss); a loss over 10% needs review. */
 export const weightChangePercent = (birthWeightG: number, currentWeightG: number) =>
   Math.round(((currentWeightG - birthWeightG) / birthWeightG) * 1000) / 10;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MEOWS — Modified Early Obstetric Warning Score (UK CEMACH chart)
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// For women who are pregnant or up to 42 days after birth. Each reading falls in a
+// normal, yellow (moderately abnormal) or red (severely abnormal) zone; ONE red or
+// TWO yellows trigger an urgent obstetric review. Thresholds:
+//   Resp rate   red <10 or >30        yellow 21–30
+//   SpO₂        red <95%
+//   Temperature red <35 or >38 °C     yellow 35–36 °C
+//   Systolic BP red <90 or >160       yellow 90–100 or 150–160
+//   Diastolic   red >100              yellow 90–100
+//   Heart rate  red <40 or >120       yellow 40–50 or 100–120
+//   Consciousness (AVPU) red P or U   yellow V
+//   Pain        yellow moderate–severe (the chart's 2–3 on 0–3; ≥4 on this EMR's 0–10 scale)
+// A screening aid: it draws attention, it does not replace clinical judgement.
+
+export const MEOWS_POSTNATAL_DAYS = 42;
+
+export const AVPU_OPTIONS = [
+  { value: "A", label: "Alert" },
+  { value: "V", label: "Responds to voice" },
+  { value: "P", label: "Responds to pain" },
+  { value: "U", label: "Unresponsive" },
+] as const;
+export type Avpu = (typeof AVPU_OPTIONS)[number]["value"];
+export const isAvpu = (v: unknown): v is Avpu => typeof v === "string" && ["A", "V", "P", "U"].includes(v);
+
+export interface MeowsInput {
+  respiratoryRate?: number | string | null;
+  spo2?: number | string | null;
+  temperature?: number | string | null;
+  bloodPressureSystolic?: number | string | null;
+  bloodPressureDiastolic?: number | string | null;
+  pulseRate?: number | string | null;
+  painScore?: number | string | null; // 0–10
+  avpu?: string | null;
+}
+export type MeowsZone = "RED" | "YELLOW";
+export interface MeowsFinding { parameter: string; value: string; zone: MeowsZone }
+export interface MeowsResult {
+  reds: number;
+  yellows: number;
+  findings: MeowsFinding[];
+  /** 1 red or 2+ yellows. */
+  triggered: boolean;
+  /** How many of the scored readings were entered. */
+  recorded: number;
+  level: "NORMAL" | "WATCH" | "TRIGGER";
+  advice: string;
+}
+
+export function calculateMeows(v: MeowsInput | null | undefined): MeowsResult {
+  const findings: MeowsFinding[] = [];
+  let recorded = 0;
+  const num = (x: unknown): number | null => (x === null || x === undefined || x === "" || isNaN(Number(x)) ? null : Number(x));
+  const zone = (parameter: string, value: number | null, unit: string, red: (x: number) => boolean, yellow?: (x: number) => boolean) => {
+    if (value === null) return;
+    recorded++;
+    if (red(value)) findings.push({ parameter, value: `${value}${unit}`, zone: "RED" });
+    else if (yellow && yellow(value)) findings.push({ parameter, value: `${value}${unit}`, zone: "YELLOW" });
+  };
+  if (v) {
+    zone("Respiratory rate", num(v.respiratoryRate), "/min", x => x < 10 || x > 30, x => x >= 21);
+    zone("SpO₂", num(v.spo2), "%", x => x < 95);
+    zone("Temperature", num(v.temperature), "°C", x => x < 35 || x > 38, x => x <= 36);
+    zone("Systolic BP", num(v.bloodPressureSystolic), " mmHg", x => x < 90 || x > 160, x => x <= 100 || x >= 150);
+    zone("Diastolic BP", num(v.bloodPressureDiastolic), " mmHg", x => x > 100, x => x >= 90);
+    zone("Heart rate", num(v.pulseRate), "/min", x => x < 40 || x > 120, x => x <= 50 || x >= 100);
+    zone("Pain score", num(v.painScore), "/10", () => false, x => x >= 4);
+    if (isAvpu(v.avpu)) {
+      recorded++;
+      const label = AVPU_OPTIONS.find(o => o.value === v.avpu)!.label;
+      if (v.avpu === "P" || v.avpu === "U") findings.push({ parameter: "Consciousness", value: label, zone: "RED" });
+      else if (v.avpu === "V") findings.push({ parameter: "Consciousness", value: label, zone: "YELLOW" });
+    }
+  }
+  const reds = findings.filter(f => f.zone === "RED").length;
+  const yellows = findings.filter(f => f.zone === "YELLOW").length;
+  const triggered = reds >= 1 || yellows >= 2;
+  const level = triggered ? "TRIGGER" : yellows === 1 ? "WATCH" : "NORMAL";
+  const advice = triggered
+    ? "MEOWS trigger: urgent obstetric review"
+    : yellows === 1 ? "One yellow: repeat observations and watch closely" : "No trigger";
+  return { reds, yellows, findings, triggered, recorded, level, advice };
+}
+
+// ── Fertility clinic ────────────────────────────────────────────────────────────
+// Couple work-up, semen analysis against WHO 2021 reference limits, cycle tracking
+// with follicle scans (trigger readiness, multiple-pregnancy and OHSS risk).
+
+export const FERTILITY_DIAGNOSES = ["Ovulatory (e.g. PCOS)", "Tubal factor", "Male factor", "Uterine (fibroids, adhesions)", "Endometriosis", "Diminished ovarian reserve", "Unexplained", "Other"] as const;
+export const FERTILITY_CYCLE_TYPES = ["Natural / timed intercourse", "Ovulation induction", "IUI", "IVF", "ICSI", "Frozen embryo transfer"] as const;
+export const FERTILITY_OUTCOMES = ["Negative pregnancy test", "Biochemical pregnancy", "Clinical pregnancy", "Miscarriage", "Ectopic pregnancy", "Cycle cancelled"] as const;
+export const isIvfCycle = (t: string | null | undefined) => t === "IVF" || t === "ICSI";
+
+/** WHO laboratory manual, 6th edition (2021): lower reference limits (5th centiles). */
+export const WHO_2021_SEMEN = { volumeMl: 1.4, concentration: 16, totalCount: 39, totalMotility: 42, progressive: 30, vitality: 54, normalForms: 4, ph: 7.2 } as const;
+
+export interface SemenInput {
+  volumeMl?: number | null; concentrationMPerMl?: number | null; totalMotilityPct?: number | null; progressivePct?: number | null;
+  morphologyNormalPct?: number | null; vitalityPct?: number | null; ph?: number | null; wbcMPerMl?: number | null;
+}
+
+/** Total count, findings below WHO 2021 limits and the descriptive diagnosis. */
+export function classifySemen(s: SemenInput) {
+  const L = WHO_2021_SEMEN;
+  const totalCount = s.volumeMl != null && s.concentrationMPerMl != null ? Math.round(s.volumeMl * s.concentrationMPerMl * 10) / 10 : null;
+  const findings: string[] = [];
+  if (s.concentrationMPerMl === 0) {
+    return { totalCount: 0, findings: ["No sperm seen"], terms: ["Azoospermia"], diagnosis: "Azoospermia", normal: false, leukocytospermia: (s.wbcMPerMl ?? 0) > 1 };
+  }
+  const low = (v: number | null | undefined, lim: number) => v != null && v < lim;
+  if (low(s.volumeMl, L.volumeMl)) findings.push(`Volume ${s.volumeMl} ml (< ${L.volumeMl})`);
+  const oligo = low(s.concentrationMPerMl, L.concentration) || low(totalCount, L.totalCount);
+  if (low(s.concentrationMPerMl, L.concentration)) findings.push(`Concentration ${s.concentrationMPerMl} M/ml (< ${L.concentration})`);
+  if (low(totalCount, L.totalCount)) findings.push(`Total count ${totalCount} M (< ${L.totalCount})`);
+  const astheno = low(s.progressivePct, L.progressive) || low(s.totalMotilityPct, L.totalMotility);
+  if (low(s.progressivePct, L.progressive)) findings.push(`Progressive motility ${s.progressivePct}% (< ${L.progressive})`);
+  if (low(s.totalMotilityPct, L.totalMotility)) findings.push(`Total motility ${s.totalMotilityPct}% (< ${L.totalMotility})`);
+  const terato = low(s.morphologyNormalPct, L.normalForms);
+  if (terato) findings.push(`Normal forms ${s.morphologyNormalPct}% (< ${L.normalForms})`);
+  if (low(s.vitalityPct, L.vitality)) findings.push(`Vitality ${s.vitalityPct}% (< ${L.vitality})`);
+  if (low(s.ph, L.ph)) findings.push(`pH ${s.ph} (< ${L.ph})`);
+  const leukocytospermia = s.wbcMPerMl != null && s.wbcMPerMl > 1;
+  if (leukocytospermia) findings.push(`Leukocytes ${s.wbcMPerMl} M/ml (> 1)`);
+  const terms: string[] = [];
+  if (s.concentrationMPerMl != null && s.concentrationMPerMl < 5) terms.push("Severe oligozoospermia");
+  else if (oligo) terms.push("Oligozoospermia");
+  if (astheno) terms.push("Asthenozoospermia");
+  if (terato) terms.push("Teratozoospermia");
+  const assessed = [s.concentrationMPerMl, s.progressivePct ?? s.totalMotilityPct, s.morphologyNormalPct].every((v) => v != null);
+  const diagnosis = terms.length ? (terms.length === 3 && !terms[0].startsWith("Severe") ? "Oligoasthenoteratozoospermia (OAT)" : terms.join(" + ")) : assessed ? "Normozoospermia" : "Incomplete analysis";
+  return { totalCount, findings, terms, diagnosis, normal: terms.length === 0 && assessed && findings.length === 0, leukocytospermia };
+}
+
+/**
+ * One follicle-tracking scan: count and leading follicle, trigger readiness and risk.
+ * OI / IUI: trigger when the lead follicle is ≥ 18 mm; > 3 follicles ≥ 14 mm risks
+ * multiples. IVF / ICSI: trigger when ≥ 3 follicles are ≥ 17 mm; ≥ 20 follicles ≥ 10 mm
+ * (or ≥ 25 in total) flags OHSS risk.
+ */
+export function follicleSummary(right: number[] | null | undefined, left: number[] | null | undefined, cycleType: string | null | undefined, endometriumMm?: number | null) {
+  const all = [...(right || []), ...(left || [])].filter((x) => typeof x === "number" && x > 0 && x < 60).sort((a, b) => b - a);
+  const lead = all[0] ?? null;
+  const atLeast = (mm: number) => all.filter((x) => x >= mm).length;
+  const ivf = isIvfCycle(cycleType);
+  const notes: { level: "INFO" | "WATCH" | "URGENT"; text: string }[] = [];
+  let triggerReady = false;
+  if (ivf) {
+    triggerReady = atLeast(17) >= 3;
+    if (triggerReady) notes.push({ level: "INFO", text: `${atLeast(17)} follicles ≥ 17 mm — consider trigger` });
+    if (atLeast(10) >= 20 || all.length >= 25) notes.push({ level: "URGENT", text: `${atLeast(10)} follicles ≥ 10 mm — high OHSS risk (consider agonist trigger / freeze-all)` });
+  } else if (cycleType) {
+    triggerReady = lead != null && lead >= 18;
+    if (triggerReady) notes.push({ level: "INFO", text: `Lead follicle ${lead} mm — consider trigger` });
+    if (atLeast(14) > 3) notes.push({ level: "URGENT", text: `${atLeast(14)} follicles ≥ 14 mm — risk of multiple pregnancy (consider cancelling or converting)` });
+    else if (atLeast(14) >= 2) notes.push({ level: "WATCH", text: `${atLeast(14)} follicles ≥ 14 mm — risk of twins${atLeast(14) === 3 ? " or triplets" : ""}; counsel` });
+  }
+  if (endometriumMm != null && endometriumMm < 7 && (triggerReady || lead != null && lead >= 14)) notes.push({ level: "WATCH", text: `Thin endometrium ${endometriumMm} mm` });
+  return { count: all.length, lead, atLeast10: atLeast(10), atLeast14: atLeast(14), atLeast17: atLeast(17), triggerReady, notes };
+}
+
+/** Parses follicle sizes typed as "18, 16 14" → [18, 16, 14]. */
+export function parseFollicles(text: string | null | undefined): number[] {
+  if (!text) return [];
+  return String(text).split(/[\s,;/]+/).map((x) => Number(x)).filter((x) => !isNaN(x) && x > 0 && x < 60).map((x) => Math.round(x * 10) / 10);
+}
+
+// ── ENT ─────────────────────────────────────────────────────────────────────────
+// Structured ENT examination, pure-tone audiometry with the WHO 2021 hearing
+// grades, tympanometry, and ENT clinic procedures.
+
+export const AUDIO_FREQUENCIES = [250, 500, 1000, 2000, 4000, 8000] as const;
+export const TYMPANOGRAM_TYPES = ["A", "As", "Ad", "B", "C"] as const;
+export const ENT_PROCEDURES = [
+  "Microsuction / aural toilet", "Ear syringing", "Foreign body removal — ear", "Foreign body removal — nose", "Foreign body removal — throat",
+  "Nasal packing (epistaxis)", "Nasal cautery (epistaxis)", "Myringotomy / grommet insertion", "Incision and drainage — peritonsillar abscess",
+  "Nasal endoscopy", "Flexible laryngoscopy", "Biopsy", "Other",
+] as const;
+
+/** WHO World Report on Hearing (2021) grades by better-ear 4-frequency average (0.5, 1, 2, 4 kHz). */
+export function hearingGrade(pta: number | null): string | null {
+  if (pta == null) return null;
+  if (pta < 20) return "Normal";
+  if (pta < 35) return "Mild";
+  if (pta < 50) return "Moderate";
+  if (pta < 65) return "Moderately severe";
+  if (pta < 80) return "Severe";
+  if (pta < 95) return "Profound";
+  return "Complete";
+}
+
+type Thresholds = Partial<Record<(typeof AUDIO_FREQUENCIES)[number] | string, number | null>>;
+const at = (t: Thresholds | null | undefined, f: number) => { const v = t?.[f] ?? t?.[String(f)]; return v == null || isNaN(Number(v)) ? null : Number(v); };
+
+/** Average of 0.5, 1, 2 and 4 kHz; null unless all four are present. */
+export function pureToneAverage(t: Thresholds | null | undefined): number | null {
+  const v = [500, 1000, 2000, 4000].map((f) => at(t, f));
+  if (v.some((x) => x == null)) return null;
+  return Math.round(((v as number[]).reduce((a, b) => a + b, 0) / 4) * 10) / 10;
+}
+
+/** One ear: PTA, WHO grade and type (conductive when the mean air–bone gap ≥ 15 dB; mixed if bone is also > 20). */
+export function analyseEar(air: Thresholds | null | undefined, bone: Thresholds | null | undefined) {
+  const pta = pureToneAverage(air);
+  const grade = hearingGrade(pta);
+  const gaps = [500, 1000, 2000, 4000].map((f) => { const a = at(air, f), b = at(bone, f); return a != null && b != null ? a - b : null; }).filter((x): x is number => x != null);
+  const meanGap = gaps.length ? Math.round((gaps.reduce((a, b) => a + b, 0) / gaps.length) * 10) / 10 : null;
+  const bonePta = pureToneAverage(bone);
+  let type: string | null = null;
+  if (pta != null) {
+    if (pta < 20) type = meanGap != null && meanGap >= 15 ? "Normal (air–bone gap present)" : "Normal";
+    else if (meanGap == null) type = "Hearing loss (bone conduction not tested)";
+    else if (meanGap >= 15) type = bonePta != null && bonePta > 20 ? "Mixed" : "Conductive";
+    else type = "Sensorineural";
+  }
+  return { pta, grade, meanAirBoneGap: meanGap, type };
+}
+
+/** Both ears and the better-ear grade used for disability / hearing-aid decisions. */
+export function analyseAudiogram(a: { rightAir?: Thresholds | null; rightBone?: Thresholds | null; leftAir?: Thresholds | null; leftBone?: Thresholds | null }) {
+  const right = analyseEar(a.rightAir, a.rightBone), left = analyseEar(a.leftAir, a.leftBone);
+  const better = right.pta != null && left.pta != null ? Math.min(right.pta, left.pta) : right.pta ?? left.pta;
+  const asymmetric = right.pta != null && left.pta != null && Math.abs(right.pta - left.pta) >= 15;
+  return { right, left, betterEarPta: better, betterEarGrade: hearingGrade(better), asymmetric };
+}

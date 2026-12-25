@@ -45,6 +45,7 @@ jobs:
         run: |
           node --experimental-strip-types cloud/tests/access-policy.mjs
           node --experimental-strip-types cloud/tests/login-throttle.mjs
+          node --experimental-strip-types --test cloud/tests/plan-modules.mjs
           node --experimental-strip-types --test cloud/tests/merchant-connections.mjs cloud/tests/merchant-checkout.mjs cloud/tests/merchant-webhooks.mjs cloud/tests/external-payments.mjs cloud/tests/payment-security.mjs
       - run: npm ci
       - run: node cloud/tests/operator-google.cjs
@@ -957,6 +958,15 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/120_horama_access.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-access.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/123_horama_plan.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/133_meows_avpu.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/134_fertility_ent.sql
+          PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/fertility-ent-isolation.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/135_iv_fluids.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/136_child_growth.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/137_iv_fluid_changes.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/138_consent_capture_settings.sql
+          PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/iv-fluids-isolation.sql
+          PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/consent-capture-settings-isolation.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-plan.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-draft-check-fixtures.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-draft-check-link.sql
@@ -1086,6 +1096,13 @@ jobs:
       - run: npm ci
       - run: npm run build --workspace=packages/emr-backend
       - run: node packages/emr-backend/tests/postnatal.cjs cloud
+      - run: node packages/emr-backend/tests/meows.cjs
+      - run: node packages/emr-backend/tests/wfl.cjs
+      - run: node packages/emr-backend/tests/iv-fluid-changes.cjs
+      - run: node packages/emr-backend/tests/consent-evidence.cjs
+      - run: node packages/emr-backend/tests/consent-cloud-key.cjs
+      - run: node packages/emr-backend/tests/thumbprint-plan.cjs
+      - run: node --experimental-strip-types packages/emr-web/tests/fingerprint-scanners.mjs
       - run: node cloud/tests/access-http.cjs
       - run: node cloud/tests/access-http.cjs enterprise
 

@@ -117,6 +117,48 @@ if(psql("SELECT to_regprocedure('cloud_core.signup_challenge_take(text,text,text
  psql(m128);
  console.log("Installed migration 128 (durable sign-in throttle and sign-up verification)");
 }else console.log("Migration 128 already installed");
+if(psql("SELECT to_regprocedure('cloud_core.horama_plan_tier()') IS NULL")==="t"){
+ const m132=fs.readFileSync("/app/132_horama_plans.sql","utf8");
+ if(!/^-- 132:/.test(m132)||!/COMMIT;\s*$/.test(m132))throw Error("Unexpected migration 132 file");
+ psql(m132);
+ console.log("Installed migration 132 (Basic, Standard and Premium plans)");
+}else console.log("Migration 132 already installed");
+if(psql("SELECT count(*) FROM information_schema.columns WHERE table_schema='cloud_emr' AND table_name IN ('vital_signs','inpatient_vitals') AND column_name='avpu'")!=="2"){
+ const m133=fs.readFileSync("/app/133_meows_avpu.sql","utf8");
+ if(!/^-- 133:/.test(m133)||!/COMMIT;\s*$/.test(m133))throw Error("Unexpected migration 133 file");
+ psql(m133);
+ console.log("Installed migration 133 (MEOWS consciousness)");
+}else console.log("Migration 133 already installed");
+if(psql("SELECT to_regclass('cloud_emr.fertility_couples') IS NULL")==="t"){
+ const m134=fs.readFileSync("/app/134_fertility_ent.sql","utf8");
+ if(!/^-- 134:/.test(m134)||!/COMMIT;\s*$/.test(m134))throw Error("Unexpected migration 134 file");
+ psql(m134);
+ console.log("Installed migration 134 (Fertility clinic and ENT)");
+}else console.log("Migration 134 already installed");
+if(psql("SELECT to_regclass('cloud_emr.iv_fluid_administrations') IS NULL")==="t"){
+ const m135=fs.readFileSync("/app/135_iv_fluids.sql","utf8");
+ if(!/^-- 135:/.test(m135)||!/COMMIT;\s*$/.test(m135))throw Error("Unexpected migration 135 file");
+ psql(m135);
+ console.log("Installed migration 135 (IV fluid tracking)");
+}else console.log("Migration 135 already installed");
+if(psql("SELECT count(*) FROM information_schema.columns WHERE table_schema='cloud_emr' AND table_name='inpatient_vitals' AND column_name IN ('weight','height','muac')")!=="3"){
+ const m136=fs.readFileSync("/app/136_child_growth.sql","utf8");
+ if(!/^-- 136:/.test(m136)||!/COMMIT;\s*$/.test(m136))throw Error("Unexpected migration 136 file");
+ psql(m136);
+ console.log("Installed migration 136 (child growth on ward vitals)");
+}else console.log("Migration 136 already installed");
+if(psql("SELECT to_regclass('cloud_emr.iv_fluid_changes') IS NULL")==="t"){
+ const m137=fs.readFileSync("/app/137_iv_fluid_changes.sql","utf8");
+ if(!/^-- 137:/.test(m137)||!/COMMIT;\s*$/.test(m137))throw Error("Unexpected migration 137 file");
+ psql(m137);
+ console.log("Installed migration 137 (IV fluid rate log)");
+}else console.log("Migration 137 already installed");
+if(psql("SELECT to_regclass('cloud_emr.consent_capture_settings') IS NULL")==="t"){
+ const m138=fs.readFileSync("/app/138_consent_capture_settings.sql","utf8");
+ if(!/^-- 138:/.test(m138)||!/COMMIT;\s*$/.test(m138))throw Error("Unexpected migration 138 file");
+ psql(m138);
+ console.log("Installed migration 138 (thumbprint consent switch)");
+}else console.log("Migration 138 already installed");
 
 psql(`DO $$BEGIN IF to_regrole('zak_staging_horama') IS NULL THEN
  CREATE ROLE zak_staging_horama LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION IN ROLE zak_horama_api;

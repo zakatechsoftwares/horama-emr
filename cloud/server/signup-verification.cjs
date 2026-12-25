@@ -38,7 +38,7 @@ function signupVerification({ env = process.env, send, now = Date.now, log = con
       () => allowMemory(key, count, duration));
   }
   function put(key, kind, fields, hash) {
-    return store(async () => { await db.$queryRaw`SELECT cloud_core.signup_challenge_put(${key}, ${kind}, ${JSON.stringify(fields)}::jsonb, ${hash ? hash.toString('hex') : null}, 600)`; },
+    return store(async () => { await db.$queryRaw`SELECT cloud_core.signup_challenge_put(${key}, ${kind}, ${JSON.stringify(fields)}::jsonb, ${hash ? hash.toString('hex') : null}, 600)::text AS stored`; },
       () => { pending.set(key, kind === 'REVIEW' ? { fields, until: now() + 10 * minute, review: true } : { fields, hash, left: 5, until: now() + 10 * minute }); });
   }
   // Returns { fields } once, { incorrect: true } while attempts remain, or { invalid: true }.
@@ -126,7 +126,7 @@ function signupVerification({ env = process.env, send, now = Date.now, log = con
     if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(fields.email) || fields.email.length > 200 ||
         !/^[a-z][a-z0-9-]{2,39}$/.test(fields.slug) || fields.name.length < 3 || fields.name.length > 120 ||
         !fields.first || !fields.last || fields.first.length > 80 || fields.last.length > 80 ||
-        !['DEMO_MONTHLY_V1','DEMO_PLUS_V1'].includes(fields.plan)) return invalid();
+        !['BASIC_V1','STANDARD_V1','PREMIUM_V1'].includes(fields.plan)) return invalid();
     const mailbox = digest(fields.email).toString('hex');
     if (!await allow('source:' + address, 10, 60 * minute) ||
         !await allow('cooldown:' + mailbox, 1, minute) ||

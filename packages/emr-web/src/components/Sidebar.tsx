@@ -7,6 +7,7 @@ import { useUIStore } from "@/store/uiStore";
 import { UserRole } from "@emr/shared";
 import { ChangePasswordModal } from "./ChangePasswordModal";
 import { hospitalName, hospitalLogo } from "@/lib/hospital";
+import { menuTier, usePlan } from "@/lib/planModules";
 
 interface NavItem {
   label: string;
@@ -168,6 +169,7 @@ export function Sidebar() {
     window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 769px)").matches;
   const pathname = usePathname();
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const plan = usePlan();
 
   if (!user) return null;
   let navItems = user ? [...NAV_BY_ROLE[user.role]] : [];
@@ -192,6 +194,9 @@ export function Sidebar() {
     navItems.push({ label: "Handovers", href: "/staff/handovers", icon: "📋" });
     navItems.push({ label: "Incidents", href: "/staff/incidents", icon: "🚨" });
   }
+
+  // Zakatech EMR Cloud: hide modules the hospital's plan does not include.
+  navItems = navItems.filter(item => menuTier(item.href) <= plan.tier);
 
   const roleLabel = user ? ROLE_LABEL[user.role] : "";
 

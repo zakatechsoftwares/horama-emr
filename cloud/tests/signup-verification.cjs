@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {selfService} = require('../server/self-service.cjs');
 const origin = 'https://hospital.example.invalid';
-const fields = {name:'Fictional Hospital',slug:'fictional-hospital',first:'Ada',last:'Pilot',email:'Ada@example.invalid',plan:'DEMO_MONTHLY_V1'};
+const fields = {name:'Fictional Hospital',slug:'fictional-hospital',first:'Ada',last:'Pilot',email:'Ada@example.invalid',plan:'STANDARD_V1'};
 function fixture(fail=false) {
   let clock=0;
   const mail=[], writes=[], events=[];

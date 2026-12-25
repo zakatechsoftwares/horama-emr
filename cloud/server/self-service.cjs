@@ -65,8 +65,8 @@ function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=consol
   '<label>Hospital code (used in your sign-in link)<input name="slug" pattern="[a-z][a-z0-9-]{2,39}" required placeholder="demo-hospital"></label>'+
   '<label>Administrator first name<input name="first" required maxlength="80"></label><label>Administrator last name<input name="last" required maxlength="80"></label>'+
   '<label>Administrator email<input name="email" type="email" required maxlength="200"></label>'+
-  '<label>Monthly plan<select name="plan"><option value="DEMO_MONTHLY_V1">Demo · ₦1,200 a month</option><option value="DEMO_PLUS_V1">Demo Plus · ₦2,500 a month</option></select></label>'+
-  '<p>After the free trial, a one-time setup fee keeps your hospital fully active; monthly billing follows.</p><button>Email my verification code</button></form>';
+  '<label>Plan<select name="plan"><option value="BASIC_V1">Basic · outpatient clinic · ₦100,000 a month</option><option value="STANDARD_V1" selected>Standard · whole hospital · ₦150,000 a month</option><option value="PREMIUM_V1">Premium · + theatre, duty roster, payroll · ₦200,000 a month</option></select></label>'+
+  '<p>Your 14-day free trial includes your plan\'s modules. When it ends, a one-time setup fee keeps your hospital fully active (Basic ₦300,000, Standard ₦400,000, Premium ₦500,000), then monthly billing follows. You can change plan later from your hospital\'s settings.</p><button>Email my verification code</button></form>';
 
  async function handle(req,page){
   const url=new URL(req.url),path=url.pathname,post=req.method==='POST';

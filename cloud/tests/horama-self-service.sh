@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Self-service sign-up, payments, trial guards and operator responsibility (staging migrations 121, 122, 125).
+# Self-service sign-up, payments, trial guards and operator responsibility (staging migrations 121, 122, 125, 128, 132).
 # Disposable CI PostgreSQL only: run as the last isolation step, after every other test has used the database.
 set -euo pipefail
 [[ "${CLOUD_DISPOSABLE_CI:-}" == true ]]
@@ -99,3 +99,25 @@ has "$(ops "SELECT cloud_core.signup_challenge_take('$K','CODE','$RIGHT')")" inv
 has "$(ops "SELECT count(*) FROM cloud_core.signup_challenges")" 'permission denied' 'operator cannot read challenges directly'
 [[ "$(ci -c "SELECT bool_and(relrowsecurity AND relforcerowsecurity) FROM pg_class WHERE oid IN ('cloud_core.login_throttle'::regclass,'cloud_core.signup_limits'::regclass,'cloud_core.signup_challenges'::regclass)")" == t ]] || fail 'RLS forced on new tables'
 echo "PASS: durable sign-in throttle and sign-up verification (migration 128)"
+
+# Migration 132: Basic, Standard and Premium plans, per-plan setup fees, module tiers.
+ci -f staging-qa/132_horama_plans.sql
+plan(){ ops "SELECT cloud_core.horama_signup('$1','$2','$3','$4','Ada','Okafor',false)"; }
+has "$(plan 'CI Demo Plan Clinic' ci-demo-plan ci.demo@example.org DEMO_MONTHLY_V1)" 'Invalid sign-up' 'old test plans no longer offered at sign-up'
+has "$(plan 'CI Basic Clinic' ci-basic ci.basic@example.org BASIC_V1)" '"slug": "ci-basic"' 'Basic sign-up'
+HB=$(hid ci-basic)
+has "$(api "$HB" "SELECT cloud_core.horama_plan_tier()")" '"tier": 1' 'Basic is tier 1'
+has "$(api "$H" "SELECT cloud_core.horama_plan_tier()")" '"tier": 3' 'earlier test plan keeps every module'
+SB=$(ci -c "SELECT staff_id FROM cloud_core.staff_links k JOIN cloud_core.hospitals h ON h.id=k.hospital_id WHERE h.slug='ci-basic' LIMIT 1")
+OPTS=$(api "$HB" "SELECT jsonb_agg(e->>'code' ORDER BY e->>'code') FROM jsonb_array_elements(cloud_core.horama_plan('$SB')->'plans') e")
+[[ "$OPTS" == '["BASIC_V1", "PREMIUM_V1", "STANDARD_V1"]' ]] || fail "in-app choice offers only the three plans — got $OPTS"
+has "$(api "$HB" "SELECT cloud_core.horama_plan('$SB','DEMO_PLUS_V1')")" 'Unavailable plan' 'cheap test plan cannot be chosen'
+has "$(api "$HB" "SELECT cloud_core.horama_plan('$SB','STANDARD_V1')->>'selection'")" STANDARD_V1 'upgrade chosen during trial'
+has "$(api "$HB" "SELECT cloud_core.horama_plan_tier()")" '"tier": 2' 'trial follows the chosen plan'
+[[ "$(api "$HB" "SELECT cloud_core.horama_pay_link()->>'amountKobo'")" == 40000000 ]] || fail 'setup fee follows the chosen plan (Standard ₦400,000)'
+has "$(plan 'Zenith Premium Hospital' ci-premium admin@zenith-premium-ci.org PREMIUM_V1)" '"slug": "ci-premium"' 'Premium sign-up'
+HP=$(hid ci-premium)
+[[ "$(api "$HP" "SELECT cloud_core.horama_pay_link()->>'amountKobo'")" == 50000000 ]] || fail 'Premium setup fee ₦500,000'
+has "$(api "$HP" "SELECT count(*) FROM cloud_core.horama_plan_terms")" 'permission denied' 'hospital login cannot read plan terms'
+[[ "$(ci -c "SELECT string_agg(code||'='||monthly_kobo,',' ORDER BY code) FROM cloud_core.platform_plan_versions WHERE family IN ('BASIC','STANDARD','PREMIUM')")" == 'BASIC_V1=10000000,PREMIUM_V1=20000000,STANDARD_V1=15000000' ]] || fail 'monthly prices'
+echo "PASS: Basic, Standard and Premium plans with per-plan setup fees and tiers (migration 132)"
