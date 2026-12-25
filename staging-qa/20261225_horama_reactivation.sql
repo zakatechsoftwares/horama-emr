@@ -6,6 +6,9 @@
 BEGIN;
 DO $$ BEGIN
  IF current_database() NOT IN ('zakatech_cloud_staging','zakatech_cloud_ci') THEN RAISE EXCEPTION 'Staging or CI database only'; END IF;
+ IF to_regprocedure('cloud_core.horama_administration(text,text,text,text,boolean)') IS NULL
+ OR NOT EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='cloud_core.hospital_export_events'::regclass AND polname='native_admin_export') THEN
+  RAISE EXCEPTION 'Install reviewed native administration migration 124 before reactivation'; END IF;
 END $$;
 SET LOCAL ROLE zak_cloud_owner;
 

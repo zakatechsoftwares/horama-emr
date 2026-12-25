@@ -123,6 +123,11 @@ has "$(api "$HP" "SELECT count(*) FROM cloud_core.horama_plan_terms")" 'permissi
 echo "PASS: Basic, Standard and Premium plans with per-plan setup fees and tiers (migration 132)"
 
 # Post-grace reactivation. Synthetic fixtures and fake provider references only.
+# The native administrative export projection is present on staging, but this disposable
+# final-step fixture may lack 124. Install the existing reviewed dependency, not wider grants.
+if [[ "$(ci -c "SELECT to_regprocedure('cloud_core.horama_administration(text,text,text,text,boolean)') IS NULL")" == t ]]; then
+ ci -f cloud/sql/124_horama_administration.sql
+fi
 ci -f staging-qa/20261225_horama_reactivation.sql
 # Existing paid hospital missed three months and the renewal scheduler never ran.
 # Shift the existing paid invoice and subscription together (disposable CI only).
