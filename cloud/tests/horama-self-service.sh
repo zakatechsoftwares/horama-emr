@@ -174,6 +174,11 @@ has "$(ops "SELECT cloud_core.horama_pay_settle('$R2','MNFY|CI|$R2',120000)")" '
 [[ "$(ops "SELECT cloud_core.platform_subscription_metrics($OX)->>'invoicedKobo'")" == "$BILLED" ]] || fail 'historical superseded amount not double billed'
 [[ "$(ops "SELECT cloud_core.platform_subscription_metrics($OX)->>'attestedReceiptsKobo'")" == "$((COLLECTED+120000))" ]] || fail 'only paid replacement recognised'
 [[ "$(ops "SELECT cloud_core.read_subscription_status($OX,'$H')->>'unpaidKobo'")" == 0 ]] || fail 'superseded invoice not an arrear'
+SH=$(ci -c "SELECT staff_id FROM cloud_core.staff_links WHERE hospital_id='$H' LIMIT 1")
+[[ "$(api "$H" "SELECT cloud_core.horama_plan('$SH')->>'outstanding'")" == false ]] || fail 'superseded not open in plan settings'
+has "$(api "$H" "SELECT cloud_core.horama_administration('$SH','EXPORT',NULL,NULL,false)->'invoices'")" "$NEW" 'export links replacement'
+has "$(ops "SELECT cloud_core.attest_subscription_receipt($OX,'$H','$Q',120000,'CI-OLD','old invoice',gen_random_uuid())")" 'stale invoice requires review' 'manual receipt cannot settle superseded invoice'
+
 has "$(ops "SELECT cloud_core.ops_queue($OX)->'paymentReviews'")" 'DUPLICATE_PAYMENT' 'owner reconciliation queue'
 lacks "$(ops "SELECT cloud_core.ops_queue($OX)->'invoices'")" "$Q" 'superseded quote excluded from open invoices'
 [[ -z "$(api "$H" "SELECT cloud_core.horama_pay_link()")" ]] || fail 'no charge while restarted subscription active'
