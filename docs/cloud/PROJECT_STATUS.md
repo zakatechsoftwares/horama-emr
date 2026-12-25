@@ -1,6 +1,12 @@
 # Zakatech EMR Cloud — Project status
 
-Updated 19 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
+Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
+
+## 25 Dec 2026, late afternoon WAT — ChatGPT/Codex, browser acceptance and owner control candidate
+
+- [PR #204](https://github.com/zakatechsoftwares/horama-emr/pull/204) (branch `codex/cloud-subscription-browser-20261225`, head `5f61a31`), [CI #51814485238](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51814485238): four jobs passed, actual local Next.js browser and compiled Cloud API with restricted disposable CI PostgreSQL. Verified active read/write, seven-day grace read-only (HTTP 402 on writes), post-grace single unchanged quote, local checkout redirect without following it, synthetic pending/short refusal, exact verified fresh Lagos-calendar month, one receipt, retained previous invoice, harmless replay and restored access. Separately verified live staging owner Google/MFA login and displayed fictional reactivation quote. No real provider payment or existing hospital mutation.
+- Owner explicitly approved discretionary **temporary full access** as a complimentary grant without marking invoices paid. [Draft PR #205](https://github.com/zakatechsoftwares/horama-emr/pull/205), branch `codex/cloud-owner-controls-20261225`, head `295f26d`, builds on #204 (do not merge both separately without reconciling). Adds audited suspend/reinstate, renewable grant (1–30 additional days, max 90-day horizon), due/overdue watch, responsible human operator/both permissions, explicit reason, replay and stale-form protection, and no changes to invoices or receipts. Ordinary grace remains read-only unless an owner grants complimentary access; suspension overrides the grant. Local dashboard/access-policy and syntax tests passed; [CI #51817087173](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51817087173) started; consult PR for current result. No staging or Enterprise change. Migration is explicit Cloud staging/CI only; require full green CI, a current backup/private restored rehearsal and reviewed staging migration before enabling management. Owner controls do not send automated reminders. No real hospital suspensions or grants during acceptance.
+- PR #201 reactivation was merged and deployed as recorded in the immediately following handover entry. Outdated “not implemented” entries below are historical; use that deployment evidence plus #204. Follow Cloud-only staging safety. Read `cloud/platform-owner-controls.md` on #205 for operational details.
 
 ## 25 Dec 2026, afternoon — ChatGPT/Codex, post-grace reactivation draft
 
