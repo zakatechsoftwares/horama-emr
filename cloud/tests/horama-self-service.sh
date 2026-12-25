@@ -158,7 +158,13 @@ R2=$(ops "SELECT cloud_core.horama_pay_prepare('$RT')->>'reference'")
 ops "SELECT cloud_core.horama_pay_confirm('$RT','$R2','MNFY|CI|$R2','https://sandbox.sdk.monnify.com/checkout/ci')" >/dev/null
 has "$(ops "SELECT cloud_core.horama_pay_settle('$R1','MNFY|CI|$R1',119999)")" 'Exact payment' 'wrong amount cannot reactivate'
 [[ "$(api "$H" "SELECT cloud_core.horama_access(false)->>'status'")" == PAST_DUE ]] || fail 'pending payment never activates'
-has "$(ops "SELECT cloud_core.horama_pay_settle('$R1','MNFY|CI|$R1',120000)")" '"reactivation": true' 'restart on verified payment'
+tmp=$(mktemp -d)
+ops "SELECT cloud_core.horama_pay_settle('$R1','MNFY|CI|$R1',120000)" >"$tmp/first" & P1=$!
+ops "SELECT cloud_core.horama_pay_settle('$R1','MNFY|CI|$R1',120000)" >"$tmp/second" & P2=$!
+wait "$P1"; wait "$P2"
+BOTH=$(cat "$tmp/first" "$tmp/second"); rm -rf "$tmp"
+has "$BOTH" '"reactivation": true' 'one concurrent verification restarts'
+has "$BOTH" '"alreadyPaid": true' 'other concurrent verification replays'
 NEW=$(ci -c "SELECT superseded_by FROM cloud_core.subscription_invoices WHERE id='$Q'")
 [[ -n "$NEW" && "$Q" != "$NEW" ]] || fail 'original invoice retained and linked to replacement'
 [[ "$(ci -c "SELECT count(*) FROM cloud_core.subscription_receipts WHERE invoice_id='$Q'")" == 0 ]] || fail 'expired invoice never receipted'
@@ -185,11 +191,17 @@ lacks "$(ops "SELECT cloud_core.ops_queue($OX)->'invoices'")" "$Q" 'superseded q
 # First monthly invoice after one-time setup, exact grace boundary exceeded.
 SET=$(api "$HB" "SELECT cloud_core.horama_pay_link()->>'token'")
 has "$(pay "$SET" 40000000)" '"settled": true' 'setup payment once'
-ci -c "UPDATE cloud_core.subscription_invoices SET period_start=now()-interval '168 hours',period_end=now()+interval '23 days' WHERE hospital_id='$HB'" >/dev/null
+ci -c "UPDATE cloud_core.subscription_invoices SET period_start=now()-interval '167 hours',period_end=now()+interval '23 days' WHERE hospital_id='$HB'" >/dev/null
 FIRST=$(api "$HB" "SELECT cloud_core.horama_pay_link()->>'token'")
+[[ "$(api "$HB" "SELECT cloud_core.horama_pay_link()->>'reactivation'")" == false ]] || fail 'checkout initiated within grace'
+FR=$(ops "SELECT cloud_core.horama_pay_prepare('$FIRST')->>'reference'")
+ops "SELECT cloud_core.horama_pay_confirm('$FIRST','$FR','MNFY|CI|$FR','https://sandbox.sdk.monnify.com/checkout/ci')" >/dev/null
+# Simulate crossing cutoff while provider checkout remains open.
+ci -c "UPDATE cloud_core.subscription_invoices SET period_start=now()-interval '168 hours' WHERE hospital_id='$HB'" >/dev/null
 [[ "$(api "$HB" "SELECT cloud_core.horama_pay_link()->>'reactivation'")" == true ]] || fail 'at exact grace cutoff restart first month'
+[[ "$(api "$HB" "SELECT cloud_core.horama_pay_link()->>'token'")" == "$FIRST" ]] || fail 'same quote across cutoff'
 [[ "$(api "$HB" "SELECT cloud_core.horama_pay_link()->>'amountKobo'")" == 15000000 ]] || fail 'first reactivation monthly price not setup fee'
-has "$(pay "$FIRST" 15000000)" '"reactivation": true' 'first monthly invoice restarts'
+has "$(ops "SELECT cloud_core.horama_pay_settle('$FR','MNFY|CI|$FR',15000000)")" '"reactivation": true' 'checkout verified after cutoff starts fresh first month'
 [[ "$(ci -c "SELECT count(*) FROM cloud_core.horama_charges WHERE hospital_id='$HB' AND kind='SETUP' AND paid_at IS NOT NULL")" == 1 ]] || fail 'setup fee not charged twice'
 # Within grace: contiguous period preserved. Use the same paid fictional hospital with adjusted test clock rows.
 ci -c "UPDATE cloud_core.subscription_invoices SET period_start=now()-interval '1 month 1 day',period_end=now()-interval '1 day' WHERE id='$NEW'; UPDATE cloud_core.subscriptions SET period_start=now()-interval '1 month 1 day',period_end=now()-interval '1 day' WHERE hospital_id='$H'" >/dev/null

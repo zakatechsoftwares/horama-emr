@@ -27,6 +27,11 @@ CREATE POLICY restart_quote_insert ON cloud_core.subscription_invoices FOR INSER
  AND EXISTS(SELECT 1 FROM cloud_core.platform_plan_versions v JOIN cloud_core.plans p ON p.code=v.code
    WHERE v.code=subscription_invoices.plan_code AND p.active AND p.monthly_minor_units=v.monthly_kobo
    AND v.monthly_kobo=subscription_invoices.amount_kobo));
+-- Serialize verified activation with an operator's facility-state update.
+-- The policy is for a row lock only; it authorizes no new hospital writes.
+CREATE POLICY restart_hospital_lock ON cloud_core.hospitals FOR UPDATE TO zak_cloud_owner
+ USING(session_user='zak_ops_provision' AND current_setting('zakatech.view',true)='horama-pay')
+ WITH CHECK(false);
 CREATE POLICY restart_supersede ON cloud_core.subscription_invoices FOR UPDATE TO zak_cloud_owner
  USING(session_user='zak_ops_provision' AND current_setting('zakatech.view',true)='horama-pay' AND superseded_by IS NULL)
  WITH CHECK(session_user='zak_ops_provision' AND current_setting('zakatech.view',true)='horama-pay' AND superseded_by IS NOT NULL);
@@ -199,7 +204,7 @@ CREATE OR REPLACE FUNCTION cloud_core.horama_pay_settle(r text,tr text,amount bi
  LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
 DECLARE prior text:=current_setting('zakatech.view',true); auto uuid:=cloud_core.horama_automation(); sid uuid;
  c cloud_core.horama_charges%ROWTYPE; i cloud_core.subscription_invoices%ROWTYPE; s cloud_core.subscriptions%ROWTYPE;
- plan text; price bigint; trial int; created timestamptz; starts timestamptz; ends timestamptz; d date; verified_at timestamptz; why text; replacement uuid;
+ plan text; price bigint; trial int; created timestamptz; starts timestamptz; ends timestamptz; d date; verified_at timestamptz; why text; replacement uuid; facility_state text;
 BEGIN
  IF session_user<>'zak_ops_provision' OR current_database() NOT IN ('zakatech_cloud_staging','zakatech_cloud_ci') THEN RAISE EXCEPTION 'Restricted' USING ERRCODE='42501';END IF;
  PERFORM set_config('zakatech.view','horama-pay',true);
@@ -208,6 +213,7 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'Exact payment identity and amount required' USING ERRCODE='23505';END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended('cloud:subscription:'||c.hospital_id::text,0));
  SELECT * INTO c FROM cloud_core.horama_charges WHERE id=c.id FOR UPDATE;
+ SELECT status INTO facility_state FROM cloud_core.hospitals WHERE id=c.hospital_id FOR SHARE;
  verified_at:=clock_timestamp();
  IF EXISTS(SELECT 1 FROM cloud_core.horama_payment_reviews WHERE reference=r) THEN
   PERFORM set_config('zakatech.view',coalesce(prior,''),true);
@@ -218,7 +224,7 @@ BEGIN
   RETURN jsonb_build_object('settled',false,'alreadyPaid',true,'kind',c.kind,'hospitalId',c.hospital_id);
  END IF;
  IF c.paid_at IS NOT NULL THEN why:='DUPLICATE_PAYMENT';
- ELSIF NOT EXISTS(SELECT 1 FROM cloud_core.hospitals WHERE id=c.hospital_id AND status='ACTIVE') THEN why:='HOSPITAL_INACTIVE';
+ ELSIF facility_state IS DISTINCT FROM 'ACTIVE' THEN why:='HOSPITAL_INACTIVE';
  ELSIF EXISTS(SELECT 1 FROM cloud_core.subscription_receipts WHERE bank_reference=tr) THEN why:='INVOICE_ALREADY_SETTLED';
  ELSIF c.kind='MONTHLY' THEN
   SELECT * INTO i FROM cloud_core.subscription_invoices WHERE id=c.invoice_id;
