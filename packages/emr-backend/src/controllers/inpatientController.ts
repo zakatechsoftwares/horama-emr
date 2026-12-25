@@ -491,10 +491,12 @@ router.get(
             },
             drugItem: { select: { form: true, genericName: true, brandName: true, strength: true } },
             ivFluidAdministrations: {
+              where: { admissionId: admission.id },
               orderBy: { startedAt: "desc" },
               include: {
                 startedBy: { select: { firstName: true, lastName: true } },
                 stoppedBy: { select: { firstName: true, lastName: true } },
+                changes: { orderBy: { changedAt: "asc" }, include: { changedBy: { select: { firstName: true, lastName: true } } } },
               }
             }
           }
@@ -630,35 +632,57 @@ router.post(
   authorize(UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
     const { dropsPerMinute, volumeMl, notes } = req.body;
+    const startRate = dropsPerMinute != null && dropsPerMinute !== "" ? Math.round(Number(dropsPerMinute)) : null;
+    if (startRate != null && !(startRate >= 0 && startRate <= 500)) return res.status(400).json({ error: "Drops per minute should be 0–500" });
+    const volume = volumeMl != null && volumeMl !== "" ? Number(volumeMl) : null;
+    if (volume != null && (!Number.isFinite(volume) || volume <= 0)) return res.status(400).json({ error: "Enter a valid fluid volume" });
 
-    const line = await prisma.prescriptionLine.findUnique({
-      where: { id: req.params.prescriptionLineId as string },
-      select: { status: true },
-    });
-    if (!line) return res.status(404).json({ error: "Prescription line not found" });
-    if (line.status === "PENDING") {
-      return res.status(409).json({ error: "This fluid hasn't been dispensed by pharmacy yet" });
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const admission = await tx.admission.findUnique({
+          where: { id: req.params.id as string }, select: { id: true, patientId: true, encounterId: true, status: true },
+        });
+        if (!admission) return { status: 404, body: { error: "Admission not found" } };
+        if (admission.status === "DISCHARGED") return { status: 409, body: { error: "This patient has been discharged" } };
+        // Match the same admission prescription scope used by the chart.
+        const line = await tx.prescriptionLine.findFirst({
+          where: {
+            id: req.params.prescriptionLineId as string,
+            prescription: {
+              patientId: admission.patientId,
+              OR: [{ encounterId: admission.encounterId }, { encounter: { admissionId: admission.id } }],
+              encounter: { status: { not: "DRAFT" } },
+            },
+          },
+          select: { status: true },
+        });
+        if (!line) return { status: 404, body: { error: "Prescription line not found for this admission" } };
+        if (line.status === "PENDING") return { status: 409, body: { error: "This fluid hasn't been dispensed by pharmacy yet" } };
+        if (line.status === "CANCELLED") return { status: 409, body: { error: "This fluid has been discontinued" } };
+        const startedAt = new Date();
+        const admin = await tx.ivFluidAdministration.create({
+          data: {
+            admissionId: admission.id,
+            prescriptionLineId: req.params.prescriptionLineId as string,
+            startedAt, startedById: req.user!.id,
+            dropsPerMinute: startRate,
+            volumeMl: volume,
+            notes: notes || null,
+            changes: { create: { action: "START", toDropsPerMinute: startRate, changedAt: startedAt, changedById: req.user!.id } },
+          },
+          include: {
+            startedBy: { select: { firstName: true, lastName: true } },
+            stoppedBy: { select: { firstName: true, lastName: true } },
+          },
+        });
+        return { status: 201, body: admin };
+      }, { isolationLevel: "Serializable" });
+      return res.status(result.status).json(result.body);
+    } catch (err: any) {
+      if (err?.code === "P2034") return res.status(409).json({ error: "Another staff member updated this chart. Refresh and review before retrying." });
+      console.error("IV fluid start failed:", err?.code || "unknown");
+      return res.status(500).json({ error: "Could not start IV fluid" });
     }
-    if (line.status === "CANCELLED") {
-      return res.status(409).json({ error: "This fluid has been discontinued" });
-    }
-
-    const admin = await prisma.ivFluidAdministration.create({
-      data: {
-        admissionId: req.params.id as string,
-        prescriptionLineId: req.params.prescriptionLineId as string,
-        startedById: req.user!.id,
-        dropsPerMinute: dropsPerMinute != null && dropsPerMinute !== "" ? Number(dropsPerMinute) : null,
-        volumeMl: volumeMl != null && volumeMl !== "" ? Number(volumeMl) : null,
-        notes: notes || null,
-      },
-      include: {
-        startedBy: { select: { firstName: true, lastName: true } },
-        stoppedBy: { select: { firstName: true, lastName: true } },
-      }
-    });
-
-    return res.status(201).json(admin);
   }
 );
 
@@ -667,27 +691,51 @@ router.patch(
   "/iv-fluids/:id",
   authorize(UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
-    const { dropsPerMinute, volumeMl, stop, notes } = req.body;
+    const { dropsPerMinute, volumeMl, stop, notes, reason } = req.body;
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const existing = await tx.ivFluidAdministration.findUnique({ where: { id: req.params.id as string } });
+        if (!existing) return { status: 404, body: { error: "IV fluid record not found" } };
+        if (existing.stoppedAt) return { status: 409, body: { error: "This infusion has already finished" } };
 
-    const existing = await prisma.ivFluidAdministration.findUnique({ where: { id: req.params.id as string } });
-    if (!existing) return res.status(404).json({ error: "IV fluid record not found" });
-    if (existing.stoppedAt) return res.status(409).json({ error: "This infusion has already finished" });
-
-    const updated = await prisma.ivFluidAdministration.update({
-      where: { id: req.params.id as string },
-      data: {
-        dropsPerMinute: dropsPerMinute != null && dropsPerMinute !== "" ? Number(dropsPerMinute) : existing.dropsPerMinute,
-        volumeMl: volumeMl != null && volumeMl !== "" ? Number(volumeMl) : existing.volumeMl,
-        notes: notes !== undefined ? notes : existing.notes,
-        ...(stop ? { stoppedAt: new Date(), stoppedById: req.user!.id } : {}),
-      },
-      include: {
-        startedBy: { select: { firstName: true, lastName: true } },
-        stoppedBy: { select: { firstName: true, lastName: true } },
-      }
-    });
-
-    return res.json(updated);
+        // Read and write within the same serializable transaction: the historical
+        // previous rate must be from the same state that was actually changed.
+        const now = new Date();
+        const fromRate = existing.dropsPerMinute;
+        const newRate = dropsPerMinute != null && dropsPerMinute !== "" ? Math.round(Number(dropsPerMinute)) : fromRate;
+        if (newRate != null && !(newRate >= 0 && newRate <= 500)) return { status: 400, body: { error: "Drops per minute should be 0–500" } };
+        if (stop && newRate !== fromRate) return { status: 400, body: { error: "Record the rate change separately before stopping the fluid" } };
+        const volume = volumeMl != null && volumeMl !== "" ? Number(volumeMl) : existing.volumeMl;
+        if (volumeMl != null && volumeMl !== "" && (!Number.isFinite(volume) || volume! <= 0)) return { status: 400, body: { error: "Enter a valid fluid volume" } };
+        const why = typeof reason === "string" && reason.trim() ? reason.trim() : null;
+        const log = stop
+          ? { action: "STOP", fromDropsPerMinute: fromRate, toDropsPerMinute: 0, reason: why ?? (typeof notes === "string" && notes.trim() ? notes.trim() : null) }
+          : newRate !== fromRate
+            ? { action: "CHANGE", fromDropsPerMinute: fromRate, toDropsPerMinute: newRate, reason: why }
+            : null;
+        if (!stop && !log && (volumeMl == null || volumeMl === "") && notes === undefined) return { status: 400, body: { error: "Enter a new rate" } };
+        const updated = await tx.ivFluidAdministration.update({
+          where: { id: existing.id },
+          data: {
+            dropsPerMinute: newRate,
+            volumeMl: volume,
+            notes: notes !== undefined ? notes : existing.notes,
+            ...(stop ? { stoppedAt: now, stoppedById: req.user!.id } : {}),
+          },
+          include: {
+            startedBy: { select: { firstName: true, lastName: true } },
+            stoppedBy: { select: { firstName: true, lastName: true } },
+          },
+        });
+        if (log) await tx.ivFluidChange.create({ data: { administrationId: existing.id, ...log, changedAt: now, changedById: req.user!.id } });
+        return { status: 200, body: updated };
+      }, { isolationLevel: "Serializable" });
+      return res.status(result.status).json(result.body);
+    } catch (err: any) {
+      if (err?.code === "P2034") return res.status(409).json({ error: "Another staff member updated this chart. Refresh and review before retrying." });
+      console.error("IV fluid update failed:", err?.code || "unknown");
+      return res.status(500).json({ error: "Could not update IV fluid" });
+    }
   }
 );
 

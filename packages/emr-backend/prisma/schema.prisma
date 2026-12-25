@@ -142,6 +142,7 @@ model User {
   bilirubinRecorded                BilirubinMeasurement[] @relation("bilirubinRecordedBy")
   ivFluidsStarted                  IvFluidAdministration[] @relation("ivFluidStartedBy")
   ivFluidsStopped                  IvFluidAdministration[] @relation("ivFluidStoppedBy")
+  ivFluidChanges                   IvFluidChange[]       @relation("ivFluidChangedBy")
 
   @@map("users")
 }
@@ -1158,10 +1159,28 @@ model IvFluidAdministration {
   prescriptionLine   PrescriptionLine @relation(fields: [prescriptionLineId], references: [id])
   startedBy          User             @relation("ivFluidStartedBy", fields: [startedById], references: [id])
   stoppedBy          User?            @relation("ivFluidStoppedBy", fields: [stoppedById], references: [id])
+  changes            IvFluidChange[]
 
   @@index([admissionId])
   @@index([prescriptionLineId])
   @@map("iv_fluid_administrations")
+}
+
+// Every start, drip-rate change and stop of a ward IV fluid bag: old and new rate, when, and who.
+model IvFluidChange {
+  id                 String                 @id @default(uuid())
+  administrationId   String
+  action             String                 // START | CHANGE | STOP
+  fromDropsPerMinute Int?
+  toDropsPerMinute   Int?
+  reason             String?
+  changedAt          DateTime               @default(now())
+  changedById        String
+  administration     IvFluidAdministration  @relation(fields: [administrationId], references: [id], onDelete: Cascade)
+  changedBy          User                   @relation("ivFluidChangedBy", fields: [changedById], references: [id])
+
+  @@index([administrationId, changedAt])
+  @@map("iv_fluid_changes")
 }
 
 model HmoCompany {
