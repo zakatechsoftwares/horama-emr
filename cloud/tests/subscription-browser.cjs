@@ -115,17 +115,6 @@ async function main(){
  let doneUrl="";
  await ctx.route("**/*",async route=>{
   const u=new URL(route.request().url());
-  // Playwright does not invoke routing a second time for a redirected request.
-  // Capture the actual LOCAL checkout response without following its external redirect.
-  // Assert that the gateway generated the expected sandbox URL, then render a fake
-  // checkout at the local request. No browser network call to Monnify is possible.
-  if(u.origin===pay&&/^\/pay\/[a-f0-9]{64}\/checkout$/.test(u.pathname)){
-   const response=await route.fetch({maxRedirects:0});
-   assert.equal(response.status(),303,"actual checkout handler must redirect");
-   assert.equal(response.headers()["location"],"https://sandbox.sdk.monnify.com/checkout/ci");
-   assert.ok(doneUrl.startsWith(pay+"/pay/")&&doneUrl.endsWith("/done"));
-   return route.fulfill({status:200,contentType:"text/html",body:"<!doctype html><h1>Fictional sandbox checkout — no money</h1><a href='"+doneUrl+"'>Return from test checkout</a>"});
-  }
   if([web,api,pay].includes(u.origin))return route.continue();
   return route.abort();
  });
@@ -171,10 +160,24 @@ async function main(){
  console.log("PASS post-grace: read-only continues, one unchanged quote, no arrears");
  await reactivate.click();await page.getByRole("heading",{name:/Pay ₦/}).waitFor();
  await page.getByText("Reactivate for one month starting when payment is verified. No charge for inactive time.",{exact:false}).waitFor();
- doneUrl=page.url().replace(/\/$/,"")+"/done";
- await page.getByRole("link",{name:"Pay with Monnify",exact:true}).click();
- await page.getByRole("heading",{name:"Fictional sandbox checkout — no money"}).waitFor();
- await page.getByRole("link",{name:"Return from test checkout"}).click();
+ // Test the actual checkout link in the browser, but request its local endpoint with redirect disabled.
+ // Provider checkout itself is intentionally not browsed; no real provider network call is made.
+ const payPage=new URL(page.url());
+ assert.equal(payPage.origin,pay);
+ doneUrl=payPage.href.replace(/\/$/,"")+"/done";
+ const checkoutLink=page.getByRole("link",{name:"Pay with Monnify",exact:true});
+ const checkout=new URL(await checkoutLink.getAttribute("href"),payPage);
+ assert.equal(checkout.origin,pay);
+ assert.match(checkout.pathname,/^\/pay\/[a-f0-9]{64}\/checkout$/);
+ const checkoutResponse=await fetch(checkout,{redirect:"manual",signal:AbortSignal.timeout(20000)});
+ if(checkoutResponse.status!==303){
+  const body=await checkoutResponse.text();
+  throw Error("Local checkout response "+checkoutResponse.status+" ("+(body.match(/<h1>([^<]+)<\/h1>/)?.[1]??"no heading")+")");
+ }
+ assert.equal(checkoutResponse.headers.get("location"),"https://sandbox.sdk.monnify.com/checkout/ci");
+ assert.ok(intent,"provider initialization must be called");
+ console.log("PASS actual local checkout handler: correct sandbox redirect, never followed");
+ await page.goto(doneUrl,{waitUntil:"domcontentloaded"});
  await page.getByRole("heading",{name:"Payment not confirmed yet"}).waitFor();assert.equal(state(),"PAST_DUE");assert.equal(receipts(),before);
  providerState="SHORT";await page.reload();await page.getByRole("heading",{name:"Payment not confirmed yet"}).waitFor();assert.equal(state(),"PAST_DUE");assert.equal(receipts(),before);
  console.log("PASS synthetic provider: pending and short payment do not activate or create receipts");
