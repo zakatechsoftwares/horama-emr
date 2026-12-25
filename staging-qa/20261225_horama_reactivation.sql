@@ -290,7 +290,7 @@ BEGIN
  RETURN done;
 END $$;
 
-CREATE OR REPLACE FUNCTION cloud_core.issue_subscription_invoice(p_operator uuid,p_session uuid,p_hospital uuid,p_start date,p_req uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $
+CREATE OR REPLACE FUNCTION cloud_core.issue_subscription_invoice(p_operator uuid,p_session uuid,p_hospital uuid,p_start date,p_req uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
 DECLARE actor uuid:=cloud_core.require_billing_operator(p_operator,p_session); o cloud_core.hospital_onboarding%ROWTYPE; s cloud_core.subscriptions%ROWTYPE; inv cloud_core.subscription_invoices%ROWTYPE; plan text; price bigint; starts timestamptz; ends timestamptz; today date:=(now() AT TIME ZONE 'Africa/Lagos')::date; iid uuid:=gen_random_uuid();
 BEGIN
  IF NOT cloud_core.owned_onboarding(actor,p_hospital) THEN RAISE EXCEPTION 'Hospital not found' USING ERRCODE='P0002';END IF;
@@ -318,9 +318,9 @@ BEGIN
  starts:=CASE WHEN s.hospital_id IS NOT NULL THEN s.period_end ELSE p_start::timestamp AT TIME ZONE 'Africa/Lagos' END;ends:=((starts AT TIME ZONE 'Africa/Lagos')+interval '1 month') AT TIME ZONE 'Africa/Lagos';
  INSERT INTO cloud_core.subscription_invoices(id,hospital_id,plan_code,period_start,period_end,amount_kobo,request_id,operator_id,session_id) VALUES(iid,p_hospital,plan,starts,ends,price,p_req,actor,p_session);
  RETURN jsonb_build_object('id',iid,'amountKobo',price::text,'currency','NGN','periodStart',starts,'periodEnd',ends,'replayed',false,'paymentInitiated',false);
-END $;
+END $$;
 
-CREATE OR REPLACE FUNCTION cloud_core.attest_subscription_receipt(p_operator uuid,p_session uuid,p_hospital uuid,p_invoice uuid,p_amount bigint,p_bank text,p_review text,p_req uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $
+CREATE OR REPLACE FUNCTION cloud_core.attest_subscription_receipt(p_operator uuid,p_session uuid,p_hospital uuid,p_invoice uuid,p_amount bigint,p_bank text,p_review text,p_req uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
 DECLARE actor uuid:=cloud_core.require_billing_operator(p_operator,p_session); i cloud_core.subscription_invoices%ROWTYPE; r cloud_core.subscription_receipts%ROWTYPE; s cloud_core.subscriptions%ROWTYPE; rid uuid:=gen_random_uuid(); today date:=(now() AT TIME ZONE 'Africa/Lagos')::date;
 BEGIN
  IF NOT cloud_core.owned_onboarding(actor,p_hospital) THEN RAISE EXCEPTION 'Hospital not found' USING ERRCODE='P0002';END IF;
@@ -340,7 +340,7 @@ BEGIN
  INSERT INTO cloud_core.subscription_receipts(id,invoice_id,hospital_id,amount_kobo,request_id,bank_reference,review_reference,operator_id,session_id) VALUES(rid,i.id,p_hospital,p_amount,p_req,trim(p_bank),trim(p_review),actor,p_session);
  INSERT INTO cloud_core.subscriptions(hospital_id,plan_code,status,period_start,period_end) VALUES(p_hospital,i.plan_code,'ACTIVE',i.period_start,i.period_end) ON CONFLICT(hospital_id) DO UPDATE SET plan_code=excluded.plan_code,status='ACTIVE',period_start=excluded.period_start,period_end=excluded.period_end,updated_at=now();
  RETURN jsonb_build_object('receiptId',rid,'invoiceId',i.id,'amountKobo',p_amount::text,'replayed',false,'bankVerifiedBySystem',false,'paymentAttested',true,'periodEnd',i.period_end);
-END $;
+END $$;
 
 CREATE OR REPLACE FUNCTION cloud_core.read_subscription_status(p_operator uuid,p_session uuid,p_hospital uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
 DECLARE actor uuid:=cloud_core.require_billing_operator(p_operator,p_session); s cloud_core.subscriptions%ROWTYPE; unpaid numeric;
@@ -493,7 +493,7 @@ BEGIN
 END $$;
 
 -- Preserve the later plan-choice checks and every legacy billing projection.
-CREATE OR REPLACE FUNCTION cloud_core.export_hospital_administration(p_request uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $
+CREATE OR REPLACE FUNCTION cloud_core.export_hospital_administration(p_request uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$
 DECLARE actor uuid:=cloud_core.export_admin_identity(); h uuid:=cloud_core.context_hospital(); profile_data jsonb; settings jsonb; invoices jsonb; receipts jsonb; sub jsonb; hospital jsonb;
 BEGIN
  IF actor IS NULL THEN RAISE EXCEPTION 'Hospital administrator required' USING ERRCODE='42501';END IF;
@@ -508,9 +508,9 @@ BEGIN
  SELECT coalesce(jsonb_agg(jsonb_build_object('receiptId',id,'invoiceId',invoice_id,'amountKobo',amount_kobo::text,'recordedAt',recorded_at) ORDER BY recorded_at,id),'[]'::jsonb) INTO receipts FROM cloud_core.subscription_receipts WHERE hospital_id=h;
  INSERT INTO cloud_core.hospital_export_events(hospital_id,request_id,identity_id,scope) VALUES(h,p_request,actor,'ADMINISTRATIVE_V1');
  RETURN jsonb_build_object('format','ADMINISTRATIVE_V1','exportedAt',clock_timestamp(),'hospital',hospital,'profile',profile_data,'settings',settings,'subscription',sub,'invoices',invoices,'receipts',receipts,'clinicalRecordsIncluded',false,'completeHospitalExport',false);
-END $;
+END $$;
 
-CREATE OR REPLACE FUNCTION cloud_core.read_hospital_admin_portal() RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $
+CREATE OR REPLACE FUNCTION cloud_core.read_hospital_admin_portal() RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core,cloud_emr AS $$
 DECLARE actor uuid:=cloud_core.export_admin_identity();h uuid:=cloud_core.context_hospital(); hospital jsonb; profile jsonb; sub jsonb; staff jsonb; invoices jsonb; unpaid numeric; offboard jsonb; staff_total int; invoice_total int;
 BEGIN
  IF actor IS NULL THEN RAISE EXCEPTION 'Active linked hospital administrator required' USING ERRCODE='42501';END IF;
@@ -528,9 +528,9 @@ BEGIN
  ) q;
  offboard:=cloud_core.read_hospital_offboarding();
  RETURN jsonb_build_object('hospital',hospital,'profile',profile,'subscription',coalesce(sub,jsonb_build_object('status','NOT_STARTED')),'staff',staff,'staffTotal',staff_total,'staffScope','OPERATOR_LINKED_STAFF_EVENTS_ONLY','invoices',invoices,'invoiceTotal',invoice_total,'unpaidKobo',unpaid::text,'offboarding',offboard,'clinicalDataIncluded',false,'bankVerifiedBySystem',false);
-END $;
+END $$;
 
-CREATE OR REPLACE FUNCTION cloud_core.prepare_monnify_sandbox(p_operator uuid,p_session uuid,p_hospital uuid,p_invoice uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $
+CREATE OR REPLACE FUNCTION cloud_core.prepare_monnify_sandbox(p_operator uuid,p_session uuid,p_hospital uuid,p_invoice uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
 DECLARE actor uuid:=cloud_core.require_billing_operator(p_operator,p_session);i cloud_core.subscription_invoices%ROWTYPE;x cloud_core.monnify_sandbox_intents%ROWTYPE;c cloud_core.monnify_sandbox_confirmations%ROWTYPE;
 BEGIN
  IF NOT cloud_core.owned_onboarding(actor,p_hospital) THEN RAISE EXCEPTION 'Hospital not found' USING ERRCODE='P0002';END IF;
@@ -545,10 +545,10 @@ BEGIN
  END IF;
  INSERT INTO cloud_core.monnify_sandbox_intents(invoice_id,hospital_id,amount_kobo,payment_reference,operator_id,session_id) VALUES(i.id,p_hospital,i.amount_kobo,'ZC-SBX-'||gen_random_uuid()::text,actor,p_session) RETURNING * INTO x;
  RETURN jsonb_build_object('invoiceId',i.id,'reference',x.payment_reference,'amountKobo',x.amount_kobo::text,'newIntent',true,'sandbox',true);
-END $;
+END $$;
 
 CREATE OR REPLACE FUNCTION cloud_core.horama_sbx_pending(ref text) RETURNS SETOF jsonb
- LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $
+ LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
  SELECT jsonb_build_object('hospitalId',x.hospital_id,'invoiceId',x.invoice_id,
    'reference',x.payment_reference,'amountKobo',x.amount_kobo::text,'transactionReference',c.transaction_reference)
  FROM cloud_core.monnify_sandbox_intents x
@@ -559,10 +559,10 @@ CREATE OR REPLACE FUNCTION cloud_core.horama_sbx_pending(ref text) RETURNS SETOF
  AND i.superseded_by IS NULL AND i.period_end>now() AND clock_timestamp()<i.period_start+interval '168 hours' AND NOT EXISTS
  (SELECT 1 FROM cloud_core.horama_sandbox_periods p WHERE p.invoice_id=x.invoice_id)
  ORDER BY random() LIMIT 20
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION cloud_core.horama_sbx_paid(h uuid,i uuid,r text,t text,a bigint) RETURNS boolean
- LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
 BEGIN
  IF current_database() NOT IN ('zakatech_cloud_staging','zakatech_cloud_ci')
  OR cloud_core.provision_connection() IS NOT TRUE THEN RETURN false; END IF;
@@ -574,10 +574,10 @@ BEGIN
  AND c.transaction_reference=t AND x.amount_kobo=a
  ON CONFLICT(invoice_id) DO NOTHING;
  RETURN FOUND;
-END $;
+END $$;
 
 CREATE OR REPLACE FUNCTION cloud_core.horama_access(sandbox boolean) RETURNS jsonb
- LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $
+ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,cloud_core AS $$
 DECLARE
  h uuid:=cloud_core.context_hospital(); prior text:=current_setting('zakatech.view',true);
  state text; begins timestamptz; ends timestamptz; test_end timestamptz; created timestamptz; setup timestamptz; self boolean:=false;
@@ -613,6 +613,6 @@ BEGIN
  END IF;
  PERFORM set_config('zakatech.view',coalesce(prior,''),true);
  RETURN jsonb_build_object('status',state,'end',ends,'created',created,'asOf',now(),'setupFeeDue',self AND setup IS NULL AND state='NOT_STARTED');
-END $;
+END $$;
 
 COMMIT;
