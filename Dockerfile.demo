@@ -1,11 +1,31 @@
 FROM node:22-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client && rm -rf /var/lib/apt/lists/*
+# PostgreSQL 18 client tools (pg_dump must not be older than the staging server).
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+ && install -d /usr/share/postgresql-common/pgdg \
+ && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+ && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+ && apt-get update && apt-get install -y --no-install-recommends postgresql-client-18 && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+RUN npm install --no-audit --no-fund --prefix /app bcryptjs@2.4.3
 COPY staging-qa/117_horama_api.sql /app/117_horama_api.sql
 COPY staging-qa/118_horama_admin_setup.sql /app/118_horama_admin_setup.sql
 COPY staging-qa/119_horama_draft_check.sql /app/119_horama_draft_check.sql
 COPY staging-qa/120_horama_access.sql /app/120_horama_access.sql
 COPY staging-qa/121_horama_self_service.sql /app/121_horama_self_service.sql
 COPY staging-qa/122_horama_trial_guards.sql /app/122_horama_trial_guards.sql
+COPY staging-qa/125_horama_stewardship.sql /app/125_horama_stewardship.sql
+COPY staging-qa/128_durable_limits.sql /app/128_durable_limits.sql
+COPY staging-qa/132_horama_plans.sql /app/132_horama_plans.sql
+COPY cloud/sql/133_meows_avpu.sql /app/133_meows_avpu.sql
+COPY cloud/sql/134_fertility_ent.sql /app/134_fertility_ent.sql
+COPY cloud/sql/135_iv_fluids.sql /app/135_iv_fluids.sql
+COPY cloud/sql/136_child_growth.sql /app/136_child_growth.sql
+COPY cloud/sql/137_iv_fluid_changes.sql /app/137_iv_fluid_changes.sql
+COPY cloud/sql/138_consent_capture_settings.sql /app/138_consent_capture_settings.sql
+COPY staging-qa/restore-drill.cjs /app/restore-drill.cjs
+COPY staging-qa/load-test.cjs /app/load-test.cjs
+COPY staging-qa/proxy-check.cjs /app/proxy-check.cjs
+COPY cloud/sql/123_horama_plan.sql /app/123_horama_plan.sql
+COPY cloud/sql/124_horama_administration.sql /app/124_horama_administration.sql
 COPY staging-qa/horama-api-setup.cjs /app/setup.cjs
 CMD ["node","/app/setup.cjs"]

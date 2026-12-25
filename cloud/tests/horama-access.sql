@@ -20,4 +20,24 @@ BEGIN
  IF has_function_privilege(current_user,'cloud_core.horama_sbx_paid(uuid,uuid,text,text,bigint)','EXECUTE')
  THEN RAISE EXCEPTION 'API may not attest payments'; END IF;
 END $$;
+RESET ROLE;
+-- A lapse and subsequent renewal, only in this rollback fixture.
+UPDATE cloud_core.subscriptions SET period_end=now()-interval '168 hours'
+ WHERE hospital_id='21000000-0000-4000-8000-000000000001';
+SET LOCAL ROLE zak_ci_horama;
+DO $$
+BEGIN
+ PERFORM set_config('zakatech.hospital_id','21000000-0000-4000-8000-000000000001',true);
+ IF cloud_core.horama_access(true)->>'status' IS DISTINCT FROM 'PAST_DUE' THEN RAISE EXCEPTION 'Expiry boundary'; END IF;
+END $$;
+RESET ROLE;
+UPDATE cloud_core.subscriptions SET period_start=now(),period_end=now()+interval '30 days'
+ WHERE hospital_id='21000000-0000-4000-8000-000000000001';
+SET LOCAL ROLE zak_ci_horama;
+DO $$
+BEGIN
+ IF cloud_core.horama_access(true)->>'status' IS DISTINCT FROM 'ACTIVE' THEN RAISE EXCEPTION 'Renewed period'; END IF;
+ PERFORM set_config('zakatech.hospital_id','21000000-0000-4000-8000-000000000002',true);
+ IF cloud_core.horama_access(true)->>'status' IS DISTINCT FROM 'NOT_STARTED' THEN RAISE EXCEPTION 'Renewal crossed hospitals'; END IF;
+END $$;
 ROLLBACK;

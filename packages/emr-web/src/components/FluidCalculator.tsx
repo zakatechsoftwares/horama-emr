@@ -9,10 +9,25 @@
 import { useEffect, useState } from "react";
 import { ageParts, deficitMl, dropsPerMinute, maintenanceFluids, whoPlanC } from "@emr/shared";
 
-export function FluidCalculator({ dob, defaultWeightKg, onAddToPlan }: {
+export interface FluidPrescribeLine {
+  drugItemId: string;
+  drugName: string;
+  doseQty: string;
+  doseUnit: string;
+  frequency: string;
+  durationQty: string;
+  durationUnit: string;
+  route: string;
+  planText: string;
+}
+
+export function FluidCalculator({ dob, defaultWeightKg, onAddToPlan, pharmacyDrugs, onPrescribe }: {
   dob: string | null | undefined;
   defaultWeightKg?: number | null;
   onAddToPlan?: (text: string) => void;
+  /** Catalog drugs (from the same list the Drug Prescriptions table uses) — filtered here to IV_FLUID form, for "Prescribe this fluid". */
+  pharmacyDrugs?: any[];
+  onPrescribe?: (line: FluidPrescribeLine) => void;
 }) {
   const age = ageParts(dob);
   const [weight, setWeight] = useState(defaultWeightKg ? String(defaultWeightKg) : "");
@@ -44,6 +59,27 @@ export function FluidCalculator({ dob, defaultWeightKg, onAddToPlan }: {
       (deficit > 0 ? `; plus ${dehydration}% deficit ${deficit} ml over 24 h — total ${totalRate} ml/h` : "") +
       ` — ${dropsPerMinute(deficit > 0 ? totalRate : plan.mlPerHour, df)} drops/min (${df} drops/ml set).`
     : "";
+
+  // "Prescribe this fluid" — turns the worked-out regimen into a real order the
+  // doctor can review/adjust in Drug Prescriptions, instead of only narrative text.
+  const ivFluidCatalog = (pharmacyDrugs || []).filter((d) => d.form === "IV_FLUID" && d.isActive !== false);
+  const [prescribeDrugId, setPrescribeDrugId] = useState("");
+  const totalMlPerDay = plan ? Math.round(deficit > 0 ? plan.mlPerDay + deficit : plan.mlPerDay) : 0;
+  const handlePrescribe = () => {
+    if (!onPrescribe || !plan || !prescribeDrugId) return;
+    const drug = ivFluidCatalog.find((d) => d.id === prescribeDrugId);
+    onPrescribe({
+      drugItemId: prescribeDrugId,
+      drugName: drug?.genericName || fluid,
+      doseQty: String(totalMlPerDay),
+      doseUnit: "ml",
+      frequency: "OD",
+      durationQty: "1",
+      durationUnit: "days",
+      route: "IV",
+      planText: maintenanceText,
+    });
+  };
 
   return (
     <div style={{ fontSize: "0.82rem" }}>
@@ -119,6 +155,25 @@ export function FluidCalculator({ dob, defaultWeightKg, onAddToPlan }: {
             <div>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => onAddToPlan(maintenanceText)}>➕ Add maintenance regimen to the management plan</button>
               <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 4 }}>{maintenanceText}</div>
+            </div>
+          )}
+          {onPrescribe && (
+            <div style={{ padding: "10px 12px", borderRadius: "var(--radius-md)", border: "1px solid var(--border-color)" }}>
+              <div style={{ fontWeight: 700, marginBottom: 6 }}>Prescribe this fluid</div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <select className="form-control" style={{ flex: 1, minWidth: 220 }} value={prescribeDrugId} onChange={(e) => setPrescribeDrugId(e.target.value)}>
+                  <option value="">Select the catalog fluid to order...</option>
+                  {ivFluidCatalog.map((d) => (
+                    <option key={d.id} value={d.id}>{d.brandName ? `${d.brandName} — ${d.genericName}` : d.genericName} {d.strength && `(${d.strength})`}</option>
+                  ))}
+                </select>
+                <button type="button" className="btn btn-primary btn-sm" disabled={!prescribeDrugId} onClick={handlePrescribe}>
+                  💉 Prescribe {totalMlPerDay} ml/24h, OD, IV
+                </button>
+              </div>
+              <div style={{ color: "var(--text-muted)", fontSize: "0.72rem", marginTop: 4 }}>
+                Adds a line to Drug Prescriptions below (review/adjust duration before submitting) and the worked-out rate to the management plan, for the nurse to reference when starting the bag.
+              </div>
             </div>
           )}
         </div>

@@ -8,9 +8,9 @@ const output=join(__dirname,"lib/horama/generated");
 const adaptClinical=require("./adapt-horama-clinical.cjs");
 const pages=[
  {path:"radiology/queue/page.tsx",output:"radiology-queue.js",blob:"c8c8b94430e1f4f355a6c0b785cc7e4389522a88"},
- {path:"nurse/ward/page.tsx",output:"ward-board.js",blob:"3af529d7a6cb2628a5ae52f298e3dfdd67302128"},
+ {path:"nurse/ward/page.tsx",output:"ward-board.js",blob:"7bda83ae339cb7754d1ef3aea96374d1632da498"},
  {path:"../../components/LatestDiagnosis.tsx",output:"latest-diagnosis.js",blob:"655eef2c3d9c7bf7719e5395f024efcef75e20ac"},
- {"path":"doctor/inpatients/page.tsx","output":"doctor-inpatients.js","blob":"7c860d4d291345b15a1945320216d89e19b367a8"},
+ {"path":"doctor/inpatients/page.tsx","output":"doctor-inpatients.js","blob":"703f14745d1c1220fa216ad0aab8b0e4074d3119"},
  {"path":"laboratory/queue/page.tsx","output":"lab-queue.js","blob":"303c8e6245c146b72f6a35289104a40983fe2721"},
  {"path":"pharmacy/page.tsx","output":"pharmacy-queue.js","blob":"554120d98d58d3bb6eb851d8c71e36d5386185cb"},
  {"path":"../../components/ShowOlderToggle.tsx","output":"show-older.js","blob":"31a09452f2939c7b5dbf0229566b9e0559b77977"},

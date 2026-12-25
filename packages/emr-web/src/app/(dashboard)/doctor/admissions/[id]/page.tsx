@@ -1,6 +1,9 @@
 "use client";
-import { FluidCalculator } from "@/components/FluidCalculator";
+import { FluidCalculator, FluidPrescribeLine } from "@/components/FluidCalculator";
+import { IvRateHistory } from "@/components/IvRateHistory";
+import { GrowthResult } from "@/components/ChildGrowthFields";
 import { pewsColor } from "@/components/PewsFields";
+import { MeowsBadge, useMeowsStatus } from "@/components/MeowsPanel";
 import { PaediatricDoseHint, PaediatricWeightBar, paediatricDoseInfo } from "@/components/PaediatricDosing";
 import { formatAge, isPaediatric } from "@emr/shared";
 import { useState, useEffect, useMemo } from "react";
@@ -89,6 +92,9 @@ export default function DoctorWardRoundPage() {
   const [showBirthCertModal, setShowBirthCertModal] = useState(false);
   const [showDeathCertModal, setShowDeathCertModal] = useState(false);
   const [showTransferWard, setShowTransferWard] = useState(false);
+  useEffect(() => {
+    if(new URLSearchParams(window.location.search).get("transfer")==="1") setShowTransferWard(true);
+  },[admissionId]);
   const [transferWardId, setTransferWardId] = useState("");
   const [transferring, setTransferring] = useState(false);
 
@@ -119,6 +125,41 @@ export default function DoctorWardRoundPage() {
   const [dosingWeight, setDosingWeight] = useState("");
   const [latestWeight, setLatestWeight] = useState<number | null>(null);
   const [loadingDoseRegimens, setLoadingDoseRegimens] = useState<LoadingDoseRegimen[]>([]);
+
+  // From the "Prescribe this fluid" button on the paediatric fluid calculator — fills
+  // in a Drug Prescriptions row with the computed order instead of the doctor retyping
+  // it, and drops the worked-out rate into the plan for the nurse to reference.
+  const handlePrescribeFluid = (f: FluidPrescribeLine) => {
+    const drug = pharmacyDrugs.find((d) => d.id === f.drugItemId);
+    const newLine = {
+      drugItemId: f.drugItemId,
+      drugName: f.drugName,
+      doseQty: f.doseQty,
+      doseUnit: f.doseUnit,
+      frequency: f.frequency,
+      durationQty: f.durationQty,
+      durationUnit: f.durationUnit,
+      quantity: calculatePrescriptionQuantity(
+        `${f.doseQty} ${f.doseUnit}`.trim(),
+        f.frequency,
+        `${f.durationQty} ${f.durationUnit}`.trim(),
+        drug?.strength,
+        drug?.form
+      ),
+      route: f.route,
+      mgPerKg: "",
+      overrideReason: "",
+    };
+    setRxLines((prev) => {
+      const emptyIdx = prev.findIndex((l) => !l.drugItemId);
+      return emptyIdx >= 0 ? prev.map((l, j) => (j === emptyIdx ? newLine : l)) : [...prev, newLine];
+    });
+    setManagementPlanList((prev) => {
+      const filled = prev.filter((x) => x.plan.trim());
+      return [...filled, { plan: f.planText }];
+    });
+    toast.success("Fluid added to Drug Prescriptions — review the duration before submitting");
+  };
 
   const updateRxLine = (index: number, fields: Partial<typeof rxLines[0]>) => {
     setRxLines((prev) =>
@@ -198,7 +239,8 @@ export default function DoctorWardRoundPage() {
   });
 
   // Fetch inpatient billing summary for cumulative bill
-  const { data: billingSummary } = useQuery({
+  const meowsStatus = useMeowsStatus(admission?.patientId);
+  const { data: billingSummary, refetch: refetchBillingSummary } = useQuery({
     queryKey: ["inpatient-summary", admission?.patientId],
     queryFn: () => api.get(`/billing/inpatient-summary?patientId=${admission.patientId}`).then(r => r.data),
     enabled: !!admission?.patientId,
@@ -223,6 +265,7 @@ export default function DoctorWardRoundPage() {
     queryKey: ["prescriptions", admissionId],
     queryFn: () => api.get(`/inpatient/admissions/${admissionId}/prescriptions`).then(r => r.data),
   });
+  const ivFluidLines = prescriptions.flatMap((rx: any) => rx.lines.map((l: any) => ({ ...l, rxDoctor: rx.doctor, rxCreatedAt: rx.createdAt })).filter((l: any) => l.drugItem?.form === "IV_FLUID"));
 
   // Fetch procedure clearance
   const { data: clearance } = useQuery({
@@ -631,7 +674,7 @@ export default function DoctorWardRoundPage() {
       setCurrentProcId("");
       setNoteTab(0);
 
-      refetchRounds();
+      await Promise.all([refetchRounds(), refetchPrescriptions(), refetchBillingSummary()]);
       setActiveTab("history");
     } catch (err: any) {
       toast.error(err.response?.data?.error || err.message || "Failed to save progress note");
@@ -735,6 +778,7 @@ export default function DoctorWardRoundPage() {
           <button className={`btn ${activeTab === "history" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("history")}>View Past Notes ({rounds.length})</button>
           <button className={`btn ${activeTab === "chart" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("chart")}>Review Vitals Chart</button>
           <button className={`btn ${activeTab === "mar" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("mar")}>Medications (MAR)</button>
+          <button className={`btn ${activeTab === "ivfluids" ? "btn-primary" : "btn-secondary"}`} onClick={() => setActiveTab("ivfluids")}>IV Fluids</button>
           {(clearance?.hasClearedProcedure || theatreCases.length > 0 || opNotes.length > 0) && (
             <button className={`btn ${activeTab === "operation-notes" ? "btn-primary" : "btn-secondary"}`} style={activeTab !== "operation-notes" ? { background: "rgba(239,68,68,0.1)", color: "var(--red-400)", border: "1px solid var(--red-400)" } : { background: "var(--red-500)", border: "none" }} onClick={() => setActiveTab("operation-notes")}>🔪 Operation Notes</button>
           )}
@@ -895,6 +939,8 @@ export default function DoctorWardRoundPage() {
                           const filled = prev.filter((x) => x.plan.trim());
                           return [...filled, { plan: text }];
                         })}
+                        pharmacyDrugs={pharmacyDrugs}
+                        onPrescribe={handlePrescribeFluid}
                       />
                     </Section>
                   )}
@@ -1284,7 +1330,7 @@ export default function DoctorWardRoundPage() {
               <div key={round.id} className="glass" style={{ padding: 24 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--border-color)", paddingBottom: 12, marginBottom: 16 }}>
                   <div>
-                    <h3 style={{ margin: 0, fontSize: "1.1rem", color: "var(--teal-400)" }}>{round.reviewType}</h3>
+                    <h3 style={{ margin: 0, fontSize: "1.1rem", color: "var(--teal-400)" }}>{services.find((service: any) => service.id === round.reviewType)?.name || round.reviewType}</h3>
                     <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>By Dr. {(round.doctor ? round.doctor.firstName + ' ' + round.doctor.lastName : '')} {round.consultant ? `(Consultant: ${round.consultant})` : ""}</div>
                   </div>
                   <div style={{ textAlign: "right" }}>
@@ -1340,6 +1386,10 @@ export default function DoctorWardRoundPage() {
                         <td>
                           <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
                             {v.pewsScore != null && <span style={{ fontWeight: 700, color: pewsColor(v.pewsScore) }}>PEWS: {v.pewsScore}/9{v.pewsScore >= 5 ? " ⚠️ urgent review" : ""}<br/></span>}
+                            {(v.weight != null || v.height != null || v.muac != null) && <span>{[v.weight != null && `Wt ${v.weight} kg`, v.height != null && `Len/Ht ${v.height} cm`, v.muac != null && `MUAC ${v.muac} cm`].filter(Boolean).join(" · ")}<br/></span>}
+                            {isPaediatric(admission?.patient?.dob) && <GrowthResult weight={v.weight} height={v.height} muac={v.muac} sex={admission?.patient?.gender} dob={admission?.patient?.dob} on={v.recordedAt} />}
+                            {meowsStatus.eligible && <span>MEOWS: <MeowsBadge values={v} /><br/></span>}
+                            {v.avpu && <span>AVPU: {v.avpu}<br/></span>}
                             {v.painScore !== null && <span>Pain: {v.painScore}/10<br/></span>}
                             {v.gcs !== null && <span>GCS: {v.gcs}/15<br/></span>}
                             {v.bloodGlucose !== null && <span>Gluc: {v.bloodGlucose}<br/></span>}
@@ -1450,6 +1500,64 @@ export default function DoctorWardRoundPage() {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === "ivfluids" && (
+          <div className="glass animate-fade-up" style={{ padding: 24 }}>
+            <h2 style={{ marginTop: 0, marginBottom: 20 }}>IV Fluids</h2>
+            {ivFluidLines.length === 0 && <p style={{ color: "var(--text-muted)" }}>No IV fluids prescribed.</p>}
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {ivFluidLines.map((line: any) => {
+                const running = line.ivFluidAdministrations?.find((a: any) => !a.stoppedAt);
+                const history = line.ivFluidAdministrations?.filter((a: any) => a.stoppedAt) || [];
+                return (
+                  <div key={line.id} style={{ border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", padding: 16, opacity: line.status === "CANCELLED" ? 0.6 : 1 }}>
+                    <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 6 }}>
+                      Prescribed by Dr. {(line.rxDoctor ? line.rxDoctor.firstName + " " + line.rxDoctor.lastName : "")} on {new Date(line.rxCreatedAt).toLocaleDateString()}
+                    </div>
+                    <div>
+                      <strong>{line.drugItem?.brandName ? `${line.drugItem.brandName} — ${line.drugItem.genericName}` : line.drugName}</strong>{" "}
+                      <span style={{ color: "var(--teal-400)" }}>{line.dose}</span>
+                      {line.status === "CANCELLED" && <span style={{ marginLeft: 8, fontSize: "0.7rem", background: "var(--red-400)", color: "#fff", padding: "2px 6px", borderRadius: 10 }}>Discontinued</span>}
+                      {line.status === "PENDING" && <span style={{ marginLeft: 8, fontSize: "0.7rem", background: "var(--amber-500)", color: "#000", padding: "2px 6px", borderRadius: 10 }}>Awaiting pharmacy</span>}
+                      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{line.frequency} for {line.duration} • {line.route}</div>
+                    </div>
+
+                    {running ? (
+                      <div style={{ marginTop: 12, padding: "10px 12px", background: "rgba(52,211,153,0.08)", border: "1px solid rgba(52,211,153,0.3)", borderRadius: "var(--radius-md)", fontSize: "0.85rem" }}>
+                        <span style={{ color: "var(--green-400)", fontWeight: 700 }}>● Running</span> — started {new Date(running.startedAt).toLocaleString()} by {running.startedBy?.firstName} {running.startedBy?.lastName}
+                        {running.dropsPerMinute != null && <> • {running.dropsPerMinute} drops/min</>}
+                        {running.volumeMl != null && <> • {running.volumeMl} ml</>}
+                        {running.notes && <div style={{ fontSize: "0.75rem", color: "var(--orange-400)", marginTop: 6 }}>{running.notes}</div>}
+                        <IvRateHistory changes={running.changes} />
+                      </div>
+                    ) : (
+                      <div style={{ marginTop: 12, fontSize: "0.85rem", color: "var(--text-muted)", fontStyle: "italic" }}>Not currently running</div>
+                    )}
+
+                    {history.length > 0 && (
+                      <div style={{ marginTop: 12 }}>
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: 4 }}>History</div>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                          {history.map((a: any) => (
+                            <div key={a.id} style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                              {new Date(a.startedAt).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} → {new Date(a.stoppedAt).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                              {a.dropsPerMinute != null && ` • ${a.dropsPerMinute} drops/min`}
+                              {a.volumeMl != null && ` • ${a.volumeMl} ml`}
+                              {" "}by {a.startedBy?.firstName} {a.startedBy?.lastName}
+                              {a.notes && <span style={{ color: "var(--orange-400)" }}> — {a.notes}</span>}
+                              {a.stoppedBy && <span> · stopped by {a.stoppedBy.firstName} {a.stoppedBy.lastName}</span>}
+                              <IvRateHistory changes={a.changes} />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -1613,7 +1721,7 @@ export default function DoctorWardRoundPage() {
         />
       )}
 
-      {showTransferWard && (
+      {showTransferWard && admission?.status==="ACTIVE" && (
         <div className="modal-backdrop">
           <div className="glass modal-content animate-scale-in" style={{ width: "100%", maxWidth: 420, padding: 24 }}>
             <h2 style={{ marginTop: 0, marginBottom: 8, fontSize: "1.25rem" }}>Transfer to Another Ward</h2>

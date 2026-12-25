@@ -34,17 +34,28 @@ assert.ok(!fee(14*day).allowed);
 assert.ok(test("SETUP_PAID",5*day).allowed);
 assert.ok(test("SETUP_PAID",-7*day+1).allowed);
 assert.ok(!test("SETUP_PAID",-7*day).allowed);
-// Billing and read-only dates stay distinct on both sides of the first due date.
-const wat = offset => new Date(time + offset).toLocaleString("en-GB",{timeZone:"Africa/Lagos"}) + " WAT";
-for (const due of [day, 0, -day]) {
-  const {notice} = test("SETUP_PAID",due);
-  assert.ok(notice.includes("First monthly payment" + (due>0 ? " due " : " was due ") + wat(due)));
-  assert.ok(notice.includes("Grace period ends " + wat(due+7*day)));
-}
-assert.ok(test("ACTIVE",day).notice.includes("Renewal due " + wat(day)));
-assert.ok(test("ACTIVE",day).notice.includes("Grace period ends " + wat(8*day)));
-assert.doesNotMatch(fee(13*day).notice,/Grace/);
-assert.equal(test("SETUP_PAID",-7*day).notice,"");
+assert.match(test("SETUP_PAID",-day).notice, /First monthly payment was due/);
 assert.equal(test("SETUP_PAID",8*day).notice, "");
 assert.match(policy.lapsedNotice({setupFeeDue:true}), /setup fee/);
+const wat = offset => new Date(time + offset).toLocaleString("en-GB",{timeZone:"Africa/Lagos"}) + " WAT";
+for (const [status, offset, label] of [
+  ["ACTIVE",day,"Subscription renewal due"],
+  ["GRACE",0,"Subscription renewal was due"],
+  ["GRACE",-day,"Subscription renewal was due"],
+  ["SETUP_PAID",day,"First monthly payment due"],
+  ["SETUP_PAID",0,"First monthly payment was due"],
+  ["SETUP_PAID",-day,"First monthly payment was due"]
+]) {
+  const actual = test(status,offset);
+  assert.ok(actual.allowed);
+  assert.ok(actual.notice.includes(label + " " + wat(offset)));
+  assert.ok(actual.notice.includes("Grace period ends " + wat(offset+7*day)));
+}
+for (const status of ["GRACE","SETUP_PAID"]) {
+  assert.ok(test(status,-7*day+1).allowed);
+  assert.equal(test(status,-7*day).allowed,false);
+  assert.equal(test(status,-7*day).notice,"");
+}
+assert.doesNotMatch(test("SANDBOX",day).notice,/Grace period/);
+assert.doesNotMatch(test("TRIAL",day).notice,/Grace period/);
 console.log("PASS access boundaries and renewal reminders");

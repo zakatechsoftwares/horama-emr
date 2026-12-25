@@ -4,11 +4,13 @@ import cors from "cors";
 import dotenv from "dotenv";
 import { WebSocketServer } from "ws";
 import { wsManager } from "./lib/wsManager";
+import { cloudFilePolicy } from "./lib/cloudFiles";
 import { errorHandler } from "./middleware/errorHandler";
 import { subscriptionGate } from "./lib/subscriptionGate";
+import { planGate, currentPlan } from "./lib/planGate";
 import { cloudMode, hospitalByCode, tenantMiddleware } from "./lib/tenant";
 import prisma, { forEachHospital, verifyTenantConnections } from "./lib/prisma";
-import { authenticate, authorize } from "./middleware/authMiddleware";
+import { authenticate, authorize, type AuthRequest } from "./middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 import cloudAdminSetupRoutes from "./controllers/cloudAdminSetupController";
 import cron from "node-cron";
@@ -94,8 +96,11 @@ app.use(cors({
   origin: getCorsOrigin(),
   credentials: true,
 }));
+app.use("/api", cloudFilePolicy);
+// Cloud stores no files, so requests stay small; Enterprise keeps its 50 MB limit for inline uploads.
+const bodyLimit = cloudMode ? "5mb" : "50mb";
 app.use(express.json({
-  limit: "50mb",
+  limit: bodyLimit,
   verify: (req: any, res, buf) => {
     // Only buffer raw body for Moniepoint webhook HMAC verification to save memory
     if (req.originalUrl?.includes("webhook")) {
@@ -103,11 +108,12 @@ app.use(express.json({
     }
   }
 }));
-app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+app.use(express.urlencoded({ extended: true, limit: bodyLimit }));
 
 // Zakatech EMR Cloud: select the request's hospital (no-op in the single-hospital build).
 app.use(tenantMiddleware);
 app.use("/api", subscriptionGate);
+app.use("/api", planGate);
 
 // ── Health check ────────────────────────────────────────────────────────────
 app.get("/health", (_req, res) => {
@@ -142,6 +148,10 @@ if (cloudMode) {
       res.json({ name: h.name });
     } catch (e) { next(e); }
   });
+  // The signed-in hospital's plan and module tier, for menus and upgrade notices.
+  app.get("/api/cloud/modules", authenticate, async (_req, res, next) => {
+    try { res.set("Cache-Control", "no-store").json(await currentPlan()); } catch (e) { next(e); }
+  });
   // Self-service payments: the payment this hospital owes now (setup fee or monthly invoice), for its administrators.
   app.get("/api/cloud/hospital/payment", authenticate, authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (_req, res, next) => {
     try {
@@ -156,10 +166,74 @@ if (cloudMode) {
       next(err);
     }
   });
+  const plan = async (req: AuthRequest, res: import("express").Response, next: import("express").NextFunction) => {
+    const code = req.method === "POST" ? req.body?.code : null;
+    if (req.method === "POST" && (typeof code !== "string" || !code.trim() || code.length > 80)) {
+      res.status(400).json({error:"Choose a listed plan."});
+      return;
+    }
+    res.set("Cache-Control","no-store");
+    try {
+      const [row] = await prisma.$queryRaw<{plan:unknown}[]>`
+        SELECT cloud_core.horama_plan(${req.user!.id}::text, ${code}::text) AS plan`;
+      if (!row?.plan) {
+        res.status(403).json({error:"Only the linked hospital administrator can manage the subscription."});
+        return;
+      }
+      res.json(row.plan);
+    } catch (err:any) {
+      const state=err?.meta?.code;
+      if (state==="23505" || state==="22023") {
+        res.status(409).json({error:state==="23505" ? "Pay the open invoice before changing plans." : "Plan unavailable. Refresh the list."});
+        return;
+      }
+      next(err);
+    }
+  };
+  const administration = (operation: "EXPORT" | "STATUS" | "REQUEST") =>
+    async (req: AuthRequest, res: import("express").Response, next: import("express").NextFunction) => {
+      res.set("Cache-Control", "private, no-store");
+      const {reason, reference, confirmation} = req.body || {};
+      const request = operation === "REQUEST";
+      if (request && (confirmation !== true || typeof reason !== "string" || !reason.trim() || reason.length > 2000 ||
+          typeof reference !== "string" || !reference.trim() || reference.length > 250)) {
+        res.status(400).json({error:"Provide a reason, authority reference and explicit confirmation."});
+        return;
+      }
+      try {
+        const [row] = await prisma.$queryRaw<{result:unknown}[]>`
+          SELECT cloud_core.horama_administration(${req.user!.id}::text,${operation}::text,
+            ${request ? reason : null}::text,${request ? reference : null}::text,${request && confirmation === true}::boolean) AS result`;
+        if (!row?.result) {
+          res.status(403).json({error:"Only the linked hospital administrator may use this action."});
+          return;
+        }
+        res.json(row.result);
+      } catch (err:any) {
+        if (err?.meta?.code === "23505") {
+          res.status(409).json({error:"Contact the operator for a reviewed export."});
+          return;
+        }
+        next(err);
+      }
+    };
+  app.post("/api/cloud/administration/export", authenticate, authorize(UserRole.ADMIN), administration("EXPORT"));
+  app.route("/api/cloud/administration/offboarding")
+    .get(authenticate, authorize(UserRole.ADMIN), administration("STATUS"))
+    .post(authenticate, authorize(UserRole.ADMIN), administration("REQUEST"));
+  app.route("/api/cloud/plan")
+    .get(authenticate, authorize(UserRole.ADMIN), plan)
+    .post(authenticate, authorize(UserRole.ADMIN), plan);
   app.get("/api/cloud/branding", authenticate, async (_req, res, next) => {
     try {
       const rows = await prisma.$queryRaw<{ b: unknown }[]>`SELECT cloud_core.horama_branding() AS b`;
-      res.json(rows[0]?.b || {});
+      const profile = { ...(rows[0]?.b || {}) } as Record<string, unknown>;
+      const settings = await prisma.appSetting.findMany({where:{key:{startsWith:"HOSPITAL_"}}});
+      const keys: Record<string,string> = { HOSPITAL_NAME:"name", HOSPITAL_PHONE:"phone",
+        HOSPITAL_EMAIL:"email", HOSPITAL_ADDRESS:"address", HOSPITAL_TAGLINE:"tagline" };
+      for (const {key,value} of settings) if (keys[key]) profile[keys[key]]=value;
+      delete profile.logo;
+      res.json(profile);
     } catch (err) {
       next(err);
     }

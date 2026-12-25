@@ -8,6 +8,31 @@ import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter, adva
 const router = Router();
 router.use(authenticate);
 
+// Moves an admission off the nurse's "awaiting payment" queue once its invoice has
+// been fully settled on the patient's side — cash payment, HMO approval, ward
+// clearance, an exemption, or a discount that zeroes the balance. Admission.status
+// is what the nurse's queue actually filters on, so every one of those approval
+// routes needs to call this or the patient gets stuck showing as unpaid forever.
+async function clearAdmissionForEncounter(encounterId: string): Promise<void> {
+  const admission = await prisma.admission.findFirst({
+    where: { encounterId, status: "PENDING_PAYMENT" },
+    include: { patient: true },
+  });
+  if (!admission) return;
+
+  await prisma.admission.update({
+    where: { id: admission.id },
+    data: { status: "PENDING_BED_ASSIGNMENT" },
+  });
+  await notifyRoles(
+    [UserRole.NURSE],
+    NotificationType.GENERAL,
+    "New Admission Ready",
+    `Patient ${admission.patient.firstName} ${admission.patient.lastName} has been cleared and needs a bed assignment.`,
+    { admissionId: admission.id }
+  );
+}
+
 // GET /api/billing/invoices
 router.get("/invoices", async (req: AuthRequest, res: Response) => {
   const { status, patientId, paymentType, excludePaymentType, startDate, endDate, page = "1", limit = "20" } = req.query as Record<string, string>;
@@ -288,9 +313,19 @@ router.patch(
     const newNet = Math.max(0, Number(invoice.totalAmount) - newDiscount);
     let newBalance = Math.max(0, newNet - Number(invoice.paidAmount));
 
+    // A discount that brings the balance to zero clears the invoice the same way a
+    // full cash payment would — same isClearedForInpatient/admission handling as the
+    // payment route, so an admission invoice doesn't stay stuck on the nurse's queue.
+    const isFullyDiscounted = newBalance <= 0;
+
     await prisma.invoice.update({
       where: { id: invoice.id },
-      data: { discount: newDiscount, netAmount: newNet, balanceDue: newBalance },
+      data: {
+        discount: newDiscount,
+        netAmount: newNet,
+        balanceDue: newBalance,
+        isClearedForInpatient: isFullyDiscounted ? true : invoice.isClearedForInpatient,
+      },
     });
 
     // Already paid more than the discounted total, or charged to a family/corporate
@@ -304,6 +339,14 @@ router.patch(
 
     if (invoice.paymentType === "INSURANCE") {
       await recalculateInsuranceInvoice(invoice.id);
+    }
+
+    if (isFullyDiscounted) {
+      await advanceVisitAfterPayment(invoice.id);
+      if (invoice.encounterId) {
+        await broadcastClearedServicesForEncounter(invoice.encounterId);
+        await clearAdmissionForEncounter(invoice.encounterId);
+      }
     }
 
     return res.json(request);
@@ -419,15 +462,18 @@ router.patch(
       include: { invoice: true },
     });
 
-    // Apply waiver to invoice
+    // Apply waiver to invoice — a 100% waiver clears it the same way a full cash
+    // payment would, so isClearedForInpatient is set unconditionally here (unlike
+    // the discount route, which only sets it if the discount zeroes the balance).
     const invoice = request.invoice;
     await prisma.invoice.update({
       where: { id: invoice.id },
-      data: { 
+      data: {
         status: "WAIVED",
         balanceDue: 0,
         netAmount: 0,
-        discount: invoice.totalAmount // 100% discount effectively
+        discount: invoice.totalAmount, // 100% discount effectively
+        isClearedForInpatient: true,
       },
     });
 
@@ -442,6 +488,7 @@ router.patch(
 
     if (invoice.encounterId) {
       await broadcastClearedServicesForEncounter(invoice.encounterId);
+      await clearAdmissionForEncounter(invoice.encounterId);
     }
     await advanceVisitAfterPayment(invoice.id);
 
@@ -653,24 +700,7 @@ router.patch(
 
     // If this invoice is for an admission that is PENDING_PAYMENT, update it to PENDING_BED_ASSIGNMENT
     if (request.invoice.encounterId) {
-      const admission = await prisma.admission.findFirst({
-        where: { encounterId: request.invoice.encounterId, status: "PENDING_PAYMENT" },
-        include: { patient: true }
-      });
-      if (admission) {
-        await prisma.admission.update({
-          where: { id: admission.id },
-          data: { status: "PENDING_BED_ASSIGNMENT" }
-        });
-        // Notify nurses
-        await notifyRoles(
-          [UserRole.NURSE],
-          NotificationType.GENERAL,
-          "New Admission Ready",
-          `Patient ${admission.patient.firstName} ${admission.patient.lastName} has been cleared and needs a bed assignment.`,
-          { admissionId: admission.id }
-        );
-      }
+      await clearAdmissionForEncounter(request.invoice.encounterId);
     }
 
     return res.json(request);
@@ -766,7 +796,7 @@ router.get(
       const allInvoices: any[] = [];
 
       const initialEnc = adm.encounterId ? initialEncounterMap.get(adm.encounterId) : null;
-      const allEncounters = [...adm.progressNotes];
+      const allEncounters = adm.progressNotes.filter(e => e.id !== initialEnc?.id);
       if (initialEnc) {
         allEncounters.push(initialEnc);
       }

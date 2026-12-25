@@ -1,10 +1,15 @@
 "use client";
 
+import { CLOUD } from "@/lib/hospital";
+import { CloudAdministration } from "./CloudAdministration";
+import { CloudPlan } from "./CloudPlan";
+import { CloudThumbprintSwitch } from "./CloudThumbprintSwitch";
 import React, { useState } from "react";
 import { SettingsManager } from "./SettingsManager";
 import { DedicatedAccountsManager } from "./DedicatedAccountsManager";
 import { StaffAuthManager } from "./StaffAuthManager";
-import { Building2, CreditCard, ShieldCheck } from "lucide-react";
+import { ThumbprintSettings } from "./ThumbprintSettings";
+import { Building2, CreditCard, ShieldCheck, Fingerprint } from "lucide-react";
 
 export function TabbedSettingsView({ defaultTab = "profile", hidePermissionsTab = false }: { defaultTab?: string, hidePermissionsTab?: boolean }) {
   const [activeTab, setActiveTab] = useState(defaultTab);
@@ -28,8 +33,18 @@ export function TabbedSettingsView({ defaultTab = "profile", hidePermissionsTab 
       icon: <ShieldCheck size={18} />,
       component: <StaffAuthManager />,
     },
+    {
+      id: "thumbprint",
+      label: "Thumbprint Reader",
+      icon: <Fingerprint size={18} />,
+      component: <ThumbprintSettings extra={CLOUD ? <CloudThumbprintSwitch /> : undefined} />,
+    },
   ];
 
+  if (CLOUD && hidePermissionsTab) {
+    tabs.push({id:"administration",label:"Export & offboarding",icon:<ShieldCheck size={18}/>,component:<CloudAdministration/>});
+    tabs.splice(1,0,{id:"plan",label:"Subscription",icon:<CreditCard size={18}/>,component:<CloudPlan/>});
+  }
   if (hidePermissionsTab) {
     tabs = tabs.filter(t => t.id !== "permissions");
   }

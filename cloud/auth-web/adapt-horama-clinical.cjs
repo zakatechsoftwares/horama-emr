@@ -41,6 +41,16 @@ module.exports=function adaptClinical(path,source){
   .replace(/useSessionState(<[^>]*>)?\("[^"]+", /g,"useState$1(")
   .replace(/<DebtBadge[^>]+\/>/g,"");
  if(path==="doctor/inpatients/page.tsx"){
+  // The separate portal serves only active admissions through its own API.
+  source=remove(source,"  // A transfer releases","  const filteredAdmissions")
+   .replace("[...admissions, ...pending].filter","admissions.filter")
+   .replace(/<div className="section-subtitle">.*waiting\.isError.*<\/div>/,'<div className="section-subtitle">{admissions.length} patient(s) currently admitted</div>')
+   .replace("!waiting.isLoading && ","")
+   .replace('{adm.status === "PENDING_BED_ASSIGNMENT" ? "Open Chart" : "Start Ward Round"}',"Start Ward Round")
+   .replace('adm.bed?.ward.name ?? adm.ward?.name','adm.bed?.ward.name')
+   .replace('{adm.ward?.name ?? "Ward unassigned"} · Awaiting bed assignment','Unassigned')
+   .replace('Inpatient Admissions','Active Admissions')
+   .replace('No matching admissions found.', 'No active admissions found.');
   return source.replace('<div style={{ overflowX: "auto" }}>','<div className="doctor-inpatients-table" style={{ overflowX: "auto" }}>')
    .replace("admissionType: string;","admissionType: string | null;")
    .replace("[], isLoading","[], isLoading, error")

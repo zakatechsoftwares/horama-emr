@@ -1,3 +1,4 @@
+import { legacyMatch, attachLegacy } from "../services/deliveryBilling";
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
@@ -197,6 +198,22 @@ router.post("/webhook", async (req, res) => {
 });
 
 router.use(authenticate);
+
+router.get("/invoices/:id/delivery-link",authorize(UserRole.RECEPTIONIST,UserRole.ADMIN),async(req,res,next)=>{
+  try {
+    const match=await prisma.$transaction(tx=>legacyMatch(tx,req.params.id as string));
+    res.json({match});
+  } catch(e){next(e)}
+});
+
+router.post("/invoices/:id/delivery-link",authorize(UserRole.RECEPTIONIST,UserRole.ADMIN),async(req:AuthRequest,res,next)=>{
+  try {
+    const linked=await prisma.$transaction(tx=>attachLegacy(tx,req.params.id as string,req.body?.admissionId,req.user!.id),
+      {isolationLevel:"Serializable"});
+    if(!linked){res.status(409).json({error:"No unique eligible match. Refresh the invoice."});return}
+    res.json({linked:true});
+  } catch(e){next(e)}
+});
 
 // GET /api/hmo/companies
 router.get("/companies", async (_req: AuthRequest, res: Response) => {

@@ -1,7 +1,8 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
-import { UserRole, NotificationType, getPacksNeeded, isPaediatric, calculatePews } from "@emr/shared";
+import { UserRole, NotificationType, getPacksNeeded, isPaediatric, calculatePews, calculateMeows, isAvpu } from "@emr/shared";
+import { maternalStatus } from "../lib/maternalStatus";
 import { notifyRoles } from "../lib/notify";
 import { hasBeenChargedConsultationRecently } from "../services/invoiceService";
 import { statusAfterCharge } from "../lib/invoiceStatus";
@@ -39,8 +40,20 @@ router.post(
     const {
       temperature, bloodPressureSystolic, bloodPressureDiastolic,
       pulseRate, respiratoryRate, spo2, painScore, gcs, bloodGlucose,
-      oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes, pews
+      oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes, pews, avpu,
+      weight, height, muac
     } = req.body;
+    // Child growth measurements: optional, but must be sensible numbers when given.
+    const growth: Record<string, number | null> = {};
+    for (const [key, value, min, max, label] of [["weight", weight, 0.3, 300, "Weight (kg)"], ["height", height, 20, 250, "Length / height (cm)"], ["muac", muac, 5, 60, "MUAC (cm)"]] as const) {
+      if (value === undefined || value === null || value === "") continue;
+      const n = Number(value);
+      if (!Number.isFinite(n) || n < min || n > max) return res.status(400).json({ error: `${label} should be between ${min} and ${max}` });
+      growth[key] = n;
+    }
+    if (avpu !== undefined && avpu !== null && avpu !== "" && !isAvpu(avpu)) {
+      return res.status(400).json({ error: "Consciousness must be A, V, P or U" });
+    }
 
     // Children (under 16): an entry with heart or breathing rate is a set of
     // observations, so the PEWS observations are required and the score is worked out
@@ -48,7 +61,7 @@ router.post(
     // balance / bowels / notes don't need PEWS.
     const admission = await prisma.admission.findUnique({
       where: { id: admissionId },
-      select: { admittedById: true, patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true } }, ward: { select: { name: true } }, bed: { select: { bedNo: true } } },
+      select: { admittedById: true, patientId: true, patient: { select: { firstName: true, lastName: true, hospitalNumber: true, dob: true } }, ward: { select: { name: true } }, bed: { select: { bedNo: true } } },
     });
     if (!admission) return res.status(404).json({ error: "Admission not found" });
     let pewsData: any = undefined;
@@ -75,7 +88,9 @@ router.post(
         temperature, bloodPressureSystolic, bloodPressureDiastolic,
         pulseRate, respiratoryRate, spo2, painScore, gcs, bloodGlucose,
         oralFluid, ivFluid, urineOutput, drainOutput, bowels, fetalHeartRate, notes,
+        ...growth,
         ...(pewsData !== undefined ? { pews: pewsData, pewsScore } : {}),
+        ...(avpu !== undefined ? { avpu: isAvpu(avpu) ? avpu : null } : {}),
       },
       include: {
         recordedBy: { select: { firstName: true, lastName: true } }
@@ -92,6 +107,28 @@ router.post(
         await notifyRoles([UserRole.DOCTOR], NotificationType.GENERAL, title, message, payload);
       } catch (err) {
         console.error("PEWS alert failed:", err);
+      }
+    }
+
+    // MEOWS: women who are pregnant or up to 42 days after birth. One red or two yellows
+    // alert the doctors for urgent obstetric review.
+    if (isObsSet || (bloodPressureSystolic != null && bloodPressureSystolic !== "") || (spo2 != null && spo2 !== "") || (temperature != null && temperature !== "") || isAvpu(avpu)) {
+      try {
+        const status = await maternalStatus(admission.patientId);
+        if (status.eligible) {
+          const meows = calculateMeows({ respiratoryRate, spo2, temperature, bloodPressureSystolic, bloodPressureDiastolic, pulseRate, painScore, avpu });
+          if (meows.triggered) {
+            const p = admission.patient;
+            const where = [admission.ward?.name, admission.bed ? `bed ${admission.bed.bedNo}` : null].filter(Boolean).join(", ");
+            const list = meows.findings.map(f => `${f.parameter} ${f.value} (${f.zone === "RED" ? "red" : "yellow"})`).join(", ");
+            await notifyRoles([UserRole.DOCTOR], NotificationType.GENERAL,
+              `URGENT: MEOWS trigger — ${p.firstName} ${p.lastName}`,
+              `${p.firstName} ${p.lastName} (${p.hospitalNumber})${where ? `, ${where}` : ""} has triggered MEOWS: ${list}. Urgent obstetric review needed.`,
+              { admissionId, type: "MEOWS_ALERT", reds: meows.reds, yellows: meows.yellows });
+          }
+        }
+      } catch (err) {
+        console.error("MEOWS alert failed:", err);
       }
     }
 
@@ -451,6 +488,15 @@ router.get(
             administrations: {
               orderBy: { administeredAt: "desc" },
               include: { administeredBy: { select: { firstName: true, lastName: true } } }
+            },
+            drugItem: { select: { form: true, genericName: true, brandName: true, strength: true } },
+            ivFluidAdministrations: {
+              orderBy: { startedAt: "desc" },
+              include: {
+                startedBy: { select: { firstName: true, lastName: true } },
+                stoppedBy: { select: { firstName: true, lastName: true } },
+                changes: { orderBy: { changedAt: "asc" }, include: { changedBy: { select: { firstName: true, lastName: true } } } },
+              }
             }
           }
         }
@@ -573,6 +619,98 @@ router.post(
     return res.status(201).json(admin);
   }
 );
+
+// ─────────────────────────────────────────────────────────────────────────────
+// IV FLUIDS — one record per bag/run against an IV fluid PrescriptionLine: when it
+// was hung, the rate in drops per minute, and when it finished or was stopped.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// POST /api/inpatient/admissions/:id/iv-fluids/:prescriptionLineId — hang a new bag
+router.post(
+  "/admissions/:id/iv-fluids/:prescriptionLineId",
+  authorize(UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { dropsPerMinute, volumeMl, notes } = req.body;
+
+    const line = await prisma.prescriptionLine.findUnique({
+      where: { id: req.params.prescriptionLineId as string },
+      select: { status: true },
+    });
+    if (!line) return res.status(404).json({ error: "Prescription line not found" });
+    if (line.status === "PENDING") {
+      return res.status(409).json({ error: "This fluid hasn't been dispensed by pharmacy yet" });
+    }
+    if (line.status === "CANCELLED") {
+      return res.status(409).json({ error: "This fluid has been discontinued" });
+    }
+
+    const startRate = dropsPerMinute != null && dropsPerMinute !== "" ? Math.round(Number(dropsPerMinute)) : null;
+    if (startRate != null && !(startRate >= 0 && startRate <= 500)) return res.status(400).json({ error: "Drops per minute should be 0–500" });
+    const admin = await prisma.ivFluidAdministration.create({
+      data: {
+        admissionId: req.params.id as string,
+        prescriptionLineId: req.params.prescriptionLineId as string,
+        startedById: req.user!.id,
+        dropsPerMinute: startRate,
+        volumeMl: volumeMl != null && volumeMl !== "" ? Number(volumeMl) : null,
+        notes: notes || null,
+        changes: { create: { action: "START", toDropsPerMinute: startRate, changedById: req.user!.id } },
+      },
+      include: {
+        startedBy: { select: { firstName: true, lastName: true } },
+        stoppedBy: { select: { firstName: true, lastName: true } },
+      }
+    });
+
+    return res.status(201).json(admin);
+  }
+);
+
+// PATCH /api/inpatient/iv-fluids/:id — change the rate, or mark finished/stopped
+router.patch(
+  "/iv-fluids/:id",
+  authorize(UserRole.NURSE, UserRole.DOCTOR, UserRole.ADMIN),
+  async (req: AuthRequest, res: Response) => {
+    const { dropsPerMinute, volumeMl, stop, notes, reason } = req.body;
+
+    const existing = await prisma.ivFluidAdministration.findUnique({ where: { id: req.params.id as string } });
+    if (!existing) return res.status(404).json({ error: "IV fluid record not found" });
+    if (existing.stoppedAt) return res.status(409).json({ error: "This infusion has already finished" });
+
+    // Every rate change and stop is logged with the old and new rate, the time and the staff member.
+    const now = new Date();
+    const fromRate = existing.dropsPerMinute;
+    const newRate = dropsPerMinute != null && dropsPerMinute !== "" ? Math.round(Number(dropsPerMinute)) : existing.dropsPerMinute;
+    if (newRate != null && !(newRate >= 0 && newRate <= 500)) return res.status(400).json({ error: "Drops per minute should be 0–500" });
+    const why = typeof reason === "string" && reason.trim() ? reason.trim() : null;
+    const log = stop
+      ? { action: "STOP", fromDropsPerMinute: fromRate, toDropsPerMinute: 0, reason: why ?? (typeof notes === "string" && notes.trim() ? notes.trim() : null) }
+      : newRate !== fromRate
+        ? { action: "CHANGE", fromDropsPerMinute: fromRate, toDropsPerMinute: newRate, reason: why }
+        : null;
+    if (!stop && !log && (volumeMl == null || volumeMl === "") && notes === undefined) return res.status(400).json({ error: "Enter a new rate" });
+
+    const [updated] = await prisma.$transaction([
+      prisma.ivFluidAdministration.update({
+        where: { id: req.params.id as string },
+        data: {
+          dropsPerMinute: newRate,
+          volumeMl: volumeMl != null && volumeMl !== "" ? Number(volumeMl) : existing.volumeMl,
+          notes: notes !== undefined ? notes : existing.notes,
+          ...(stop ? { stoppedAt: now, stoppedById: req.user!.id } : {}),
+        },
+        include: {
+          startedBy: { select: { firstName: true, lastName: true } },
+          stoppedBy: { select: { firstName: true, lastName: true } },
+        }
+      }),
+      ...(log ? [prisma.ivFluidChange.create({ data: { administrationId: existing.id, ...log, changedAt: now, changedById: req.user!.id } })] : []),
+    ]);
+
+    return res.json(updated);
+  }
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // SINGLE ADMISSION
 // ─────────────────────────────────────────────────────────────────────────────

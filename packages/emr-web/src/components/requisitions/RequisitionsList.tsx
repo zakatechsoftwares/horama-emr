@@ -1,5 +1,6 @@
 "use client";
 
+import { CLOUD } from "@/lib/hospital";
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
@@ -232,7 +233,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
   // Filter Logic — search/status/department filters apply on both tabs; the Active tab
   // additionally excludes fully-resolved requisitions (rejected or receipt-verified).
   const filteredList = requisitions.filter(req => {
-    if (viewTab === "ACTIVE" && (req.status === "REJECTED" || req.status === "RECEIPTS_VERIFIED")) {
+    if (viewTab === "ACTIVE" && (req.status === "REJECTED" || req.status === "RECEIPTS_VERIFIED" || (CLOUD && req.status === "DELIVERY_ACKNOWLEDGED"))) {
       return false;
     }
     if (searchTerm) {
@@ -289,8 +290,8 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                 <option value="REVIEWED">Reviewed</option>
                 <option value="APPROVED">Approved</option>
                 <option value="DELIVERY_ACKNOWLEDGED">Delivered</option>
-                <option value="RECEIPTS_VERIFIED">Receipt Verified</option>
-                <option value="RECEIPTS_REJECTED">Receipt Rejected</option>
+                {!CLOUD && <option value="RECEIPTS_VERIFIED">Receipt Verified</option>}
+                {!CLOUD && <option value="RECEIPTS_REJECTED">Receipt Rejected</option>}
                 <option value="REJECTED">Rejected</option>
               </SearchableSelect>
               {(user?.role === "ADMIN" || user?.role === "PROPRIETOR" || user?.role === "ACCOUNTANT") && (
@@ -392,7 +393,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                             )}
 
                             {/* Admin Upload Receipt Action */}
-                            {user?.role === "ADMIN" && (req.status === "DELIVERY_ACKNOWLEDGED" || req.status === "RECEIPTS_REJECTED") && (
+                            {!CLOUD && user?.role === "ADMIN" && (req.status === "DELIVERY_ACKNOWLEDGED" || req.status === "RECEIPTS_REJECTED") && (
                               <button
                                 className="btn btn-primary btn-sm"
                                 style={{ fontSize: "0.75rem", background: "var(--purple-500)" }}
@@ -403,7 +404,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                             )}
 
                             {/* Accountant Verify Action */}
-                            {user?.role === "ACCOUNTANT" && req.status === "DELIVERY_ACKNOWLEDGED" && req.receiptFileUrl && (
+                            {!CLOUD && user?.role === "ACCOUNTANT" && req.status === "DELIVERY_ACKNOWLEDGED" && req.receiptFileUrl && (
                               <button
                                 className="btn btn-primary btn-sm"
                                 style={{ fontSize: "0.75rem", background: "var(--teal-500)" }}
@@ -414,7 +415,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
                             )}
 
                             {/* View Receipt Action (for everyone, if receipt exists) */}
-                            {req.receiptFileUrl && (
+                            {!CLOUD && req.receiptFileUrl && (
                               <button
                                 className="btn btn-secondary btn-sm"
                                 onClick={() => window.open(req.receiptFileUrl as string, "_blank")}
@@ -542,7 +543,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
         )}
 
         {/* Upload Receipt Modal */}
-        {uploadReq && (
+        {!CLOUD && uploadReq && (
           <div className="modal-overlay">
             <div className="modal-content" style={{ maxWidth: 500, padding: 28 }}>
               <h3 style={{ marginTop: 0, marginBottom: 20 }}>Upload Receipt</h3>
@@ -574,7 +575,7 @@ export default function RequisitionsList({ departmentTitle, department }: { depa
         )}
 
         {/* Verify Receipt Modal */}
-        {verifyReq && (
+        {!CLOUD && verifyReq && (
           <div className="modal-overlay">
             <div className="modal-content" style={{ maxWidth: 800, padding: 28 }}>
               <h3 style={{ marginTop: 0, marginBottom: 20 }}>Verify Receipt</h3>

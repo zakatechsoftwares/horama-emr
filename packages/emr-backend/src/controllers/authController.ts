@@ -5,6 +5,12 @@ import prisma from "../lib/prisma";
 import { authenticate, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 import { cloudMode, currentHospital } from "../lib/tenant";
+import { durableLoginFailed as loginFailed, durableLoginPausedFor as loginPausedFor, durableLoginSucceeded as loginSucceeded } from "../lib/durableLoginThrottle";
+import { createHash } from "crypto";
+
+// Zakatech EMR Cloud stores only a SHA-256 fingerprint of each refresh token, so a copy of the database
+// (e.g. a backup) cannot be used to resume sessions. Enterprise keeps its existing storage.
+const storedToken = (token: string) => (cloudMode ? "sha256:" + createHash("sha256").update(token).digest("hex") : token);
 
 // Cloud: tokens name the hospital they were issued for, so every later request runs in that hospital.
 const hospitalClaim = () => (cloudMode ? { hid: currentHospital() } : {});
@@ -45,18 +51,29 @@ router.post("/login", async (req: Request, res: Response) => {
     }
 
     const id = email.trim();
+    const throttleKey = cloudMode ? String(currentHospital()) : "";
+    if (cloudMode) {
+      const wait = await loginPausedFor(throttleKey, id);
+      if (wait > 0) {
+        res.set("Retry-After", String(Math.ceil(wait / 1000)));
+        return res.status(429).json({ error: `Too many sign-in attempts. Try again in ${Math.ceil(wait / 60000)} minute(s).` });
+      }
+    }
     // Staff IDs are unique within a hospital (on Cloud, the signed-in hospital's list is the only one visible).
     const user = id.includes("@")
       ? await prisma.user.findUnique({ where: { email: id.toLowerCase() } })
       : await prisma.user.findFirst({ where: { staffId: { equals: id, mode: "insensitive" } } });
     if (!user || !user.isActive) {
+      if (cloudMode) await loginFailed(throttleKey, id);
       return res.status(401).json({ error: "Invalid credentials" });
     }
 
     const ok = await bcrypt.compare(password, user.passwordHash);
     if (!ok) {
+      if (cloudMode) await loginFailed(throttleKey, id);
       return res.status(401).json({ error: "Invalid credentials" });
     }
+    if (cloudMode) await loginSucceeded(throttleKey, id);
 
     const accessToken = signAccess(user as any);
     const refreshToken = signRefresh(user.id);
@@ -65,7 +82,7 @@ router.post("/login", async (req: Request, res: Response) => {
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
     await prisma.refreshToken.create({
-      data: { token: refreshToken, userId: user.id, expiresAt },
+      data: { token: storedToken(refreshToken), userId: user.id, expiresAt },
     });
 
     try {
@@ -109,7 +126,9 @@ router.post("/refresh", async (req: Request, res: Response) => {
     if (!refreshToken) return res.status(400).json({ error: "Refresh token required" });
     if (cloudMode && !currentHospital()) return res.status(401).json({ error: "Invalid refresh token" });
 
-    const stored = await prisma.refreshToken.findUnique({ where: { token: refreshToken } });
+    // Cloud: sessions issued before fingerprints were introduced are still found once, then rotated.
+    const stored = (await prisma.refreshToken.findUnique({ where: { token: storedToken(refreshToken) } })) ??
+      (cloudMode ? await prisma.refreshToken.findUnique({ where: { token: refreshToken } }) : null);
     if (!stored || stored.revoked || stored.expiresAt < new Date()) {
       return res.status(401).json({ error: "Invalid refresh token" });
     }
@@ -123,7 +142,7 @@ router.post("/refresh", async (req: Request, res: Response) => {
     const newRefresh = signRefresh(user.id);
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
-    await prisma.refreshToken.create({ data: { token: newRefresh, userId: user.id, expiresAt } });
+    await prisma.refreshToken.create({ data: { token: storedToken(newRefresh), userId: user.id, expiresAt } });
 
     return res.json({
       accessToken: signAccess(user as any),
@@ -164,7 +183,7 @@ router.post("/logout", authenticate, async (req: AuthRequest, res: Response) => 
   const { refreshToken } = req.body;
   if (refreshToken) {
     await prisma.refreshToken.updateMany({
-      where: { token: refreshToken, userId: req.user!.id },
+      where: { token: { in: [...new Set([storedToken(refreshToken), refreshToken])] }, userId: req.user!.id },
       data: { revoked: true },
     });
   }

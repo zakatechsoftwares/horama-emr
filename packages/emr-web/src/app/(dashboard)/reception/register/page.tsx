@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { visitMessage, registrationLabel } from "@/lib/registrationOutcome";
 import toast from "react-hot-toast";
 
 import { DirectLabOrderModal } from "../patients/DirectLabOrderModal";
@@ -100,7 +101,7 @@ export default function RegisterPatientPage() {
     }
 
     if (needsRegistrationFee && !form.registrationServiceId) {
-      setError("This patient has no legacy hospital number — please select a Registration Fee service before checking them in.");
+      setError("This patient has no legacy hospital number — please select a registration service before checking them in.");
       return;
     }
 
@@ -139,14 +140,12 @@ export default function RegisterPatientPage() {
         return; // No visit created, no investigation queue
       }
 
-      await api.post("/visits", {
+      const { data: savedVisit } = await api.post("/visits", {
         patientId: data.id,
         type: "OUTPATIENT",
         registrationServiceId: needsRegistrationFee ? form.registrationServiceId : undefined,
       });
-      if (needsRegistrationFee) {
-        toast.success(`${data.firstName} ${data.lastName} registered — awaiting registration fee payment at the cashier.`);
-      }
+      toast.success(`${data.firstName} ${data.lastName} registered. ${visitMessage(savedVisit?.status)}`);
       router.push("/reception");
     } catch (err: any) {
       setError(err.response?.data?.error || "Failed to register patient");
@@ -212,15 +211,15 @@ export default function RegisterPatientPage() {
 
             {needsRegistrationFee && (
               <div style={{ marginTop: 20, padding: 16, background: "rgba(245,158,11,0.06)", border: "1px solid rgba(245,158,11,0.25)", borderRadius: "var(--radius-md)" }}>
-                <div style={{ fontWeight: 700, color: "var(--amber-400)", marginBottom: 4 }}>⚠️ Registration Fee Required</div>
+                <div style={{ fontWeight: 700, color: "var(--amber-400)", marginBottom: 4 }}>Registration service required</div>
                 <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: 12 }}>
-                  This patient has no legacy hospital number — select a registration fee below. They'll be checked in but held at the cashier until it's paid, before joining the nurses' queue.
+                  Select a registration service. A ₦0 service sends the patient directly to triage. If payment is required, the visit will wait for cashier clearance.
                 </div>
                 <Field label="Registration Service *">
                   <SearchableSelect className="form-control" value={form.registrationServiceId} onChange={set("registrationServiceId")} required={needsRegistrationFee}>
-                    <option value="">Select a registration fee...</option>
+                    <option value="">Select a registration service...</option>
                     {registrationServices.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name} — ₦{Number(s.price).toLocaleString()}</option>
+                      <option key={s.id} value={s.id}>{registrationLabel(s.name, s.price)} — ₦{Number(s.price).toLocaleString()}</option>
                     ))}
                   </SearchableSelect>
                   {registrationServices.length === 0 && (

@@ -1,16 +1,14 @@
 "use client";
-import React, { useState, lazy, Suspense, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { consentApi } from "@/lib/api/consents";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import BiometricCapture from "@/components/consent/BiometricCapture";
 
-const SignaturePadComponent = lazy(() => import("./SignaturePad"));
-const BiometricCapture = lazy(() => import("./BiometricCapture"));
 
-type CaptureMode = "DIGITAL_SIGNATURE" | "BIOMETRIC_THUMB" | "UNSIGNED";
 
 interface Props {
   patientId: string;
@@ -42,11 +40,14 @@ export default function ConsentFormModal({
     consentDate: new Date().toISOString().slice(0, 10),
     anaesthesiaTypes: [] as string[],
   });
-  const [captureMode, setCaptureMode] = useState<CaptureMode>("DIGITAL_SIGNATURE");
-  const [signatureImage, setSignatureImage] = useState<string | null>(null);
-  const [thumbprintImage, setThumbprintImage] = useState<string | null>(null);
-  const [witnessSignatureImage, setWitnessSignatureImage] = useState<string | null>(null);
   const [printAfterSave, setPrintAfterSave] = useState(false);
+  // Thumbprint (only when this hospital's administrator has switched it on and the server can encrypt).
+  const [captureMode, setCaptureMode] = useState<"UNSIGNED" | "BIOMETRIC_THUMB">("UNSIGNED");
+  const [thumbprintImage, setThumbprintImage] = useState<string | null>(null);
+  const [permission, permit] = useState(false);
+  const readiness = useQuery({ queryKey: ["consent-reader-ready"], retry: false,
+    queryFn: async () => (await api.get("/consents/capture/readiness")).data.ready === true });
+  const thumbOffered = readiness.data === true;
   const [savedConsent, setSavedConsent] = useState<any>(null);
   const [mounted, setMounted] = useState(false);
 
@@ -75,9 +76,7 @@ export default function ConsentFormModal({
         encounterId,
         ...form,
         captureMethod: captureMode,
-        signatureImage: captureMode === "DIGITAL_SIGNATURE" ? signatureImage || undefined : undefined,
         thumbprintImage: captureMode === "BIOMETRIC_THUMB" ? thumbprintImage || undefined : undefined,
-        witnessSignatureImage: captureMode === "DIGITAL_SIGNATURE" ? witnessSignatureImage || undefined : undefined,
         consentDate: new Date(form.consentDate).toISOString(),
       }),
     onSuccess: (data) => {
@@ -129,9 +128,7 @@ export default function ConsentFormModal({
     form.procedureDetails.trim() &&
     form.risksAndComplications.trim() &&
     form.patientName.trim() &&
-    (captureMode === "UNSIGNED" ||
-      (captureMode === "DIGITAL_SIGNATURE" && signatureImage && (!form.witnessName.trim() || witnessSignatureImage)) ||
-      (captureMode === "BIOMETRIC_THUMB" && thumbprintImage));
+    (captureMode === "UNSIGNED" || (permission && form.consentGiven && form.witnessName.trim() && thumbprintImage));
 
   const modalContent = (
     <div className="modal-backdrop">
@@ -252,90 +249,30 @@ export default function ConsentFormModal({
           {/* Capture Mode */}
           <div style={{ marginBottom: 20 }}>
             <h3 style={{ margin: "0 0 12px", fontSize: "0.95rem", fontWeight: 700, color: "#1e3a5f", borderBottom: "2px solid #e5e7eb", paddingBottom: 6 }}>
-              ✍️ Signature / Biometric Capture
+              {thumbOffered ? "Signing" : "Printed consent"}
             </h3>
-
-            {/* Mode tabs */}
-            <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-              {(["DIGITAL_SIGNATURE", "BIOMETRIC_THUMB", "UNSIGNED"] as CaptureMode[]).map((mode) => {
-                const labels: Record<CaptureMode, string> = {
-                  DIGITAL_SIGNATURE: "✍️ Digital Signature",
-                  BIOMETRIC_THUMB: "👍 Biometric Thumbprint",
-                  UNSIGNED: "📄 Physical (Unsigned)",
-                };
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => {
-                      setCaptureMode(mode);
-                      setSignatureImage(null);
-                      setThumbprintImage(null);
-                      setWitnessSignatureImage(null);
-                    }}
-                    style={{
-                      padding: "8px 14px",
-                      borderRadius: 6,
-                      border: captureMode === mode ? "2px solid #2563eb" : "1px solid #ddd",
-                      background: captureMode === mode ? "#eff6ff" : "#fff",
-                      color: captureMode === mode ? "#2563eb" : "#555",
-                      fontWeight: captureMode === mode ? 700 : 400,
-                      cursor: "pointer",
-                      fontSize: "0.82rem",
-                    }}
-                  >
-                    {labels[mode]}
+            {thumbOffered && (
+              <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+                {([["UNSIGNED", "📄 Printed form"], ["BIOMETRIC_THUMB", "👍 Thumbprint"]] as const).map(([m, label]) => (
+                  <button key={m} type="button" onClick={() => { setCaptureMode(m); setThumbprintImage(null); permit(false); }}
+                    style={{ padding: "6px 12px", borderRadius: 6, cursor: "pointer", fontSize: "0.85rem", border: captureMode === m ? "2px solid #2563eb" : "1px solid #d1d5db", background: captureMode === m ? "#eff6ff" : "#fff", color: "#1e3a5f", fontWeight: captureMode === m ? 700 : 500 }}>
+                    {label}
                   </button>
-                );
-              })}
-            </div>
-
-            {/* Capture area */}
-            <Suspense fallback={<div style={{ padding: 20, color: "#888" }}>Loading...</div>}>
-              {captureMode === "DIGITAL_SIGNATURE" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                  <div>
-                    <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: 8, color: "#1e3a5f" }}>Patient / Relative Signature</div>
-                    <SignaturePadComponent
-                      onCapture={(data) => setSignatureImage(data)}
-                      height={140}
-                    />
-                    {signatureImage && (
-                      <div style={{ marginTop: 8, padding: "6px 10px", background: "#f0fdf4", border: "1px solid #86efac", borderRadius: 6, fontSize: "0.82rem", color: "#16a34a" }}>
-                        ✅ Patient Signature captured
-                      </div>
-                    )}
-                  </div>
-                  {form.witnessName.trim() && (
-                    <div style={{ borderTop: "1px dashed #ccc", paddingTop: 16 }}>
-                      <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: 8, color: "#1e3a5f" }}>Witness Signature ({form.witnessName})</div>
-                      <SignaturePadComponent
-                        onCapture={(data) => setWitnessSignatureImage(data)}
-                        height={140}
-                      />
-                      {witnessSignatureImage && (
-                        <div style={{ marginTop: 8, padding: "6px 10px", background: "#f0fdf4", border: "1px solid #86efac", borderRadius: 6, fontSize: "0.82rem", color: "#16a34a" }}>
-                          ✅ Witness Signature captured
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  <div style={{ fontSize: "0.85rem", color: "#1e3a5f", background: "#eff6ff", padding: "10px", borderRadius: 6, border: "1px solid #bfdbfe" }}>
-                    ℹ️ <strong>Doctor's Signature:</strong> As the logged-in provider creating this record, your digital stamp will automatically be applied to the consent document.
-                  </div>
-                </div>
-              )}
-
-              {captureMode === "BIOMETRIC_THUMB" && (
-                <BiometricCapture onCapture={(data) => setThumbprintImage(data)} />
-              )}
-
-              {captureMode === "UNSIGNED" && (
+                ))}
+              </div>
+            )}
+            {captureMode === "UNSIGNED" ? (
                 <div style={{ padding: "16px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8, fontSize: "0.85rem", color: "#78350f" }}>
-                  ⚠️ No digital capture — the patient/relative has signed the <strong>physical printed form</strong>. This record will be marked as <strong>Physical Signature Only</strong>.
+                  No signature image will be saved. Print the form and retain the signed copy according to hospital policy.
                 </div>
-              )}
-            </Suspense>
+            ) : !form.consentGiven || !form.witnessName.trim() ? (
+              <p style={{ fontSize: "0.85rem", color: "#78350f" }}>Confirm consent and enter the witness name first.</p>
+            ) : (
+              <div style={{ fontSize: "0.85rem", color: "#1e3a5f", display: "grid", gap: 8 }}>
+                <label><input type="checkbox" checked={permission} onChange={(e) => { permit(e.target.checked); setThumbprintImage(null); }} /> The signer agreed to storage of an encrypted thumbprint with this consent. Paper signing is available.</label>
+                {permission && <BiometricCapture onCapture={setThumbprintImage} />}
+              </div>
+            )}
           </div>
 
           {/* Action buttons */}

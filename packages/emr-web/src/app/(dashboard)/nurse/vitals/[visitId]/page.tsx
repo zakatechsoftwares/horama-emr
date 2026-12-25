@@ -1,5 +1,6 @@
 "use client";
 import { ImmunisationPanel } from "@/components/ImmunisationPanel";
+import { GrowthResult } from "@/components/ChildGrowthFields";
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +9,8 @@ import { TopBar } from "@/components/TopBar";
 import { DebtBanner } from "@/components/DebtBadge";
 import { NursePrescribeModal } from "@/components/NursePrescribeModal";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { AGE_BAND_LABELS, PEWS_OPTIONS, ageBand, ageParts, calculatePews, formatAge, isPaediatric, muacStatus, vitalFlags, vitalRangesForAge } from "@emr/shared";
+import { weightForLengthZ, AGE_BAND_LABELS, PEWS_OPTIONS, ageBand, ageParts, calculatePews, formatAge, isPaediatric, muacStatus, vitalFlags, vitalRangesForAge } from "@emr/shared";
+import { MeowsPanel, useMeowsStatus } from "@/components/MeowsPanel";
 
 interface VFieldProps {
   label: string;
@@ -69,6 +71,8 @@ export default function RecordVitalsPage() {
   });
   // Paediatric Early Warning Score observations (children under 16).
   const [pews, setPews] = useState({ behaviour: "", skinColour: "", capillaryRefill: "", respiratoryEffort: "", oxygen: "" });
+  // MEOWS consciousness (AVPU) for women who are pregnant or up to 42 days after birth.
+  const [avpu, setAvpu] = useState("");
 
   const { data: visit } = useQuery({
     queryKey: ["visit", visitId],
@@ -103,6 +107,7 @@ export default function RecordVitalsPage() {
         headCircumference: vs?.headCircumference != null ? String(vs.headCircumference) : "",
         muac: vs?.muac != null ? String(vs.muac) : "",
       });
+      if (vs?.avpu) setAvpu(vs.avpu);
       if (vs?.pews) {
         setPews({
           behaviour: vs.pews.behaviour || "", skinColour: vs.pews.skinColour || "", capillaryRefill: vs.pews.capillaryRefill || "",
@@ -134,6 +139,7 @@ export default function RecordVitalsPage() {
   );
   const pewsResult = isChild ? calculatePews(pews, { pulseRate: n(form.pulseRate), respiratoryRate: n(form.respiratoryRate) }, dob) : null;
   const muacInfo = showMuac ? muacStatus(n(form.muac)) : null;
+  const meowsStatus = useMeowsStatus(visit?.patientId);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,6 +162,7 @@ export default function RecordVitalsPage() {
         visitId,
         ...vitalsPayload,
         ...(isChild ? { pews } : {}),
+        ...(meowsStatus.eligible && avpu ? { avpu } : {}),
       });
 
       await api.patch(`/visits/${visitId}`, {
@@ -213,6 +220,11 @@ export default function RecordVitalsPage() {
                   )}
                 </div>
               )}
+              {isChild && weightForLengthZ(n(form.weight), n(form.height), visit?.patient?.gender, dob) && (
+                <div style={{ gridColumn: "1 / -1" }}>
+                  <GrowthResult weight={n(form.weight)} height={n(form.height)} muac={null} sex={visit?.patient?.gender} dob={dob} />
+                </div>
+              )}
               <div>
                 <label className="form-label">BMI <span style={{ color: "var(--text-muted)", fontWeight: 400, textTransform: "none" }}>kg/m²</span></label>
                 <input className="form-control" value={bmi} readOnly placeholder="Auto-calculated" style={{ opacity: 0.7 }} />
@@ -221,6 +233,10 @@ export default function RecordVitalsPage() {
               <VField label="GCS" value={form.gcs} onChange={set("gcs")} unit="/15" placeholder="15" />
               <VField label="Blood Glucose" value={form.bloodGlucose} onChange={set("bloodGlucose")} unit="mmol/L" placeholder="5.5" />
             </div>
+
+            {/* Modified Early Obstetric Warning Score (pregnant or up to 42 days postnatal) */}
+            <MeowsPanel status={meowsStatus} avpu={avpu} onAvpu={setAvpu}
+              values={{ respiratoryRate: form.respiratoryRate, spo2: form.spo2, temperature: form.temperature, bloodPressureSystolic: form.bloodPressureSystolic, bloodPressureDiastolic: form.bloodPressureDiastolic, pulseRate: form.pulseRate, painScore: form.painScore }} />
 
             {/* Paediatric Early Warning Score (children under 16) */}
             {isChild && pewsResult && (

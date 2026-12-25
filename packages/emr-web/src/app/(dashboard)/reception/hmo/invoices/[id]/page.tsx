@@ -10,6 +10,7 @@ import toast from "react-hot-toast";
 import { hospitalName } from "@/lib/hospital";
 
 interface InvoiceLine {
+  service?: {category:string} | null;
   id: string;
   description: string;
   quantity: number;
@@ -65,6 +66,23 @@ export default function HmoInvoicePage() {
     queryKey: ["hmo-invoice", id],
     queryFn: () => api.get(`/billing/invoices/${id}`).then((r) => r.data),
   });
+
+  const [linking,setLinking]=useState(false);
+  const {data:link, isError:matchError}=useQuery({
+    queryKey:["delivery-link",id],
+    enabled:!!inv && !inv.encounter && inv.status==="DRAFT" && inv.lines.some(l=>l.service?.category==="LABOUR"),
+    queryFn:()=>api.get(`/hmo/invoices/${id}/delivery-link`).then(r=>r.data.match??null)
+  });
+  async function attachDelivery(){
+    if(!link || linking)return;
+    setLinking(true);
+    try{
+      await api.post(`/hmo/invoices/${id}/delivery-link`,{admissionId:link.admissionId});
+      await qc.invalidateQueries({queryKey:["hmo-invoice",id]});
+      toast.success("Delivery linked. Approval and payment are unchanged.");
+    }catch{toast.error("Could not link delivery. Refresh and check the invoice.")}
+    finally{setLinking(false)}
+  }
 
   const { data: emailLogs = [] } = useQuery<HmoEmailLog[]>({
     queryKey: ["hmo-email-logs", id],
@@ -213,6 +231,13 @@ export default function HmoInvoicePage() {
           <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid var(--border-color)", paddingBottom: 20 }}>
             <div>
               <div style={{ fontSize: "1.5rem", fontWeight: 700 }}>HMO Invoice Details</div>
+              {inv.lines.some(l=>l.service?.category==="LABOUR") && (inv.encounter ?
+                <p>Delivery invoice linked to encounter</p> : link ?
+                <div style={{padding:12,marginBlock:10,border:"1px solid var(--border-color)",borderRadius:8}}>
+                  <strong>Matching delivery · {new Date(link.deliveryTime).toLocaleString("en-GB")}</strong>
+                  <p>{link.ward || "Ward pending"} {link.bed} · Verify this stay before linking. The charge and review status stay unchanged.</p>
+                  <button type="button" disabled={linking} className="btn btn-secondary" onClick={attachDelivery}>Link existing delivery invoice to admission</button>
+                </div> : matchError ? <p>Could not verify delivery linkage.</p> : link===null ? <p>No unique admission match. Review manually.</p> : null)}
               <div style={{ color: "var(--text-muted)" }}>Patient: {inv.patient.firstName} {inv.patient.lastName} ({inv.patient.hospitalNumber})</div>
               <div style={{ color: "var(--text-muted)", marginTop: 4 }}>HMO: <strong>{inv.patient.hmoCompany?.name || "N/A"}</strong></div>
             </div>
