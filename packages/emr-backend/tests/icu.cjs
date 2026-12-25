@@ -56,7 +56,8 @@ assert.deepEqual(fluidBalance([{ ivIntakeMl: 100, enteralIntakeMl: 50, urineMl: 
   const db = { stays: [], obs: [], inf: [], sofa: [], notes: [], changes: [], admission: { status: 'ACTIVE' } };
   let id = 0;
   mock('lib/notify', { notifyRoles: async (roles, type, title, body) => { db.notes.push({ roles, title, body }); } });
-  mock('lib/prisma', { default: {
+  let rejectNextWrite = false;
+  const prismaMock = {
     admission: {
       findUniqueOrThrow: async () => db.admission,
       findUnique: async () => ({ patient: { firstName: 'Kemi', lastName: 'Fictional', hospitalNumber: 'EMR-1' }, ward: { name: 'ICU' }, bed: { bedNo: '1' } }),
@@ -74,7 +75,7 @@ assert.deepEqual(fluidBalance([{ ivIntakeMl: 100, enteralIntakeMl: 50, urineMl: 
       },
       create: async ({ data }) => { const o = { id: 'o' + ++id, ...data }; db.obs.push(o); return o; },
     },
-    $transaction: async (ops) => Promise.all(ops),
+    $transaction: async (work, options) => { assert.equal(options.isolationLevel, 'Serializable'); if (rejectNextWrite) { rejectNextWrite = false; throw Object.assign(new Error('write conflict'), { code: 'P2034' }); } return work(prismaMock); },
     icuInfusionChange: {
       create: async ({ data }) => { db.changes.push(data); return data; },
       createMany: async ({ data }) => { db.changes.push(...data); return { count: data.length }; },
@@ -87,7 +88,8 @@ assert.deepEqual(fluidBalance([{ ivIntakeMl: 100, enteralIntakeMl: 50, urineMl: 
       update: async ({ where, data }) => Object.assign(db.inf.find(i => i.id === where.id), data),
     },
     icuSofaScore: { create: async ({ data }) => { const s = { id: 'f' + ++id, ...data }; db.sofa.push(s); return s; } },
-  } });
+  };
+  mock('lib/prisma', { default: prismaMock });
   const router = require('../dist/controllers/icuController').default;
   const call = async (method, path, role, body = {}, params = {}) => {
     const layer = router.stack.find(l => l.route?.path === path && l.route.methods[method]);
@@ -141,6 +143,12 @@ assert.deepEqual(fluidBalance([{ ivIntakeMl: 100, enteralIntakeMl: 50, urineMl: 
   assert.ok(db.changes[1].changedAt instanceof Date);
   assert.equal((await call('patch', '/infusions/:id', 'NURSE', { rateMlHr: 8 }, { id: r.body.id })).status, 400, 'same rate is not a change');
 
+  rejectNextWrite = true;
+  assert.equal((await call('patch', '/infusions/:id', 'DOCTOR', { rateMlHr: 12 }, { id: r.body.id })).status, 409, 'serialization conflict rejected');
+  assert.equal(db.inf[0].rateMlHr, 8);
+  assert.equal(db.changes.length, 2, 'no audit record from a rejected write');
+  assert.equal((await call('patch', '/infusions/:id', 'NURSE', { rateMlHr: 'bad' }, { id: r.body.id })).status, 400);
+
   // SOFA: doctor only, computed on the server
   assert.equal((await call('post', '/admissions/:admissionId/sofa', 'NURSE', { gcs: 11 }, A)).status, 403);
   r = await call('post', '/admissions/:admissionId/sofa', 'DOCTOR', { gcs: 11, cardiovascular: 3, plateletsK: 90, creatinineUmolL: 200 }, A);
@@ -157,6 +165,9 @@ assert.deepEqual(fluidBalance([{ ivIntakeMl: 100, enteralIntakeMl: 50, urineMl: 
   assert.ok(db.inf.every(i => i.stoppedAt), 'running infusions stopped when the stay ends');
   assert.deepEqual(db.changes.slice(-1).map(c => [c.action, c.fromRateMlHr, c.changedById]), [['STOP', 8, 'u-DOCTOR']], 'stopping is logged with who');
   assert.ok(db.inf.every(i => i.stoppedById === 'u-DOCTOR'));
+  assert.equal((await call('patch', '/infusions/:id', 'NURSE', { stop: true }, { id: db.inf[0].id })).status, 400, 'no duplicate STOP');
+  assert.equal(db.changes.length, 3);
+  assert.equal((await call('post', '/admissions/:admissionId/infusions', 'NURSE', { drug: 'Test', rateMlHr: 10 }, A)).status, 400, 'no infusion after stay end');
   assert.equal((await call('post', '/admissions/:admissionId/observations', 'NURSE', { heartRate: 80 }, A)).status, 400, 'no charting after the stay ends');
 
   // Discharged patients can't be moved in

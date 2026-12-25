@@ -47,7 +47,7 @@ export function IcuChart({ admissionId, canPrescribe }: { admissionId: string; c
   const call = async (fn: () => Promise<any>, ok: string) => {
     setBusy(true);
     try { const r = await fn(); toast.success(ok); await refetch(); return r; }
-    catch (err: any) { toast.error(err.response?.data?.error || "Could not save"); return null; }
+    catch (err: any) { toast.error(err.response?.data?.error || "Could not save"); if (err.response?.status === 409) await refetch(); return null; }
     finally { setBusy(false); }
   };
 
@@ -68,6 +68,17 @@ export function IcuChart({ admissionId, canPrescribe }: { admissionId: string; c
             )
           ) : <p style={{ color: "var(--text-muted)" }}>A doctor moves the patient into ICU or HDU from here. Transfer the bed the usual way if the patient changes ward.</p>}
         </div>
+        {data.infusions.length > 0 && (
+          <div className="glass" style={{ padding: 16 }}>
+            <h4 style={{ marginTop: 0 }}>Earlier infusions</h4>
+            {data.infusions.map((i: any) => (
+              <div key={i.id} style={{ marginTop: 8 }}>
+                <strong>{i.drug}</strong> {i.concentration ? `(${i.concentration})` : ""}: {dt(i.startedAt)} → {i.stoppedAt ? dt(i.stoppedAt) : "Stop not recorded"}{i.stoppedBy ? ` · stopped by ${i.stoppedBy.firstName} ${i.stoppedBy.lastName}` : ""}
+                <InfusionHistory inf={i} />
+              </div>
+            ))}
+          </div>
+        )}
         {past.length > 0 && (
           <div className="glass" style={{ padding: 16 }}>
             <h4 style={{ marginTop: 0 }}>Earlier ICU / HDU stays</h4>
@@ -323,10 +334,12 @@ function InfusionHistory({ inf, open = false }: { inf: any; open?: boolean }) {
   if (!rows.length) return inf.notes ? <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", whiteSpace: "pre-line" }}>{inf.notes}</div> : null;
   const rate = (v: any) => (v == null ? "?" : `${v} ml/h`);
   const what = (c: any) =>
-    c.action === "START" ? `Started at ${rate(c.toRateMlHr)}${c.toDose ? ` (${c.toDose})` : ""}`
+    c.action === "START" ? `Started${c.toRateMlHr == null ? " (initial rate not recorded)" : ` at ${rate(c.toRateMlHr)}`}${c.toDose ? ` (${c.toDose})` : ""}`
     : c.action === "STOP" ? `Stopped (was ${rate(c.fromRateMlHr)}${c.fromDose ? `, ${c.fromDose}` : ""})`
     : `${rate(c.fromRateMlHr)} → ${rate(c.toRateMlHr)}${c.toDose && c.toDose !== c.fromDose ? ` · dose ${c.fromDose || "—"} → ${c.toDose}` : ""}`;
   return (
+    <>
+    {inf.notes && <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", whiteSpace: "pre-line" }}>{inf.notes}</div>}
     <details open={open} style={{ fontSize: "0.75rem", marginTop: 2 }}>
       <summary style={{ cursor: "pointer", color: "var(--text-muted)" }}>Rate history ({rows.length})</summary>
       <table className="emr-table" style={{ fontSize: "0.75rem", marginTop: 4 }}>
@@ -343,10 +356,11 @@ function InfusionHistory({ inf, open = false }: { inf: any; open?: boolean }) {
         </tbody>
       </table>
     </details>
+    </>
   );
 }
 
-function InfusionRow({ inf, busy, onChange }: { inf: any; busy: boolean; onChange: (body: any, ok: string) => void }) {
+function InfusionRow({ inf, busy, onChange }: { inf: any; busy: boolean; onChange: (body: any, ok: string) => Promise<any> }) {
   const [rate, setRate] = useState("");
   const [dose, setDose] = useState("");
   const [reason, setReason] = useState("");
@@ -357,8 +371,8 @@ function InfusionRow({ inf, busy, onChange }: { inf: any; busy: boolean; onChang
       <input type="number" step="any" className="form-control" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="new ml/h" />
       <input className="form-control" value={dose} onChange={(e) => setDose(e.target.value)} placeholder="new dose (optional)" />
       <input className="form-control" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="reason (optional)" />
-      <button className="btn btn-secondary btn-sm" disabled={busy || (rate === "" && dose === "")} onClick={() => { onChange({ rateMlHr: rate, dose, reason }, "Change recorded"); setRate(""); setDose(""); setReason(""); }}>Change</button>
-      <button className="btn btn-danger btn-sm" disabled={busy} onClick={() => { onChange({ stop: true, reason }, "Infusion stopped"); setReason(""); }}>Stop</button>
+      <button className="btn btn-secondary btn-sm" disabled={busy || (rate === "" && dose === "")} onClick={async () => { if (await onChange({ rateMlHr: rate, dose, reason }, "Change recorded")) { setRate(""); setDose(""); setReason(""); } }}>Change</button>
+      <button className="btn btn-danger btn-sm" disabled={busy} onClick={async () => { if (await onChange({ stop: true, reason }, "Infusion stopped")) setReason(""); }}>Stop</button>
     </div>
     <InfusionHistory inf={inf} />
     </div>
