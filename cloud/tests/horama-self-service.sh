@@ -121,3 +121,88 @@ HP=$(hid ci-premium)
 has "$(api "$HP" "SELECT count(*) FROM cloud_core.horama_plan_terms")" 'permission denied' 'hospital login cannot read plan terms'
 [[ "$(ci -c "SELECT string_agg(code||'='||monthly_kobo,',' ORDER BY code) FROM cloud_core.platform_plan_versions WHERE family IN ('BASIC','STANDARD','PREMIUM')")" == 'BASIC_V1=10000000,PREMIUM_V1=20000000,STANDARD_V1=15000000' ]] || fail 'monthly prices'
 echo "PASS: Basic, Standard and Premium plans with per-plan setup fees and tiers (migration 132)"
+
+# Post-grace reactivation. Synthetic fixtures and fake provider references only.
+ci -f staging-qa/20261225_horama_reactivation.sql
+# Existing paid hospital missed three months and the renewal scheduler never ran.
+# Shift the existing paid invoice and subscription together (disposable CI only).
+ci -c "UPDATE cloud_core.subscription_invoices SET period_start=now()-interval '4 months',period_end=now()-interval '3 months' WHERE hospital_id='$H' AND id IN (SELECT invoice_id FROM cloud_core.subscription_receipts WHERE hospital_id='$H'); UPDATE cloud_core.subscriptions SET period_start=now()-interval '4 months',period_end=now()-interval '3 months' WHERE hospital_id='$H'" >/dev/null
+has "$(api "$H" "SELECT cloud_core.horama_access(false)")" '"status": "PAST_DUE"' 'lapsed paid hospital'
+# Concurrent link retrieval produces one quote, one token and no payment receipt.
+tmp=$(mktemp -d)
+api "$H" "SELECT cloud_core.horama_pay_link()->>'token'" >"$tmp/first" & P1=$!
+api "$H" "SELECT cloud_core.horama_pay_link()->>'token'" >"$tmp/second" & P2=$!
+wait "$P1"; wait "$P2"
+RT=$(cat "$tmp/first"); [[ -n "$RT" && "$RT" == "$(cat "$tmp/second")" ]] || fail 'concurrent quotes must return same token'
+rm -rf "$tmp"
+Q=$(ci -c "SELECT invoice_id FROM cloud_core.horama_charges WHERE token='$RT'")
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.subscription_invoices i WHERE hospital_id='$H' AND superseded_by IS NULL AND NOT EXISTS(SELECT 1 FROM cloud_core.subscription_receipts r WHERE r.invoice_id=i.id)")" == 1 ]] || fail 'one outstanding quote'
+[[ "$(api "$H" "SELECT cloud_core.horama_pay_link()->>'reactivation'")" == true ]] || fail 'reactivation flagged'
+[[ "$(api "$H" "SELECT cloud_core.horama_pay_link()->>'periodStart'")" == "" ]] || fail 'no promised historical period'
+[[ "$(api "$H" "SELECT cloud_core.horama_pay_link()->>'amountKobo'")" == 120000 ]] || fail 'one month only'
+[[ "$(api "$HB" "SELECT cloud_core.horama_pay_link()->>'token'")" != "$RT" ]] || fail 'another tenant never sees reactivation token'
+has "$(api "$H" "SELECT cloud_core.horama_monthly_quote('$HB')")" 'permission denied' 'quote helper private'
+has "$(api "$H" "SELECT count(*) FROM cloud_core.horama_payment_reviews")" 'permission denied' 'review table private'
+has "$(ops "SELECT cloud_core.horama_pay_view('$RT')")" '"reactivation": true' 'checkout uses fresh-month language'
+BILLED=$(ops "SELECT cloud_core.platform_subscription_metrics($OX)->>'invoicedKobo'")
+COLLECTED=$(ops "SELECT cloud_core.platform_subscription_metrics($OX)->>'attestedReceiptsKobo'")
+RECEIPTS=$(ci -c "SELECT count(*) FROM cloud_core.subscription_receipts WHERE hospital_id='$H'")
+R1=$(ops "SELECT cloud_core.horama_pay_prepare('$RT')->>'reference'")
+has "$(ops "SELECT cloud_core.horama_pay_prepare('$RT')")" 'initialization in progress' 'concurrent initialization refused'
+ops "SELECT cloud_core.horama_pay_confirm('$RT','$R1','MNFY|CI|$R1','https://sandbox.sdk.monnify.com/checkout/ci')" >/dev/null
+[[ "$(ops "SELECT cloud_core.horama_pay_prepare('$RT')->>'reference'")" == "$R1" ]] || fail 'initialized checkout reused'
+# A stale initialized checkout is followed by a retry; verify both later.
+ci -c "UPDATE cloud_core.horama_charge_attempts SET initialized_at=now()-interval '41 minutes',created_at=now()-interval '42 minutes' WHERE reference='$R1'" >/dev/null
+R2=$(ops "SELECT cloud_core.horama_pay_prepare('$RT')->>'reference'")
+[[ "$R1" != "$R2" ]] || fail 'retry after old checkout'
+ops "SELECT cloud_core.horama_pay_confirm('$RT','$R2','MNFY|CI|$R2','https://sandbox.sdk.monnify.com/checkout/ci')" >/dev/null
+has "$(ops "SELECT cloud_core.horama_pay_settle('$R1','MNFY|CI|$R1',119999)")" 'Exact payment' 'wrong amount cannot reactivate'
+[[ "$(api "$H" "SELECT cloud_core.horama_access(false)->>'status'")" == PAST_DUE ]] || fail 'pending payment never activates'
+has "$(ops "SELECT cloud_core.horama_pay_settle('$R1','MNFY|CI|$R1',120000)")" '"reactivation": true' 'restart on verified payment'
+NEW=$(ci -c "SELECT superseded_by FROM cloud_core.subscription_invoices WHERE id='$Q'")
+[[ -n "$NEW" && "$Q" != "$NEW" ]] || fail 'original invoice retained and linked to replacement'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.subscription_receipts WHERE invoice_id='$Q'")" == 0 ]] || fail 'expired invoice never receipted'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.subscription_receipts WHERE invoice_id='$NEW' AND amount_kobo=120000")" == 1 ]] || fail 'one exact receipt'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.subscription_receipts WHERE hospital_id='$H'")" == "$((RECEIPTS+1))" ]] || fail 'no duplicate receipt'
+[[ "$(ci -c "SELECT s.period_start=i.period_start AND s.period_end=i.period_end AND s.period_start BETWEEN now()-interval '2 minutes' AND now() AND s.period_end=((s.period_start AT TIME ZONE 'Africa/Lagos')+interval '1 month') AT TIME ZONE 'Africa/Lagos' FROM cloud_core.subscriptions s JOIN cloud_core.subscription_invoices i ON i.id='$NEW' WHERE s.hospital_id='$H'")" == t ]] || fail 'new exact verified month in Lagos'
+[[ "$(api "$H" "SELECT cloud_core.horama_access(false)->>'status'")" == ACTIVE ]] || fail 'verified reactivation restores access'
+has "$(ops "SELECT cloud_core.horama_pay_settle('$R1','MNFY|CI|$R1',120000)")" '"alreadyPaid": true' 'same payment replay harmless'
+has "$(ops "SELECT cloud_core.horama_pay_pending('$RT',NULL)")" "$R2" 'different initialized attempt remains discoverable'
+has "$(ops "SELECT cloud_core.horama_pay_settle('$R2','MNFY|CI|$R2',120000)")" '"reviewRequired": true' 'different payment requires review'
+has "$(ops "SELECT cloud_core.horama_pay_settle('$R2','MNFY|CI|$R2',120000)")" '"reviewRequired": true' 'review replay harmless'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.horama_payment_reviews WHERE reference='$R2' AND reason='DUPLICATE_PAYMENT'")" == 1 ]] || fail 'duplicate payment audited once'
+[[ "$(ops "SELECT cloud_core.platform_subscription_metrics($OX)->>'invoicedKobo'")" == "$BILLED" ]] || fail 'historical superseded amount not double billed'
+[[ "$(ops "SELECT cloud_core.platform_subscription_metrics($OX)->>'attestedReceiptsKobo'")" == "$((COLLECTED+120000))" ]] || fail 'only paid replacement recognised'
+[[ "$(ops "SELECT cloud_core.read_subscription_status($OX,'$H')->>'unpaidKobo'")" == 0 ]] || fail 'superseded invoice not an arrear'
+has "$(ops "SELECT cloud_core.ops_queue($OX)->'paymentReviews'")" 'DUPLICATE_PAYMENT' 'owner reconciliation queue'
+lacks "$(ops "SELECT cloud_core.ops_queue($OX)->'invoices'")" "$Q" 'superseded quote excluded from open invoices'
+[[ -z "$(api "$H" "SELECT cloud_core.horama_pay_link()")" ]] || fail 'no charge while restarted subscription active'
+# First monthly invoice after one-time setup, exact grace boundary exceeded.
+SET=$(api "$HB" "SELECT cloud_core.horama_pay_link()->>'token'")
+has "$(pay "$SET" 40000000)" '"settled": true' 'setup payment once'
+ci -c "UPDATE cloud_core.subscription_invoices SET period_start=now()-interval '168 hours',period_end=now()+interval '23 days' WHERE hospital_id='$HB'" >/dev/null
+FIRST=$(api "$HB" "SELECT cloud_core.horama_pay_link()->>'token'")
+[[ "$(api "$HB" "SELECT cloud_core.horama_pay_link()->>'reactivation'")" == true ]] || fail 'at exact grace cutoff restart first month'
+[[ "$(api "$HB" "SELECT cloud_core.horama_pay_link()->>'amountKobo'")" == 15000000 ]] || fail 'first reactivation monthly price not setup fee'
+has "$(pay "$FIRST" 15000000)" '"reactivation": true' 'first monthly invoice restarts'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.horama_charges WHERE hospital_id='$HB' AND kind='SETUP' AND paid_at IS NOT NULL")" == 1 ]] || fail 'setup fee not charged twice'
+# Within grace: contiguous period preserved. Use the same paid fictional hospital with adjusted test clock rows.
+ci -c "UPDATE cloud_core.subscription_invoices SET period_start=now()-interval '1 month 1 day',period_end=now()-interval '1 day' WHERE id='$NEW'; UPDATE cloud_core.subscriptions SET period_start=now()-interval '1 month 1 day',period_end=now()-interval '1 day' WHERE hospital_id='$H'" >/dev/null
+has "$(api "$H" "SELECT cloud_core.horama_access(false)")" '"status": "GRACE"' 'in read-only grace'
+ops "SELECT cloud_core.schedule_renewals()" >/dev/null
+DUE=$(ci -c "SELECT period_end FROM cloud_core.subscriptions WHERE hospital_id='$H'")
+GT=$(api "$H" "SELECT cloud_core.horama_pay_link()->>'token'")
+[[ "$(api "$H" "SELECT cloud_core.horama_pay_link()->>'reactivation'")" == false ]] || fail 'grace is not a fresh month'
+has "$(pay "$GT" 120000)" '"reactivation": false' 'renewal within grace'
+[[ "$(ci -c "SELECT period_start FROM cloud_core.subscriptions WHERE hospital_id='$H'")" == "$DUE" ]] || fail 'contiguous grace renewal starts at original due'
+# Provider initiated before owner suspension: verified payment is held, not applied.
+ST=$(api "$HP" "SELECT cloud_core.horama_pay_link()->>'token'")
+SR=$(ops "SELECT cloud_core.horama_pay_prepare('$ST')->>'reference'")
+ops "SELECT cloud_core.horama_pay_confirm('$ST','$SR','MNFY|CI|$SR','https://sandbox.sdk.monnify.com/checkout/ci')" >/dev/null
+ci -c "UPDATE cloud_core.hospitals SET status='SUSPENDED' WHERE id='$HP'" >/dev/null
+[[ -z "$(api "$HP" "SELECT cloud_core.horama_pay_link()")" ]] || fail 'suspended cannot initiate a payment'
+has "$(ops "SELECT cloud_core.horama_pay_settle('$SR','MNFY|CI|$SR',50000000)")" '"reviewRequired": true' 'verified payment on suspended hospital held'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.horama_charges WHERE hospital_id='$HP' AND paid_at IS NOT NULL")" == 0 ]] || fail 'suspension not bypassed'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.horama_payment_reviews WHERE reference='$SR' AND reason='HOSPITAL_INACTIVE'")" == 1 ]] || fail 'reason recorded'
+[[ "$(ci -c "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid='cloud_core.horama_payment_reviews'::regclass")" == t ]] || fail 'review RLS forced'
+echo "PASS: post-grace fresh-month reactivation, exact payment, immutable history, duplicate review, grace renewal and suspension"

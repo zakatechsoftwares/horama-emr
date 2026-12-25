@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import { onHospitalAccess, readHospitalAccess, type HospitalAccess } from "@/lib/hospitalAccess";
 
-type Payment = { url: string | null; kind?: "SETUP" | "MONTHLY"; amountKobo?: string };
+type Payment = { url: string | null; kind?: "SETUP" | "MONTHLY"; amountKobo?: string; reactivation?: boolean; reviewRequired?: boolean };
 const naira = (kobo: string) => "₦" + Math.floor(Number(kobo) / 100).toLocaleString("en-NG");
 
 // Zakatech EMR Cloud: a quiet banner instead of a pop-up — red when the hospital is read-only,
@@ -47,7 +47,7 @@ export function HospitalAccessBanner() {
       </span>
       {canPay && payment.url && payment.amountKobo && (
         <a href={payment.url} className="btn btn-primary btn-sm" style={{ whiteSpace: "nowrap" }}>
-          {payment.kind === "SETUP" ? "Pay setup fee" : "Pay now"} · {naira(payment.amountKobo)}
+          {payment.reviewRequired ? "Review payment" : payment.reactivation ? "Reactivate subscription" : payment.kind === "SETUP" ? "Pay setup fee" : "Pay now"} · {naira(payment.amountKobo)}
         </a>
       )}
     </div>

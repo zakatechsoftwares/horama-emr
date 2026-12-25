@@ -110,15 +110,21 @@ function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=consol
   const token=m[1],step=m[2]||'';
   const v=await view(token);
   if(!v)return page('<h1>Payment link not found</h1><p>Ask your hospital administrator for the current link from the Zakatech EMR banner.</p>',404);
-  const what=v.kind==='SETUP'?'One-time setup fee':'Monthly subscription, '+day(v.periodStart)+' to '+day(v.periodEnd);
+  const description=p=>p.kind==='SETUP'?'One-time setup fee':p.reactivation
+   ? (p.periodStart&&p.periodEnd?'Reactivated monthly subscription, '+day(p.periodStart)+' to '+day(p.periodEnd):'Reactivate for one month starting when payment is verified. No charge for inactive time.')
+   : 'Monthly subscription, '+day(p.periodStart)+' to '+day(p.periodEnd);
+  const what=description(v);
+  const reviewNote='<p role="alert">A verified payment needs reconciliation by Zakatech. Please contact the operator and do not pay again for this link.</p>';
   const back='<a href="'+escape(signInOrigin+'/h/'+v.slug)+'">Back to '+escape(v.hospital)+'</a>';
   if(step==='/done'){
-   let ok=v.paid;
-   if(!ok){try{ok=await check(token,null)}catch{ok=false}}
-   if(ok)return page('<h1>Payment received</h1><p>'+escape(v.hospital)+': '+escape(what)+' — '+escape(naira(v.amountKobo))+'.</p><p>'+(v.kind==='SETUP'?'Your hospital is fully onboarded. Your first monthly invoice will appear in the banner when it is due.':'Your subscription is active now.')+' It can take up to a minute to show on screens already open.</p>'+back);
+   let current=v;
+   try{await check(token,null);current=await view(token)||v}catch{/* no success without a paid record */}
+   if(current.paid)return page('<h1>Payment received</h1><p>'+escape(current.hospital)+': '+escape(description(current))+' — '+escape(naira(current.amountKobo))+'.</p>'+ (current.kind==='SETUP'?'<p>Your first monthly invoice will appear in the hospital banner.</p>':'<p>Your paid subscription period has been recorded. Access depends on the current hospital and subscription status.</p>')+(current.reviewRequired?reviewNote:'')+back);
+   if(current.reviewRequired)return page('<h1>Payment requires review</h1>'+reviewNote+back,409);
    return page('<h1>Payment not confirmed yet</h1><p>Monnify has not confirmed this payment. If you completed it (for example by bank transfer), it is checked again automatically every minute — you can close this page.</p><a href="/pay/'+token+'">Return to payment</a>');
   }
-  if(v.paid)return page('<h1>Already paid</h1><p>'+escape(v.hospital)+': '+escape(what)+' — '+escape(naira(v.amountKobo))+'.</p>'+back);
+  if(v.paid)return page('<h1>Already paid</h1><p>'+escape(v.hospital)+': '+escape(what)+' — '+escape(naira(v.amountKobo))+'.</p>'+(v.reviewRequired?reviewNote:'')+back);
+  if(v.reviewRequired)return page('<h1>Payment requires review</h1>'+reviewNote+back,409);
   if(!v.payable)return page('<h1>This payment link has expired</h1><p>Sign in to Zakatech EMR and use the payment button in the banner for the current link.</p>'+back,410);
   if(step==='/checkout'){
    const g=gateway(token);
@@ -126,7 +132,7 @@ function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=consol
    try{const r=await g.initialize(null,null,null);return new Response(null,{status:303,headers:{Location:r.checkoutUrl,'Cache-Control':'no-store'}});}
    catch(e){log.warn('Checkout start failed: '+(e?.message||e));return page('<h1>Could not start the payment</h1><p>Please try again in a few minutes.</p><a href="/pay/'+token+'">Back</a>',502)}
   }
-  return page('<h1>Pay '+escape(naira(v.amountKobo))+'</h1><p><strong>'+escape(v.hospital)+'</strong><br>'+escape(what)+'</p><p>Test payments only (Monnify sandbox). Your plan switches on as soon as Monnify confirms the payment.</p><a href="/pay/'+token+'/checkout" rel="nofollow">Pay with Monnify</a>'+back);
+  return page('<h1>Pay '+escape(naira(v.amountKobo))+'</h1><p><strong>'+escape(v.hospital)+'</strong><br>'+escape(what)+'</p><p>Test payments only (Monnify sandbox). Your plan switches on only after an exact payment is verified and recorded. If a payment is verified after the grace period, a fresh month starts at verification instead of the old due date.</p><a href="/pay/'+token+'/checkout" rel="nofollow">Pay with Monnify</a>'+back);
  }
  return {handle,scan,check,emailSetupLink};
 }

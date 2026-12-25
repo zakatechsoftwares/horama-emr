@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const {dashboard}=require('../server/operator-dashboard.cjs');
 const origin='https://operators.example.invalid',tenantOrigin='https://hospital.example.invalid',signInOrigin='https://clinical.example.invalid';
-const provisioning={acknowledgeOffboarding:async(h,id,ref,notes)=>{assert.equal(id,'demo');assert.equal(ref,'AUTH');assert.equal(notes,'Checked')},publishPlan:async(h,f,n,r,k)=>{assert.equal(k,'125050');return {code:'DEMO_TRIAL_V1'}},queue:async()=>({requests:[],audit:[],invoices:[{id:'id',hospital_id:'h',slug:'test',amount_kobo:'125050'}]}),metrics:async h=>{if(h!=='Bearer demo')throw Object.assign(Error(),{status:403});return {hospitalCount:2,activeHospitalCount:2,attestedReceiptsKobo:'120000',unpaidKobo:'0'}},overview:async()=>({hospitals:[{name:'<test>',id:'demo',slug:'fictional-hospital',offboarding:'Requested',canReview:true},{name:'Unsafe slug fixture',id:'bad',slug:'//evil.example.invalid',offboarding:'None'}]})};
+const provisioning={acknowledgeOffboarding:async(h,id,ref,notes)=>{assert.equal(id,'demo');assert.equal(ref,'AUTH');assert.equal(notes,'Checked')},publishPlan:async(h,f,n,r,k)=>{assert.equal(k,'125050');return {code:'DEMO_TRIAL_V1'}},queue:async()=>({requests:[],audit:[],invoices:[{id:'id',hospital_id:'h',slug:'test',amount_kobo:'125050'},{id:'restart',hospital_id:'h2',slug:'expired',amount_kobo:'125050',reactivation:true}],paymentReviews:[{slug:'review-fixture',reason:'DUPLICATE_PAYMENT',amount_kobo:'125050',reference:'<ref>',transaction_reference:'<provider>',recorded_at:'today'}]}),metrics:async h=>{if(h!=='Bearer demo')throw Object.assign(Error(),{status:403});return {hospitalCount:2,activeHospitalCount:2,attestedReceiptsKobo:'120000',unpaidKobo:'0'}},overview:async()=>({hospitals:[{name:'<test>',id:'demo',slug:'fictional-hospital',offboarding:'Requested',canReview:true},{name:'Unsafe slug fixture',id:'bad',slug:'//evil.example.invalid',offboarding:'None'}]})};
 const authentication={exchange:async(a,k)=>{assert.equal(k,'OPERATOR');if(a!=='sample')throw Object.assign(Error(),{status:401});return {kind:k,accessToken:'demo',expiresIn:300}}};
 const gateway={initialize:async()=>({checkoutUrl:'https://sandbox.sdk.monnify.com/checkout/test'}),verify:async()=>({sandboxVerified:true})};
 const serve=dashboard({origin,tenantOrigin,signInOrigin,authentication,provisioning,gateway});
@@ -14,6 +14,11 @@ const request=(path,fields,token='demo',site=origin)=>serve(new Request(origin+p
  const view=await (await request('/')).text();
  assert.match(view,/&lt;test&gt;/);
  assert.match(view,/Hospital directory and subscriptions/);
+ assert.match(view,/Payments requiring reconciliation/);
+ assert.match(view,/DUPLICATE_PAYMENT/);
+ assert.match(view,/&lt;provider&gt;/);
+ assert.match(view,/Reactivation quote/);
+ assert.doesNotMatch(view,/name="invoice" value="restart"/);
  assert.ok(view.includes('href="'+signInOrigin+'/h/fictional-hospital"'));
  assert.ok(view.includes(origin+'/apply'));
  assert.doesNotMatch(view,/evil\.example\.invalid/);
