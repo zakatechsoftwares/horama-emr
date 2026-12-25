@@ -4,6 +4,16 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 25 Dec 2026, morning — ChatGPT/Codex, Horama infusion and IV fluid rate histories deployed
+
+Owner asked to resolve PRs #167 and #170 first. **Both are merged into `client-horama` and deployed**, in dependency order. No changes to `saas-platform`, sample, other Enterprise hospitals, or provider configuration.
+
+- Reviewed and hardened the two handed-over PR branches: `claude/horama-infusion-rates` (head `af46960`) and `claude/horama-fluid-rates` (head `452d5ee`). Serializable transactions cover rate changes, stops and ICU stay ending; a serialization conflict returns 409 rather than committing stale previous values. Historical ICU rate/dose remains unknown when not recorded, original notes remain visible, and earlier infusion history is accessible after the stay ends. Ward starts verify that the prescription belongs to the admission and chart reads filter by admission. No live patient used for testing.
+- [PR #167](https://github.com/zakatechsoftwares/horama-emr/pull/167) merged `c8e8898`. [CI run 51749612281](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51749612281): clinical and SDK checks SUCCESS. API `cd76722c`, web `b5dbfaa5` SUCCESS; startup logs confirm migration `20261222210000_icu_infusion_changes` applied.
+- [PR #170](https://github.com/zakatechsoftwares/horama-emr/pull/170) merged `14caa72` only after #167 deploy succeeded. [CI run 51749750587](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51749750587): clinical and SDK checks SUCCESS, including ward-fluid regression and web typecheck. API `291f4ade`, web `65fb2693` SUCCESS; startup logs confirm migration `20261222230000_iv_fluid_changes` applied. API 29 requests and 0 HTTP 5xx in initial observation; web 0 requests in that window, so clinical browser acceptance remains outstanding.
+- Production Railway project practical-laughter / production: fresh database volume backup `Pre-infusion-history-migrations 2026-12-25` completed at 07:46 UTC before either merge. Postgres online, one pre-existing warning, no critical notifications; no backup schedule changed, no staged configuration applied. Original rates/doses not invented.
+- Tests include mocked transaction conflict and duplicate-stop regressions; real concurrent database/browser clinical sign-off not yet performed. Sample and Cloud still have their earlier versions; review whether to port the audit hardening separately. Do not introduce ICU/HDU into Cloud. Next Cloud task: subscription acceptance and PRs #25/#92.
+
 ## 25 Dec 2026, morning — Claude, HANDOVER to ChatGPT/Codex
 
 The owner asked Claude to hand over. This entry covers what Claude finished since the 23 Dec entries below, and what is still open. All merged changes are deployed and their checks passed.
