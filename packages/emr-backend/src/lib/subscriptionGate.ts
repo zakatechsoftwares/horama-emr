@@ -4,14 +4,14 @@ import {cloudMode, currentHospital, runInHospital} from "./tenant";
 import {decideAccess, lapsedNotice} from "./accessPolicy";
 
 // Zakatech EMR Cloud: what a hospital may do under its subscription.
-//   FULL      — trial, paid plan or grace period: everything works.
-//   READ_ONLY — the plan has run out: staff can still sign in, view and print records (continuity of
+//   FULL      — trial or paid plan before the payment due date: everything works.
+//   READ_ONLY — payment is due (including the grace period), or the plan has run out: staff can still sign in, view and print records (continuity of
 //               care), but cannot create or change anything until the plan is renewed.
 //   BLOCKED   — Zakatech has suspended the hospital: no access.
 // Off unless CLOUD_SUBSCRIPTION_MODE=enforce on a Cloud build; Enterprise is never affected.
 export const enforced = cloudMode && process.env.CLOUD_SUBSCRIPTION_MODE === "enforce";
 
-export type Access = {level: "FULL" | "READ_ONLY" | "BLOCKED"; notice: string; status: string};
+export type Access = {level: "FULL" | "READ_ONLY" | "BLOCKED"; notice: string; status: string; expiresAt?: number};
 
 // A suspension takes effect within a minute; a payment that restores access within a few seconds.
 const CACHE_MS = 60_000;
@@ -21,23 +21,25 @@ const cache = new Map<string, {at: number; access: Access}>();
 export function resetAccessCache() { cache.clear(); }
 
 async function check(): Promise<Access> {
+  const queriedAt = Date.now();
   const sandbox = process.env.CLOUD_SANDBOX_ACCESS === "on";
   const [row] = await prisma.$queryRaw<{period: Parameters<typeof decideAccess>[0]}[]>`
     SELECT cloud_core.horama_access(${sandbox}::boolean) AS period`;
   if (!row?.period) throw new Error("Missing subscription context");
-  const {allowed, notice, status} = decideAccess(row.period, Number(process.env.CLOUD_TRIAL_DAYS || 0));
-  if (allowed) return {level: "FULL", notice, status};
+  const {allowed, notice, status, remainingMs} = decideAccess(row.period, Number(process.env.CLOUD_TRIAL_DAYS || 0));
+  if (allowed) return {level: "FULL", notice, status, expiresAt: queriedAt + remainingMs};
   if (status === "UNAVAILABLE") return {level: "BLOCKED", notice: "", status};
   return {
     level: "READ_ONLY",
     status,
-    notice: lapsedNotice(row.period),
+    notice: notice || lapsedNotice(row.period),
   };
 }
 
 async function accessFor(hospitalId: string, run: () => Promise<Access>): Promise<Access> {
   const hit = cache.get(hospitalId);
-  if (hit && Date.now() - hit.at < (hit.access.level === "FULL" ? CACHE_MS : RESTRICTED_CACHE_MS)) return hit.access;
+  if (hit && Date.now() - hit.at < (hit.access.level === "FULL" ? CACHE_MS : RESTRICTED_CACHE_MS)
+      && (hit.access.expiresAt === undefined || Date.now() < hit.access.expiresAt)) return hit.access;
   const access = await run();
   cache.set(hospitalId, {at: Date.now(), access});
   return access;
