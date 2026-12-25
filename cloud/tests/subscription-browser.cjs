@@ -17,7 +17,7 @@ const web="http://127.0.0.1:3101",api="http://127.0.0.1:3102",pay="http://127.0.
 const suffix=randomBytes(5).toString("hex"),slug="ci-billing-"+suffix,name="Fictional Billing Acceptance "+suffix;
 const email="fictional-billing-"+suffix+"@example.invalid",password=randomBytes(24).toString("hex");
 const nurse="ci-billing-nurse-"+suffix;
-let hospital,paidId,originalQuote,firstPeriodEnd,amount,backend,next,browser,paymentServer,provision;
+let hospital,paidId,originalQuote,amount,backend,next,browser,paymentServer,provision;
 const quote=s=>"'"+String(s).replaceAll("'","''")+"'";
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 function sql(query,as="ci",hid){
@@ -115,11 +115,18 @@ async function main(){
  let doneUrl="";
  await ctx.route("**/*",async route=>{
   const u=new URL(route.request().url());
-  if([web,api,pay].includes(u.origin))return route.continue();
-  if(u.origin==="https://sandbox.sdk.monnify.com"&&u.pathname==="/checkout/ci"){
-   assert.ok(doneUrl);
+  // Playwright does not invoke routing a second time for a redirected request.
+  // Capture the actual LOCAL checkout response without following its external redirect.
+  // Assert that the gateway generated the expected sandbox URL, then render a fake
+  // checkout at the local request. No browser network call to Monnify is possible.
+  if(u.origin===pay&&/^\/pay\/[a-f0-9]{64}\/checkout$/.test(u.pathname)){
+   const response=await route.fetch({maxRedirects:0});
+   assert.equal(response.status(),303,"actual checkout handler must redirect");
+   assert.equal(response.headers()["location"],"https://sandbox.sdk.monnify.com/checkout/ci");
+   assert.ok(doneUrl.startsWith(pay+"/pay/")&&doneUrl.endsWith("/done"));
    return route.fulfill({status:200,contentType:"text/html",body:"<!doctype html><h1>Fictional sandbox checkout — no money</h1><a href='"+doneUrl+"'>Return from test checkout</a>"});
   }
+  if([web,api,pay].includes(u.origin))return route.continue();
   return route.abort();
  });
  const page=await ctx.newPage();page.setDefaultTimeout(35000);
