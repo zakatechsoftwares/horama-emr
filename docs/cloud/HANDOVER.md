@@ -4,6 +4,53 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 25 Dec 2026, morning — Claude, HANDOVER to ChatGPT/Codex
+
+The owner asked Claude to hand over. This entry covers what Claude finished since the 23 Dec entries below, and what is still open. All merged changes are deployed and their checks passed.
+
+### Done since the last entry (all merged)
+
+- **Horama letterhead on every printed document (Horama #185):**
+  - New `packages/emr-web/src/components/print/HoramaLetterhead.tsx` (`LetterheadHeader`, `LetterheadFooter`), copied from the hospital's letter-headed paper.
+  - Header: colour logo (`public/logo-colour.png`, recoloured from `logo.jpg`), the name drawn as SVG so it stays condensed, RC 971722, the tagline and the striped band.
+  - Footer: Rabeh Road, Off Lagos Street, GRA Maiduguri, Borno State · 0808-925-0891 · horamaspecs@gmail.com, plus the green ribbon.
+  - Used on: invoice, receipt, family receipt, lab report (and batch), radiology report, consent, medical reports and certificates, discharge summary, labour record and immunisation card. The ICRC invoice keeps the organisation's own form.
+  - client-horama only. The hospital should print on plain white paper.
+- **Thumbprint setup page** (sample #177/#180/#186, Horama #178/#181/#187, Cloud #179/#182/#188):
+  - Says "Chrome or Edge". The "install only that program" step was removed at the owner's request.
+  - Direct download button for the HID Authentication Device Client 5.2.0 installer, plus a link to HID's download page.
+  - Download button for the **HID DigitalPersona 4500 Non-WBF driver** (hidglobal.com/media/7061), and a Device Manager check: the reader must show under Authentication Devices, not Other devices.
+- **Owner's field finding:** a computer showed the reader under **Other devices** with a warning sign, meaning no driver. Installing the 4500 Non-WBF driver fixed it.
+- **Blood grouping results** (Horama #189, sample #190, Cloud #191): the forward and reverse grouping sections are removed from:
+  - lab entry and its preview
+  - doctor results
+  - patient history
+  - the printed report
+  
+  Only the interpreted group, method and remarks remain. Older results keep their stored data, which is no longer shown.
+- **Owner outreach (not code):** Claude drafted a WhatsApp/email message to past prospects, offering Cloud Basic/Standard/Premium (₦100k/150k/200k a month; setup ₦300k/400k/500k; 14-day trial) and Enterprise (subspecialty modules, ultrasound integration, customisation, a standalone branded app, 24-hour support, negotiated price).
+
+### Still open (please pick up)
+
+1. **Horama #167 (ICU infusion log) and #170 (ward IV fluid rate log):** built, checks green, **waiting for owner approval** before going live. Merge #167 first, because #170 is built on it. Each adds a table with a Prisma migration (`20261222210000_icu_infusion_changes`, `20261222230000_iv_fluid_changes`).
+2. **`CLOUD_EVIDENCE_MASTER_KEY`:** the owner must set it on the Cloud API service (32 random bytes, base64; never record the value). Until then, Cloud hospitals can't switch on thumbprint consent.
+3. **Cloud production environment** is not set up yet; Cloud runs on staging only. The outreach message offers trials, so a real trial path is needed before prospects reply.
+4. **Compliance before Cloud thumbprints go to real hospitals:** NDPA treats biometrics as sensitive data, so check the consent wording and compliant production hosting.
+5. **Older open PRs:**
+   - #92 (Codex: tenant payment providers)
+   - #25 (Codex: renewal dates)
+   - #128 (sample dialysis machine hint)
+   - #7 (super-branch consolidation)
+6. The empty Cloud tables from `134_fertility_ent.sql` remain. Drop them only if the owner asks.
+
+### Safeguards to keep
+
+- client-horama is production: merge only with the owner's explicit yes for that change.
+- Cloud must not have ICU/HDU, Dialysis, Fertility or ENT.
+- Cloud is text-only except Premium thumbprints.
+- Arm `cloud-staging-init` before merging a `cloud/sql` migration, and disarm it afterwards.
+- Fictional patients only. Never type passwords, keys or card numbers. Never record secret values.
+
 ## 23 Dec 2026, morning — Claude, Cloud thumbprint consent is Premium only
 
 - **Owner decision:** thumbprint consent on Cloud is part of the Premium plan (#183).
