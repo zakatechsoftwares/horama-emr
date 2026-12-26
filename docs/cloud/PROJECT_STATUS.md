@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 13:19 WAT — Codex, draft #92 disposable posting and confirmation checks
+
+9a3e525a adds a disposable CI consumer for independently verified fictional Flutterwave receipts. Tests partial and final payment, mismatch and replay. Merchant setup rechecks role and password hash at commit. CI pending. No deployed consumer, MFA or real funds.
+
 ## 26 Dec 2026, 10:38 WAT — Codex, draft #92 all four checks passed
 
 Draft [#92](https://github.com/zakatechsoftwares/horama-emr/pull/92) at 06d76f14 includes saas-platform bb988eb7. [CI 51928510914](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51928510914) passed access-http, cloud-web-check, empty-cloud-bootstrap and isolation including both browser rehearsals. Migration 139 is branch-only. No staging, live or Enterprise operations. NO GO for live payments. See docs/cloud/PAYMENT_PILOT.md on the PR for hospital-owned TEST account steps. Keep draft pending owner approval.
