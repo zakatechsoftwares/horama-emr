@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 20:04 WAT — Codex, draft #92 H3 H1 H4 L9 L10 L11 L13 — isolated installer rehearsal
+
+Pilot infrastructure branch now includes payment draft 95ee3296 and migration 151. Fresh socket-only PostgreSQL 18 setup and verification passed with two fictional hospitals, separate balances, empty unscoped reads and forced tenant isolation. Offline factor provision, credential and factor rotation, retired-key removal, decrypt, revoke and audit passed. Cluster stopped. Recheck plan in cloud/payment-pilot/README.md on the infrastructure branch. No deployment or provider operation. Live NO-GO.
+
 ## 26 Dec 2026, 20:02 WAT — Codex, draft #92 H1 L9 L10 — verify provider statements and test late credits
 
 95ee3296 on the payment branch. Recheck Paystack report comparison for single-item test batches, pending amount reservation, credit printout and isolated cancelled-order test. 45 mock checks passed. H3 at 8ab9bb84 passed all four CI jobs. No live or real TEST provider evidence. Draft only. No deployment. CI pending.
