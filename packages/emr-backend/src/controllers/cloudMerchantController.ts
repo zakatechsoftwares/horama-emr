@@ -1,5 +1,5 @@
 import {pilotScope} from "../services/cloudPilotScope";
-import { consumeMerchantCode } from "../services/cloudMerchantMfa";
+import { consumeMerchantCode,enrollmentState } from "../services/cloudMerchantMfa";
 import { Router, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
 import { UserRole } from "@emr/shared";
@@ -35,7 +35,7 @@ async function requireActiveMerchantAdmin(tx:Prisma.TransactionClient,id:string)
   if(!staff?.active||!["ADMIN","PROPRIETOR"].includes(staff.role))throw new Error("Merchant administrator access changed");
   return staff;
 }
-async function reauthenticate(req: AuthRequest, res: Response) {
+async function reauthenticate(req: AuthRequest, res: Response, activate=false) {
   const hospitalId=currentHospital()!,id=req.user!.id,password=req.body?.password;
   if(typeof password!=="string"||password.length<1||password.length>128){
     res.status(400).json({error:"Enter your administrator password"});return false;
@@ -58,7 +58,11 @@ async function reauthenticate(req: AuthRequest, res: Response) {
   if(!await bcrypt.compare(password,reservation.staff.passwordHash)){
     res.status(403).json({error:"Administrator password confirmation failed"});return false;
   }
-  if(!await prisma.$transaction(tx=>consumeMerchantCode(tx,hospitalId,id,req.body?.factor))){
+  if(!await prisma.$transaction(async tx=>{
+    const current=await requireActiveMerchantAdmin(tx,id);
+    if(current.passwordHash!==reservation.staff.passwordHash||current.role!==reservation.staff.role)return false;
+    return consumeMerchantCode(tx,hospitalId,id,req.body?.factor,activate);
+  })){
     res.status(403).json({error:"A fresh administrator authenticator code is required. Contact the owner for enrollment."});return false;
   }
   // Hold a fresh row lock at commit and invalidate confirmation after a reset or role change.
@@ -68,6 +72,19 @@ async function reauthenticate(req: AuthRequest, res: Response) {
       throw new Error("Administrator authorization changed");
   };
 }
+
+router.get("/enrollment",async(req:AuthRequest,res)=>{
+  try{
+    const state=await prisma.$transaction(tx=>enrollmentState(tx,currentHospital()!,req.user!.id));
+    return res.json({state});
+  }catch{return res.sendStatus(503);}
+});
+router.post("/enrollment",async(req:AuthRequest,res)=>{
+  try{
+    if(!await reauthenticate(req,res,true))return;
+    return res.json({state:"ACTIVE"});
+  }catch{return res.status(503).json({error:"Refresh enrollment before retrying"});}
+});
 
 router.get("/", async (_req, res) => {
   try {

@@ -51,6 +51,7 @@ export function CloudMerchantConnections() {
   return <div style={{maxWidth:900}} className="glass animate-fade-up">
     <div style={{padding:24}}>
       <h2 style={{marginTop:0}}>Payment integrations</h2>
+      <MerchantEnrollment/>
       <p>Connect your hospital's own payment provider. Your merchant account stays under your control. Zakatech never needs your bank password, PIN or OTP.</p>
       <div role="status" style={{padding:12,border:"1px solid var(--border-color)",marginBottom:16}}>
         <strong>Manual payments are available</strong>
@@ -109,3 +110,36 @@ export function CloudMerchantConnections() {
   </div>;
 }
 
+
+function MerchantEnrollment(){
+  const user=useAuthStore(s=>s.user);
+  const [pending,setPending]=useState(false);
+  const [notice,setNotice]=useState("");
+  const url=endpoint+"/enrollment";
+  const state=useQuery({queryKey:["merchant-enrollment",hospitalCode(),user?.id],retry:false,
+    queryFn:async()=>(await api.get<{state:string}>(url)).data.state});
+  async function activate(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(pending)return;
+    const data=new FormData(event.currentTarget);
+    event.currentTarget.reset();
+    setPending(true);setNotice("");
+    try{
+      await api.post(url,{password:data.get("password"),factor:data.get("factor")});
+      setNotice("Activated. Wait for the next code before changing payment settings.");
+    }catch(error:any){setNotice(error?.response?.data?.error||"Could not confirm activation. Refresh before retrying.");}
+    finally{await state.refetch();setPending(false);}
+  }
+  return <section style={{padding:16,border:"1px solid var(--border-color)",borderRadius:12}}>
+    <strong>Payment authenticator</strong>
+    {state.isLoading?<p>Checking enrollment…</p>:state.isError?<p>Enrollment unavailable.</p>:
+      state.data==="ACTIVE"?<p>Active for this hospital. Use a fresh code for each change.</p>:
+      state.data==="PENDING"?<form onSubmit={activate}>
+        <p>Use the authenticator your owner issued privately for this hospital.</p>
+        <label>Administrator password<input className="form-control" name="password" type="password" autoComplete="current-password" required maxLength={128}/></label>
+        <label>Authenticator code<input className="form-control" name="factor" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required maxLength={6}/></label>
+        <button className="btn btn-primary" disabled={pending}>Activate authenticator</button>
+      </form>:<p>Ask the owner to verify your identity and provision your authenticator privately.</p>}
+    {notice&&<p role="status">{notice}</p>}
+  </section>;
+}
