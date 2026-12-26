@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 15:18 WAT — Codex, draft #92 accountant pilot checks passed
+
+Draft PR #92 at 75c6da77 [CI 51959284978](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51959284978) passed all four jobs. Accountant browser and restricted database tests cover statement mismatch, concurrent refunds, reversal limits, tenant access and rechecking after returns. Manual statement entry and simulated returns only. Migration 142 remains pilot-only. No staging deployment or real funds. Live NO GO.
+
 ## 26 Dec 2026, 15:11 WAT — Codex, draft #92 browser follow-up
 
 Run 51958663818 passed database tests then timed out selecting the accountant action. 75c6da77 adds an explicit accessible name and matches by role. Retesting.
