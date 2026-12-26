@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 10:38 WAT — Codex, draft #92 all four checks passed
+
+Draft [#92](https://github.com/zakatechsoftwares/horama-emr/pull/92) at 06d76f14 includes saas-platform bb988eb7. [CI 51928510914](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51928510914) passed access-http, cloud-web-check, empty-cloud-bootstrap and isolation including both browser rehearsals. Migration 139 is branch-only. No staging, live or Enterprise operations. NO GO for live payments. See docs/cloud/PAYMENT_PILOT.md on the PR for hospital-owned TEST account steps. Keep draft pending owner approval.
+
 ## 26 Dec 2026, 10:30 WAT — Codex, draft #92 grace and pilot review
 
 06d76f14 requires full subscription access for sandbox callback writes under enforcement. Added access tests, role and MFA review notes and hospital TEST checklist in PAYMENT_PILOT.md. CI pending. Hospital accounts, terminal, independent MFA review, real settlement, return processing and clinical posting remain blocked or incomplete. NO GO for live use.
