@@ -76,7 +76,7 @@ export default function PilotFinance(){
       <p>{order.reference} · {order.receipt||"No posted receipt"}</p>
       {order.receipt&&!order.held&&<form key={order.id+action+latest?.revision} onSubmit={save}>
         <fieldset disabled={busy} style={{border:0,padding:0,display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12}}>
-          <label>Action<select className="form-control" value={action} onChange={e=>setAction(e.target.value)}>
+          <label>Action<select aria-label="Reconciliation action" className="form-control" value={action} onChange={e=>setAction(e.target.value)}>
             <option value="STATEMENT">Check statement</option>
             {remaining>0&&<option value="REFUND">Simulate refund</option>}
             {remaining===order.gross&&<option value="REVERSAL">Simulate reversal</option>}

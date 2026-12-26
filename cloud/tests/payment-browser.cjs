@@ -215,7 +215,7 @@ async function main(){
   await matched.getByRole("cell",{name:"Matched",exact:true}).waitFor({timeout:60000});
   await matched.getByRole("button").click();
   await acctPage.getByText(/REFUND.*CANCELLED/).waitFor();
-  await acctPage.getByLabel("Action",{exact:true}).selectOption("REFUND");
+  await acctPage.getByRole("combobox",{name:"Reconciliation action",exact:true}).selectOption("REFUND");
   await acctPage.locator("input[name=amount]").fill("10.00");
   await acctPage.locator("select[name=reason]").selectOption("ERROR");
   await acctPage.getByRole("button",{name:"Record simulation"}).click();
