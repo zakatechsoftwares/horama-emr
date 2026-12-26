@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 14:58 WAT — Codex, draft #92 cashier checkout checks passed
+
+Draft #92 at 676d114c [CI 51956916627](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51956916627) passed all four checks. Mock Flutterwave initialization, repeated link retrieval, signed posting, changed balance hold, replay and disabled browser checkout tested. Isolated pilot installation and hospital-owned TEST accounts still untested. No staging or live changes. NO GO for live payments.
+
 ## 26 Dec 2026, 14:50 WAT — Codex, draft #92 changed invoice protection
 
 676d114c records durable review holds and administrator posting state. Added isolated pilot checklist, changed balance replay and disabled browser cases. Local 40/40. Await CI.
