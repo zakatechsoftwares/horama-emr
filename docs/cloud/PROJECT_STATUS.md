@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 15:03 WAT — Codex, draft #92 accountant ledger
+
+54379dd0 adds accountant-only test statement reconciliation and simulated returns. Migration 142 for isolated pilot and CI only, no staging or provider change. Await CI.
+
 ## 26 Dec 2026, 14:58 WAT — Codex, draft #92 cashier checkout checks passed
 
 Draft #92 at 676d114c [CI 51956916627](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51956916627) passed all four checks. Mock Flutterwave initialization, repeated link retrieval, signed posting, changed balance hold, replay and disabled browser checkout tested. Isolated pilot installation and hospital-owned TEST accounts still untested. No staging or live changes. NO GO for live payments.
