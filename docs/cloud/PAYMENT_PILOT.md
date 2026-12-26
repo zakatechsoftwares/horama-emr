@@ -1,4 +1,27 @@
 # Phase 6 — restricted fictional-hospital browser pilot
+## 26 Dec 2026 — hospital-owned TEST account pilot
+
+**Waiting for hospital accounts. Keep live payments disabled.** Use an isolated Cloud pilot with two fictional hospitals A and B and fictional patients only. The owner supervises. The hospital administrator operates the provider dashboard and enters credentials privately. No assistant enters passwords, keys or payment details. Disable screen recording, request logging and session capture. Keep credentials, callback URLs, card data and patient details out of evidence.
+
+### Before the session
+
+- Record the reviewed commit, four passing checks and pilot operator. Confirm the provider dashboard says TEST and identifies hospital A. Never use Zakatech's subscription account. Stop if the provider requires live activation or real money.
+- For any staging migration, first take a backup and prove a private restore with matching hospital and finance counts and tenant isolation. Apply only the reviewed manifest after approval. Disarm the init job even on failure and verify it is off. Check the sandbox switches and independent encryption key provision privately.
+- Use an active admin and proprietor, a cashier, a deactivated user and an administrator at B. Prepare an owner-controlled test mailbox if needed. Confirm no change in either hospital’s invoice, wallet, family or subscription totals throughout.
+
+### Run once per online provider
+
+1. The hospital connects its own test account. Refresh and sign in again. Confirm masked status only. Cashier, deactivated staff and B must have no access to A’s setup or history. Confirm cancellation leaves the connection unchanged.
+2. Prepare three ₦123.45 sample invoices. Cancel the first checkout and leave the second pending. Neither should issue a receipt. On the third, the hospital completes the provider's hosted test flow privately. A redirect alone must never issue a receipt.
+3. For Paystack and Flutterwave, configure A's test callback in the hospital dashboard. Require an authenticated notification and independent server verification of amount, NGN, reference and transaction. For Monnify use **Check provider status** only. Never accept an unsigned notification. Confirm the transaction appears only in A's test dashboard and produces exactly one TEST receipt. Retry after the cooldown and use provider redelivery where available. Expect the same receipt.
+4. Repeat with sample wallet and family deposits. Compare receipt provenance and amount. Verify no clinical posting. On a collected sample invoice simulate settlement then a full refund. On another simulate reversal. Expect zero sample balance on collection and original balance after return. No second return, provider transfer or change to the original receipt is allowed. These are simulations. Separately compare provider-issued test settlement reports, fees and returns if available. Mark missing evidence blocked.
+5. Rotate or disconnect with a pending checkout. Verify the previous endpoint and connection cannot complete it. In read-only grace, creation, recheck, simulation and callback writes must fail. Disconnect and revoke remain available. Suspension blocks administrator access. After restoration recheck pending items manually before starting another checkout.
+6. For Moniepoint POS require a hospital-owned sandbox terminal and provider-approved simulator. Verify terminal-to-hospital ownership, approved, declined, timeout, duplicate and reversed outcomes against the provider log. Connection proof alone cannot pass this gate. Stop without a test terminal.
+
+### Close and report
+
+Revoke test endpoints, disconnect accounts, have the hospital rotate test credentials and restore disabled switches. Compare starting and ending totals. On any mismatch stop immediately and preserve only redacted evidence. Record date, commit, provider, fictional tenant label, case, expected and observed result, pass/fail/blocked and reviewer. Require independent review before any release. This pilot cannot authorize live payments.
+
 19 Dec 2026 — ChatGPT, PR #92; Claude handed back this branch at 437d671.
 
 Owner confirmed that dedicated hospital-owned provider test accounts are not yet available and asked us to continue with fictional-hospital browser tests. No live credentials or funds, no real patient or email data, no Railway deployment, no shared staging mutation, no new paid cloud services. Keep draft PR #92 unmerged; provider account permissions, independent security and release gates remain.

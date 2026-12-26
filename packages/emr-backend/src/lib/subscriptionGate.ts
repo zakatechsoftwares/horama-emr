@@ -45,6 +45,13 @@ async function accessFor(hospitalId: string, run: () => Promise<Access>): Promis
   return access;
 }
 
+// The raw webhook router runs before subscriptionGate. Receipt creation is a write.
+export async function merchantWriteAllowed(id:string) {
+  if (!enforced) return true;
+  try { return (await accessFor(id, () => runInHospital(id, check))).level === "FULL"; }
+  catch { return false; }
+}
+
 /** Live updates are reads, so they continue in read-only mode; only a suspended hospital is cut off. */
 export async function socketAllowed(id: string) {
   if (!enforced) return true;

@@ -63,3 +63,7 @@ Rerun #50459610369: signed merchant notification HTTP rehearsal passed against a
 
 ## Phase 5 security review — 19 Dec 2026
 See [PAYMENT_SECURITY_REVIEW.md](PAYMENT_SECURITY_REVIEW.md) for severity, provider restrictions and explicit NO GO for live gateways. Migration 131 addresses cross-ledger reference reuse, strict amounts and durable merchant step-up throttling; Cloud invoice financial effects now post atomically and refund/collection races guarded; tenant-keyed notification cache. Monnify sandbox notification setup withheld because official provider documentation says sandbox notifications are unsigned; independent manual verification remains. 37 local unit tests passed, restricted SQL and focused HTTP rehearsal added; full CI, real-provider and browser proof remain gates. Enterprise branch and deployed services unchanged.
+
+## 26 Dec 2026 — draft sandbox finance rehearsal
+
+Migration 139 adds an isolated event history. From a verified sample receipt the active administrator may simulate settlement, a full refund or a full reversal. The sample invoice balance is derived from the receipt and return history. These actions do not contact a provider or write an EMR invoice. Follow PAYMENT_PILOT.md for account testing and PAYMENT_SECURITY_REVIEW.md for release blockers.

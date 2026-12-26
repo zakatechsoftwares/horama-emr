@@ -1,6 +1,6 @@
 import prisma from "../lib/prisma";
 import { currentHospital, hospitalByCode, runInHospital } from "../lib/tenant";
-import { socketAllowed } from "../lib/subscriptionGate";
+import { merchantWriteAllowed } from "../lib/subscriptionGate";
 import { decryptMerchantSecret, merchantEncryptionKey } from "../services/cloudMerchantCredentials";
 import { monnifyWebhookSecret } from "../services/cloudMerchantWebhook";
 import { reconcileSandboxIntent, webhookReady } from "../services/cloudMerchantReconciliation";
@@ -10,7 +10,7 @@ export default createSandboxMerchantWebhookRouter({
   enabled:webhookReady,
   resolveHospital:hospitalByCode,
   runInHospital,
-  allowed:socketAllowed,
+  allowed:merchantWriteAllowed,
   async readSecret(provider,code,endpoint){
     const key=merchantEncryptionKey(),hospital=currentHospital();
     if(!key||!hospital)return null;
