@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 19:56 WAT — Codex, draft #92 H1 — dual approval and verified Paystack test credits
+
+ef28e001 on the payment branch. Recheck 151, cloudMerchantReturns, finance and admin screens. Signed standalone Paystack invoices only. Adds negative payment and credit receipt, reopens balance and financial clearance. L9 Paystack late credits do not alter bills. Provider settlement and real TEST confirmation remain open. Draft only. No deployment. CI pending.
+
 ## 26 Dec 2026, 19:53 WAT — Codex, draft #92 H3 — rotate credential envelopes and protect individual merchant factors
 
 8ab9bb84 on the payment branch. Recheck migration 150, merchant-maintenance.cjs, cloudMerchantCredentials, cloudMerchantMfa and commit-time binding checks. Separate mounted key rings, audited provisioning, activation and revocation. 42 mock checks passed. Operator mount and private recovery rehearsal still required. Draft only. No deployment. CI pending.
