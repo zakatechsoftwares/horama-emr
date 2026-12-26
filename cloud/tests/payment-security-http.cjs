@@ -75,6 +75,30 @@ const ref=()=> "CI-PAY-"+randomUUID();
   assert.deepEqual(rr.map(r=>r.status).sort(),[201,400],JSON.stringify(rr));
   assert.equal((await snapshot(a,fa)).wallet,"0");
   // No provider request can occur for wrong-password attempts.
+  const readBill=f=>runInHospital(a.h,()=>prisma.invoice.findUniqueOrThrow({where:{id:f.invoiceId}}));
+  assert.equal((await readBill(fa)).isClearedToQueue,false);
+  assert.equal((await pay(a,fa,"100.00",ref())).status,201);
+  assert.equal((await readBill(fa)).isClearedToQueue,true);
+
+  const insured=await fixture(a);
+  await runInHospital(a.h,async()=>{
+    const company=await prisma.hmoCompany.create({data:{name:"Fictional "+randomUUID()}});
+    const auth=await prisma.hmoAuthorization.create({data:{patientId:insured.patientId,
+      hmoCompanyId:company.id,membershipNo:randomUUID(),status:"PENDING"}});
+    await prisma.invoice.update({where:{id:insured.invoiceId},data:{paymentType:"INSURANCE"}});
+    for(const [price,authorization] of [["700.00",auth.id],["300.00",null]]){
+      await prisma.invoiceLine.create({data:{invoiceId:insured.invoiceId,description:"Fictional test service",
+        hmoAuthorizationId:authorization,unitPrice:price,totalPrice:price}});
+    }
+  });
+  assert.equal((await pay(a,insured,"300.01",ref())).status,409);
+  assert.equal((await pay(a,insured,"300.00",ref())).status,201);
+  const held=await readBill(insured);
+  assert.equal(held.status,"PARTIAL");
+  assert.equal(held.balanceDue.toFixed(2),"700.00");
+  assert.equal(held.isClearedToQueue,false);
+  assert.equal(held.isClearedForInpatient,false);
+  assert.equal((await pay(a,insured,"0.01",ref())).status,409);
   const original=global.fetch;
   global.fetch=async(url,opts)=>{assert(String(url).startsWith(base),"unexpected provider network call");return original(url,opts);};
   for(let n=0;n<10;n++)assert.equal((await call(admin,"/merchant/PAYSTACK/verify",{password:"wrong"})).status,403);

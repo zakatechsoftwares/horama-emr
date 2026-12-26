@@ -67,3 +67,9 @@ See [PAYMENT_SECURITY_REVIEW.md](PAYMENT_SECURITY_REVIEW.md) for severity, provi
 ## 26 Dec 2026 — draft sandbox finance rehearsal
 
 Migration 139 adds an isolated event history. From a verified sample receipt the active administrator may simulate settlement, a full refund or a full reversal. The sample invoice balance is derived from the receipt and return history. These actions do not contact a provider or write an EMR invoice. Follow PAYMENT_PILOT.md for account testing and PAYMENT_SECURITY_REVIEW.md for release blockers.
+
+## 26 Dec 2026 — disposable posting boundary
+
+Only the disposable CI script consumes a signed, independently verified fictional Flutterwave invoice receipt after checking the ordinary webhook made no clinical changes. It binds a generated patient, invoice and cashier before checkout. It exercises the existing bank transfer collection path as a test stand-in with the TEST receipt as its unique reference. The deployed API has no such consumer. A real integration needs durable order binding, dedicated provider provenance, a retryable posting and queue workflow, return handling and independently authorized access. Never classify an unknown payment rail as a bank transfer in production.
+
+Separate cashier HTTP cases cover the queue release flag and pending HMO liability. The settlement comparator checks a single NGN statement entry against hospital, connection, transaction, fees and returns. It has no provider feed or write privileges. Setup now checks for a changed role or password after confirmation. Independent MFA enrollment and verification remain open.

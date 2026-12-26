@@ -46,7 +46,7 @@ jobs:
           node --experimental-strip-types cloud/tests/access-policy.mjs
           node --experimental-strip-types cloud/tests/login-throttle.mjs
           node --experimental-strip-types --test cloud/tests/plan-modules.mjs
-          node --experimental-strip-types --test cloud/tests/merchant-connections.mjs cloud/tests/merchant-checkout.mjs cloud/tests/merchant-webhooks.mjs cloud/tests/external-payments.mjs cloud/tests/payment-security.mjs
+          node --experimental-strip-types --test cloud/tests/merchant-connections.mjs cloud/tests/merchant-checkout.mjs cloud/tests/merchant-webhooks.mjs cloud/tests/external-payments.mjs cloud/tests/payment-security.mjs cloud/tests/merchant-settlement.mjs
       - run: npm ci
       - run: node cloud/tests/operator-google.cjs
       - run: node cloud/tests/pilot-email.cjs
