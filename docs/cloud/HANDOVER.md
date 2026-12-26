@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 17:31 WAT — Codex, draft #92 M3 — add audited administrator hold resolution
+
+2297b88f on the payment branch. Migration 148 permits password and MFA confirmed closure after provider checks. Manual outcomes require a matching existing receipt. Test covers wrong tenant, invalid outcomes, duplicate closure, new checkout and old callback replay. Draft only. No deployment. CI pending.
+
 ## 26 Dec 2026, 17:30 WAT — Codex, draft #92 M1 — limit signed and unsigned webhook traffic before tenant lookup
 
 2a9f9bf4 on the payment branch. Migration 147 adds bounded shared IP and endpoint counters. Local caps, short negative cache and flood tests cover known and unknown endpoints. Draft only. No deployment. CI pending.
