@@ -123,6 +123,23 @@ const ref=()=> "CI-PAY-"+randomUUID();
     assert.equal(results.filter(Boolean).length,1);
   });
   delete process.env.CLOUD_MERCHANT_FACTORS;
+  const accountant=makeActor(hA,"ACCOUNTANT","finance-a"),foreign=makeActor(hB,"ACCOUNTANT","finance-b");
+  await actor(accountant);await actor(foreign);
+  process.env.CLOUD_TEST_INVOICE_POSTING="on";
+  const [posted]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT intent_id FROM cloud_core.horama_merchant_sandbox_receipts
+    WHERE transaction_id='704' AND provider='FLUTTERWAVE'`);
+  const finance=(s,body)=>call(s,"/payments/pilot-finance/"+posted.intent_id,{sandboxOnly:true,...body});
+  const statement={revision:0,kind:"STATEMENT",transactionId:"704",gross:12345,fee:125,expectedFee:125,net:12220,returned:0};
+  assert.equal((await finance(a,statement)).status,403);
+  assert.equal((await finance(foreign,statement)).status,409);
+  assert.equal((await finance(accountant,{...statement,net:12221})).data.kind,"REVIEW");
+  assert.equal((await finance(accountant,{...statement,revision:1})).data.kind,"MATCH");
+  const refund={kind:"REFUND",revision:2,amount:5000,reason:"CANCELLED"};
+  const attempts=await Promise.all([finance(accountant,refund),finance(accountant,refund)]);
+  assert.deepEqual(attempts.map(x=>x.status).sort(),[200,409]);
+  assert.equal((await finance(accountant,{...refund,revision:3,amount:7346})).status,409);
+  assert.equal((await finance(accountant,{...statement,revision:3,net:7220,returned:5000})).data.kind,"MATCH");
+  delete process.env.CLOUD_TEST_INVOICE_POSTING;
   console.log("PASS payment security HTTP: role/tenant isolation, normalized cross-ledger replay, concurrent invoice/ledger/refund guards, rollback, durable merchant rate limit");
  }finally{server.close();}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});

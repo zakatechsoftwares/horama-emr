@@ -1,3 +1,4 @@
+import pilotFinance from "./cloudPilotFinance";
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
 import { cloudMode } from "../lib/tenant";
@@ -285,6 +286,7 @@ router.all("/moniepoint-webhook", async (req, res) => {
 });
 
 router.use(authenticate);
+if(cloudMode)router.use("/pilot-finance",pilotFinance);
 if(cloudMode)router.post("/pilot-checkout",authorize(UserRole.CASHIER),async(req:AuthRequest,res:Response)=>{
   res.set("Cache-Control","no-store");
   const {invoiceId,provider,sandboxOnly}=req.body||{};
