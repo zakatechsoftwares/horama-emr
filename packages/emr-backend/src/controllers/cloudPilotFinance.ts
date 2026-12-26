@@ -32,7 +32,9 @@ router.get("/",async(req:AuthRequest,res)=>{
         p."receiptNo" AS receipt,COALESCE((SELECT jsonb_agg(jsonb_build_object('refund',q.refund_id,'amount',q.amount_kobo,
           'approved',d.approved,'credit',d.credit_receipt) ORDER BY q.created_at DESC)
           FROM cloud_core.return_requests q LEFT JOIN cloud_core.return_decisions d ON d.request_id=q.id
-          WHERE q.intent_id=o.intent_id),'[]'::jsonb) AS returns,p.payment_source AS source,p.link_created_by AS creator,o.resolution,o.hold_reason AS reason,o.review_required AS held,
+          WHERE q.intent_id=o.intent_id),'[]'::jsonb) AS returns,p.payment_source AS source,p.link_created_by AS creator,
+        CASE WHEN EXISTS(SELECT FROM cloud_core.late_payment_links l WHERE l.intent_id=o.intent_id)
+          THEN 'MANUAL_POST' ELSE o.resolution END AS resolution,o.hold_reason AS reason,o.review_required AS held,
         COALESCE((SELECT jsonb_agg(jsonb_build_object('revision',f.revision,'kind',f.kind,
           'returned',f.returned_kobo,'at',f.recorded_at,'details',f.details) ORDER BY f.revision DESC)
           FROM cloud_core.horama_pilot_finance f WHERE f.hospital_id=o.hospital_id AND f.intent_id=o.intent_id),'[]'::jsonb) AS history

@@ -64,4 +64,18 @@ BEGIN
  END IF;
  RETURN NEW;
 END $$;
+CREATE TABLE cloud_core.late_payment_links(
+ hospital_id uuid NOT NULL DEFAULT cloud_core.context_hospital(), intent_id uuid NOT NULL,
+ actor_id text NOT NULL, payment_id text NOT NULL, linked_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(hospital_id,intent_id), UNIQUE(hospital_id,payment_id),
+ FOREIGN KEY(hospital_id,intent_id) REFERENCES cloud_core.horama_pilot_orders(hospital_id,intent_id),
+ FOREIGN KEY(hospital_id,payment_id) REFERENCES cloud_emr.payments(hospital_id,id),
+ FOREIGN KEY(hospital_id,actor_id) REFERENCES cloud_emr.users(hospital_id,id)
+);
+ALTER TABLE cloud_core.late_payment_links ENABLE ROW LEVEL SECURITY;
+ALTER TABLE cloud_core.late_payment_links FORCE ROW LEVEL SECURITY;
+CREATE POLICY late_scope ON cloud_core.late_payment_links TO zak_horama_api
+ USING(hospital_id=cloud_core.context_hospital()) WITH CHECK(hospital_id=cloud_core.context_hospital());
+REVOKE ALL ON cloud_core.late_payment_links FROM PUBLIC,zak_horama_api;
+GRANT SELECT,INSERT ON cloud_core.late_payment_links TO zak_horama_api;
 COMMIT;

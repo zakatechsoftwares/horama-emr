@@ -24,10 +24,8 @@ export function createSandboxMerchantWebhookRouter(deps:WebhookDeps) {
     const now=Date.now();
     const slot=buckets.get(key);
     if(slot&&slot.until>now)return ++slot.hits<=limit;
-    if(buckets.size>=4096){
-      for(const [k,v] of buckets)if(v.until<=now)buckets.delete(k);
-      if(buckets.size>=4096)return false;
-    }
+    if(slot)buckets.delete(key);
+    if(buckets.size>=4096)buckets.delete(buckets.keys().next().value!);
     buckets.set(key,{hits:1,until:now+60000});
     return true;
   }

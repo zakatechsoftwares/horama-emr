@@ -64,7 +64,10 @@ import {webhookAddress} from "../../packages/emr-backend/src/services/merchantWe
 test("M1a uses one Railway edge address and ignores direct client headers",()=>{
   assert.equal(webhookAddress("127.0.0.1","192.0.2.2",false),"127.0.0.1");
   assert.equal(webhookAddress("10.0.0.1","192.0.2.2",true),"192.0.2.2");
-  assert.equal(webhookAddress("10.0.0.1","2001:0db8:0:0:0:0:0:1",true),"2001:db8::1");
+  assert.equal(webhookAddress("10.0.0.1","2001:0db8:0:0:0:0:0:1",true),"2001:db8:0:0::/64");
+  assert.equal(webhookAddress("2001:db8::ffff",undefined,false),"2001:db8:0:0::/64");
+  assert.equal(webhookAddress("::ffff:192.0.2.1",undefined,false),"192.0.2.1");
+  assert.notEqual(webhookAddress("2001:db8:0:1::",undefined,false),"2001:db8:0:0::/64");
   for(const invalid of [undefined,"","192.0.2.1, 192.0.2.2","bad","fe80::1%eth0"])
     assert.equal(webhookAddress("10.0.0.1",invalid,true),"unknown");
 });

@@ -26,6 +26,7 @@ async function book(tx:Tx,intent:string){
         OR (o.resolution='CANCELLED' AND o.payment_id IS NULL))
     FOR UPDATE OF o FOR SHARE OF c`;
   if(!row)throw Error();
+  if(!row.payment_id&&(await tx.$queryRaw<unknown[]>`SELECT FROM cloud_core.late_payment_links WHERE intent_id=${intent}::uuid`).length)throw Error();
   return row;
 }
 export async function requestReturn(tx:Tx,intent:string,actor:string,kind:string,refund:string,amount:number){

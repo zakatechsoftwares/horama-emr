@@ -145,8 +145,11 @@ async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
       SELECT to_regclass('cloud_core.horama_pilot_orders') IS NOT NULL AS installed`;
     if(!schema.installed)return history;
     const recoveryEnabled=await pilotScope(tx);
-    const orders=await tx.$queryRaw<{id:string;payment_id:string|null;resolution:string;hold_reason:string;review_required:boolean;cleared:boolean;attempts:number;bound:boolean}[]>`
-      SELECT intent_id::text AS id,payment_id,resolution,hold_reason,review_required,cleared,expected_balance IS NOT NULL AS bound,
+    const orders=await tx.$queryRaw<{id:string;linked:boolean;credited:boolean;payment_id:string|null;resolution:string;hold_reason:string;review_required:boolean;cleared:boolean;attempts:number;bound:boolean}[]>`
+      SELECT EXISTS(SELECT FROM cloud_core.late_payment_links l WHERE l.intent_id=o.intent_id) AS linked,
+       EXISTS(SELECT FROM cloud_core.return_requests q JOIN cloud_core.return_decisions d ON d.request_id=q.id
+         WHERE q.intent_id=o.intent_id AND d.approved) AS credited,
+       intent_id::text AS id,payment_id,resolution,hold_reason,review_required,cleared,expected_balance IS NOT NULL AS bound,
        (SELECT count(*)::int FROM cloud_core.horama_pilot_recovery a WHERE a.hospital_id=o.hospital_id AND a.intent_id=o.intent_id) AS attempts
        FROM cloud_core.horama_pilot_orders o
       WHERE hospital_id=${hospital}::uuid AND intent_id=ANY(${history.map(i=>i.id)}::uuid[])`;
@@ -156,6 +159,12 @@ async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
       intent.checkout_url=null;
       intent.attempts=order.attempts;
       if(order.resolution){
+        if(order.linked||order.credited){
+          intent.resolution=order.linked?"MANUAL_POST":"REFUNDED";
+          intent.posting="Late payment resolved · "+intent.resolution;
+          continue;
+        }
+        intent.canResolve=recoveryEnabled&&order.resolution==="CANCELLED"&&intent.status==="VERIFIED";
         intent.resolution=order.resolution;
         intent.posting=order.resolution==="CANCELLED"&&intent.status==="VERIFIED"?"Late payment after cancellation — review required":"Closed · "+order.resolution;
         continue;
