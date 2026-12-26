@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 17:34 WAT — Codex, draft #92 H2, M1, M3 and M2 infrastructure rehearsal
+
+Integrated payment candidate ba9812fa in pilot infrastructure b73a9454. Fresh local PostgreSQL 18 install passed two-hospital isolation. Restricted role shared limiter admitted 60 then denied 61. No Railway services started, no staging changes. Await GitHub CI.
+
 ## 26 Dec 2026, 17:32 WAT — Codex, draft #92 M2 — separate provider payment source from link creator
 
 ba9812fa on the payment branch. Migration 149 stamps provider and transaction from the signed receipt. The payment has no human processor. Added provenance assertions and accountant display. Draft only. No deployment. CI pending.
