@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 13:44 WAT — Codex, draft #92 merchant MFA
+
+5856998d adds per-actor authenticator checks on password-confirmed merchant actions, replay guard migration 140 and CI concurrency coverage. No enrollment data supplied or staging changes. Await CI.
+
 ## 26 Dec 2026, 13:29 WAT — Codex, draft #92 posting rehearsal passed
 
 b6a977d3 [CI 51946915308](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51946915308) passed all four jobs including disposable signed receipt posting, duplicate and partial checks, separate cashier queue and pending HMO tests. No clinical webhook integration deployed. Settlement comparison only. MFA, durable provider posting, real settlement and returns, hospital TEST and POS pilots still open. Keep draft and NO GO for live use.
