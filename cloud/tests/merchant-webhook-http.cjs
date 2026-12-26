@@ -310,6 +310,30 @@ global.fetch=async(url,opts)=>{
   assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:changedBill}})),0);
   // Exercise both budgets after the functional checks. No additional provider call.
   const initialCalls=providerCalls,unknown={...f,endpoint:randomUUID()};
+  // M1a: all requests use the same socket peer. Railway supplies the true address.
+  // The noisy sender need not know any real endpoint to consume its own IP limit.
+  const priorEnvironment=process.env.RAILWAY_ENVIRONMENT_ID;
+  process.env.RAILWAY_ENVIRONMENT_ID="fictional-railway";
+  try{
+    const noisy="192.0.2.10",quiet="192.0.2.11",shared="192.0.2.12";
+    const junk=async i=>(await httpFetch(base+"junk/not-a-provider/not-an-id",{
+      method:"POST",headers:{"X-Real-IP":noisy,"X-Forwarded-For":"198.51.100."+i}
+    })).status;
+    for(let i=1;i<=180;i++)assert.equal(await junk(i),404);
+    const delivery=ip=>send(f,notification,{...signature(f.provider,notification,f.secret),
+      "X-Real-IP":ip,"X-Forwarded-For":quiet});
+    assert.equal(await delivery(noisy),429);
+    assert.equal(await delivery(quiet),200);
+    // Exhaust just the shared counter as if another replica had handled the traffic.
+    const {allowMerchantWebhook:allow}=require(root+"lib/prisma");
+    for(let i=0;i<180;i++)await allow(shared,randomUUID());
+    assert.equal(await delivery(shared),429);
+    assert.equal(await delivery(quiet),200);
+    assert.equal(providerCalls,initialCalls);
+  }finally{
+    if(priorEnvironment===undefined)delete process.env.RAILWAY_ENVIRONMENT_ID;
+    else process.env.RAILWAY_ENVIRONMENT_ID=priorEnvironment;
+  }
   const bad={"verif-hash":"invalid"};
   for(let i=0;i<60;i++)assert.equal(await send(unknown,notification,i%2?bad:undefined),404);
   assert.equal(await send(unknown,notification),429);

@@ -59,3 +59,12 @@ test("webhook origin must be a trusted HTTPS origin only; oversized bodies fail 
   assert.equal(webhookOrigin(u),null);
  assert(!verifyWebhookSignature("FLUTTERWAVE",Buffer.alloc(65537),{flutterwave:flwSecret},flwSecret));
 });
+
+import {webhookAddress} from "../../packages/emr-backend/src/services/merchantWebhookAddress.ts";
+test("M1a uses one Railway edge address and ignores direct client headers",()=>{
+  assert.equal(webhookAddress("127.0.0.1","192.0.2.2",false),"127.0.0.1");
+  assert.equal(webhookAddress("10.0.0.1","192.0.2.2",true),"192.0.2.2");
+  assert.equal(webhookAddress("10.0.0.1","2001:0db8:0:0:0:0:0:1",true),"2001:db8::1");
+  for(const invalid of [undefined,"","192.0.2.1, 192.0.2.2","bad","fe80::1%eth0"])
+    assert.equal(webhookAddress("10.0.0.1",invalid,true),"unknown");
+});

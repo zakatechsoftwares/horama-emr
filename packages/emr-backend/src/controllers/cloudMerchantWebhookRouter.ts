@@ -1,3 +1,4 @@
+import {webhookAddress} from "../services/merchantWebhookAddress";
 import {allowMerchantWebhook} from "../lib/prisma";
 import express, { Router, type Request, type Response, type NextFunction } from "express";
 import { isOnlineProvider, isUuid, type OnlineProvider } from "../services/cloudMerchantCheckout";
@@ -38,7 +39,7 @@ export function createSandboxMerchantWebhookRouter(deps:WebhookDeps) {
   router.post("/:code/:provider/:endpoint",async(req,res,next)=>{
     res.set("Cache-Control","no-store");
     if(!deps.enabled())return res.sendStatus(404);
-    const ip=req.ip||req.socket.remoteAddress||"unknown";
+    const ip=webhookAddress(req.socket.remoteAddress,req.get("x-real-ip"),Boolean(process.env.RAILWAY_ENVIRONMENT_ID));
     const denied=()=>res.set("Retry-After","60").sendStatus(429);
     if(!admit("ip:"+ip,180))return denied();
     const {code,provider,endpoint}=req.params;
