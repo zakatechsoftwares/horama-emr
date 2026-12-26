@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 15:31 WAT — Codex, draft #92 enrollment and recovery checks green
+
+Draft #92 c077d5b1 [CI 51960713568](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51960713568) all four jobs passed. 40 local tests. Restricted database coverage for activation, factor replacement, tenant boundaries and concurrent posting recovery. No real enrollment, hospital provider calls or staging changes. Private owner provisioning and independent pilot review remain. Live NO GO.
+
 ## 26 Dec 2026, 15:23 WAT — Codex, draft #92 payment monitoring and recovery
 
 c077d5b1 adds latest-100 payment monitoring and password plus MFA confirmed retry for interrupted verified pilot postings. 144 pilot-only. No provider calls or staging changes. CI pending.
