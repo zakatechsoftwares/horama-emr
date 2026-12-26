@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 14:48 WAT — Codex, draft #92 cashier pilot checkout
+
+88009fec adds Paystack and Flutterwave test checkout on eligible sample invoices. Migration 141 is isolated pilot or CI only and excluded from shared staging. No deployment, provider requests or live approval. Await tests.
+
 ## 26 Dec 2026, 13:54 WAT — Codex, draft #92 MFA and backend checks green
 
 7e40392e [CI 51949777653](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51949777653) all four jobs passed including concurrent factor consumption and signed disposable invoice posting. 40 local tests passed. PR remains draft. No real enrollment, hospital pilot, deployable clinical order creation, provider settlement, POS or live approval. No staging changes.
