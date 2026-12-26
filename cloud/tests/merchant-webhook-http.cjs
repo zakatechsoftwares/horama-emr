@@ -293,6 +293,17 @@ global.fetch=async(url,opts)=>{
     assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:bill}})),0);
     assert.equal(await retry(hA,id),false);
   }
+  const {resolvePilotOrder}=require(root+"services/cloudPilotResolution");
+  const close=(hospital,outcome)=>runInHospital(hospital,()=>prisma.$transaction(tx=>resolvePilotOrder(tx,changedId,actor,outcome)));
+  await assert.rejects(start(cashier,changedBill),{status:409});
+  assert.equal(await close(hB,"REFUNDED"),false);
+  assert.equal(await close(hA,"CANCELLED"),false);
+  assert.equal(await close(hA,"MANUAL_POST"),false);
+  assert.equal(await close(hA,"REFUNDED"),true);
+  assert.equal(await close(hA,"REFUNDED"),false);
+  assert.equal(await start(cashier,changedBill),link);
+  assert.equal(await send(f,changedEvent),200);
+  assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:changedBill}})),0);
   // Exercise both budgets after the functional checks. No additional provider call.
   const initialCalls=providerCalls,unknown={...f,endpoint:randomUUID()};
   const bad={"verif-hash":"invalid"};
