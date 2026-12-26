@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 13:20 WAT — Codex, draft #92 HMO and settlement checks
+
+Payment draft b6a977d3 adds cashier queue and HMO coverage and a read-only NGN settlement comparator. Local tests 40/40. Await CI. No live provider, deployment or database work.
+
 ## 26 Dec 2026, 13:19 WAT — Codex, draft #92 disposable posting and confirmation checks
 
 9a3e525a adds a disposable CI consumer for independently verified fictional Flutterwave receipts. Tests partial and final payment, mismatch and replay. Merchant setup rechecks role and password hash at commit. CI pending. No deployed consumer, MFA or real funds.
