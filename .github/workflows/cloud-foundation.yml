@@ -964,6 +964,7 @@ jobs:
           node --test cloud/tests/image-object-storage.cjs
           node cloud/tests/operator-factor.cjs
           node cloud/tests/operator-dashboard.cjs
+          node --test cloud/tests/renewal-reminders.cjs
       - name: Restore disposable PostgreSQL and exercise concurrent hospital reads
         run: docker exec -i ${{ job.services.postgres.id }} bash -s < cloud/tests/restore-drill.sh
       - name: Test administrator portal authorization and HTTP boundary

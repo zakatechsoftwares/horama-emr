@@ -14,6 +14,9 @@ provisioning.manageFacility=async(h,hospital,request,revision,op,days,reason)=>{
  await provisioning.metrics(h);assert.equal(hospital,id);assert.equal(request,reqId);assert.equal(revision,null);assert.equal(reason,'Verified fictional request');actionCount++;
  return {slug:'manage-test',operation:op,facilityStatus:op==='SUSPEND'?'SUSPENDED':'ACTIVE',complimentaryUntil:op==='EXTEND'?'2026-12-29T10:00:00Z':null};
 };
+let preferenceCount=0;
+provisioning.reminderOverview=async header=>{await provisioning.metrics(header);return {controls:{[id]:{enabled:false,recipient:'owner@example.invalid'}},history:[{slug:'manage-test',kind:'DUE_7',state:'ACCEPTED',recordedAt:'2026-12-25T10:00:00Z'}]}};
+provisioning.reminderPreference=async(header,h,email,enabled)=>{await provisioning.metrics(header);assert.equal(h,id);assert.equal(email,'owner@example.invalid');assert.equal(enabled,true);preferenceCount++;return {slug:'manage-test',enabled};};
 const authentication={exchange:async(a,k)=>{assert.equal(k,'OPERATOR');if(a!=='sample')throw Object.assign(Error(),{status:401});return {kind:k,accessToken:'demo',expiresIn:300}}};
 const gateway={initialize:async()=>({checkoutUrl:'https://sandbox.sdk.monnify.com/checkout/test'}),verify:async()=>({sandboxVerified:true})};
 const serve=dashboard({origin,tenantOrigin,signInOrigin,authentication,provisioning,gateway});
@@ -64,5 +67,13 @@ const request=(path,fields,token='demo',site=origin)=>serve(new Request(origin+p
  const reinstate={...suspend,operation:'REINSTATE'};
  assert.match(await (await request('/facility-action',reinstate)).text(),/Facility status: ACTIVE/);
  assert.equal(actionCount,3);
+ assert.match(view,/Renewal email delivery/);assert.match(view,/Automatic sending: <b>Off/);assert.match(view,/Renewal emails · Off/);assert.match(view,/ACCEPTED/);
+ const opt={hospital:id,recipient:'owner@example.invalid',enabled:'yes',confirmed:'yes'};
+ assert.equal((await request('/renewal-email',{...opt,confirmed:''})).status,400);
+ assert.equal((await request('/renewal-email',opt,'tenant')).status,403);
+ assert.equal((await request('/renewal-email',opt,'demo',tenantOrigin)).status,403);
+ assert.equal(preferenceCount,0);
+ assert.match(await (await request('/renewal-email',opt)).text(),/Automatic sending is still disabled globally/);
+ assert.equal(preferenceCount,1);
  console.log('PASS dashboard routes, session controls and simulated checkout');
 })().catch(e=>{console.error(e);process.exitCode=1});

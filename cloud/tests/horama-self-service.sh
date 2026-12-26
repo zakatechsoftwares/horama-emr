@@ -276,3 +276,68 @@ has "$WATCH" '"overdue": true' 'overdue flag'
 has "$(api "$H" "SELECT cloud_core.horama_access(false)")" '"status": "PAST_DUE"' 'billing status remains overdue during complimentary entitlement'
 [[ "$(api "$H" "SELECT cloud_core.horama_access(false)->>'complimentaryUntil'")" == "$UNTIL" ]] || fail 'courtesy entitlement separate from overdue commercial state'
 echo "PASS: authorized owner extension, audited suspend/reinstate, isolation, stale/replay protection, unchanged billing ledger and overdue monitoring"
+
+
+# Renewal email controls: use the disposable H fixture, never a mail provider.
+ci -f staging-qa/20261225_horama_renewal_reminders.sql
+EMAIL=owner@ci-okafor.ng
+pref(){ ops "SELECT cloud_core.horama_reminder_preference($OX,'$H','$1',$2)"; }
+claim(){ ops "SELECT cloud_core.horama_reminder_claim()"; }
+finish(){ ops "SELECT cloud_core.horama_reminder_finish('$1','$2')"; }
+[[ -z "$(claim)" ]] || fail 'no automatic opt-in'
+has "$(ops "SELECT cloud_core.horama_reminder_preference('$OTHER','$OTHER_SESSION','$H','$EMAIL',true)")" 'Billing operator' 'overview-only cannot opt in'
+has "$(api "$H" "SELECT cloud_core.horama_reminder_claim()")" 'permission denied' 'tenant cannot claim reminders'
+has "$(ops "SELECT * FROM cloud_core.horama_reminder_deliveries")" 'permission denied' 'no direct operator ledger access'
+has "$(pref stale@example.invalid true)" 'Owner changed' 'confirmed recipient required'
+has "$(pref "$EMAIL" true)" '"enabled": true' 'responsible human opts in'
+has "$(pref "$EMAIL" true)" '"enabled": true' 'same preference replay'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.horama_reminder_preferences WHERE hospital_id='$H'")" == 1 ]] || fail 'duplicate preference audit'
+[[ -z "$(claim)" ]] || fail 'no ancient overdue or historical receipt/suspension notification'
+# Shift disposable paid fixture only; each window is tested with an exact current period.
+shift_due(){ ci -c "UPDATE cloud_core.subscriptions SET period_start=now()-interval '20 days', period_end=now()+interval '$1' WHERE hospital_id='$H'" >/dev/null; }
+shift_due '6 days'
+LEDGER=$(snapshot)
+# Independent provisioning sessions contend on one event: exactly one receives the claim.
+A_FILE=$(mktemp);B_FILE=$(mktemp)
+claim >"$A_FILE" & P1=$!;claim >"$B_FILE" & P2=$!;wait "$P1";wait "$P2"
+BOTH=$(cat "$A_FILE" "$B_FILE");rm -f "$A_FILE" "$B_FILE"
+has "$BOTH" '"kind": "DUE_7"' 'seven-day milestone claimed'
+has "$BOTH" "$EMAIL" 'correct current owner'
+[[ "$(ci -c "SELECT count(*) FROM cloud_core.horama_reminder_deliveries WHERE hospital_id='$H'")" == 1 ]] || fail 'concurrent duplicate'
+D=$(ci -c "SELECT id FROM cloud_core.horama_reminder_deliveries WHERE hospital_id='$H'")
+[[ "$(finish "$D" ACCEPTED)" == t ]] || fail 'record acceptance'
+[[ "$(finish "$D" FAILED)" == f ]] || fail 'final result immutable'
+[[ -z "$(claim)" ]] || fail 'accepted cannot replay'
+[[ "$(snapshot)" == "$LEDGER" ]] || fail 'reminder changed billing ledger'
+for SPEC in '2 days|DUE_3' '-1 hour|DUE_NOW' '-145 hours|GRACE_END_SOON' '-169 hours|PAST_GRACE'; do
+ shift_due "${SPEC%|*}";K="${SPEC#*|}"
+ J=$(claim);has "$J" "\"kind\": \"$K\"" "$K milestone"
+ D=$(ci -c "SELECT id FROM cloud_core.horama_reminder_deliveries WHERE hospital_id='$H' AND kind='$K'")
+ [[ "$(finish "$D" UNKNOWN)" == t ]] || fail 'unknown result recorded'
+ [[ -z "$(claim)" ]] || fail 'unknown result never replayed'
+done
+# Current owner changes: even a still-enabled old preference must stop sending.
+shift_due '5 days'
+has "$(ops "SELECT cloud_core.horama_change_owner($OX,'ci-okafor','ci-notice-owner@example.invalid','CI owner change')")" '"newEmail": "ci-notice-owner@example.invalid"' 'owner changed'
+[[ -z "$(claim)" ]] || fail 'old recipient prevented'
+has "$(ops "SELECT cloud_core.horama_reminder_overview($OX,NULL,50)")" '"changed": true' 'reverification visible'
+EMAIL=ci-notice-owner@example.invalid
+has "$(pref "$EMAIL" true)" '"enabled": true' 'new recipient confirmed'
+has "$(claim)" "$EMAIL" 'new owner receives new event'
+has "$(pref "$EMAIL" false)" '"enabled": false' 'opt out'
+shift_due '4 days'
+[[ -z "$(claim)" ]] || fail 'opt out prevents send'
+has "$(pref "$EMAIL" true)" '"enabled": true' 'opt back in'
+# An actual administrative suspension, not mere grace expiry, triggers the suspension notice.
+SUSP=$(ci -c "SELECT gen_random_uuid()");REIN=$(ci -c "SELECT gen_random_uuid()")
+has "$(manage "$SUSP" "'$ACT3'" SUSPEND NULL 'CI notification fixture')" '"facilityStatus": "SUSPENDED"' 'actual suspension'
+has "$(claim)" '"kind": "SUSPENDED"' 'suspension notice'
+[[ -z "$(claim)" ]] || fail 'suspended facility has no renewal prompt'
+has "$(manage "$REIN" "'$SUSP'" REINSTATE NULL 'CI fixture reinstated')" '"facilityStatus": "ACTIVE"' 'reinstate fixture'
+# A newly recorded receipt corresponding to the current period (fixture timestamps only).
+ci -c "UPDATE cloud_core.subscriptions s SET period_start=i.period_start,period_end=i.period_end FROM cloud_core.subscription_invoices i JOIN cloud_core.subscription_receipts r ON r.invoice_id=i.id WHERE s.hospital_id='$H' AND i.hospital_id=s.hospital_id AND r.id=(SELECT id FROM cloud_core.subscription_receipts WHERE hospital_id='$H' ORDER BY recorded_at DESC LIMIT 1); UPDATE cloud_core.subscription_receipts SET recorded_at=clock_timestamp() WHERE id=(SELECT id FROM cloud_core.subscription_receipts WHERE hospital_id='$H' ORDER BY recorded_at DESC LIMIT 1)" >/dev/null
+has "$(claim)" '"kind": "RENEWED"' 'new recorded payment confirmation'
+has "$(pref "$EMAIL" false)" '"enabled": false' 'disarm fictional reminder preference'
+[[ "$(ops "SELECT cloud_core.horama_reminder_overview('$OTHER','$OTHER_SESSION',NULL,50)->'history'")" == '[]' ]] || fail 'overview only cannot see delivery history'
+[[ "$(ci -c "SELECT count(*) FROM pg_class WHERE oid IN ('cloud_core.horama_reminder_preferences'::regclass,'cloud_core.horama_reminder_deliveries'::regclass) AND relrowsecurity AND relforcerowsecurity")" == 2 ]] || fail 'forced RLS'
+echo "PASS renewal reminder opt-in, current recipient, five date milestones, concurrent dedupe, ambiguous result, suspension, receipt confirmation and RLS"

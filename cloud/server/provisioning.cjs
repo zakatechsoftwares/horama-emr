@@ -35,6 +35,18 @@ function createProvisioning(db,{secret,tenantSecret}){
    if(!ready?.ready)return null;
    return run(()=>db.$queryRaw`SELECT cloud_core.horama_operator_management(${p.sub}::uuid,${p.jti}::uuid,${after===null?null:field(after,63)}::text,${limit}::int) AS result`);
   },
+  async reminderOverview(header,after=null,limit=50){
+   const p=authenticate(header);
+   if(!Number.isInteger(limit)||limit<1||limit>50)throw new CloudError(400,"Invalid page size");
+   const [ready]=await db.$queryRaw`SELECT to_regprocedure('cloud_core.horama_reminder_overview(uuid,uuid,text,integer)') IS NOT NULL AS ready`;
+   if(!ready?.ready)return null;
+   return run(()=>db.$queryRaw`SELECT cloud_core.horama_reminder_overview(${p.sub}::uuid,${p.jti}::uuid,${after===null?null:field(after,63)}::text,${limit}::int) AS result`);
+  },
+  reminderPreference(header,h,email,enabled){
+   const p=authenticate(header);
+   if(typeof enabled!=="boolean")throw new CloudError(400,"Valid reminder setting required");
+   return run(()=>db.$queryRaw`SELECT cloud_core.horama_reminder_preference(${p.sub}::uuid,${p.jti}::uuid,${uuid(h)}::uuid,${field(email,254)},${enabled}::boolean) AS result`);
+  },
   manageFacility(header,h,req,revision,operation,days,reason){
    const p=authenticate(header);
    if(!["SUSPEND","REINSTATE","EXTEND"].includes(operation)||

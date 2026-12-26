@@ -19,7 +19,10 @@ const signInOrigin=e.HORAMA_WEB_ORIGIN||'https://cloud-horama-web-staging.up.rai
 const selfService=require('./self-service.cjs').selfService({origin,provision,monnify,apiOrigin:e.HORAMA_API_ORIGIN||'https://cloud-horama-api-staging.up.railway.app',signInOrigin});
 const reconciliation=gateway?require('./sandbox-worker.cjs').worker(provision,{...monnify,redirectUrl:origin+'/'},ref=>selfService.scan(ref)):null;
 if(reconciliation){void reconciliation.scan();void selfService.scan();setInterval(()=>{reconciliation.scan();selfService.scan()},60000).unref()}
-const app=dashboard({origin,tenantOrigin:'https://zakatech-hms.up.railway.app',signInOrigin,authentication,provisioning,gateway,onSelfServiceApproved:(slug,email)=>selfService.emailSetupLink(slug,email)});
+const reminders=require('./renewal-reminders.cjs');
+const reminderWorker=reminders.worker(provision,{env:e,signInOrigin});
+void reminderWorker.scan();setInterval(()=>void reminderWorker.scan(),300000).unref();
+const app=dashboard({reminderMode:reminders.configuration(e),origin,tenantOrigin:'https://zakatech-hms.up.railway.app',signInOrigin,authentication,provisioning,gateway,onSelfServiceApproved:(slug,email)=>selfService.emailSetupLink(slug,email)});
 let direct=null;
 if(e.CLOUD_AUTH_DATABASE_URL&&e.GOOGLE_CLIENT_ID&&e.GOOGLE_CLIENT_SECRET&&e.CLOUD_BRIDGE_ISSUER){
  const {OAuth2Client}=require('google-auth-library');
