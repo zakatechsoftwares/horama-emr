@@ -139,6 +139,13 @@ const ref=()=> "CI-PAY-"+randomUUID();
   assert.deepEqual(attempts.map(x=>x.status).sort(),[200,409]);
   assert.equal((await finance(accountant,{...pilotRefund,revision:3,amount:7346})).status,409);
   assert.equal((await finance(accountant,{...statement,revision:3,net:7220,returned:5000})).data.kind,"MATCH");
+  const [second]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT intent_id FROM cloud_core.horama_merchant_sandbox_receipts
+    WHERE transaction_id='703' AND provider='FLUTTERWAVE'`);
+  const reverse=amount=>call(accountant,"/payments/pilot-finance/"+second.intent_id,
+    {sandboxOnly:true,kind:"REVERSAL",amount,reason:"ERROR",revision:0});
+  assert.equal((await reverse(12344)).status,409);
+  assert.equal((await reverse(12345)).data.kind,"REVERSAL");
+  assert.equal((await reverse(12345)).status,409);
   delete process.env.CLOUD_TEST_INVOICE_POSTING;
   console.log("PASS payment security HTTP: role/tenant isolation, normalized cross-ledger replay, concurrent invoice/ledger/refund guards, rollback, durable merchant rate limit");
  }finally{server.close();}

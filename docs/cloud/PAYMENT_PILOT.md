@@ -53,3 +53,14 @@ Build the Cloud web app with NEXT_PUBLIC_CLOUD_PAYMENT_PILOT=on. Configure the A
 3. On a separate sample change the balance before notification. Expect no payment or clearance and a review hold even on redelivery. Do not collect again. Preserve redacted evidence and investigate against the original provider account. Disable the pilot switches after testing.
 
 No HMO, deferred balance, partial link, encounter-linked order or live collection is enabled. Review holds have no automatic release. Account setup, delivery and real hospital TEST evidence remain outstanding.
+
+## Accountant reconciliation rehearsal
+
+Install 142 after 141 only in the empty isolated fictional pilot. Keep both out of shared staging. Use an active accountant from the same hospital. Open **Payments → Test reconciliation**. The summary covers the latest 100 pilot orders subject to the selected filters. Ordinary cash, wallet and subscription transactions are excluded.
+
+1. Locate a posted sample by invoice, transaction or receipt. Verify the provider and hospital account in its TEST dashboard. A pending or held checkout cannot be settled here.
+2. Enter the numeric transaction ID and the NGN statement amounts. Obtain the expected fee independently from the test fee schedule. Enter zero for no returns. The app checks gross less cumulative returns less fees against net, including negative net for a retained fee. Use a one-kobo mismatch first. Expect Review, then save the correct statement. Both entries must remain visible.
+3. Simulate a partial refund with a reason. Expect Awaiting statement and a reduced maximum return. Check that a stale second tab cannot submit against the previous revision. Enter a new statement including the cumulative return and adjusted net. The previous match must remain in history.
+4. On a separate receipt simulate a full reversal. Check that a second return is blocked. Confirm unchanged patient bills and clinical clearance. Verify a cashier and another hospital cannot update the order.
+
+This is manual comparison. The operator verifies account ownership and the fee schedule. Match does not prove bank settlement. Returns are append-only simulations with no payout instruction, patient credit, bank integration or authority to refund real money.
