@@ -4,6 +4,14 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 10:30 WAT — Codex, draft #92 grace and pilot review
+
+06d76f14 requires full subscription access for sandbox callback writes under enforcement. Added access tests, role and MFA review notes and hospital TEST checklist in PAYMENT_PILOT.md. CI pending. Hospital accounts, terminal, independent MFA review, real settlement, return processing and clinical posting remain blocked or incomplete. NO GO for live use.
+
+## 26 Dec 2026, 10:30 WAT — Codex, draft #92 sandbox simulations
+
+391799fc adds migration 139 on the PR only, tenant-scoped full-value settlement and return simulations with a sample balance and restricted database tests. No provider transfer or clinical write. Reserve 139 if coordinating migrations.
+
 ## 26 Dec 2026, 10:27 WAT — Codex, draft #92 Cloud sync
 
 Merged saas-platform bb988eb7 into the payment branch at dd4bd034. Kept both browser rehearsals and all five distinct payment migration numbers. Local mock tests passed 38/38. Actions run 51928142813 started. No deployment or database change. Live payments remain blocked.
