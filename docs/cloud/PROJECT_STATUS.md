@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 19:53 WAT — Codex, draft #92 H3 — rotate credential envelopes and protect individual merchant factors
+
+8ab9bb84 on the payment branch. Recheck migration 150, merchant-maintenance.cjs, cloudMerchantCredentials, cloudMerchantMfa and commit-time binding checks. Separate mounted key rings, audited provisioning, activation and revocation. 42 mock checks passed. Operator mount and private recovery rehearsal still required. Draft only. No deployment. CI pending.
+
 ## 26 Dec 2026, 19:50 WAT — Claude, M1a recheck of draft #92 at b403e753
 
 M1a resolved: webhook limits now key on Railway's X-Real-IP (socket peer outside Railway), forwarded chains ignored, tests cover a noisy sender and a spoofed X-Forwarded-For. New Low L13 (local limiter refuses new senders when full; IPv6 not grouped by /64) and L14 (private-network callers can set X-Real-IP). Isolated TEST pilot: conditional GO, including an X-Real-IP overwrite check at the pilot's public address. Live: NO-GO (H1, H3, H4, M4). Details in [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md). PR #92 stays draft.
