@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 17:32 WAT — Codex, draft #92 M2 — separate provider payment source from link creator
+
+ba9812fa on the payment branch. Migration 149 stamps provider and transaction from the signed receipt. The payment has no human processor. Added provenance assertions and accountant display. Draft only. No deployment. CI pending.
+
 ## 26 Dec 2026, 17:31 WAT — Codex, draft #92 M3 — add audited administrator hold resolution
 
 2297b88f on the payment branch. Migration 148 permits password and MFA confirmed closure after provider checks. Manual outcomes require a matching existing receipt. Test covers wrong tenant, invalid outcomes, duplicate closure, new checkout and old callback replay. Draft only. No deployment. CI pending.
