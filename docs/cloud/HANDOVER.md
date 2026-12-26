@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 17:05 WAT — Codex, draft #92 paused order checks passed
+
+Draft #92 e0f3a895 [CI 51971624030](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51971624030) all four jobs passed, including paused order policies and browser rehearsals. Local tests 40/40. Author review only. Await independent reviewer and isolated hospital-owned TEST pilot. No staging changes. NO GO for live payments.
+
 ## 26 Dec 2026, 16:57 WAT — Codex, draft #92 pilot readiness review
 
 e0f3a895 fixes paused posting exposing bound orders to administrator samples. Adds pilot-only restrictive policies 145 and regression tests. Railway inventory showed shared staging only. No independent PR review or hospital TEST evidence yet. No deployment or credential operations. CI pending.
