@@ -64,3 +64,14 @@ Install 142 after 141 only in the empty isolated fictional pilot. Keep both out 
 4. On a separate receipt simulate a full reversal. Check that a second return is blocked. Confirm unchanged patient bills and clinical clearance. Verify a cashier and another hospital cannot update the order.
 
 This is manual comparison. The operator verifies account ownership and the fee schedule. Match does not prove bank settlement. Returns are append-only simulations with no payout instruction, patient credit, bank integration or authority to refund real money.
+
+## Payment monitoring and recovery
+
+Apply 143 with the normal reviewed Cloud migrations before enrollment. Migration 144 depends on 141 and belongs only in the isolated fictional pilot or disposable CI. Keep all pilot-only migrations out of shared staging.
+
+1. The owner verifies identity and provisions a distinct authenticator privately as described in PAYMENT_SECURITY_REVIEW.md. In Payment integrations the administrator selects **Activate authenticator** with their own password and current code. Confirm activation and wait for the next code. Repeat for each hospital. Never send setup material or codes to support.
+2. Leave a fictional checkout pending for 15 minutes. Confirm the attention filter flags it. The screen refreshes the latest 100 orders every minute while open. For an unbound sample use Check provider status. For a cashier order ask for signed redelivery from the original provider dashboard. Do not start another payment.
+3. In disposable CI interrupt posting after committing a verified notification. The order should become eligible for **Retry local posting**. Confirm with password and a new code. Expect a single posted receipt and no new provider call. Check the bill, payment history and queue. Repeated clicks cannot create a second credit.
+4. Check another hospital has no access. A changed bill stays on hold. If the provider connection changed, the cashier is inactive or a queue update fails, investigate before another attempt. Do not manually credit a test receipt. Recovery records the actor and time. Allow one minute before retrying.
+
+There is no background alert sender or automatic approval of disputes. The dashboard does not cover older orders outside the latest 100.

@@ -243,6 +243,29 @@ global.fetch=async(url,opts)=>{
   }
   const [held]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT review_required FROM cloud_core.horama_pilot_orders WHERE intent_id=${changedId}::uuid`);
   assert.equal(held.review_required,true);
+  // Simulate a verified callback committed before the local posting worker ran.
+  const interrupted=randomUUID();
+  await runInHospital(hA,()=>prisma.invoice.create({data:{id:interrupted,invoiceNo:"CI-"+interrupted,patientId,
+    totalAmount:"123.45",netAmount:"123.45",balanceDue:"123.45",paymentType:"OUT_OF_POCKET",status:"ISSUED"}}));
+  await start(cashier,interrupted);
+  const retryId=checkoutRefs[2].slice(9);
+  process.env.CLOUD_TEST_INVOICE_POSTING="off";
+  assert.equal(await send(f,event("FLUTTERWAVE",retryId,706)),200);
+  process.env.CLOUD_TEST_INVOICE_POSTING="on";
+  const {recoverPilotPosting}=require(root+"services/cloudInvoiceCollection");
+  const retry=(hospital,id)=>runInHospital(hospital,()=>recoverPilotPosting(id,actor,async()=>{}));
+  const beforeRecovery=providerCalls;
+  assert.equal(await retry(hB,retryId),false);
+  assert.equal(await retry(hA,changedId),false);
+  const recovered=await Promise.all([retry(hA,retryId),retry(hA,retryId)]);
+  assert.equal(recovered.filter(Boolean).length,1);
+  assert.equal(await retry(hA,retryId),false);
+  assert.equal(providerCalls,beforeRecovery);
+  await runInHospital(hA,async()=>{
+    assert.equal(await prisma.payment.count({where:{invoiceId:interrupted}}),1);
+    const attempts=await prisma.$queryRaw`SELECT actor_id FROM cloud_core.horama_pilot_recovery WHERE intent_id=${retryId}::uuid`;
+    assert.deepEqual(attempts,[{actor_id:actor}]);
+  });
   console.log("PASS disposable verified invoice posting, underpayment hold, replay and partial clearance");
  }finally{server.close();global.fetch=httpFetch;}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});

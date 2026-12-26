@@ -10,7 +10,7 @@ const providers={PAYSTACK:"Paystack",FLUTTERWAVE:"Flutterwave",MONNIFY:"Monnify"
 const purposes={INVOICE:"Sample patient invoice",FAMILY_DEPOSIT:"Sample family deposit",WALLET_DEPOSIT:"Sample patient wallet deposit"} as const;
 type Provider=keyof typeof providers;
 type Purpose=keyof typeof purposes;
-type Intent={posting?:string;events:string[];id:string;provider:Provider;purpose:Purpose;reference:string;amount_kobo:number;status:string;checkout_url:string|null;receipt_no:string|null;created_at:string;verified_at:string|null;verification_source:string|null;connection_current:boolean};
+type Intent={attempts?:number;recoverable?:boolean;posting?:string;events:string[];id:string;provider:Provider;purpose:Purpose;reference:string;amount_kobo:number;status:string;checkout_url:string|null;receipt_no:string|null;created_at:string;verified_at:string|null;verification_source:string|null;connection_current:boolean};
 const statuses:Record<string,string>={INITIALIZING:"Initializing / check history",PENDING:"Awaiting verification",REVIEW:"Needs review",VERIFIED:"Sandbox receipt issued"};
 function amount(kobo:number){return new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN"}).format(kobo/100);}
 export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connected:string[]}) {
@@ -23,7 +23,7 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
   const locked=useRef(false);
   const request=useRef<{key:string;id:string}|null>(null);
   const history=useQuery({queryKey:["cloud-merchant-sandbox",hospitalCode(),user?.id],
-    queryFn:async()=>(await api.get<{intents:Intent[];checkoutEnabled:boolean}>(endpoint)).data,retry:false});
+    queryFn:async()=>(await api.get<{intents:Intent[];checkoutEnabled:boolean}>(endpoint)).data,retry:false,refetchInterval:60000});
   async function create(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(locked.current||!enabled||!connected.includes(provider))return;
@@ -61,6 +61,23 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
     }catch(e:any){setMessage(e?.response?.data?.error||"Could not check the provider. Try later.");}
     finally{void history.refetch();locked.current=false;setBusy(false);}
   }
+  const [attentionOnly,setAttentionOnly]=useState(false);
+  const intents=history.data?.intents||[];
+  const delayed=(i:Intent)=>["INITIALIZING","PENDING"].includes(i.status)&&Date.now()-Date.parse(i.created_at)>=900000;
+  const attention=(i:Intent)=>i.status==="REVIEW"||delayed(i)||i.recoverable||
+    (i.status!=="VERIFIED"&&!i.connection_current)||i.posting==="Not posted — review required";
+  async function recover(event:FormEvent<HTMLFormElement>,id:string){
+    event.preventDefault();
+    if(locked.current)return;
+    const data=new FormData(event.currentTarget);
+    event.currentTarget.reset();
+    locked.current=true;setBusy(true);setMessage("");
+    try{
+      await api.post(endpoint+"/"+id+"/recover",{password:data.get("password"),factor:data.get("factor")});
+      setMessage("Posting completed. Check the invoice before taking any further payment.");
+    }catch(error:any){setMessage(error?.response?.data?.error||"Refresh history and review the invoice.");}
+    finally{await history.refetch();locked.current=false;setBusy(false);}
+  }
   return <section style={{borderTop:"1px solid var(--border-color)",paddingTop:20,marginTop:20}}>
     <h3>Sandbox checkout &amp; reconciliation</h3>
     <p><strong>Test only.</strong> Use fictional transactions and provider test cards. These records are separate from patient invoices, family accounts, wallets, subscription billing and financial reports. Do not enter real patient details or use a real card.</p>
@@ -91,9 +108,19 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
     {history.isError&&<p role="alert">History unavailable. Do not assume any payment was verified.</p>}
     {history.isLoading&&<p>Loading test history…</p>}
     {history.data?.intents.length===0&&<p>No fictional transactions yet.</p>}
-    {history.data?.intents.map(i=><article key={i.id} style={{borderTop:"1px solid var(--border-color)",padding:"12px 0",overflowWrap:"anywhere"}}>
+    {history.data&&<p role="status">{intents.filter(attention).length} need attention · {intents.filter(delayed).length} delayed · {intents.filter(i=>i.recoverable).length} eligible for recovery (latest {intents.length})</p>}
+    <label><input type="checkbox" checked={attentionOnly} onChange={e=>setAttentionOnly(e.target.checked)}/> Show only orders needing attention</label>
+    {intents.filter(i=>!attentionOnly||attention(i)).map(i=><article key={i.id} style={{borderTop:"1px solid var(--border-color)",padding:"12px 0",overflowWrap:"anywhere"}}>
       <strong>{providers[i.provider]} · {purposes[i.purpose]} · {amount(i.amount_kobo)}</strong>
       <p>{statuses[i.status]||i.status} · {new Date(i.created_at).toLocaleString()}<br/>Reference: {i.reference}</p>
+      {delayed(i)&&<p>Pending for 15 minutes or longer. {i.posting?"Check the provider dashboard and request signed redelivery.":"Check provider status."} Do not collect again.</p>}
+      {!!i.attempts&&<p>Local recovery attempts · {i.attempts}</p>}
+      {enabled&&i.recoverable&&<form onSubmit={event=>void recover(event,i.id)}>
+        <p>Retry local posting or queue clearance using the verified receipt. No new charge.</p>
+        <label>Administrator password<input name="password" type="password" required maxLength={128} autoComplete="current-password"/></label>
+        <label>Authenticator code<input name="factor" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="one-time-code"/></label>
+        <button disabled={busy} className="btn btn-secondary">Retry local posting</button>
+      </form>}
       {i.posting&&<strong>{i.posting}</strong>}
       {i.receipt_no&&<div style={{padding:12,border:"1px solid var(--border-color)"}}><strong>SANDBOX RECEIPT — NOT PROOF OF REAL PAYMENT</strong><p>{i.receipt_no}<br/>{amount(i.amount_kobo)} · {i.verified_at&&new Date(i.verified_at).toLocaleString()} · {i.verification_source==="WEBHOOK"?"Provider notification":"Manual check"}</p></div>}
       {i.receipt_no&&<>

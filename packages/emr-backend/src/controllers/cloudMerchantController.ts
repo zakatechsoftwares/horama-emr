@@ -98,7 +98,7 @@ router.get("/", async (_req, res) => {
 });
 type PublicIntent = {id:string; provider:OnlineProvider; purpose:PaymentPurpose; reference:string;
   amount_kobo:number; status:string; checkout_url:string|null; created_at:Date; receipt_no:string|null; verified_at:Date|null; verification_source:string|null;
-  posting?:string;events:string[];connection_current:boolean};
+  recoverable?:boolean;attempts?:number;posting?:string;events:string[];connection_current:boolean};
 
 async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
   const hospital=currentHospital()!;
@@ -116,13 +116,18 @@ async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
   if(process.env.CLOUD_TEST_INVOICE_POSTING!=="on"||!history.length)return history;
   return prisma.$transaction(async tx=>{
     if(!await pilotScope(tx))return history;
-    const orders=await tx.$queryRaw<{id:string;payment_id:string|null;review_required:boolean;cleared:boolean}[]>`
-      SELECT intent_id::text AS id,payment_id,review_required,cleared FROM cloud_core.horama_pilot_orders
+    const orders=await tx.$queryRaw<{id:string;payment_id:string|null;review_required:boolean;cleared:boolean;attempts:number;bound:boolean}[]>`
+      SELECT intent_id::text AS id,payment_id,review_required,cleared,expected_balance IS NOT NULL AS bound,
+       (SELECT count(*)::int FROM cloud_core.horama_pilot_recovery a WHERE a.hospital_id=o.hospital_id AND a.intent_id=o.intent_id) AS attempts
+       FROM cloud_core.horama_pilot_orders o
       WHERE hospital_id=${hospital}::uuid AND intent_id=ANY(${history.map(i=>i.id)}::uuid[])`;
     for(const intent of history){
       const order=orders.find(o=>o.id===intent.id);
       if(!order)continue;
       intent.checkout_url=null;
+      intent.attempts=order.attempts;
+      intent.recoverable=order.bound&&!order.review_required&&!order.cleared&&intent.connection_current&&
+        intent.status==="VERIFIED"&&intent.verification_source==="WEBHOOK";
       intent.posting=order.payment_id?(order.cleared?"Posted to fictional bill":"Queue update pending"):
         order.review_required||["VERIFIED","REVIEW"].includes(intent.status)?"Not posted — review required":"Waiting for signed notification";
     }
@@ -216,6 +221,18 @@ router.post("/sandbox/intents/:id/simulate",async(req:AuthRequest,res)=>{
     if(!ok)return res.status(409).json({error:"Check the latest test receipt before simulating this action"});
     return replyIntent(res,id);
   }catch{return res.status(503).json({error:"Check test history before retrying"});}
+});
+router.post("/sandbox/intents/:id/recover",async(req:AuthRequest,res)=>{
+  const id=req.params.id;
+  if(!isUuid(id)||!webhookReady())return res.sendStatus(404);
+  try{
+    const confirm=await reauthenticate(req,res);
+    if(!confirm)return;
+    const {recoverPilotPosting}=await import("../services/cloudInvoiceCollection");
+    if(!await recoverPilotPosting(id,req.user!.id,confirm))
+      return res.status(409).json({error:"Recovery unavailable. Refresh history and review the order. Wait one minute between attempts."});
+    return replyIntent(res,id);
+  }catch{return res.status(503).json({error:"Check posting history before retrying. Do not collect again."});}
 });
 router.post("/sandbox/intents/:id/check",async(req:AuthRequest,res)=>{
   const id=req.params.id;

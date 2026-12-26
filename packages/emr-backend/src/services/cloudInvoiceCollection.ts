@@ -99,7 +99,7 @@ export async function postBoundTestInvoice(intentId:string,transactionId:string)
     const [order]=await tx.$queryRaw<Order[]>`SELECT o.*,o.expected_balance::text AS expected,r.amount_kobo,r.receipt_no FROM cloud_core.horama_pilot_orders o
       JOIN cloud_core.horama_merchant_sandbox_intents i ON i.hospital_id=o.hospital_id AND i.id=o.intent_id
       JOIN cloud_core.horama_merchant_sandbox_receipts r ON r.hospital_id=i.hospital_id AND r.intent_id=i.id
-      JOIN cloud_core.horama_merchant_connections c ON c.hospital_id=i.hospital_id AND c.provider=i.provider AND c.connection_version=i.connection_version
+      JOIN cloud_core.horama_merchant_connections c ON c.hospital_id=i.hospital_id AND c.provider=i.provider AND c.connection_version=i.connection_version AND c.webhook_endpoint_id IS NOT NULL
       WHERE i.id=${intentId}::uuid AND i.purpose='INVOICE' AND i.status='VERIFIED'
       AND r.transaction_id=${transactionId} AND r.verification_source='WEBHOOK'
       AND NOT EXISTS (SELECT 1 FROM cloud_core.horama_sandbox_events e WHERE e.hospital_id=i.hospital_id
@@ -126,8 +126,38 @@ export async function postBoundTestInvoice(intentId:string,transactionId:string)
     if(result.fullyPaid)return order.invoice_id;
   });
   if(release){
+    const claimed=await prisma.$executeRaw`UPDATE cloud_core.horama_pilot_orders SET queue_claimed_at=clock_timestamp()
+      WHERE intent_id=${intentId}::uuid AND NOT cleared AND (queue_claimed_at IS NULL OR queue_claimed_at<clock_timestamp()-interval '60 seconds')`;
+    if(!claimed)return;
     const {advanceVisitAfterPayment}=await import("./invoiceService");
     await advanceVisitAfterPayment(release);
     await prisma.$executeRaw`UPDATE cloud_core.horama_pilot_orders SET cleared=true WHERE intent_id=${intentId}::uuid`;
   }
+}
+
+// Retry only local work. No checkout, provider query or caller-supplied transaction ID.
+export async function recoverPilotPosting(intentId:string,actor:string,confirm:(tx:Prisma.TransactionClient)=>Promise<void>){
+  const transactionId=await prisma.$transaction(async tx=>{
+    if(!await pilotScope(tx))return;
+    await confirm(tx);
+    const [receipt]=await tx.$queryRaw<{transaction_id:string}[]>`
+      SELECT r.transaction_id FROM cloud_core.horama_pilot_orders o
+      JOIN cloud_core.horama_merchant_sandbox_receipts r USING(hospital_id,intent_id)
+      JOIN cloud_core.horama_merchant_sandbox_intents i ON i.hospital_id=o.hospital_id AND i.id=o.intent_id
+      JOIN cloud_core.horama_merchant_connections c ON c.hospital_id=i.hospital_id AND c.provider=i.provider
+        AND c.connection_version=i.connection_version AND c.webhook_endpoint_id IS NOT NULL
+      WHERE o.intent_id=${intentId}::uuid AND NOT o.review_required AND NOT o.cleared
+        AND o.expected_balance IS NOT NULL AND r.verification_source='WEBHOOK' AND i.status='VERIFIED'
+      FOR UPDATE OF o`;
+    if(!receipt)return;
+    const inserted=await tx.$executeRaw`INSERT INTO cloud_core.horama_pilot_recovery(intent_id,actor_id)
+      SELECT ${intentId}::uuid,${actor} WHERE NOT EXISTS (SELECT 1 FROM cloud_core.horama_pilot_recovery
+        WHERE intent_id=${intentId}::uuid AND attempted_at>clock_timestamp()-interval '60 seconds')`;
+    if(inserted===1)return receipt.transaction_id;
+  });
+  if(!transactionId)return false;
+  await postBoundTestInvoice(intentId,transactionId);
+  const [result]=await prisma.$queryRaw<{done:boolean}[]>`SELECT cleared AND payment_id IS NOT NULL AS done
+    FROM cloud_core.horama_pilot_orders WHERE intent_id=${intentId}::uuid`;
+  return result?.done===true;
 }
