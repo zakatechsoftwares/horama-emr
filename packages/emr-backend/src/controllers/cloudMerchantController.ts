@@ -74,6 +74,29 @@ async function reauthenticate(req: AuthRequest, res: Response, activate=false) {
   };
 }
 
+router.get("/returns",async(_req,res)=>{
+  try{
+    return res.json(await prisma.$transaction(async tx=>{
+      if(!await pilotScope(tx))return [];
+      return tx.$queryRaw`SELECT q.id,q.requester,q.kind,q.refund_id,q.amount_kobo,r.transaction_id,r.receipt_no,o.resolution
+        FROM cloud_core.return_requests q JOIN cloud_core.horama_merchant_sandbox_receipts r ON r.intent_id=q.intent_id
+        JOIN cloud_core.horama_pilot_orders o ON o.intent_id=q.intent_id
+        WHERE NOT EXISTS(SELECT FROM cloud_core.return_decisions d WHERE d.request_id=q.id)
+        ORDER BY q.created_at LIMIT 100`;
+    }));
+  }catch{return res.sendStatus(503);}
+});
+router.post("/returns/:id",async(req:AuthRequest,res)=>{
+  const id=req.params.id;
+  if(!isUuid(id)||typeof req.body?.approve!=="boolean"||req.body?.sandboxOnly!==true)return res.sendStatus(400);
+  try{
+    const confirm=await reauthenticate(req,res);
+    if(!confirm)return;
+    const {decideReturn}=await import("../services/cloudMerchantReturns");
+    return res.json(await decideReturn(id,req.user!.id,req.body.approve,confirm));
+  }catch{return res.status(409).json({error:"Return could not be confirmed. Refresh and verify the provider record."});}
+});
+
 router.get("/enrollment",async(req:AuthRequest,res)=>{
   try{
     const state=await prisma.$transaction(tx=>enrollmentState(tx,currentHospital()!,req.user!.id));

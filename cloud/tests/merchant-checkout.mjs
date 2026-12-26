@@ -96,3 +96,11 @@ test("Moniepoint terminal purchase never called by hosted checkout; non-test ref
 test("provider rejection is sanitized; credentials and upstream payload not exposed",async()=>{
  await assert.rejects(initializeSandboxCheckout("FLUTTERWAVE",flutterwaveCredential,intent,config,async()=>{throw Error(flutterwaveCredential)}),e=>!e.message.includes(flutterwaveCredential));
 });
+
+import {verifyPaystackRefund} from "../../packages/emr-backend/src/services/cloudMerchantCheckout.ts";
+test("H1 exact processed test refund only",async()=>{
+ const data={domain:"test",status:"processed",amount:12345,currency:"NGN",id:77,transaction:{id:90}};
+ const check=changes=>verifyPaystackRefund(paystackCredential,"77","90",12345,payloads([paystackProof,{status:true,data:{...data,...changes}}]));
+ assert.equal(await check({}),true);
+ for(const invalid of [{domain:"live"},{status:"pending"},{amount:12346},{id:78},{transaction:91},{currency:"USD"}])await assert.rejects(check(invalid));
+});

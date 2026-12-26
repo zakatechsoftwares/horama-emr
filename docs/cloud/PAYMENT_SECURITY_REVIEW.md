@@ -71,3 +71,9 @@ Independent reviewer checklist for the exact candidate commit
 ## M1a — Railway client isolation
 
 For the merchant notification route only, Railway deployments use the single edge-overwritten X-Real-IP value for both local and shared IP limits. X-Forwarded-For is ignored. Missing, chained or invalid edge values share a conservative unknown budget. Direct installations use the socket peer. No app-wide proxy trust setting changes. Keep the API behind the Railway edge and restrict direct internal access. Before a hospital session verify the edge still overwrites the header and that valid notifications reach the API from distinct sources. The per-endpoint limit remains shared across senders.
+
+## H1 and L9 — verified test returns
+
+Migration 151 is for isolated installs only. An active accountant selects a signed Paystack posting in pilot finance and submits the processed refund ID and amount. Reversal means the entire original amount. A different active administrator or proprietor uses password and fresh MFA in Merchant Connections. Approval reads Paystack's test proof and refund endpoint under the original connection. It requires an exact processed NGN match. No refund is initiated. An order lock, cumulative cap and unique evidence prevent double credits. A negative PAYMENT_LINK row and credit receipt preserve the original, reopen the standalone invoice and remove financial clearance in one transaction. Existing clinical encounters are excluded. Late verified cancelled orders accept a full credit without changing a bill.
+
+Manual statements and simulation rows remain exercises only. Provider statement reconciliation, other provider adapters, real TEST responses and clinical workflow validation are required before live use. Do not infer that a simulated match proves settlement.

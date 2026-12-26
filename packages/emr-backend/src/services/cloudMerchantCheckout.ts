@@ -165,3 +165,14 @@ export async function verifySandboxCheckout(provider:OnlineProvider,secret:strin
   }
   return reject();
 }
+
+// Read-only evidence. Never initiate transfers, refunds or disbursements.
+export async function verifyPaystackRefund(secret:string,id:string,transaction:string,amount:number,request=fetch){
+  if(!/^[1-9][0-9]{0,29}$/.test(id)||!Number.isSafeInteger(amount)||amount<=0)return reject();
+  const auth=await paystackAuth(secret,request);
+  const result=await requestJson(request,"https://api.paystack.co/refund/"+id,auth);
+  const r=result?.data,original=r?.transaction?.id??r?.transaction;
+  if(result?.status!==true||r?.domain!=="test"||r.status!=="processed"||r.currency!=="NGN"||
+    !validId(r.id)||String(r.id)!==id||!validId(original)||String(original)!==transaction||r.amount!==amount)return reject();
+  return true;
+}

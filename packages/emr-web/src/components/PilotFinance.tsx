@@ -8,11 +8,11 @@ import {useAuthStore} from "@/store/authStore";
 type Entry={kind:string;revision:number;at:string;returned:number;details:{
   amount?:number;reason?:string;transactionId?:string;grossKobo?:number;feeKobo?:number;expectedFeeKobo?:number;netKobo?:number;refundKobo?:number
 }};
-type Order={source:string|null;creator:string|null;id:string;invoice:string;reference:string;receipt:string|null;provider:string;transaction:string|null;
+type Order={returns:{refund:string;amount:number;approved:boolean|null;credit:string|null}[];source:string|null;creator:string|null;id:string;invoice:string;reference:string;receipt:string|null;provider:string;transaction:string|null;
   created:string;gross:number;status:string;resolution:string|null;held:boolean;reason:string|null;history:Entry[]};
 const money=(n=0)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN"}).format(n/100);
 const endpoint="/payments/pilot-finance";
-const status=(o:Order)=>o.resolution?(o.resolution==="CANCELLED"&&o.status==="VERIFIED"?"Review":"Closed"):o.held||o.status==="REVIEW"||(!o.receipt&&o.status==="VERIFIED")?"Review":
+const status=(o:Order)=>o.returns?.some(r=>r.approved)?"Returned":o.resolution?(o.resolution==="CANCELLED"&&o.status==="VERIFIED"?"Review":"Closed"):o.held||o.status==="REVIEW"||(!o.receipt&&o.status==="VERIFIED")?"Review":
   !o.receipt?"Pending":o.history[0]?.kind==="MATCH"?"Matched":o.history[0]?.kind==="REVIEW"?"Review":"Awaiting statement";
 const fields=[["gross","Gross"],["expectedFee","Expected fee"],["fee","Statement fee"],["returned","Total returned"],["net","Net settlement"]];
 function kobo(raw:FormDataEntryValue|null){
@@ -59,7 +59,7 @@ export default function PilotFinance(){
     <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
       <input className="form-control" style={{maxWidth:340}} aria-label="Search test orders" placeholder="Invoice, provider, receipt or transaction" value={search} onChange={e=>setSearch(e.target.value)}/>
       <select className="form-control" style={{maxWidth:220}} aria-label="Reconciliation status" value={filter} onChange={e=>setFilter(e.target.value)}>
-        {["All","Pending","Awaiting statement","Matched","Review","Closed"].map(s=><option key={s}>{s}</option>)}
+        {["All","Pending","Awaiting statement","Matched","Review","Closed","Returned"].map(s=><option key={s}>{s}</option>)}
       </select>
       <button className="btn btn-secondary" onClick={()=>void query.refetch()}>Refresh</button>
     </div>
@@ -75,6 +75,24 @@ export default function PilotFinance(){
       <strong>{order.invoice} · {money(order.gross)} · {status(order)}</strong>
       <p>{order.reference} · {order.receipt||"No posted receipt"}</p>
       {order.source==="PROVIDER_WEBHOOK"&&<p>Confirmed by {order.provider} · Transaction {order.transaction} · Link created by staff ID {order.creator}</p>}
+      {order.returns?.map((r,i)=><p key={i}>Paystack refund {r.refund} · {money(r.amount)} · {r.credit||(r.approved===false?"Rejected":"Awaiting approval")}</p>)}
+      {order.provider==="PAYSTACK"&&order.status==="VERIFIED"&&(order.receipt||order.resolution==="CANCELLED")&&
+        <form key={order.id} onSubmit={async e=>{
+          e.preventDefault();
+          const form=e.currentTarget,data=new FormData(form);
+          setBusy(true);
+          try{
+            await api.post(endpoint+"/"+order.id+"/returns",{sandboxOnly:true,kind:data.get("kind"),amount:kobo(data.get("value")),refundId:data.get("refund")});
+            form.reset();setMessage("Sent for independent approval.");await query.refetch();
+          }catch{setMessage("Check the processed Paystack refund and amount.");}finally{setBusy(false);}
+        }}>
+          <h4>Record a processed test return</h4>
+          <p>Approval posts a credit to the test bill. A late payment after cancellation receives a credit record only.</p>
+          <label>Return type<select name="kind"><option>REFUND</option><option>REVERSAL</option></select></label>
+          <label>Paystack refund ID<input name="refund" required pattern="[1-9][0-9]{0,29}"/></label>
+          <label>Amount (₦)<input name="value" type="number" required min="0.01" max={order.gross/100} step="0.01"/></label>
+          <button className="btn btn-primary" disabled={busy}>Request approval</button>
+        </form>}
       {order.resolution&&<p>Resolution · {order.resolution}</p>}
       {order.held&&!order.resolution&&<p role="alert">Posting held · {order.reason?.replaceAll("_"," ")}. Do not collect again.</p>}
       {order.receipt&&!order.held&&<form key={order.id+action+latest?.revision} onSubmit={save}>

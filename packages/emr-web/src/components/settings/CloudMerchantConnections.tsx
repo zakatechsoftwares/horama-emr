@@ -104,6 +104,7 @@ export function CloudMerchantConnections() {
         </div>
       </form>}
       {message&&<p role="status">{message}</p>}
+      {query.data?.checkoutEnabled&&<ReturnApprovals/>}
       {query.data&&<CloudMerchantSandbox enabled={query.data.checkoutEnabled} connected={query.data.providers.filter(p=>p.verifiedAt).map(p=>p.provider)}/>}
       {query.data&&<CloudMerchantWebhookSettings enabled={query.data.webhookEnabled} connected={query.data.providers.filter(p=>p.verifiedAt).map(p=>p.provider)}/>}
     </div>
@@ -141,5 +142,35 @@ function MerchantEnrollment(){
         <button className="btn btn-primary" disabled={pending}>Activate authenticator</button>
       </form>:<p>Ask the owner to verify your identity and provision your authenticator privately.</p>}
     {notice&&<p role="status">{notice}</p>}
+  </section>;
+}
+
+function ReturnApprovals(){
+  const user=useAuthStore(s=>s.user);
+  const url=endpoint+"/returns";
+  type Item={id:string;requester:string;kind:string;refund_id:string;amount_kobo:number;transaction_id:string;receipt_no:string;resolution:string|null};
+  const queue=useQuery({queryKey:["return-approval",hospitalCode(),user?.id],retry:false,queryFn:async()=>(await api.get<Item[]>(url)).data});
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState("");
+  return <section>
+    {message&&<p role="status">{message}</p>}
+    {queue.data?.map(row=><form key={row.id} onSubmit={async e=>{
+      e.preventDefault();
+      const form=e.currentTarget,data=new FormData(form);
+      const approve=((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement)?.value==="approve";
+      setBusy(true);form.reset();
+      try{
+        const result=await api.post(url+"/"+row.id,{password:data.get("password"),factor:data.get("factor"),sandboxOnly:true,approve});
+        setMessage(result.data.approved?"Credit recorded · "+result.data.receipt:"Request rejected.");
+      }catch{setMessage("Unable to confirm. Check provider evidence and use a fresh code.");}
+      finally{setBusy(false);void queue.refetch();}
+    }}>
+      <h4>Paystack test {row.kind} · ₦{(row.amount_kobo/100).toFixed(2)}</h4>
+      <p>Requested by {row.requester} · Receipt {row.receipt_no} · Transaction {row.transaction_id} · Refund {row.refund_id}</p>
+      <p>{row.resolution==="CANCELLED"?"Late payment after cancellation. Record credit only.":"Approval reverses the test payment and reopens the bill."}</p>
+      <label>Current password<input required type="password" name="password" autoComplete="off"/></label>
+      <label>Authenticator code<input required name="factor" pattern="[0-9]{6}" autoComplete="off"/></label>
+      <button disabled={busy} value="approve">Verify and approve</button>
+      <button disabled={busy} value="reject">Reject request</button>
+    </form>)}
   </section>;
 }
