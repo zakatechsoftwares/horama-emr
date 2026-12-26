@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 17:40 WAT — Codex, draft #92 H2 → M1 → M3 → M2 ready for independent recheck
+
+Draft [#92](https://github.com/zakatechsoftwares/horama-emr/pull/92) ba9812fa. H2 aa05cdc7, M1 2a9f9bf4, M3 2297b88f, M2 ba9812fa. [CI 51975890185](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51975890185) all four passed, plus 40 local tests. Recheck API and administrator UI with owner-provisioned MFA, proxy IP handling and provider evidence before supervised pilot. Returns remain attestations only. H1, H3, H4 and platform M4 remain open. No deployment, real charges or live approval.
+
 ## 26 Dec 2026, 17:34 WAT — Codex, draft #92 H2, M1, M3 and M2 infrastructure rehearsal
 
 Integrated payment candidate ba9812fa in pilot infrastructure b73a9454. Fresh local PostgreSQL 18 install passed two-hospital isolation. Restricted role shared limiter admitted 60 then denied 61. No Railway services started, no staging changes. Await GitHub CI.
