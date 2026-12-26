@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 15:23 WAT — Codex, draft #92 payment monitoring and recovery
+
+c077d5b1 adds latest-100 payment monitoring and password plus MFA confirmed retry for interrupted verified pilot postings. 144 pilot-only. No provider calls or staging changes. CI pending.
+
 ## 26 Dec 2026, 15:21 WAT — Codex, draft #92 merchant enrollment
 
 37e52235 adds password and authenticator confirmation for owner-provisioned enrollment. Migration 143 on draft only. No staging change. CI pending.

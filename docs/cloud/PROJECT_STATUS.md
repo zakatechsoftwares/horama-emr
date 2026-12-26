@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 15:23 WAT — Codex, draft #92 payment monitoring and recovery
+
+c077d5b1 adds latest-100 payment monitoring and password plus MFA confirmed retry for interrupted verified pilot postings. 144 pilot-only. No provider calls or staging changes. CI pending.
+
 ## 26 Dec 2026, 15:21 WAT — Codex, draft #92 merchant enrollment
 
 37e52235 adds password and authenticator confirmation for owner-provisioned enrollment. Migration 143 on draft only. No staging change. CI pending.
