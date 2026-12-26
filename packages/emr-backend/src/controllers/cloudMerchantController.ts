@@ -1,3 +1,4 @@
+import {pilotScope} from "../services/cloudPilotScope";
 import { consumeMerchantCode } from "../services/cloudMerchantMfa";
 import { Router, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
@@ -80,11 +81,11 @@ router.get("/", async (_req, res) => {
 });
 type PublicIntent = {id:string; provider:OnlineProvider; purpose:PaymentPurpose; reference:string;
   amount_kobo:number; status:string; checkout_url:string|null; created_at:Date; receipt_no:string|null; verified_at:Date|null; verification_source:string|null;
-  events:string[];connection_current:boolean};
+  posting?:string;events:string[];connection_current:boolean};
 
 async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
   const hospital=currentHospital()!;
-  return prisma.$queryRaw<PublicIntent[]>`
+  const history=await prisma.$queryRaw<PublicIntent[]>`
     SELECT i.id::text,i.provider,i.purpose,i.reference,i.amount_kobo,i.status,
       CASE WHEN ${checkoutReady()} AND c.connection_version=i.connection_version AND i.status='PENDING' THEN i.checkout_url ELSE NULL END AS checkout_url,
       ARRAY(SELECT e.kind FROM cloud_core.horama_sandbox_events e
@@ -95,6 +96,21 @@ async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
     LEFT JOIN cloud_core.horama_merchant_sandbox_receipts r ON r.hospital_id=i.hospital_id AND r.intent_id=i.id
     WHERE i.hospital_id=${hospital}::uuid AND (${id}::uuid IS NULL OR i.id=${id}::uuid)
     ORDER BY i.created_at DESC LIMIT 100`;
+  if(process.env.CLOUD_TEST_INVOICE_POSTING!=="on"||!history.length)return history;
+  return prisma.$transaction(async tx=>{
+    if(!await pilotScope(tx))return history;
+    const orders=await tx.$queryRaw<{id:string;payment_id:string|null;review_required:boolean;cleared:boolean}[]>`
+      SELECT intent_id::text AS id,payment_id,review_required,cleared FROM cloud_core.horama_pilot_orders
+      WHERE hospital_id=${hospital}::uuid AND intent_id=ANY(${history.map(i=>i.id)}::uuid[])`;
+    for(const intent of history){
+      const order=orders.find(o=>o.id===intent.id);
+      if(!order)continue;
+      intent.checkout_url=null;
+      intent.posting=order.payment_id?(order.cleared?"Posted to fictional bill":"Queue update pending"):
+        order.review_required||["VERIFIED","REVIEW"].includes(intent.status)?"Not posted — review required":"Waiting for signed notification";
+    }
+    return history;
+  });
 }
 async function replyIntent(res:Response,id:string) {
   const [row]=await listIntents(id);
@@ -162,6 +178,8 @@ router.post("/sandbox/intents/:id/simulate",async(req:AuthRequest,res)=>{
     return res.status(400).json({error:"Invalid simulation"});
   if(!checkoutReady())return res.status(503).json({error:"Sandbox disabled"});
   try{
+    if(process.env.CLOUD_TEST_INVOICE_POSTING==="on"&&(await listIntents(id))[0]?.posting)
+      return res.status(409).json({error:"Simulation is unavailable for a bound invoice"});
     const confirmAccess=await reauthenticate(req,res);
     if(!confirmAccess)return;
     const actor=req.user!.id,hospital=currentHospital()!;
@@ -186,6 +204,8 @@ router.post("/sandbox/intents/:id/check",async(req:AuthRequest,res)=>{
   const id=req.params.id;
   if(!isUuid(id))return res.status(404).json({error:"Sandbox transaction not found"});
   try{
+    if(process.env.CLOUD_TEST_INVOICE_POSTING==="on"&&(await listIntents(id))[0]?.posting)
+      return res.status(409).json({error:"Cashier checkout requires signed provider notification"});
     const result=await reconcileSandboxIntent(id,{kind:"MANUAL",actor:req.user!.id});
     if(result.state==="NOT_FOUND")return res.status(404).json({error:"Sandbox transaction not found"});
     if(result.state==="UNAVAILABLE")return res.status(503).json({error:"Sandbox checkout is disabled"});

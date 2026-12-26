@@ -41,3 +41,15 @@ Run 50468736173 attempt 2 passed backend access, Cloud web check and empty Cloud
 ### Authenticator checks before connecting an account
 
 Follow the private enrollment procedure in PAYMENT_SECURITY_REVIEW.md. Confirm an absent, reused or another user's factor cannot change provider settings. Use the next code for each new confirmation. Exercise revocation and owner-assisted recovery. Stop if any replica accepts a revoked enrollment.
+
+## 26 Dec — isolated cashier checkout
+
+Only a private fictional installation may use this path. The shared staging manifest deliberately excludes migration 141. Prepare an empty Cloud test database named `zakatech_cloud_payment_pilot` and restricted login `zak_pilot_horama` with the existing tenant API role. Install the reviewed Cloud prerequisites through 140 and then 141. Never copy hospital records into this database. Keep all existing backup and restore requirements for staging. No deployment is authorized by this checklist.
+
+Build the Cloud web app with NEXT_PUBLIC_CLOUD_PAYMENT_PILOT=on. Configure the API for one fictional hospital UUID in CLOUD_PAYMENT_PILOT_HOSPITAL with CLOUD_TEST_INVOICE_POSTING=on and the existing test checkout and signed webhook prerequisites. Keep CLOUD_DISPOSABLE_CI unset. Confirm the administrator can see the connected test account and that notifications are configured. Use Paystack or Flutterwave. Monnify requires independent manual verification and POS needs a terminal.
+
+1. As an active cashier open an issued fictional out-of-pocket invoice without an encounter. Both hospital number and invoice number must begin with CI-. Use ₦123.45. Choose **Create test link**. Reopening the same request should return the same link. Another cashier must not retrieve it.
+2. The hospital completes hosted TEST checkout privately. Refresh the bill after the signed callback. Expect a single PAYMENT_LINK receipt, zero outstanding and queue clearance. Redeliver once and check the same totals. Administrator payment history shows posting separately from verification.
+3. On a separate sample change the balance before notification. Expect no payment or clearance and a review hold even on redelivery. Do not collect again. Preserve redacted evidence and investigate against the original provider account. Disable the pilot switches after testing.
+
+No HMO, deferred balance, partial link, encounter-linked order or live collection is enabled. Review holds have no automatic release. Account setup, delivery and real hospital TEST evidence remain outstanding.

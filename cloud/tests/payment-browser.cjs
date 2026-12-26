@@ -116,7 +116,7 @@ async function main(){
  const nextBin=require.resolve("next/dist/bin/next");
  const child=spawn(process.execPath,[nextBin,"dev","--hostname","127.0.0.1","--port","3101"],{
   cwd:path.resolve(__dirname,"../../packages/emr-web"),stdio:["ignore","pipe","pipe"],detached:true,
-  env:{...process.env,NEXT_PUBLIC_CLOUD_MODE:"on",NEXT_PUBLIC_API_URL:apiOrigin,NEXT_PUBLIC_WS_URL:apiOrigin.replace("http:","ws:")+"/ws",NEXT_TELEMETRY_DISABLED:"1"}
+  env:{...process.env,NEXT_PUBLIC_CLOUD_MODE:"on",NEXT_PUBLIC_CLOUD_PAYMENT_PILOT:"on",NEXT_PUBLIC_API_URL:apiOrigin,NEXT_PUBLIC_WS_URL:apiOrigin.replace("http:","ws:")+"/ws",NEXT_TELEMETRY_DISABLED:"1"}
  });
  child.stdout.on("data",b=>process.stdout.write(b));
  child.stderr.on("data",b=>process.stderr.write(b));
@@ -172,6 +172,9 @@ async function main(){
   await page.waitForURL("**/cashier/invoices/"+ids.invoiceId,{timeout:90000});
   const form=page.locator("form").filter({has:page.getByRole("button",{name:/Fill full balance/})});
   await form.waitFor({timeout:90000});
+  const disabledCheckout=page.waitForResponse(r=>r.url().endsWith("/api/payments/pilot-checkout"));
+  await page.getByRole("button",{name:"Create test link"}).click();
+  assert.equal((await disabledCheckout).status(),403);
   const invoiceAmount=form.locator("input[type=number]");
   await invoiceAmount.fill("1001");
   await page.getByText(/More than the balance due/).waitFor();

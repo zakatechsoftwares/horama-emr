@@ -98,7 +98,7 @@ global.fetch=async(url,opts)=>{
    assert.equal(body.currency,"NGN");
    assert.match(body.tx_ref,/^ZAK-TEST-/);
    checkoutRefs.push(body.tx_ref);
-   mockResults.set(body.tx_ref,{provider:"FLUTTERWAVE",tx:704,actualAmount:12345});
+   mockResults.set(body.tx_ref,{provider:"FLUTTERWAVE",tx:703+checkoutRefs.length,actualAmount:12345});
    return response({status:"success",data:{link:"https://checkout.flutterwave.com/test/fictional"}});
  }
  if(u.hostname==="api.paystack.co"&&u.pathname==="/transaction/verify/"+proof){
@@ -230,6 +230,19 @@ global.fetch=async(url,opts)=>{
   assert.equal(paid.isClearedToQueue,true);
   assert.equal(paid.balanceDue.toFixed(2),"0.00");
   await assert.rejects(start(),{status:409});
+  const changedBill=randomUUID();
+  await runInHospital(hA,()=>prisma.invoice.create({data:{id:changedBill,invoiceNo:"CI-"+changedBill,patientId,
+    totalAmount:"123.45",netAmount:"123.45",balanceDue:"123.45",paymentType:"OUT_OF_POCKET",status:"ISSUED"}}));
+  await start(cashier,changedBill);
+  const changedId=checkoutRefs[1].slice(9);
+  const changedEvent=event("FLUTTERWAVE",changedId,705);
+  for(const balance of ["100.00","123.45"]){
+    await runInHospital(hA,()=>prisma.invoice.update({where:{id:changedBill},data:{balanceDue:balance}}));
+    assert.equal(await send(f,changedEvent),200);
+    assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:changedBill}})),0);
+  }
+  const [held]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT review_required FROM cloud_core.horama_pilot_orders WHERE intent_id=${changedId}::uuid`);
+  assert.equal(held.review_required,true);
   console.log("PASS disposable verified invoice posting, underpayment hold, replay and partial clearance");
  }finally{server.close();global.fetch=httpFetch;}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});

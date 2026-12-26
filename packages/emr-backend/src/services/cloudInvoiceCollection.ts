@@ -95,7 +95,7 @@ export async function postBoundTestInvoice(intentId:string,transactionId:string)
   if(process.env.CLOUD_TEST_INVOICE_POSTING!=="on")return;
   const release=await prisma.$transaction(async tx=>{
     if(!await pilotScope(tx))return;
-    type Order={expected:string|null;invoice_id:string;patient_id:string;cashier_id:string;amount_kobo:number;receipt_no:string;payment_id:string|null;cleared:boolean};
+    type Order={review_required:boolean;expected:string|null;invoice_id:string;patient_id:string;cashier_id:string;amount_kobo:number;receipt_no:string;payment_id:string|null;cleared:boolean};
     const [order]=await tx.$queryRaw<Order[]>`SELECT o.*,o.expected_balance::text AS expected,r.amount_kobo,r.receipt_no FROM cloud_core.horama_pilot_orders o
       JOIN cloud_core.horama_merchant_sandbox_intents i ON i.hospital_id=o.hospital_id AND i.id=o.intent_id
       JOIN cloud_core.horama_merchant_sandbox_receipts r ON r.hospital_id=i.hospital_id AND r.intent_id=i.id
@@ -105,8 +105,19 @@ export async function postBoundTestInvoice(intentId:string,transactionId:string)
       AND NOT EXISTS (SELECT 1 FROM cloud_core.horama_sandbox_events e WHERE e.hospital_id=i.hospital_id
         AND e.intent_id=i.id AND e.kind IN ('REFUNDED','REVERSED'))
       FOR UPDATE OF o,i`;
-    if(!order||order.cleared)return;
+    if(!order||order.review_required||order.cleared)return;
     if(order.payment_id)return order.invoice_id;
+    if(order.expected!==null){
+      const [bill]=await tx.$queryRaw<{eligible:boolean}[]>`SELECT
+        ("balanceDue"=${order.expected}::numeric AND "balanceDue"*100=${order.amount_kobo}
+          AND "patientId"=${order.patient_id} AND status IN ('ISSUED','PARTIAL')
+          AND "paymentType"='OUT_OF_POCKET' AND "encounterId" IS NULL) AS eligible
+        FROM cloud_emr.invoices WHERE id=${order.invoice_id} FOR UPDATE`;
+      if(!bill?.eligible){
+        await tx.$executeRaw`UPDATE cloud_core.horama_pilot_orders SET review_required=true WHERE intent_id=${intentId}::uuid`;
+        return;
+      }
+    }
     const result=await collectInvoice(tx,{invoiceId:order.invoice_id,method:"PAYMENT_LINK",
       amount:(order.amount_kobo/100).toFixed(2),reference:order.receipt_no,notes:"Fictional TEST checkout"},
       order.cashier_id,order.patient_id,order.expected);

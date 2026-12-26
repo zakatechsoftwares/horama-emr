@@ -77,3 +77,7 @@ Separate cashier HTTP cases cover the queue release flag and pending HMO liabili
 ### Later on 26 Dec — backend callback rehearsal
 
 The callback now runs the disposable consumer itself. Only CI installs cloud/tests/merchant-posting.sql. The order stores the cashier, patient and invoice before checkout. A verified callback posts a PAYMENT_LINK receipt, releases the sample bill on full payment and ignores replay. See PAYMENT_SECURITY_REVIEW.md for the MFA requirement and remaining deployment limits.
+
+### Isolated cashier checkout update
+
+Migration 141 replaces the former CI-only order script. It supports a separate fictional pilot as documented in PAYMENT_PILOT.md and stays outside shared staging. The cashier route calculates the full balance server-side. Changed balances remain held for administrator review. Ordinary sample checkouts cannot credit invoices.
