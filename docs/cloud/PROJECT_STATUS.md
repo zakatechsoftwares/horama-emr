@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 19:50 WAT — Claude, M1a recheck of draft #92 at b403e753
+
+M1a resolved: webhook limits now key on Railway's X-Real-IP (socket peer outside Railway), forwarded chains ignored, tests cover a noisy sender and a spoofed X-Forwarded-For. New Low L13 (local limiter refuses new senders when full; IPv6 not grouped by /64) and L14 (private-network callers can set X-Real-IP). Isolated TEST pilot: conditional GO, including an X-Real-IP overwrite check at the pilot's public address. Live: NO-GO (H1, H3, H4, M4). Details in [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md). PR #92 stays draft.
+
 ## 26 Dec 2026, 18:24 WAT — Codex, draft #92 M1a checks passed
 
 Draft #92 b403e753 [CI 51981158750](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51981158750) passed all four jobs. Local tests 41/41. Simulated Railway ingress and shared limiter tests confirm spoofed forwarding chains cannot reset the budget and a second address can deliver behind the same proxy. Verify X-Real-IP overwrite at the actual pilot edge before use. No deployment. Live NO GO.

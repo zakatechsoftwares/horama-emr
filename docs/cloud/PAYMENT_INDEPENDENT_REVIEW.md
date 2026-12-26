@@ -177,3 +177,22 @@ Reviewer: Claude. Commit rechecked: `ba9812fa` (H2 `aa05cdc7`, M1 `2a9f9bf4`, M3
 |---|---|
 | Isolated hospital-owned TEST account pilot | **Conditional GO once M1a is fixed** (keeping the URL unpublished does not help, because any matching path consumes the shared budget). The other pilot conditions above still apply. |
 | Live patient payments | **NO-GO.** H1, H3, H4 open; M4 platform-wide. |
+
+## Recheck of M1a — 26 December 2026, 19:50 WAT
+
+Reviewer: Claude. Commit rechecked: `b403e753`. All four CI jobs passed. Read-only.
+
+**M1a: Resolved.** `cloudMerchantWebhookRouter.ts` 42 now keys the limits on `webhookAddress()` (`services/merchantWebhookAddress.ts`). On Railway (`RAILWAY_ENVIRONMENT_ID` set) it uses only `X-Real-IP`, which Railway's edge overwrites; elsewhere it uses the socket peer. Forwarded chains, comma lists, zone IDs and invalid values become `unknown`; IPv6 is normalized. New tests show that 180 junk requests from one address do not block a second address behind the same proxy, that a spoofed `X-Forwarded-For` cannot reset a budget, and that exhausting the shared database counter for one address leaves others working.
+
+Residual Low items:
+- L13. The local limiter refuses new senders once its table holds 4096 unexpired entries (`cloudMerchantWebhookRouter.ts` `admit`), and IPv6 addresses are counted one by one rather than by /64 prefix. A sender with many addresses (an IPv6 range or a botnet) could fill the table and make every caller get 429 for up to a minute on that replica. Providers retry, so nothing is lost. Before live: group IPv6 by /64 and evict the oldest entries instead of refusing new ones, or put an edge rate limit in front.
+- L14. Requests that reach the API over Railway's private network, not through the public edge, can set any `X-Real-IP`. Only services inside the project can do that; keep it that way.
+
+Pilot condition added: before the session, confirm at the pilot's real public address that Railway overwrites a client-supplied `X-Real-IP` (as the staging proxy check did), as Codex's handover also asks.
+
+### Decision after this recheck
+
+| Use | Recommendation |
+|---|---|
+| Isolated hospital-owned TEST account pilot | **Conditional GO.** H2, M1/M1a, M2 and M3 are resolved. Run only under the pilot conditions above, including the `X-Real-IP` edge check. |
+| Live patient payments | **NO-GO.** H1, H3 and H4 open; M4 platform-wide; L9, L10, L13 to fix before live. |
