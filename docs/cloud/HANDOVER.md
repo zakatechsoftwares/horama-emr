@@ -4,6 +4,34 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, early morning — Claude, takeover from ChatGPT/Codex
+
+- The owner asked Claude to take over. I read the ChatGPT/Codex entries for 25 Dec (#193 to #207).
+- **Horama:** #167 and #170 are deployed on client-horama.
+- **Cloud staging now has:**
+  - renewal dates (#25)
+  - sign-up feedback (#195)
+  - the hospital directory (#197)
+  - read-only grace (#198)
+  - post-grace reactivation (#201)
+  - owner controls (#205)
+- **New Cloud staging service IDs** (the older IDs in earlier entries are out of date):
+  - API `1daab09d-e0d4-4810-9391-c00cb87eb3bb`
+  - operator `2e66cf4b-c3ce-4ec3-9edb-98086b116053`
+  - legacy frontend `bcb894bb-3ba4-4c07-bf18-b170d139f505`
+  - init `9ef0b27c-3066-4fea-872b-049d936dcb04`
+- **Owner portal:** https://cloud-operator-staging.up.railway.app/
+- **Open:**
+  - Draft #208 (renewal reminders): CI green; its migration needs a backup and restore rehearsal before staging.
+  - Draft #92 (hospital-owned payment providers): waiting for real hospital-owned TEST accounts.
+  - #128, #7.
+  - Issue #199 looks resolved by #201; I'll confirm with the owner before closing it.
+- **Not yet done:**
+  - a live staging browser check of the owner controls
+  - clinical browser sign-off for the Horama rate histories
+  - porting the Horama rate-history hardening to sample/Cloud (Cloud has the IV fluid log only)
+- Claude now owns the next work. ChatGPT/Codex branches #92 and #208 are left untouched unless the owner says otherwise.
+
 ## 25 Dec 2026, evening WAT — ChatGPT/Codex, owner controls deployed to Cloud staging
 
 - [PR #205](https://github.com/zakatechsoftwares/horama-emr/pull/205) merged into `saas-platform` at `d0edc26e719fe5bc97bdabff7c74a909230409d2`. Exact reviewed head `7ac5d70e813be74c36274b8e8f341d7433497c80`, [CI #51818205405](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51818205405), all four jobs passed. PR #204 superseded and closed; regression coverage retained.
