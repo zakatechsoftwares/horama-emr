@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 18:16 WAT — Codex, draft #92 M1a — isolated pilot candidate
+
+Included b403e753 in the isolated infrastructure branch at 00730fba and updated its edge verification instructions. No Railway service or database changes.
+
 ## 26 Dec 2026, 18:16 WAT — Codex, draft #92 M1a — Railway webhook budgets
 
 b403e753 uses the Railway edge X-Real-IP for local and shared limits, ignores forwarded chains, and uses the socket peer off Railway. Added proxy and replica regressions. Local tests 41/41. CI pending. No deployment.

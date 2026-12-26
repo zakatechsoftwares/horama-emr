@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 18:16 WAT — Codex, draft #92 M1a — isolated pilot candidate
+
+Included b403e753 in the isolated infrastructure branch at 00730fba and updated its edge verification instructions. No Railway service or database changes.
+
 ## 26 Dec 2026, 18:16 WAT — Codex, draft #92 M1a — Railway webhook budgets
 
 b403e753 uses the Railway edge X-Real-IP for local and shared limits, ignores forwarded chains, and uses the socket peer off Railway. Added proxy and replica regressions. Local tests 41/41. CI pending. No deployment.
