@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 13:46 WAT — Codex, draft #92 backend callback rehearsal
+
+7e40392e moves disposable posting into the verified webhook backend. CI-only order table, active cashier, locked fictional invoice, PAYMENT_LINK receipt and queue release. Pilot MFA instructions in PAYMENT_SECURITY_REVIEW.md. No live or staging enablement. CI pending.
+
 ## 26 Dec 2026, 13:44 WAT — Codex, draft #92 merchant MFA
 
 5856998d adds per-actor authenticator checks on password-confirmed merchant actions, replay guard migration 140 and CI concurrency coverage. No enrollment data supplied or staging changes. Await CI.
