@@ -29,7 +29,7 @@ router.get("/",async(req:AuthRequest,res)=>{
       await guard(tx,req.user!.id);
       return tx.$queryRaw`SELECT o.intent_id AS id,i.provider,i.reference,i.status,i.amount_kobo AS gross,
         i.created_at AS created,b."invoiceNo" AS invoice,r.transaction_id AS transaction,
-        p."receiptNo" AS receipt,o.review_required AS held,
+        p."receiptNo" AS receipt,o.hold_reason AS reason,o.review_required AS held,
         COALESCE((SELECT jsonb_agg(jsonb_build_object('revision',f.revision,'kind',f.kind,
           'returned',f.returned_kobo,'at',f.recorded_at,'details',f.details) ORDER BY f.revision DESC)
           FROM cloud_core.horama_pilot_finance f WHERE f.hospital_id=o.hospital_id AND f.intent_id=o.intent_id),'[]'::jsonb) AS history

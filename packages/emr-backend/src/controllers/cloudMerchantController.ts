@@ -98,7 +98,7 @@ router.get("/", async (_req, res) => {
 });
 type PublicIntent = {id:string; provider:OnlineProvider; purpose:PaymentPurpose; reference:string;
   amount_kobo:number; status:string; checkout_url:string|null; created_at:Date; receipt_no:string|null; verified_at:Date|null; verification_source:string|null;
-  recoverable?:boolean;attempts?:number;posting?:string;events:string[];connection_current:boolean};
+  holdReason?:string;recoverable?:boolean;attempts?:number;posting?:string;events:string[];connection_current:boolean};
 
 async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
   const hospital=currentHospital()!;
@@ -121,8 +121,8 @@ async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
       SELECT to_regclass('cloud_core.horama_pilot_orders') IS NOT NULL AS installed`;
     if(!schema.installed)return history;
     const recoveryEnabled=await pilotScope(tx);
-    const orders=await tx.$queryRaw<{id:string;payment_id:string|null;review_required:boolean;cleared:boolean;attempts:number;bound:boolean}[]>`
-      SELECT intent_id::text AS id,payment_id,review_required,cleared,expected_balance IS NOT NULL AS bound,
+    const orders=await tx.$queryRaw<{id:string;payment_id:string|null;hold_reason:string;review_required:boolean;cleared:boolean;attempts:number;bound:boolean}[]>`
+      SELECT intent_id::text AS id,payment_id,hold_reason,review_required,cleared,expected_balance IS NOT NULL AS bound,
        (SELECT count(*)::int FROM cloud_core.horama_pilot_recovery a WHERE a.hospital_id=o.hospital_id AND a.intent_id=o.intent_id) AS attempts
        FROM cloud_core.horama_pilot_orders o
       WHERE hospital_id=${hospital}::uuid AND intent_id=ANY(${history.map(i=>i.id)}::uuid[])`;
@@ -131,6 +131,7 @@ async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
       if(!order)continue;
       intent.checkout_url=null;
       intent.attempts=order.attempts;
+      intent.holdReason=order.hold_reason;
       intent.recoverable=recoveryEnabled&&order.bound&&!order.review_required&&!order.cleared&&intent.connection_current&&
         intent.status==="VERIFIED"&&intent.verification_source==="WEBHOOK";
       intent.posting=order.payment_id?(order.cleared?"Posted to fictional bill":"Queue update pending"):

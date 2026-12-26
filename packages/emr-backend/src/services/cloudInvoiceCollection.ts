@@ -114,7 +114,7 @@ export async function postBoundTestInvoice(intentId:string,transactionId:string)
           AND "paymentType"='OUT_OF_POCKET' AND "encounterId" IS NULL) AS eligible
         FROM cloud_emr.invoices WHERE id=${order.invoice_id} FOR UPDATE`;
       if(!bill?.eligible){
-        await tx.$executeRaw`UPDATE cloud_core.horama_pilot_orders SET review_required=true WHERE intent_id=${intentId}::uuid`;
+        await tx.$executeRaw`UPDATE cloud_core.horama_pilot_orders SET review_required=true,hold_reason='INVOICE_CHANGED' WHERE intent_id=${intentId}::uuid`;
         return;
       }
     }
@@ -124,6 +124,26 @@ export async function postBoundTestInvoice(intentId:string,transactionId:string)
     await tx.$executeRaw`UPDATE cloud_core.horama_pilot_orders SET payment_id=${result.payment.id},
       cleared=${!result.fullyPaid} WHERE intent_id=${intentId}::uuid`;
     if(result.fullyPaid)return order.invoice_id;
+  }).catch(async error=>{
+    // A failed transaction cannot persist its own hold. Acknowledge only after
+    // independent confirmation that the order is held or another worker posted it.
+    const reason=error instanceof CollectionError
+      ? (error.status===403?"CASHIER_INACTIVE":"INVOICE_CHANGED") : "POSTING_ERROR";
+    return prisma.$transaction(async tx=>{
+      if(!await pilotScope(tx))throw error;
+      const saved=await tx.$executeRaw`UPDATE cloud_core.horama_pilot_orders o
+        SET review_required=true,hold_reason=${reason}
+        WHERE o.intent_id=${intentId}::uuid AND o.payment_id IS NULL AND NOT o.review_required
+        AND EXISTS(SELECT 1 FROM cloud_core.horama_merchant_sandbox_receipts r
+          WHERE r.hospital_id=o.hospital_id AND r.intent_id=o.intent_id AND r.transaction_id=${transactionId}
+          AND r.verification_source='WEBHOOK')`;
+      if(saved!==1){
+        const [done]=await tx.$queryRaw<{safe:boolean}[]>`SELECT review_required OR payment_id IS NOT NULL AS safe
+          FROM cloud_core.horama_pilot_orders WHERE intent_id=${intentId}::uuid`;
+        if(!done?.safe)throw error;
+      }
+      return undefined;
+    });
   });
   if(release){
     const claimed=await prisma.$executeRaw`UPDATE cloud_core.horama_pilot_orders SET queue_claimed_at=clock_timestamp()

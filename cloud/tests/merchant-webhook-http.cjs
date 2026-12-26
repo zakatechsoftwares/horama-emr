@@ -273,6 +273,26 @@ global.fetch=async(url,opts)=>{
     const attempts=await prisma.$queryRaw`SELECT actor_id FROM cloud_core.horama_pilot_recovery WHERE intent_id=${retryId}::uuid`;
     assert.deepEqual(attempts,[{actor_id:actor}]);
   });
+  const readHold=id=>runInHospital(hA,async()=>{
+    const [order]=await prisma.$queryRaw`SELECT hold_reason,payment_id FROM cloud_core.horama_pilot_orders WHERE intent_id=${id}::uuid`;
+    return order;
+  });
+  assert.equal((await readHold(changedId)).hold_reason,"INVOICE_CHANGED");
+  for(const [bill,reason] of [["ci-inactive-cashier","CASHIER_INACTIVE"],["ci-posting-fault","POSTING_ERROR"]]){
+    await runInHospital(hA,()=>prisma.invoice.create({data:{id:bill,invoiceNo:"CI-"+bill,patientId,totalAmount:"123.45",
+      netAmount:"123.45",balanceDue:"123.45",paymentType:"OUT_OF_POCKET",status:"ISSUED"}}));
+    await start(cashier,bill);
+    const ref=checkoutRefs.at(-1),id=ref.slice(9);
+    const raw=event("FLUTTERWAVE",id,mockResults.get(ref).tx);
+    const active=isActive=>runInHospital(hA,()=>prisma.user.update({where:{id:cashier},data:{isActive}}));
+    if(reason==="CASHIER_INACTIVE")await active(false);
+    assert.equal(await send(f,raw),200);
+    assert.deepEqual(await readHold(id),{hold_reason:reason,payment_id:null});
+    await active(true);
+    assert.equal(await send(f,raw),200);
+    assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:bill}})),0);
+    assert.equal(await retry(hA,id),false);
+  }
   console.log("PASS disposable verified invoice posting, underpayment hold, replay and partial clearance");
  }finally{server.close();global.fetch=httpFetch;}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});
