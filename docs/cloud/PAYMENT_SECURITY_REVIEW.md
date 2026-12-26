@@ -65,3 +65,7 @@ Independent reviewer checklist for the exact candidate commit
 - Check duplicate provider redelivery and recovery after worker interruption against payment counts, queue transitions and audit records. Review cashier, administrator and accountant permissions separately.
 - Verify migration ordering in a private fictional database. Shared staging excludes 141, 142, 144 and 145. Confirm no route from the pilot to Enterprise or subscription credentials.
 - Record reviewer, commit, date, redacted evidence, findings and decision. Passing automated tests alone cannot authorize a pilot or live collection.
+
+## M1a — Railway client isolation
+
+For the merchant notification route only, Railway deployments use the single edge-overwritten X-Real-IP value for both local and shared IP limits. X-Forwarded-For is ignored. Missing, chained or invalid edge values share a conservative unknown budget. Direct installations use the socket peer. No app-wide proxy trust setting changes. Keep the API behind the Railway edge and restrict direct internal access. Before a hospital session verify the edge still overwrites the header and that valid notifications reach the API from distinct sources. The per-endpoint limit remains shared across senders.
