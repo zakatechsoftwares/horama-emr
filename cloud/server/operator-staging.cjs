@@ -15,10 +15,14 @@ const provisioning=createProvisioning(provision,{secret:operatorSecret,tenantSec
 let gateway=null;
 try{gateway=e.MONNIFY_SANDBOX_API_KEY?createMonnifySandbox({apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SANDBOX_SECRET_KEY,contractCode:e.MONNIFY_SANDBOX_CONTRACT_CODE,redirectUrl:origin+'/',provisioning}):null;}catch{console.error("Sandbox setup incomplete. Check the test credentials and contract code.")}
 const monnify=gateway?{apiKey:e.MONNIFY_SANDBOX_API_KEY,secretKey:e.MONNIFY_SANDBOX_SECRET_KEY,contractCode:e.MONNIFY_SANDBOX_CONTRACT_CODE}:null;
-const selfService=require('./self-service.cjs').selfService({origin,provision,monnify,apiOrigin:e.HORAMA_API_ORIGIN||'https://cloud-horama-api-staging.up.railway.app',signInOrigin:'https://cloud-horama-web-staging.up.railway.app'});
+const signInOrigin=e.HORAMA_WEB_ORIGIN||'https://cloud-horama-web-staging.up.railway.app';
+const selfService=require('./self-service.cjs').selfService({origin,provision,monnify,apiOrigin:e.HORAMA_API_ORIGIN||'https://cloud-horama-api-staging.up.railway.app',signInOrigin});
 const reconciliation=gateway?require('./sandbox-worker.cjs').worker(provision,{...monnify,redirectUrl:origin+'/'},ref=>selfService.scan(ref)):null;
 if(reconciliation){void reconciliation.scan();void selfService.scan();setInterval(()=>{reconciliation.scan();selfService.scan()},60000).unref()}
-const app=dashboard({origin,tenantOrigin:'https://zakatech-hms.up.railway.app',authentication,provisioning,gateway,onSelfServiceApproved:(slug,email)=>selfService.emailSetupLink(slug,email)});
+const reminders=require('./renewal-reminders.cjs');
+const reminderWorker=reminders.worker(provision,{env:e,signInOrigin});
+void reminderWorker.scan();setInterval(()=>void reminderWorker.scan(),300000).unref();
+const app=dashboard({reminderMode:reminders.configuration(e),origin,tenantOrigin:'https://zakatech-hms.up.railway.app',signInOrigin,authentication,provisioning,gateway,onSelfServiceApproved:(slug,email)=>selfService.emailSetupLink(slug,email)});
 let direct=null;
 if(e.CLOUD_AUTH_DATABASE_URL&&e.GOOGLE_CLIENT_ID&&e.GOOGLE_CLIENT_SECRET&&e.CLOUD_BRIDGE_ISSUER){
  const {OAuth2Client}=require('google-auth-library');

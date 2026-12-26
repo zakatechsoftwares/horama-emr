@@ -1,5 +1,5 @@
 // Use the compiled middleware with a deterministic query result. No network or real credentials.
-// Cloud: FULL (trial/paid/grace) → everything; READ_ONLY (plan ended) → reads, sign-in and printing only;
+// Cloud: FULL (trial/paid) → everything; READ_ONLY (grace or plan ended) → reads, sign-in and printing only;
 // BLOCKED (suspended) → nothing but sign-out. Enterprise: never consulted.
 const assert = require("node:assert/strict");
 const cloud = process.argv[2] !== "enterprise";
@@ -7,14 +7,14 @@ process.env.CLOUD_TENANT_MODE = cloud ? "on" : "off";
 process.env.CLOUD_SUBSCRIPTION_MODE = "enforce";
 const {runInHospital,currentHospital} = require("../../packages/emr-backend/dist/lib/tenant");
 const id = "10000000-0000-4000-8000-000000000001";
-let status = "ACTIVE", calls = 0;
+let status = "ACTIVE", calls = 0, end = "2026-12-16T00:00:00Z";
 const key = require.resolve("../../packages/emr-backend/dist/lib/prisma");
 require.cache[key] = {loaded:true, exports:{__esModule:true, default:{
   async $queryRaw() {
     calls++;
     assert.equal(currentHospital(),id);
     if (status === "ERROR") throw Error("unavailable");
-    return [{period:{status, asOf:"2026-12-15T00:00:00Z",end:"2026-12-16T00:00:00Z"}}];
+    return [{period:{status, asOf:"2026-12-15T00:00:00Z",end}}];
   }
 }}};
 const {subscriptionGate,socketAllowed,resetAccessCache} = require("../../packages/emr-backend/dist/lib/subscriptionGate");
@@ -27,7 +27,7 @@ function request(method, path) {
   }));
 }
 const code = async (m,p) => (await request(m,p)).code;
-const as = s => { status = s; resetAccessCache(); };
+const as = (s, date = "2026-12-16T00:00:00Z") => { status = s; end = date; resetAccessCache(); };
 (async()=>{
   as("ACTIVE");
   assert.equal(await code("POST","/patients"),200);
@@ -36,6 +36,41 @@ const as = s => { status = s; resetAccessCache(); };
   const before = calls; await code("GET","/patients"); await code("POST","/billing");
   if (cloud) assert.equal(calls,before);
 
+  if (cloud) {
+    for (const [state, date, reminder] of [
+      ["ACTIVE","2026-12-16T00:00:00Z",/Subscription renewal due 16\/12\/2026/],
+      ["SETUP_PAID","2026-12-16T00:00:00Z",/First monthly payment due 16\/12\/2026/],
+      ["SETUP_PAID","2026-12-14T00:00:00Z",/First monthly payment was due 14\/12\/2026/],
+      ["GRACE","2026-12-14T00:00:00Z",/Subscription renewal was due 14\/12\/2026/]
+    ]) {
+      as(state,date);
+      const inGrace = Date.parse(date) <= Date.parse("2026-12-15T00:00:00Z");
+      const result = await request("GET","/patients");
+      assert.equal(result.code,200);
+      assert.equal(await code("POST","/patients"),inGrace?402:200);
+      if(inGrace) {
+        for (const [m,p] of [["PUT","/billing/x"],["PATCH","/users/x"],["DELETE","/wards/x"]]) assert.equal(await code(m,p),402);
+        for (const [m,p] of [["POST","/auth/login"],["POST","/auth/change-password"],["POST","/investigations/report-prints"],["GET","/cloud/plan"]]) assert.equal(await code(m,p),200);
+        assert.equal(await socketAllowed(id),true);
+        assert.match(result.headers["X-Renewal-Notice"],/Read-only access/);
+      }
+      assert.match(result.headers["X-Renewal-Notice"],reminder);
+      assert.match(result.headers["X-Renewal-Notice"],/Grace period ends/);
+      assert.equal(result.headers["X-Hospital-Access"],inGrace?"read-only":"full");
+    }
+    for (const state of ["GRACE","SETUP_PAID"]) {
+      as(state,"2026-12-08T00:00:00Z");
+      assert.equal(await code("POST","/patients"),402);
+      const result = await request("GET","/patients");
+      assert.equal(result.code,200);
+      assert.equal(result.headers["X-Hospital-Access"],"read-only");
+    }
+    as("ACTIVE","2027-01-15T00:00:00Z");
+    const renewed = await request("POST","/patients");
+    assert.equal(renewed.code,200);
+    assert.equal(renewed.headers["X-Hospital-Access"],"full");
+    assert.equal(renewed.headers["X-Renewal-Notice"],"");
+  }
   as("CANCELLED");
   for (const path of ["/cloud/administration/export","/cloud/administration/offboarding"])
     assert.equal(await code("POST",path),200);

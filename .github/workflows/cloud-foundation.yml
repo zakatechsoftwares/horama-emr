@@ -974,6 +974,7 @@ jobs:
           node --test cloud/tests/image-object-storage.cjs
           node cloud/tests/operator-factor.cjs
           node cloud/tests/operator-dashboard.cjs
+          node --test cloud/tests/renewal-reminders.cjs
       - name: Restore disposable PostgreSQL and exercise concurrent hospital reads
         run: docker exec -i ${{ job.services.postgres.id }} bash -s < cloud/tests/restore-drill.sh
       - name: Test administrator portal authorization and HTTP boundary
@@ -1064,6 +1065,13 @@ jobs:
           CLOUD_DISPOSABLE_CI: "true"
           DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
         run: NODE_PATH="$RUNNER_TEMP/payment-browser/node_modules" node cloud/tests/payment-browser.cjs
+      - name: Rehearse subscription lifecycle using actual Cloud browser and synthetic provider
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
+        run: |
+          npm run build --workspace=packages/emr-backend
+          NODE_PATH="$RUNNER_TEMP/payment-browser/node_modules" node cloud/tests/subscription-browser.cjs
 
   cloud-web-check:
     runs-on: ubuntu-24.04

@@ -161,12 +161,12 @@ if (cloudMode) {
   // Self-service payments: the payment this hospital owes now (setup fee or monthly invoice), for its administrators.
   app.get("/api/cloud/hospital/payment", authenticate, authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (_req, res, next) => {
     try {
-      const rows = await prisma.$queryRaw<{ l: { token: string; kind: string; amountKobo: string; periodStart: string | null; periodEnd: string | null } | null }[]>`
+      const rows = await prisma.$queryRaw<{ l: { token: string; kind: string; amountKobo: string; reactivation?: boolean; reviewRequired?: boolean; periodStart: string | null; periodEnd: string | null } | null }[]>`
         SELECT cloud_core.horama_pay_link() AS l`;
       const l = rows[0]?.l;
       res.set("Cache-Control", "no-store").json(l ? {
         url: (process.env.CLOUD_PAY_ORIGIN || "https://cloud-operator-staging.up.railway.app") + "/pay/" + l.token,
-        kind: l.kind, amountKobo: l.amountKobo, periodStart: l.periodStart, periodEnd: l.periodEnd,
+        kind: l.kind, amountKobo: l.amountKobo, reactivation: l.reactivation === true, reviewRequired: l.reviewRequired === true, periodStart: l.periodStart, periodEnd: l.periodEnd,
       } : { url: null });
     } catch (err) {
       next(err);

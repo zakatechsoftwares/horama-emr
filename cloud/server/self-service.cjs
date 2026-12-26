@@ -14,7 +14,7 @@ const day=v=>v?new Date(v).toLocaleDateString('en-GB',{timeZone:'Africa/Lagos',d
 const TOKEN=/^\/pay\/([a-f0-9]{64})(\/checkout|\/done)?\/?$/;
 
 function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=console,verificationOptions={}}){
- const signup = require('./signup-verification.cjs').signupVerification({db:provision,...verificationOptions,log});
+ const signup = require('./signup-verification.cjs').signupVerification({db:provision,...verificationOptions,log,renderForm:signUpForm});
  const one=async q=>(await q)[0]?.result;
  const view=t=>one(provision.$queryRaw`SELECT cloud_core.horama_pay_view(${t}) AS result`);
 
@@ -60,18 +60,26 @@ function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=consol
   }catch{return false}
  }
 
- const signUpForm='<h1>Start your hospital on Zakatech EMR Cloud</h1><p>Verify your administrator email before starting your 14-day trial. Once your hospital is created, we will email a password setup link. Staging: use fictional details only, never patient information.</p>'+
-  '<form method="post" action="/apply"><label>Hospital name<input name="name" required minlength="3" maxlength="120"></label>'+
-  '<label>Hospital code (used in your sign-in link)<input name="slug" pattern="[a-z][a-z0-9-]{2,39}" required placeholder="demo-hospital"></label>'+
-  '<label>Administrator first name<input name="first" required maxlength="80"></label><label>Administrator last name<input name="last" required maxlength="80"></label>'+
-  '<label>Administrator email<input name="email" type="email" required maxlength="200"></label>'+
-  '<label>Plan<select name="plan"><option value="BASIC_V1">Basic · outpatient clinic · ₦100,000 a month</option><option value="STANDARD_V1" selected>Standard · whole hospital · ₦150,000 a month</option><option value="PREMIUM_V1">Premium · + theatre, duty roster, payroll · ₦200,000 a month</option></select></label>'+
-  '<p>Your 14-day free trial includes your plan\'s modules. When it ends, a one-time setup fee keeps your hospital fully active (Basic ₦300,000, Standard ₦400,000, Premium ₦500,000), then monthly billing follows. You can change plan later from your hospital\'s settings.</p><button>Email my verification code</button></form>';
+ function signUpForm(fields={},message=''){
+  const value=(k,max)=>escape(String(fields[k]??'').slice(0,max));
+  const allowed=['BASIC_V1','STANDARD_V1','PREMIUM_V1'];
+  const plan=allowed.includes(fields.plan)?fields.plan:'STANDARD_V1';
+  const selected=k=>plan===k?' selected':'';
+  return '<h1>Start your hospital on Zakatech EMR Cloud</h1><p>Verify your administrator email before starting your 14-day trial. Once your hospital is created, we will email a password setup link. Staging: use fictional details only, never patient information.</p>'+
+   (message?'<p role="alert"><strong>'+escape(message)+'</strong></p>':'')+
+   '<form method="post" action="/apply"><label>Hospital name<input name="name" required minlength="3" maxlength="120" value="'+value('name',120)+'"></label>'+
+   '<label>Hospital code (used in your sign-in link)<input name="slug" required minlength="3" maxlength="40" autocapitalize="none" spellcheck="false" placeholder="unity-hospital" value="'+value('slug',40)+'" aria-describedby="slug-help"></label>'+
+   '<p id="slug-help">Start with a letter; use 3–40 letters, numbers or hyphens. Uppercase letters and spaces will be converted to lowercase and hyphens, for example Unity Hospital becomes unity-hospital.</p>'+
+   '<label>Administrator first name<input name="first" required maxlength="80" value="'+value('first',80)+'"></label><label>Administrator last name<input name="last" required maxlength="80" value="'+value('last',80)+'"></label>'+
+   '<label>Administrator email<input name="email" type="email" required maxlength="200" autocomplete="email" value="'+value('email',200)+'"></label>'+
+   '<label>Plan<select name="plan"><option value="BASIC_V1"'+selected('BASIC_V1')+'>Basic · outpatient clinic · ₦100,000 a month</option><option value="STANDARD_V1"'+selected('STANDARD_V1')+'>Standard · whole hospital · ₦150,000 a month</option><option value="PREMIUM_V1"'+selected('PREMIUM_V1')+'>Premium · + theatre, duty roster, payroll · ₦200,000 a month</option></select></label>'+
+   '<p>Your 14-day free trial includes your plan’s modules. When it ends, a one-time setup fee keeps your hospital fully active (Basic ₦300,000, Standard ₦400,000, Premium ₦500,000), then monthly billing follows. You can change plan later from your hospital’s settings.</p><button>Email my verification code</button></form>';
+ }
 
  async function handle(req,page){
   const url=new URL(req.url),path=url.pathname,post=req.method==='POST';
   if(path==='/apply'){
-   if(!post)return page(signUpForm);
+   if(!post)return page(signUpForm());
    const verified=await signup.verify(req,await req.formData(),page);
    if(verified.response)return verified.response;
    const v=k=>verified.fields[k],different=verified.different;
@@ -102,15 +110,21 @@ function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=consol
   const token=m[1],step=m[2]||'';
   const v=await view(token);
   if(!v)return page('<h1>Payment link not found</h1><p>Ask your hospital administrator for the current link from the Zakatech EMR banner.</p>',404);
-  const what=v.kind==='SETUP'?'One-time setup fee':'Monthly subscription, '+day(v.periodStart)+' to '+day(v.periodEnd);
+  const description=p=>p.kind==='SETUP'?'One-time setup fee':p.reactivation
+   ? (p.periodStart&&p.periodEnd?'Reactivated monthly subscription, '+day(p.periodStart)+' to '+day(p.periodEnd):'Reactivate for one month starting when payment is verified. No charge for inactive time.')
+   : 'Monthly subscription, '+day(p.periodStart)+' to '+day(p.periodEnd);
+  const what=description(v);
+  const reviewNote='<p role="alert">A verified payment needs reconciliation by Zakatech. Please contact the operator and do not pay again for this link.</p>';
   const back='<a href="'+escape(signInOrigin+'/h/'+v.slug)+'">Back to '+escape(v.hospital)+'</a>';
   if(step==='/done'){
-   let ok=v.paid;
-   if(!ok){try{ok=await check(token,null)}catch{ok=false}}
-   if(ok)return page('<h1>Payment received</h1><p>'+escape(v.hospital)+': '+escape(what)+' — '+escape(naira(v.amountKobo))+'.</p><p>'+(v.kind==='SETUP'?'Your hospital is fully onboarded. Your first monthly invoice will appear in the banner when it is due.':'Your subscription is active now.')+' It can take up to a minute to show on screens already open.</p>'+back);
+   let current=v;
+   try{await check(token,null);current=await view(token)||v}catch{/* no success without a paid record */}
+   if(current.paid)return page('<h1>Payment received</h1><p>'+escape(current.hospital)+': '+escape(description(current))+' — '+escape(naira(current.amountKobo))+'.</p>'+ (current.kind==='SETUP'?'<p>Your first monthly invoice will appear in the hospital banner.</p>':'<p>Your paid subscription period has been recorded. Access depends on the current hospital and subscription status.</p>')+(current.reviewRequired?reviewNote:'')+back);
+   if(current.reviewRequired)return page('<h1>Payment requires review</h1>'+reviewNote+back,409);
    return page('<h1>Payment not confirmed yet</h1><p>Monnify has not confirmed this payment. If you completed it (for example by bank transfer), it is checked again automatically every minute — you can close this page.</p><a href="/pay/'+token+'">Return to payment</a>');
   }
-  if(v.paid)return page('<h1>Already paid</h1><p>'+escape(v.hospital)+': '+escape(what)+' — '+escape(naira(v.amountKobo))+'.</p>'+back);
+  if(v.paid)return page('<h1>Already paid</h1><p>'+escape(v.hospital)+': '+escape(what)+' — '+escape(naira(v.amountKobo))+'.</p>'+(v.reviewRequired?reviewNote:'')+back);
+  if(v.reviewRequired)return page('<h1>Payment requires review</h1>'+reviewNote+back,409);
   if(!v.payable)return page('<h1>This payment link has expired</h1><p>Sign in to Zakatech EMR and use the payment button in the banner for the current link.</p>'+back,410);
   if(step==='/checkout'){
    const g=gateway(token);
@@ -118,7 +132,7 @@ function selfService({origin,provision,monnify,apiOrigin,signInOrigin,log=consol
    try{const r=await g.initialize(null,null,null);return new Response(null,{status:303,headers:{Location:r.checkoutUrl,'Cache-Control':'no-store'}});}
    catch(e){log.warn('Checkout start failed: '+(e?.message||e));return page('<h1>Could not start the payment</h1><p>Please try again in a few minutes.</p><a href="/pay/'+token+'">Back</a>',502)}
   }
-  return page('<h1>Pay '+escape(naira(v.amountKobo))+'</h1><p><strong>'+escape(v.hospital)+'</strong><br>'+escape(what)+'</p><p>Test payments only (Monnify sandbox). Your plan switches on as soon as Monnify confirms the payment.</p><a href="/pay/'+token+'/checkout" rel="nofollow">Pay with Monnify</a>'+back);
+  return page('<h1>Pay '+escape(naira(v.amountKobo))+'</h1><p><strong>'+escape(v.hospital)+'</strong><br>'+escape(what)+'</p><p>Test payments only (Monnify sandbox). Your plan switches on only after an exact payment is verified and recorded. If a payment is verified after the grace period, a fresh month starts at verification instead of the old due date.</p><a href="/pay/'+token+'/checkout" rel="nofollow">Pay with Monnify</a>'+back);
  }
  return {handle,scan,check,emailSetupLink};
 }

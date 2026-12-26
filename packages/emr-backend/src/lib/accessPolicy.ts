@@ -1,9 +1,9 @@
-type Period = {status:string; end:string|null; created:string|null; asOf:string; setupFeeDue?:boolean};
+type Period = {status:string; end:string|null; created:string|null; asOf:string; setupFeeDue?:boolean; complimentaryUntil?:string|null};
 const day = 86400000;
 const when = (t:number) => new Date(t).toLocaleString("en-GB",{timeZone:"Africa/Lagos"}) + " WAT";
 
-// SETUP_PAID: a self-signed-up hospital paid its one-time setup fee; full access continues until its first
-// monthly invoice is due (end) plus the usual 7 days' grace.
+// Full access ends at the payment due date. The seven-day grace window is read-only,
+// including the first monthly payment following the one-time setup fee.
 export function decideAccess(period: Period, trialDays: number) {
   const now = Date.parse(period.asOf);
   let status = period.status;
@@ -13,19 +13,33 @@ export function decideAccess(period: Period, trialDays: number) {
     end = start + trialDays * day;
     if (start <= now && now < end) status = "TRIAL";
   }
-  const grace = status === "GRACE";
   const setupPaid = status === "SETUP_PAID";
-  const allowed = grace ? end <= now && now < end + 7 * day :
-    setupPaid ? now < end + 7 * day :
-    ["TRIAL","ACTIVE","SANDBOX"].includes(status) && now < end;
-  const deadline = grace || (setupPaid && end <= now) ? end + 7 * day : end;
+  const monthly = setupPaid || status === "ACTIVE" || status === "GRACE";
+  const allowed = ["TRIAL","ACTIVE","SANDBOX","SETUP_PAID"].includes(status) && now < end;
+  const inGrace = monthly && end <= now && now < end + 7 * day;
   const fee = status === "TRIAL" && period.setupFeeDue === true;
-  const notice = !allowed || deadline - now > 7 * day ? "" :
-    fee ? "Free trial ends " + when(deadline) + ". Pay the one-time setup fee before then to keep full access; otherwise records stay viewable but nothing can be added or changed." :
-    setupPaid ? "First monthly payment due " + when(deadline) + ". After that, records stay viewable but nothing can be added or changed until it is paid." :
-    (grace ? "Grace period ends " : status === "TRIAL" ? "Free trial ends " : "Subscription ends ") + when(deadline) +
+  const monthlyNotice = (setupPaid ? "First monthly payment" : "Subscription renewal") +
+    (inGrace ? " was due " : " due ") + when(end) + ". " +
+    "Grace period ends " + when(end + 7 * day) +
+    (inGrace
+      ? ". Read-only access: you can view and print records, but cannot add or change anything until your administrator renews the plan."
+      : ". Access becomes read-only at the payment due date; records stay viewable and printable until your administrator renews the plan.");
+  const notice = inGrace ? monthlyNotice :
+    !allowed || end - now > 7 * day ? "" :
+    fee ? "Free trial ends " + when(end) + ". Pay the one-time setup fee before then to keep full access; otherwise records stay viewable but nothing can be added or changed." :
+    monthly ? monthlyNotice :
+    (status === "TRIAL" ? "Free trial ends " : "Subscription ends ") + when(end) +
     ". After that, records stay viewable but nothing can be added or changed until your administrator renews the plan.";
-  return {allowed, notice, status};
+  // An audited owner grant is a distinct, temporary entitlement, never a paid period.
+  // A suspension or unknown facility status always wins; ordinary paid access may outlast the grant.
+  const courtesyEnd = Date.parse(period.complimentaryUntil || "");
+  if (["TRIAL","ACTIVE","SANDBOX","SETUP_PAID","GRACE","NOT_STARTED","PAST_DUE","CANCELLED","FUTURE"].includes(status)
+      && Number.isFinite(now) && courtesyEnd > now && !allowed) {
+    return {allowed:true, notice:"Complimentary access until " + when(courtesyEnd) +
+      ". This grant does not settle any invoice or change your payment due date.", status:"COMPLIMENTARY", remainingMs:courtesyEnd-now};
+  }
+  // Never cache full access across the paid/trial expiry boundary, even for a minute.
+  return {allowed, notice, status, remainingMs: allowed ? end - now : 0};
 }
 
 /** Read-only explanation shown once access has lapsed. */

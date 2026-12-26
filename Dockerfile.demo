@@ -27,5 +27,7 @@ COPY staging-qa/load-test.cjs /app/load-test.cjs
 COPY staging-qa/proxy-check.cjs /app/proxy-check.cjs
 COPY cloud/sql/123_horama_plan.sql /app/123_horama_plan.sql
 COPY cloud/sql/124_horama_administration.sql /app/124_horama_administration.sql
+COPY staging-qa/20261225_horama_reactivation.sql /app/20261225_horama_reactivation.sql
+COPY staging-qa/reactivation-rollout.cjs /app/reactivation-rollout.cjs
 COPY staging-qa/horama-api-setup.cjs /app/setup.cjs
 CMD ["node","/app/setup.cjs"]

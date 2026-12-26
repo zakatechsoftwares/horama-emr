@@ -13,6 +13,10 @@ if(env.DB_PASS==="disarmed") {
  console.log("Staging migration helper disarmed");
  process.exit(0);
 }
+if(env.REACTIVATION_MODE){
+ require("/app/reactivation-rollout.cjs")();
+ process.exit(0);
+}
 if(!/^[0-9a-f]{48}$/.test(env.HORAMA_DB_PASS||""))throw Error("HORAMA_DB_PASS must be 48 hex characters");
 if(!/^\$2[aby]\$10\$[./A-Za-z0-9]{53}$/.test(env.HORAMA_STAFF_HASH||""))throw Error("HORAMA_STAFF_HASH must be a bcrypt hash");
 function psql(input,vars={}){

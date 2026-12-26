@@ -158,3 +158,66 @@ test('durable store: falls back to memory when migration 128 is missing',async()
   const challenge=html.match(/name="challenge" value="([a-f0-9]+)"/)[1];
   assert.equal((await a.post({challenge,code:a.mail[0]})).status,200);
 });
+
+test('invalid form fields give clear feedback, retain safe values and never send mail', async()=>{
+  const f=fixture();
+  const cases=[
+    [{name:'AB'},'Hospital name must'],
+    [{slug:'12@hospital'},'Hospital code must start with a letter'],
+    [{first:''},'first name'],
+    [{last:''},'last name'],
+    [{email:'not-an-email'},'valid administrator email'],
+    [{plan:'unsupported'},'Choose Basic, Standard or Premium']
+  ];
+  for(const [change,message] of cases){
+    const r=await f.post({...fields,...change});
+    assert.equal(r.status,400);
+    assert.ok(r.html.includes(message));
+    assert.match(r.html,/name="slug"/);
+    assert.match(r.html,/Email my verification code/);
+    assert.doesNotMatch(r.html,/request is invalid or expired/);
+  }
+  const unsafe=await f.post({...fields,name:'<img src=x onerror=alert(1)>',slug:'1invalid',plan:'PREMIUM_V1'});
+  assert.match(unsafe.html,/&lt;img/);
+  assert.doesNotMatch(unsafe.html,/<img/);
+  assert.match(unsafe.html,/value="PREMIUM_V1" selected/);
+  assert.equal(f.mail.length,0);
+  assert.equal(f.writes.length,0);
+  assert.ok(f.events.every(e=>!e.includes('@')&&!e.includes('Fictional Hospital')));
+  assert.ok(f.events.some(e=>e.includes('invalid-form:slug')));
+});
+test('mobile-friendly hospital code formatting is canonical before verification or provisioning',async()=>{
+  const f=fixture();
+  const r=await f.post({...fields,slug:'Unity Hospital'});
+  assert.equal(r.status,200);
+  assert.equal(f.mail.length,1);
+  assert.equal(f.writes.length,0);
+  const challenge=r.html.match(/name="challenge" value="([a-f0-9]+)"/)[1];
+  assert.equal((await f.post({challenge,code:f.mail[0].code})).status,200);
+  assert.equal(f.writes[0][1],'unity-hospital');
+  assert.equal((await f.post({challenge,code:f.mail[0].code})).status,400);
+  assert.equal(f.writes.length,1);
+});
+
+test('post-grace quote does not claim an expired service period; paid and review links are clear',async()=>{
+  const token='a'.repeat(64);
+  let state={hospital:'Fictional <Hospital>',slug:'fictional-hospital',kind:'MONTHLY',amountKobo:'15000000',paid:false,payable:true,reactivation:true,periodStart:null,periodEnd:null};
+  const app=selfService({origin,signInOrigin:origin,verificationOptions:{db:null},provision:{$queryRaw:async(sql)=>{
+    if(sql.join('?').includes('horama_pay_pending'))return [];
+    assert.match(sql.join('?'),/horama_pay_view/);
+    return [{result:state}];
+  }}});
+  const get=step=>app.handle(new Request(origin+'/pay/'+token+(step||'')),(html,status=200)=>({html,status}));
+  const before=await get();
+  assert.match(before.html,/one month starting when payment is verified/);
+  assert.match(before.html,/No charge for inactive time/);
+  assert.match(before.html,/Fictional &lt;Hospital&gt;/);
+  assert.doesNotMatch(before.html,/Monthly subscription,  to /);
+  assert.match((await get('/done')).html,/Payment not confirmed yet/);
+  state={...state,payable:false,reviewRequired:true};
+  assert.equal((await get()).status,409);
+  assert.match((await get('/done')).html,/do not pay again/);
+  state={...state,paid:true,reviewRequired:false,periodStart:'2026-12-25T10:00:00Z',periodEnd:'2027-01-25T10:00:00Z'};
+  assert.match((await get('/done')).html,/Reactivated monthly subscription, 25 December 2026 to 25 January 2027/);
+  assert.match((await get()).html,/Already paid/);
+});
