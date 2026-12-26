@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 19:57 WAT — Codex, draft #92 H4 — keep all four providers sandbox-only
+
+37b9e33b on the payment branch. Recheck collectionPolicy, enrollment and checkout checks. POS reduced to read only. 44 mock checks passed. No provider has proven durable live collection-only access. Draft only. No deployment. CI pending.
+
 ## 26 Dec 2026, 19:56 WAT — Codex, draft #92 H1 — dual approval and verified Paystack test credits
 
 ef28e001 on the payment branch. Recheck 151, cloudMerchantReturns, finance and admin screens. Signed standalone Paystack invoices only. Adds negative payment and credit receipt, reopens balance and financial clearance. L9 Paystack late credits do not alter bills. Provider settlement and real TEST confirmation remain open. Draft only. No deployment. CI pending.
