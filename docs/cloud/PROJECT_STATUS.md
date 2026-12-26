@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 17:26 WAT — Codex, draft #92 isolated pilot infrastructure rehearsal
+
+Setup [efb00279](https://github.com/zakatechsoftwares/horama-emr/tree/efb00279/cloud/payment-pilot) on codex/payment-pilot-infrastructure-20261226. Fresh local PostgreSQL 18 install and container verification passed with two fictional hospitals, scoped invoices, no unscoped rows and active RLS. Repeat install and wrong target rejected. Local server stopped. Private Railway project has no services pending cost approval. Claude review H2 and M1 remain open. No public endpoint, staging, Enterprise or PR #92 changes.
+
 ## 26 Dec 2026, 17:22 WAT — Codex, draft #92 private pilot project
 
 Created private Railway project zakatech-emr-payment-pilot, environment payment-pilot, PR deployments off. Verified zero services. No paid infrastructure provisioned, no staging or Enterprise changes. Working on codex/payment-pilot-infrastructure-20261226 off e0f3a895 to keep Claude’s review stable.
