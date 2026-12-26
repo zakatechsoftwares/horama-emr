@@ -36,8 +36,8 @@ export function CloudMerchantConnections() {
     inFlight.current=true;setBusy(true);setMessage("");
     try{
       await api.post(endpoint+"/"+selected+"/"+operation,operation==="verify"
-        ? {credential:selected==="MONNIFY"?{apiKey:data.get("monnifyApiKey"),secretKey:data.get("monnifySecretKey"),contractCode:data.get("monnifyContractCode")}:data.get("credential"),reference:data.get("reference"),password:data.get("password"),sandboxOnly:data.get("sandbox")==="yes"}
-        : {password:data.get("password")});
+        ? {credential:selected==="MONNIFY"?{apiKey:data.get("monnifyApiKey"),secretKey:data.get("monnifySecretKey"),contractCode:data.get("monnifyContractCode")}:data.get("credential"),reference:data.get("reference"),factor:data.get("factor"),password:data.get("password"),sandboxOnly:data.get("sandbox")==="yes"}
+        : {factor:data.get("factor"),password:data.get("password")});
       setMessage(operation==="verify"?"Sandbox connection verified. No live payments have been enabled.":"Connection removed. Revoke the key in your provider dashboard too.");
       setSelected(null);
       void query.refetch();
@@ -96,6 +96,7 @@ export function CloudMerchantConnections() {
         </>}
         <label className="form-label" htmlFor="merchant-confirm-password">Your Zakatech administrator password (not your bank password)</label>
         <input id="merchant-confirm-password" name="password" type="password" autoComplete="current-password" className="form-control" required maxLength={128}/>
+      <label>Authenticator code <input className="form-control" name="factor" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required/></label>
         <div style={{display:"flex",gap:8,marginTop:12}}>
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy?"Working…":operation==="verify"?"Verify and save test connection":"Confirm disconnect"}</button>
           <button className="btn btn-secondary" type="button" disabled={busy} onClick={()=>setSelected(null)}>Cancel</button>

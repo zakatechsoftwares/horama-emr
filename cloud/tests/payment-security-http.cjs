@@ -104,6 +104,25 @@ const ref=()=> "CI-PAY-"+randomUUID();
   for(let n=0;n<10;n++)assert.equal((await call(admin,"/merchant/PAYSTACK/verify",{password:"wrong"})).status,403);
   assert.equal((await call(admin,"/merchant/PAYSTACK/verify",{password:"fictional-test-password"})).status,429);
   global.fetch=original;
+  // Ephemeral fixture. Never persist or print the factor or its code.
+  const {Secret,TOTP}=require("otpauth");
+  const {merchantCounter,consumeMerchantCode}=require(root+"services/cloudMerchantMfa");
+  const factor=new Secret({size:20}),totp=new TOTP({secret:factor});
+  process.env.CLOUD_MERCHANT_FACTORS=JSON.stringify([{hospitalId:admin.h,actorId:admin.id,base32:factor.base32}]);
+  const now=Date.now(),token=totp.generate({timestamp:now});
+  assert.equal(merchantCounter(b.h,admin.id,token,now),null);
+  assert.equal(merchantCounter(admin.h,a.id,token,now),null);
+  assert.equal(merchantCounter(admin.h,admin.id,undefined,now),null);
+  assert.equal(merchantCounter(admin.h,admin.id,token,now),Math.floor(now/30000));
+  await runInHospital(admin.h,async()=>{
+    // Avoid racing a period boundary on a slow runner.
+    if(Date.now()%30000>25000)await new Promise(resolve=>setTimeout(resolve,5100));
+    const code=totp.generate();
+    const consume=()=>prisma.$transaction(tx=>consumeMerchantCode(tx,admin.h,admin.id,code));
+    const results=await Promise.all([consume(),consume()]);
+    assert.equal(results.filter(Boolean).length,1);
+  });
+  delete process.env.CLOUD_MERCHANT_FACTORS;
   console.log("PASS payment security HTTP: role/tenant isolation, normalized cross-ledger replay, concurrent invoice/ledger/refund guards, rollback, durable merchant rate limit");
  }finally{server.close();}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});

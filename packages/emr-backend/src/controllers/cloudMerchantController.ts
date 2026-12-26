@@ -1,3 +1,4 @@
+import { consumeMerchantCode } from "../services/cloudMerchantMfa";
 import { Router, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
 import { UserRole } from "@emr/shared";
@@ -55,6 +56,9 @@ async function reauthenticate(req: AuthRequest, res: Response) {
   if(!reservation.allowed){res.status(429).json({error:"Too many payment setup confirmations. Try again in 15 minutes."});return false;}
   if(!await bcrypt.compare(password,reservation.staff.passwordHash)){
     res.status(403).json({error:"Administrator password confirmation failed"});return false;
+  }
+  if(!await prisma.$transaction(tx=>consumeMerchantCode(tx,hospitalId,id,req.body?.factor))){
+    res.status(403).json({error:"A fresh administrator authenticator code is required. Contact the owner for enrollment."});return false;
   }
   // Hold a fresh row lock at commit and invalidate confirmation after a reset or role change.
   return async (tx:Prisma.TransactionClient)=>{

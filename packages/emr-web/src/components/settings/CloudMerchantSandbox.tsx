@@ -32,7 +32,7 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
     if(request.current?.key!==key)request.current={key,id:crypto.randomUUID()};
     locked.current=true;setBusy(true);setMessage("");
     try{
-      const {data:result}=await api.post<{intent:Intent}>(endpoint,{provider,purpose,amount:value,requestId:request.current.id,sandboxOnly:data.get("sandbox")==="yes",password:data.get("password")});
+      const {data:result}=await api.post<{intent:Intent}>(endpoint,{provider,purpose,amount:value,requestId:request.current.id,sandboxOnly:data.get("sandbox")==="yes",factor:data.get("factor"),password:data.get("password")});
       request.current=null;
       setMessage(result.intent.status==="PENDING"?"Test checkout prepared. Open it from the history below and use only provider test instruments.":"Check the result in the test history. No patient payment was recorded.");
     }catch(e:any){
@@ -47,7 +47,7 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
     const form=event.currentTarget,data=new FormData(form);
     locked.current=true;setBusy(true);setMessage("");
     try{
-      await api.post(endpoint+"/"+id+"/simulate",{kind:data.get("kind"),sandboxOnly:true,password:data.get("password")});
+      await api.post(endpoint+"/"+id+"/simulate",{kind:data.get("kind"),sandboxOnly:true,factor:data.get("factor"),password:data.get("password")});
       setMessage("Simulation recorded. No money moved.");
     }catch(e:any){setMessage(e?.response?.data?.error||"Review the test history before retrying.");}
     finally{form.reset();void history.refetch();locked.current=false;setBusy(false);}
@@ -79,6 +79,7 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
       <input id="sandbox-amount" className="form-control" inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)} maxLength={10} required disabled={busy}/>
       <label className="form-label" htmlFor="sandbox-password">Zakatech administrator password</label>
       <input id="sandbox-password" name="password" type="password" autoComplete="current-password" className="form-control" maxLength={128} required disabled={busy}/>
+      <label>Authenticator code <input className="form-control" name="factor" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required/></label>
       <label><input type="checkbox" name="sandbox" value="yes" required disabled={busy}/> I will use fictional test data and no real payment instrument.</label>
       <button type="submit" className="btn btn-primary" disabled={busy||!connected.includes(provider)}>Create sandbox checkout</button>
     </form>}
@@ -104,6 +105,7 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
             <option value="REFUNDED">Refund</option><option value="REVERSED">Reversal</option>
           </select></label>
           <label> Confirm administrator password <input name="password" type="password" required autoComplete="off"/></label>
+      <label>Authenticator code <input className="form-control" name="factor" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required/></label>
           <button disabled={busy} className="btn btn-secondary btn-sm">Simulate only</button>
         </form>}
       </>}

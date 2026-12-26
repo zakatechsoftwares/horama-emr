@@ -23,8 +23,8 @@ export function CloudMerchantWebhookSettings({enabled,connected}:{enabled:boolea
     locked.current=true;setBusy(true);setMessage("");
     try{
       const {provider,revoke}=selection;
-      if(revoke)await api.post(endpoint+"/"+provider+"/revoke",{password:data.get("password")});
-      else await api.post(endpoint+"/"+provider,{hospitalCode:hospitalCode(),sandboxOnly:data.get("sandbox")==="yes",signingSecret:provider==="MONNIFY"?undefined:data.get("signingSecret"),password:data.get("password")});
+      if(revoke)await api.post(endpoint+"/"+provider+"/revoke",{factor:data.get("factor"),password:data.get("password")});
+      else await api.post(endpoint+"/"+provider,{hospitalCode:hospitalCode(),sandboxOnly:data.get("sandbox")==="yes",signingSecret:provider==="MONNIFY"?undefined:data.get("signingSecret"),factor:data.get("factor"),password:data.get("password")});
       setMessage(revoke?"Test endpoint revoked. Remove the old URL in the provider dashboard.":"Test endpoint configured. Copy the new URL into your provider’s test-mode webhook settings. The old endpoint is revoked.");
       setSelection(null);
     }catch(e:any){setMessage(e?.response?.data?.error||"Webhook settings could not be updated.");}
@@ -60,6 +60,7 @@ export function CloudMerchantWebhookSettings({enabled,connected}:{enabled:boolea
       </>}
       <label htmlFor="sandbox-webhook-password">Zakatech administrator password</label>
       <input id="sandbox-webhook-password" name="password" type="password" autoComplete="current-password" required maxLength={128} className="form-control"/>
+      <label>Authenticator code <input className="form-control" name="factor" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required/></label>
       <div style={{display:"flex",gap:8}}>
         <button className="btn btn-primary" disabled={busy} type="submit">{busy?"Working…":selection.revoke?"Confirm revoke":"Save test endpoint"}</button>
         <button className="btn btn-secondary" disabled={busy} type="button" onClick={()=>setSelection(null)}>Cancel</button>
