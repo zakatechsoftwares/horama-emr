@@ -8,11 +8,11 @@ import {useAuthStore} from "@/store/authStore";
 type Entry={kind:string;revision:number;at:string;returned:number;details:{
   amount?:number;reason?:string;transactionId?:string;grossKobo?:number;feeKobo?:number;expectedFeeKobo?:number;netKobo?:number;refundKobo?:number
 }};
-type Order={id:string;invoice:string;reference:string;receipt:string|null;provider:string;transaction:string|null;
-  created:string;gross:number;status:string;held:boolean;history:Entry[]};
+type Order={source:string|null;creator:string|null;id:string;invoice:string;reference:string;receipt:string|null;provider:string;transaction:string|null;
+  created:string;gross:number;status:string;resolution:string|null;held:boolean;reason:string|null;history:Entry[]};
 const money=(n=0)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN"}).format(n/100);
 const endpoint="/payments/pilot-finance";
-const status=(o:Order)=>o.held||o.status==="REVIEW"||(!o.receipt&&o.status==="VERIFIED")?"Review":
+const status=(o:Order)=>o.resolution?(o.resolution==="CANCELLED"&&o.status==="VERIFIED"?"Review":"Closed"):o.held||o.status==="REVIEW"||(!o.receipt&&o.status==="VERIFIED")?"Review":
   !o.receipt?"Pending":o.history[0]?.kind==="MATCH"?"Matched":o.history[0]?.kind==="REVIEW"?"Review":"Awaiting statement";
 const fields=[["gross","Gross"],["expectedFee","Expected fee"],["fee","Statement fee"],["returned","Total returned"],["net","Net settlement"]];
 function kobo(raw:FormDataEntryValue|null){
@@ -59,7 +59,7 @@ export default function PilotFinance(){
     <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
       <input className="form-control" style={{maxWidth:340}} aria-label="Search test orders" placeholder="Invoice, provider, receipt or transaction" value={search} onChange={e=>setSearch(e.target.value)}/>
       <select className="form-control" style={{maxWidth:220}} aria-label="Reconciliation status" value={filter} onChange={e=>setFilter(e.target.value)}>
-        {["All","Pending","Awaiting statement","Matched","Review"].map(s=><option key={s}>{s}</option>)}
+        {["All","Pending","Awaiting statement","Matched","Review","Closed"].map(s=><option key={s}>{s}</option>)}
       </select>
       <button className="btn btn-secondary" onClick={()=>void query.refetch()}>Refresh</button>
     </div>
@@ -74,6 +74,9 @@ export default function PilotFinance(){
     {order&&<article className="glass" style={{padding:18,overflowWrap:"anywhere"}}>
       <strong>{order.invoice} · {money(order.gross)} · {status(order)}</strong>
       <p>{order.reference} · {order.receipt||"No posted receipt"}</p>
+      {order.source==="PROVIDER_WEBHOOK"&&<p>Confirmed by {order.provider} · Transaction {order.transaction} · Link created by staff ID {order.creator}</p>}
+      {order.resolution&&<p>Resolution · {order.resolution}</p>}
+      {order.held&&!order.resolution&&<p role="alert">Posting held · {order.reason?.replaceAll("_"," ")}. Do not collect again.</p>}
       {order.receipt&&!order.held&&<form key={order.id+action+latest?.revision} onSubmit={save}>
         <fieldset disabled={busy} style={{border:0,padding:0,display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12}}>
           <label>Action<select aria-label="Reconciliation action" className="form-control" value={action} onChange={e=>setAction(e.target.value)}>

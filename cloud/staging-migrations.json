@@ -125,5 +125,6 @@
   "cloud/sql/131_horama_payment_security.sql",
   "cloud/sql/139_horama_sandbox_events.sql",
   "cloud/sql/140_horama_merchant_factor.sql",
-  "cloud/sql/143_horama_merchant_enrollment.sql"
+  "cloud/sql/143_horama_merchant_enrollment.sql",
+  "cloud/sql/147_merchant_webhook_limits.sql"
 ]

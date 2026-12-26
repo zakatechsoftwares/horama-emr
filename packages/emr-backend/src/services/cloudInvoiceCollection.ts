@@ -69,7 +69,7 @@ async function collectInvoice(tx:Prisma.TransactionClient,input:InvoiceInput,act
       await tx.patientWalletTransaction.create({data:{patientId:patient.id,amount,type:"DEDUCTION",reference:invoiceId,notes:`Payment for invoice ${invoice.invoiceNo}`,processedById:actor}});
     }
     const receiptNo="REC-CLOUD-"+randomUUID().toUpperCase();
-    const payment=await tx.payment.create({data:{invoiceId,processedById:actor,amount,method,receiptNo,reference:external,notes:typeof notes==="string"?notes:null}});
+    const payment=await tx.payment.create({data:{invoiceId,processedById:providerPayment?null:actor,amount,method,receiptNo,reference:external,notes:typeof notes==="string"?notes:null}});
     const newPaid=previous.plus(paid),newBalance=maxZero(net.minus(hmoAuthorized).minus(newPaid));
     const fullyPaid=newBalance.isZero()&&!hmoPending;
     const admissionAuthorized=insurance&&invoice.lines.some(l=>l.description.startsWith("Admission Fee")&&l.hmoAuthorization?.status==="AUTHORIZED");
@@ -100,7 +100,7 @@ export async function postBoundTestInvoice(intentId:string,transactionId:string)
       JOIN cloud_core.horama_merchant_sandbox_intents i ON i.hospital_id=o.hospital_id AND i.id=o.intent_id
       JOIN cloud_core.horama_merchant_sandbox_receipts r ON r.hospital_id=i.hospital_id AND r.intent_id=i.id
       JOIN cloud_core.horama_merchant_connections c ON c.hospital_id=i.hospital_id AND c.provider=i.provider AND c.connection_version=i.connection_version AND c.webhook_endpoint_id IS NOT NULL
-      WHERE i.id=${intentId}::uuid AND i.purpose='INVOICE' AND i.status='VERIFIED'
+      WHERE o.resolution IS NULL AND i.id=${intentId}::uuid AND i.purpose='INVOICE' AND i.status='VERIFIED'
       AND r.transaction_id=${transactionId} AND r.verification_source='WEBHOOK'
       AND NOT EXISTS (SELECT 1 FROM cloud_core.horama_sandbox_events e WHERE e.hospital_id=i.hospital_id
         AND e.intent_id=i.id AND e.kind IN ('REFUNDED','REVERSED'))
@@ -114,7 +114,7 @@ export async function postBoundTestInvoice(intentId:string,transactionId:string)
           AND "paymentType"='OUT_OF_POCKET' AND "encounterId" IS NULL) AS eligible
         FROM cloud_emr.invoices WHERE id=${order.invoice_id} FOR UPDATE`;
       if(!bill?.eligible){
-        await tx.$executeRaw`UPDATE cloud_core.horama_pilot_orders SET review_required=true WHERE intent_id=${intentId}::uuid`;
+        await tx.$executeRaw`UPDATE cloud_core.horama_pilot_orders SET review_required=true,hold_reason='INVOICE_CHANGED' WHERE intent_id=${intentId}::uuid`;
         return;
       }
     }
@@ -124,6 +124,26 @@ export async function postBoundTestInvoice(intentId:string,transactionId:string)
     await tx.$executeRaw`UPDATE cloud_core.horama_pilot_orders SET payment_id=${result.payment.id},
       cleared=${!result.fullyPaid} WHERE intent_id=${intentId}::uuid`;
     if(result.fullyPaid)return order.invoice_id;
+  }).catch(async error=>{
+    // A failed transaction cannot persist its own hold. Acknowledge only after
+    // independent confirmation that the order is held or another worker posted it.
+    const reason=error instanceof CollectionError
+      ? (error.status===403?"CASHIER_INACTIVE":"INVOICE_CHANGED") : "POSTING_ERROR";
+    return prisma.$transaction(async tx=>{
+      if(!await pilotScope(tx))throw error;
+      const saved=await tx.$executeRaw`UPDATE cloud_core.horama_pilot_orders o
+        SET review_required=true,hold_reason=${reason}
+        WHERE o.intent_id=${intentId}::uuid AND o.resolution IS NULL AND o.payment_id IS NULL AND NOT o.review_required
+        AND EXISTS(SELECT 1 FROM cloud_core.horama_merchant_sandbox_receipts r
+          WHERE r.hospital_id=o.hospital_id AND r.intent_id=o.intent_id AND r.transaction_id=${transactionId}
+          AND r.verification_source='WEBHOOK')`;
+      if(saved!==1){
+        const [done]=await tx.$queryRaw<{safe:boolean}[]>`SELECT resolution IS NOT NULL OR review_required OR payment_id IS NOT NULL AS safe
+          FROM cloud_core.horama_pilot_orders WHERE intent_id=${intentId}::uuid`;
+        if(!done?.safe)throw error;
+      }
+      return undefined;
+    });
   });
   if(release){
     const claimed=await prisma.$executeRaw`UPDATE cloud_core.horama_pilot_orders SET queue_claimed_at=clock_timestamp()
@@ -146,7 +166,7 @@ export async function recoverPilotPosting(intentId:string,actor:string,confirm:(
       JOIN cloud_core.horama_merchant_sandbox_intents i ON i.hospital_id=o.hospital_id AND i.id=o.intent_id
       JOIN cloud_core.horama_merchant_connections c ON c.hospital_id=i.hospital_id AND c.provider=i.provider
         AND c.connection_version=i.connection_version AND c.webhook_endpoint_id IS NOT NULL
-      WHERE o.intent_id=${intentId}::uuid AND NOT o.review_required AND NOT o.cleared
+      WHERE o.intent_id=${intentId}::uuid AND o.resolution IS NULL AND NOT o.review_required AND NOT o.cleared
         AND o.expected_balance IS NOT NULL AND r.verification_source='WEBHOOK' AND i.status='VERIFIED'
       FOR UPDATE OF o`;
     if(!receipt)return;

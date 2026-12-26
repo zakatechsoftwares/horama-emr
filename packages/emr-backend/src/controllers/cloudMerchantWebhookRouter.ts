@@ -1,3 +1,4 @@
+import {allowMerchantWebhook} from "../lib/prisma";
 import express, { Router, type Request, type Response, type NextFunction } from "express";
 import { isOnlineProvider, isUuid, type OnlineProvider } from "../services/cloudMerchantCheckout";
 import { readSandboxWebhookEvent, verifyWebhookSignature, type SandboxWebhookEvent } from "../services/cloudMerchantWebhook";
@@ -16,9 +17,39 @@ type WebhookDeps={
 // Factory allows the *same* raw HTTP route to be exercised against fictional accounts in CI.
 export function createSandboxMerchantWebhookRouter(deps:WebhookDeps) {
   const router=Router();
-  router.post("/:code/:provider/:endpoint",(_req,res,next)=>{
+  const buckets=new Map<string,{until:number;hits:number}>();
+  const missing=new Map<string,number>();
+  function admit(key:string,limit:number){
+    const now=Date.now();
+    const slot=buckets.get(key);
+    if(slot&&slot.until>now)return ++slot.hits<=limit;
+    if(buckets.size>=4096){
+      for(const [k,v] of buckets)if(v.until<=now)buckets.delete(k);
+      if(buckets.size>=4096)return false;
+    }
+    buckets.set(key,{hits:1,until:now+60000});
+    return true;
+  }
+  function absent(res:Response,key:string){
+    if(missing.size>=512)missing.delete(missing.keys().next().value!);
+    missing.set(key,Date.now()+5000);
+    return res.sendStatus(404);
+  }
+  router.post("/:code/:provider/:endpoint",async(req,res,next)=>{
     res.set("Cache-Control","no-store");
     if(!deps.enabled())return res.sendStatus(404);
+    const ip=req.ip||req.socket.remoteAddress||"unknown";
+    const denied=()=>res.set("Retry-After","60").sendStatus(429);
+    if(!admit("ip:"+ip,180))return denied();
+    const {code,provider,endpoint}=req.params;
+    if(!/^[a-z0-9][a-z0-9-]{1,62}$/.test(code)||!isOnlineProvider(provider)||!isUuid(endpoint))
+      return res.sendStatus(404);
+    if(!admit("id:"+endpoint,60))return denied();
+    const key=code+"/"+provider+"/"+endpoint;
+    if((missing.get(key)||0)>Date.now())return res.sendStatus(404);
+    try{
+      if(!await allowMerchantWebhook(ip,endpoint))return denied();
+    }catch{return res.sendStatus(503);}
     next();
   },express.raw({type:"application/json",limit:"64kb",inflate:false}),async(req,res)=>{
     const {code,provider,endpoint}=req.params;
@@ -27,10 +58,10 @@ export function createSandboxMerchantWebhookRouter(deps:WebhookDeps) {
     if(!Buffer.isBuffer(req.body)||req.body.length===0)return res.sendStatus(400);
     try{
       const h=await deps.resolveHospital(code);
-      if(!h)return res.sendStatus(404);
+      if(!h)return absent(res,code+"/"+provider+"/"+endpoint);
       return await deps.runInHospital(h.id,async()=>{
         const secret=await deps.readSecret(provider,code,endpoint);
-        if(!secret)return res.sendStatus(404);
+        if(!secret)return absent(res,code+"/"+provider+"/"+endpoint);
         // Raw bytes and current hospital connection only. Ignore the payload until authentication succeeds.
         if(!verifyWebhookSignature(provider,req.body,{
           paystack:req.get("paystack-signature"),flutterwave:req.get("verif-hash"),monnify:req.get("monnify-signature")

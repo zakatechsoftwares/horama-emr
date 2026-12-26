@@ -29,7 +29,7 @@ export async function cashierCheckout(actor:string,invoiceId:string,provider:Pro
     if(!connection)throw new CollectionError(409,"Connect the provider and test notifications first");
     const [prior]=await tx.$queryRaw<(IntentRow&{checkout_url:string|null;cashier_id:string})[]>`SELECT i.*,o.cashier_id
       FROM cloud_core.horama_pilot_orders o JOIN cloud_core.horama_merchant_sandbox_intents i
-      ON i.id=o.intent_id AND i.hospital_id=o.hospital_id WHERE o.invoice_id=${invoiceId} AND o.payment_id IS NULL LIMIT 1`;
+      ON i.id=o.intent_id AND i.hospital_id=o.hospital_id WHERE o.invoice_id=${invoiceId} AND o.payment_id IS NULL AND o.resolution IS NULL LIMIT 1`;
     if(prior){
       if(prior.cashier_id!==actor||prior.provider!==provider||prior.connection_version!==connection.connection_version||
          prior.amount_kobo!==amountKobo||prior.status!=="PENDING"||!prior.checkout_url)

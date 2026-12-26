@@ -9,7 +9,7 @@ const database="zakatech_cloud_payment_pilot";
 const env=process.env;
 const local=env.PILOT_SOCKET;
 const hospitals=["a","b"].map((suffix,i)=>({slug:"payment-pilot-"+suffix,id:"92000000-0000-4000-8000-00000000000"+(i+1)}));
-const files=[...require("../staging-migrations.json"),"cloud/sql/141_horama_pilot_orders.sql","cloud/sql/142_horama_pilot_finance.sql","cloud/sql/144_horama_pilot_recovery.sql","cloud/sql/145_horama_pilot_receipt_policy.sql"];
+const files=[...require("../staging-migrations.json"),"cloud/sql/141_horama_pilot_orders.sql","cloud/sql/142_horama_pilot_finance.sql","cloud/sql/144_horama_pilot_recovery.sql","cloud/sql/145_horama_pilot_receipt_policy.sql","cloud/sql/146_pilot_posting_hold.sql","cloud/sql/148_pilot_resolution.sql","cloud/sql/149_pilot_payment_source.sql"];
 let stage="target validation";
 async function main(){
   const mode=process.argv[2];

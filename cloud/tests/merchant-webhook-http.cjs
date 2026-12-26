@@ -226,6 +226,10 @@ global.fetch=async(url,opts)=>{
   assert.equal(await send(f,notification),200);
   const paid=await runInHospital(hA,()=>prisma.invoice.findUniqueOrThrow({where:{id:testBill},include:{payments:true}}));
   assert.equal(paid.payments.length,1);
+  assert.equal(paid.payments[0].processedById,null);
+  const [source]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT payment_source,merchant_provider,provider_transaction,link_created_by
+    FROM cloud_emr.payments WHERE "invoiceId"=${testBill}`);
+  assert.deepEqual(source,{payment_source:"PROVIDER_WEBHOOK",merchant_provider:"FLUTTERWAVE",provider_transaction:"704",link_created_by:cashier});
   assert.equal(paid.status,"PAID");
   assert.equal(paid.isClearedToQueue,true);
   assert.equal(paid.balanceDue.toFixed(2),"0.00");
@@ -273,6 +277,63 @@ global.fetch=async(url,opts)=>{
     const attempts=await prisma.$queryRaw`SELECT actor_id FROM cloud_core.horama_pilot_recovery WHERE intent_id=${retryId}::uuid`;
     assert.deepEqual(attempts,[{actor_id:actor}]);
   });
+  const readHold=id=>runInHospital(hA,async()=>{
+    const [order]=await prisma.$queryRaw`SELECT hold_reason,payment_id FROM cloud_core.horama_pilot_orders WHERE intent_id=${id}::uuid`;
+    return order;
+  });
+  assert.equal((await readHold(changedId)).hold_reason,"INVOICE_CHANGED");
+  for(const [bill,reason] of [["ci-inactive-cashier","CASHIER_INACTIVE"],["ci-posting-fault","POSTING_ERROR"]]){
+    await runInHospital(hA,()=>prisma.invoice.create({data:{id:bill,invoiceNo:"CI-"+bill,patientId,totalAmount:"123.45",
+      netAmount:"123.45",balanceDue:"123.45",paymentType:"OUT_OF_POCKET",status:"ISSUED"}}));
+    await start(cashier,bill);
+    const ref=checkoutRefs.at(-1),id=ref.slice(9);
+    const raw=event("FLUTTERWAVE",id,mockResults.get(ref).tx);
+    const active=isActive=>runInHospital(hA,()=>prisma.user.update({where:{id:cashier},data:{isActive}}));
+    if(reason==="CASHIER_INACTIVE")await active(false);
+    assert.equal(await send(f,raw),200);
+    assert.deepEqual(await readHold(id),{hold_reason:reason,payment_id:null});
+    await active(true);
+    assert.equal(await send(f,raw),200);
+    assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:bill}})),0);
+    assert.equal(await retry(hA,id),false);
+  }
+  const {resolvePilotOrder}=require(root+"services/cloudPilotResolution");
+  const close=(hospital,outcome)=>runInHospital(hospital,()=>prisma.$transaction(tx=>resolvePilotOrder(tx,changedId,actor,outcome)));
+  await assert.rejects(start(cashier,changedBill),{status:409});
+  assert.equal(await close(hB,"REFUNDED"),false);
+  assert.equal(await close(hA,"CANCELLED"),false);
+  assert.equal(await close(hA,"MANUAL_POST"),false);
+  assert.equal(await close(hA,"REFUNDED"),true);
+  assert.equal(await close(hA,"REFUNDED"),false);
+  assert.equal(await start(cashier,changedBill),link);
+  assert.equal(await send(f,changedEvent),200);
+  assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:changedBill}})),0);
+  // Exercise both budgets after the functional checks. No additional provider call.
+  const initialCalls=providerCalls,unknown={...f,endpoint:randomUUID()};
+  const bad={"verif-hash":"invalid"};
+  for(let i=0;i<60;i++)assert.equal(await send(unknown,notification,i%2?bad:undefined),404);
+  assert.equal(await send(unknown,notification),429);
+  assert.equal(await send(f,notification,bad),401);
+  let limited=false;
+  for(let i=0;i<61;i++){
+    const status=await send(f,notification,bad);
+    if(status===429){limited=true;break;}
+    assert.equal(status,401);
+  }
+  assert(limited);
+  assert.equal(await send(f,notification),429);
+  assert.equal(await send({...f,endpoint:randomUUID()},notification),404);
+  for(let i=0;i<65;i++){
+    const status=await send({...f,endpoint:randomUUID()},notification);
+    if(status===429)break;
+    assert.equal(status,404);
+  }
+  assert.equal(await send({...f,endpoint:randomUUID()},notification),429);
+  assert.equal(providerCalls,initialCalls);
+  const {allowMerchantWebhook}=require(root+"lib/prisma");
+  const fresh=randomUUID();
+  for(let i=0;i<60;i++)await allowMerchantWebhook("test-replica-a",fresh);
+  assert.equal(await allowMerchantWebhook("test-replica-b",fresh),false);
   console.log("PASS disposable verified invoice posting, underpayment hold, replay and partial clearance");
  }finally{server.close();global.fetch=httpFetch;}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});
