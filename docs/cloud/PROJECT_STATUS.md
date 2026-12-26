@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 15:06 WAT — Codex, draft #92 return checks
+
+b5dc28d4 adds isolated full reversal and replay tests plus the accountant checklist in PAYMENT_PILOT.md. No real refunds or changes to clinical balances.
+
 ## 26 Dec 2026, 15:05 WAT — Codex, draft #92 accountant dashboard
 
 e9cbf806 adds Accountant → Payments → Test reconciliation in the isolated pilot build. Includes return histories, fee and net comparisons and browser coverage. Corrected the duplicate test variable in 54379dd0. 40 local tests passed. Await CI. No deployment.
