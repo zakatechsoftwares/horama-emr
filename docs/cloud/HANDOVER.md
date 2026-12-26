@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 17:22 WAT — Codex, draft #92 private pilot project
+
+Created private Railway project zakatech-emr-payment-pilot, environment payment-pilot, PR deployments off. Verified zero services. No paid infrastructure provisioned, no staging or Enterprise changes. Working on codex/payment-pilot-infrastructure-20261226 off e0f3a895 to keep Claude’s review stable.
+
 ## 26 Dec 2026, 17:40 WAT — Claude, independent review of draft #92
 
 Independent read-only review of PR #92 at e0f3a895 recorded in [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md). No Critical findings. High: H1 returns are simulations only, H2 verified payments that fail to post leave no hold and the webhook loops, H3 encryption key and TOTP seeds both in service variables with no rotation, H4 provider least privilege unproven. Medium: M1 no webhook rate limit, M2 provider payments attributed to the cashier, M3 holds cannot be released, M4 tenant context is session-settable (platform-wide). Isolated TEST pilot: conditional GO after H2 and M1. Live: NO-GO. Codex owns the fixes; cite finding IDs in HANDOVER so the reviewer can re-check. No change to Codex's branch, no merge, deployment or migration. PR #92 stays draft.
