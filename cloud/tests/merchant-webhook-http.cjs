@@ -250,11 +250,18 @@ global.fetch=async(url,opts)=>{
   await start(cashier,interrupted);
   const retryId=checkoutRefs[2].slice(9);
   process.env.CLOUD_TEST_INVOICE_POSTING="off";
+  // A pause cannot turn a bound cashier order into an unbound administrator sample.
+  await assert.rejects(runInHospital(hA,()=>prisma.$executeRaw`INSERT INTO cloud_core.horama_merchant_sandbox_receipts
+    (intent_id,provider,transaction_id,amount_kobo,verified_by,verification_source)
+    VALUES(${retryId}::uuid,'FLUTTERWAVE','706',12345,${actor},'MANUAL')`),
+    e=>e.meta?.code==="42501");
   assert.equal(await send(f,event("FLUTTERWAVE",retryId,706)),200);
   process.env.CLOUD_TEST_INVOICE_POSTING="on";
   const {recoverPilotPosting}=require(root+"services/cloudInvoiceCollection");
   const retry=(hospital,id)=>runInHospital(hospital,()=>recoverPilotPosting(id,actor,async()=>{}));
   const beforeRecovery=providerCalls;
+  await assert.rejects(runInHospital(hA,()=>prisma.$executeRaw`INSERT INTO cloud_core.horama_sandbox_events
+    (intent_id,kind,actor_id) VALUES(${retryId}::uuid,'REFUNDED',${actor})`),e=>e.meta?.code==="42501");
   assert.equal(await retry(hB,retryId),false);
   assert.equal(await retry(hA,changedId),false);
   const recovered=await Promise.all([retry(hA,retryId),retry(hA,retryId)]);

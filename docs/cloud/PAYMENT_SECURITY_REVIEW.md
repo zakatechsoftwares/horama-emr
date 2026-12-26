@@ -53,3 +53,15 @@ The backend now handles verified test callbacks directly in disposable CI. Both 
 Migration 143 requires activation even for previously provisioned accounts. The owner privately supplies the unique random factor through secret management. The application stores a hospital and actor bound fingerprint and activation time. The enrollment endpoint never returns a seed. Activation requires active administrator or proprietor membership, password confirmation and a fresh code. The same counter and quota protect enrollment and subsequent sensitive writes. Changing the seed invalidates activation. Remove old material from all replicas and never recycle a retired seed. There is no self-service password-only reset.
 
 Migration 144 logs authorized recovery attempts and coordinates queue retries. Recovery uses the original signed, independently verified test receipt and current connection inside the isolated pilot. It never initiates a checkout or converts a manual result into a webhook receipt. Keep provider evidence, release approval and independent security review open.
+
+## 26 Dec — author review before independent assessment
+
+**NO GO.** The draft had treated pilot bindings as absent when posting was disabled. A paused worker could leave a cashier order eligible for manual verification and sample return simulation. Manual provenance cannot support the required webhook posting. The admin API now discovers bindings independently of worker state. Migration 145 adds restrictive insert policies in isolated installs after 141–144. Tests cover paused administrator checks, database rejection of manual receipts and sample returns, and subsequent signed recovery.
+
+Independent reviewer checklist for the exact candidate commit
+
+- Verify two-hospital isolation with restricted database roles, including paused posting and disabled subscription access. Confirm cashier links never appear in administrator history and holds survive replay.
+- Verify factor provisioning and removal on every replica, rotation during verification, recovery identity checks, credential redaction and provider-enforced permissions. Confirm the raw notification ingress has appropriate rate limits before exposing it publicly.
+- Check duplicate provider redelivery and recovery after worker interruption against payment counts, queue transitions and audit records. Review cashier, administrator and accountant permissions separately.
+- Verify migration ordering in a private fictional database. Shared staging excludes 141, 142, 144 and 145. Confirm no route from the pilot to Enterprise or subscription credentials.
+- Record reviewer, commit, date, redacted evidence, findings and decision. Passing automated tests alone cannot authorize a pilot or live collection.

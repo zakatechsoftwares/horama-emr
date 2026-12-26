@@ -75,3 +75,7 @@ Apply 143 with the normal reviewed Cloud migrations before enrollment. Migration
 4. Check another hospital has no access. A changed bill stays on hold. If the provider connection changed, the cashier is inactive or a queue update fails, investigate before another attempt. Do not manually credit a test receipt. Recovery records the actor and time. Allow one minute before retrying.
 
 There is no background alert sender or automatic approval of disputes. The dashboard does not cover older orders outside the latest 100.
+
+### Pause and resume check
+
+Include migration 145 in the isolated pilot after 144. Pause automatic posting while leaving sandbox notifications enabled. Confirm the cashier checkout stays bound, its URL remains hidden from administrators, and manual verification and sample return actions remain unavailable. After a signed test notification restore posting and recover once. Require a single posted payment and no new provider request. Record the exact commit and independent review decision before the hospital session.

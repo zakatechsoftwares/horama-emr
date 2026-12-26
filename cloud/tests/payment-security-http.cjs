@@ -136,6 +136,11 @@ const ref=()=> "CI-PAY-"+randomUUID();
   process.env.CLOUD_TEST_INVOICE_POSTING="on";
   const [posted]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT intent_id FROM cloud_core.horama_merchant_sandbox_receipts
     WHERE transaction_id='704' AND provider='FLUTTERWAVE'`);
+  process.env.CLOUD_TEST_INVOICE_POSTING="off";
+  const paused=await call(admin,"/merchant/sandbox/intents/"+posted.intent_id+"/check",{});
+  assert.equal(paused.status,409);
+  assert.match(paused.data.error,/signed provider notification/);
+  process.env.CLOUD_TEST_INVOICE_POSTING="on";
   const finance=(s,body)=>call(s,"/payments/pilot-finance/"+posted.intent_id,{sandboxOnly:true,...body});
   const statement={revision:0,kind:"STATEMENT",transactionId:"704",gross:12345,fee:125,expectedFee:125,net:12220,returned:0};
   assert.equal((await finance(a,statement)).status,403);

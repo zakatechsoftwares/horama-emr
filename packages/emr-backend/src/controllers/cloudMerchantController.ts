@@ -113,9 +113,14 @@ async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
     LEFT JOIN cloud_core.horama_merchant_sandbox_receipts r ON r.hospital_id=i.hospital_id AND r.intent_id=i.id
     WHERE i.hospital_id=${hospital}::uuid AND (${id}::uuid IS NULL OR i.id=${id}::uuid)
     ORDER BY i.created_at DESC LIMIT 100`;
-  if(process.env.CLOUD_TEST_INVOICE_POSTING!=="on"||!history.length)return history;
+  if(!history.length)return history;
   return prisma.$transaction(async tx=>{
-    if(!await pilotScope(tx))return history;
+    // Bindings survive posting pauses. Never expose a cashier URL or offer manual
+    // verification just because this replica has posting disabled.
+    const [schema]=await tx.$queryRaw<{installed:boolean}[]>`
+      SELECT to_regclass('cloud_core.horama_pilot_orders') IS NOT NULL AS installed`;
+    if(!schema.installed)return history;
+    const recoveryEnabled=await pilotScope(tx);
     const orders=await tx.$queryRaw<{id:string;payment_id:string|null;review_required:boolean;cleared:boolean;attempts:number;bound:boolean}[]>`
       SELECT intent_id::text AS id,payment_id,review_required,cleared,expected_balance IS NOT NULL AS bound,
        (SELECT count(*)::int FROM cloud_core.horama_pilot_recovery a WHERE a.hospital_id=o.hospital_id AND a.intent_id=o.intent_id) AS attempts
@@ -126,7 +131,7 @@ async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
       if(!order)continue;
       intent.checkout_url=null;
       intent.attempts=order.attempts;
-      intent.recoverable=order.bound&&!order.review_required&&!order.cleared&&intent.connection_current&&
+      intent.recoverable=recoveryEnabled&&order.bound&&!order.review_required&&!order.cleared&&intent.connection_current&&
         intent.status==="VERIFIED"&&intent.verification_source==="WEBHOOK";
       intent.posting=order.payment_id?(order.cleared?"Posted to fictional bill":"Queue update pending"):
         order.review_required||["VERIFIED","REVIEW"].includes(intent.status)?"Not posted — review required":"Waiting for signed notification";
@@ -200,7 +205,7 @@ router.post("/sandbox/intents/:id/simulate",async(req:AuthRequest,res)=>{
     return res.status(400).json({error:"Invalid simulation"});
   if(!checkoutReady())return res.status(503).json({error:"Sandbox disabled"});
   try{
-    if(process.env.CLOUD_TEST_INVOICE_POSTING==="on"&&(await listIntents(id))[0]?.posting)
+    if((await listIntents(id))[0]?.posting)
       return res.status(409).json({error:"Simulation is unavailable for a bound invoice"});
     const confirmAccess=await reauthenticate(req,res);
     if(!confirmAccess)return;
@@ -238,7 +243,7 @@ router.post("/sandbox/intents/:id/check",async(req:AuthRequest,res)=>{
   const id=req.params.id;
   if(!isUuid(id))return res.status(404).json({error:"Sandbox transaction not found"});
   try{
-    if(process.env.CLOUD_TEST_INVOICE_POSTING==="on"&&(await listIntents(id))[0]?.posting)
+    if((await listIntents(id))[0]?.posting)
       return res.status(409).json({error:"Cashier checkout requires signed provider notification"});
     const result=await reconcileSandboxIntent(id,{kind:"MANUAL",actor:req.user!.id});
     if(result.state==="NOT_FOUND")return res.status(404).json({error:"Sandbox transaction not found"});
