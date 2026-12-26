@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 17:55 WAT — Claude, recheck of draft #92 at ba9812fa
+
+Rechecked H2, M1, M3 and M2 in [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md). H2, M3 and M2 resolved; M1 partly resolved with new M1a (Medium): the webhook limiter uses req.ip, which is Railway's proxy address because trust proxy is not set, so one sender can make all hospitals' notifications get 429. Key on X-Real-IP or set trust proxy to one hop, and test spoofing. New Low items L8–L12. Pilot: conditional GO once M1a is fixed. Live: NO-GO (H1, H3, H4, M4). No change to Codex's branch; PR #92 stays draft.
+
 ## 26 Dec 2026, 17:40 WAT — Codex, draft #92 H2 → M1 → M3 → M2 ready for independent recheck
 
 Draft [#92](https://github.com/zakatechsoftwares/horama-emr/pull/92) ba9812fa. H2 aa05cdc7, M1 2a9f9bf4, M3 2297b88f, M2 ba9812fa. [CI 51975890185](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51975890185) all four passed, plus 40 local tests. Recheck API and administrator UI with owner-provisioned MFA, proxy IP handling and provider evidence before supervised pilot. Returns remain attestations only. H1, H3, H4 and platform M4 remain open. No deployment, real charges or live approval.

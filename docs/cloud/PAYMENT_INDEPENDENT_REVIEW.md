@@ -145,3 +145,35 @@ None found.
 ## Recommended order for Codex
 
 H2 → M1 → M3 → M2 for the pilot; then H1, H3, H4 before any live discussion; Low items when convenient. Please record each fix as a new entry in `HANDOVER.md`, citing the finding ID, so the reviewer can re-check exactly those lines.
+
+## Recheck — 26 December 2026, 17:55 WAT
+
+Reviewer: Claude. Commit rechecked: `ba9812fa` (H2 `aa05cdc7`, M1 `2a9f9bf4`, M3 `2297b88f`, M2 `ba9812fa`). All four CI jobs passed on `ba9812fa`. Read-only; no change to the PR branch.
+
+| Finding | Status | Notes |
+|---|---|---|
+| H2 posting failure leaves no hold | **Resolved** | `cloudInvoiceCollection.ts` 127–147: a failed posting is caught, a hold with a reason (`CASHIER_INACTIVE`, `INVOICE_CHANGED`, `POSTING_ERROR`, migration 146) is saved in a separate transaction tied to the signed receipt, and only then is the delivery acknowledged. If the hold cannot be saved, the error propagates and the provider retries. Holds show on the administrator and accountant screens. Tests cover inactive cashier, changed invoice and database rollback. |
+| M1 webhook rate limit | **Partly resolved — new M1a** | Local per-IP and per-endpoint caps, a short negative cache and a shared database limiter (migration 147) now run before the tenant lookup, which bounds database work. But see M1a. |
+| M3 holds cannot be released | **Resolved** | New `/sandbox/intents/:id/resolve` with password and authenticator (`cloudMerchantController.ts`, `cloudPilotResolution.ts`, migration 148). Outcomes MANUAL_POST (only with an existing POS or transfer payment whose reference is the provider transaction ID and whose amount matches), REFUNDED, or CANCELLED (only if no verified receipt). Closed orders are immutable by trigger, the invoice is freed for a new checkout, and late callbacks cannot post to a closed order. |
+| M2 provider payments attributed to cashier | **Resolved (pilot)** | Migration 149 adds `payment_source`, `merchant_provider`, `provider_transaction` and `link_created_by` to payments, stamped by trigger only from a matching signed receipt, with `processedById` left empty; provider evidence is immutable and unique per provider transaction. Accountant screen shows "Provider webhook". |
+
+### New and residual items from the recheck
+
+**M1a (Medium). The webhook limiter keys on the proxy's address, so one sender can block every hospital's notifications.**
+- File: `packages/emr-backend/src/controllers/cloudMerchantWebhookRouter.ts` 41, 43, 51.
+- The API does not set Express `trust proxy`, so behind Railway `req.ip` is the edge proxy's address, not the caller's. Every request, from any provider or attacker, shares the same 180-per-minute IP budget per replica and the same shared database IP slot. Any request matching `/api/cloud/merchant-webhooks/<a>/<b>/<c>` counts, so the endpoint URL need not be known. Sustained junk traffic would make genuine provider notifications receive 429. Providers retry and manual status checks still work, so nothing is lost, but confirmations stall.
+- Fix: key on the real client address. Railway overwrites `X-Real-IP` (already relied on by `cloud/server/signup-verification.cjs` and proven by the staging proxy check), or set `trust proxy` to exactly one hop. Add a test that a spoofed `X-Forwarded-For` cannot change the key and that one noisy address cannot exhaust another's budget.
+
+**Low items**
+- L8. Hold reason mapping is coarse: every `CollectionError` with status 403 becomes `CASHIER_INACTIVE` (`cloudInvoiceCollection.ts` 131). Acceptable; refine if other 403 causes appear.
+- L9. A verified payment arriving after an order was CANCELLED is flagged "Late payment after cancellation — review required" but the closed order cannot be acted on in the app. Handle it outside the app for the pilot; add a path before live.
+- L10. Printed receipts fall back to the signed-in user's name when `processedBy` is empty (`packages/emr-web/src/components/print/PrintableReceipt.tsx` 169), so a provider payment's printout would name whoever printed it. Show "Online payment (provider)" when `payment_source` is set.
+- L11. Migrations 146 and 148 lack the explicit pilot-only database guard that 141, 142, 144, 145 and 149 have. They fail safely elsewhere because the pilot table is absent, but add the guard for consistency. Pilot install order: 141–145, then 146–149 (CI applies 148 before 146; both orders work).
+- L12. Migration 149's trigger makes PAYMENT_LINK payment rows immutable. That is right; the H1 return workflow must add reversing rows, not edit payments.
+
+### Updated decision
+
+| Use | Recommendation |
+|---|---|
+| Isolated hospital-owned TEST account pilot | **Conditional GO once M1a is fixed** (keeping the URL unpublished does not help, because any matching path consumes the shared budget). The other pilot conditions above still apply. |
+| Live patient payments | **NO-GO.** H1, H3, H4 open; M4 platform-wide. |
