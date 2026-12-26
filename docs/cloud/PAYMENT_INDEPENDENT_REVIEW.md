@@ -1,0 +1,147 @@
+# Independent security review — hospital-owned payments (PR #92)
+
+| | |
+|---|---|
+| Reviewer | Claude (independent of the author, Codex) |
+| Date | 26 December 2026 |
+| Repository | `zakatechsoftwares/horama-emr` |
+| PR | #92 "Cloud: tenant-owned payment providers" (draft) |
+| Branch | `codex/cloud-merchant-payments-20261217` |
+| Reviewed commit | `e0f3a895` (base `saas-platform` at `bb988eb7`, branch up to date) |
+| CI at reviewed commit | All four jobs passed: empty-cloud-bootstrap, cloud-web-check, isolation, access-http (run 51971624030) |
+| Method | Read-only code review of all 80 changed files, the five records listed below, and the CI wiring. No code run against any database, no provider calls, no credentials, no deployment, no change to Codex's branch. |
+
+Records read first: `HANDOVER.md` and `PROJECT_STATUS.md` (main), `MERCHANT_PAYMENTS.md`, `PAYMENT_SECURITY_REVIEW.md` and `PAYMENT_PILOT.md` (PR branch).
+
+This is a code review, not a penetration test, a PCI assessment or a provider attestation.
+
+## Decision
+
+| Use | Recommendation |
+|---|---|
+| Isolated hospital-owned TEST account pilot | **Conditional GO.** Run it only after H2 and M1 are fixed (or M1 is mitigated by keeping the endpoint unpublished during the session), and only under the conditions in "Pilot conditions" below. |
+| Live patient payments | **NO-GO.** Four High findings (H1–H4) block live use. No live code path exists today, which is correct. |
+
+Overall the draft is careful. Tenant binding, encryption, signature checks, independent verification, replay protection and the separation from Zakatech subscription billing are well built and well tested. The gaps are mostly the things a live system needs and a sandbox does not: real returns, durable failure handling, key management and provider least privilege.
+
+## Findings
+
+Line numbers refer to commit `e0f3a895`.
+
+### Critical
+
+None found.
+
+### High
+
+**H1. Refunds, reversals and settlement are simulations; returns do not touch the bill or the receipt.**
+- Files: `packages/emr-backend/src/controllers/cloudPilotFinance.ts` 76–86; `cloud/sql/142_horama_pilot_finance.sql`; `cloud/sql/139_horama_sandbox_events.sql`; `packages/emr-backend/src/controllers/cloudMerchantController.ts` 201–229.
+- What happens: a refund or reversal adds a row to `horama_pilot_finance` or `horama_sandbox_events`. The invoice stays PAID, the payment and receipt are unchanged, no provider refund is requested and nothing reopens clinical clearance. Settlement "MATCH" is the accountant typing statement figures. A single accountant can record a return with no second approver.
+- Impact (live): the books would show income the hospital has given back; a patient refunded by the provider would still show as paid; no segregation of duties on money going out.
+- Fix before live: a return workflow that (a) is requested by one role and approved by another, (b) calls the provider's refund API with a scoped key or is recorded only against a provider-issued refund ID verified server-side, (c) posts an atomic reversing entry to the payment, invoice balance and receipt, and (d) reopens queue clearance where needed. Settlement should be compared against a provider settlement report or API, not typed figures.
+
+**H2. A verified payment that fails to post has no durable review state; the webhook loops.**
+- Files: `packages/emr-backend/src/services/cloudInvoiceCollection.ts` 94–127 (and `collectInvoice` 29); `packages/emr-backend/src/controllers/cloudMerchantWebhookController.ts` 24–31; `packages/emr-backend/src/controllers/cloudMerchantWebhookRouter.ts` 41–47.
+- What happens: the receipt commits in its own transaction. `postBoundTestInvoice` then runs a second transaction. If posting throws (for example the bound cashier was deactivated, so `activeCashier` throws, or any other `CollectionError`), the whole posting transaction rolls back, the order is not marked `review_required`, and the router returns 503. The provider redelivers; each redelivery takes the same path and fails again. `recoverPilotPosting` fails the same way. Only the balance-mismatch branch (110–119) sets a hold.
+- Impact: money is collected and verified but the bill stays unpaid with no visible flag. In live use the patient could be asked to pay twice.
+- Fix: catch posting failures, record a durable hold with a reason code (for example `CASHIER_INACTIVE`, `INVOICE_CHANGED`, `POSTING_ERROR`) in a separate transaction, return 200 to the provider once the hold is stored, and surface holds on the administrator and accountant screens. Add a test for each failure reason.
+
+**H3. Key and factor management is not ready for live credentials.**
+- Files: `packages/emr-backend/src/services/cloudMerchantCredentials.ts` 10–13, 17–32; `packages/emr-backend/src/services/cloudMerchantMfa.ts` 6–16.
+- What happens: one environment variable (`CLOUD_MERCHANT_ENCRYPTION_KEY`) encrypts every hospital's credentials, with a fixed `v1` envelope and no key ID, so the key cannot be rotated without re-entering every credential. Every administrator's TOTP seed sits in plaintext in a second environment variable (`CLOUD_MERCHANT_FACTORS`) in the same service. Anyone who can read the API service's variables gets both the decryption key and every second factor. Revoking a factor means editing the variable and redeploying every replica.
+- Impact (live): a single leak of service variables exposes all hospitals' payment credentials and defeats MFA at the same time.
+- Fix before live: add a key ID to the envelope and support re-encryption under a new key; keep the encryption key in a secrets manager or KMS; move TOTP seeds out of environment variables into encrypted per-user storage (encrypted under a different key from the credentials) with an audited enrollment and revocation flow that does not need a redeploy.
+
+**H4. Provider least privilege cannot be proven, so stored credentials can do more than collect.**
+- Files: `packages/emr-backend/src/services/cloudMerchantCredentials.ts` 77–86, 90–116; `packages/emr-backend/src/services/cloudMerchantCheckout.ts` 65–97.
+- What happens (already acknowledged in `PAYMENT_SECURITY_REVIEW.md`): Flutterwave secret keys are full-access; Paystack restricted-key scopes are not checked and can be changed later in the dashboard; a Monnify API key and secret can call disbursement APIs; Moniepoint scope checks rely on its introspection response.
+- Impact (live): a leaked credential (see H3) or a code bug could move hospital money out, not just collect it.
+- Fix before live: per provider, obtain provider-confirmed collection-only access (or a dedicated collection-only sub-account), verify scope at connection time and periodically, and refuse connection otherwise. Keep Flutterwave and Monnify sandbox-only until this is proven.
+
+### Medium
+
+**M1. The public webhook endpoint has no rate limit.**
+- Files: `packages/emr-backend/src/controllers/cloudMerchantWebhookRouter.ts` 19–37; `packages/emr-backend/src/index.ts` (mount before the JSON parser and subscription gate).
+- Each unauthenticated request does a hospital lookup, a database read and an AES decrypt before the signature is checked. The random endpoint UUID stops guessing, but a known URL can be flooded and the database is the shared tenant database.
+- Fix: per-IP and per-endpoint rate limits in front of the route (memory plus a durable or edge limit across replicas), and a small cache of "unknown endpoint" results. For the pilot, do not publish the URL beyond the provider dashboard.
+
+**M2. Provider-posted payments are attributed to the cashier.**
+- Files: `packages/emr-backend/src/services/cloudInvoiceCollection.ts` 72 and 121–123.
+- The payment row created from a signed provider notification records `processedById` = the cashier who created the link. The audit trail cannot tell a cashier-recorded payment from a provider-confirmed one except through the separate pilot order table.
+- Fix: record provider provenance on the payment itself (method `PAYMENT_LINK` plus provider, transaction ID and a system actor or a `source=PROVIDER_WEBHOOK` column), and keep the cashier as "link created by".
+
+**M3. Review holds have no release path and block the invoice.**
+- Files: `packages/emr-backend/src/services/cloudCashierCheckout.ts` 30–37; `packages/emr-backend/src/services/cloudInvoiceCollection.ts` 108, 149.
+- Any earlier order for the invoice that is not PENDING (REVIEW, held, ambiguous initialization) makes every later checkout fail with "needs review", and recovery excludes held orders. There is no screen or API to resolve a hold.
+- Fix: an administrator resolution action (with password and authenticator) that records the outcome (posted manually after checking the provider, refunded, or cancelled) and frees the invoice.
+
+**M4. Tenant isolation rests on a session setting the restricted role can change.**
+- Files: pre-existing Cloud design (`cloud_core.context_hospital()` reads `zakatech.hospital_id`); used by every PR #92 table policy, e.g. `cloud/sql/126_horama_merchant_connections.sql` 27–32.
+- The restricted API role can run `SET zakatech.hospital_id`, as the CI tests themselves do. All PR #92 queries are parameterized tagged templates and no `$queryRawUnsafe` is added, so this is defence in depth, not an open hole. There is also no database-level split between cashier, accountant and administrator rights on payment tables; that is enforced only in route code.
+- Fix (platform-wide, not only PR #92): consider a signed or `SECURITY DEFINER`-set context that the role cannot overwrite, and keep a lint check that bans unsafe raw SQL.
+
+### Low
+
+**L1.** Manual "Check provider status" (`cloudMerchantController.ts` 242–255) has a 60-second per-transaction limit but no per-administrator or per-hospital cap, so one session can trigger many provider calls across 100 transactions. Add a per-hospital limit.
+
+**L2.** The quota for password-plus-code confirmation (10 per 15 minutes, successes included, `cloudMerchantController.ts` 38–74) is shared by enrollment, connection changes and disconnect. Someone with a stolen session but no password can exhaust it and block the real administrator from disconnecting for 15 minutes. The TOTP window is 0 (`cloudMerchantMfa.ts` 25), so slight clock drift fails. Document provider-side revocation as the emergency route and consider a window of 1 with the existing replay counter.
+
+**L3.** Legacy payment routes are blocked with a denylist regex (`paymentsController.ts` 42–46, `/moniepoint|whatsapp-link/`). It covers every current route, but a future legacy route with another name would not be blocked. Prefer an allowlist of Cloud-permitted payment routes.
+
+**L4.** The shared cashier payment code was refactored (`finishCashierPayment`, `paymentsController.ts`). Enterprise behaviour looks unchanged, but this file is shared with client-horama; it must not be ported there without the Enterprise payment regression tests.
+
+**L5.** Accountant statement entry accepts only numeric transaction IDs (`cloudPilotFinance.ts` 71), which does not fit Monnify references. Fine for the Paystack/Flutterwave pilot; fix before Monnify reconciliation.
+
+**L6.** Stale comment: `decryptMerchantSecret` says "No route reads or returns the plaintext" (`cloudMerchantCredentials.ts` 24); checkout and webhook routes now decrypt (correctly, server-side only). Update the comment.
+
+**L7.** The verify route reserves a confirmation attempt before checking `sandboxOnly` (`cloudMerchantController.ts` 321–324). Minor; check cheap inputs first.
+
+## The twelve review areas
+
+| # | Area | Conclusion |
+|---|---|---|
+| 1 | Tenant isolation and database permissions | Strong. Every new table has forced RLS, composite tenant foreign keys, least column grants and append-only audit tables; two-tenant tests run as the restricted role. See M4 for the platform-level caveat. |
+| 2 | Credential encryption and exposure | Good for sandbox: AES-256-GCM, random IV, AAD binds hospital, provider and purpose; no route returns credentials; responses and errors are sanitized; form fields are password type with autocomplete off. Not live-ready: H3. |
+| 3 | Administrator authentication, MFA, recovery | Every sensitive write needs active ADMIN/PROPRIETOR, password and a fresh TOTP code, rechecked at commit (role or password change invalidates). Enrollment needs password and code; replay counter prevents code reuse. Recovery is owner-led with no password-only fallback, which is right. Operational weaknesses: H3, L2. |
+| 4 | Provider integration safety | Fixed provider hosts, no redirects, 10-second timeouts, hosted checkout only (no card data), exact checkout URL hosts, Paystack test domain re-proved before every call, test-key prefixes enforced. Moniepoint POS is connection-only. Live blocked by H4. |
+| 5 | Webhook authentication and verification | Correct. Raw-body checks: Paystack `Paystack-Signature` HMAC-SHA512 with `whsec_` secret and a 300-second timestamp (matches Paystack's current documentation); Flutterwave V3 `verif-hash` compared in constant time; Monnify webhooks disabled because its sandbox does not sign them. Every notification is only a hint: amount, currency, reference and transaction ID are independently fetched from the provider. Gap: M1. |
+| 6 | Duplicates, concurrency, replay | Strong. Row locks, advisory locks, unique request IDs, unique provider transaction IDs per hospital, a tenant-wide normalized reference reservation across invoice, family and wallet ledgers, and connection-version checks at commit. Replays return the existing receipt. |
+| 7 | Invoice posting, partial payments, HMO, clinical clearance | Pilot posting is deliberately narrow: out-of-pocket, `CI-` prefixed, no encounter, full balance only, and changed balances are held. HMO pending coverage is excluded from patient liability in the manual path. Partial online payment, HMO, family, wallet and encounter-linked posting are not implemented. Gaps: H2, M2, M3. |
+| 8 | Settlement, refunds, reversals, accountant rights | Accountant access is tenant- and role-checked with revision guards against stale tabs, but everything is a simulation. Blocking for live: H1. |
+| 9 | Failed payment recovery and audit trails | Ambiguous initialization is never retried; pending orders are flagged after 15 minutes; recovery needs password and code, is rate-limited and logged. Gap: H2 (failures that are not balance changes leave no hold). |
+| 10 | Separation from Zakatech subscription collections | Clean. Hospital credentials live in their own encrypted tables; the operator and subscription Monnify code and keys are untouched (no changes under `cloud/server`); the shared Moniepoint/Monnify service is blocked on Cloud. |
+| 11 | Protection of Enterprise hospitals | Changes are behind `cloudMode` or Cloud-only migrations; the PR targets `saas-platform` only. Keep it out of client-horama and sample unless separately reviewed (L4). |
+| 12 | Readiness for an isolated TEST pilot | Close. Pilot-only migrations 141, 142, 144, 145 refuse to install outside `zakatech_cloud_ci` or `zakatech_cloud_payment_pilot`, and posting requires the pilot database, the pilot login and the pilot hospital UUID together. Needs H2 and M1 first. |
+
+## Missing tests
+
+1. Posting failure after a verified notification for each cause (inactive cashier, invoice changed, database error) leaves a durable hold and returns 200 (H2).
+2. Webhook flood behaviour: requests per second to a known and an unknown endpoint, with and without a valid signature (M1).
+3. Factor revocation and seed change taking effect on every replica; behaviour after a redeploy with a removed factor (H3).
+4. Encryption key rotation: credentials stay readable after re-encryption, old envelopes are rejected after cut-over (H3).
+5. A real provider sandbox run per provider with hospital-owned test accounts (already a known open gate).
+6. Returns: a refund or reversal changes the invoice, payment, receipt and clearance consistently (H1, once built).
+7. Hold resolution by an administrator, and that a resolved hold frees the invoice for a new checkout (M3).
+8. A cashier, an accountant, a deactivated administrator and hospital B each blocked from every `/api/cloud/merchant-connections` route (partly covered; extend to the recover, simulate and webhook configuration routes).
+9. Grace and suspension: callback writes refused in read-only grace, accepted again after renewal, with no lost receipt (documented in the pilot plan; add an automated case).
+
+## Unresolved risks
+
+- No hospital-owned TEST account has been used yet, so no real provider behaviour is proven.
+- Provider scopes (H4) depend on provider decisions outside this codebase.
+- Moniepoint POS has no terminal proof.
+- The whole design assumes the API process and its environment are trusted (H3, M4).
+- Monnify can only be checked by manual status query in sandbox.
+
+## Pilot conditions (for the Conditional GO)
+
+1. H2 fixed and tested; M1 fixed, or the endpoint kept unpublished except in the provider dashboard for the session.
+2. A private database named `zakatech_cloud_payment_pilot`, fictional hospitals A and B, fictional patients only, never shared staging.
+3. Factors provisioned privately by the owner; each administrator's code tested before the session.
+4. The hospital enters its own TEST keys; no assistant sees or types them; screen recording and request logging off.
+5. Paystack and Flutterwave only for cashier checkout; Monnify by manual status check; Moniepoint POS blocked without a terminal.
+6. Owner supervises, follows `PAYMENT_PILOT.md`, records redacted evidence, then disconnects and has the hospital rotate its test keys.
+
+## Recommended order for Codex
+
+H2 → M1 → M3 → M2 for the pilot; then H1, H3, H4 before any live discussion; Low items when convenient. Please record each fix as a new entry in `HANDOVER.md`, citing the finding ID, so the reviewer can re-check exactly those lines.

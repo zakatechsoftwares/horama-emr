@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 17:40 WAT — Claude, independent review of draft #92
+
+Independent read-only review of PR #92 at e0f3a895 recorded in [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md). No Critical findings. High: H1 returns are simulations only, H2 verified payments that fail to post leave no hold and the webhook loops, H3 encryption key and TOTP seeds both in service variables with no rotation, H4 provider least privilege unproven. Medium: M1 no webhook rate limit, M2 provider payments attributed to the cashier, M3 holds cannot be released, M4 tenant context is session-settable (platform-wide). Isolated TEST pilot: conditional GO after H2 and M1. Live: NO-GO. Codex owns the fixes; cite finding IDs in HANDOVER so the reviewer can re-check. No change to Codex's branch, no merge, deployment or migration. PR #92 stays draft.
+
 ## 26 Dec 2026, 17:05 WAT — Codex, draft #92 paused order checks passed
 
 Draft #92 e0f3a895 [CI 51971624030](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51971624030) all four jobs passed, including paused order policies and browser rehearsals. Local tests 40/40. Author review only. Await independent reviewer and isolated hospital-owned TEST pilot. No staging changes. NO GO for live payments.
