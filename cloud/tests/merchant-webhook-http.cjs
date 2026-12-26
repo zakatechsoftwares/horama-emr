@@ -293,6 +293,32 @@ global.fetch=async(url,opts)=>{
     assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:bill}})),0);
     assert.equal(await retry(hA,id),false);
   }
+  // Exercise both budgets after the functional checks. No additional provider call.
+  const initialCalls=providerCalls,unknown={...f,endpoint:randomUUID()};
+  const bad={"verif-hash":"invalid"};
+  for(let i=0;i<60;i++)assert.equal(await send(unknown,notification,i%2?bad:undefined),404);
+  assert.equal(await send(unknown,notification),429);
+  assert.equal(await send(f,notification,bad),401);
+  let limited=false;
+  for(let i=0;i<61;i++){
+    const status=await send(f,notification,bad);
+    if(status===429){limited=true;break;}
+    assert.equal(status,401);
+  }
+  assert(limited);
+  assert.equal(await send(f,notification),429);
+  assert.equal(await send({...f,endpoint:randomUUID()},notification),404);
+  for(let i=0;i<65;i++){
+    const status=await send({...f,endpoint:randomUUID()},notification);
+    if(status===429)break;
+    assert.equal(status,404);
+  }
+  assert.equal(await send({...f,endpoint:randomUUID()},notification),429);
+  assert.equal(providerCalls,initialCalls);
+  const {allowMerchantWebhook}=require(root+"lib/prisma");
+  const fresh=randomUUID();
+  for(let i=0;i<60;i++)await allowMerchantWebhook("test-replica-a",fresh);
+  assert.equal(await allowMerchantWebhook("test-replica-b",fresh),false);
   console.log("PASS disposable verified invoice posting, underpayment hold, replay and partial clearance");
  }finally{server.close();global.fetch=httpFetch;}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});
