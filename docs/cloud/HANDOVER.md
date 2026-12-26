@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 10:27 WAT — Codex, draft #92 Cloud sync
+
+Merged saas-platform bb988eb7 into the payment branch at dd4bd034. Kept both browser rehearsals and all five distinct payment migration numbers. Local mock tests passed 38/38. Actions run 51928142813 started. No deployment or database change. Live payments remain blocked.
+
 ## 26 Dec 2026, 05:15 WAT — Claude, renewal email pilot: sending switched on
 
 - **Owner approved a one-hospital pilot.** I set `CLOUD_RENEWAL_EMAIL_MODE=send` on cloud-operator (staging). It redeployed and started cleanly.
