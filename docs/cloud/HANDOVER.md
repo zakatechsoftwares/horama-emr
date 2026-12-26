@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 14:50 WAT — Codex, draft #92 changed invoice protection
+
+676d114c records durable review holds and administrator posting state. Added isolated pilot checklist, changed balance replay and disabled browser cases. Local 40/40. Await CI.
+
 ## 26 Dec 2026, 14:48 WAT — Codex, draft #92 cashier pilot checkout
 
 88009fec adds Paystack and Flutterwave test checkout on eligible sample invoices. Migration 141 is isolated pilot or CI only and excluded from shared staging. No deployment, provider requests or live approval. Await tests.

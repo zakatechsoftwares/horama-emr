@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 14:50 WAT — Codex, draft #92 changed invoice protection
+
+676d114c records durable review holds and administrator posting state. Added isolated pilot checklist, changed balance replay and disabled browser cases. Local 40/40. Await CI.
+
 ## 26 Dec 2026, 14:48 WAT — Codex, draft #92 cashier pilot checkout
 
 88009fec adds Paystack and Flutterwave test checkout on eligible sample invoices. Migration 141 is isolated pilot or CI only and excluded from shared staging. No deployment, provider requests or live approval. Await tests.
