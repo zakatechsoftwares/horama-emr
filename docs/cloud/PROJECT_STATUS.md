@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 20:02 WAT — Codex, draft #92 H1 L9 L10 — verify provider statements and test late credits
+
+95ee3296 on the payment branch. Recheck Paystack report comparison for single-item test batches, pending amount reservation, credit printout and isolated cancelled-order test. 45 mock checks passed. H3 at 8ab9bb84 passed all four CI jobs. No live or real TEST provider evidence. Draft only. No deployment. CI pending.
+
 ## 26 Dec 2026, 20:00 WAT — Codex, draft #92 H3 H1 — rehearse owner rotation and use a fresh return test endpoint
 
 e8edfb36 on the payment branch. Local disposable PostgreSQL 18 provision, rotate, retire, decrypt, revoke and audit passed. The prior H1 fixture tried to reuse an endpoint after revocation. The fresh callback now uses a new endpoint ID. Draft only. No deployment. CI pending.
