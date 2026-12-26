@@ -3,6 +3,13 @@ import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:
 
 export const providers = ["PAYSTACK", "FLUTTERWAVE", "MONIEPOINT_POS", "MONNIFY"] as const;
 export type MerchantProvider = typeof providers[number];
+// No provider supplies durable, independently verified collection-only scopes.
+export const collectionPolicy:Record<MerchantProvider,"SANDBOX_ONLY">={
+  PAYSTACK:"SANDBOX_ONLY", FLUTTERWAVE:"SANDBOX_ONLY", MONNIFY:"SANDBOX_ONLY", MONIEPOINT_POS:"SANDBOX_ONLY"
+};
+export function permitsMerchantUse(provider:MerchantProvider,environment:unknown){
+  return collectionPolicy[provider]==="SANDBOX_ONLY"&&environment==="SANDBOX";
+}
 export function isMerchantProvider(value: unknown): value is MerchantProvider {
   return typeof value === "string" && providers.includes(value as MerchantProvider);
 }
@@ -128,7 +135,7 @@ export async function proveSandboxConnection(provider: MerchantProvider, credent
   } else if (provider === "FLUTTERWAVE") {
     if (payload?.status !== "success" || payload?.data?.tx_ref !== reference || payload.data.status !== "successful" || payload.data.currency !== "NGN") reject();
   } else {
-    const allowed = new Set(["transaction:read", "transaction:push", "webhook:read", "webhook:write", "webhook:delete"]);
+    const allowed = new Set(["transaction:read"]);
     if (payload?.environment !== "SANDBOX" || payload.authMethod !== "API_KEY" || !Array.isArray(payload.scopes) ||
         !payload.scopes.includes("transaction:read") || payload.scopes.some((x: unknown) => typeof x !== "string" || !allowed.has(x)) ||
         !Array.isArray(payload.businesses) || payload.businesses.length !== 1 || !payload.businesses[0]?.id || !payload.businesses[0]?.businessName) reject();

@@ -67,7 +67,7 @@ export function CloudMerchantConnections() {
             <strong>{c.name}</strong>
             <span className={connected?"badge badge-green":"badge badge-slate"}>{connected?"Sandbox verified":"Not connected"}</span>
           </div>
-          <p style={{color:"var(--text-muted)"}}>{c.guide}</p>
+          <p style={{color:"var(--text-muted)"}}>{c.guide} Test only. Collection-only access has not been proven.</p>
           <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
             <a href={c.dashboard} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">Open provider</a>
             <button type="button" className="btn btn-primary btn-sm" disabled={!query.data?.sandboxEnabled||busy} onClick={()=>{setSelected(c.provider);setOperation("verify");setMessage("");}}>{connected?"Replace test credential":"Test connection"}</button>

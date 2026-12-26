@@ -77,3 +77,14 @@ For the merchant notification route only, Railway deployments use the single edg
 Migration 151 is for isolated installs only. An active accountant selects a signed Paystack posting in pilot finance and submits the processed refund ID and amount. Reversal means the entire original amount. A different active administrator or proprietor uses password and fresh MFA in Merchant Connections. Approval reads Paystack's test proof and refund endpoint under the original connection. It requires an exact processed NGN match. No refund is initiated. An order lock, cumulative cap and unique evidence prevent double credits. A negative PAYMENT_LINK row and credit receipt preserve the original, reopen the standalone invoice and remove financial clearance in one transaction. Existing clinical encounters are excluded. Late verified cancelled orders accept a full credit without changing a bill.
 
 Manual statements and simulation rows remain exercises only. Provider statement reconciliation, other provider adapters, real TEST responses and clinical workflow validation are required before live use. Do not infer that a simulated match proves settlement.
+
+## H4 — provider scope decisions
+
+All four are SANDBOX_ONLY. No configuration enables live use. Require independent provider confirmation, account-specific machine-verifiable scope checks at connection and before use, periodic revalidation, and automatic suspension on uncertainty or scope change before reconsidering.
+
+| Provider | Evidence gap |
+| --- | --- |
+| Paystack | Restricted prefix and test transaction establish the test domain. Dashboard permissions can change. |
+| Flutterwave | Test prefix only. A general secret may authorize transfers. |
+| Monnify | Sandbox host only. The API pair may authorize disbursements. |
+| Moniepoint POS | Introspection must return a single sandbox business with transaction read access only. Terminal operations are disabled. Ongoing proof is unavailable. |

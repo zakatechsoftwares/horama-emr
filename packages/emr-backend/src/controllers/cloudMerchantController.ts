@@ -7,7 +7,7 @@ import prisma from "../lib/prisma";
 import { cloudMode, currentHospital, hospitalByCode, isHospitalCode } from "../lib/tenant";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import type { Prisma } from "@prisma/client";
-import { decryptMerchantSecret, encryptMerchantSecret, isMerchantProvider, merchantEncryptionKey, MerchantConnectionError, proveSandboxConnection, providers, serializeMerchantCredential } from "../services/cloudMerchantCredentials";
+import { decryptMerchantSecret, encryptMerchantSecret, isMerchantProvider, collectionPolicy, permitsMerchantUse, merchantEncryptionKey, MerchantConnectionError, proveSandboxConnection, providers, serializeMerchantCredential } from "../services/cloudMerchantCredentials";
 
 import { initializeSandboxCheckout, isOnlineProvider, isPaymentPurpose, isUuid, sandboxAmount, sandboxCheckoutConfig, type OnlineProvider, type PaymentPurpose } from "../services/cloudMerchantCheckout";
 
@@ -116,7 +116,7 @@ router.get("/", async (_req, res) => {
       SELECT provider,verified_at FROM cloud_core.horama_merchant_connections
       WHERE hospital_id=${currentHospital()!}::uuid`;
     return res.json({sandboxEnabled:ready(),checkoutEnabled:checkoutReady(),webhookEnabled:webhookReady(),liveEnabled:false,providers:providers.map(provider=>({
-      provider,verifiedAt:rows.find(r=>r.provider===provider)?.verified_at ?? null
+      provider,policy:collectionPolicy[provider],verifiedAt:rows.find(r=>r.provider===provider)?.verified_at ?? null
     }))});
   } catch { return res.status(503).json({error:"Payment setup is not available yet"}); }
 });
@@ -184,7 +184,7 @@ router.post("/sandbox/intents",async(req:AuthRequest,res)=>{
   const {provider,purpose,requestId,amount,sandboxOnly}=req.body||{};
   const amountKobo=sandboxAmount(amount),config=sandboxCheckoutConfig(),key=merchantEncryptionKey();
   if(!checkoutReady()||!config||!key) return res.status(503).json({error:"Sandbox checkout is disabled"});
-  if(sandboxOnly!==true||!isOnlineProvider(provider)||!isPaymentPurpose(purpose)||!isUuid(requestId)||amountKobo===null)
+  if(sandboxOnly!==true||!isOnlineProvider(provider)||!permitsMerchantUse(provider,req.body.environment??"SANDBOX")||!isPaymentPurpose(purpose)||!isUuid(requestId)||amountKobo===null)
     return res.status(400).json({error:"Choose a fictional invoice/deposit, an online sandbox provider and a test amount from ₦100 to ₦10,000"});
   const hospital=currentHospital()!,actor=req.user!.id;
   try {
@@ -368,7 +368,7 @@ router.post("/:provider/verify",async(req:AuthRequest,res)=>{
     const confirmAccess=await reauthenticate(req,res);
     if(!confirmAccess)return;
     // Fail closed: explicitly require acknowledgement that no actual payment will be posted.
-    if (req.body?.sandboxOnly !== true) return res.status(400).json({error:"Confirm sandbox mode"});
+    if (req.body?.sandboxOnly !== true||!permitsMerchantUse(provider,req.body.environment??"SANDBOX")) return res.status(400).json({error:"Confirm sandbox mode"});
     const token=req.body?.credential;
     await proveSandboxConnection(provider,token,req.body?.reference);
     const key=merchantEncryptionKey();
