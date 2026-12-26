@@ -9,7 +9,7 @@ const database="zakatech_cloud_payment_pilot";
 const env=process.env;
 const local=env.PILOT_SOCKET;
 const hospitals=["a","b"].map((suffix,i)=>({slug:"payment-pilot-"+suffix,id:"92000000-0000-4000-8000-00000000000"+(i+1)}));
-const files=[...require("../staging-migrations.json"),"cloud/sql/141_horama_pilot_orders.sql","cloud/sql/142_horama_pilot_finance.sql","cloud/sql/144_horama_pilot_recovery.sql","cloud/sql/145_horama_pilot_receipt_policy.sql","cloud/sql/146_pilot_posting_hold.sql","cloud/sql/148_pilot_resolution.sql","cloud/sql/149_pilot_payment_source.sql"];
+const files=[...require("../staging-migrations.json"),"cloud/sql/141_horama_pilot_orders.sql","cloud/sql/142_horama_pilot_finance.sql","cloud/sql/144_horama_pilot_recovery.sql","cloud/sql/145_horama_pilot_receipt_policy.sql","cloud/sql/146_pilot_posting_hold.sql","cloud/sql/148_pilot_resolution.sql","cloud/sql/149_pilot_payment_source.sql","cloud/sql/151_pilot_returns.sql"];
 let stage="target validation";
 async function main(){
   const mode=process.argv[2];
@@ -77,7 +77,7 @@ async function main(){
       assert.deepEqual(await counts(),{patients:1,invoices:1});
       assert.equal((await one("SELECT id FROM cloud_core.horama_hospital($1)",[h.slug])).id,h.id);
       assert.equal((await one('SELECT "invoiceNo" AS number FROM cloud_emr.invoices')).number,"CI-"+h.slug);
-      for(const table of ["horama_pilot_orders","horama_pilot_finance","horama_pilot_recovery","horama_merchant_connections"]){
+      for(const table of ["horama_pilot_orders","horama_pilot_finance","horama_pilot_recovery","horama_merchant_connections","merchant_factors","return_requests","return_decisions","late_payment_links","provider_statements"]){
         assert((await one("SELECT row_security_active($1::regclass) AS active",["cloud_core."+table])).active);
       }
     }
