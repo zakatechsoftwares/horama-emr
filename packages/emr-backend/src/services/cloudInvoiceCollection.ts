@@ -69,7 +69,7 @@ async function collectInvoice(tx:Prisma.TransactionClient,input:InvoiceInput,act
       await tx.patientWalletTransaction.create({data:{patientId:patient.id,amount,type:"DEDUCTION",reference:invoiceId,notes:`Payment for invoice ${invoice.invoiceNo}`,processedById:actor}});
     }
     const receiptNo="REC-CLOUD-"+randomUUID().toUpperCase();
-    const payment=await tx.payment.create({data:{invoiceId,processedById:actor,amount,method,receiptNo,reference:external,notes:typeof notes==="string"?notes:null}});
+    const payment=await tx.payment.create({data:{invoiceId,processedById:providerPayment?null:actor,amount,method,receiptNo,reference:external,notes:typeof notes==="string"?notes:null}});
     const newPaid=previous.plus(paid),newBalance=maxZero(net.minus(hmoAuthorized).minus(newPaid));
     const fullyPaid=newBalance.isZero()&&!hmoPending;
     const admissionAuthorized=insurance&&invoice.lines.some(l=>l.description.startsWith("Admission Fee")&&l.hmoAuthorization?.status==="AUTHORIZED");

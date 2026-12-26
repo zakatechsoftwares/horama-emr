@@ -226,6 +226,10 @@ global.fetch=async(url,opts)=>{
   assert.equal(await send(f,notification),200);
   const paid=await runInHospital(hA,()=>prisma.invoice.findUniqueOrThrow({where:{id:testBill},include:{payments:true}}));
   assert.equal(paid.payments.length,1);
+  assert.equal(paid.payments[0].processedById,null);
+  const [source]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT payment_source,merchant_provider,provider_transaction,link_created_by
+    FROM cloud_emr.payments WHERE "invoiceId"=${testBill}`);
+  assert.deepEqual(source,{payment_source:"PROVIDER_WEBHOOK",merchant_provider:"FLUTTERWAVE",provider_transaction:"704",link_created_by:cashier});
   assert.equal(paid.status,"PAID");
   assert.equal(paid.isClearedToQueue,true);
   assert.equal(paid.balanceDue.toFixed(2),"0.00");

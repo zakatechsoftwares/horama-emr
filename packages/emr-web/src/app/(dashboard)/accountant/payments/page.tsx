@@ -197,7 +197,7 @@ export default function AccountantPaymentsPage() {
                         <td style={{ fontSize: "0.82rem" }}>
                           {p.processedBy
                             ? `${p.processedBy.firstName} ${p.processedBy.lastName}`
-                            : <span style={{ color: "var(--text-muted)" }}>System</span>}
+                            : <span style={{ color: "var(--text-muted)" }}>{CLOUD&&p.method==="PAYMENT_LINK"?"Provider webhook":"System"}</span>}
                         </td>
                         <td>
                           <span style={{
