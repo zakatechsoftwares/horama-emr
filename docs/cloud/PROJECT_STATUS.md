@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 15:05 WAT — Codex, draft #92 accountant dashboard
+
+e9cbf806 adds Accountant → Payments → Test reconciliation in the isolated pilot build. Includes return histories, fee and net comparisons and browser coverage. Corrected the duplicate test variable in 54379dd0. 40 local tests passed. Await CI. No deployment.
+
 ## 26 Dec 2026, 15:03 WAT — Codex, draft #92 accountant ledger
 
 54379dd0 adds accountant-only test statement reconciliation and simulated returns. Migration 142 for isolated pilot and CI only, no staging or provider change. Await CI.
