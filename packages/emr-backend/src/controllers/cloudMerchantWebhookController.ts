@@ -21,5 +21,12 @@ export default createSandboxMerchantWebhookRouter({
     if(provider==="MONNIFY")return monnifyWebhookSecret(decryptMerchantSecret(key,hospital,provider,r.encrypted_credential));
     return r.webhook_encrypted_secret?decryptMerchantSecret(key,hospital,provider,r.webhook_encrypted_secret,"webhook"):null;
   },
-  reconcile:(event,provider,endpoint)=>reconcileSandboxIntent(event.intentId,{kind:"WEBHOOK",provider,endpointId:endpoint,transactionId:event.transactionId})
+  async reconcile(event,provider,endpoint){
+    const result=await reconcileSandboxIntent(event.intentId,{kind:"WEBHOOK",provider,endpointId:endpoint,transactionId:event.transactionId});
+    if(result.state==="VERIFIED"){
+      const {postBoundTestInvoice}=await import("../services/cloudInvoiceCollection");
+      await postBoundTestInvoice(event.intentId,event.transactionId);
+    }
+    return result;
+  }
 });

@@ -37,3 +37,7 @@ Run 50468117775: empty bootstrap, web typecheck and backend access jobs passed; 
 
 ## Second run and actual sign-in defect
 Run 50468736173 attempt 2 passed backend access, Cloud web check and empty Cloud bootstrap; isolation passed the signed webhook, external finance and cross-ledger collection steps before failing actual staff login with 500. Prisma 5 cannot deserialize the void result of migration 128's durable login-success function; the failure function has the same defect. Cast both SQL results to text in the Cloud-only throttle wrapper (no SQL or permission change, no bypass). The browser pilot now asserts a wrong password yields 401, the sixth failed attempt for the same typed identifier in the second fictional tenant yields 429 with Retry-After, and actual sign-in in the first tenant still succeeds. Retest pending. This defect may affect the baseline Cloud staging branch with migration 128; no staging change was made. Coordinate a separate reviewed auth-only fix with Claude before any deployment. Enterprise login does not invoke these functions.
+
+### Authenticator checks before connecting an account
+
+Follow the private enrollment procedure in PAYMENT_SECURITY_REVIEW.md. Confirm an absent, reused or another user's factor cannot change provider settings. Use the next code for each new confirmation. Exercise revocation and owner-assisted recovery. Stop if any replica accepts a revoked enrollment.

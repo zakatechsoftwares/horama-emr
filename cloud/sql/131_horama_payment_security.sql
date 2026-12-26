@@ -7,7 +7,7 @@ CREATE TABLE cloud_core.horama_collection_references (
  target_kind text NOT NULL CHECK(target_kind IN ('INVOICE','FAMILY','WALLET','WALLET_REFUND')),
  target_id text NOT NULL,
  amount numeric(12,2) NOT NULL CHECK(amount>0),
- method text NOT NULL CHECK(method IN ('CASH','BANK_TRANSFER','POS')),
+ method text NOT NULL CHECK(method IN ('CASH','BANK_TRANSFER','POS','PAYMENT_LINK')),
  actor_id text NOT NULL,
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  PRIMARY KEY(hospital_id,reference),

@@ -73,3 +73,7 @@ Migration 139 adds an isolated event history. From a verified sample receipt the
 Only the disposable CI script consumes a signed, independently verified fictional Flutterwave invoice receipt after checking the ordinary webhook made no clinical changes. It binds a generated patient, invoice and cashier before checkout. It exercises the existing bank transfer collection path as a test stand-in with the TEST receipt as its unique reference. The deployed API has no such consumer. A real integration needs durable order binding, dedicated provider provenance, a retryable posting and queue workflow, return handling and independently authorized access. Never classify an unknown payment rail as a bank transfer in production.
 
 Separate cashier HTTP cases cover the queue release flag and pending HMO liability. The settlement comparator checks a single NGN statement entry against hospital, connection, transaction, fees and returns. It has no provider feed or write privileges. Setup now checks for a changed role or password after confirmation. Independent MFA enrollment and verification remain open.
+
+### Later on 26 Dec — backend callback rehearsal
+
+The callback now runs the disposable consumer itself. Only CI installs cloud/tests/merchant-posting.sql. The order stores the cashier, patient and invoice before checkout. A verified callback posts a PAYMENT_LINK receipt, releases the sample bill on full payment and ignores replay. See PAYMENT_SECURITY_REVIEW.md for the MFA requirement and remaining deployment limits.

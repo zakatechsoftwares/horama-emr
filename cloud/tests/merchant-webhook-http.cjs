@@ -159,7 +159,7 @@ global.fetch=async(url,opts)=>{
   console.log("PASS actual raw HTTP + restricted database: three fictional providers, tenant isolation, duplicate/amount/ID/revocation checks, no clinical ledger changes");
   // Disposable-only consumer. Keep the normal webhook's no-clinical-write invariant above.
   process.env.CLOUD_MERCHANT_TEST_WEBHOOKS="on";
-  const {recordCloudInvoiceCollection}=require(root+"services/cloudInvoiceCollection");
+  process.env.CLOUD_TEST_INVOICE_POSTING="on";
   const cashier=randomUUID(),patientId=randomUUID(),invoiceId=randomUUID();
   await runInHospital(hA,async()=>{
     await prisma.user.create({data:{id:cashier,staffId:cashier,email:cashier+"@example.test",
@@ -170,35 +170,28 @@ global.fetch=async(url,opts)=>{
       netAmount:"246.90",balanceDue:"246.90",paymentType:"OUT_OF_POCKET",status:"ISSUED"}});
   });
   // Bind before checkout. No patient, invoice or cashier data comes from the callback.
-  const bind=async(tx,amount=12345)=>Object.freeze({tx,id:await intent(f,"INVOICE",tx,amount),invoiceId,patientId,cashier});
-  const post=order=>runInHospital(hA,async()=>{
-    const [receipt]=await prisma.$queryRaw`SELECT r.receipt_no,r.amount_kobo
-      FROM cloud_core.horama_merchant_sandbox_receipts r
-      JOIN cloud_core.horama_merchant_sandbox_intents i ON i.hospital_id=r.hospital_id AND i.id=r.intent_id
-      JOIN cloud_emr.invoices b ON b.hospital_id=i.hospital_id AND b.id=${order.invoiceId} AND b."patientId"=${order.patientId}
-      WHERE i.id=${order.id}::uuid AND i.purpose='INVOICE' AND i.status='VERIFIED'
-      AND i.provider='FLUTTERWAVE' AND r.transaction_id=${String(order.tx)} AND r.amount_kobo=12345
-      AND r.verification_source='WEBHOOK' AND NOT EXISTS (SELECT FROM cloud_core.horama_sandbox_events e
-        WHERE e.hospital_id=r.hospital_id AND e.intent_id=r.intent_id AND e.kind IN ('REFUNDED','REVERSED'))`;
-    if(!receipt)return null;
-    return recordCloudInvoiceCollection({invoiceId:order.invoiceId,amount:(receipt.amount_kobo/100).toFixed(2),
-      method:"BANK_TRANSFER",reference:receipt.receipt_no,notes:"Disposable CI only"},order.cashier);
-  });
+  const bind=async(tx,amount=12345)=>{
+    const id=await intent(f,"INVOICE",tx,amount);
+    await runInHospital(hA,()=>prisma.$executeRaw`INSERT INTO cloud_core.ci_invoice_orders
+      (intent_id,invoice_id,patient_id,cashier_id) VALUES(${id}::uuid,${invoiceId},${patientId},${cashier})`);
+    return {id,tx};
+  };
   const deliver=async order=>{
     assert.equal(await send(f,event("FLUTTERWAVE",order.id,order.tx)),200);
-    return post(order);
+    return runInHospital(hA,()=>prisma.invoice.findUniqueOrThrow({where:{id:invoiceId},include:{payments:true}}));
   };
-  assert.equal(await deliver(await bind(701,12344)),null);
+  assert.equal((await deliver(await bind(701,12344))).payments.length,0);
   const first=await bind(702);
-  assert.equal(await post(first),null);
   const partial=await deliver(first);
-  assert.equal(partial.newBalance,123.45);
-  assert.equal(partial.fullyPaid,false);
-  await assert.rejects(deliver(first),{status:409});
+  assert.equal(partial.balanceDue.toFixed(2),"123.45");
+  assert.equal(partial.isClearedToQueue,false);
+  assert.equal((await deliver(first)).payments.length,1);
   const final=await deliver(await bind(703));
-  assert.equal(final.fullyPaid,true);
-  assert.equal(final.newBalance,0);
-  assert.notEqual(final.receiptNo,partial.receiptNo);
+  assert.equal(final.isClearedToQueue,true);
+  assert.equal(final.balanceDue.toFixed(2),"0.00");
+  assert.equal(final.payments.length,2);
+  assert(final.payments.every(p=>p.method==="PAYMENT_LINK"));
+  assert.notEqual(final.payments[0].receiptNo,final.payments[1].receiptNo);
   await runInHospital(hA,async()=>{
     const bill=await prisma.invoice.findUniqueOrThrow({where:{id:invoiceId},include:{payments:true}});
     assert.equal(bill.status,"PAID");

@@ -10,7 +10,7 @@ export async function activeCashier(tx:Prisma.TransactionClient,actor:string) {
     SELECT "isActive" AS active,role::text FROM cloud_emr.users WHERE id=${actor} FOR SHARE`;
   if(!staff?.active||staff.role!=="CASHIER")throw new CollectionError(403,"Active cashier required");
 }
-export async function reserveCollectionReference(tx:Prisma.TransactionClient,entry:{reference:string;targetKind:"INVOICE"|"FAMILY"|"WALLET"|"WALLET_REFUND";targetId:string;method:IncomingMethod;amount:string;actor:string}) {
+export async function reserveCollectionReference(tx:Prisma.TransactionClient,entry:{reference:string;targetKind:"INVOICE"|"FAMILY"|"WALLET"|"WALLET_REFUND";targetId:string;method:IncomingMethod|"PAYMENT_LINK";amount:string;actor:string}) {
   const hospital=currentHospital();
   if(!hospital)throw new CollectionError(403,"Hospital context required");
   // A single atomic tenant-wide reservation across all three incoming ledgers, even across replicas.
