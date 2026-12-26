@@ -88,3 +88,5 @@ All four are SANDBOX_ONLY. No configuration enables live use. Require independen
 | Flutterwave | Test prefix only. A general secret may authorize transfers. |
 | Monnify | Sandbox host only. The API pair may authorize disbursements. |
 | Moniepoint POS | Introspection must return a single sandbox business with transaction read access only. Terminal operations are disabled. Ongoing proof is unavailable. |
+
+H1 settlement follow-up. Pilot finance can now check an original Paystack test settlement ID against the provider settlement list and its transaction report. Only an exact successful single-transaction NGN batch in the latest 100 reports, with matching reference, ID, gross, fees and net, can produce “Provider verified”. Returns pending or already approved prevent a new original settlement match. The report survives subsequent returns as historical evidence. Typed comparisons have no authority. Multi-item batches, adjustments, returned funds and provider response shapes still require independent validation.

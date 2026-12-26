@@ -8,11 +8,11 @@ import {useAuthStore} from "@/store/authStore";
 type Entry={kind:string;revision:number;at:string;returned:number;details:{
   amount?:number;reason?:string;transactionId?:string;grossKobo?:number;feeKobo?:number;expectedFeeKobo?:number;netKobo?:number;refundKobo?:number
 }};
-type Order={returns:{refund:string;amount:number;approved:boolean|null;credit:string|null}[];source:string|null;creator:string|null;id:string;invoice:string;reference:string;receipt:string|null;provider:string;transaction:string|null;
+type Order={statement?:{id:string;fee:number;net:number};returns:{refund:string;amount:number;approved:boolean|null;credit:string|null}[];source:string|null;creator:string|null;id:string;invoice:string;reference:string;receipt:string|null;provider:string;transaction:string|null;
   created:string;gross:number;status:string;resolution:string|null;held:boolean;reason:string|null;history:Entry[]};
 const money=(n=0)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN"}).format(n/100);
 const endpoint="/payments/pilot-finance";
-const status=(o:Order)=>o.returns?.some(r=>r.approved)?"Returned":o.resolution?(o.resolution==="CANCELLED"&&o.status==="VERIFIED"?"Review":"Closed"):o.held||o.status==="REVIEW"||(!o.receipt&&o.status==="VERIFIED")?"Review":
+const status=(o:Order)=>o.returns?.some(r=>r.approved)?"Returned":o.statement?"Provider verified":o.resolution?(o.resolution==="CANCELLED"&&o.status==="VERIFIED"?"Review":"Closed"):o.held||o.status==="REVIEW"||(!o.receipt&&o.status==="VERIFIED")?"Review":
   !o.receipt?"Pending":o.history[0]?.kind==="MATCH"?"Matched":o.history[0]?.kind==="REVIEW"?"Review":"Awaiting statement";
 const fields=[["gross","Gross"],["expectedFee","Expected fee"],["fee","Statement fee"],["returned","Total returned"],["net","Net settlement"]];
 function kobo(raw:FormDataEntryValue|null){
@@ -55,11 +55,11 @@ export default function PilotFinance(){
   if(query.isError)return <p role="alert">Test reconciliation unavailable. Check pilot access.</p>;
   if(query.isLoading)return <p>Loading test orders…</p>;
   return <section style={{display:"grid",gap:16,marginTop:16}}>
-    <p>Latest 100 pilot orders · Manual NGN statement checks. Simulations leave patient bills and provider funds unchanged.</p>
+    <p>Latest 100 pilot orders · Manual NGN matches are simulations. Only “Provider verified” uses settlement data from Paystack. Simulations leave patient bills and provider funds unchanged.</p>
     <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
       <input className="form-control" style={{maxWidth:340}} aria-label="Search test orders" placeholder="Invoice, provider, receipt or transaction" value={search} onChange={e=>setSearch(e.target.value)}/>
       <select className="form-control" style={{maxWidth:220}} aria-label="Reconciliation status" value={filter} onChange={e=>setFilter(e.target.value)}>
-        {["All","Pending","Awaiting statement","Matched","Review","Closed","Returned"].map(s=><option key={s}>{s}</option>)}
+        {["All","Pending","Awaiting statement","Matched","Review","Closed","Returned","Provider verified"].map(s=><option key={s}>{s}</option>)}
       </select>
       <button className="btn btn-secondary" onClick={()=>void query.refetch()}>Refresh</button>
     </div>
@@ -75,6 +75,20 @@ export default function PilotFinance(){
       <strong>{order.invoice} · {money(order.gross)} · {status(order)}</strong>
       <p>{order.reference} · {order.receipt||"No posted receipt"}</p>
       {order.source==="PROVIDER_WEBHOOK"&&<p>Confirmed by {order.provider} · Transaction {order.transaction} · Link created by staff ID {order.creator}</p>}
+      {order.statement?<p>Original Paystack settlement {order.statement.id} · Fee {money(order.statement.fee)} · Net {money(order.statement.net)}</p>:
+        order.provider==="PAYSTACK"&&order.receipt&&!order.returns.some(r=>r.approved!==false)&&
+        <form key={"statement"+order.id} onSubmit={async e=>{
+          e.preventDefault();
+          const data=new FormData(e.currentTarget);
+          setBusy(true);
+          try{
+            await api.post(endpoint+"/"+order.id+"/statement",{sandboxOnly:true,settlementId:data.get("batch")});
+            setMessage("Single-payment settlement confirmed by Paystack.");await query.refetch();
+          }catch{setMessage("Settlement unconfirmed. Review the provider statement.");}finally{setBusy(false);}
+        }}>
+          <label>Paystack test settlement ID<input name="batch" required pattern="[1-9][0-9]{0,29}"/></label>
+          <button disabled={busy}>Check provider report</button>
+        </form>}
       {order.returns?.map((r,i)=><p key={i}>Paystack refund {r.refund} · {money(r.amount)} · {r.credit||(r.approved===false?"Rejected":"Awaiting approval")}</p>)}
       {order.provider==="PAYSTACK"&&order.status==="VERIFIED"&&(order.receipt||order.resolution==="CANCELLED")&&
         <form key={order.id} onSubmit={async e=>{

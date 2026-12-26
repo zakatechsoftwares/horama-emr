@@ -176,3 +176,21 @@ export async function verifyPaystackRefund(secret:string,id:string,transaction:s
     !validId(r.id)||String(r.id)!==id||!validId(original)||String(original)!==transaction||r.amount!==amount)return reject();
   return true;
 }
+
+// Strict single-transaction report. Larger batches need their own allocation rules.
+export async function paystackSettlement(secret:string,id:string,transaction:string,reference:string,gross:number,request=fetch){
+  if(!/^[1-9][0-9]{0,29}$/.test(id))return reject();
+  const reports=await requestJson(request,"https://api.paystack.co/settlement?status=success&perPage=100",await paystackAuth(secret,request));
+  if(reports?.status!==true||!Array.isArray(reports.data))return reject();
+  const matches=reports.data.filter((s:any)=>validId(s?.id)&&String(s.id)===id);
+  const [s]=matches;
+  if(matches.length!==1||s.domain!=="test"||s.status!=="success"||s.currency!=="NGN"||
+    s.total_processed!==gross||s.total_processed_count!==1||!Number.isSafeInteger(s.total_fees)||s.total_fees<0||
+    s.total_fees>gross||s.total_amount!==gross-s.total_fees)return reject();
+  const result=await requestJson(request,"https://api.paystack.co/settlement/"+id+"/transactions",await paystackAuth(secret,request));
+  if(result?.status!==true||result.meta?.total!==1||!Array.isArray(result.data)||result.data.length!==1)return reject();
+  const [t]=result.data;
+  if(!validId(t?.id)||String(t.id)!==transaction||t.reference!==reference||t.currency!=="NGN"||
+    t.domain!=="test"||t.status!=="success"||t.amount!==gross||t.fees!==s.total_fees)return reject();
+  return {settlementId:id,grossKobo:gross,feeKobo:t.fees as number,netKobo:s.total_amount as number};
+}

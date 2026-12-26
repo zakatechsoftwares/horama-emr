@@ -27,7 +27,8 @@ router.get("/",async(req:AuthRequest,res)=>{
   try{
     const rows=await prisma.$transaction(async tx=>{
       await guard(tx,req.user!.id);
-      return tx.$queryRaw`SELECT o.intent_id AS id,i.provider,i.reference,i.status,i.amount_kobo AS gross,
+      return tx.$queryRaw`SELECT (SELECT jsonb_build_object('id',s.settlement_id,'fee',s.fee_kobo,'net',s.net_kobo)
+        FROM cloud_core.provider_statements s WHERE s.intent_id=o.intent_id) AS statement,o.intent_id AS id,i.provider,i.reference,i.status,i.amount_kobo AS gross,
         i.created_at AS created,b."invoiceNo" AS invoice,r.transaction_id AS transaction,
         p."receiptNo" AS receipt,COALESCE((SELECT jsonb_agg(jsonb_build_object('refund',q.refund_id,'amount',q.amount_kobo,
           'approved',d.approved,'credit',d.credit_receipt) ORDER BY q.created_at DESC)
@@ -47,6 +48,16 @@ router.get("/",async(req:AuthRequest,res)=>{
     });
     return res.json({rows});
   }catch(e){return res.status(e instanceof CollectionError?e.status:503).json({error:"Pilot finance unavailable"});}
+});
+
+router.post("/:id/statement",async(req:AuthRequest,res)=>{
+  res.set("Cache-Control","no-store");
+  const id=req.params.id;
+  if(!isUuid(id)||req.body?.sandboxOnly!==true||typeof req.body.settlementId!=="string")return res.sendStatus(400);
+  try{
+    const {checkSettlement}=await import("../services/cloudMerchantReturns");
+    return res.json(await checkSettlement(id,req.user!.id,req.body.settlementId,guard));
+  }catch{return res.status(409).json({error:"Paystack statement not confirmed. Review the provider report."});}
 });
 
 router.post("/:id/returns",async(req:AuthRequest,res)=>{

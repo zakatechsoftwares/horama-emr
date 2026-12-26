@@ -19,6 +19,7 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
     });
 
     if (!payment) return null;
+    const credit=payment.method==="PAYMENT_LINK"&&Number(payment.amount)<0;
 
     const hospitalName = settings?.HOSPITAL_NAME || defaultHospitalName();
     const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
@@ -38,7 +39,7 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
             </div>
           </div>
           <div style={{ textAlign: "right" }}>
-            <h2 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700, color: "#333", textTransform: "uppercase", letterSpacing: 1 }}>Payment Receipt</h2>
+            <h2 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700, color: "#333", textTransform: "uppercase", letterSpacing: 1 }}>{credit?"Credit Receipt":"Payment Receipt"}</h2>
             <div style={{ fontSize: "1rem", fontWeight: 600, marginTop: 8 }}>#{payment.receiptNo}</div>
             <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Date: {new Date(payment.paidAt).toLocaleDateString("en-GB")} {new Date(payment.paidAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</div>
             <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Status: <span style={{ fontWeight: "bold", color: "#059669" }}>SUCCESSFUL</span></div>
@@ -147,7 +148,7 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
           </div>
 
           <div style={{ padding: "20px 24px", background: "#f0fdf4", border: "2px solid #16a34a", borderRadius: 8, textAlign: "center" }}>
-            <div style={{ fontSize: "0.85rem", color: "#15803d", marginBottom: 6, textTransform: "uppercase", fontWeight: 800, letterSpacing: 1 }}>Amount Paid (This Receipt)</div>
+            <div style={{ fontSize: "0.85rem", color: "#15803d", marginBottom: 6, textTransform: "uppercase", fontWeight: 800, letterSpacing: 1 }}>{credit?"Payment reversed":"Amount Paid (This Receipt)"}</div>
             <div style={{ fontSize: "2.2rem", fontWeight: 900, color: "#166534" }}>
               ₦{Number(payment.amount).toLocaleString("en-NG", { minimumFractionDigits: 2 })}
             </div>
@@ -174,7 +175,7 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
 
         {/* Footer */}
         <div style={{ marginTop: 40, display: "flex", justifyContent: "center", alignItems: "center", gap: 16, borderTop: "1px solid #eee", paddingTop: 16 }}>
-          {payment.method==="PAYMENT_LINK"&&Number(payment.amount)<0&&<p>Credit receipt · {payment.notes}</p>}
+          {credit&&<p>{payment.notes}</p>}
           <VerificationQR type="RECEIPT" id={payment.id} />
           <div style={{ fontSize: "0.8rem", color: "#64748b", textAlign: "center" }}>
             <p style={{ margin: 0 }}>Thank you for choosing {defaultHospitalName()}.</p>
