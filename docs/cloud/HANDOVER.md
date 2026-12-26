@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 20:00 WAT — Codex, draft #92 H3 H1 — rehearse owner rotation and use a fresh return test endpoint
+
+e8edfb36 on the payment branch. Local disposable PostgreSQL 18 provision, rotate, retire, decrypt, revoke and audit passed. The prior H1 fixture tried to reuse an endpoint after revocation. The fresh callback now uses a new endpoint ID. Draft only. No deployment. CI pending.
+
 ## 26 Dec 2026, 19:58 WAT — Codex, draft #92 L9 L10 L11 L13 — resolve late payments and harden pilot controls
 
 4e1a0fcf on the payment branch. Recheck append-only late receipt linking under 151, original cancellation preserved, provider print attribution, explicit 146 and 148 guards, IPv6 /64 and oldest bucket eviction. 44 unit checks passed. Draft only. No deployment. CI pending.
