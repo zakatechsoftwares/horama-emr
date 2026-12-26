@@ -314,6 +314,7 @@ global.fetch=async(url,opts)=>{
   assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:changedBill}})),0);
   // H1. Signed Paystack collection, separate request and approval, one compensating payment.
   const returnBill=randomUUID(),requester=randomUUID(),returnIntent=await intent(a,"INVOICE",900);
+  a.endpoint=randomUUID(); // A revoked endpoint stays unavailable, including in the local negative cache.
   await runInHospital(hA,async()=>{
     const encrypted=encryptMerchantSecret(key,hA,a.provider,a.secret,"webhook");
     await prisma.$executeRaw`UPDATE cloud_core.horama_merchant_connections SET webhook_endpoint_id=${a.endpoint}::uuid,
