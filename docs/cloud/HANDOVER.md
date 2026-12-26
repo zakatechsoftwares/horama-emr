@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 15:11 WAT — Codex, draft #92 browser follow-up
+
+Run 51958663818 passed database tests then timed out selecting the accountant action. 75c6da77 adds an explicit accessible name and matches by role. Retesting.
+
 ## 26 Dec 2026, 15:06 WAT — Codex, draft #92 return checks
 
 b5dc28d4 adds isolated full reversal and replay tests plus the accountant checklist in PAYMENT_PILOT.md. No real refunds or changes to clinical balances.
