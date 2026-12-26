@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 18:24 WAT — Codex, draft #92 M1a checks passed
+
+Draft #92 b403e753 [CI 51981158750](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51981158750) passed all four jobs. Local tests 41/41. Simulated Railway ingress and shared limiter tests confirm spoofed forwarding chains cannot reset the budget and a second address can deliver behind the same proxy. Verify X-Real-IP overwrite at the actual pilot edge before use. No deployment. Live NO GO.
+
 ## 26 Dec 2026, 18:16 WAT — Codex, draft #92 M1a — isolated pilot candidate
 
 Included b403e753 in the isolated infrastructure branch at 00730fba and updated its edge verification instructions. No Railway service or database changes.
