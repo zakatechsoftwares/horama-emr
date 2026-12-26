@@ -1,7 +1,7 @@
 // Offline owner tool. Use a dedicated operator login via libpq settings and a protected pipe for enrollment.
 const {readFileSync}=require("node:fs"),{createHash}=require("node:crypto");
 async function maintain(db,action,hospital,actor,seed){
- const {factorKey,merchantEncryptionKey,encryptMerchantSecret:seal,decryptMerchantSecret:open}=require("../packages/emr-backend/src/services/cloudMerchantCredentials");
+ const {factorKey,merchantEncryptionKey,encryptMerchantSecret:seal,decryptMerchantSecret:open}=require("../packages/emr-backend/src/services/cloudMerchantCredentials.ts");
  if(!/^[a-f0-9-]{36}$/.test(hospital)||!actor)throw Error();
  const args=[hospital,actor];
  if(action==="provision"){

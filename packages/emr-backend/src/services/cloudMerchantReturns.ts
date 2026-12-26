@@ -4,15 +4,15 @@ import prisma from "../lib/prisma";
 import {currentHospital} from "../lib/tenant";
 import {pilotScope} from "./cloudPilotScope";
 import {decryptMerchantSecret,merchantEncryptionKey} from "./cloudMerchantCredentials";
-import {verifyPaystackRefund} from "./cloudMerchantCheckout";
+import {paystackSettlement,verifyPaystackRefund} from "./cloudMerchantCheckout";
 import {sandboxReady} from "./cloudMerchantReconciliation";
 
 type Tx=Prisma.TransactionClient;
 type Pending={id:string;intent_id:string;requester:string;refund_id:string;amount_kobo:number;kind:string};
-type Book={invoice_id:string;payment_id:string|null;gross:number;tid:string;cipher:string;original:string;version:string};
+type Book={reference:string;invoice_id:string;payment_id:string|null;gross:number;tid:string;cipher:string;original:string;version:string};
 async function book(tx:Tx,intent:string){
   if(!sandboxReady()||!await pilotScope(tx))throw Error();
-  const [row]=await tx.$queryRaw<Book[]>`SELECT o.invoice_id,o.payment_id,r.amount_kobo AS gross,r.transaction_id AS tid,
+  const [row]=await tx.$queryRaw<Book[]>`SELECT i.reference,o.invoice_id,o.payment_id,r.amount_kobo AS gross,r.transaction_id AS tid,
     c.encrypted_credential AS cipher,c.connection_version::text AS version,r.receipt_no AS original
     FROM cloud_core.horama_pilot_orders o
     JOIN cloud_core.horama_merchant_sandbox_intents i ON i.id=o.intent_id AND i.hospital_id=o.hospital_id
@@ -33,7 +33,10 @@ export async function requestReturn(tx:Tx,intent:string,actor:string,kind:string
   if(!["REFUND","REVERSAL"].includes(kind)||typeof refund!=="string"||!/^[1-9][0-9]{0,29}$/.test(refund)||
     !Number.isSafeInteger(amount)||amount<=0)throw Error();
   const row=await book(tx,intent);
-  if(amount>row.gross||((kind==="REVERSAL"||!row.payment_id)&&amount!==row.gross))throw Error();
+  const [balance]=await tx.$queryRaw<{reserved:number}[]>`SELECT COALESCE(sum(r.amount_kobo),0)::int AS reserved
+    FROM cloud_core.return_requests r LEFT JOIN cloud_core.return_decisions d ON d.request_id=r.id
+    WHERE r.intent_id=${intent}::uuid AND d.approved IS DISTINCT FROM false`;
+  if(amount+balance.reserved>row.gross||((kind==="REVERSAL"||!row.payment_id)&&amount!==row.gross))throw Error();
   const [created]=await tx.$queryRaw<{id:string}[]>`INSERT INTO cloud_core.return_requests(intent_id,requester,kind,refund_id,amount_kobo)
     VALUES(${intent}::uuid,${actor},${kind},${refund},${amount}) RETURNING id`;
   return created;
@@ -86,5 +89,28 @@ export async function decideReturn(id:string,actor:string,approve:boolean,confir
         receiptNo:receipt,reference:"RETURN-"+q.refund_id,processedById:actor,notes:q.kind+" against "+row.original}});
     }
     return {approved:true,receipt};
+  });
+}
+
+export async function checkSettlement(intent:string,actor:string,settlement:string,guard:(tx:Tx,actor:string)=>Promise<void>){
+  const load=async(tx:Tx)=>{
+    await guard(tx,actor);
+    const row=await book(tx,intent);
+    if(!row.payment_id||(await tx.$queryRaw<unknown[]>`SELECT FROM cloud_core.return_requests r
+      LEFT JOIN cloud_core.return_decisions d ON d.request_id=r.id
+      WHERE r.intent_id=${intent}::uuid AND d.approved IS DISTINCT FROM false`).length)throw Error();
+    return row;
+  };
+  const before=await prisma.$transaction(load);
+  const key=merchantEncryptionKey();
+  if(!key)throw Error();
+  const secret=decryptMerchantSecret(key,currentHospital()!,"PAYSTACK",before.cipher);
+  const report=await paystackSettlement(secret,settlement,before.tid,before.reference,before.gross);
+  return prisma.$transaction(async tx=>{
+    const now=await load(tx);
+    if(before.version!==now.version||before.cipher!==now.cipher||before.tid!==now.tid)throw Error();
+    await tx.$executeRaw`INSERT INTO cloud_core.provider_statements(intent_id,actor_id,settlement_id,fee_kobo,net_kobo)
+      VALUES(${intent}::uuid,${actor},${settlement},${report.feeKobo},${report.netKobo})`;
+    return report;
   });
 }

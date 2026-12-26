@@ -104,3 +104,15 @@ test("H1 exact processed test refund only",async()=>{
  assert.equal(await check({}),true);
  for(const invalid of [{domain:"live"},{status:"pending"},{amount:12346},{id:78},{transaction:91},{currency:"USD"}])await assert.rejects(check(invalid));
 });
+
+import {paystackSettlement} from "../../packages/emr-backend/src/services/cloudMerchantCheckout.ts";
+test("H1 settlement requires the provider batch and an exact transaction report",async()=>{
+ const common={currency:"NGN",domain:"test",status:"success"};
+ const check=(batch={},item={})=>paystackSettlement(paystackCredential,"11","90",reference,12345,payloads([
+   paystackProof,{status:true,data:[{...common,id:11,total_processed:12345,total_processed_count:1,total_amount:12245,total_fees:100,...batch}]},
+   paystackProof,{status:true,meta:{total:1},data:[{...common,id:90,reference,amount:12345,fees:100,...item}]}
+ ]));
+ assert.equal((await check()).netKobo,12245);
+ for(const change of [{domain:"live"},{total_amount:0},{total_processed_count:2}])await assert.rejects(check(change));
+ for(const change of [{reference:"other"},{id:91},{fees:99}])await assert.rejects(check({},change));
+});

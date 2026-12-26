@@ -78,4 +78,18 @@ CREATE POLICY late_scope ON cloud_core.late_payment_links TO zak_horama_api
  USING(hospital_id=cloud_core.context_hospital()) WITH CHECK(hospital_id=cloud_core.context_hospital());
 REVOKE ALL ON cloud_core.late_payment_links FROM PUBLIC,zak_horama_api;
 GRANT SELECT,INSERT ON cloud_core.late_payment_links TO zak_horama_api;
+CREATE TABLE cloud_core.provider_statements(
+ hospital_id uuid NOT NULL DEFAULT cloud_core.context_hospital(), intent_id uuid NOT NULL,
+ actor_id text NOT NULL, settlement_id text NOT NULL, checked_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ fee_kobo integer NOT NULL CHECK(fee_kobo>=0), net_kobo integer NOT NULL CHECK(net_kobo>=0),
+ PRIMARY KEY(hospital_id,intent_id), UNIQUE(hospital_id,settlement_id),
+ FOREIGN KEY(hospital_id,intent_id) REFERENCES cloud_core.horama_pilot_orders(hospital_id,intent_id),
+ FOREIGN KEY(hospital_id,actor_id) REFERENCES cloud_emr.users(hospital_id,id)
+);
+ALTER TABLE cloud_core.provider_statements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE cloud_core.provider_statements FORCE ROW LEVEL SECURITY;
+CREATE POLICY statement_scope ON cloud_core.provider_statements TO zak_horama_api
+ USING(hospital_id=cloud_core.context_hospital()) WITH CHECK(hospital_id=cloud_core.context_hospital());
+REVOKE ALL ON cloud_core.provider_statements FROM PUBLIC,zak_horama_api;
+GRANT SELECT,INSERT ON cloud_core.provider_statements TO zak_horama_api;
 COMMIT;

@@ -101,6 +101,18 @@ global.fetch=async(url,opts)=>{
    mockResults.set(body.tx_ref,{provider:"FLUTTERWAVE",tx:703+checkoutRefs.length,actualAmount:12345});
    return response({status:"success",data:{link:"https://checkout.flutterwave.com/test/fictional"}});
  }
+ if(u.hostname==="api.paystack.co"&&u.pathname==="/settlement"){
+   assert.equal(opts.method,"GET");
+   return response({status:true,data:[{id:81,status:"success",domain:"test",currency:"NGN",total_processed_count:1,
+     total_processed:12345,total_fees:125,total_amount:12220}]});
+ }
+ if(u.hostname==="api.paystack.co"&&u.pathname==="/settlement/81/transactions"){
+   const [reference]=[...mockResults].find(([,r])=>r.tx===900);
+   return response({status:true,meta:{total:1},data:[{id:900,status:"success",domain:"test",currency:"NGN",reference,fees:125,amount:12345}]});
+ }
+ if(u.hostname==="api.paystack.co"&&u.pathname==="/refund/903"){
+   return response({status:true,data:{domain:"test",id:903,transaction:902,status:"processed",amount:12345,currency:"NGN"}});
+ }
  if(u.hostname==="api.paystack.co"&&u.pathname==="/refund/901"){
    assert.equal(opts.method,"GET");
    return response({status:true,data:{domain:"test",id:901,transaction:900,status:"processed",amount:12345,currency:"NGN"}});
@@ -314,6 +326,7 @@ global.fetch=async(url,opts)=>{
   assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:changedBill}})),0);
   // H1. Signed Paystack collection, separate request and approval, one compensating payment.
   const returnBill=randomUUID(),requester=randomUUID(),returnIntent=await intent(a,"INVOICE",900);
+  a.endpoint=randomUUID(); // A revoked endpoint stays unavailable, including in the local negative cache.
   await runInHospital(hA,async()=>{
     const encrypted=encryptMerchantSecret(key,hA,a.provider,a.secret,"webhook");
     await prisma.$executeRaw`UPDATE cloud_core.horama_merchant_connections SET webhook_endpoint_id=${a.endpoint}::uuid,
@@ -328,6 +341,8 @@ global.fetch=async(url,opts)=>{
   assert.equal(await send(a,event("PAYSTACK",returnIntent,900)),200);
   await runInHospital(hA,async()=>{
     const {requestReturn,decideReturn}=require(root+"services/cloudMerchantReturns");
+    const {checkSettlement}=require(root+"services/cloudMerchantReturns");
+    assert.equal((await checkSettlement(returnIntent,requester,"81",async()=>{})).netKobo,12220);
     const q=await prisma.$transaction(tx=>requestReturn(tx,returnIntent,requester,"REVERSAL","901",12345));
     const approve=who=>decideReturn(q.id,who,true,async()=>{});
     await assert.rejects(approve(requester));
@@ -340,6 +355,19 @@ global.fetch=async(url,opts)=>{
     assert.equal(bill.isClearedToQueue,false);
     assert.equal(bill.status,"ISSUED");
   });
+  // L9. A late signed receipt is refunded against the cancelled order only.
+  const lateIntent=await intent(a,"INVOICE",902);
+  await runInHospital(hA,()=>prisma.$executeRaw`INSERT INTO cloud_core.horama_pilot_orders
+    (intent_id,invoice_id,patient_id,cashier_id,expected_balance,resolution,resolved_by,resolved_at)
+    VALUES(${lateIntent}::uuid,${returnBill},${patientId},${cashier},123.45,'CANCELLED',${actor},now())`);
+  const snapshot=await clinicalSnapshot(hA);
+  assert.equal(await send(a,event("PAYSTACK",lateIntent,902)),200);
+  await runInHospital(hA,async()=>{
+    const {requestReturn,decideReturn}=require(root+"services/cloudMerchantReturns");
+    const q=await prisma.$transaction(tx=>requestReturn(tx,lateIntent,requester,"REFUND","903",12345));
+    assert.equal((await decideReturn(q.id,actor,true,async()=>{})).approved,true);
+  });
+  assert.deepEqual(await clinicalSnapshot(hA),snapshot);
   // Exercise both budgets after the functional checks. No additional provider call.
   const initialCalls=providerCalls,unknown={...f,endpoint:randomUUID()};
   // M1a: all requests use the same socket peer. Railway supplies the true address.
