@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 17:30 WAT — Codex, draft #92 M1 — limit signed and unsigned webhook traffic before tenant lookup
+
+2a9f9bf4 on the payment branch. Migration 147 adds bounded shared IP and endpoint counters. Local caps, short negative cache and flood tests cover known and unknown endpoints. Draft only. No deployment. CI pending.
+
 ## 26 Dec 2026, 17:29 WAT — Codex, draft #92 H2 — persist verified posting failures before acknowledging delivery
 
 aa05cdc7 on the payment branch. Added durable hold reasons on both screens and disposable inactive cashier, changed invoice and database rollback tests. Draft only. No deployment. CI pending.
