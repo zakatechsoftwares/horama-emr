@@ -92,3 +92,26 @@ test("Monnify rejects unpaid, foreign-reference, foreign-currency and failed res
  }
  await assert.rejects(proveSandboxConnection("MONNIFY",monnifyTest,reference,async()=>{throw Error(monnifyTest.secretKey)}),e=>!e.message.includes(monnifyTest.secretKey));
 });
+
+import {writeFileSync,rmSync,mkdtempSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {factorKey} from "../../packages/emr-backend/src/services/cloudMerchantCredentials.ts";
+test("H3 historical keys decrypt during rotation only and cannot double as factor keys",()=>{
+ const dir=mkdtempSync(tmpdir()+"/rotate-"),file=dir+"/ring",next=randomBytes(32);
+ const previous=process.env.CLOUD_MERCHANT_KEY_FILE,oldFactors=process.env.CLOUD_FACTOR_KEY_FILE;
+ try{
+  const old=encryptMerchantSecret(key,h1,"PAYSTACK",token);
+  assert.match(old,/^v2\.[a-f0-9]{24}\./);
+  process.env.CLOUD_MERCHANT_KEY_FILE=process.env.CLOUD_FACTOR_KEY_FILE=file;
+  writeFileSync(file,JSON.stringify([next,key].map(k=>k.toString("hex"))),{mode:0o600});
+  assert.throws(()=>factorKey());
+  const updated=encryptMerchantSecret(merchantEncryptionKey(),h1,"PAYSTACK",decryptMerchantSecret(next,h1,"PAYSTACK",old));
+  writeFileSync(file,JSON.stringify([next.toString("hex")]));
+  assert.throws(()=>decryptMerchantSecret(next,h1,"PAYSTACK",old));
+  assert.equal(decryptMerchantSecret(next,h1,"PAYSTACK",updated),token);
+ }finally{
+  if(previous)process.env.CLOUD_MERCHANT_KEY_FILE=previous;else delete process.env.CLOUD_MERCHANT_KEY_FILE;
+  if(oldFactors)process.env.CLOUD_FACTOR_KEY_FILE=oldFactors;else delete process.env.CLOUD_FACTOR_KEY_FILE;
+  rmSync(dir,{recursive:true});
+ }
+});

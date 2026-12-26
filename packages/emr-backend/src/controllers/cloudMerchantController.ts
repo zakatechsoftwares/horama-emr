@@ -1,5 +1,5 @@
 import {pilotScope} from "../services/cloudPilotScope";
-import { consumeMerchantCode,enrollmentState } from "../services/cloudMerchantMfa";
+import { consumeMerchantCode,enrollmentState,activeBinding } from "../services/cloudMerchantMfa";
 import { Router, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
 import { UserRole } from "@emr/shared";
@@ -58,17 +58,18 @@ async function reauthenticate(req: AuthRequest, res: Response, activate=false) {
   if(!await bcrypt.compare(password,reservation.staff.passwordHash)){
     res.status(403).json({error:"Administrator password confirmation failed"});return false;
   }
-  if(!await prisma.$transaction(async tx=>{
+  const binding=await prisma.$transaction(async tx=>{
     const current=await requireActiveMerchantAdmin(tx,id);
     if(current.passwordHash!==reservation.staff.passwordHash||current.role!==reservation.staff.role)return false;
-    return consumeMerchantCode(tx,hospitalId,id,req.body?.factor,activate);
-  })){
+    if(await consumeMerchantCode(tx,hospitalId,id,req.body?.factor,activate))return activeBinding(tx,hospitalId,id);
+  });
+  if(!binding){
     res.status(403).json({error:"A fresh administrator authenticator code is required. Contact the owner for enrollment."});return false;
   }
   // Hold a fresh row lock at commit and invalidate confirmation after a reset or role change.
   return async (tx:Prisma.TransactionClient)=>{
     const current=await requireActiveMerchantAdmin(tx,id);
-    if(current.passwordHash!==reservation.staff.passwordHash||current.role!==reservation.staff.role)
+    if(current.passwordHash!==reservation.staff.passwordHash||current.role!==reservation.staff.role||await activeBinding(tx,hospitalId,id)!==binding)
       throw new Error("Administrator authorization changed");
   };
 }
