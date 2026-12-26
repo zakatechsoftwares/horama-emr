@@ -1,4 +1,6 @@
 "use client";
+import {CLOUD} from "@/lib/hospital";
+import PilotFinance from "@/components/PilotFinance";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -38,6 +40,7 @@ function fmt(n: number) {
 }
 
 export default function AccountantPaymentsPage() {
+  const [pilot,setPilot]=useState(false);
   const today = new Date().toISOString().split("T")[0];
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
     .toISOString().split("T")[0];
@@ -70,12 +73,15 @@ export default function AccountantPaymentsPage() {
   const totalAmt = payments.reduce((s, p) => s + Number(p.amount), 0);
 
   const handleApply = () => { setApplied({ from, to, method, patient }); setPage(1); };
+  const showPilot=CLOUD&&process.env.NEXT_PUBLIC_CLOUD_PAYMENT_PILOT==="on";
+  if(showPilot&&pilot)return <><TopBar title="Test reconciliation" subtitle="Fictional payments only"/><div className="page-content"><button className="btn btn-secondary" onClick={()=>setPilot(false)}>Back to payments</button><PilotFinance/></div></>;
 
   return (
     <>
       <TopBar title="Payments" subtitle="All received payments — searchable and filterable" />
       <div className="page-content layout-full-height">
         <div className="sticky-stats-container">
+        {showPilot&&<button className="btn btn-secondary" onClick={()=>setPilot(true)}>Test reconciliation</button>}
         {/* Filters */}
         <div className="glass animate-fade-up" style={{ padding: "12px 16px", marginBottom: 12 }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 12 }}>
