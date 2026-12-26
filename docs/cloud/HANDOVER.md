@@ -4,6 +4,14 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 05:15 WAT — Claude, renewal email pilot: sending switched on
+
+- **Owner approved a one-hospital pilot.** I set `CLOUD_RENEWAL_EMAIL_MODE=send` on cloud-operator (staging). It redeployed and started cleanly.
+- **Still no emails can go out:** sends happen only for opted-in hospitals, and none are opted in yet.
+- **Owner's next step:** in the owner portal, opt in ONE fictional test hospital whose administrator email is a mailbox the owner can read. Use Hospital directory → Management → Renewal emails.
+- **When an email goes:** only at a current milestone (payment due within 7 days, due date, grace ending or ended, a suspension, or a payment recorded after opt-in).
+- **To stop the pilot:** remove `CLOUD_RENEWAL_EMAIL_MODE` from cloud-operator, or switch the hospital's opt-in off.
+
 ## 26 Dec 2026, 05:10 WAT — Claude, renewal reminders on Cloud staging (switched off)
 
 - **Rollout found partly done:** ChatGPT/Codex had already run the renewal-reminder migration on Cloud staging late on 25 Dec, without recording it. Init logs:
