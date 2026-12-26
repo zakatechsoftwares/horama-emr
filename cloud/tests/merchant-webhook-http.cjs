@@ -123,6 +123,15 @@ global.fetch=async(url,opts)=>{
   assert.equal((await record(hA,id)).verification_source,"WEBHOOK");
   assert.equal((await record(hA,id)).verified_by,null);
   assert.equal(await record(hB,id),undefined);
+  const simulate=kind=>runInHospital(hA,()=>prisma.$executeRaw`INSERT INTO cloud_core.horama_sandbox_events(intent_id,kind,actor_id)
+    VALUES(${id}::uuid,${kind},${actor}) ON CONFLICT DO NOTHING`);
+  assert.equal(await simulate("SETTLED"),1);
+  assert.equal(await simulate("SETTLED"),0);
+  const returns=await Promise.all([simulate("REFUNDED"),simulate("REVERSED")]);
+  assert.equal(returns[0]+returns[1],1);
+  const events=h=>runInHospital(h,()=>prisma.$queryRaw`SELECT kind FROM cloud_core.horama_sandbox_events WHERE intent_id=${id}::uuid`);
+  assert.equal((await events(hA)).length,2);
+  assert.equal((await events(hB)).length,0);
   const calls=providerCalls;assert.equal(await send(a,raw),200);assert.equal(providerCalls,calls);
   const fid=await intent(f,"FAMILY_DEPOSIT",200),fraw=event("FLUTTERWAVE",fid,200);
   assert.equal(await send(f,fraw),200);assert.equal((await record(hA,fid)).status,"VERIFIED");

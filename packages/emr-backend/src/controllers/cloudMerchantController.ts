@@ -71,13 +71,15 @@ router.get("/", async (_req, res) => {
 });
 type PublicIntent = {id:string; provider:OnlineProvider; purpose:PaymentPurpose; reference:string;
   amount_kobo:number; status:string; checkout_url:string|null; created_at:Date; receipt_no:string|null; verified_at:Date|null; verification_source:string|null;
-  connection_current:boolean};
+  events:string[];connection_current:boolean};
 
 async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
   const hospital=currentHospital()!;
   return prisma.$queryRaw<PublicIntent[]>`
     SELECT i.id::text,i.provider,i.purpose,i.reference,i.amount_kobo,i.status,
       CASE WHEN ${checkoutReady()} AND c.connection_version=i.connection_version AND i.status='PENDING' THEN i.checkout_url ELSE NULL END AS checkout_url,
+      ARRAY(SELECT e.kind FROM cloud_core.horama_sandbox_events e
+        WHERE e.hospital_id=i.hospital_id AND e.intent_id=i.id ORDER BY e.recorded_at) AS events,
       i.created_at,r.receipt_no,r.verified_at,r.verification_source,(c.connection_version IS NOT NULL AND c.connection_version=i.connection_version) AS connection_current
     FROM cloud_core.horama_merchant_sandbox_intents i
     LEFT JOIN cloud_core.horama_merchant_connections c ON c.hospital_id=i.hospital_id AND c.provider=i.provider
@@ -141,6 +143,33 @@ router.post("/sandbox/intents",async(req:AuthRequest,res)=>{
     }
     return replyIntent(res,intent.id);
   }catch{return res.status(503).json({error:"Sandbox request could not be confirmed. Check history before retrying."});}
+});
+// These events simulate full-value movements. No provider or clinical writes.
+router.post("/sandbox/intents/:id/simulate",async(req:AuthRequest,res)=>{
+  const {kind,sandboxOnly}=req.body||{};
+  const id=req.params.id;
+  if(!isUuid(id)||sandboxOnly!==true||!["SETTLED","REFUNDED","REVERSED"].includes(kind))
+    return res.status(400).json({error:"Invalid simulation"});
+  if(!checkoutReady())return res.status(503).json({error:"Sandbox disabled"});
+  try{
+    if(!await reauthenticate(req,res))return;
+    const actor=req.user!.id,hospital=currentHospital()!;
+    const ok=await prisma.$transaction(async tx=>{
+      await requireActiveMerchantAdmin(tx,actor);
+      const rows=await tx.$queryRaw<{id:string}[]>`SELECT id FROM cloud_core.horama_merchant_sandbox_intents
+        WHERE hospital_id=${hospital}::uuid AND id=${id}::uuid AND status='VERIFIED' FOR UPDATE`;
+      if(!rows.length)return false;
+      const events=await tx.$queryRaw<{kind:string}[]>`SELECT kind FROM cloud_core.horama_sandbox_events
+        WHERE hospital_id=${hospital}::uuid AND intent_id=${id}::uuid`;
+      if(events.some(e=>e.kind===kind))return true;
+      if(events.some(e=>e.kind!=="SETTLED"))return false;
+      await tx.$executeRaw`INSERT INTO cloud_core.horama_sandbox_events(intent_id,kind,actor_id)
+        VALUES(${id}::uuid,${kind},${actor})`;
+      return true;
+    });
+    if(!ok)return res.status(409).json({error:"Check the latest test receipt before simulating this action"});
+    return replyIntent(res,id);
+  }catch{return res.status(503).json({error:"Check test history before retrying"});}
 });
 router.post("/sandbox/intents/:id/check",async(req:AuthRequest,res)=>{
   const id=req.params.id;
