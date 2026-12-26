@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 17:29 WAT — Codex, draft #92 H2 — persist verified posting failures before acknowledging delivery
+
+aa05cdc7 on the payment branch. Added durable hold reasons on both screens and disposable inactive cashier, changed invoice and database rollback tests. Draft only. No deployment. CI pending.
+
 ## 26 Dec 2026, 17:26 WAT — Codex, draft #92 isolated pilot infrastructure rehearsal
 
 Setup [efb00279](https://github.com/zakatechsoftwares/horama-emr/tree/efb00279/cloud/payment-pilot) on codex/payment-pilot-infrastructure-20261226. Fresh local PostgreSQL 18 install and container verification passed with two fictional hospitals, scoped invoices, no unscoped rows and active RLS. Repeat install and wrong target rejected. Local server stopped. Private Railway project has no services pending cost approval. Claude review H2 and M1 remain open. No public endpoint, staging, Enterprise or PR #92 changes.
