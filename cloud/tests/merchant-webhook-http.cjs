@@ -157,5 +157,55 @@ global.fetch=async(url,opts)=>{
   assert.equal(await send(f,fraw),404);
   assert.deepEqual(await clinicalSnapshot(hA),beforeA);assert.deepEqual(await clinicalSnapshot(hB),beforeB);
   console.log("PASS actual raw HTTP + restricted database: three fictional providers, tenant isolation, duplicate/amount/ID/revocation checks, no clinical ledger changes");
+  // Disposable-only consumer. Keep the normal webhook's no-clinical-write invariant above.
+  process.env.CLOUD_MERCHANT_TEST_WEBHOOKS="on";
+  const {recordCloudInvoiceCollection}=require(root+"services/cloudInvoiceCollection");
+  const cashier=randomUUID(),patientId=randomUUID(),invoiceId=randomUUID();
+  await runInHospital(hA,async()=>{
+    await prisma.user.create({data:{id:cashier,staffId:cashier,email:cashier+"@example.test",
+      passwordHash:"DISABLED",firstName:"Fictional",lastName:"Cashier",role:"CASHIER",isActive:true}});
+    await prisma.patient.create({data:{id:patientId,hospitalNumber:"CI-"+patientId,firstName:"Fictional",
+      lastName:"Patient",paymentType:"OUT_OF_POCKET",registeredById:cashier}});
+    await prisma.invoice.create({data:{id:invoiceId,invoiceNo:"CI-"+invoiceId,patientId,totalAmount:"246.90",
+      netAmount:"246.90",balanceDue:"246.90",paymentType:"OUT_OF_POCKET",status:"ISSUED"}});
+  });
+  // Bind before checkout. No patient, invoice or cashier data comes from the callback.
+  const bind=async(tx,amount=12345)=>Object.freeze({tx,id:await intent(f,"INVOICE",tx,amount),invoiceId,patientId,cashier});
+  const post=order=>runInHospital(hA,async()=>{
+    const [receipt]=await prisma.$queryRaw`SELECT r.receipt_no,r.amount_kobo
+      FROM cloud_core.horama_merchant_sandbox_receipts r
+      JOIN cloud_core.horama_merchant_sandbox_intents i ON i.hospital_id=r.hospital_id AND i.id=r.intent_id
+      JOIN cloud_emr.invoices b ON b.hospital_id=i.hospital_id AND b.id=${order.invoiceId} AND b."patientId"=${order.patientId}
+      WHERE i.id=${order.id}::uuid AND i.purpose='INVOICE' AND i.status='VERIFIED'
+      AND i.provider='FLUTTERWAVE' AND r.transaction_id=${String(order.tx)} AND r.amount_kobo=12345
+      AND r.verification_source='WEBHOOK' AND NOT EXISTS (SELECT FROM cloud_core.horama_sandbox_events e
+        WHERE e.hospital_id=r.hospital_id AND e.intent_id=r.intent_id AND e.kind IN ('REFUNDED','REVERSED'))`;
+    if(!receipt)return null;
+    return recordCloudInvoiceCollection({invoiceId:order.invoiceId,amount:(receipt.amount_kobo/100).toFixed(2),
+      method:"BANK_TRANSFER",reference:receipt.receipt_no,notes:"Disposable CI only"},order.cashier);
+  });
+  const deliver=async order=>{
+    assert.equal(await send(f,event("FLUTTERWAVE",order.id,order.tx)),200);
+    return post(order);
+  };
+  assert.equal(await deliver(await bind(701,12344)),null);
+  const first=await bind(702);
+  assert.equal(await post(first),null);
+  const partial=await deliver(first);
+  assert.equal(partial.newBalance,123.45);
+  assert.equal(partial.fullyPaid,false);
+  await assert.rejects(deliver(first),{status:409});
+  const final=await deliver(await bind(703));
+  assert.equal(final.fullyPaid,true);
+  assert.equal(final.newBalance,0);
+  assert.notEqual(final.receiptNo,partial.receiptNo);
+  await runInHospital(hA,async()=>{
+    const bill=await prisma.invoice.findUniqueOrThrow({where:{id:invoiceId},include:{payments:true}});
+    assert.equal(bill.status,"PAID");
+    assert.equal(bill.payments.length,2);
+    assert.equal(bill.paidAmount.toFixed(2),"246.90");
+  });
+  assert.deepEqual(await clinicalSnapshot(hB),beforeB);
+  console.log("PASS disposable verified invoice posting, underpayment hold, replay and partial clearance");
  }finally{server.close();global.fetch=httpFetch;}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});
