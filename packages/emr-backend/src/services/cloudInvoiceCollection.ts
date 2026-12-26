@@ -1,3 +1,4 @@
+import {pilotScope} from "./cloudPilotScope";
 import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import prisma from "../lib/prisma";
@@ -14,7 +15,7 @@ export async function recordCloudInvoiceCollection(input:InvoiceInput,actor:stri
   return prisma.$transaction(tx=>collectInvoice(tx,input,actor),{timeout:15000});
 }
 
-async function collectInvoice(tx:Prisma.TransactionClient,input:InvoiceInput,actor:string,boundPatient?:string){
+async function collectInvoice(tx:Prisma.TransactionClient,input:InvoiceInput,actor:string,boundPatient?:string,expectedBalance?:string|null){
   const {invoiceId,method,reference,notes}=input;
   const providerPayment=boundPatient!==undefined&&method==="PAYMENT_LINK";
   const amount=collectionAmount(input.amount);
@@ -29,7 +30,7 @@ async function collectInvoice(tx:Prisma.TransactionClient,input:InvoiceInput,act
     const [locked]=await tx.$queryRaw<{id:string}[]>`SELECT id FROM cloud_emr.invoices WHERE id=${invoiceId} FOR UPDATE`;
     if(!locked)throw new CollectionError(404,"Invoice not found");
     const invoice=await tx.invoice.findUniqueOrThrow({where:{id:invoiceId},include:{patient:true,partPaymentRequest:true,lines:{include:{hmoAuthorization:true}},payments:true}});
-    if(providerPayment&&(invoice.patientId!==boundPatient||invoice.paymentType!=="OUT_OF_POCKET"||
+    if(providerPayment&&((expectedBalance!=null&&!invoice.balanceDue.equals(expectedBalance))||invoice.patientId!==boundPatient||invoice.paymentType!=="OUT_OF_POCKET"||
        !invoice.invoiceNo.startsWith("CI-")||!invoice.patient.hospitalNumber?.startsWith("CI-")||invoice.encounterId))
       throw new CollectionError(409,"Invoice requires manual review");
     if(invoice.status==="PAID"||invoice.status==="WAIVED")throw new CollectionError(409,"Invoice is already paid or waived");
@@ -89,16 +90,13 @@ async function collectInvoice(tx:Prisma.TransactionClient,input:InvoiceInput,act
 
 }
 
-// No binding table exists outside the disposable database. No request supplies a
-// cashier, patient, invoice, amount or payment method to this consumer.
+// Resolve all posting details from the persisted order and verified receipt.
 export async function postBoundTestInvoice(intentId:string,transactionId:string) {
-  if(process.env.CLOUD_DISPOSABLE_CI!=="true"||process.env.CLOUD_TEST_INVOICE_POSTING!=="on")return;
+  if(process.env.CLOUD_TEST_INVOICE_POSTING!=="on")return;
   const release=await prisma.$transaction(async tx=>{
-    const [scope]=await tx.$queryRaw<{allowed:boolean}[]>`SELECT current_database()='zakatech_cloud_ci'
-      AND session_user='zak_ci_horama' AS allowed`;
-    if(!scope?.allowed)return;
-    type Order={invoice_id:string;patient_id:string;cashier_id:string;amount_kobo:number;receipt_no:string;payment_id:string|null;cleared:boolean};
-    const [order]=await tx.$queryRaw<Order[]>`SELECT o.*,r.amount_kobo,r.receipt_no FROM cloud_core.ci_invoice_orders o
+    if(!await pilotScope(tx))return;
+    type Order={expected:string|null;invoice_id:string;patient_id:string;cashier_id:string;amount_kobo:number;receipt_no:string;payment_id:string|null;cleared:boolean};
+    const [order]=await tx.$queryRaw<Order[]>`SELECT o.*,o.expected_balance::text AS expected,r.amount_kobo,r.receipt_no FROM cloud_core.horama_pilot_orders o
       JOIN cloud_core.horama_merchant_sandbox_intents i ON i.hospital_id=o.hospital_id AND i.id=o.intent_id
       JOIN cloud_core.horama_merchant_sandbox_receipts r ON r.hospital_id=i.hospital_id AND r.intent_id=i.id
       JOIN cloud_core.horama_merchant_connections c ON c.hospital_id=i.hospital_id AND c.provider=i.provider AND c.connection_version=i.connection_version
@@ -110,15 +108,15 @@ export async function postBoundTestInvoice(intentId:string,transactionId:string)
     if(!order||order.cleared)return;
     if(order.payment_id)return order.invoice_id;
     const result=await collectInvoice(tx,{invoiceId:order.invoice_id,method:"PAYMENT_LINK",
-      amount:(order.amount_kobo/100).toFixed(2),reference:order.receipt_no,notes:"Disposable provider checkout"},
-      order.cashier_id,order.patient_id);
-    await tx.$executeRaw`UPDATE cloud_core.ci_invoice_orders SET payment_id=${result.payment.id},
+      amount:(order.amount_kobo/100).toFixed(2),reference:order.receipt_no,notes:"Fictional TEST checkout"},
+      order.cashier_id,order.patient_id,order.expected);
+    await tx.$executeRaw`UPDATE cloud_core.horama_pilot_orders SET payment_id=${result.payment.id},
       cleared=${!result.fullyPaid} WHERE intent_id=${intentId}::uuid`;
     if(result.fullyPaid)return order.invoice_id;
   });
   if(release){
     const {advanceVisitAfterPayment}=await import("./invoiceService");
     await advanceVisitAfterPayment(release);
-    await prisma.$executeRaw`UPDATE cloud_core.ci_invoice_orders SET cleared=true WHERE intent_id=${intentId}::uuid`;
+    await prisma.$executeRaw`UPDATE cloud_core.horama_pilot_orders SET cleared=true WHERE intent_id=${intentId}::uuid`;
   }
 }

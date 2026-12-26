@@ -285,6 +285,19 @@ router.all("/moniepoint-webhook", async (req, res) => {
 });
 
 router.use(authenticate);
+if(cloudMode)router.post("/pilot-checkout",authorize(UserRole.CASHIER),async(req:AuthRequest,res:Response)=>{
+  res.set("Cache-Control","no-store");
+  const {invoiceId,provider,sandboxOnly}=req.body||{};
+  if(sandboxOnly!==true||typeof invoiceId!=="string"||!invoiceId||invoiceId.length>100)
+    return res.status(400).json({error:"Select a fictional invoice"});
+  try{
+    const {cashierCheckout}=await import("../services/cloudCashierCheckout");
+    return res.json({url:await cashierCheckout(req.user!.id,invoiceId,provider),environment:"SANDBOX"});
+  }catch(error){
+    if(error instanceof CollectionError)return res.status(error.status).json({error:error.message});
+    return res.status(503).json({error:"Unable to confirm test checkout. Review history before retrying."});
+  }
+});
 
 // POST /api/payments
 router.post(

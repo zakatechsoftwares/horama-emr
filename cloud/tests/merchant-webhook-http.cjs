@@ -86,11 +86,21 @@ async function record(h,id){
    return row;
  });
 }
+const checkoutRefs=[];
 let onVerify=null;
 // Only a fixed set of mocked provider calls is accepted; never network-forward.
 global.fetch=async(url,opts)=>{
  providerCalls++;
  const u=new URL(url);assert.equal(opts.redirect,"error");
+ if(u.hostname==="api.flutterwave.com"&&u.pathname==="/v3/payments"){
+   const body=JSON.parse(opts.body);
+   assert.equal(body.amount,123.45);
+   assert.equal(body.currency,"NGN");
+   assert.match(body.tx_ref,/^ZAK-TEST-/);
+   checkoutRefs.push(body.tx_ref);
+   mockResults.set(body.tx_ref,{provider:"FLUTTERWAVE",tx:704,actualAmount:12345});
+   return response({status:"success",data:{link:"https://checkout.flutterwave.com/test/fictional"}});
+ }
  if(u.hostname==="api.paystack.co"&&u.pathname==="/transaction/verify/"+proof){
   assert.equal(opts.method,"GET");return response({status:true,data:{domain:"test",reference:proof,status:"success",currency:"NGN"}});
  }
@@ -172,7 +182,7 @@ global.fetch=async(url,opts)=>{
   // Bind before checkout. No patient, invoice or cashier data comes from the callback.
   const bind=async(tx,amount=12345)=>{
     const id=await intent(f,"INVOICE",tx,amount);
-    await runInHospital(hA,()=>prisma.$executeRaw`INSERT INTO cloud_core.ci_invoice_orders
+    await runInHospital(hA,()=>prisma.$executeRaw`INSERT INTO cloud_core.horama_pilot_orders
       (intent_id,invoice_id,patient_id,cashier_id) VALUES(${id}::uuid,${invoiceId},${patientId},${cashier})`);
     return {id,tx};
   };
@@ -199,6 +209,27 @@ global.fetch=async(url,opts)=>{
     assert.equal(bill.paidAmount.toFixed(2),"246.90");
   });
   assert.deepEqual(await clinicalSnapshot(hB),beforeB);
+  const {cashierCheckout}=require(root+"services/cloudCashierCheckout");
+  const testBill=randomUUID();
+  await runInHospital(hA,()=>prisma.invoice.create({data:{id:testBill,invoiceNo:"CI-"+testBill,patientId,totalAmount:"123.45",
+    netAmount:"123.45",balanceDue:"123.45",paymentType:"OUT_OF_POCKET",status:"ISSUED"}}));
+  const start=(user=cashier,bill=testBill)=>runInHospital(hA,()=>cashierCheckout(user,bill,"FLUTTERWAVE"));
+  await assert.rejects(start(actor),{status:403});
+  await assert.rejects(start(cashier,invoiceId),{status:409});
+  const link=await start();
+  assert.equal(link,"https://checkout.flutterwave.com/test/fictional");
+  assert.equal(await start(),link);
+  assert.equal(checkoutRefs.length,1);
+  const orderId=checkoutRefs[0].slice(9);
+  const notification=event("FLUTTERWAVE",orderId,704);
+  assert.equal(await send(f,notification),200);
+  assert.equal(await send(f,notification),200);
+  const paid=await runInHospital(hA,()=>prisma.invoice.findUniqueOrThrow({where:{id:testBill},include:{payments:true}}));
+  assert.equal(paid.payments.length,1);
+  assert.equal(paid.status,"PAID");
+  assert.equal(paid.isClearedToQueue,true);
+  assert.equal(paid.balanceDue.toFixed(2),"0.00");
+  await assert.rejects(start(),{status:409});
   console.log("PASS disposable verified invoice posting, underpayment hold, replay and partial clearance");
  }finally{server.close();global.fetch=httpFetch;}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});

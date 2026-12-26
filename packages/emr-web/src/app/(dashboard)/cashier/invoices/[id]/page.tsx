@@ -108,7 +108,7 @@ export default function InvoicePage() {
   const [moniepointLink, setMoniepointLink] = useState("");
   const [transferData, setTransferData] = useState<{bankName: string, accountName: string, accountNumber: string, transactionRef?: string} | null>(null);
 
-  const { data: inv } = useQuery<Invoice>({
+  const { data: inv, refetch: refreshInvoice } = useQuery<Invoice>({
     queryKey: ["invoice", id],
     queryFn: () => api.get(`/billing/invoices/${id}`).then((r) => r.data),
   });
@@ -528,6 +528,9 @@ export default function InvoicePage() {
                 <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 20 }}>
                   {inv.isClearedToQueue || inv.isClearedForInpatient ? "Collect Deferred Balance" : "Process Payment"}
                 </div>
+                {CLOUD && process.env.NEXT_PUBLIC_CLOUD_PAYMENT_PILOT==="on" && inv.invoiceNo.startsWith("CI-") &&
+                  inv.patient.hospitalNumber.startsWith("CI-") && inv.paymentType==="OUT_OF_POCKET" && !inv.encounter &&
+                  <PilotCheckout key={inv.id+"-"+inv.balanceDue} invoiceId={inv.id} balance={fmt(inv.balanceDue)} refresh={()=>void refreshInvoice()}/>}
                 {payError && (
                   <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.8rem" }}>
                     ⚠️ {payError}
@@ -762,3 +765,33 @@ export default function InvoicePage() {
   );
 }
 
+
+function PilotCheckout({invoiceId,balance,refresh}:{invoiceId:string;balance:string;refresh:()=>void}){
+  const [provider,setProvider]=useState("PAYSTACK");
+  const [url,setUrl]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  async function prepare(){
+    setBusy(true);setError("");
+    try{
+      const {data}=await api.post("/payments/pilot-checkout",{invoiceId,provider,sandboxOnly:true});
+      const link=new URL(data.url);
+      const host=provider==="PAYSTACK"?"checkout.paystack.com":"checkout.flutterwave.com";
+      if(data.environment!=="SANDBOX"||link.origin!=="https://"+host||link.username||link.password)throw new Error();
+      setUrl(link.href);
+    }catch(err:any){setError(err?.response?.data?.error||"Check the test payment history before retrying.");}
+    finally{setBusy(false);}
+  }
+  return <section style={{padding:16,border:"1px solid var(--border-color)",borderRadius:12,marginBottom:20}}>
+    <strong>Fictional checkout · {balance}</strong>
+    <p>Test only. Do not record this payment manually.</p>
+    {!url?<><select aria-label="Test provider" className="form-control" disabled={busy} value={provider} onChange={e=>setProvider(e.target.value)}>
+      <option value="PAYSTACK">Paystack</option><option value="FLUTTERWAVE">Flutterwave</option>
+    </select>
+    <button type="button" className="btn btn-secondary" disabled={busy} onClick={prepare}>{busy?"Preparing…":"Create test link"}</button></>:
+    <><a className="btn btn-primary" href={url} target="_blank" rel="noopener noreferrer">Open test checkout</a>
+    <button className="btn btn-secondary" type="button" onClick={refresh}>Refresh bill</button>
+    <p>Wait for provider confirmation before collecting again.</p></>}
+    {error&&<p role="alert">{error}</p>}
+  </section>;
+}
