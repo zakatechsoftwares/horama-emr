@@ -1,34 +1,62 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import {readFileSync} from "node:fs";
+import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 export const providers = ["PAYSTACK", "FLUTTERWAVE", "MONIEPOINT_POS", "MONNIFY"] as const;
 export type MerchantProvider = typeof providers[number];
+// No provider supplies durable, independently verified collection-only scopes.
+export const collectionPolicy:Record<MerchantProvider,"SANDBOX_ONLY">={
+  PAYSTACK:"SANDBOX_ONLY", FLUTTERWAVE:"SANDBOX_ONLY", MONNIFY:"SANDBOX_ONLY", MONIEPOINT_POS:"SANDBOX_ONLY"
+};
+export function permitsMerchantUse(provider:MerchantProvider,environment:unknown){
+  return collectionPolicy[provider]==="SANDBOX_ONLY"&&environment==="SANDBOX";
+}
 export function isMerchantProvider(value: unknown): value is MerchantProvider {
   return typeof value === "string" && providers.includes(value as MerchantProvider);
 }
 
-// A dedicated 32-byte key; never reuse the auth/JWT secret. Disabled until configured.
-export function merchantEncryptionKey(value = process.env.CLOUD_MERCHANT_ENCRYPTION_KEY): Buffer | null {
-  if (!value || !/^[a-f0-9]{64}$/i.test(value)) return null;
-  return Buffer.from(value, "hex");
+// Secret-manager mounts contain active first, followed by decrypt-only keys.
+type Purpose="credential"|"webhook"|"factor";
+const kid=(key:Buffer)=>createHash("sha256").update(key).digest("hex").slice(0,24);
+function ring(factor:boolean){
+  const path=process.env[factor?"CLOUD_FACTOR_KEY_FILE":"CLOUD_MERCHANT_KEY_FILE"];
+  const values:unknown=path?JSON.parse(readFileSync(path,"utf8")):
+    !factor&&process.env.CLOUD_MERCHANT_ENCRYPTION_KEY?[process.env.CLOUD_MERCHANT_ENCRYPTION_KEY]:[];
+  if(!Array.isArray(values)||values.some(v=>typeof v!=="string"||!/^[a-f0-9]{64}$/i.test(v)))throw Error("Invalid key mount");
+  return values.map(v=>Buffer.from(v,"hex"));
 }
-function aad(hospitalId: string, provider: MerchantProvider, purpose: "credential" | "webhook") {
-  return Buffer.from(`zakatech:merchant:v1:${hospitalId}:${provider}:sandbox${purpose === "webhook" ? ":webhook" : ""}`, "utf8");
+export function merchantEncryptionKey(value?:string):Buffer|null{
+  if(value!==undefined)return /^[a-f0-9]{64}$/i.test(value)?Buffer.from(value,"hex"):null;
+  try{return ring(false)[0]??null;}catch{return null;}
 }
-export function encryptMerchantSecret(key: Buffer, hospitalId: string, provider: MerchantProvider, value: string, purpose: "credential" | "webhook" = "credential"): string {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key, iv);
-  cipher.setAAD(aad(hospitalId, provider, purpose));
-  const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-  return ["v1", iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
+export function factorKey(){
+  const factors=ring(true),credentials=ring(false);
+  if(!factors.length||!credentials.length||factors.some(f=>credentials.some(c=>c.equals(f))))throw Error("Separate factor keys required");
+  return factors[0];
 }
-// Kept for future provider-specific checkout. No route reads or returns the plaintext.
-export function decryptMerchantSecret(key: Buffer, hospitalId: string, provider: MerchantProvider, envelope: string, purpose: "credential" | "webhook" = "credential") {
-  const [version, iv, tag, data, extra] = envelope.split(".");
-  if (version !== "v1" || !iv || !tag || !data || extra !== undefined) throw new Error("Invalid credential envelope");
-  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
-  decipher.setAAD(aad(hospitalId, provider, purpose));
-  decipher.setAuthTag(Buffer.from(tag, "base64url"));
-  return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
+function context(id:string,hospital:string,subject:string,purpose:Purpose){
+  return Buffer.from(JSON.stringify(["zakatech:merchant:v2",id,hospital,subject,"sandbox",purpose]));
+}
+export function encryptMerchantSecret(key:Buffer,hospital:string,subject:string,value:string,purpose:Purpose="credential"){
+  const id=kid(key),iv=randomBytes(12);
+  const cipher=createCipheriv("aes-256-gcm",key,iv);
+  cipher.setAAD(context(id,hospital,subject,purpose));
+  const data=Buffer.concat([cipher.update(value,"utf8"),cipher.final()]);
+  return ["v2",id,iv.toString("base64url"),cipher.getAuthTag().toString("base64url"),data.toString("base64url")].join(".");
+}
+export function decryptMerchantSecret(key:Buffer,hospital:string,subject:string,envelope:string,purpose:Purpose="credential"){
+  const parts=envelope.split("."),version=parts.shift();
+  const legacy=version==="v1"&&purpose!=="factor";
+  const id=legacy?process.env.CLOUD_MERCHANT_LEGACY_ID:parts.shift();
+  const [iv,tag,data]=parts;
+  if((!legacy&&version!=="v2")||!id||parts.length!==3||iv.length!==16||tag.length!==22||!data||
+     parts.some(v=>Buffer.from(v,"base64url").toString("base64url")!==v))throw Error("Invalid envelope");
+  const keys=ring(purpose==="factor");
+  const selected=kid(key)===id?key:keys[0]?.equals(key)&&keys.find(k=>kid(k)===id);
+  if(!selected)throw Error("Unknown key");
+  const decipher=createDecipheriv("aes-256-gcm",selected,Buffer.from(iv,"base64url"));
+  decipher.setAAD(legacy?Buffer.from(`zakatech:merchant:v1:${hospital}:${subject}:sandbox${purpose==="webhook"?":webhook":""}`):context(id,hospital,subject,purpose));
+  decipher.setAuthTag(Buffer.from(tag,"base64url"));
+  return Buffer.concat([decipher.update(Buffer.from(data,"base64url")),decipher.final()]).toString("utf8");
 }
 
 export class MerchantConnectionError extends Error {}
@@ -107,7 +135,7 @@ export async function proveSandboxConnection(provider: MerchantProvider, credent
   } else if (provider === "FLUTTERWAVE") {
     if (payload?.status !== "success" || payload?.data?.tx_ref !== reference || payload.data.status !== "successful" || payload.data.currency !== "NGN") reject();
   } else {
-    const allowed = new Set(["transaction:read", "transaction:push", "webhook:read", "webhook:write", "webhook:delete"]);
+    const allowed = new Set(["transaction:read"]);
     if (payload?.environment !== "SANDBOX" || payload.authMethod !== "API_KEY" || !Array.isArray(payload.scopes) ||
         !payload.scopes.includes("transaction:read") || payload.scopes.some((x: unknown) => typeof x !== "string" || !allowed.has(x)) ||
         !Array.isArray(payload.businesses) || payload.businesses.length !== 1 || !payload.businesses[0]?.id || !payload.businesses[0]?.businessName) reject();

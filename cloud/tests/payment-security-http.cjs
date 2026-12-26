@@ -106,14 +106,17 @@ const ref=()=> "CI-PAY-"+randomUUID();
   global.fetch=original;
   // Ephemeral fixture. Never persist or print the factor or its code.
   const {Secret,TOTP}=require("otpauth");
-  const {merchantCounter,consumeMerchantCode,enrollmentState}=require(root+"services/cloudMerchantMfa");
+  const {consumeMerchantCode,enrollmentState}=require(root+"services/cloudMerchantMfa");
   const factor=new Secret({size:20}),totp=new TOTP({secret:factor});
-  process.env.CLOUD_MERCHANT_FACTORS=JSON.stringify([{hospitalId:admin.h,actorId:admin.id,base32:factor.base32}]);
-  const now=Date.now(),token=totp.generate({timestamp:now});
-  assert.equal(merchantCounter(b.h,admin.id,token,now),null);
-  assert.equal(merchantCounter(admin.h,a.id,token,now),null);
-  assert.equal(merchantCounter(admin.h,admin.id,undefined,now),null);
-  assert.equal(merchantCounter(admin.h,admin.id,token,now),Math.floor(now/30000));
+  const fs=require("node:fs"),file=path.join(require("node:os").tmpdir(),randomUUID());
+  process.env.CLOUD_FACTOR_KEY_FILE=file;
+  fs.writeFileSync(file,JSON.stringify([randomBytes(32).toString("hex")]),{mode:0o600});
+  process.on("exit",()=>fs.rmSync(file,{force:true}));
+  const {factorKey,encryptMerchantSecret}=require(root+"services/cloudMerchantCredentials");
+  const owner=sql=>require("node:child_process").execFileSync("psql",["-XAtq","-v","ON_ERROR_STOP=1","-h","127.0.0.1","-U","ci","-d","zakatech_cloud_ci"],{input:sql,stdio:["pipe","pipe","ignore"]}).toString().trim();
+  const binding=require("crypto").createHash("sha256").update(factor.base32).digest("hex");
+  const encrypted=encryptMerchantSecret(factorKey(),admin.h,admin.id+":"+binding,factor.base32,"factor");
+  owner(`INSERT INTO cloud_core.merchant_factors VALUES('${admin.h}','${admin.id}','${binding}','${encrypted}')`);
   await runInHospital(admin.h,async()=>{
     // Avoid racing a period boundary on a slow runner.
     if(Date.now()%30000>25000)await new Promise(resolve=>setTimeout(resolve,5100));
@@ -126,11 +129,12 @@ const ref=()=> "CI-PAY-"+randomUUID();
     const results=await Promise.all([activate(),activate()]);
     assert.equal(await state(),"ACTIVE");
     assert.equal(await consume(),false);
-    process.env.CLOUD_MERCHANT_FACTORS=JSON.stringify([{hospitalId:admin.h,actorId:admin.id,base32:new Secret({size:20}).base32}]);
-    assert.equal(await state(),"PENDING");
+    owner(`DELETE FROM cloud_core.merchant_factors WHERE actor_id='${admin.id}'`);
+    assert.equal(await state(),"UNAVAILABLE");
+    assert.equal(owner(`SELECT string_agg(action,',' ORDER BY occurred_at) FROM cloud_core.merchant_factor_history WHERE actor_id='${admin.id}'`),"PROVISION,ACTIVATE,REVOKE");
     assert.equal(results.filter(Boolean).length,1);
   });
-  delete process.env.CLOUD_MERCHANT_FACTORS;
+
   const accountant=makeActor(hA,"ACCOUNTANT","finance-a"),foreign=makeActor(hB,"ACCOUNTANT","finance-b");
   await actor(accountant);await actor(foreign);
   process.env.CLOUD_TEST_INVOICE_POSTING="on";

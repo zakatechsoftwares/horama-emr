@@ -101,6 +101,10 @@ global.fetch=async(url,opts)=>{
    mockResults.set(body.tx_ref,{provider:"FLUTTERWAVE",tx:703+checkoutRefs.length,actualAmount:12345});
    return response({status:"success",data:{link:"https://checkout.flutterwave.com/test/fictional"}});
  }
+ if(u.hostname==="api.paystack.co"&&u.pathname==="/refund/901"){
+   assert.equal(opts.method,"GET");
+   return response({status:true,data:{domain:"test",id:901,transaction:900,status:"processed",amount:12345,currency:"NGN"}});
+ }
  if(u.hostname==="api.paystack.co"&&u.pathname==="/transaction/verify/"+proof){
   assert.equal(opts.method,"GET");return response({status:true,data:{domain:"test",reference:proof,status:"success",currency:"NGN"}});
  }
@@ -308,6 +312,34 @@ global.fetch=async(url,opts)=>{
   assert.equal(await start(cashier,changedBill),link);
   assert.equal(await send(f,changedEvent),200);
   assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:changedBill}})),0);
+  // H1. Signed Paystack collection, separate request and approval, one compensating payment.
+  const returnBill=randomUUID(),requester=randomUUID(),returnIntent=await intent(a,"INVOICE",900);
+  await runInHospital(hA,async()=>{
+    const encrypted=encryptMerchantSecret(key,hA,a.provider,a.secret,"webhook");
+    await prisma.$executeRaw`UPDATE cloud_core.horama_merchant_connections SET webhook_endpoint_id=${a.endpoint}::uuid,
+      webhook_hospital_code=${a.code},webhook_encrypted_secret=${encrypted},webhook_configured_at=now() WHERE provider='PAYSTACK'`;
+    await prisma.user.create({data:{id:requester,staffId:requester,email:requester+"@example.test",
+      passwordHash:"DISABLED",firstName:"Fictional",lastName:"Finance",role:"ACCOUNTANT",isActive:true}});
+    await prisma.invoice.create({data:{id:returnBill,invoiceNo:"CI-"+returnBill,patientId,totalAmount:"123.45",
+      netAmount:"123.45",balanceDue:"123.45",paymentType:"OUT_OF_POCKET",status:"ISSUED"}});
+    await prisma.$executeRaw`INSERT INTO cloud_core.horama_pilot_orders(intent_id,invoice_id,patient_id,cashier_id,expected_balance)
+      VALUES(${returnIntent}::uuid,${returnBill},${patientId},${cashier},123.45)`;
+  });
+  assert.equal(await send(a,event("PAYSTACK",returnIntent,900)),200);
+  await runInHospital(hA,async()=>{
+    const {requestReturn,decideReturn}=require(root+"services/cloudMerchantReturns");
+    const q=await prisma.$transaction(tx=>requestReturn(tx,returnIntent,requester,"REVERSAL","901",12345));
+    const approve=who=>decideReturn(q.id,who,true,async()=>{});
+    await assert.rejects(approve(requester));
+    assert.equal((await approve(actor)).approved,true);
+    await assert.rejects(approve(actor));
+    const bill=await prisma.invoice.findUniqueOrThrow({where:{id:returnBill},include:{payments:true}});
+    assert.equal(bill.payments.length,2);
+    assert.equal(bill.balanceDue.toFixed(2),"123.45");
+    assert.equal(bill.paidAmount.toFixed(2),"0.00");
+    assert.equal(bill.isClearedToQueue,false);
+    assert.equal(bill.status,"ISSUED");
+  });
   // Exercise both budgets after the functional checks. No additional provider call.
   const initialCalls=providerCalls,unknown={...f,endpoint:randomUUID()};
   // M1a: all requests use the same socket peer. Railway supplies the true address.

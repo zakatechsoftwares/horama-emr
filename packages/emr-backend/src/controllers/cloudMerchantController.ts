@@ -1,5 +1,5 @@
 import {pilotScope} from "../services/cloudPilotScope";
-import { consumeMerchantCode,enrollmentState } from "../services/cloudMerchantMfa";
+import { consumeMerchantCode,enrollmentState,activeBinding } from "../services/cloudMerchantMfa";
 import { Router, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
 import { UserRole } from "@emr/shared";
@@ -7,7 +7,7 @@ import prisma from "../lib/prisma";
 import { cloudMode, currentHospital, hospitalByCode, isHospitalCode } from "../lib/tenant";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import type { Prisma } from "@prisma/client";
-import { decryptMerchantSecret, encryptMerchantSecret, isMerchantProvider, merchantEncryptionKey, MerchantConnectionError, proveSandboxConnection, providers, serializeMerchantCredential } from "../services/cloudMerchantCredentials";
+import { decryptMerchantSecret, encryptMerchantSecret, isMerchantProvider, collectionPolicy, permitsMerchantUse, merchantEncryptionKey, MerchantConnectionError, proveSandboxConnection, providers, serializeMerchantCredential } from "../services/cloudMerchantCredentials";
 
 import { initializeSandboxCheckout, isOnlineProvider, isPaymentPurpose, isUuid, sandboxAmount, sandboxCheckoutConfig, type OnlineProvider, type PaymentPurpose } from "../services/cloudMerchantCheckout";
 
@@ -58,20 +58,44 @@ async function reauthenticate(req: AuthRequest, res: Response, activate=false) {
   if(!await bcrypt.compare(password,reservation.staff.passwordHash)){
     res.status(403).json({error:"Administrator password confirmation failed"});return false;
   }
-  if(!await prisma.$transaction(async tx=>{
+  const binding=await prisma.$transaction(async tx=>{
     const current=await requireActiveMerchantAdmin(tx,id);
     if(current.passwordHash!==reservation.staff.passwordHash||current.role!==reservation.staff.role)return false;
-    return consumeMerchantCode(tx,hospitalId,id,req.body?.factor,activate);
-  })){
+    if(await consumeMerchantCode(tx,hospitalId,id,req.body?.factor,activate))return activeBinding(tx,hospitalId,id);
+  });
+  if(!binding){
     res.status(403).json({error:"A fresh administrator authenticator code is required. Contact the owner for enrollment."});return false;
   }
   // Hold a fresh row lock at commit and invalidate confirmation after a reset or role change.
   return async (tx:Prisma.TransactionClient)=>{
     const current=await requireActiveMerchantAdmin(tx,id);
-    if(current.passwordHash!==reservation.staff.passwordHash||current.role!==reservation.staff.role)
+    if(current.passwordHash!==reservation.staff.passwordHash||current.role!==reservation.staff.role||await activeBinding(tx,hospitalId,id)!==binding)
       throw new Error("Administrator authorization changed");
   };
 }
+
+router.get("/returns",async(_req,res)=>{
+  try{
+    return res.json(await prisma.$transaction(async tx=>{
+      if(!await pilotScope(tx))return [];
+      return tx.$queryRaw`SELECT q.id,q.requester,q.kind,q.refund_id,q.amount_kobo,r.transaction_id,r.receipt_no,o.resolution
+        FROM cloud_core.return_requests q JOIN cloud_core.horama_merchant_sandbox_receipts r ON r.intent_id=q.intent_id
+        JOIN cloud_core.horama_pilot_orders o ON o.intent_id=q.intent_id
+        WHERE NOT EXISTS(SELECT FROM cloud_core.return_decisions d WHERE d.request_id=q.id)
+        ORDER BY q.created_at LIMIT 100`;
+    }));
+  }catch{return res.sendStatus(503);}
+});
+router.post("/returns/:id",async(req:AuthRequest,res)=>{
+  const id=req.params.id;
+  if(!isUuid(id)||typeof req.body?.approve!=="boolean"||req.body?.sandboxOnly!==true)return res.sendStatus(400);
+  try{
+    const confirm=await reauthenticate(req,res);
+    if(!confirm)return;
+    const {decideReturn}=await import("../services/cloudMerchantReturns");
+    return res.json(await decideReturn(id,req.user!.id,req.body.approve,confirm));
+  }catch{return res.status(409).json({error:"Return could not be confirmed. Refresh and verify the provider record."});}
+});
 
 router.get("/enrollment",async(req:AuthRequest,res)=>{
   try{
@@ -92,7 +116,7 @@ router.get("/", async (_req, res) => {
       SELECT provider,verified_at FROM cloud_core.horama_merchant_connections
       WHERE hospital_id=${currentHospital()!}::uuid`;
     return res.json({sandboxEnabled:ready(),checkoutEnabled:checkoutReady(),webhookEnabled:webhookReady(),liveEnabled:false,providers:providers.map(provider=>({
-      provider,verifiedAt:rows.find(r=>r.provider===provider)?.verified_at ?? null
+      provider,policy:collectionPolicy[provider],verifiedAt:rows.find(r=>r.provider===provider)?.verified_at ?? null
     }))});
   } catch { return res.status(503).json({error:"Payment setup is not available yet"}); }
 });
@@ -121,8 +145,11 @@ async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
       SELECT to_regclass('cloud_core.horama_pilot_orders') IS NOT NULL AS installed`;
     if(!schema.installed)return history;
     const recoveryEnabled=await pilotScope(tx);
-    const orders=await tx.$queryRaw<{id:string;payment_id:string|null;resolution:string;hold_reason:string;review_required:boolean;cleared:boolean;attempts:number;bound:boolean}[]>`
-      SELECT intent_id::text AS id,payment_id,resolution,hold_reason,review_required,cleared,expected_balance IS NOT NULL AS bound,
+    const orders=await tx.$queryRaw<{id:string;linked:boolean;credited:boolean;payment_id:string|null;resolution:string;hold_reason:string;review_required:boolean;cleared:boolean;attempts:number;bound:boolean}[]>`
+      SELECT EXISTS(SELECT FROM cloud_core.late_payment_links l WHERE l.intent_id=o.intent_id) AS linked,
+       EXISTS(SELECT FROM cloud_core.return_requests q JOIN cloud_core.return_decisions d ON d.request_id=q.id
+         WHERE q.intent_id=o.intent_id AND d.approved) AS credited,
+       intent_id::text AS id,payment_id,resolution,hold_reason,review_required,cleared,expected_balance IS NOT NULL AS bound,
        (SELECT count(*)::int FROM cloud_core.horama_pilot_recovery a WHERE a.hospital_id=o.hospital_id AND a.intent_id=o.intent_id) AS attempts
        FROM cloud_core.horama_pilot_orders o
       WHERE hospital_id=${hospital}::uuid AND intent_id=ANY(${history.map(i=>i.id)}::uuid[])`;
@@ -132,6 +159,12 @@ async function listIntents(id:string|null=null):Promise<PublicIntent[]> {
       intent.checkout_url=null;
       intent.attempts=order.attempts;
       if(order.resolution){
+        if(order.linked||order.credited){
+          intent.resolution=order.linked?"MANUAL_POST":"REFUNDED";
+          intent.posting="Late payment resolved · "+intent.resolution;
+          continue;
+        }
+        intent.canResolve=recoveryEnabled&&order.resolution==="CANCELLED"&&intent.status==="VERIFIED";
         intent.resolution=order.resolution;
         intent.posting=order.resolution==="CANCELLED"&&intent.status==="VERIFIED"?"Late payment after cancellation — review required":"Closed · "+order.resolution;
         continue;
@@ -160,7 +193,7 @@ router.post("/sandbox/intents",async(req:AuthRequest,res)=>{
   const {provider,purpose,requestId,amount,sandboxOnly}=req.body||{};
   const amountKobo=sandboxAmount(amount),config=sandboxCheckoutConfig(),key=merchantEncryptionKey();
   if(!checkoutReady()||!config||!key) return res.status(503).json({error:"Sandbox checkout is disabled"});
-  if(sandboxOnly!==true||!isOnlineProvider(provider)||!isPaymentPurpose(purpose)||!isUuid(requestId)||amountKobo===null)
+  if(sandboxOnly!==true||!isOnlineProvider(provider)||!permitsMerchantUse(provider,req.body.environment??"SANDBOX")||!isPaymentPurpose(purpose)||!isUuid(requestId)||amountKobo===null)
     return res.status(400).json({error:"Choose a fictional invoice/deposit, an online sandbox provider and a test amount from ₦100 to ₦10,000"});
   const hospital=currentHospital()!,actor=req.user!.id;
   try {
@@ -344,7 +377,7 @@ router.post("/:provider/verify",async(req:AuthRequest,res)=>{
     const confirmAccess=await reauthenticate(req,res);
     if(!confirmAccess)return;
     // Fail closed: explicitly require acknowledgement that no actual payment will be posted.
-    if (req.body?.sandboxOnly !== true) return res.status(400).json({error:"Confirm sandbox mode"});
+    if (req.body?.sandboxOnly !== true||!permitsMerchantUse(provider,req.body.environment??"SANDBOX")) return res.status(400).json({error:"Confirm sandbox mode"});
     const token=req.body?.credential;
     await proveSandboxConnection(provider,token,req.body?.reference);
     const key=merchantEncryptionKey();

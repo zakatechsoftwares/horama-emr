@@ -166,7 +166,7 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
               Authorized Signature
               <br />
               <span style={{ fontSize: "0.75rem", color: "#555", fontWeight: 400 }}>
-                {payment.processedBy ? `${payment.processedBy.firstName} ${payment.processedBy.lastName}` : (user ? `${user.firstName} ${user.lastName}` : "System")}
+                {payment.payment_source || payment.method === "PAYMENT_LINK" ? "Online payment (provider)" : payment.processedBy ? `${payment.processedBy.firstName} ${payment.processedBy.lastName}` : (user ? `${user.firstName} ${user.lastName}` : "System")}
               </span>
             </div>
           </div>
@@ -174,6 +174,7 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
 
         {/* Footer */}
         <div style={{ marginTop: 40, display: "flex", justifyContent: "center", alignItems: "center", gap: 16, borderTop: "1px solid #eee", paddingTop: 16 }}>
+          {payment.method==="PAYMENT_LINK"&&Number(payment.amount)<0&&<p>Credit receipt · {payment.notes}</p>}
           <VerificationQR type="RECEIPT" id={payment.id} />
           <div style={{ fontSize: "0.8rem", color: "#64748b", textAlign: "center" }}>
             <p style={{ margin: 0 }}>Thank you for choosing {defaultHospitalName()}.</p>

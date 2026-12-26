@@ -131,9 +131,10 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
       {i.canResolve&&<details><summary>Resolve after checking the provider</summary>
         <form onSubmit={event=>void resolve(event,i.id)}>
           <p>This closes the old link in the EMR. Confirm the outcome in the provider dashboard first. No money moves here.</p>
+          {i.resolution==="CANCELLED"&&<p>Late payment. Link an exact matching manual receipt or ask finance to request a Paystack test credit. Do not collect again.</p>}
           <label>Confirmed outcome<select name="outcome" required defaultValue="">
             <option disabled value="">Choose outcome</option>
-            {i.status==="VERIFIED"?<><option value="REFUNDED">Refund completed externally</option>
+            {i.status==="VERIFIED"?<>{!i.resolution&&<option value="REFUNDED">Refund completed externally</option>}
               <option value="MANUAL_POST">Already posted manually</option></>:<option value="CANCELLED">Cancelled at provider, no payment</option>}
           </select></label>
           {i.status==="VERIFIED"&&<label>Existing EMR receipt for manual posting<input name="receipt" maxLength={128}/></label>}

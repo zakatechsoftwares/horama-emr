@@ -29,7 +29,12 @@ router.get("/",async(req:AuthRequest,res)=>{
       await guard(tx,req.user!.id);
       return tx.$queryRaw`SELECT o.intent_id AS id,i.provider,i.reference,i.status,i.amount_kobo AS gross,
         i.created_at AS created,b."invoiceNo" AS invoice,r.transaction_id AS transaction,
-        p."receiptNo" AS receipt,p.payment_source AS source,p.link_created_by AS creator,o.resolution,o.hold_reason AS reason,o.review_required AS held,
+        p."receiptNo" AS receipt,COALESCE((SELECT jsonb_agg(jsonb_build_object('refund',q.refund_id,'amount',q.amount_kobo,
+          'approved',d.approved,'credit',d.credit_receipt) ORDER BY q.created_at DESC)
+          FROM cloud_core.return_requests q LEFT JOIN cloud_core.return_decisions d ON d.request_id=q.id
+          WHERE q.intent_id=o.intent_id),'[]'::jsonb) AS returns,p.payment_source AS source,p.link_created_by AS creator,
+        CASE WHEN EXISTS(SELECT FROM cloud_core.late_payment_links l WHERE l.intent_id=o.intent_id)
+          THEN 'MANUAL_POST' ELSE o.resolution END AS resolution,o.hold_reason AS reason,o.review_required AS held,
         COALESCE((SELECT jsonb_agg(jsonb_build_object('revision',f.revision,'kind',f.kind,
           'returned',f.returned_kobo,'at',f.recorded_at,'details',f.details) ORDER BY f.revision DESC)
           FROM cloud_core.horama_pilot_finance f WHERE f.hospital_id=o.hospital_id AND f.intent_id=o.intent_id),'[]'::jsonb) AS history
@@ -42,6 +47,19 @@ router.get("/",async(req:AuthRequest,res)=>{
     });
     return res.json({rows});
   }catch(e){return res.status(e instanceof CollectionError?e.status:503).json({error:"Pilot finance unavailable"});}
+});
+
+router.post("/:id/returns",async(req:AuthRequest,res)=>{
+  res.set("Cache-Control","no-store");
+  const actor=req.user!.id,id=req.params.id;
+  if(!isUuid(id)||req.body?.sandboxOnly!==true)return res.sendStatus(400);
+  try{
+    const {requestReturn}=await import("../services/cloudMerchantReturns");
+    return res.json(await prisma.$transaction(async tx=>{
+      await guard(tx,actor);
+      return requestReturn(tx,id,actor,req.body.kind,req.body.refundId,req.body.amount);
+    }));
+  }catch{return res.status(409).json({error:"Check the Paystack test receipt, refund ID and amount."});}
 });
 
 router.post("/:id",async(req:AuthRequest,res)=>{

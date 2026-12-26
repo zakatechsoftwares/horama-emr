@@ -44,7 +44,9 @@ Migration 139 retains full-value simulation events per tenant and receipt with a
 
 Migration 140 adds a durable high-water mark for each hospital and administrator. Password-confirmed merchant actions also require the current six-digit authenticator code. The quota covers failed codes and a consumed code remains spent even if the provider fails. Wait for the next 30-second interval before retrying.
 
-Only the owner provisions CLOUD_MERCHANT_FACTORS through private secret management. Supply a JSON array with hospitalId, actorId and base32 fields. Use a unique randomly generated 160-bit unpadded uppercase Base32 seed per administrator, transferred privately to their authenticator (SHA-1, six digits, 30 seconds). Verify the person's identity separately. Never send enrollment data through chat or tickets. Missing or duplicate enrollment fails closed. For loss or departure, disable access, remove the factor from all replicas and verify revocation before identity-checked replacement. No self-service reset or password-only fallback. Verify time synchronization and recovery privately before rollout. Manual recheck and history remain privileged session operations.
+H3, migration 150. Mount independent secret-manager JSON arrays of random 32-byte hex keys via CLOUD_MERCHANT_KEY_FILE and CLOUD_FACTOR_KEY_FILE. First key writes. Other keys decrypt only. The old credential variable is a sandbox compatibility fallback. To migrate v1 set CLOUD_MERCHANT_LEGACY_ID to the first 24 lowercase hex characters of SHA256 of the old binary key. Pause writes, load both generations on every replica, rotate each hospital, verify all v2 IDs and successful reads, remove retired keys and the legacy ID everywhere before resuming. Retain separately controlled backup recovery material.
+
+Use the offline owner utility with pg and ts-node installed, TS_NODE_PROJECT pointing at packages/emr-backend/tsconfig.json, protected PostgreSQL settings for an individually identified maintenance operator with RLS bypass and necessary table rights. Run node -r ts-node/register/transpile-only cloud/merchant-maintenance.cjs ACTION HOSPITAL_UUID ACTOR_ID. For rotate use all as actor. For provision, independently verify identity and pipe a fresh 160-bit uppercase Base32 seed directly from secure provisioning over stdin, privately pairing the authenticator. No terminal input, logs or arguments for seeds. User activates with password and current code. For loss or departure disable access and run revoke before any replacement. Review merchant_factor_history for operator, actor and event. Existing environment enrollments must be replaced. No password-only recovery.
 
 The backend now handles verified test callbacks directly in disposable CI. Both CI switches, the disposable database and login, a tenant-bound fixture order, active cashier and matching fictional out-of-pocket bill are required. PAYMENT_LINK replaces the earlier transfer stand-in. The payment and binding commit together. Visit advancement follows and can retry on redelivery. No production order creator or live provider path exists.
 
@@ -69,3 +71,20 @@ Independent reviewer checklist for the exact candidate commit
 ## M1a — Railway client isolation
 
 For the merchant notification route only, Railway deployments use the single edge-overwritten X-Real-IP value for both local and shared IP limits. X-Forwarded-For is ignored. Missing, chained or invalid edge values share a conservative unknown budget. Direct installations use the socket peer. No app-wide proxy trust setting changes. Keep the API behind the Railway edge and restrict direct internal access. Before a hospital session verify the edge still overwrites the header and that valid notifications reach the API from distinct sources. The per-endpoint limit remains shared across senders.
+
+## H1 and L9 — verified test returns
+
+Migration 151 is for isolated installs only. An active accountant selects a signed Paystack posting in pilot finance and submits the processed refund ID and amount. Reversal means the entire original amount. A different active administrator or proprietor uses password and fresh MFA in Merchant Connections. Approval reads Paystack's test proof and refund endpoint under the original connection. It requires an exact processed NGN match. No refund is initiated. An order lock, cumulative cap and unique evidence prevent double credits. A negative PAYMENT_LINK row and credit receipt preserve the original, reopen the standalone invoice and remove financial clearance in one transaction. Existing clinical encounters are excluded. Late verified cancelled orders accept a full credit without changing a bill.
+
+Manual statements and simulation rows remain exercises only. Provider statement reconciliation, other provider adapters, real TEST responses and clinical workflow validation are required before live use. Do not infer that a simulated match proves settlement.
+
+## H4 — provider scope decisions
+
+All four are SANDBOX_ONLY. No configuration enables live use. Require independent provider confirmation, account-specific machine-verifiable scope checks at connection and before use, periodic revalidation, and automatic suspension on uncertainty or scope change before reconsidering.
+
+| Provider | Evidence gap |
+| --- | --- |
+| Paystack | Restricted prefix and test transaction establish the test domain. Dashboard permissions can change. |
+| Flutterwave | Test prefix only. A general secret may authorize transfers. |
+| Monnify | Sandbox host only. The API pair may authorize disbursements. |
+| Moniepoint POS | Introspection must return a single sandbox business with transaction read access only. Terminal operations are disabled. Ongoing proof is unavailable. |

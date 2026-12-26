@@ -1,26 +1,25 @@
-import {createHash} from "node:crypto";
+import {decryptMerchantSecret,factorKey} from "./cloudMerchantCredentials";
 import {Secret,TOTP} from "otpauth";
 import type {Prisma} from "@prisma/client";
 
-// Provision privately per hospital and actor. Never expose enrollment material to the API.
-function provisioned(hospital:string,actor:string){
-  try{
-    const factors:unknown=JSON.parse(process.env.CLOUD_MERCHANT_FACTORS||"[]");
-    if(!Array.isArray(factors))return null;
-    const rows=factors.filter(f=>f.hospitalId===hospital&&f.actorId===actor);
-    if(rows.length!==1)return null;
-    const key=rows[0].base32;
-    if(typeof key!=="string"||!/^[A-Z2-7]{32}$/.test(key)||factors.filter(f=>f.base32===key).length!==1)return null;
-    return {key,binding:createHash("sha256").update(JSON.stringify([hospital,actor,key])).digest("hex")};
-  }catch{return null;}
+
+async function provisioned(tx:Prisma.TransactionClient,hospital:string,actor:string){
+  const [row]=await tx.$queryRaw<{ciphertext:string,binding:string}[]>`SELECT ciphertext,binding
+    FROM cloud_core.merchant_factors WHERE hospital_id=${hospital}::uuid AND actor_id=${actor} FOR SHARE`;
+  if(!row)return null;
+  try{return {binding:row.binding,key:decryptMerchantSecret(factorKey(),hospital,actor+":"+row.binding,row.ciphertext,"factor")};}
+  catch{return null;}
+}
+export async function activeBinding(tx:Prisma.TransactionClient,hospital:string,actor:string){
+  const [row]=await tx.$queryRaw<{binding:string}[]>`SELECT binding FROM cloud_core.merchant_factors f
+    JOIN cloud_core.horama_merchant_reconfirm_limits l USING(hospital_id,actor_id)
+    WHERE hospital_id=${hospital}::uuid AND actor_id=${actor} AND f.binding=l.factor_binding FOR SHARE`;
+  return row?.binding;
 }
 
-export function merchantCounter(hospital:string,actor:string,token:unknown,now=Date.now()):number|null {
+function merchantCounter(key:string,token:unknown,now=Date.now()){
   if(typeof token!=="string"||!/^\d{6}$/.test(token))return null;
-  const factor=provisioned(hospital,actor);
-  if(!factor)return null;
   try{
-    const {key}=factor;
     const totp=new TOTP({secret:Secret.fromBase32(key),period:30,digits:6});
     if(totp.validate({token,timestamp:now,window:0})!==0)return null;
     return Math.floor(now/30000);
@@ -28,7 +27,7 @@ export function merchantCounter(hospital:string,actor:string,token:unknown,now=D
 }
 
 export async function enrollmentState(tx:Prisma.TransactionClient,hospital:string,actor:string){
-  const factor=provisioned(hospital,actor);
+  const factor=await provisioned(tx,hospital,actor);
   if(!factor)return "UNAVAILABLE";
   const [row]=await tx.$queryRaw<{active:boolean}[]>`SELECT factor_binding=${factor.binding} AS active
     FROM cloud_core.horama_merchant_reconfirm_limits WHERE hospital_id=${hospital}::uuid AND actor_id=${actor}`;
@@ -36,8 +35,8 @@ export async function enrollmentState(tx:Prisma.TransactionClient,hospital:strin
 }
 
 export async function consumeMerchantCode(tx:Prisma.TransactionClient,hospital:string,actor:string,token:unknown,activate=false){
-  const factor=provisioned(hospital,actor);
-  const counter=merchantCounter(hospital,actor,token);
+  const factor=await provisioned(tx,hospital,actor);
+  const counter=factor?merchantCounter(factor.key,token):null;
   if(!factor||counter===null)return false;
   if(activate)return (await tx.$executeRaw`UPDATE cloud_core.horama_merchant_reconfirm_limits
     SET last_factor_counter=${counter},factor_binding=${factor.binding},enrolled_at=clock_timestamp()
