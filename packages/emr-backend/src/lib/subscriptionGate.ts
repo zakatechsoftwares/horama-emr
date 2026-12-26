@@ -45,6 +45,13 @@ async function accessFor(hospitalId: string, run: () => Promise<Access>): Promis
   return access;
 }
 
+// The raw webhook router runs before subscriptionGate. Receipt creation is a write.
+export async function merchantWriteAllowed(id:string) {
+  if (!enforced) return true;
+  try { return (await accessFor(id, () => runInHospital(id, check))).level === "FULL"; }
+  catch { return false; }
+}
+
 /** Live updates are reads, so they continue in read-only mode; only a suspended hospital is cut off. */
 export async function socketAllowed(id: string) {
   if (!enforced) return true;
@@ -75,7 +82,8 @@ export function subscriptionGate(req: Request, res: Response, next: NextFunction
       res.set("X-Renewal-Notice", notice);
       // Account administration never writes clinical records. Suspended accounts remain blocked above.
       const accountAction = req.method === "POST" && /^\/cloud\/administration\/(export|offboarding)\/?$/i.test(req.path);
-      if (!READS.has(req.method) && !accountAction && !ALWAYS_OPEN.test(req.path)) {
+      const disconnectMerchant = req.method === "POST" && /^\/cloud\/merchant-connections\/(?:(?:PAYSTACK|FLUTTERWAVE|MONIEPOINT_POS|MONNIFY)\/disconnect|sandbox\/webhooks\/(?:PAYSTACK|FLUTTERWAVE|MONNIFY)\/revoke)\/?$/.test(req.path);
+      if (!READS.has(req.method) && !accountAction && !disconnectMerchant && !ALWAYS_OPEN.test(req.path)) {
         res.set("Cache-Control", "no-store").status(402).json({code: "HOSPITAL_READ_ONLY", error: notice});
         return;
       }
@@ -90,3 +98,5 @@ export function subscriptionGate(req: Request, res: Response, next: NextFunction
     res.status(503).json({error: "Unable to confirm hospital access. Please try again."});
   });
 }
+
+

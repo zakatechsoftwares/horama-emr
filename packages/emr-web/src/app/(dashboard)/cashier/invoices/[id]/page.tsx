@@ -14,7 +14,7 @@ import { UserRole, NotificationType } from "@emr/shared";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { hospitalName } from "@/lib/hospital";
+import { CLOUD, hospitalName } from "@/lib/hospital";
 
 interface HmoAuth {
   id: string;
@@ -108,7 +108,7 @@ export default function InvoicePage() {
   const [moniepointLink, setMoniepointLink] = useState("");
   const [transferData, setTransferData] = useState<{bankName: string, accountName: string, accountNumber: string, transactionRef?: string} | null>(null);
 
-  const { data: inv } = useQuery<Invoice>({
+  const { data: inv, refetch: refreshInvoice } = useQuery<Invoice>({
     queryKey: ["invoice", id],
     queryFn: () => api.get(`/billing/invoices/${id}`).then((r) => r.data),
   });
@@ -125,16 +125,20 @@ export default function InvoicePage() {
       setPayError("Enter a valid amount");
       return;
     }
+    if (CLOUD && ["POS","BANK_TRANSFER"].includes(payMethod) && !payRef.trim()) {
+      setPayError("Enter the reference from a payment already verified outside the EMR.");
+      return;
+    }
     if (payingRef.current) return;
     payingRef.current = true;
     setProcessing(true);
     setPayError("");
     setTransferData(null);
     try {
-      if (payMethod === "POS") {
+      if (!CLOUD && payMethod === "POS") {
         await api.post("/payments/moniepoint-pos", { invoiceId: id, amount: parseFloat(payAmount) });
         toast("Payment request pushed to Moniepoint POS Terminal. Waiting for card insert...");
-      } else if (payMethod === "BANK_TRANSFER") {
+      } else if (!CLOUD && payMethod === "BANK_TRANSFER") {
         const res = await api.post("/payments/moniepoint-transfer", { invoiceId: id, amount: parseFloat(payAmount) });
         setTransferData({
           bankName: res.data.bankName,
@@ -513,7 +517,7 @@ export default function InvoicePage() {
             {isDeferred && !isPaid && !isWaived && !isPendingFamily && (
               <div className="glass animate-fade-up" style={{ padding: 20, borderLeft: "3px solid var(--amber-400)" }}>
                 <div style={{ fontWeight: 700, marginBottom: 8 }}>📂 Deferred Account</div>
-                <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 12 }}>This patient's bill is added to their running account. Collect cash or generate a payment link when they are ready to pay.</div>
+                <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 12 }}>This patient's bill is added to their running account. {CLOUD ? "Collect and record verified payments when they are ready to pay." : "Collect cash or generate a payment link when they are ready to pay."}</div>
                 <div style={{ fontWeight: 700, color: "var(--amber-400)", fontSize: "1.1rem" }}>Balance: {fmt(inv.balanceDue)}</div>
               </div>
             )}
@@ -524,6 +528,9 @@ export default function InvoicePage() {
                 <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 20 }}>
                   {inv.isClearedToQueue || inv.isClearedForInpatient ? "Collect Deferred Balance" : "Process Payment"}
                 </div>
+                {CLOUD && process.env.NEXT_PUBLIC_CLOUD_PAYMENT_PILOT==="on" && inv.invoiceNo.startsWith("CI-") &&
+                  inv.patient.hospitalNumber.startsWith("CI-") && inv.paymentType==="OUT_OF_POCKET" && !inv.encounter &&
+                  <PilotCheckout key={inv.id+"-"+inv.balanceDue} invoiceId={inv.id} balance={fmt(inv.balanceDue)} refresh={()=>void refreshInvoice()}/>}
                 {payError && (
                   <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.8rem" }}>
                     ⚠️ {payError}
@@ -554,8 +561,8 @@ export default function InvoicePage() {
                     <label className="form-label">Payment Method</label>
                     <SearchableSelect className="form-control" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
                       <option value="CASH">Cash</option>
-                      <option value="BANK_TRANSFER">Bank Transfer</option>
-                      <option value="POS">POS / ATM Card</option>
+                      <option value="BANK_TRANSFER">{CLOUD ? "Bank transfer (received)" : "Bank Transfer"}</option>
+                      <option value="POS">{CLOUD ? "External POS (received)" : "POS / ATM Card"}</option>
                       {inv.patient.familyProfile && !isPendingFamily && (
                         <option value="FAMILY_ACCOUNT">
                           Family Account ({inv.patient.familyProfile.familyName} - Bal: ₦{Number(inv.patient.familyProfile.accountBalance || 0).toLocaleString()})
@@ -568,10 +575,10 @@ export default function InvoicePage() {
                       )}
                     </SearchableSelect>
                   </div>
-                  {payMethod !== "CASH" && payMethod !== "POS" && payMethod !== "BANK_TRANSFER" && (
+                  {(CLOUD ? ["POS", "BANK_TRANSFER"].includes(payMethod) : payMethod !== "CASH" && payMethod !== "POS" && payMethod !== "BANK_TRANSFER") && (
                     <div style={{ marginBottom: 14 }}>
                       <label className="form-label">Reference / Transaction ID</label>
-                      <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." />
+                      <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." required={CLOUD && ["POS","BANK_TRANSFER"].includes(payMethod)} />
                     </div>
                   )}
                   {overpay && (
@@ -582,14 +589,14 @@ export default function InvoicePage() {
                       </button>{" "}
                       on this invoice.{" "}
                       {isOutOfPocket ? (
-                        <>If the patient is paying extra in advance, put it in their wallet with <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a>.</>
+                        <>{CLOUD ? <>If one verified payment includes an advance, use <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a> to record the full amount once, then return here and select Patient Wallet for the invoice balance. Do not reuse the external reference.</> : <>If the patient is paying extra in advance, put it in their wallet with <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a>.</>}</>
                       ) : inv.patient.familyProfile ? (
                         <>If the patient is paying extra in advance, deposit it into their family account.</>
                       ) : null}
                     </div>
                   )}
                   <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || overpay || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
-                    {processing ? "Processing..." : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
+                    {processing ? "Processing..." : CLOUD && ["POS","BANK_TRANSFER"].includes(payMethod) ? "Record verified payment" : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
                   </button>
                 </form>
 
@@ -602,13 +609,14 @@ export default function InvoicePage() {
                     <div style={{ fontSize: "0.75rem", color: "var(--green-400)", marginTop: 12, fontWeight: 600 }}>⏳ Awaiting automatic bank confirmation...</div>
                   </div>
                 )}
+                {!CLOUD && <>
                 <hr style={{ border: "none", borderTop: "1px solid var(--border-color)", margin: "16px 0" }} />
                 <button type="button" className="btn btn-secondary" style={{ width: "100%", justifyContent: "center", marginBottom: 12 }} onClick={handleMoniepointLink}>
                   🔗 Generate Moniepoint Payment Link
                 </button>
                 <button type="button" className="btn btn-primary" style={{ width: "100%", justifyContent: "center", background: "var(--green-600)", borderColor: "var(--green-500)" }} onClick={handleWhatsAppLink} disabled={sendingWhatsapp}>
                   {sendingWhatsapp ? "Sending..." : "💬 Send Payment Link via WhatsApp"}
-                </button>
+                </button></>}
               </div>
             ) : isPaid ? (
               <div className="glass animate-fade-up" style={{ padding: 24, textAlign: "center" }}>
@@ -755,4 +763,35 @@ export default function InvoicePage() {
       </div>
     </>
   );
+}
+
+
+function PilotCheckout({invoiceId,balance,refresh}:{invoiceId:string;balance:string;refresh:()=>void}){
+  const [provider,setProvider]=useState("PAYSTACK");
+  const [url,setUrl]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  async function prepare(){
+    setBusy(true);setError("");
+    try{
+      const {data}=await api.post("/payments/pilot-checkout",{invoiceId,provider,sandboxOnly:true});
+      const link=new URL(data.url);
+      const host=provider==="PAYSTACK"?"checkout.paystack.com":"checkout.flutterwave.com";
+      if(data.environment!=="SANDBOX"||link.origin!=="https://"+host||link.username||link.password)throw new Error();
+      setUrl(link.href);
+    }catch(err:any){setError(err?.response?.data?.error||"Check the test payment history before retrying.");}
+    finally{setBusy(false);}
+  }
+  return <section style={{padding:16,border:"1px solid var(--border-color)",borderRadius:12,marginBottom:20}}>
+    <strong>Fictional checkout · {balance}</strong>
+    <p>Test only. Do not record this payment manually.</p>
+    {!url?<><select aria-label="Test provider" className="form-control" disabled={busy} value={provider} onChange={e=>setProvider(e.target.value)}>
+      <option value="PAYSTACK">Paystack</option><option value="FLUTTERWAVE">Flutterwave</option>
+    </select>
+    <button type="button" className="btn btn-secondary" disabled={busy} onClick={prepare}>{busy?"Preparing…":"Create test link"}</button></>:
+    <><a className="btn btn-primary" href={url} target="_blank" rel="noopener noreferrer">Open test checkout</a>
+    <button className="btn btn-secondary" type="button" onClick={refresh}>Refresh bill</button>
+    <p>Wait for provider confirmation before collecting again.</p></>}
+    {error&&<p role="alert">{error}</p>}
+  </section>;
 }

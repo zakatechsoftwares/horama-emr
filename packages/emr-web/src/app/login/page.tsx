@@ -58,6 +58,7 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    if (CLOUD && cloudHospital.state !== "ready") return;
     try {
       await login(email, password, CLOUD ? hospital.trim().toLowerCase() : undefined);
       const user = useAuthStore.getState().user;
@@ -202,7 +203,7 @@ export default function LoginPage() {
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={isLoading}
+              disabled={isLoading || (CLOUD && cloudHospital.state !== "ready")}
               style={{ width: "100%", justifyContent: "center", padding: "13px 20px", fontSize: "0.9375rem" }}
             >
               {isLoading ? (

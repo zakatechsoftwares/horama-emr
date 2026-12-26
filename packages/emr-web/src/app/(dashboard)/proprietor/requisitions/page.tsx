@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { CLOUD } from "@/lib/hospital";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { CommentsModal } from "@/components/CommentsModal";
@@ -279,6 +280,7 @@ export default function ProprietorRequisitionsPage() {
                 {selectedReq.reason && <div><strong>Reason:</strong> {selectedReq.reason}</div>}
               </div>
 
+              {CLOUD && <p style={{color:"var(--text-muted)",fontSize:"0.85rem"}}>Approval creates a pending expense, not a payment. Record the completed external payment in Hospital Expenses.</p>}
               {selectedReq.adminBankName && (
                 <div style={{ marginBottom: 20, padding: 16, background: "rgba(59,130,246,0.05)", border: "1px solid rgba(59,130,246,0.2)", borderRadius: "var(--radius-md)" }}>
                   <h4 style={{ margin: "0 0 12px 0", fontSize: "0.9rem", color: "var(--blue-400)" }}>Disbursement Details (from Admin)</h4>
@@ -296,7 +298,7 @@ export default function ProprietorRequisitionsPage() {
                   rows={3}
                   value={reviewNotes}
                   onChange={e => setReviewNotes(e.target.value)}
-                  placeholder="E.g. Approved — please disburse to the provided account…"
+                  placeholder={CLOUD ? "E.g. Approved — pay separately and record the external payment reference…" : "E.g. Approved — please disburse to the provided account…"}
                 />
               </div>
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>
@@ -309,7 +311,7 @@ export default function ProprietorRequisitionsPage() {
                   onClick={() => handleReview("APPROVED")}
                   disabled={reviewing}
                 >
-                  {reviewing ? "Processing…" : "✅ Approve"}
+                  {reviewing ? "Processing…" : CLOUD ? "Approve (not paid)" : "✅ Approve"}
                 </button>
               </div>
             </div>
@@ -328,3 +330,4 @@ export default function ProprietorRequisitionsPage() {
     </>
   );
 }
+

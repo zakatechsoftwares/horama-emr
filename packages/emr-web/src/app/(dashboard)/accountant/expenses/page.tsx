@@ -6,6 +6,8 @@ import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
 import { CommentsModal } from "@/components/CommentsModal";
 import toast from "react-hot-toast";
+import { CLOUD } from "@/lib/hospital";
+import ExternalPaymentModal, { type ExternalPaymentItem } from "@/components/ExternalPaymentModal";
 import WalletBalance from "@/components/WalletBalance";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { matchesSearch } from "@/lib/search";
@@ -14,6 +16,7 @@ export default function ExpensesPage() {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [externalItems, setExternalItems] = useState<ExternalPaymentItem[] | null>(null);
   const [otpModalOpen, setOtpModalOpen] = useState(false);
   const [otp, setOtp] = useState("");
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
@@ -89,12 +92,20 @@ export default function ExpensesPage() {
     return true;
   });
 
+  const eligible = (e:any) => e.status==="DRAFT" || (CLOUD && e.status==="APPROVED");
+  const startPayment = (ids:string[]) => {
+    if(!CLOUD) return bulkRequestOtpMutation.mutate(ids);
+    const items=(expenses||[]).filter((e:any)=>ids.includes(e.id)&&eligible(e)&&Number(e.amount)>0)
+      .map((e:any)=>({kind:"EXPENSE" as const,id:e.id,label:e.description,amount:Number(e.amount).toFixed(2)}));
+    if(!items.length) return toast.error("No eligible positive pending expenses selected");
+    setExternalItems(items);
+  };
   const toggleSelection = (id: string) => {
     setSelectedExpenseIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   };
   
   const toggleAll = () => {
-    const draftIds = filteredExpenses.filter((e: any) => e.status === "DRAFT").map((e: any) => e.id);
+    const draftIds = filteredExpenses.filter((e: any) => eligible(e)).map((e: any) => e.id);
     if (selectedExpenseIds.length === draftIds.length) setSelectedExpenseIds([]);
     else setSelectedExpenseIds(draftIds);
   };
@@ -107,7 +118,7 @@ export default function ExpensesPage() {
       <TopBar title="Hospital Expenses" subtitle="Manage and track hospital expenditures" />
       <div className="page-content layout-full-height">
 
-        {user?.role === "PROPRIETOR" && <WalletBalance />}
+        {!CLOUD && user?.role === "PROPRIETOR" && <WalletBalance />}
 
         <div className="sticky-stats-container animate-fade-up">
           <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 12 }}>
@@ -158,10 +169,10 @@ export default function ExpensesPage() {
             {user?.role === "PROPRIETOR" && selectedExpenseIds.length > 0 && (
               <button 
                 className="btn btn-primary animate-fade-up" 
-                onClick={() => bulkRequestOtpMutation.mutate(selectedExpenseIds)}
+                onClick={() => startPayment(selectedExpenseIds)}
                 disabled={bulkRequestOtpMutation.isPending}
               >
-                {bulkRequestOtpMutation.isPending ? "Requesting..." : `Authorize Selected (${selectedExpenseIds.length})`}
+                {bulkRequestOtpMutation.isPending ? "Requesting..." : `${CLOUD ? "Record selected payments" : "Authorize Selected"} (${selectedExpenseIds.length})`}
               </button>
             )}
           </div>
@@ -177,7 +188,7 @@ export default function ExpensesPage() {
                     <th style={{ width: 40 }}>
                       <input 
                         type="checkbox" 
-                        checked={selectedExpenseIds.length > 0 && selectedExpenseIds.length === filteredExpenses.filter((e: any) => e.status === "DRAFT").length}
+                        checked={selectedExpenseIds.length > 0 && selectedExpenseIds.length === filteredExpenses.filter((e: any) => eligible(e)).length}
                         onChange={toggleAll}
                       />
                     </th>
@@ -200,7 +211,7 @@ export default function ExpensesPage() {
                           type="checkbox" 
                           checked={selectedExpenseIds.includes(exp.id)}
                           onChange={() => toggleSelection(exp.id)}
-                          disabled={exp.status !== "DRAFT"}
+                          disabled={!eligible(exp)}
                         />
                       </td>
                     )}
@@ -214,21 +225,22 @@ export default function ExpensesPage() {
                       <span className={`badge ${exp.status === 'PAID' ? 'badge-green' : exp.status === 'APPROVED' ? 'badge-amber' : 'badge-slate'}`}>
                         {exp.status}
                       </span>
+                      {CLOUD && exp.externalPayment && <div style={{fontSize:"0.75rem",overflowWrap:"anywhere"}}>External: {exp.externalPayment.method.replace("_"," ")} · {exp.externalPayment.reference}</div>}
                     </td>
                     <td>{exp.recordedBy?.firstName} {exp.recordedBy?.lastName}</td>
                     <td>
                       <div style={{ display: "flex", gap: 8 }}>
-                        {exp.status === "DRAFT" && user?.role === "PROPRIETOR" && (
+                        {eligible(exp) && user?.role === "PROPRIETOR" && (
                           <button 
                             className="btn btn-primary" 
                             style={{ padding: "4px 8px", fontSize: "0.8rem" }}
                             onClick={() => {
                               setSelectedExpenseIds([exp.id]);
-                              bulkRequestOtpMutation.mutate([exp.id]);
+                              startPayment([exp.id]);
                             }}
                             disabled={bulkRequestOtpMutation.isPending && selectedExpenseIds.includes(exp.id)}
                           >
-                            Authorize Payment
+                            {CLOUD ? "Record payment" : "Authorize Payment"}
                           </button>
                         )}
                         <button 
@@ -331,7 +343,8 @@ export default function ExpensesPage() {
         />
       )}
 
-      {otpModalOpen && selectedExpenseIds.length > 0 && (
+      {CLOUD && externalItems && <ExternalPaymentModal items={externalItems} onClose={()=>setExternalItems(null)} onSuccess={()=>{setExternalItems(null);setSelectedExpenseIds([]);queryClient.invalidateQueries({queryKey:["finance-expenses"]});}} />}
+      {!CLOUD && otpModalOpen && selectedExpenseIds.length > 0 && (
         <div className="modal-overlay">
           <div className="modal-content animate-zoom-in" style={{ maxWidth: 450, padding: 32 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
@@ -378,3 +391,4 @@ export default function ExpensesPage() {
     </>
   );
 }
+

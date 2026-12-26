@@ -1,0 +1,145 @@
+"use client";
+import { CloudMerchantWebhookSettings } from "./CloudMerchantWebhookSettings";
+import { CloudMerchantSandbox } from "./CloudMerchantSandbox";
+import { useState, useRef, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { hospitalCode } from "@/lib/hospital";
+import { useAuthStore } from "@/store/authStore";
+
+const configurations = [
+  {provider:"PAYSTACK", name:"Paystack", guide:"In Paystack test mode, create a restricted transactions key (read access for connection testing, initialize access for sandbox checkout). Make a fictional test payment on your own dashboard and copy its reference. Do not use an sk_ master key.", dashboard:"https://dashboard.paystack.com/"},
+  {provider:"FLUTTERWAVE", name:"Flutterwave",guide:"In Flutterwave test mode, obtain a sandbox secret key (FLWSECK_TEST-…) and a successful fictional NGN transaction reference. Do not supply a live key.",dashboard:"https://dashboard.flutterwave.com/"},
+  {provider:"MONNIFY",name:"Monnify",guide:"From your hospital’s Monnify sandbox dashboard, obtain a test API key (MK_TEST_…), secret and contract code. Provide a successful fictional NGN payment reference. The contract code must be checked during later checkout testing; this step verifies only the sandbox account and transaction.",dashboard:"https://app.monnify.com/"},
+  {provider:"MONIEPOINT_POS",name:"Moniepoint POS",guide:"Ask Moniepoint for a sandbox API key scoped to your hospital's business and POS transaction access. Never enter your banking login, OTP or PIN.",dashboard:"https://docs.pos.moniepoint.com/"},
+] as const;
+type Provider = typeof configurations[number]["provider"];
+type ConnectionStatus={sandboxEnabled:boolean;checkoutEnabled:boolean;webhookEnabled:boolean;liveEnabled:boolean;providers:{provider:Provider;verifiedAt:string|null}[]};
+const endpoint="/cloud/merchant-connections";
+export function CloudMerchantConnections() {
+  const user=useAuthStore(s=>s.user);
+  const [selected,setSelected]=useState<Provider|null>(null);
+  const [operation,setOperation]=useState<"verify"|"disconnect">("verify");
+  const [message,setMessage]=useState("");
+  const [busy,setBusy]=useState(false);
+  const inFlight=useRef(false);
+  const query=useQuery({
+    queryKey:["cloud-merchant-connections",hospitalCode(),user?.id],
+    queryFn:async()=>(await api.get<ConnectionStatus>(endpoint)).data,
+    retry:false
+  });
+  async function submit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!selected||inFlight.current)return;
+    const form=event.currentTarget;
+    const data=new FormData(form);
+    inFlight.current=true;setBusy(true);setMessage("");
+    try{
+      await api.post(endpoint+"/"+selected+"/"+operation,operation==="verify"
+        ? {credential:selected==="MONNIFY"?{apiKey:data.get("monnifyApiKey"),secretKey:data.get("monnifySecretKey"),contractCode:data.get("monnifyContractCode")}:data.get("credential"),reference:data.get("reference"),factor:data.get("factor"),password:data.get("password"),sandboxOnly:data.get("sandbox")==="yes"}
+        : {factor:data.get("factor"),password:data.get("password")});
+      setMessage(operation==="verify"?"Sandbox connection verified. No live payments have been enabled.":"Connection removed. Revoke the key in your provider dashboard too.");
+      setSelected(null);
+      void query.refetch();
+    }catch(e:any){
+      setMessage(e?.response?.data?.error||"Connection setup failed. No payment was recorded.");
+    }finally{
+      form.reset();inFlight.current=false;setBusy(false);
+    }
+  }
+  const current=configurations.find(c=>c.provider===selected);
+  return <div style={{maxWidth:900}} className="glass animate-fade-up">
+    <div style={{padding:24}}>
+      <h2 style={{marginTop:0}}>Payment integrations</h2>
+      <MerchantEnrollment/>
+      <p>Connect your hospital's own payment provider. Your merchant account stays under your control. Zakatech never needs your bank password, PIN or OTP.</p>
+      <div role="status" style={{padding:12,border:"1px solid var(--border-color)",marginBottom:16}}>
+        <strong>Manual payments are available</strong>
+        <p style={{marginBottom:0}}>Cash, external POS and bank transfer: independently verify receipt, then record the payment and reference. Online collections, payouts and automatic confirmation are not enabled by this sandbox setup.</p>
+      </div>
+      {query.isLoading&&<p>Loading connection settings…</p>}
+      {query.isError&&<p role="alert">Connection settings unavailable. Manual payments are unaffected.</p>}
+      {!query.data?.sandboxEnabled&&<p>Sandbox testing is not enabled by the platform yet. No credentials should be shared with support staff.</p>}
+      {configurations.map(c=>{
+        const connected=!!query.data?.providers.find(p=>p.provider===c.provider)?.verifiedAt;
+        return <section key={c.provider} style={{borderTop:"1px solid var(--border-color)",padding:"16px 0"}}>
+          <div style={{display:"flex",gap:12,justifyContent:"space-between",alignItems:"center",flexWrap:"wrap"}}>
+            <strong>{c.name}</strong>
+            <span className={connected?"badge badge-green":"badge badge-slate"}>{connected?"Sandbox verified":"Not connected"}</span>
+          </div>
+          <p style={{color:"var(--text-muted)"}}>{c.guide}</p>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            <a href={c.dashboard} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">Open provider</a>
+            <button type="button" className="btn btn-primary btn-sm" disabled={!query.data?.sandboxEnabled||busy} onClick={()=>{setSelected(c.provider);setOperation("verify");setMessage("");}}>{connected?"Replace test credential":"Test connection"}</button>
+            {connected&&<button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>{setSelected(c.provider);setOperation("disconnect");setMessage("");}}>Disconnect</button>}
+          </div>
+        </section>;
+      })}
+      {current&&<form key={selected+operation} onSubmit={submit} style={{border:"1px solid var(--border-color)",padding:16,marginTop:12}}>
+        <h3>{operation==="verify"?"Verify sandbox connection":"Disconnect"} — {current.name}</h3>
+        {operation==="verify"&&<>
+          {selected==="MONNIFY"?<>
+            <label className="form-label" htmlFor="monnify-test-api">Sandbox API key</label>
+            <input id="monnify-test-api" name="monnifyApiKey" type="password" autoComplete="off" maxLength={256} required className="form-control"/>
+            <label className="form-label" htmlFor="monnify-test-secret">Sandbox secret key</label>
+            <input id="monnify-test-secret" name="monnifySecretKey" type="password" autoComplete="off" maxLength={256} required className="form-control"/>
+            <label className="form-label" htmlFor="monnify-test-contract">Sandbox contract code</label>
+            <input id="monnify-test-contract" name="monnifyContractCode" inputMode="numeric" autoComplete="off" maxLength={20} required className="form-control"/>
+          </>:<>
+            <label className="form-label" htmlFor="merchant-test-credential">Test API credential</label>
+            <input id="merchant-test-credential" name="credential" type="password" autoComplete="off" maxLength={512} required className="form-control"/>
+          </>}
+          {selected!=="MONIEPOINT_POS"&&<>
+            <label className="form-label" htmlFor="merchant-test-reference">Successful test transaction reference</label>
+            <input id="merchant-test-reference" name="reference" maxLength={128} required className="form-control" autoComplete="off"/>
+          </>}
+          <label style={{display:"block",margin:"12px 0"}}><input type="checkbox" name="sandbox" value="yes" required/> I am using test credentials only. No real patient transaction will be credited.</label>
+        </>}
+        <label className="form-label" htmlFor="merchant-confirm-password">Your Zakatech administrator password (not your bank password)</label>
+        <input id="merchant-confirm-password" name="password" type="password" autoComplete="current-password" className="form-control" required maxLength={128}/>
+      <label>Authenticator code <input className="form-control" name="factor" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required/></label>
+        <div style={{display:"flex",gap:8,marginTop:12}}>
+          <button className="btn btn-primary" type="submit" disabled={busy}>{busy?"Working…":operation==="verify"?"Verify and save test connection":"Confirm disconnect"}</button>
+          <button className="btn btn-secondary" type="button" disabled={busy} onClick={()=>setSelected(null)}>Cancel</button>
+        </div>
+      </form>}
+      {message&&<p role="status">{message}</p>}
+      {query.data&&<CloudMerchantSandbox enabled={query.data.checkoutEnabled} connected={query.data.providers.filter(p=>p.verifiedAt).map(p=>p.provider)}/>}
+      {query.data&&<CloudMerchantWebhookSettings enabled={query.data.webhookEnabled} connected={query.data.providers.filter(p=>p.verifiedAt).map(p=>p.provider)}/>}
+    </div>
+  </div>;
+}
+
+
+function MerchantEnrollment(){
+  const user=useAuthStore(s=>s.user);
+  const [pending,setPending]=useState(false);
+  const [notice,setNotice]=useState("");
+  const url=endpoint+"/enrollment";
+  const state=useQuery({queryKey:["merchant-enrollment",hospitalCode(),user?.id],retry:false,
+    queryFn:async()=>(await api.get<{state:string}>(url)).data.state});
+  async function activate(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(pending)return;
+    const data=new FormData(event.currentTarget);
+    event.currentTarget.reset();
+    setPending(true);setNotice("");
+    try{
+      await api.post(url,{password:data.get("password"),factor:data.get("factor")});
+      setNotice("Activated. Wait for the next code before changing payment settings.");
+    }catch(error:any){setNotice(error?.response?.data?.error||"Could not confirm activation. Refresh before retrying.");}
+    finally{await state.refetch();setPending(false);}
+  }
+  return <section style={{padding:16,border:"1px solid var(--border-color)",borderRadius:12}}>
+    <strong>Payment authenticator</strong>
+    {state.isLoading?<p>Checking enrollment…</p>:state.isError?<p>Enrollment unavailable.</p>:
+      state.data==="ACTIVE"?<p>Active for this hospital. Use a fresh code for each change.</p>:
+      state.data==="PENDING"?<form onSubmit={activate}>
+        <p>Use the authenticator your owner issued privately for this hospital.</p>
+        <label>Administrator password<input className="form-control" name="password" type="password" autoComplete="current-password" required maxLength={128}/></label>
+        <label>Authenticator code<input className="form-control" name="factor" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required maxLength={6}/></label>
+        <button className="btn btn-primary" disabled={pending}>Activate authenticator</button>
+      </form>:<p>Ask the owner to verify your identity and provision your authenticator privately.</p>}
+    {notice&&<p role="status">{notice}</p>}
+  </section>;
+}

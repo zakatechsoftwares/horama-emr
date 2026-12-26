@@ -46,6 +46,7 @@ jobs:
           node --experimental-strip-types cloud/tests/access-policy.mjs
           node --experimental-strip-types cloud/tests/login-throttle.mjs
           node --experimental-strip-types --test cloud/tests/plan-modules.mjs
+          node --experimental-strip-types --test cloud/tests/merchant-connections.mjs cloud/tests/merchant-checkout.mjs cloud/tests/merchant-webhooks.mjs cloud/tests/external-payments.mjs cloud/tests/payment-security.mjs cloud/tests/merchant-settlement.mjs
       - run: npm ci
       - run: node cloud/tests/operator-google.cjs
       - run: node cloud/tests/pilot-email.cjs
@@ -944,6 +945,15 @@ jobs:
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-api.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/118_horama_admin_setup.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-admin-setup.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/126_horama_merchant_connections.sql
+          PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-merchant-connections.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/127_horama_merchant_sandbox_checkout.sql
+          PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-merchant-checkout.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/129_horama_merchant_sandbox_webhooks.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/130_horama_external_disbursements.sql
+          PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-external-payments.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/131_horama_payment_security.sql
+          PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-payment-security.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/119_horama_draft_check.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/120_horama_access.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-access.sql
@@ -955,6 +965,12 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/136_child_growth.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/137_iv_fluid_changes.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/138_consent_capture_settings.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/139_horama_sandbox_events.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/140_horama_merchant_factor.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/141_horama_pilot_orders.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/142_horama_pilot_finance.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/143_horama_merchant_enrollment.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/144_horama_pilot_recovery.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/iv-fluids-isolation.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/consent-capture-settings-isolation.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/horama-plan.sql
@@ -1024,21 +1040,46 @@ jobs:
           name: full-tenant-schema-candidate
           path: audit-output/
           retention-days: 14
-      - name: Test self-service sign-up, payments, trial guards and operator responsibility (staging migrations; before browser rehearsal)
+      - name: Test self-service sign-up, payments, trial guards and operator responsibility (staging migrations)
         env:
           CLOUD_DISPOSABLE_CI: "true"
         run: bash cloud/tests/horama-self-service.sh
-      - name: Install pinned subscription browser test tooling
+      - name: Rehearse signed provider notifications over HTTP with restricted disposable database
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
         run: |
-          npm install --prefix "$RUNNER_TEMP/subscription-browser" --no-save --package-lock=false --ignore-scripts playwright@1.55.1
-          "$RUNNER_TEMP/subscription-browser/node_modules/.bin/playwright" install --with-deps chromium
+          npm run build --workspace=packages/shared
+          node cloud/tests/merchant-webhook-http.cjs
+      - name: Rehearse external finance attestation with restricted disposable database
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
+        run: |
+          npm run build --workspace=packages/shared
+          node cloud/tests/external-payments-http.cjs
+      - name: Rehearse cross-ledger collection security with restricted disposable database
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
+        run: node cloud/tests/payment-security-http.cjs
+
+      - name: Install pinned browser rehearsal tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/payment-browser" --no-save --package-lock=false --ignore-scripts playwright@1.55.1
+          "$RUNNER_TEMP/payment-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Rehearse actual Cloud cashier browser and payment forms
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
+        run: NODE_PATH="$RUNNER_TEMP/payment-browser/node_modules" node cloud/tests/payment-browser.cjs
       - name: Rehearse subscription lifecycle using actual Cloud browser and synthetic provider
         env:
           CLOUD_DISPOSABLE_CI: "true"
           DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
         run: |
           npm run build --workspace=packages/emr-backend
-          NODE_PATH="$RUNNER_TEMP/subscription-browser/node_modules" node cloud/tests/subscription-browser.cjs
+          NODE_PATH="$RUNNER_TEMP/payment-browser/node_modules" node cloud/tests/subscription-browser.cjs
 
   cloud-web-check:
     runs-on: ubuntu-24.04
@@ -1117,3 +1158,4 @@ jobs:
           test "$(stat -c '%a' "$CLOUD_STAGING_CONFIG_FILE")" = 600
           if node cloud/scripts/bootstrap-staging.cjs --check; then echo 'Unsafe second run'; exit 1; fi
           rm -f "$CLOUD_STAGING_CONFIG_FILE"
+

@@ -4,6 +4,7 @@ import { CLOUD } from "@/lib/hospital";
 import { CloudAdministration } from "./CloudAdministration";
 import { CloudPlan } from "./CloudPlan";
 import { CloudThumbprintSwitch } from "./CloudThumbprintSwitch";
+import { CloudMerchantConnections } from "./CloudMerchantConnections";
 import React, { useState } from "react";
 import { SettingsManager } from "./SettingsManager";
 import { DedicatedAccountsManager } from "./DedicatedAccountsManager";
@@ -42,6 +43,7 @@ export function TabbedSettingsView({ defaultTab = "profile", hidePermissionsTab 
   ];
 
   if (CLOUD && hidePermissionsTab) {
+    tabs.push({id:"payment-integrations",label:"Payment Integrations",icon:<CreditCard size={18}/>,component:<CloudMerchantConnections/>});
     tabs.push({id:"administration",label:"Export & offboarding",icon:<ShieldCheck size={18}/>,component:<CloudAdministration/>});
     tabs.splice(1,0,{id:"plan",label:"Subscription",icon:<CreditCard size={18}/>,component:<CloudPlan/>});
   }
@@ -95,3 +97,4 @@ export function TabbedSettingsView({ defaultTab = "profile", hidePermissionsTab 
     </div>
   );
 }
+

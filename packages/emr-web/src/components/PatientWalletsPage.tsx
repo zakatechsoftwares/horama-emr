@@ -1,6 +1,7 @@
 "use client";
 import { Fragment, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CLOUD } from "@/lib/hospital";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
 import { useAuthStore } from "@/store/authStore";
@@ -51,7 +52,7 @@ export function PatientWalletsPage() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [depositMethod, setDepositMethod] = useState<"MANUAL" | "POS" | "BANK_TRANSFER" | "PAYMENT_LINK">("POS");
+  const [depositMethod, setDepositMethod] = useState<"MANUAL" | "POS" | "BANK_TRANSFER" | "PAYMENT_LINK">(CLOUD ? "MANUAL" : "POS");
   const [moniepointLink, setMoniepointLink] = useState("");
   const [dynamicAccount, setDynamicAccount] = useState<{ bankName: string; accountName: string; accountNumber: string } | null>(null);
   const [sendingWhatsapp, setSendingWhatsapp] = useState(false);
@@ -111,12 +112,13 @@ export function PatientWalletsPage() {
   const handleRefund = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected || !refundAmount) return;
+    if(CLOUD&&!refundReference.trim()){setRefundError("Enter the unique receipt reference for cash already returned.");return;}
     const amt = parseFloat(refundAmount);
     if (amt > Number(selected.walletBalance)) {
       setRefundError("Refund amount exceeds the patient's wallet balance");
       return;
     }
-    if (!window.confirm(`Refund ${fmt(amt)} to ${selected.firstName} ${selected.lastName}? This reduces their wallet balance.`)) return;
+    if (!window.confirm(CLOUD ? `Confirm that ${fmt(amt)} in cash has already been returned to ${selected.firstName} ${selected.lastName}. This records the refund only; it does not transfer money.` : `Refund ${fmt(amt)} to ${selected.firstName} ${selected.lastName}? This reduces their wallet balance.`)) return;
 
     setRefunding(true);
     setRefundError("");
@@ -124,6 +126,7 @@ export function PatientWalletsPage() {
       const { data } = await api.post(`/patient-wallet/${selected.id}/refund`, {
         amount: amt,
         reference: refundReference || undefined,
+        ...(CLOUD?{cashReturned:true}:{}),
         notes: refundNotes || undefined,
       });
       toast.success("Refund recorded");
@@ -148,11 +151,13 @@ export function PatientWalletsPage() {
     setMoniepointLink("");
     setDynamicAccount(null);
     try {
-      if (depositMethod === "MANUAL") {
+      if (depositMethod === "MANUAL" || (CLOUD && ["POS","BANK_TRANSFER"].includes(depositMethod))) {
+        if (CLOUD && depositMethod !== "MANUAL" && !reference.trim()) { setError("Enter the independently verified external transaction reference"); return; }
         const { data } = await api.post(`/patient-wallet/${selected.id}/deposit`, {
           amount: parseFloat(amount),
           reference: reference || undefined,
-          notes: notes || undefined,
+          ...(CLOUD ? {method:depositMethod === "MANUAL" ? "CASH" : depositMethod} : {}),
+          notes: CLOUD && depositMethod !== "MANUAL" ? [ "Verified external "+depositMethod+" deposit",notes ].filter(Boolean).join("; ") : notes || undefined,
         });
         toast.success("Deposit recorded");
         setSelected((prev) => (prev ? { ...prev, walletBalance: data.patient.walletBalance } : prev));
@@ -282,17 +287,17 @@ export function PatientWalletsPage() {
                   <div>
                     <label className="form-label">Deposit Method</label>
                     <SearchableSelect className="form-control" value={depositMethod} onChange={(e) => setDepositMethod(e.target.value as typeof depositMethod)}>
-                      <option value="POS">💳 Moniepoint POS</option>
-                      <option value="BANK_TRANSFER">🏦 Moniepoint Bank Transfer</option>
-                      <option value="PAYMENT_LINK">🔗 Moniepoint Payment Link</option>
-                      <option value="MANUAL">📝 Manual (Cash Already Received)</option>
+                      <option value="POS">{CLOUD ? "External POS (received)" : "💳 Moniepoint POS"}</option>
+                      <option value="BANK_TRANSFER">{CLOUD ? "Bank transfer (received)" : "🏦 Moniepoint Bank Transfer"}</option>
+                      {!CLOUD && <option value="PAYMENT_LINK">🔗 Moniepoint Payment Link</option>}
+                      <option value="MANUAL">{CLOUD ? "Cash already received" : "📝 Manual (Cash Already Received)"}</option>
                     </SearchableSelect>
                   </div>
-                  {depositMethod === "MANUAL" && (
+                  {(depositMethod === "MANUAL" || CLOUD) && (
                     <>
                       <div>
-                        <label className="form-label">Reference (Optional)</label>
-                        <input className="form-control" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Receipt/transaction ref..." />
+                        <label className="form-label">{CLOUD && depositMethod!=="MANUAL" ? "Verified transaction reference *" : "Reference (Optional)"}</label>
+                        <input className="form-control" value={reference} onChange={(e) => setReference(e.target.value)} required={CLOUD && depositMethod!=="MANUAL"} maxLength={128} placeholder={CLOUD ? "External payment reference or cash receipt" : "Receipt/transaction ref..."} />
                       </div>
                       <div style={{ gridColumn: "1 / -1" }}>
                         <label className="form-label">Notes (Optional)</label>
@@ -321,9 +326,9 @@ export function PatientWalletsPage() {
 
                 <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
                   <button type="submit" className="btn btn-primary" disabled={saving || !amount}>
-                    {saving ? "Processing..." : depositMethod === "POS" ? "💳 Push to POS Terminal" : depositMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : depositMethod === "PAYMENT_LINK" ? "🔗 Generate Payment Link" : "💰 Record Deposit"}
+                    {saving ? "Processing..." : CLOUD ? "Record deposit" : depositMethod === "POS" ? "💳 Push to POS Terminal" : depositMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : depositMethod === "PAYMENT_LINK" ? "🔗 Generate Payment Link" : "💰 Record Deposit"}
                   </button>
-                  {depositMethod === "PAYMENT_LINK" && (
+                  {!CLOUD && depositMethod === "PAYMENT_LINK" && (
                     <button
                       type="button"
                       className="btn btn-primary"
@@ -353,15 +358,15 @@ export function PatientWalletsPage() {
                   </div>
                   <div>
                     <label className="form-label">Reference (Optional)</label>
-                    <input className="form-control" value={refundReference} onChange={(e) => setRefundReference(e.target.value)} placeholder="Receipt/transaction ref..." />
+                    <input className="form-control" value={refundReference} onChange={(e) => setRefundReference(e.target.value)} required={CLOUD} maxLength={CLOUD?128:undefined} placeholder={CLOUD?"Unique cash refund receipt (required)":"Receipt/transaction ref..."} />
                   </div>
                   <div style={{ gridColumn: "1 / -1" }}>
                     <label className="form-label">Notes (Optional)</label>
                     <input className="form-control" value={refundNotes} onChange={(e) => setRefundNotes(e.target.value)} placeholder="e.g. Patient no longer needs the pre-paid service" />
                   </div>
                 </div>
-                <button type="submit" className="btn btn-secondary" style={{ color: "var(--red-400)", borderColor: "var(--red-400)" }} disabled={refunding || !refundAmount}>
-                  {refunding ? "Processing..." : "↩️ Refund to Patient"}
+                <button type="submit" className="btn btn-secondary" style={{ color: "var(--red-400)", borderColor: "var(--red-400)" }} disabled={refunding || !refundAmount || (CLOUD&&!refundReference.trim())}>
+                  {refunding ? "Processing..." : CLOUD ? "Record cash already refunded" : "↩️ Refund to Patient"}
                 </button>
               </form>
             )}
@@ -415,3 +420,5 @@ export function PatientWalletsPage() {
     </>
   );
 }
+
+

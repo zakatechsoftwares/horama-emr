@@ -7,6 +7,8 @@ import { useAuthStore } from "@/store/authStore";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { NotificationType } from "@emr/shared";
 import toast from "react-hot-toast";
+import { CLOUD } from "@/lib/hospital";
+import ExternalPaymentModal, { type ExternalPaymentItem } from "@/components/ExternalPaymentModal";
 import WalletBalance from "@/components/WalletBalance";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { matchesSearch } from "@/lib/search";
@@ -18,6 +20,7 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
+  const [externalItems,setExternalItems]=useState<ExternalPaymentItem[]|null>(null);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [otp, setOtp] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -79,6 +82,11 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
     return true;
   });
   
+  const externalEligible = filteredPayroll.filter((p:any)=>["DRAFT","APPROVED"].includes(p.status)&&Number(p.netPay)>0);
+  const startPayment = () => {
+    if(!CLOUD) return requestOtpMutation.mutate(selectedMonth);
+    setExternalItems(externalEligible.map((p:any)=>({kind:"PAYROLL",id:p.id,label:`${p.user?.firstName||""} ${p.user?.lastName||""} — ${p.monthYear}`,amount:Number(p.netPay).toFixed(2)})));
+  };
   const totalNet = filteredPayroll.reduce((sum: number, p: any) => sum + Number(p.netPay || 0), 0);
   const allPaid = filteredPayroll.length > 0 && filteredPayroll.every((p: any) => p.status === "PAID");
 
@@ -99,7 +107,7 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
       {!hideTopBar && <TopBar title="Staff Payroll" subtitle="Manage salaries and deductions" />}
       <div className="page-content">
         
-        {user?.role === "PROPRIETOR" && <WalletBalance />}
+        {!CLOUD && user?.role === "PROPRIETOR" && <WalletBalance />}
 
         <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 24 }}>
           <div className="glass stat-card animate-fade-up" style={{ display: "flex", flexDirection: "column", gap: 12, padding: 20 }}>
@@ -123,14 +131,14 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
           </div>
 
           <div className="glass animate-fade-up" style={{ padding: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            {user?.role === "PROPRIETOR" && !allPaid && filteredPayroll.length > 0 ? (
+            {user?.role === "PROPRIETOR" && (CLOUD ? externalEligible.length > 0 : !allPaid && filteredPayroll.length > 0) ? (
               <button 
                 className="btn btn-primary" 
-                onClick={() => requestOtpMutation.mutate(selectedMonth)}
+                onClick={startPayment}
                 disabled={requestOtpMutation.isPending}
                 style={{ width: "100%", justifyContent: "center" }}
               >
-                {requestOtpMutation.isPending ? "Requesting OTP..." : "Authorize Payouts"}
+                {requestOtpMutation.isPending ? "Requesting OTP..." : CLOUD ? "Record salaries already paid" : "Authorize Payouts"}
               </button>
             ) : (
               <div style={{ color: "var(--text-muted)", fontSize: "0.9rem", textAlign: "center", fontWeight: 600 }}>
@@ -218,6 +226,7 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
                       <span className={`badge ${p.status === 'PAID' ? 'badge-green' : p.status === 'APPROVED' ? 'badge-amber' : 'badge-slate'}`}>
                         {p.status}
                       </span>
+                      {CLOUD && p.externalPayment && <div style={{fontSize:"0.75rem",overflowWrap:"anywhere"}}>External: {p.externalPayment.method.replace("_"," ")} · {p.externalPayment.reference}</div>}
                     </td>
                   </tr>
                 ))}
@@ -230,7 +239,8 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
         </div>
       </div>
 
-      {pinModalOpen && (
+      {CLOUD && externalItems && <ExternalPaymentModal items={externalItems} onClose={()=>setExternalItems(null)} onSuccess={()=>{setExternalItems(null);queryClient.invalidateQueries({queryKey:["finance-payroll"]});}} />}
+      {!CLOUD && pinModalOpen && (
         <div className="modal-overlay">
           <div className="modal-content animate-zoom-in" style={{ maxWidth: 450, padding: 32 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
@@ -277,3 +287,4 @@ export function PayrollView({ hideTopBar }: { hideTopBar?: boolean }) {
     </>
   );
 }
+

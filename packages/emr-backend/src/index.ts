@@ -13,6 +13,8 @@ import prisma, { forEachHospital, verifyTenantConnections } from "./lib/prisma";
 import { authenticate, authorize, type AuthRequest } from "./middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 import cloudAdminSetupRoutes from "./controllers/cloudAdminSetupController";
+import cloudMerchantRoutes from "./controllers/cloudMerchantController";
+import cloudMerchantWebhookRoutes from "./controllers/cloudMerchantWebhookController";
 import cron from "node-cron";
 
 // Routes
@@ -97,6 +99,9 @@ app.use(cors({
   credentials: true,
 }));
 app.use("/api", cloudFilePolicy);
+// Dedicated raw notification route precedes JSON parsing and generic tenant middleware.
+// It accepts only signed fictional test events and selects hospital by verified endpoint routing.
+if (cloudMode) app.use("/api/cloud/merchant-webhooks", cloudMerchantWebhookRoutes);
 // Cloud stores no files, so requests stay small; Enterprise keeps its 50 MB limit for inline uploads.
 const bodyLimit = cloudMode ? "5mb" : "50mb";
 app.use(express.json({
@@ -140,6 +145,7 @@ import { startVolusonDicomServer } from "./services/volusonDicomService";
 // Zakatech EMR Cloud: the signed-in hospital's own name, contacts and logo for screens and printouts.
 if (cloudMode) {
   app.use("/api/cloud/admin-setup", cloudAdminSetupRoutes);
+  app.use("/api/cloud/merchant-connections", cloudMerchantRoutes);
   // A hospital's own sign-in link (…/h/<code>) shows the hospital's name before anyone signs in.
   app.get("/api/cloud/hospital", async (req, res, next) => {
     try {
@@ -323,3 +329,4 @@ verifyTenantConnections().then(() => server.listen(Number(PORT), "0.0.0.0", () =
 });
 
 export default app;
+
