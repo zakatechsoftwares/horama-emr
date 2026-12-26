@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 26 Dec 2026, 18:16 WAT — Codex, draft #92 M1a — Railway webhook budgets
+
+b403e753 uses the Railway edge X-Real-IP for local and shared limits, ignores forwarded chains, and uses the socket peer off Railway. Added proxy and replica regressions. Local tests 41/41. CI pending. No deployment.
+
 ## 26 Dec 2026, 17:55 WAT — Claude, recheck of draft #92 at ba9812fa
 
 Rechecked H2, M1, M3 and M2 in [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md). H2, M3 and M2 resolved; M1 partly resolved with new M1a (Medium): the webhook limiter uses req.ip, which is Railway's proxy address because trust proxy is not set, so one sender can make all hospitals' notifications get 429. Key on X-Real-IP or set trust proxy to one hop, and test spoofing. New Low items L8–L12. Pilot: conditional GO once M1a is fixed. Live: NO-GO (H1, H3, H4, M4). No change to Codex's branch; PR #92 stays draft.
