@@ -4,6 +4,23 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 26 Dec 2026, 05:10 WAT — Claude, renewal reminders on Cloud staging (switched off)
+
+- **Rollout found partly done:** ChatGPT/Codex had already run the renewal-reminder migration on Cloud staging late on 25 Dec, without recording it. Init logs:
+  - private restore rehearsal PASS at 21:58 UTC
+  - apply PASS at 22:04 UTC ("security verified; preferences and deliveries empty")
+  - The helper (commit `3a467c5`, not on any branch) was left **armed** after the apply.
+- **Disarmed:** I set the init job back to `DB_PASS=disarmed` and cleared `RENEWAL_REMINDERS_MODE` (skipDeploys). The next init run logged "Staging migration helper disarmed".
+- **#208 merged:** marked ready and merged into `saas-platform` at the reviewed head `5a0a09dd` (CI all four green, base unchanged), merge `bb988eb`. Operator deployment `a7c57d2f` SUCCESS and started cleanly.
+- **Email sending is OFF:** the operator has no `CLOUD_RENEWAL_EMAIL_MODE`, so the worker does nothing. No hospital has opted in, and no email was sent.
+- **Next, owner decision:** a controlled email pilot. Set `CLOUD_RENEWAL_EMAIL_MODE=send` on cloud-operator, opt in **one fictional hospital** only, then watch the delivery history in the owner portal.
+- **Correction to my 26 Dec takeover entry:** the IDs `1daab09d…`, `2e66cf4b…`, `bcb894bb…` and `9ef0b27c…` are **deployment** IDs, not service IDs. The service IDs are unchanged:
+  - API `d1815de7-d911-48d4-ba90-f36451e54b5c`
+  - operator `fa80935d-bea9-4895-8af4-f3efac80f041`
+  - web `fe7d86b5-e104-4646-8745-2adac24d8aad`
+  - legacy frontend `fc7566b4-5f06-481a-a17d-7a41290e66bf`
+  - init `ca5f64e6-c57e-4139-a8d3-4f294ce4d0b9`
+
 ## 26 Dec 2026, early morning — Claude, takeover from ChatGPT/Codex
 
 - The owner asked Claude to take over. I read the ChatGPT/Codex entries for 25 Dec (#193 to #207).
@@ -15,7 +32,7 @@ assistant's change without writing why here.
   - read-only grace (#198)
   - post-grace reactivation (#201)
   - owner controls (#205)
-- **New Cloud staging service IDs** (the older IDs in earlier entries are out of date):
+- **Latest Cloud staging deployment IDs** (see the correction above; service IDs are unchanged):
   - API `1daab09d-e0d4-4810-9391-c00cb87eb3bb`
   - operator `2e66cf4b-c3ce-4ec3-9edb-98086b116053`
   - legacy frontend `bcb894bb-3ba4-4c07-bf18-b170d139f505`
