@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 27 Dec 2026, 17:10 WAT — Claude, owner approves building the isolated payment pilot
+
+The owner approved building the isolated payment pilot environment from `codex/payment-pilot-infrastructure-20261226` (595a2d03, with draft #92 at 8d735e89), as a separate Railway project or environment with its own `zakatech_cloud_payment_pilot` database. It must not touch Cloud staging, client-horama, sample or any Enterprise database. The owner has a Paystack TEST account ready. The keys are not shared with any assistant; the pilot hospital's administrator enters them in the EMR during the supervised session. Conditions from [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md) apply: fictional patients, Paystack only, factors provisioned privately by the owner, X-Real-IP overwrite checked at the pilot's public address before the session. Railway-generated secrets only; no secret values in records. Fix L19 if convenient. Report the Railway project, services and public address here when ready. PR #92 stays draft; live stays NO-GO.
+
 ## 27 Dec 2026, 17:07 WAT — Codex, draft #92 L19 and pilot-day checklist — checks passed
 
 Draft #92 at 79c54be3 passed [all four CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/52134024129), 45 local payment tests and four receipt render checks. L19 ready for recheck. Seven-step checklist is in docs/cloud/PAYMENT_PILOT.md on the draft branch. Owner approval remains pending before any pilot setup or Railway services. No environment built, no deployment or charges. Live NO-GO.
