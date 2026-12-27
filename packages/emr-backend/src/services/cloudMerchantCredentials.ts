@@ -8,10 +8,10 @@ export const collectionPolicy:Record<MerchantProvider,"SANDBOX_ONLY">={
   PAYSTACK:"SANDBOX_ONLY", FLUTTERWAVE:"SANDBOX_ONLY", MONNIFY:"SANDBOX_ONLY", MONIEPOINT_POS:"SANDBOX_ONLY"
 };
 export function permitsMerchantUse(provider:MerchantProvider,environment:unknown){
-  return collectionPolicy[provider]==="SANDBOX_ONLY"&&environment==="SANDBOX";
+  return provider==="PAYSTACK"&&collectionPolicy[provider]==="SANDBOX_ONLY"&&environment==="SANDBOX";
 }
 export function isMerchantProvider(value: unknown): value is MerchantProvider {
-  return typeof value === "string" && providers.includes(value as MerchantProvider);
+  return value === "PAYSTACK" && providers.includes(value as MerchantProvider);
 }
 
 // Secret-manager mounts contain active first, followed by decrypt-only keys.

@@ -98,6 +98,24 @@ app.use(cors({
   origin: getCorsOrigin(),
   credentials: true,
 }));
+// Isolated pilot build only. The private Railway owner opens the supervised window.
+if(process.env.RAILWAY_SERVICE_ID==="5d6502df-281d-489d-b7df-7694a252d3c1"){
+  const started=Date.now();
+  app.get("/pilot-edge-check",(req,res)=>{
+    res.set("Cache-Control","no-store");
+    if(Date.now()-started>30*60*1000)return res.sendStatus(404);
+    const ip=req.get("x-real-ip")||"";
+    if(!require("node:net").isIP(ip))return res.sendStatus(400);
+    return res.json({digest:require("node:crypto").createHash("sha256").update(ip).digest("hex")});
+  });
+  app.use("/api",(req,res,next)=>{
+    let until=0;
+    try{until=Number(require("node:fs").readFileSync("/pilot/session","utf8"));}catch{}
+    if(!(until>Date.now()))return res.status(403).json({error:"Supervised pilot closed"});
+    if(/^\/cloud\/(admin-setup|administration|hospital\/payment)(\/|$)/i.test(req.path))return res.sendStatus(403);
+    next();
+  });
+}
 app.use("/api", cloudFilePolicy);
 // Dedicated raw notification route precedes JSON parsing and generic tenant middleware.
 // It accepts only signed fictional test events and selects hospital by verified endpoint routing.

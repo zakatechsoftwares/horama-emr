@@ -5,7 +5,7 @@ export type OnlineProvider = typeof onlineProviders[number];
 export const paymentPurposes = ["INVOICE", "FAMILY_DEPOSIT", "WALLET_DEPOSIT"] as const;
 export type PaymentPurpose = typeof paymentPurposes[number];
 export const isOnlineProvider = (value: unknown): value is OnlineProvider =>
-  typeof value === "string" && onlineProviders.some(p => p === value);
+  value === "PAYSTACK" && onlineProviders.some(p => p === value);
 export const isPaymentPurpose = (value: unknown): value is PaymentPurpose =>
   typeof value === "string" && paymentPurposes.some(p => p === value);
 export const sandboxReference = (id: string) => "ZAK-TEST-" + id;
