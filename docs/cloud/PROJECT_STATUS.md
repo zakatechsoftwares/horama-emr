@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 27 Dec 2026, 19:08 WAT — Codex, draft #92 manual cashier pilot ready for owner walkthrough
+
+Pilot-web c67eb9fa deployed. Public bundles include manual settings and Paystack link (received), point to the isolated API and omit Create test link. Legacy authenticator and reconciliation code remains bundled behind disabled controls. Owner guide 59adc60b covers pilot-cash and independent fictional ledger checks. Signed-in cashier receipt walkthrough pending. PR #92 remains draft at 79c54be3. Live NO-GO.
+
 ## 27 Dec 2026, 19:08 WAT — Codex, draft #92 manual pilot API
 
 Isolated pilot-api 93dd5003 healthy. Disabled merchant connections, provider webhooks, checkout and pilot finance. Merchant endpoint returned 404 during the open window. Cashier confirmation required for external invoice payments. Local negative checks passed for role, missing confirmation, reference, scope and reserved provider method. Local database test 59adc60b verified attribution, cross-method duplicates and hospital isolation. No provider access or real payments.
