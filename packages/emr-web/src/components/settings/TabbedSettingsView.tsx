@@ -42,8 +42,10 @@ export function TabbedSettingsView({ defaultTab = "profile", hidePermissionsTab 
     },
   ];
 
-  if (CLOUD && hidePermissionsTab) {
+  if (CLOUD && (hidePermissionsTab || process.env.NEXT_PUBLIC_CLOUD_PAYMENT_PILOT==="on")) {
     tabs.push({id:"payment-integrations",label:"Payment Integrations",icon:<CreditCard size={18}/>,component:<CloudMerchantConnections/>});
+  }
+  if (CLOUD && hidePermissionsTab) {
     tabs.push({id:"administration",label:"Export & offboarding",icon:<ShieldCheck size={18}/>,component:<CloudAdministration/>});
     tabs.splice(1,0,{id:"plan",label:"Subscription",icon:<CreditCard size={18}/>,component:<CloudPlan/>});
   }
