@@ -2,9 +2,7 @@
 FROM node:22-bookworm-slim
 WORKDIR /app/cloud/payment-pilot
 COPY cloud/payment-pilot/package*.json ./
-RUN --mount=type=secret,id=build_ca \
-    if [ -f /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi; \
-    npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+RUN npm ci --ignore-scripts --omit=dev --no-audit --no-fund
 WORKDIR /app
 COPY cloud/payment-pilot/setup.cjs cloud/payment-pilot/
 COPY cloud/scripts/generate-tenant-schema.cjs cloud/scripts/
