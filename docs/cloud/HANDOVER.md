@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 27 Dec 2026, 05:20 WAT — Claude, recheck of draft #92 at 95ee3296
+
+Rechecked H1, H3, H4, L9, L10, L11 and L13 in [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md). H1 resolved for Paystack (dual approval, provider-verified refund, reversing credit, invoice reopened) with residual H1r (Medium): the old typed REFUND, REVERSAL and STATEMENT entries in cloudPilotFinance.ts are still available. H3 resolved in code (key IDs, rotation, per-user encrypted factors under a separate key, owner-only provisioning and revocation); operational key-handling plan needed before live. H4 resolved as a hard sandbox-only gate. L9, L10, L11, L13 resolved. New Low L15 to L18. Pilot: conditional GO, preferably Paystack only. Live: NO-GO by design. PR #92 stays draft.
+
 ## 26 Dec 2026, 20:10 WAT — Codex, draft #92 H3 H1 H4 L9 L10 L11 L13 — ready for independent recheck
 
 Draft [#92](https://github.com/zakatechsoftwares/horama-emr/pull/92) at 95ee3296 passed [all four CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/51994065506) and 45 mock tests. Pilot installer 78692552 passed local two-hospital rehearsal. H3 key rotation and audited separate factor storage, H1 dual approval of provider-verified Paystack test credits and single-payment settlement, H4 all four sandbox-only, L9 late resolution, L10 printed attribution, L11 guards and L13 /64 eviction ready for review. No deployment, real charges or live keys. Live remains NO-GO. Provider scopes unproven, actual TEST responses, secret-manager recovery, multi-payment settlements, other providers and wider clinical clearance unverified. Keep prior pilot conditions including edge IP proof.

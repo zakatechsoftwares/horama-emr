@@ -196,3 +196,39 @@ Pilot condition added: before the session, confirm at the pilot's real public ad
 |---|---|
 | Isolated hospital-owned TEST account pilot | **Conditional GO.** H2, M1/M1a, M2 and M3 are resolved. Run only under the pilot conditions above, including the `X-Real-IP` edge check. |
 | Live patient payments | **NO-GO.** H1, H3 and H4 open; M4 platform-wide; L9, L10, L13 to fix before live. |
+
+## Recheck of H1, H3, H4, L9, L10, L11, L13 — 27 December 2026, 05:20 WAT
+
+Reviewer: Claude. Commit rechecked: `95ee3296` (six commits after `b403e753`). All four CI jobs passed. Read-only; no change to the PR branch.
+
+| Finding | Status | Notes |
+|---|---|---|
+| H1 returns are simulations | **Resolved for Paystack, with residual H1r** | Migration 151 and `services/cloudMerchantReturns.ts`. The accountant requests a return against a Paystack refund ID made in the provider dashboard; a different administrator approves with password and authenticator (database `CHECK(approver<>requester)`). The app reads the refund back from Paystack (processed, test domain, exact amount, same transaction) and never initiates a refund. Approval posts a negative, immutable PAYMENT_LINK row with a CREDIT receipt, reopens the invoice balance and clears queue and inpatient clearance, all in one transaction under row locks. Settlement is now read from Paystack's settlement report for a single-transaction batch. Flutterwave and Monnify returns are not supported. |
+| H3 key and factor management | **Resolved in code; operational condition before live** | Migration 150, `cloudMerchantCredentials.ts`, `cloudMerchantMfa.ts`, `cloud/merchant-maintenance.cjs`. Envelopes are v2 with a key ID; key rings come from mounted files (active key first, older keys decrypt-only); an offline owner tool re-wraps each hospital. TOTP seeds moved from the environment into `merchant_factors`, encrypted under a separate factor key that must differ from every credential key. The API can only read them. Provision, rotation and revocation are owner actions with an append-only history, and take effect without a redeploy. A revoked or rotated factor invalidates an in-flight confirmation. |
+| H4 provider least privilege | **Resolved as a hard gate** | All four providers are fixed at `SANDBOX_ONLY`; every connect and checkout path rejects any other environment, and `liveEnabled` is false. Moniepoint now accepts only the `transaction:read` scope. This does not prove collection-only access. It keeps live use impossible until a provider can prove it. |
+| L9 late payment after cancellation | **Resolved** | A closed CANCELLED order with a verified payment can be linked once to a matching manual POS or transfer payment, or refunded through the H1 dual-approval path. Both cannot happen for the same order. |
+| L10 printed receipt names the printer | **Resolved** | Provider payments print "Online payment (provider)"; credits print "Credit Receipt" and "Payment reversed". |
+| L11 missing pilot guards | **Resolved** | Migrations 146 and 148 now refuse to run outside the CI and pilot databases. |
+| L13 limiter refuses new senders; IPv6 not grouped | **Resolved** | When full, the local table now evicts its oldest entry instead of refusing; IPv6 addresses are grouped by /64 and IPv4-mapped addresses are folded back to IPv4. The shared database limiter still applies. |
+
+### Residual items from this recheck
+
+**H1r (Medium). The old typed return and statement entries are still available.**
+- File: `packages/emr-backend/src/controllers/cloudPilotFinance.ts` 96–115.
+- The accountant's original `POST /:id` path still accepts REFUND, REVERSAL and STATEMENT entries typed by hand. These need no second approver, change no bill and show in the same finance history as verified returns and Paystack statements, which can mislead a reviewer.
+- Fix: remove REFUND and REVERSAL from that path (or label them clearly as "unverified note, no effect"), and keep typed STATEMENT only for providers without a statement API, labelled the same way.
+
+**H3 operational condition (before live).** Both key rings are still readable by the same API process, which needs them to work. That protects against a database-only or single-variable leak, but not against a compromised API host. Railway has no built-in secret-file mount or KMS, so before live write down where the key files come from, who can read them, how backups of retired keys are held, and test a full rotation on the pilot database. For the sandbox pilot, the environment-variable fallback for credentials is acceptable.
+
+**Low items**
+- L15. Returns and settlement checks cover Paystack only. A Flutterwave pilot payment can only be resolved manually or by cancellation. Either limit the pilot's cashier checkout to Paystack or accept this for the session.
+- L16. Credit receipts also print "Online payment (provider)" as the signature line, although an administrator approved them. Show the approver for `PROVIDER_RETURN`.
+- L17. Approving a return sets `hasUnclearedAddition=true` on the invoice, although nothing was added, so re-clearance may look like a new charge to staff. Consider a dedicated "payment reversed" flag.
+- L18. No automated test for a partial refund (less than the gross), which should leave the invoice PARTIAL with the correct balance. Add one.
+
+### Decision after this recheck
+
+| Use | Recommendation |
+|---|---|
+| Isolated hospital-owned TEST account pilot | **Conditional GO.** All findings that applied to the pilot are resolved. Run only under the pilot conditions above, including the `X-Real-IP` edge check, preferably with Paystack only (L15), and with H1r fixed or the old typed entries left unused. |
+| Live patient payments | **NO-GO.** By design: every provider is sandbox-only until collection-only access is proven (H4). M4 (platform-wide), H1r and the H3 operational condition also stand. |
