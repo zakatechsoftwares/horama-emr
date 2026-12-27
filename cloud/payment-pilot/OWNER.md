@@ -12,7 +12,9 @@ Use the [Railway CLI](https://docs.railway.com/cli/ssh) on your own computer. Ru
 railway ssh --project d2eb089e-1a67-4ea4-8886-8ca6bf18b7ea --environment payment-pilot --service pilot-api
 ```
 
-Run the following commands **one at a time** inside the Railway shell. Have only the intended person present for each. The private display clears on Enter or after 90 seconds. Each user should retain their own generated login privately. Do not photograph, paste into chat or record it.
+**Already issued an administrator login?** Run `node /app/pilot/owner.cjs pair pilot-admin` to show its pending QR code without changing the password. For the proprietor use `pilot-owner`. Use **Google Authenticator → + → Scan a QR code**. Press Enter to hide it. If the terminal is too small, zoom out and repeat. For manual entry only, replace `pair` with `manual`. Neither command displays an activated factor. Treat the QR code like a password.
+
+For new accounts run the following commands **one at a time** inside the Railway shell. Have only the intended person present for each. The private display clears on Enter or after 90 seconds. Each user should retain their own generated login privately. Do not photograph, paste into chat or record it.
 
 ```sh
 node /app/pilot/owner.cjs issue pilot-admin
@@ -21,7 +23,7 @@ node /app/pilot/owner.cjs issue pilot-cash
 node /app/pilot/owner.cjs issue pilot-finance
 ```
 
-- **pilot-admin** is the hospital administrator. **pilot-owner** is the proprietor. For each, verify the person's identity, then use their phone's authenticator app. Select **+ → Enter a setup key**. Use the staff ID as the account label. Enter the displayed setup key privately, select **Time based** (SHA-1, 6 digits, 30 seconds) and save. Enable automatic phone time. Press Enter to clear the terminal before changing users.
+- **pilot-admin** is the hospital administrator. **pilot-owner** is the proprietor. For each, verify the person's identity, press Enter after the login password to display the QR code. Scan it with **Google Authenticator → + → Scan a QR code**. Manual fallback uses Time based, SHA-1, 6 digits, 30 seconds. Enable automatic phone time. Press Enter to clear the terminal before changing users.
 - **pilot-cash** and **pilot-finance** are the cashier and accountant. They receive separate sign-ins only.
 - Issuing again cannot overwrite a login. For lost details, verify identity again, run `node /app/pilot/owner.cjs revoke pilot-admin` and then `node /app/pilot/owner.cjs replace pilot-admin` with the correct ID. Remove any old authenticator entry and activate the new one.
 

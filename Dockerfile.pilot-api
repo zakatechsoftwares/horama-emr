@@ -51,5 +51,5 @@ WORKDIR /app/packages/emr-backend
 EXPOSE 4001
 COPY cloud/payment-pilot/package*.json /app/pilot/
 RUN npm ci --prefix /app/pilot --ignore-scripts --omit=dev --no-audit --no-fund
-COPY cloud/payment-pilot/runtime.cjs cloud/payment-pilot/owner.cjs /app/pilot/
+COPY cloud/payment-pilot/runtime.cjs cloud/payment-pilot/owner.cjs cloud/payment-pilot/pairing.cjs /app/pilot/
 CMD ["node","/app/pilot/runtime.cjs"]

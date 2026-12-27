@@ -1,5 +1,6 @@
 // Only run interactively via Railway SSH, with recording disabled.
 const fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const {render,display,scan}=require('./pairing.cjs');
 const h='92000000-0000-4000-8000-000000000001';
 const roles={'pilot-admin':'ADMIN','pilot-owner':'PROPRIETOR','pilot-finance':'ACCOUNTANT','pilot-cash':'CASHIER'};
 async function main(check=false){
@@ -14,13 +15,30 @@ async function main(check=false){
    fs.writeFileSync(flag,String(Date.now()+7200000),{mode:0o644});
    console.log('Pilot open for two hours. Close after disconnecting.');return;
  }
- assert(['issue','replace','revoke'].includes(action)&&Object.hasOwn(roles,id));
- const {issuer}=JSON.parse(fs.readFileSync('/pilot/private/runtime','utf8'));
- const db=new(require('pg').Client)({host:'pilot-postgres.railway.internal',port:5432,database:'zakatech_cloud_payment_pilot',user:'pilot_issuer',password:issuer});
+ const pairing=['pair','manual'].includes(action);
+ assert(Object.hasOwn(roles,id)&&(pairing?['pilot-admin','pilot-owner'].includes(id):['issue','replace','revoke'].includes(action)));
+ const {app,issuer}=JSON.parse(fs.readFileSync('/pilot/private/runtime','utf8'));
+ const db=new(require('pg').Client)({host:'pilot-postgres.railway.internal',port:5432,database:'zakatech_cloud_payment_pilot',user:pairing?'zak_pilot_horama':'pilot_issuer',password:pairing?app:issuer});
  await db.connect();
  try{
    await db.query('BEGIN');
    await db.query("SELECT set_config('zakatech.hospital_id',$1,true)",[h]);
+   if(pairing){
+     const {rows:[row]}=await db.query(`SELECT f.binding,f.ciphertext
+       FROM cloud_core.merchant_factors f JOIN cloud_emr.users u ON u.hospital_id=f.hospital_id AND u.id=f.actor_id
+       LEFT JOIN cloud_core.horama_merchant_reconfirm_limits l ON l.hospital_id=f.hospital_id AND l.actor_id=f.actor_id
+       WHERE f.hospital_id=$1 AND f.actor_id=$2 AND u."isActive" AND u.role IN ('ADMIN','PROPRIETOR')
+       AND f.binding IS DISTINCT FROM l.factor_binding`,[h,id]);
+     await db.query('ROLLBACK');
+     if(!row){console.log('No pending authenticator. Already active or not issued.');return;}
+     process.env.CLOUD_MERCHANT_KEY_FILE='/run/pilot-merchant';
+     process.env.CLOUD_FACTOR_KEY_FILE='/run/pilot-factor';
+     const c=require('/app/packages/emr-backend/dist/services/cloudMerchantCredentials.js');
+     const seed=c.decryptMerchantSecret(c.factorKey(),h,id+':'+row.binding,row.ciphertext,'factor');
+     if(action==='manual')await display(id+' setup key: '+seed);
+     else await scan(id,seed);
+     return;
+   }
    if(action==='revoke'){
      await db.query('DELETE FROM cloud_core.merchant_factors WHERE hospital_id=$1 AND actor_id=$2',[h,id]);
      await db.query('UPDATE cloud_emr.users SET "isActive"=false WHERE hospital_id=$1 AND id=$2',[h,id]);
@@ -48,11 +66,10 @@ async function main(check=false){
      const cipher=c.encryptMerchantSecret(c.factorKey(),h,id+':'+binding,seed,'factor');
      await db.query('INSERT INTO cloud_core.merchant_factors(hospital_id,actor_id,binding,ciphertext) VALUES($1,$2,$3,$4)',[h,id,binding,cipher]);
    }
-   if(check){await db.query('ROLLBACK');console.log('PILOT_OWNER_OK issuance tested with rollback');return;}
+   if(check){render(id,seed);await db.query('ROLLBACK');console.log('PILOT_OWNER_OK issuance tested with rollback');return;}
    await db.query('COMMIT');
-   process.stdout.write('\x1b[?1049h\x1b[HStaff ID '+id+'\nPrivate sign-in: '+pass+(seed?'\nAuthenticator setup key: '+seed:'')+'\nPress Enter to hide.\n');
-   await new Promise(resolve=>{process.stdin.once('data',resolve);setTimeout(resolve,90000).unref();});
-   process.stdin.pause();process.stdout.write('\x1b[?1049l');
+   const proceed=await display('Staff ID '+id+'\nLogin password: '+pass+(seed?'\nPress Enter for the QR code.':''));
+   if(seed&&proceed)await scan(id,seed);
  }finally{await db.end();}
 }
 module.exports=()=>main(true);
