@@ -1,26 +1,20 @@
-# Phase 6 — restricted fictional-hospital browser pilot
-## 26 Dec 2026 — hospital-owned TEST account pilot
+# Payment pilot — pilot-day checklist
 
-**Waiting for hospital accounts. Keep live payments disabled.** Use an isolated Cloud pilot with two fictional hospitals A and B and fictional patients only. The owner supervises. The hospital administrator operates the provider dashboard and enters credentials privately. No assistant enters passwords, keys or payment details. Disable screen recording, request logging and session capture. Keep credentials, callback URLs, card data and patient details out of evidence.
+**Waiting for owner approval.** Do not provision the environment or create Railway services until the owner approves. The [independent review at 8d735e89](https://github.com/zakatechsoftwares/horama-emr/blob/main/docs/cloud/PAYMENT_INDEPENDENT_REVIEW.md) covers a supervised, isolated Paystack TEST session only. Live payments remain **NO-GO**.
 
-### Before the session
+The owner supervises every step. Use fictional patients only. Disable recording and request capture. Never share or record passwords, keys, authenticator codes or card details. Stop on any failed check, unexpected balance or request for real money.
 
-- Record the reviewed commit, four passing checks and pilot operator. Confirm the provider dashboard says TEST and identifies hospital A. Never use Zakatech's subscription account. Stop if the provider requires live activation or real money.
-- For any staging migration, first take a backup and prove a private restore with matching hospital and finance counts and tenant isolation. Apply only the reviewed manifest after approval. Disarm the init job even on failure and verify it is off. Check the sandbox switches and independent encryption key provision privately.
-- Use an active admin and proprietor, a cashier, a deactivated user and an administrator at B. Prepare an owner-controlled test mailbox if needed. Confirm no change in either hospital’s invoice, wallet, family or subscription totals throughout.
+- [ ] **1. Owner and platform operator — isolate the database.** After approval, confirm the reviewed build and four passing checks. Follow the [isolated installer](https://github.com/zakatechsoftwares/horama-emr/blob/595a2d03/cloud/payment-pilot/README.md) for a fresh private pilot database. Disarm the init job even on failure. Verify fictional hospitals A and B cannot see each other’s records. Record starting totals and enable checkout only for A. Keep staging and Enterprise untouched.
+- [ ] **2. Platform operator — verify the public address before the session.** Send a harmless request with a deliberately false `X-Real-IP` to the pilot’s actual public address. Privately confirm the API receives the known sender address in its place. Record only pass or fail. Stop if overwrite is unconfirmed.
+- [ ] **3. Owner and each hospital administrator — enrol privately.** Verify each identity separately. Follow [private factor provisioning](PAYMENT_SECURITY_REVIEW.md) with a unique authenticator per user. Each administrator activates privately with their own password and fresh code. Verify the enrolment audit and rejection of a reused code.
+- [ ] **4. Hospital administrator — connect Paystack.** Confirm hospital A’s own dashboard is in TEST mode. Privately enter its restricted TEST key, test reference and webhook details in Merchant Connections. Verify the signed callback configuration and masked connection status. Never use Zakatech’s subscription account.
+- [ ] **5. Cashier and hospital tester — test checkout.** Create three fictional ₦123.45 invoices. Cancel one checkout, leave one pending and complete the third privately on Paystack TEST. Only the completed payment should post. Confirm a signed callback, one SUCCESSFUL receipt, zero due and no duplicate on redelivery. Check hospital B remains unchanged.
+- [ ] **6. Hospital operator, accountant and separate administrator — test a partial refund.** The hospital operator processes ₦40 in Paystack TEST. The accountant submits its processed refund ID. A different administrator approves with fresh MFA. Verify one credit naming the approver with **Status: REVERSED**, ₦83.45 paid, ₦40 due, PARTIAL status and clearance withdrawn. Confirm no new charge or duplicate credit.
+- [ ] **7. Hospital administrator and platform operator — close down.** Reconcile balances, close outstanding test links and revoke the callback. Disconnect in the EMR. The hospital rotates its Paystack TEST keys and webhook secret. Verify the old connection cannot post. Disable pilot switches and revoke temporary access. The owner records the commit, reviewers and redacted outcomes only.
 
-### Run once per online provider
+## Background and rehearsal notes
 
-1. The hospital connects its own test account. Refresh and sign in again. Confirm masked status only. Cashier, deactivated staff and B must have no access to A’s setup or history. Confirm cancellation leaves the connection unchanged.
-2. Prepare three ₦123.45 sample invoices. Cancel the first checkout and leave the second pending. Neither should issue a receipt. On the third, the hospital completes the provider's hosted test flow privately. A redirect alone must never issue a receipt.
-3. For Paystack and Flutterwave, configure A's test callback in the hospital dashboard. Require an authenticated notification and independent server verification of amount, NGN, reference and transaction. For Monnify use **Check provider status** only. Never accept an unsigned notification. Confirm the transaction appears only in A's test dashboard and produces exactly one TEST receipt. Retry after the cooldown and use provider redelivery where available. Expect the same receipt.
-4. Repeat with sample wallet and family deposits. Compare receipt provenance and amount. Verify no clinical posting. On a collected sample invoice simulate settlement then a full refund. On another simulate reversal. Expect zero sample balance on collection and original balance after return. No second return, provider transfer or change to the original receipt is allowed. These are simulations. Separately compare provider-issued test settlement reports, fees and returns if available. Mark missing evidence blocked.
-5. Rotate or disconnect with a pending checkout. Verify the previous endpoint and connection cannot complete it. In read-only grace, creation, recheck, simulation and callback writes must fail. Disconnect and revoke remain available. Suspension blocks administrator access. After restoration recheck pending items manually before starting another checkout.
-6. For Moniepoint POS require a hospital-owned sandbox terminal and provider-approved simulator. Verify terminal-to-hospital ownership, approved, declined, timeout, duplicate and reversed outcomes against the provider log. Connection proof alone cannot pass this gate. Stop without a test terminal.
-
-### Close and report
-
-Revoke test endpoints, disconnect accounts, have the hospital rotate test credentials and restore disabled switches. Compare starting and ending totals. On any mismatch stop immediately and preserve only redacted evidence. Record date, commit, provider, fictional tenant label, case, expected and observed result, pass/fail/blocked and reviewer. Require independent review before any release. This pilot cannot authorize live payments.
+Earlier scenarios below are reference material. Follow the checklist above for the approved scope.
 
 19 Dec 2026 — ChatGPT, PR #92; Claude handed back this branch at 437d671.
 
