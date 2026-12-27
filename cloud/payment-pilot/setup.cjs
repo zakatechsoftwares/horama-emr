@@ -13,7 +13,7 @@ const files=[...require("../staging-migrations.json"),"cloud/sql/141_horama_pilo
 let stage="target validation";
 async function main(){
   const mode=process.argv[2];
-  assert(process.argv.length===3&&["--check","--apply","--verify"].includes(mode));
+  assert(process.argv.length===3&&["--check","--apply","--verify","--manual"].includes(mode));
   assert(!env.DATABASE_URL&&!env.CLOUD_STAGING_ADMIN_URL&&!env.PGOPTIONS);
   if(local){
     assert(!env.RAILWAY_PROJECT_ID&&/^\/tmp\/zak92[a-zA-Z0-9_-]+$/.test(local));
@@ -32,6 +32,13 @@ async function main(){
     const scope=await one(`SELECT current_database() AS name,current_setting('server_version_num')::int AS version,
       inet_server_addr() IS NULL AS socket,pg_try_advisory_lock(9200145) AS locked`);
     assert(scope.name===database&&scope.socket===!!local&&scope.locked&&scope.version>=180000&&scope.version<190000);
+    if(mode==="--manual"){
+      if(!local)assert.equal(env.RAILWAY_SERVICE_ID,"f6d467f6-8cff-4694-bf51-94237ea4f6a0");
+
+      await query(readFileSync(path.join(root,"cloud/sql/pilot_manual.sql"),"utf8"));
+      console.log("PILOT_MANUAL_READY");
+      return;
+    }
     if(mode!=="--verify"){
       stage="fresh cluster guard";
       const guard=await one(`SELECT NOT EXISTS(SELECT FROM pg_roles WHERE rolname LIKE 'zak%')
@@ -66,6 +73,7 @@ async function main(){
           VALUES($1,$2,$3,$2,123.45,123.45,123.45,'OUT_OF_POCKET','ISSUED',now())`,[h.id,h.id,"CI-"+h.slug]);
       }
       await query("COMMIT");
+      await query(readFileSync(path.join(root,"cloud/sql/pilot_manual.sql"),"utf8"));
     }
     stage="tenant checks";
     await query("BEGIN; SET LOCAL ROLE zak_pilot_horama");
