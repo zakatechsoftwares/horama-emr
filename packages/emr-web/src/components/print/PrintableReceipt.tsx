@@ -44,7 +44,7 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
             <h2 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700, color: "#333", textTransform: "uppercase", letterSpacing: 1 }}>{credit?"Credit Receipt":"Payment Receipt"}</h2>
             <div style={{ fontSize: "1rem", fontWeight: 600, marginTop: 8 }}>#{payment.receiptNo}</div>
             <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Date: {new Date(payment.paidAt).toLocaleDateString("en-GB")} {new Date(payment.paidAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</div>
-            <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Status: <span style={{ fontWeight: "bold", color: "#059669" }}>SUCCESSFUL</span></div>
+            <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Status: <span style={{ fontWeight: "bold", color: credit ? "#9a3412" : "#059669" }}>{credit ? "REVERSED" : "SUCCESSFUL"}</span></div>
           </div>
         </div>
 
