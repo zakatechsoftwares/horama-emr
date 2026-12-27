@@ -32,10 +32,10 @@ export function CloudMerchantWebhookSettings({enabled,connected}:{enabled:boolea
   }
   return <section style={{borderTop:"1px solid var(--border-color)",marginTop:20,paddingTop:20}}>
     <h3>Sandbox payment notifications</h3>
-    <p>Test-mode provider notifications trigger an independent verification and, if successful, issue a test receipt. No patient balance is changed.</p>
+    <p>Test-mode provider notifications trigger an independent verification and, if successful, issue a test receipt. Signed cashier checkouts update the fictional bill.</p>
     {!enabled&&<p>Sandbox notifications are disabled by the platform.</p>}
     {query.isError&&<p role="alert">Notification settings are unavailable.</p>}
-    {Object.entries(labels).map(([id,name])=>{
+    {Object.entries(labels).filter(([key])=>key==="PAYSTACK").map(([id,name])=>{
       const provider=id as Provider,configured=query.data?.webhooks.find(w=>w.provider===provider);
       return <div key={id} style={{borderTop:"1px solid var(--border-color)",padding:"12px 0"}}>
         <strong>{name} — {configured?"Endpoint configured":"Not configured"}</strong>

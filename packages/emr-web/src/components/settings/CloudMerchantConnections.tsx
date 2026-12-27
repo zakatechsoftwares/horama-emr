@@ -60,7 +60,7 @@ export function CloudMerchantConnections() {
       {query.isLoading&&<p>Loading connection settings…</p>}
       {query.isError&&<p role="alert">Connection settings unavailable. Manual payments are unaffected.</p>}
       {!query.data?.sandboxEnabled&&<p>Sandbox testing is not enabled by the platform yet. No credentials should be shared with support staff.</p>}
-      {configurations.map(c=>{
+      {configurations.filter(c=>c.provider==="PAYSTACK").map(c=>{
         const connected=!!query.data?.providers.find(p=>p.provider===c.provider)?.verifiedAt;
         return <section key={c.provider} style={{borderTop:"1px solid var(--border-color)",padding:"16px 0"}}>
           <div style={{display:"flex",gap:12,justifyContent:"space-between",alignItems:"center",flexWrap:"wrap"}}>

@@ -99,7 +99,7 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
     {enabled&&<form onSubmit={create} style={{display:"grid",gap:10,marginBottom:20}}>
       <label className="form-label" htmlFor="sandbox-provider">Provider</label>
       <select id="sandbox-provider" className="form-control" value={provider} onChange={e=>setProvider(e.target.value as Provider)} disabled={busy}>
-        {Object.entries(providers).map(([id,name])=><option key={id} value={id}>{name}{!connected.includes(id)?" — not connected":""}</option>)}
+        {Object.entries(providers).filter(([key])=>key==="PAYSTACK").map(([id,name])=><option key={id} value={id}>{name}{!connected.includes(id)?" — not connected":""}</option>)}
       </select>
       <label className="form-label" htmlFor="sandbox-purpose">Fictional scenario</label>
       <select id="sandbox-purpose" className="form-control" value={purpose} onChange={e=>setPurpose(e.target.value as Purpose)} disabled={busy}>
