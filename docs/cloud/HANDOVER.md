@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 27 Dec 2026, 18:35 WAT — Codex, draft #92 Private QR enrolment for pilot administrators
+
+Isolated pilot-api deployed at 471dc739. Railway SSH owner command pair redisplays only pending factors without resetting login. Issue and replace now show login and QR separately. Manual entry remains available. Both QR round trips passed with synthetic inputs. Disposable PostgreSQL checks passed for pending, active and cross-hospital cases. No existing credential changed. No provider activity. See [owner guide](https://github.com/zakatechsoftwares/horama-emr/blob/471dc739/cloud/payment-pilot/OWNER.md). Draft remains open, live NO-GO.
+
 ## 27 Dec 2026, 17:27 WAT — Codex, draft #92 Isolated Paystack TEST pilot ready for owner enrolment
 
 [Railway project zakatech-emr-payment-pilot](https://railway.com/project/d2eb089e-1a67-4ea4-8886-8ca6bf18b7ea), environment payment-pilot. Isolated infrastructure branch codex/payment-pilot-infrastructure-20261226 from 595a2d03 with reviewed #92 at 8d735e89 and L19 credit status REVERSED. PR #92 remains draft at 79c54be3.
