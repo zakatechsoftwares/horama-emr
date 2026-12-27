@@ -42,7 +42,13 @@ export function TabbedSettingsView({ defaultTab = "profile", hidePermissionsTab 
     },
   ];
 
-  if (CLOUD && (hidePermissionsTab || process.env.NEXT_PUBLIC_CLOUD_PAYMENT_PILOT==="on")) {
+  if (CLOUD && process.env.NEXT_PUBLIC_CLOUD_PAYMENT_PILOT==="manual") {
+    tabs = tabs.filter(t => t.id !== "accounts");
+    tabs.push({id:"payment-integrations",label:"Payments",icon:<CreditCard size={18}/>,component:<section>
+      <h3>Manual payments · TEST only</h3>
+      <p>No API keys or payment authenticator needed. The cashier opens a fictional invoice, checks the payment in the hospital’s test records and enters its reference to issue a receipt.</p>
+    </section>});
+  } else if (CLOUD && (hidePermissionsTab || process.env.NEXT_PUBLIC_CLOUD_PAYMENT_PILOT==="on")) {
     tabs.push({id:"payment-integrations",label:"Payment Integrations",icon:<CreditCard size={18}/>,component:<CloudMerchantConnections/>});
   }
   if (CLOUD && hidePermissionsTab) {

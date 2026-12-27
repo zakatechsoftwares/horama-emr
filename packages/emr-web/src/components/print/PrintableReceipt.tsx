@@ -66,7 +66,7 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
           </div>
           <div>
             <h3 style={{ margin: "0 0 8px", fontSize: "0.95rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4, textTransform: "uppercase" }}>Payment Info</h3>
-            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Payment Method: <strong>{payment.method.replace(/_/g, " ")}</strong></div>
+            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Payment Method: <strong>{payment.method==="PAYSTACK_EXTERNAL" ? "Paystack link (cashier confirmed)" : payment.method.replace(/_/g, " ")}</strong></div>
             <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Reference: <strong>{payment.reference || "N/A"}</strong></div>
             {payment.invoice?.invoiceNo && (
               <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Invoice No: <strong>{payment.invoice.invoiceNo}</strong></div>
@@ -166,7 +166,7 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
           <div style={{ textAlign: "center" }}>
             <div style={{ borderBottom: "1px solid #000", width: "80%", margin: "0 auto", height: 40 }}></div>
             <div style={{ marginTop: 8, fontSize: "0.85rem", fontWeight: 600 }}>
-              {credit?"Approved by":"Authorized Signature"}
+              {credit?"Approved by":payment.method==="PAYSTACK_EXTERNAL"?"Confirmed by":"Authorized Signature"}
               <br />
               <span style={{ fontSize: "0.75rem", color: "#555", fontWeight: 400 }}>
                 {credit ? approverName : payment.payment_source || payment.method === "PAYMENT_LINK" ? "Online payment (provider)" : payment.processedBy ? `${payment.processedBy.firstName} ${payment.processedBy.lastName}` : (user ? `${user.firstName} ${user.lastName}` : "System")}

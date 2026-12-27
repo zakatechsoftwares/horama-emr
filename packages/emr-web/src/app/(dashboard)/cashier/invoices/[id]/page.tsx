@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -88,6 +88,10 @@ export default function InvoicePage() {
   const [payMethod, setPayMethod] = useState("CASH");
   const [payAmount, setPayAmount] = useState("");
   const [payRef, setPayRef] = useState("");
+  const manual = CLOUD && process.env.NEXT_PUBLIC_CLOUD_PAYMENT_PILOT === "manual";
+  const external = CLOUD && (["POS","BANK_TRANSFER"].includes(payMethod) || (manual && payMethod === "PAYSTACK_EXTERNAL"));
+  const [confirmed, setConfirmed] = useState(false);
+  useEffect(() => setConfirmed(false), [id, payAmount, payMethod, payRef]);
   const [processing, setProcessing] = useState(false);
   const [payError, setPayError] = useState("");
   
@@ -125,7 +129,7 @@ export default function InvoicePage() {
       setPayError("Enter a valid amount");
       return;
     }
-    if (CLOUD && ["POS","BANK_TRANSFER"].includes(payMethod) && !payRef.trim()) {
+    if (external && (!payRef.trim() || (manual && !confirmed))) {
       setPayError("Enter the reference from a payment already verified outside the EMR.");
       return;
     }
@@ -151,6 +155,7 @@ export default function InvoicePage() {
           invoiceId: id,
           amount: parseFloat(payAmount),
           method: payMethod,
+          confirmedReceived: manual && external && confirmed,
           reference: payRef || null,
         });
         setPayAmount("");
@@ -528,6 +533,7 @@ export default function InvoicePage() {
                 <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 20 }}>
                   {inv.isClearedToQueue || inv.isClearedForInpatient ? "Collect Deferred Balance" : "Process Payment"}
                 </div>
+                {manual && <p>TEST only. Use fictional payments. No keys or payment setup needed.</p>}
                 {CLOUD && process.env.NEXT_PUBLIC_CLOUD_PAYMENT_PILOT==="on" && inv.invoiceNo.startsWith("CI-") &&
                   inv.patient.hospitalNumber.startsWith("CI-") && inv.paymentType==="OUT_OF_POCKET" && !inv.encounter &&
                   <PilotCheckout key={inv.id+"-"+inv.balanceDue} invoiceId={inv.id} balance={fmt(inv.balanceDue)} refresh={()=>void refreshInvoice()}/>}
@@ -562,6 +568,7 @@ export default function InvoicePage() {
                     <SearchableSelect className="form-control" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
                       <option value="CASH">Cash</option>
                       <option value="BANK_TRANSFER">{CLOUD ? "Bank transfer (received)" : "Bank Transfer"}</option>
+                      {manual && <option value="PAYSTACK_EXTERNAL">Paystack link (received)</option>}
                       <option value="POS">{CLOUD ? "External POS (received)" : "POS / ATM Card"}</option>
                       {inv.patient.familyProfile && !isPendingFamily && (
                         <option value="FAMILY_ACCOUNT">
@@ -575,10 +582,13 @@ export default function InvoicePage() {
                       )}
                     </SearchableSelect>
                   </div>
-                  {(CLOUD ? ["POS", "BANK_TRANSFER"].includes(payMethod) : payMethod !== "CASH" && payMethod !== "POS" && payMethod !== "BANK_TRANSFER") && (
+                  {(CLOUD ? external : payMethod !== "CASH" && payMethod !== "POS" && payMethod !== "BANK_TRANSFER") && (
                     <div style={{ marginBottom: 14 }}>
                       <label className="form-label">Reference / Transaction ID</label>
-                      <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." required={CLOUD && ["POS","BANK_TRANSFER"].includes(payMethod)} />
+                      <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." required={external} />
+                      {manual && <label style={{display:"block",marginTop:12}}>
+                        <input type="checkbox" required checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} /> I checked the amount, reference and successful status in the hospital’s TEST records. A patient screenshot alone is insufficient.
+                      </label>}
                     </div>
                   )}
                   {overpay && (
@@ -595,8 +605,8 @@ export default function InvoicePage() {
                       ) : null}
                     </div>
                   )}
-                  <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || overpay || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
-                    {processing ? "Processing..." : CLOUD && ["POS","BANK_TRANSFER"].includes(payMethod) ? "Record verified payment" : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
+                  <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || (manual && external && !confirmed) || overpay || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
+                    {processing ? "Processing..." : external ? "Record verified payment" : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
                   </button>
                 </form>
 

@@ -33,7 +33,7 @@ const METHOD_COLORS: Record<string, { bg: string; text: string }> = {
   WAIVED: { bg: "rgba(100,116,139,0.12)", text: "var(--slate-400)" },
 };
 
-const METHODS = ["CASH", "BANK_TRANSFER", "POS", "PAYMENT_LINK", "CHEQUE", "WAIVED"];
+const METHODS = ["CASH", "BANK_TRANSFER", "POS", ...(process.env.NEXT_PUBLIC_CLOUD_PAYMENT_PILOT==="manual"?["PAYSTACK_EXTERNAL"]:[]), "PAYMENT_LINK", "CHEQUE", "WAIVED"];
 
 function fmt(n: number) {
   return `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
