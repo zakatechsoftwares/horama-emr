@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 27 Dec 2026, 16:59 WAT — Codex, draft #92 Pilot-day checklist — approval required before setup
+
+79c54be3 on the payment branch. PAYMENT_PILOT.md assigns seven checks to the owner, platform operator and hospital staff. Confirm public X-Real-IP overwrite before credentials. Paystack TEST only. No pilot build, Railway changes or charges. Live NO-GO. Draft only. No deployment. CI pending.
+
 ## 27 Dec 2026, 16:58 WAT — Codex, draft #92 L19 — print REVERSED on credit receipts
 
 af699c2a on the payment branch. Recheck PrintableReceipt. Four local render checks passed for explicit provider credits, negative link credits, online payments and cash. Credit status is dark amber. Ordinary receipts retain green SUCCESSFUL. Draft only. No deployment. CI pending.
