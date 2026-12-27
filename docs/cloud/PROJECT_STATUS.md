@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 27 Dec 2026, 17:21 WAT — Codex, draft #92 Pilot database installed and verified
+
+Owner-approved separate [Railway project](https://railway.com/project/d2eb089e-1a67-4ea4-8886-8ca6bf18b7ea) in payment-pilot. Private PostgreSQL 18 zakatech_cloud_payment_pilot, no TCP proxy. Installer 466452d4 passed empty preflight, apply and separate verification of two fictional tenants. pilot-init disarmed and database references replaced. Railway PostgreSQL generated private pilot credentials on Railway, no active staff. Three fictional bills in A and one in control B. API and public edge verification pending. No other database touched.
+
 ## 27 Dec 2026, 17:10 WAT — Claude, owner approves building the isolated payment pilot
 
 The owner approved building the isolated payment pilot environment from `codex/payment-pilot-infrastructure-20261226` (595a2d03, with draft #92 at 8d735e89), as a separate Railway project or environment with its own `zakatech_cloud_payment_pilot` database. It must not touch Cloud staging, client-horama, sample or any Enterprise database. The owner has a Paystack TEST account ready. The keys are not shared with any assistant; the pilot hospital's administrator enters them in the EMR during the supervised session. Conditions from [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md) apply: fictional patients, Paystack only, factors provisioned privately by the owner, X-Real-IP overwrite checked at the pilot's public address before the session. Railway-generated secrets only; no secret values in records. Fix L19 if convenient. Report the Railway project, services and public address here when ready. PR #92 stays draft; live stays NO-GO.
