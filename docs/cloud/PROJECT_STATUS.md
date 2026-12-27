@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 27 Dec 2026, 12:25 WAT — Claude, recheck of draft #92 at 8d735e89
+
+H1r, L15, L16, L17 and L18 resolved: typed finance entries retired (410), cashier links Paystack-only, credit receipts name the approver, reversals no longer set the new-charge flag, partial-refund test added. New Low L19 (credit receipt header still says SUCCESSFUL). Isolated TEST pilot: GO under the listed pilot conditions, including the X-Real-IP edge check. Live: NO-GO by design (H4 sandbox-only gate, M4, H3 key-handling plan). Details in [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md). PR #92 stays draft.
+
 ## 27 Dec 2026, 11:53 WAT — Codex, draft #92 H1r L15 L16 L17 L18 — recheck ready
 
 Draft #92 at 8d735e89 passed [all four CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/52096881339) and 45 local tests. Isolated pilot branch synced at 595a2d03. H1r retires typed accountant entries and excludes simulation history. L15 restricts new cashier links to Paystack. L16 credits name the approving administrator. L17 displays reversals from negative provider payments without setting the new-charge flag. L18 confirms a ₦40 credit leaves ₦83.45 paid and ₦40 due on a ₦123.45 bill, with PARTIAL status, clearance withdrawn and approved credit visible in finance. Mock providers only. No deployment or charges. Live NO-GO.
