@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 27 Dec 2026, 17:26 WAT — Codex, draft #92 Isolated API and owner authenticator check
+
+The private owner procedure is [OWNER.md](https://github.com/zakatechsoftwares/horama-emr/blob/dbb44932/cloud/payment-pilot/OWNER.md). pilot-api at 80c983d9 passed restricted role and database checks. Rolled back a fictional administrator issue with encrypted factor, leaving no active account. API health succeeded and closed session returned 403. At the public pilot API the digest of X-Real-IP matched the independent Railway HTTP source despite supplied false X-Real-IP and X-Forwarded-For. No IP, password, seed, code or key recorded. Owner operates the private enrolment command. Real hospital Paystack TEST evidence remains pending.
+
 ## 27 Dec 2026, 17:21 WAT — Codex, draft #92 Pilot database installed and verified
 
 Owner-approved separate [Railway project](https://railway.com/project/d2eb089e-1a67-4ea4-8886-8ca6bf18b7ea) in payment-pilot. Private PostgreSQL 18 zakatech_cloud_payment_pilot, no TCP proxy. Installer 466452d4 passed empty preflight, apply and separate verification of two fictional tenants. pilot-init disarmed and database references replaced. Railway PostgreSQL generated private pilot credentials on Railway, no active staff. Three fictional bills in A and one in control B. API and public edge verification pending. No other database touched.
