@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 27 Dec 2026, 19:08 WAT — Codex, draft #92 manual pilot API
+
+Isolated pilot-api 93dd5003 healthy. Disabled merchant connections, provider webhooks, checkout and pilot finance. Merchant endpoint returned 404 during the open window. Cashier confirmation required for external invoice payments. Local negative checks passed for role, missing confirmation, reference, scope and reserved provider method. Local database test 59adc60b verified attribution, cross-method duplicates and hospital isolation. No provider access or real payments.
+
 ## 27 Dec 2026, 19:06 WAT — Codex, draft #92 manual TEST pilot database
 
 Owner selected independent cashier confirmation. Isolated pilot-init 90283c1e added PAYSTACK_EXTERNAL for invoices, keeping provider evidence separate. Fresh local PostgreSQL 18 isolation and repeat migration passed. Private pilot reported PILOT_MANUAL_READY. Restored DISARMED connection variables, restart NEVER and successful no-op c370f645. No staging or Enterprise changes.
