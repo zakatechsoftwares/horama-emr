@@ -29,6 +29,7 @@ interface Invoice {
   isClearedToQueue?: boolean;
   isClearedForInpatient?: boolean;
   hasUnclearedAddition?: boolean;
+  payments?: {method:string;amount:string|number}[];
 }
 
 const fmtNaira = (n: number) => `₦${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
@@ -309,7 +310,9 @@ export default function CashierPage() {
                 )}
                 {displayedInvoices.map((inv) => (
                   <tr key={inv.id}>
-                    <td style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--teal-400)" }}>{inv.invoiceNo}</td>
+                    <td style={{ fontFamily: "monospace", fontWeight: 700, color: "var(--teal-400)" }}>{inv.invoiceNo}
+                      {CLOUD&&inv.payments?.some(p=>p.method==="PAYMENT_LINK"&&Number(p.amount)<0)&&
+                        <div className="badge badge-amber">Payment reversed</div>}</td>
                     <td style={{ fontSize: "0.8rem", color: "var(--teal-400)" }}>{format(new Date(inv.createdAt), "PPP p")}</td>
                     <td>
                       <div style={{ fontWeight: 600 }}>{inv.patient.firstName} {inv.patient.lastName}<DebtBadge patientId={inv.patient.id} /></div>

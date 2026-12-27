@@ -19,7 +19,9 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
     });
 
     if (!payment) return null;
-    const credit=payment.method==="PAYMENT_LINK"&&Number(payment.amount)<0;
+    const credit=payment.payment_source==="PROVIDER_RETURN"||(payment.method==="PAYMENT_LINK"&&Number(payment.amount)<0);
+    const approver=payment.processedBy;
+    const approverName=[approver?.firstName,approver?.lastName].filter(Boolean).join(" ")||"Approver unavailable";
 
     const hospitalName = settings?.HOSPITAL_NAME || defaultHospitalName();
     const hospitalTagline = settings?.HOSPITAL_TAGLINE || "Excellence in Healthcare";
@@ -164,10 +166,10 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
           <div style={{ textAlign: "center" }}>
             <div style={{ borderBottom: "1px solid #000", width: "80%", margin: "0 auto", height: 40 }}></div>
             <div style={{ marginTop: 8, fontSize: "0.85rem", fontWeight: 600 }}>
-              Authorized Signature
+              {credit?"Approved by":"Authorized Signature"}
               <br />
               <span style={{ fontSize: "0.75rem", color: "#555", fontWeight: 400 }}>
-                {payment.payment_source || payment.method === "PAYMENT_LINK" ? "Online payment (provider)" : payment.processedBy ? `${payment.processedBy.firstName} ${payment.processedBy.lastName}` : (user ? `${user.firstName} ${user.lastName}` : "System")}
+                {credit ? approverName : payment.payment_source || payment.method === "PAYMENT_LINK" ? "Online payment (provider)" : payment.processedBy ? `${payment.processedBy.firstName} ${payment.processedBy.lastName}` : (user ? `${user.firstName} ${user.lastName}` : "System")}
               </span>
             </div>
           </div>

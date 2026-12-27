@@ -7,10 +7,10 @@ import { decryptMerchantSecret,merchantEncryptionKey } from "./cloudMerchantCred
 import { initializeSandboxCheckout,sandboxAmount,sandboxCheckoutConfig } from "./cloudMerchantCheckout";
 import { webhookReady,type ConnectionRow,type IntentRow } from "./cloudMerchantReconciliation";
 
-type Provider="PAYSTACK"|"FLUTTERWAVE";
+type Provider="PAYSTACK";
 export async function cashierCheckout(actor:string,invoiceId:string,provider:Provider){
   const hospital=currentHospital(),key=merchantEncryptionKey(),config=sandboxCheckoutConfig();
-  if(!hospital||!key||!config||!webhookReady()||!["PAYSTACK","FLUTTERWAVE"].includes(provider))
+  if(!hospital||!key||!config||!webhookReady()||provider!=="PAYSTACK")
     throw new CollectionError(403,"Test checkout unavailable");
   const reservation=await prisma.$transaction(async tx=>{
     if(!await pilotScope(tx))throw new CollectionError(403,"Isolated pilot required");
