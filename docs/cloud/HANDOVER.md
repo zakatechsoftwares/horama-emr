@@ -4,6 +4,15 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 27 Dec 2026, 17:27 WAT — Codex, draft #92 Isolated Paystack TEST pilot ready for owner enrolment
+
+[Railway project zakatech-emr-payment-pilot](https://railway.com/project/d2eb089e-1a67-4ea4-8886-8ca6bf18b7ea), environment payment-pilot. Isolated infrastructure branch codex/payment-pilot-infrastructure-20261226 from 595a2d03 with reviewed #92 at 8d735e89 and L19 credit status REVERSED. PR #92 remains draft at 79c54be3.
+
+- pilot-web 830aa1f5 · [Hospital A sign-in](https://pilot-web-payment-pilot.up.railway.app/login?hospital=payment-pilot-a)
+- pilot-api 80c983d9 · [API health](https://pilot-api-payment-pilot.up.railway.app/health). Public X-Real-IP overwrite passed. API restricted to a two-hour owner-opened window and currently closed.
+- Postgres · private zakatech_cloud_payment_pilot, dedicated volume, no TCP proxy. pilot-init 466452d4 verified then disarmed, no-op command, restart NEVER and admin references removed. Private pilot-api volume holds Railway PostgreSQL-generated material, with separate factor and merchant keys. Keep these volumes isolated and restrict Railway SSH to the owner.
+- [Owner guide](https://github.com/zakatechsoftwares/horama-emr/blob/dbb44932/cloud/payment-pilot/OWNER.md). Owner enrols privately. Hospital administrator supplies only hospital-owned Paystack TEST details. Confirm provider support for the restricted key and separate webhook signing secret before testing. Stop if unavailable. No account left active, authenticated staff session and actual TEST payment/refund still pending. Only fictional data. No staging, sample, client-horama or Enterprise access. No live payment approval. Railway usage may accrue while provisioned.
+
 ## 27 Dec 2026, 17:26 WAT — Codex, draft #92 Isolated API and owner authenticator check
 
 The private owner procedure is [OWNER.md](https://github.com/zakatechsoftwares/horama-emr/blob/dbb44932/cloud/payment-pilot/OWNER.md). pilot-api at 80c983d9 passed restricted role and database checks. Rolled back a fictional administrator issue with encrypted factor, leaving no active account. API health succeeded and closed session returned 403. At the public pilot API the digest of X-Real-IP matched the independent Railway HTTP source despite supplied false X-Real-IP and X-Forwarded-For. No IP, password, seed, code or key recorded. Owner operates the private enrolment command. Real hospital Paystack TEST evidence remains pending.
