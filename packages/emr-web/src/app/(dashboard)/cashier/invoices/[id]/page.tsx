@@ -767,7 +767,7 @@ export default function InvoicePage() {
 
 
 function PilotCheckout({invoiceId,balance,refresh}:{invoiceId:string;balance:string;refresh:()=>void}){
-  const [provider,setProvider]=useState("PAYSTACK");
+  const provider="PAYSTACK";
   const [url,setUrl]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -776,7 +776,7 @@ function PilotCheckout({invoiceId,balance,refresh}:{invoiceId:string;balance:str
     try{
       const {data}=await api.post("/payments/pilot-checkout",{invoiceId,provider,sandboxOnly:true});
       const link=new URL(data.url);
-      const host=provider==="PAYSTACK"?"checkout.paystack.com":"checkout.flutterwave.com";
+      const host="checkout.paystack.com";
       if(data.environment!=="SANDBOX"||link.origin!=="https://"+host||link.username||link.password)throw new Error();
       setUrl(link.href);
     }catch(err:any){setError(err?.response?.data?.error||"Check the test payment history before retrying.");}
@@ -785,9 +785,7 @@ function PilotCheckout({invoiceId,balance,refresh}:{invoiceId:string;balance:str
   return <section style={{padding:16,border:"1px solid var(--border-color)",borderRadius:12,marginBottom:20}}>
     <strong>Fictional checkout · {balance}</strong>
     <p>Test only. Do not record this payment manually.</p>
-    {!url?<><select aria-label="Test provider" className="form-control" disabled={busy} value={provider} onChange={e=>setProvider(e.target.value)}>
-      <option value="PAYSTACK">Paystack</option><option value="FLUTTERWAVE">Flutterwave</option>
-    </select>
+    {!url?<><p>Paystack sandbox only</p>
     <button type="button" className="btn btn-secondary" disabled={busy} onClick={prepare}>{busy?"Preparing…":"Create test link"}</button></>:
     <><a className="btn btn-primary" href={url} target="_blank" rel="noopener noreferrer">Open test checkout</a>
     <button className="btn btn-secondary" type="button" onClick={refresh}>Refresh bill</button>

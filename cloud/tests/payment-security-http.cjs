@@ -139,7 +139,7 @@ const ref=()=> "CI-PAY-"+randomUUID();
   await actor(accountant);await actor(foreign);
   process.env.CLOUD_TEST_INVOICE_POSTING="on";
   const [posted]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT intent_id FROM cloud_core.horama_merchant_sandbox_receipts
-    WHERE transaction_id='704' AND provider='FLUTTERWAVE'`);
+    WHERE transaction_id='704' AND provider='PAYSTACK'`);
   process.env.CLOUD_TEST_INVOICE_POSTING="off";
   const paused=await call(admin,"/merchant/sandbox/intents/"+posted.intent_id+"/check",{});
   assert.equal(paused.status,409);
@@ -148,22 +148,13 @@ const ref=()=> "CI-PAY-"+randomUUID();
   const finance=(s,body)=>call(s,"/payments/pilot-finance/"+posted.intent_id,{sandboxOnly:true,...body});
   const statement={revision:0,kind:"STATEMENT",transactionId:"704",gross:12345,fee:125,expectedFee:125,net:12220,returned:0};
   assert.equal((await finance(a,statement)).status,403);
-  assert.equal((await finance(foreign,statement)).status,409);
-  assert.equal((await finance(accountant,{...statement,net:12221})).data.kind,"REVIEW");
-  assert.equal((await finance(accountant,{...statement,revision:1})).data.kind,"MATCH");
-  const pilotRefund={kind:"REFUND",revision:2,amount:5000,reason:"CANCELLED"};
-  const attempts=await Promise.all([finance(accountant,pilotRefund),finance(accountant,pilotRefund)]);
-  assert.deepEqual(attempts.map(x=>x.status).sort(),[200,409]);
-  assert.equal((await finance(accountant,{...pilotRefund,revision:3,amount:7346})).status,409);
-  assert.equal((await finance(accountant,{...statement,revision:3,net:7220,returned:5000})).data.kind,"MATCH");
-  const [second]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT intent_id FROM cloud_core.horama_merchant_sandbox_receipts
-    WHERE transaction_id='703' AND provider='FLUTTERWAVE'`);
-  const reverse=amount=>call(accountant,"/payments/pilot-finance/"+second.intent_id,
-    {sandboxOnly:true,kind:"REVERSAL",amount,reason:"ERROR",revision:0});
-  assert.equal((await reverse(12344)).status,409);
-  assert.equal((await reverse(12345)).data.kind,"REVERSAL");
-  assert.equal((await reverse(12345)).status,409);
-  delete process.env.CLOUD_TEST_INVOICE_POSTING;
+  for(const kind of ["REFUND","REVERSAL","STATEMENT"]){
+    assert.equal((await finance(accountant,{...statement,kind})).status,410);
+  }
+  const request=(who)=>call(who,"/payments/pilot-finance/"+posted.intent_id+"/returns",
+    {sandboxOnly:true,kind:"REFUND",refundId:"908",amount:100});
+  assert.equal((await request(a)).status,403);
+  assert.equal((await request(foreign)).status,409);
   console.log("PASS payment security HTTP: role/tenant isolation, normalized cross-ledger replay, concurrent invoice/ledger/refund guards, rollback, durable merchant rate limit");
  }finally{server.close();}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});

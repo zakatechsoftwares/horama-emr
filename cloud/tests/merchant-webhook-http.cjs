@@ -92,14 +92,17 @@ let onVerify=null;
 global.fetch=async(url,opts)=>{
  providerCalls++;
  const u=new URL(url);assert.equal(opts.redirect,"error");
- if(u.hostname==="api.flutterwave.com"&&u.pathname==="/v3/payments"){
+ if(u.hostname==="api.paystack.co"&&u.pathname==="/transaction/initialize"){
    const body=JSON.parse(opts.body);
-   assert.equal(body.amount,123.45);
+   assert.equal(body.amount,"12345");
    assert.equal(body.currency,"NGN");
-   assert.match(body.tx_ref,/^ZAK-TEST-/);
-   checkoutRefs.push(body.tx_ref);
-   mockResults.set(body.tx_ref,{provider:"FLUTTERWAVE",tx:703+checkoutRefs.length,actualAmount:12345});
-   return response({status:"success",data:{link:"https://checkout.flutterwave.com/test/fictional"}});
+   assert.match(body.reference,/^ZAK-TEST-/);
+   checkoutRefs.push(body.reference);
+   mockResults.set(body.reference,{provider:"PAYSTACK",tx:703+checkoutRefs.length,actualAmount:12345});
+   return response({status:true,data:{reference:body.reference,authorization_url:"https://checkout.paystack.com/test/fictional"}});
+ }
+ if(u.hostname==="api.paystack.co"&&u.pathname==="/refund/904"){
+   return response({status:true,data:{domain:"test",id:904,transaction:704,status:"processed",amount:4000,currency:"NGN"}});
  }
  if(u.hostname==="api.paystack.co"&&u.pathname==="/settlement"){
    assert.equal(opts.method,"GET");
@@ -229,23 +232,30 @@ global.fetch=async(url,opts)=>{
   const testBill=randomUUID();
   await runInHospital(hA,()=>prisma.invoice.create({data:{id:testBill,invoiceNo:"CI-"+testBill,patientId,totalAmount:"123.45",
     netAmount:"123.45",balanceDue:"123.45",paymentType:"OUT_OF_POCKET",status:"ISSUED"}}));
-  const start=(user=cashier,bill=testBill)=>runInHospital(hA,()=>cashierCheckout(user,bill,"FLUTTERWAVE"));
+  await assert.rejects(runInHospital(hA,()=>cashierCheckout(cashier,testBill,"FLUTTERWAVE")),{status:403});
+  a.endpoint=randomUUID();
+  await runInHospital(hA,async()=>{
+    const encrypted=encryptMerchantSecret(key,hA,a.provider,a.secret,"webhook");
+    await prisma.$executeRaw`UPDATE cloud_core.horama_merchant_connections SET webhook_endpoint_id=${a.endpoint}::uuid,
+      webhook_hospital_code=${a.code},webhook_encrypted_secret=${encrypted},webhook_configured_at=now() WHERE provider='PAYSTACK'`;
+  });
+  const start=(user=cashier,bill=testBill)=>runInHospital(hA,()=>cashierCheckout(user,bill,"PAYSTACK"));
   await assert.rejects(start(actor),{status:403});
   await assert.rejects(start(cashier,invoiceId),{status:409});
   const link=await start();
-  assert.equal(link,"https://checkout.flutterwave.com/test/fictional");
+  assert.equal(link,"https://checkout.paystack.com/test/fictional");
   assert.equal(await start(),link);
   assert.equal(checkoutRefs.length,1);
   const orderId=checkoutRefs[0].slice(9);
-  const notification=event("FLUTTERWAVE",orderId,704);
-  assert.equal(await send(f,notification),200);
-  assert.equal(await send(f,notification),200);
+  const notification=event("PAYSTACK",orderId,704);
+  assert.equal(await send(a,notification),200);
+  assert.equal(await send(a,notification),200);
   const paid=await runInHospital(hA,()=>prisma.invoice.findUniqueOrThrow({where:{id:testBill},include:{payments:true}}));
   assert.equal(paid.payments.length,1);
   assert.equal(paid.payments[0].processedById,null);
   const [source]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT payment_source,merchant_provider,provider_transaction,link_created_by
     FROM cloud_emr.payments WHERE "invoiceId"=${testBill}`);
-  assert.deepEqual(source,{payment_source:"PROVIDER_WEBHOOK",merchant_provider:"FLUTTERWAVE",provider_transaction:"704",link_created_by:cashier});
+  assert.deepEqual(source,{payment_source:"PROVIDER_WEBHOOK",merchant_provider:"PAYSTACK",provider_transaction:"704",link_created_by:cashier});
   assert.equal(paid.status,"PAID");
   assert.equal(paid.isClearedToQueue,true);
   assert.equal(paid.balanceDue.toFixed(2),"0.00");
@@ -255,10 +265,10 @@ global.fetch=async(url,opts)=>{
     totalAmount:"123.45",netAmount:"123.45",balanceDue:"123.45",paymentType:"OUT_OF_POCKET",status:"ISSUED"}}));
   await start(cashier,changedBill);
   const changedId=checkoutRefs[1].slice(9);
-  const changedEvent=event("FLUTTERWAVE",changedId,705);
+  const changedEvent=event("PAYSTACK",changedId,705);
   for(const balance of ["100.00","123.45"]){
     await runInHospital(hA,()=>prisma.invoice.update({where:{id:changedBill},data:{balanceDue:balance}}));
-    assert.equal(await send(f,changedEvent),200);
+    assert.equal(await send(a,changedEvent),200);
     assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:changedBill}})),0);
   }
   const [held]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT review_required FROM cloud_core.horama_pilot_orders WHERE intent_id=${changedId}::uuid`);
@@ -273,9 +283,9 @@ global.fetch=async(url,opts)=>{
   // A pause cannot turn a bound cashier order into an unbound administrator sample.
   await assert.rejects(runInHospital(hA,()=>prisma.$executeRaw`INSERT INTO cloud_core.horama_merchant_sandbox_receipts
     (intent_id,provider,transaction_id,amount_kobo,verified_by,verification_source)
-    VALUES(${retryId}::uuid,'FLUTTERWAVE','706',12345,${actor},'MANUAL')`),
+    VALUES(${retryId}::uuid,'PAYSTACK','706',12345,${actor},'MANUAL')`),
     e=>e.meta?.code==="42501");
-  assert.equal(await send(f,event("FLUTTERWAVE",retryId,706)),200);
+  assert.equal(await send(a,event("PAYSTACK",retryId,706)),200);
   process.env.CLOUD_TEST_INVOICE_POSTING="on";
   const {recoverPilotPosting}=require(root+"services/cloudInvoiceCollection");
   const retry=(hospital,id)=>runInHospital(hospital,()=>recoverPilotPosting(id,actor,async()=>{}));
@@ -303,13 +313,13 @@ global.fetch=async(url,opts)=>{
       netAmount:"123.45",balanceDue:"123.45",paymentType:"OUT_OF_POCKET",status:"ISSUED"}}));
     await start(cashier,bill);
     const ref=checkoutRefs.at(-1),id=ref.slice(9);
-    const raw=event("FLUTTERWAVE",id,mockResults.get(ref).tx);
+    const raw=event("PAYSTACK",id,mockResults.get(ref).tx);
     const active=isActive=>runInHospital(hA,()=>prisma.user.update({where:{id:cashier},data:{isActive}}));
     if(reason==="CASHIER_INACTIVE")await active(false);
-    assert.equal(await send(f,raw),200);
+    assert.equal(await send(a,raw),200);
     assert.deepEqual(await readHold(id),{hold_reason:reason,payment_id:null});
     await active(true);
-    assert.equal(await send(f,raw),200);
+    assert.equal(await send(a,raw),200);
     assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:bill}})),0);
     assert.equal(await retry(hA,id),false);
   }
@@ -322,7 +332,7 @@ global.fetch=async(url,opts)=>{
   assert.equal(await close(hA,"REFUNDED"),true);
   assert.equal(await close(hA,"REFUNDED"),false);
   assert.equal(await start(cashier,changedBill),link);
-  assert.equal(await send(f,changedEvent),200);
+  assert.equal(await send(a,changedEvent),200);
   assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:changedBill}})),0);
   // H1. Signed Paystack collection, separate request and approval, one compensating payment.
   const returnBill=randomUUID(),requester=randomUUID(),returnIntent=await intent(a,"INVOICE",900);
@@ -368,6 +378,22 @@ global.fetch=async(url,opts)=>{
     assert.equal((await decideReturn(q.id,actor,true,async()=>{})).approved,true);
   });
   assert.deepEqual(await clinicalSnapshot(hA),snapshot);
+  // L17/L18. A partial credit reopens only its amount and is not an added charge.
+  await runInHospital(hA,async()=>{
+    const {requestReturn,decideReturn}=require(root+"services/cloudMerchantReturns");
+    const q=await prisma.$transaction(tx=>requestReturn(tx,orderId,requester,"REFUND","904",4000));
+    assert.equal((await decideReturn(q.id,actor,true,async()=>{})).approved,true);
+    const bill=await prisma.invoice.findUniqueOrThrow({where:{id:testBill},include:{payments:true}});
+    assert.equal(bill.status,"PARTIAL");
+    assert.equal(bill.paidAmount.toFixed(2),"83.45");
+    assert.equal(bill.balanceDue.toFixed(2),"40.00");
+    assert.equal(bill.hasUnclearedAddition,false);
+    assert.equal(bill.isClearedToQueue,false);
+    assert.equal(bill.payments.length,2);
+    const credit=bill.payments.find(p=>p.amount.toFixed(2)==="-40.00");
+    assert.equal(credit.processedById,actor);
+    assert.match(credit.receiptNo,/^CREDIT-/);
+  });
   // Exercise both budgets after the functional checks. No additional provider call.
   const initialCalls=providerCalls,unknown={...f,endpoint:randomUUID()};
   // M1a: all requests use the same socket peer. Railway supplies the true address.
@@ -380,7 +406,7 @@ global.fetch=async(url,opts)=>{
       method:"POST",headers:{"X-Real-IP":noisy,"X-Forwarded-For":"198.51.100."+i}
     })).status;
     for(let i=1;i<=180;i++)assert.equal(await junk(i),404);
-    const delivery=ip=>send(f,notification,{...signature(f.provider,notification,f.secret),
+    const delivery=ip=>send(f,fraw,{...signature(f.provider,fraw,f.secret),
       "X-Real-IP":ip,"X-Forwarded-For":quiet});
     assert.equal(await delivery(noisy),429);
     assert.equal(await delivery(quiet),200);
@@ -395,24 +421,24 @@ global.fetch=async(url,opts)=>{
     else process.env.RAILWAY_ENVIRONMENT_ID=priorEnvironment;
   }
   const bad={"verif-hash":"invalid"};
-  for(let i=0;i<60;i++)assert.equal(await send(unknown,notification,i%2?bad:undefined),404);
-  assert.equal(await send(unknown,notification),429);
-  assert.equal(await send(f,notification,bad),401);
+  for(let i=0;i<60;i++)assert.equal(await send(unknown,fraw,i%2?bad:undefined),404);
+  assert.equal(await send(unknown,fraw),429);
+  assert.equal(await send(f,fraw,bad),401);
   let limited=false;
   for(let i=0;i<61;i++){
-    const status=await send(f,notification,bad);
+    const status=await send(f,fraw,bad);
     if(status===429){limited=true;break;}
     assert.equal(status,401);
   }
   assert(limited);
-  assert.equal(await send(f,notification),429);
-  assert.equal(await send({...f,endpoint:randomUUID()},notification),404);
+  assert.equal(await send(f,fraw),429);
+  assert.equal(await send({...f,endpoint:randomUUID()},fraw),404);
   for(let i=0;i<65;i++){
-    const status=await send({...f,endpoint:randomUUID()},notification);
+    const status=await send({...f,endpoint:randomUUID()},fraw);
     if(status===429)break;
     assert.equal(status,404);
   }
-  assert.equal(await send({...f,endpoint:randomUUID()},notification),429);
+  assert.equal(await send({...f,endpoint:randomUUID()},fraw),429);
   assert.equal(providerCalls,initialCalls);
   const {allowMerchantWebhook}=require(root+"lib/prisma");
   const fresh=randomUUID();

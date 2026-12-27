@@ -46,7 +46,7 @@ Follow the private enrollment procedure in PAYMENT_SECURITY_REVIEW.md. Confirm a
 
 Only a private fictional installation may use this path. The shared staging manifest deliberately excludes migration 141. Prepare an empty Cloud test database named `zakatech_cloud_payment_pilot` and restricted login `zak_pilot_horama` with the existing tenant API role. Install the reviewed Cloud prerequisites through 140 and then 141. Never copy hospital records into this database. Keep all existing backup and restore requirements for staging. No deployment is authorized by this checklist.
 
-Build the Cloud web app with NEXT_PUBLIC_CLOUD_PAYMENT_PILOT=on. Configure the API for one fictional hospital UUID in CLOUD_PAYMENT_PILOT_HOSPITAL with CLOUD_TEST_INVOICE_POSTING=on and the existing test checkout and signed webhook prerequisites. Keep CLOUD_DISPOSABLE_CI unset. Confirm the administrator can see the connected test account and that notifications are configured. Use Paystack or Flutterwave. Monnify requires independent manual verification and POS needs a terminal.
+Build the Cloud web app with NEXT_PUBLIC_CLOUD_PAYMENT_PILOT=on. Configure the API for one fictional hospital UUID in CLOUD_PAYMENT_PILOT_HOSPITAL with CLOUD_TEST_INVOICE_POSTING=on and the existing test checkout and signed webhook prerequisites. Keep CLOUD_DISPOSABLE_CI unset. Confirm the administrator can see the connected test account and that notifications are configured. Cashier checkout accepts Paystack only. Monnify requires independent manual verification and POS needs a terminal.
 
 1. As an active cashier open an issued fictional out-of-pocket invoice without an encounter. Both hospital number and invoice number must begin with CI-. Use ₦123.45. Choose **Create test link**. Reopening the same request should return the same link. Another cashier must not retrieve it.
 2. The hospital completes hosted TEST checkout privately. Refresh the bill after the signed callback. Expect a single PAYMENT_LINK receipt, zero outstanding and queue clearance. Redeliver once and check the same totals. Administrator payment history shows posting separately from verification.
@@ -56,14 +56,12 @@ No HMO, deferred balance, partial link, encounter-linked order or live collectio
 
 ## Accountant reconciliation rehearsal
 
-Install 142 after 141 only in the empty isolated fictional pilot. Keep both out of shared staging. Use an active accountant from the same hospital. Open **Payments → Test reconciliation**. The summary covers the latest 100 pilot orders subject to the selected filters. Ordinary cash, wallet and subscription transactions are excluded.
+Include pilot migration 151 after 149 only in the empty isolated fictional pilot. Keep both out of shared staging. Use an active accountant from the same hospital. Open **Payments → Test reconciliation**. The summary covers the latest 100 pilot orders subject to the selected filters. Ordinary cash, wallet and subscription transactions are excluded.
 
 1. Locate a posted sample by invoice, transaction or receipt. Verify the provider and hospital account in its TEST dashboard. A pending or held checkout cannot be settled here.
-2. Enter the numeric transaction ID and the NGN statement amounts. Obtain the expected fee independently from the test fee schedule. Enter zero for no returns. The app checks gross less cumulative returns less fees against net, including negative net for a retained fee. Use a one-kobo mismatch first. Expect Review, then save the correct statement. Both entries must remain visible.
-3. Simulate a partial refund with a reason. Expect Awaiting statement and a reduced maximum return. Check that a stale second tab cannot submit against the previous revision. Enter a new statement including the cumulative return and adjusted net. The previous match must remain in history.
-4. On a separate receipt simulate a full reversal. Check that a second return is blocked. Confirm unchanged patient bills and clinical clearance. Verify a cashier and another hospital cannot update the order.
-
-This is manual comparison. The operator verifies account ownership and the fee schedule. Match does not prove bank settlement. Returns are append-only simulations with no payout instruction, patient credit, bank integration or authority to refund real money.
+2. Provide only the Paystack settlement ID. Confirm an exact single-payment report shows Provider verified. Unsupported or mismatched reports must stay unconfirmed. Old typed accountant actions must return HTTP 410 and never appear in verified totals.
+3. For an already processed TEST refund of ₦40 against ₦123.45, the accountant requests a credit using the refund ID. A different administrator checks the details and approves with fresh MFA. Confirm ₦83.45 paid, ₦40 due, PARTIAL status and clearance withdrawn. Expect Payment reversed without a new charge. Print the credit as a third user and check the approving administrator's name.
+4. On a separate bill test a full reversal. Confirm a duplicate or excess credit fails. Verify another hospital cannot request or approve it. No provider payout is initiated here.
 
 ## Payment monitoring and recovery
 

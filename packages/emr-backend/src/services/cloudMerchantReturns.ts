@@ -81,7 +81,7 @@ export async function decideReturn(id:string,actor:string,approve:boolean,confir
       const n=await tx.$executeRaw`UPDATE cloud_emr.invoices SET
         "paidAmount"="paidAmount"-${q.amount_kobo}/100.0,"balanceDue"="balanceDue"+${q.amount_kobo}/100.0,
         status=CASE WHEN "paidAmount"*100=${q.amount_kobo} THEN 'ISSUED' ELSE 'PARTIAL' END::cloud_emr."InvoiceStatus",
-        "paidAt"=NULL,"isClearedToQueue"=false,"hasUnclearedAddition"=true,"isClearedForInpatient"=false,"updatedAt"=clock_timestamp()
+        "paidAt"=NULL,"isClearedToQueue"=false,"isClearedForInpatient"=false,"updatedAt"=clock_timestamp()
         WHERE id=${row.invoice_id} AND "paymentType"='OUT_OF_POCKET' AND status IN ('PARTIAL','PAID')
           AND "paidAmount"*100>=${q.amount_kobo} AND "encounterId" IS NULL`;
       if(n!==1)throw Error();
