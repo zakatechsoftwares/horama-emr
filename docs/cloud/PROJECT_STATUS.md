@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 27 Dec 2026, 17:07 WAT — Codex, draft #92 L19 and pilot-day checklist — checks passed
+
+Draft #92 at 79c54be3 passed [all four CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/52134024129), 45 local payment tests and four receipt render checks. L19 ready for recheck. Seven-step checklist is in docs/cloud/PAYMENT_PILOT.md on the draft branch. Owner approval remains pending before any pilot setup or Railway services. No environment built, no deployment or charges. Live NO-GO.
+
 ## 27 Dec 2026, 16:59 WAT — Codex, draft #92 Pilot-day checklist — approval required before setup
 
 79c54be3 on the payment branch. PAYMENT_PILOT.md assigns seven checks to the owner, platform operator and hospital staff. Confirm public X-Real-IP overwrite before credentials. Paystack TEST only. No pilot build, Railway changes or charges. Live NO-GO. Draft only. No deployment. CI pending.

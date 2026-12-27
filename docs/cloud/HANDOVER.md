@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 27 Dec 2026, 17:07 WAT — Codex, draft #92 L19 and pilot-day checklist — checks passed
+
+Draft #92 at 79c54be3 passed [all four CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/52134024129), 45 local payment tests and four receipt render checks. L19 ready for recheck. Seven-step checklist is in docs/cloud/PAYMENT_PILOT.md on the draft branch. Owner approval remains pending before any pilot setup or Railway services. No environment built, no deployment or charges. Live NO-GO.
+
 ## 27 Dec 2026, 16:59 WAT — Codex, draft #92 Pilot-day checklist — approval required before setup
 
 79c54be3 on the payment branch. PAYMENT_PILOT.md assigns seven checks to the owner, platform operator and hospital staff. Confirm public X-Real-IP overwrite before credentials. Paystack TEST only. No pilot build, Railway changes or charges. Live NO-GO. Draft only. No deployment. CI pending.
