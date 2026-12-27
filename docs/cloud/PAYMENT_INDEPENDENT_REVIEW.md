@@ -232,3 +232,24 @@ Reviewer: Claude. Commit rechecked: `95ee3296` (six commits after `b403e753`). A
 |---|---|
 | Isolated hospital-owned TEST account pilot | **Conditional GO.** All findings that applied to the pilot are resolved. Run only under the pilot conditions above, including the `X-Real-IP` edge check, preferably with Paystack only (L15), and with H1r fixed or the old typed entries left unused. |
 | Live patient payments | **NO-GO.** By design: every provider is sandbox-only until collection-only access is proven (H4). M4 (platform-wide), H1r and the H3 operational condition also stand. |
+
+## Recheck of H1r, L15, L16, L17, L18 — 27 December 2026, 12:25 WAT
+
+Reviewer: Claude. Commit rechecked: `8d735e89`. All four CI jobs passed. Read-only.
+
+| Finding | Status | Notes |
+|---|---|---|
+| H1r old typed entries still available | **Resolved** | `cloudPilotFinance.ts`: the typed REFUND, REVERSAL and STATEMENT endpoint now answers 410 for every request, so a stale tab cannot record an unverified entry; simulation history no longer appears in the finance view. Returns and statements go only through the dual-approved, Paystack-verified paths. |
+| L15 returns are Paystack-only | **Resolved** | New cashier links are Paystack only in the API (`cloudCashierCheckout.ts`) and in the screen; a Flutterwave request is refused (tested). |
+| L16 credit receipt names the provider | **Resolved** | Credit receipts print "Approved by" with the approving administrator. |
+| L17 reversal sets the new-charge flag | **Resolved** | `hasUnclearedAddition` is no longer set; the cashier list shows a "Payment reversed" badge from the negative provider payment (the list already includes payments). Queue and inpatient clearance are still withdrawn. |
+| L18 no partial-refund test | **Resolved** | Test confirms a ₦40 credit on a ₦123.45 bill leaves ₦83.45 paid, ₦40.00 due, PARTIAL, new-charge flag false and the credit visible. |
+
+New Low item: L19. A credit receipt still shows "Status: SUCCESSFUL" in green in its header, like a payment. Consider "Status: REVERSED". The old `horama_pilot_finance` table and its simulation rows stay in the pilot database but are no longer shown or writable; drop the table when the pilot database is next rebuilt.
+
+### Decision after this recheck
+
+| Use | Recommendation |
+|---|---|
+| Isolated hospital-owned TEST account pilot | **GO under the pilot conditions above**: isolated pilot database, fictional data, Paystack only, the hospital enters its own TEST keys, owner supervises, and the `X-Real-IP` overwrite is confirmed at the pilot's public address before the session. No open finding blocks the pilot. |
+| Live patient payments | **NO-GO** by design. Every provider stays sandbox-only until collection-only access is proven (H4); M4 (platform-wide) and the H3 key-handling plan also stand. |
