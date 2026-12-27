@@ -6,6 +6,7 @@ assert.equal(e.PGPASSWORD==='DISARMED'&&!e.DATABASE_URL,true);
 const h='92000000-0000-4000-8000-000000000001';
 assert.equal(e.CLOUD_PAYMENT_PILOT_HOSPITAL,h);
 async function boot(){
+ fs.chmodSync("/pilot",0o711);
  const {app,jwt,refresh,merchant,factor}=JSON.parse(fs.readFileSync('/pilot/private/runtime','utf8'));
  const db=new(require('pg').Client)({host:'pilot-postgres.railway.internal',port:5432,database:'zakatech_cloud_payment_pilot',user:'zak_pilot_horama',password:app});
  await db.connect();
@@ -23,6 +24,7 @@ async function boot(){
  Object.assign(e,{DATABASE_URL:'postgresql://zak_pilot_horama:'+app+'@pilot-postgres.railway.internal:5432/zakatech_cloud_payment_pilot?schema=cloud_emr',
    JWT_SECRET:jwt,JWT_REFRESH_SECRET:refresh,CLOUD_MERCHANT_KEY_FILE:'/run/pilot-merchant',CLOUD_FACTOR_KEY_FILE:'/run/pilot-factor',
    CLOUD_MERCHANT_SANDBOX_MODE:'on',CLOUD_MERCHANT_TEST_CHECKOUT:'on',CLOUD_MERCHANT_TEST_WEBHOOKS:'on',CLOUD_TEST_INVOICE_POSTING:'on'});
+ await require("./owner.cjs")();
  // The web process must never inherit the owner role or access the private volume directory.
  const child=require('node:child_process').spawn(process.execPath,['dist/index.js'],{uid:1000,gid:1000,stdio:'inherit',env:e});
  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>child.kill(signal));
