@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 27 Dec 2026, 11:53 WAT — Codex, draft #92 H1r L15 L16 L17 L18 — recheck ready
+
+Draft #92 at 8d735e89 passed [all four CI jobs](https://github.com/zakatechsoftwares/horama-emr/actions/runs/52096881339) and 45 local tests. Isolated pilot branch synced at 595a2d03. H1r retires typed accountant entries and excludes simulation history. L15 restricts new cashier links to Paystack. L16 credits name the approving administrator. L17 displays reversals from negative provider payments without setting the new-charge flag. L18 confirms a ₦40 credit leaves ₦83.45 paid and ₦40 due on a ₦123.45 bill, with PARTIAL status, clearance withdrawn and approved credit visible in finance. Mock providers only. No deployment or charges. Live NO-GO.
+
 ## 27 Dec 2026, 11:45 WAT — Codex, draft #92 H1r L15 L16 L17 L18 — retire manual entries and verify partial credits
 
 8d735e89 on the payment branch. Recheck Paystack-only cashier checkout, retired accountant POST (410), verified totals, approver attribution, reversal indicator derived from negative link payments and ₦40 partial credit on ₦123.45. Previous simulation records retained outside verified history. 45 mock tests passed. Draft only. No deployment. CI pending.
