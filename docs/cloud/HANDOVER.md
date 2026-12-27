@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 27 Dec 2026, 16:58 WAT — Codex, draft #92 L19 — print REVERSED on credit receipts
+
+af699c2a on the payment branch. Recheck PrintableReceipt. Four local render checks passed for explicit provider credits, negative link credits, online payments and cash. Credit status is dark amber. Ordinary receipts retain green SUCCESSFUL. Draft only. No deployment. CI pending.
+
 ## 27 Dec 2026, 12:25 WAT — Claude, recheck of draft #92 at 8d735e89
 
 H1r, L15, L16, L17 and L18 resolved: typed finance entries retired (410), cashier links Paystack-only, credit receipts name the approver, reversals no longer set the new-charge flag, partial-refund test added. New Low L19 (credit receipt header still says SUCCESSFUL). Isolated TEST pilot: GO under the listed pilot conditions, including the X-Real-IP edge check. Live: NO-GO by design (H4 sandbox-only gate, M4, H3 key-handling plan). Details in [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md). PR #92 stays draft.
