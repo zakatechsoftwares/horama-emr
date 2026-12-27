@@ -23,7 +23,7 @@ async function boot(){
  }
  Object.assign(e,{DATABASE_URL:'postgresql://zak_pilot_horama:'+app+'@pilot-postgres.railway.internal:5432/zakatech_cloud_payment_pilot?schema=cloud_emr',
    JWT_SECRET:jwt,JWT_REFRESH_SECRET:refresh,CLOUD_MERCHANT_KEY_FILE:'/run/pilot-merchant',CLOUD_FACTOR_KEY_FILE:'/run/pilot-factor',
-   CLOUD_MERCHANT_SANDBOX_MODE:'on',CLOUD_MERCHANT_TEST_CHECKOUT:'on',CLOUD_MERCHANT_TEST_WEBHOOKS:'on',CLOUD_TEST_INVOICE_POSTING:'on'});
+   CLOUD_MANUAL_PILOT:'on',CLOUD_MERCHANT_SANDBOX_MODE:'off',CLOUD_MERCHANT_TEST_CHECKOUT:'off',CLOUD_MERCHANT_TEST_WEBHOOKS:'off',CLOUD_TEST_INVOICE_POSTING:'off'});
  await require("./owner.cjs")();
  // The web process must never inherit the owner role or access the private volume directory.
  const child=require('node:child_process').spawn(process.execPath,['dist/index.js'],{uid:1000,gid:1000,stdio:'inherit',env:e});

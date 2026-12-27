@@ -119,6 +119,9 @@ if(process.env.RAILWAY_SERVICE_ID==="5d6502df-281d-489d-b7df-7694a252d3c1"){
 app.use("/api", cloudFilePolicy);
 // Dedicated raw notification route precedes JSON parsing and generic tenant middleware.
 // It accepts only signed fictional test events and selects hospital by verified endpoint routing.
+if (cloudMode && process.env.CLOUD_MANUAL_PILOT==="on") {
+  app.use(["/api/cloud/merchant-webhooks","/api/cloud/merchant-connections","/api/payments/pilot-checkout","/api/payments/pilot-finance"], (_req,res)=>{res.sendStatus(404);});
+}
 if (cloudMode) app.use("/api/cloud/merchant-webhooks", cloudMerchantWebhookRoutes);
 // Cloud stores no files, so requests stay small; Enterprise keeps its 50 MB limit for inline uploads.
 const bodyLimit = cloudMode ? "5mb" : "50mb";

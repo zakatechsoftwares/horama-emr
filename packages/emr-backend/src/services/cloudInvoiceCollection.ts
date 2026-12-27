@@ -1,4 +1,4 @@
-import {pilotScope} from "./cloudPilotScope";
+import {isolatedPilot,pilotScope} from "./cloudPilotScope";
 import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import prisma from "../lib/prisma";
@@ -9,7 +9,7 @@ const D=Prisma.Decimal;
 const zero=new D(0);
 const maxZero=(value:Prisma.Decimal)=>D.max(zero,value);
 export type CashierInvoice=Prisma.InvoiceGetPayload<{include:{patient:true;partPaymentRequest:true}}>;
-type InvoiceInput={invoiceId:unknown;amount:unknown;method:unknown;reference?:unknown;notes?:unknown};
+type InvoiceInput={invoiceId:unknown;amount:unknown;method:unknown;reference?:unknown;confirmedReceived?:unknown;notes?:unknown};
 /** Record financial effects once, within a tenant transaction; no external provider call. Clinical queue effects run after commit. */
 export async function recordCloudInvoiceCollection(input:InvoiceInput,actor:string) {
   return prisma.$transaction(tx=>collectInvoice(tx,input,actor),{timeout:15000});
@@ -18,12 +18,17 @@ export async function recordCloudInvoiceCollection(input:InvoiceInput,actor:stri
 async function collectInvoice(tx:Prisma.TransactionClient,input:InvoiceInput,actor:string,boundPatient?:string,expectedBalance?:string|null){
   const {invoiceId,method,reference,notes}=input;
   const providerPayment=boundPatient!==undefined&&method==="PAYMENT_LINK";
+  const manual=process.env.CLOUD_MANUAL_PILOT==="on";
+  const link=method==="PAYSTACK_EXTERNAL";
+  if(link && (!manual || !(await isolatedPilot(tx))))throw new CollectionError(403,"Manual link recording is pilot only");
+  if(manual && (link||method==="POS"||method==="BANK_TRANSFER") && input.confirmedReceived!==true)
+    throw new CollectionError(400,"Check the amount and reference in the hospital test records before confirming.");
   const amount=collectionAmount(input.amount);
   if(typeof invoiceId!=="string"||!invoiceId||invoiceId.length>100||!amount||!validCollectionNote(notes)||
-     !(providerPayment||incomingMethod(method)||method==="FAMILY_ACCOUNT"||method==="PATIENT_WALLET"))
+     !(link||providerPayment||incomingMethod(method)||method==="FAMILY_ACCOUNT"||method==="PATIENT_WALLET"))
     throw new CollectionError(400,"Enter a valid invoice, positive amount and supported Cloud payment method");
-  const external=providerPayment?collectionReference("BANK_TRANSFER",reference):incomingMethod(method)?collectionReference(method,reference):null;
-  if((providerPayment||incomingMethod(method))&&!external)throw new CollectionError(400,"Enter the independently verified payment reference.");
+  const external=(link||providerPayment)?collectionReference("BANK_TRANSFER",reference):incomingMethod(method)?collectionReference(method,reference):null;
+  if((link||providerPayment||incomingMethod(method))&&!external)throw new CollectionError(400,"Enter the independently verified payment reference.");
   const paid=new D(amount);
 
     await activeCashier(tx,actor);
@@ -48,7 +53,7 @@ async function collectInvoice(tx:Prisma.TransactionClient,input:InvoiceInput,act
       const duplicate=await tx.payment.findFirst({where:{invoiceId,method,amount,processedById:actor,paidAt:{gte:new Date(Date.now()-30_000)}}});
       if(duplicate)throw new CollectionError(409,"A matching payment was recently recorded. Check the receipt before retrying.");
     }
-    if(providerPayment||incomingMethod(method))await reserveCollectionReference(tx,{targetKind:"INVOICE",targetId:invoiceId,reference:external!,method,amount,actor});
+    if(link||providerPayment||incomingMethod(method))await reserveCollectionReference(tx,{targetKind:"INVOICE",targetId:invoiceId,reference:external!,method,amount,actor});
     // Re-read/lock membership and balances, so concurrent disbursements cannot spend the same money.
     await tx.$queryRaw`SELECT id FROM cloud_emr.patients WHERE id=${invoice.patientId} FOR UPDATE`;
     const patient=await tx.patient.findUniqueOrThrow({where:{id:invoice.patientId}});
@@ -69,7 +74,7 @@ async function collectInvoice(tx:Prisma.TransactionClient,input:InvoiceInput,act
       await tx.patientWalletTransaction.create({data:{patientId:patient.id,amount,type:"DEDUCTION",reference:invoiceId,notes:`Payment for invoice ${invoice.invoiceNo}`,processedById:actor}});
     }
     const receiptNo="REC-CLOUD-"+randomUUID().toUpperCase();
-    const payment=await tx.payment.create({data:{invoiceId,processedById:providerPayment?null:actor,amount,method,receiptNo,reference:external,notes:typeof notes==="string"?notes:null}});
+    const payment=await tx.payment.create({data:{invoiceId,processedById:providerPayment?null:actor,amount,method,receiptNo,reference:external,notes:link?"Cashier confirmed Paystack TEST link":typeof notes==="string"?notes:null}});
     const newPaid=previous.plus(paid),newBalance=maxZero(net.minus(hmoAuthorized).minus(newPaid));
     const fullyPaid=newBalance.isZero()&&!hmoPending;
     const admissionAuthorized=insurance&&invoice.lines.some(l=>l.description.startsWith("Admission Fee")&&l.hmoAuthorization?.status==="AUTHORIZED");
