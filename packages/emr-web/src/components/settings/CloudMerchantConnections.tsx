@@ -8,7 +8,7 @@ import { hospitalCode } from "@/lib/hospital";
 import { useAuthStore } from "@/store/authStore";
 
 const configurations = [
-  {provider:"PAYSTACK", name:"Paystack", guide:"Use API Keys & Webhooks → API Configuration – Test Mode. Enter the Test Secret Key privately and paste one successful fictional NGN test transaction reference to prove the connection. Never use live credentials.", dashboard:"https://dashboard.paystack.com/"},
+  {provider:"PAYSTACK", name:"Paystack", guide:"Use API Keys & Webhooks → API Configuration – Test Mode. Enter the Test Secret Key (starts with sk_test_) privately. No test payment or reference is needed. Never use live credentials.", dashboard:"https://dashboard.paystack.com/"},
   {provider:"FLUTTERWAVE", name:"Flutterwave",guide:"In Flutterwave test mode, obtain a sandbox secret key (FLWSECK_TEST-…) and a successful fictional NGN transaction reference. Do not supply a live key.",dashboard:"https://dashboard.flutterwave.com/"},
   {provider:"MONNIFY",name:"Monnify",guide:"From your hospital’s Monnify sandbox dashboard, obtain a test API key (MK_TEST_…), secret and contract code. Provide a successful fictional NGN payment reference. The contract code must be checked during later checkout testing; this step verifies only the sandbox account and transaction.",dashboard:"https://app.monnify.com/"},
   {provider:"MONIEPOINT_POS",name:"Moniepoint POS",guide:"Ask Moniepoint for a sandbox API key scoped to your hospital's business and POS transaction access. Never enter your banking login, OTP or PIN.",dashboard:"https://docs.pos.moniepoint.com/"},
@@ -89,7 +89,7 @@ export function CloudMerchantConnections() {
             <label className="form-label" htmlFor="merchant-test-credential">Paystack Test Secret Key</label>
             <input id="merchant-test-credential" name="credential" type="password" autoComplete="off" maxLength={512} required className="form-control"/>
           </>}
-          {selected!=="MONIEPOINT_POS"&&<>
+          {selected!=="MONIEPOINT_POS"&&selected!=="PAYSTACK"&&<>
             <label className="form-label" htmlFor="merchant-test-reference">Successful test transaction reference</label>
             <input id="merchant-test-reference" name="reference" maxLength={128} required className="form-control" autoComplete="off"/>
           </>}
