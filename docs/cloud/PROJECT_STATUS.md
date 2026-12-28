@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 28 Dec 2026, 13:11 WAT — Codex, draft #92 automatic Paystack TEST pilot deployed, session closed
+
+Isolated pilot-api and pilot-web pinned to 99e5aa4e. No database changes. Health 200, closed API 403, two spoofed X-Real-IP values overwritten consistently. Public bundles contain standard TEST setup, checkout link, QR and waiting state. 4f486ed8 adds guide and mocked HTTP signature checks. 45 tests passed after aligning the H4 sandbox expectation to Paystack only. Provider walkthrough, signed-in receipt and independent recheck of the revised credential and notification path pending. Never share credentials. Owner opens and closes privately. Draft #92 unchanged. Live NO-GO.
+
 ## 28 Dec 2026, 13:08 WAT — Codex, draft #92 automatic Paystack TEST workflow for recheck
 
 Owner chose automatic confirmation instead of manual invoice references. Infrastructure 99e5aa4e adds a standard Paystack TEST-only credential path, same-key X-Paystack-Signature verification, automatic endpoint registration in EMR, checkout link and local QR rendering, bill polling and a manual invoice posting block. Independent Paystack verification still required. Offline automatic-test.cjs passed. Recheck H4 and webhook handling on this change before using credentials. A standard TEST key has broader sandbox access and no collection-only guarantee. Prior review covers 8d735e89 only. Live NO-GO.
