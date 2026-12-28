@@ -68,4 +68,3 @@ export function CloudMerchantWebhookSettings({enabled,connected}:{enabled:boolea
     {message&&<p role="status">{message}</p>}
   </section>;
 }
-
