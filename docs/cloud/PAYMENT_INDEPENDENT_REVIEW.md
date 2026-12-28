@@ -253,3 +253,38 @@ New Low item: L19. A credit receipt still shows "Status: SUCCESSFUL" in green in
 |---|---|
 | Isolated hospital-owned TEST account pilot | **GO under the pilot conditions above**: isolated pilot database, fictional data, Paystack only, the hospital enters its own TEST keys, owner supervises, and the `X-Real-IP` overwrite is confirmed at the pilot's public address before the session. No open finding blocks the pilot. |
 | Live patient payments | **NO-GO** by design. Every provider stays sandbox-only until collection-only access is proven (H4); M4 (platform-wide) and the H3 key-handling plan also stand. |
+
+## Review of the automatic Paystack TEST pilot — 28 December 2026, 15:20 WAT
+
+Reviewer: Claude. Branch `codex/payment-pilot-infrastructure-20261226`, deployed commit `99e5aa4e` (with `4f486ed8`, tests and guide only, on top). Compared against the reviewed payment code at `8d735e89`. Read-only: no deployment, no Railway change, no credentials, no provider call.
+
+Scope as requested: standard Test Secret Key handling, webhook signature verification, automatic invoice posting and duplicate-payment protection. The automatic mode is switched on by `CLOUD_AUTO_PILOT=on`, which `cloud/payment-pilot/runtime.cjs` sets only after asserting the pilot's Railway project, environment and service IDs, the restricted pilot login and the private pilot database.
+
+### What was checked
+
+| Area | Result |
+|---|---|
+| Test Secret Key handling | **Sound for TEST.** `cloudMerchantCredentials.ts` 107–108 and `cloudMerchantCheckout.ts` 68 accept only `sk_test_` keys in automatic mode, so live keys are refused. The connection is proven by reading one successful NGN test transaction back from Paystack (`domain` must be `test`), and every checkout re-proves the test domain. The key is stored only in the per-hospital encrypted envelope (key-ID rings from the pilot volume) and is never returned. Only Paystack can be connected. |
+| Webhook signature | **Correct.** In automatic mode `cloudMerchantWebhook.ts` checks `X-Paystack-Signature`: an HMAC-SHA512 of the raw request bytes with the Test Secret Key, compared in constant time; the header must be exactly 128 hex characters. That matches Paystack's documented scheme. The payload is ignored until the signature passes. The secret is read from the hospital's own encrypted connection, located by the random endpoint ID, hospital code and provider; an encrypted marker records that the connection was set up in automatic mode. Verifying a connection registers a fresh endpoint ID tied to the signed-in hospital; the manual webhook-secret route is disabled. |
+| Independent verification | **Unchanged and sound.** A signed notification is only a hint. The amount, currency, reference, transaction ID and test domain are fetched from Paystack before any receipt (reviewed code; the offline test covers wrong domain, currency, amount, reference and status). Anyone who learned the Test Secret Key could forge a signed notification, but still could not make an unpaid bill post, because Paystack's own record is checked. |
+| Automatic invoice posting | **Unchanged reviewed path.** `postBoundTestInvoice` (H2 holds, M2 provider attribution, M3 resolution) runs only when `pilotScope` passes: posting flag on, pilot database, pilot login and pilot hospital. In automatic mode all manual cashier invoice payments are refused (`paymentsController.ts` 311), so an online payment cannot also be recorded by hand. The cashier screen shows the link and a QR code generated in the browser (no outside QR service) and refreshes the bill every 5 seconds. |
+| Duplicate payments | **Sound.** One open order per invoice, one receipt per Paystack transaction per hospital, a payment linked to an order only once, Paystack's own refusal of a reused reference, the tenant-wide reference reservation, and now no manual recording at all in this mode. Replayed notifications return the existing receipt and do not post again. |
+
+### Findings
+
+**A1 (Medium). The deployed commit has no CI run.** No check runs exist for `99e5aa4e` or `4f486ed8`. Evidence is the offline `automatic-test.cjs` and 45 local tests. The new automatic-mode branches (endpoint registration in the verify route, secret selection by marker, the manual-payment block) are not covered by the database-backed webhook and posting tests. **Before entering a key,** run the existing `merchant-webhook-http` and `payment-security-http` suites against a disposable database with `CLOUD_AUTO_PILOT=on`, including one signed notification that posts a bill and one replay that does not.
+
+**A2 (Medium, merge hazard). `Dockerfile.cloud-web` forces the pilot screens on.** Lines 20–21 declare the build argument as `off` but then set `ENV NEXT_PUBLIC_CLOUD_PAYMENT_PILOT=on` unconditionally, so any web build from this branch shows the pilot payment screens. Harmless on the isolated pilot. Fix it to `ENV NEXT_PUBLIC_CLOUD_PAYMENT_PILOT=$NEXT_PUBLIC_CLOUD_PAYMENT_PILOT` before anything from this branch reaches `saas-platform` or PR #92.
+
+**A3 (Low). The automatic-mode switch is an environment flag only.** `sk_test_` acceptance and the new signature mode depend on `CLOUD_AUTO_PILOT` alone, without the database check that posting uses. The pilot runtime sets it safely. Before merging, tie it to `isolatedPilot` as well, so a mis-set variable elsewhere cannot start accepting full Test Secret Keys.
+
+**A4 (Low). Notifications are refused while the supervised window is closed.** The window gate in `index.ts` 110–117 covers all of `/api`, including the webhook route mounted at line 125. Paystack will retry later, and pending orders are flagged after 15 minutes, so nothing is lost. But before closing a session, check that no test payment is still pending; and do not replace the Paystack connection while links are open, because that changes the endpoint URL and leaves earlier links to manual resolution.
+
+**A5 (Note, not a pilot blocker). The Test Secret Key is full test-mode access.** In test mode it can also create test transfers and refunds. The app never calls those endpoints and no real money is involved. This is exactly why live stays NO-GO (H4): a standard live secret key would carry the same breadth with real money.
+
+### Decision
+
+| Use | Recommendation |
+|---|---|
+| Supervised automatic Paystack TEST pilot on the isolated pilot | **GO once A1 is done** (database-backed tests pass with automatic mode on). Keep the earlier conditions: fictional patients, the hospital's own dedicated Paystack TEST account, the key entered only by the hospital administrator in the EMR, owner opens and closes the window, and A4's checks at the end of the session. |
+| Live patient payments | **NO-GO.** Unchanged (H4 sandbox-only gate, M4, H3 key-handling plan); A5 adds weight. |
