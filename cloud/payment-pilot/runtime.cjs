@@ -7,6 +7,9 @@ const h='92000000-0000-4000-8000-000000000001';
 assert.equal(e.CLOUD_PAYMENT_PILOT_HOSPITAL,h);
 async function boot(){
  fs.chmodSync("/pilot",0o711);
+ const fd=fs.openSync("/pilot/session",fs.constants.O_CREAT|fs.constants.O_RDWR|fs.constants.O_NOFOLLOW,0o600);
+ assert(fs.fstatSync(fd).isFile());
+ fs.fchmodSync(fd,0o600);fs.fchownSync(fd,1000,1000);fs.closeSync(fd);
  const {app,jwt,refresh,merchant,factor}=JSON.parse(fs.readFileSync('/pilot/private/runtime','utf8'));
  const db=new(require('pg').Client)({host:'pilot-postgres.railway.internal',port:5432,database:'zakatech_cloud_payment_pilot',user:'zak_pilot_horama',password:app});
  await db.connect();

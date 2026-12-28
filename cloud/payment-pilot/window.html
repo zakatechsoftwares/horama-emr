@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Payment pilot · Zakatech EMR</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff6f5;color:#123638;font:16px/1.55 system-ui,sans-serif}
+main{max-width:560px;margin:8vh auto;padding:22px}article{background:white;box-shadow:0 10px 40px #12363810;border:1px solid #d5e6e3;border-radius:22px;padding:clamp(20px,5vw,36px)}
+header{font-weight:750;margin:0 0 18px 6px}small{color:#087467;font-weight:700;letter-spacing:.09em}
+h1{margin:6px 0 16px;line-height:1.2;font-size:30px}p{color:#446264}button{font:inherit;font-weight:650;border-radius:10px;background:#086b61;color:white;padding:12px 18px;border:none;cursor:pointer;margin:4px 4px 4px 0}
+button:disabled{opacity:.45;cursor:default}#close{background:#97362e}#logout{background:none;color:#325155}#status{padding:16px;background:#eef7f5;border-radius:10px;font-weight:650}
+#message{color:#94362a}code{overflow-wrap:anywhere}a{color:#086b61}li{margin-bottom:10px}
+</style><script defer src="/pilot-owner/passkey.js"></script><script defer src="/pilot-owner/app.js"></script></head>
+<body><main><header>Zakatech EMR</header><article>
+<small>PLATFORM OWNER · TEST ONLY</small><h1>Payment pilot</h1>
+<section id="login" hidden><p>Use your approved platform passkey to manage the two-hour test window.</p><button id="enter">Sign in with passkey</button></section>
+<section id="setup" hidden><p>One-time setup for the Railway project owner. Only an approved passkey can open the pilot.</p>
+<button id="create">Create owner passkey</button>
+<div id="approve" hidden><ol><li><button id="copy">Copy public registration</button></li>
+<li>Open <a target="_blank" rel="noreferrer" href="https://railway.com/project/d2eb089e-1a67-4ea4-8886-8ca6bf18b7ea?environmentId=68463a57-d65a-4eae-83bf-d4c518cf07e0">Railway</a> → pilot-api → Variables → New Variable.</li>
+<li>Name it <code>PILOT_OWNER_PUBLIC</code>. Paste the registration you just created as its value. Never use a value sent by someone else.</li>
+<li>Deploy the change to pilot-api only. Refresh this page and sign in.</li></ol></div></section>
+<section id="controls" hidden><div id="status" role="status"></div>
+<p>Opening allows supervised tests for two hours. Before closing, check for pending payments, remove the test webhook, disconnect Paystack and rotate the test key.</p>
+<button id="open">Open Pilot</button><button id="close">Close Pilot</button>
+<p><a href="https://pilot-web-payment-pilot.up.railway.app/login?hospital=payment-pilot-a" target="_blank" rel="noreferrer">Go to hospital sign-in ↗</a></p>
+<button id="logout">Sign out</button></section>
+<p id="message" role="alert"></p></article>
+<p>Fictional patients and Paystack TEST payments only. Signing out leaves the window unchanged.</p>
+</main></body></html>

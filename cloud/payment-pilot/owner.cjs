@@ -10,11 +10,8 @@ async function main(check=false){
  }
  const [action,id]=check?['issue','pilot-admin']:process.argv.slice(2);
  const flag='/pilot/session';
- if(action==='close'){fs.rmSync(flag,{force:true});console.log('Session closed');return;}
- if(action==='open'){
-   fs.writeFileSync(flag,String(Date.now()+7200000),{mode:0o644});
-   console.log('Pilot open for two hours. Close after disconnecting.');return;
- }
+ if(action==='close'){fs.writeFileSync(flag,'0');console.log('Session closed');return;}
+ if(action==='open')throw Error('Use platform owner controls');
  const pairing=['pair','manual'].includes(action);
  assert(Object.hasOwn(roles,id)&&(pairing?['pilot-admin','pilot-owner'].includes(id):['issue','replace','revoke'].includes(action)));
  const {app,issuer}=JSON.parse(fs.readFileSync('/pilot/private/runtime','utf8'));
