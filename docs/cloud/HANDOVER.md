@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 28 Dec 2026, 19:15 WAT — Codex, draft #92 Password dialogs published on staging
+
+Railway cloud-horama-web staging deployment 2bd7b261, one-off 56db68c2. Anonymous Chromium checks passed for First Specialist Hospital recovery guidance after hospital lookup, TEST dialog mobile controls and return to normal sign-in. Staff directory dialogs tested locally only. No password submitted. No change to authentication, PR status or payment scope. Next saas-platform web build may replace this UI.
+
 ## 28 Dec 2026, 19:12 WAT — Codex, draft #92 Password dialog UI verified locally
 
 Cloud web codex/cloud-reset-dialog 56db68c2 based on deployed 9b831a5e. Shared admin and proprietor reset dialog, confirmation, visibility toggle, focus restoration and mobile layout. Normal login explains staff-assisted recovery without collecting an unused email. Test administrator keeps existing authenticator flow. Web type check, routing and Chromium desktop and phone checks passed using fictional UI fixtures. No password submitted or backend changes. Web staging build requested.
