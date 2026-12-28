@@ -288,3 +288,41 @@ Scope as requested: standard Test Secret Key handling, webhook signature verific
 |---|---|
 | Supervised automatic Paystack TEST pilot on the isolated pilot | **GO once A1 is done** (database-backed tests pass with automatic mode on). Keep the earlier conditions: fictional patients, the hospital's own dedicated Paystack TEST account, the key entered only by the hospital administrator in the EMR, owner opens and closes the window, and A4's checks at the end of the session. |
 | Live patient payments | **NO-GO.** Unchanged (H4 sandbox-only gate, M4, H3 key-handling plan); A5 adds weight. |
+
+## Recheck after Codex's 28 December changes — 28 December 2026, 21:20 WAT
+
+Reviewer: Claude. Read-only. Commits reviewed: payment API `codex/emr-cloud-paystack-api` at `d8baeac3` (deployed as isolated pilot-api), Cloud staging web and API from `codex/cloud-admin-email-recovery` at `bf1b985a` (one-off staging deployments, based on `saas-platform` `bb988eb7` plus `codex/emr-cloud-paystack-test` and `codex/cloud-reset-dialog`). Not reviewed: `codex/payment-test-email-api` and `-web` (not deployed).
+
+### Earlier findings
+
+| Finding | Status |
+|---|---|
+| A1 no database-backed test of automatic mode | **Met locally.** `e60eddc1`: both HTTP suites passed with automatic mode on against disposable PostgreSQL 18 (signed delivery pays the bill, replay keeps one payment and receipt, manual block, cross-hospital rejection). No hosted CI run exists for any commit reviewed here (see B4). |
+| A2 pilot screens forced on | **Resolved.** `Dockerfile.cloud-web` now passes the build argument through (default off). |
+| A3 automatic mode was an environment flag only | **Resolved.** `0dd42e9f` also requires `isolatedPilot` for credentials, checkout, signatures, reconciliation and returns; it is included in the deployed payment API. |
+| A4 window closure refused notifications | **Superseded.** The window has been removed (B1). |
+
+### New findings
+
+**B1 (Medium). The supervised window is gone; the pilot API is reachable all the time.**
+- `packages/emr-backend/src/index.ts` (payment API branch) replaces the owner-opened window with an `Origin` check. That only stops other websites' pages; scripts and tools that send no `Origin` header still reach every route. Sign-in, staff passwords, administrator authenticator codes and the existing limits still protect everything, and only TEST money and fictional patients are involved. But the review's condition "owner opens and closes the window" no longer holds, and the API, login and webhook routes are exposed continuously.
+- Acceptable for a TEST-only pilot if the owner accepts it. Mitigation: disconnect Paystack in the EMR and have the hospital rotate its Test Secret Key whenever testing stops for more than a day; keep the pilot hospital's staff accounts disabled when not testing.
+
+**B2 (Medium). Password recovery for `pilot-admin` uses the authenticator alone.**
+- `controllers/testAdminRecovery.ts`, `services/cloudMerchantMfa.ts` `consumeRecoveryPair`. Two consecutive fresh authenticator codes set a new password. The implementation is careful: fixed account and hospital, automatic-pilot scope, both codes must be the previous and current 30-second steps and newer than any code used before, shared 10-per-15-minutes limit, password and session revision change in one transaction, refresh tokens revoked, sockets disconnected, audit entry. But it turns two factors (password plus code for payment actions) into one: whoever holds the authenticator phone or its secret can take the account over and then approve payment actions.
+- For the TEST pilot, acceptable if the owner accepts it. Before any wider use, replace it with the owner-mailbox link (Codex's undeployed `e7731f2f`) **plus** an authenticator code, or owner-led reset only.
+
+**B3 (Medium, process). Shared Cloud staging runs unmerged, untested code.**
+- Cloud staging API (`864772f6`) and web (`fb892672`) were deployed one-off from `bf1b985a`, which is not on `saas-platform`, has no pull request and no CI run. It changes sign-in for every staging hospital (First Specialist Hospital included): administrator email reset links, a session revision claim on every administrator token, and a database check on each administrator request. The next `saas-platform` deployment will silently remove all of it, including the Paystack TEST screens.
+- The email-reset design itself is sound: registered address only, neutral reply before lookup, single-use 15-minute link carried in the URL fragment (never sent to the server or logs), digest bound to hospital, account, email and current password hash, one per minute and five per day, password change plus refresh-token revocation, socket disconnection and audit in one step. Older sessions stay valid until the first email reset, then stop.
+- Fix: open a pull request into `saas-platform`, run the four CI jobs, review, merge and deploy normally. Until then, treat staging sign-in as changing without notice.
+
+**B4 (Low). No hosted CI on any deployed commit.** `bf1b985a`, `9b831a5e`, `b0fb0adb` and `d8baeac3` have no check runs; evidence is local only.
+
+### Decision
+
+| Use | Recommendation |
+|---|---|
+| Paystack TEST pilot for the fictional `payment-pilot-a` hospital | **Conditional GO.** The payment core is unchanged from the reviewed version and A1–A3 are met. Conditions: the owner explicitly accepts B1 and B2 for a TEST-only fictional hospital; the hospital's own dedicated Paystack TEST account; the key entered only by the hospital administrator in the EMR; fictional patients; disconnect and rotate the Test Secret Key after testing. |
+| Shared Cloud staging sign-in changes | **Merge through CI before relying on them** (B3). |
+| Live patient payments | **NO-GO.** Unchanged (H4, M4, H3 key-handling plan); B1 and B2 would also have to be closed. |
