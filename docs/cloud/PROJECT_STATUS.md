@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 28 Dec 2026, 19:02 WAT — Codex, draft #92 TEST magic links ready for recheck
+
+Undeployed codex/payment-test-email-api e7731f2f and codex/payment-test-email-web 824c7251 replace recovery codes for pilot-admin only. Fixed owner-linked mailbox, 15-minute single-use link in URL fragment, fingerprint only in audit, rate limits and session revocation. Both type checks, routing and local disposable DB tests with mock delivery passed including wrong destination, expiry and concurrent replay. Pending private sender configuration, coordinated rollout and inbox verification. No migration, merge or deployment. Live blocked.
+
 ## 28 Dec 2026, 19:02 WAT — Codex, draft #92 TEST administrator email recovery prepared, delivery blocked
 
 Owner supplied a recovery mailbox for pilot-admin. PILOT_ADMIN_RECOVERY_EMAIL set on isolated pilot-api only, without redeployment. No login email or password changed. RESEND_API_KEY and CLOUD_INVITE_FROM absent. Owner must privately configure a dedicated sending-only credential and verified sender before rollout. No email sent. Current authenticator flow remains deployed.
