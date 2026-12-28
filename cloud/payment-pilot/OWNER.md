@@ -7,11 +7,11 @@ Select **Paystack TEST hospital** on the normal Cloud staging login page, or use
 ## Before using hospital credentials
 
 - The last independent review covered a supervised window. Recheck continuous staging access, tenant switching, callback routing and credential handling before entering a hospital key.
-- Use only a dedicated Paystack TEST account with no existing integration. Keep the successful fictional NGN payment reference for the initial connection proof. Never send keys, passwords, QR images, codes or card details to support.
+- Use only a dedicated Paystack TEST account with no existing integration. Only the Test Secret Key is needed; no proof payment or reference. Never send keys, passwords, QR images, codes or card details to support.
 
 ## Confirm one fictional invoice
 
-1. Hospital administrator — in Settings → Payment Integrations select Test connection. Enter the hospital’s Test Secret Key privately, the one-time proof reference, your EMR password and current authenticator code. Check the sandbox confirmation.
+1. Hospital administrator — in Settings → Payment Integrations select Test connection. Enter the hospital’s Test Secret Key privately, your EMR password and current authenticator code. Check the sandbox confirmation.
 2. Administrator — copy the generated URL into Paystack → Settings → API Keys & Webhooks → Test Webhook URL. Save. Replacing a connection changes this URL.
 3. Cashier — sign in as **pilot-cash**, select Process on a pending fictional CI invoice and choose Create test link. Open the hosted TEST checkout or scan the QR code privately.
 4. Hospital tester — complete only the fictional TEST checkout. Cashier — wait for the balance to update and check the receipt history. Confirm exactly one receipt and one payment against the correct invoice. If delayed, check reconciliation and stop. Never collect again based on a timeout or screenshot.
