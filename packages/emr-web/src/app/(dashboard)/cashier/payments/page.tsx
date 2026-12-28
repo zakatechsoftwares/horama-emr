@@ -4,10 +4,13 @@ import { useRef, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { TopBar } from "@/components/TopBar";
-import { PrintableReceipt } from "@/components/print/PrintableReceipt";
+import { PAYMENT_TEST } from "@/lib/paymentTest";
+import { PrintableReceipt as TestReceipt } from "@/components/print/PrintableTestReceipt";
+import { PrintableReceipt as NormalReceipt } from "@/components/print/PrintableReceipt";
 import { useReactToPrint } from "react-to-print";
 import { SearchableSelect } from "@/components/SearchableSelect";
 
+const PrintableReceipt=PAYMENT_TEST?TestReceipt:NormalReceipt;
 interface PaymentRecord {
   id: string;
   receiptNo: string;

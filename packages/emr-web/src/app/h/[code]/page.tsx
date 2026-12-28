@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { STAGING } from "@/lib/paymentTest";
 import Cookies from "js-cookie";
 import { useParams, useRouter } from "next/navigation";
 
@@ -13,6 +14,7 @@ export default function HospitalLink() {
   useEffect(() => {
     const code = String(params?.code || "").toLowerCase();
     if (/^[a-z0-9][a-z0-9-]{1,62}$/.test(code)) {
+      if (STAGING) { window.location.replace("/login?hospital="+encodeURIComponent(code)); return; }
       Cookies.set("emr_hospital_code", code, { expires: 365, path: "/", sameSite: "lax" });
       router.replace(`/login?hospital=${encodeURIComponent(code)}`);
     } else {

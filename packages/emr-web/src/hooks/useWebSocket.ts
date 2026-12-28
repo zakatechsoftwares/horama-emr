@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
-import Cookies from "js-cookie";
+import { staffSession as Cookies } from "@/lib/paymentTest";
 import { WS_URL } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import { NotificationType } from "@emr/shared";

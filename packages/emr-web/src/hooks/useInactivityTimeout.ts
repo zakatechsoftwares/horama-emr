@@ -1,17 +1,18 @@
 "use client";
+import { PAYMENT_TEST } from "@/lib/paymentTest";
 import { useEffect, useRef } from "react";
 import { useAuthStore } from "@/store/authStore";
 import { api } from "@/lib/api";
 
 const EXEMPT_ROLES = ["LAB_SCIENTIST", "LAB_TECHNICIAN", "PHARMACIST", "PHARMACY_TECHNICIAN", "RECEPTIONIST"];
-const LAST_ACTIVITY_KEY = "emr_last_activity_timestamp";
+const LAST_ACTIVITY_KEY = PAYMENT_TEST ? "payment-test-activity" : "emr_last_activity_timestamp";
 
 // Lets other parts of the app (e.g. useTheaterActivityKeepAlive) register activity
 // that isn't a literal mouse/keyboard event — this only touches the same timestamp
 // and heartbeat call the DOM listeners below use, so it plugs into the exact same
 // inactivity check with no separate code path to keep in sync.
 export function markActivity() {
-  localStorage.setItem(LAST_ACTIVITY_KEY, Date.now().toString());
+  (PAYMENT_TEST ? sessionStorage : localStorage).setItem(LAST_ACTIVITY_KEY, Date.now().toString());
   api.post("/auth/heartbeat").catch(() => {});
 }
 
@@ -27,10 +28,10 @@ export function useInactivityTimeout(timeoutMinutes: number = 7) {
     const mountTime = Date.now();
 
     // Reset initial activity timestamp to NOW on session mount start
-    localStorage.setItem(LAST_ACTIVITY_KEY, Date.now().toString());
+    (PAYMENT_TEST ? sessionStorage : localStorage).setItem(LAST_ACTIVITY_KEY, Date.now().toString());
 
     const updateActivity = () => {
-      localStorage.setItem(LAST_ACTIVITY_KEY, Date.now().toString());
+      (PAYMENT_TEST ? sessionStorage : localStorage).setItem(LAST_ACTIVITY_KEY, Date.now().toString());
     };
 
     // Events to track user interaction on screen
@@ -86,7 +87,7 @@ export function useInactivityTimeout(timeoutMinutes: number = 7) {
       // Safety guard: do not trigger auto-logout within first 30 seconds after mounting/signing in
       if (Date.now() - mountTime < 30000) return;
 
-      const lastActivityStr = localStorage.getItem(LAST_ACTIVITY_KEY);
+      const lastActivityStr = (PAYMENT_TEST ? sessionStorage : localStorage).getItem(LAST_ACTIVITY_KEY);
       const lastActivity = lastActivityStr ? parseInt(lastActivityStr, 10) : Date.now();
       const elapsed = Date.now() - lastActivity;
 

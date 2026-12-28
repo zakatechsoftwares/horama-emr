@@ -1,4 +1,5 @@
 "use client";
+import { PAYMENT_TEST } from "@/lib/paymentTest";
 import { useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
@@ -96,6 +97,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div className={`dashboard-layout ${isSidebarOpen ? "sidebar-open" : ""}`}>
       <Sidebar />
       <div className="main-area">
+        {PAYMENT_TEST && <div style={{padding:"7px 16px",background:"#734209",color:"white",textAlign:"center"}}>Paystack TEST · Fictional patients only · No real money</div>}
         <HospitalAccessBanner />
         {children}
       </div>

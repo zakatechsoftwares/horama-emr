@@ -1,3 +1,4 @@
+import { PAYMENT_TEST } from "./paymentTest";
 import { api } from "./api";
 
 /**
@@ -21,11 +22,11 @@ export interface HospitalBranding {
   logo?: string | null;
 }
 
-const KEY = "emr_cloud_hospital";
+const KEY = PAYMENT_TEST ? "test_cloud_hospital" : "emr_cloud_hospital";
 let current: HospitalBranding = {};
 if (CLOUD && typeof window !== "undefined") {
   try {
-    current = JSON.parse(localStorage.getItem(KEY) || "{}") || {};
+    current = JSON.parse((PAYMENT_TEST ? sessionStorage : localStorage).getItem(KEY) || "{}") || {};
   } catch {
     current = {};
   }
@@ -38,7 +39,7 @@ export async function loadHospitalBranding(): Promise<void> {
     const { data } = await api.get("/cloud/branding");
     current = data && typeof data === "object" ? data : {};
     try {
-      localStorage.setItem(KEY, JSON.stringify(current));
+      (PAYMENT_TEST ? sessionStorage : localStorage).setItem(KEY, JSON.stringify(current));
     } catch {
       /* storage may be unavailable; the values still apply to this page */
     }
@@ -51,7 +52,7 @@ export function clearHospitalBranding() {
   current = {};
   if (typeof window !== "undefined") {
     try {
-      localStorage.removeItem(KEY);
+      (PAYMENT_TEST ? sessionStorage : localStorage).removeItem(KEY);
     } catch {
       /* ignore */
     }

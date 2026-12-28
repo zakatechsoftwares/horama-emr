@@ -1,7 +1,7 @@
 "use client";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
-import Cookies from "js-cookie";
+import { persist, createJSONStorage } from "zustand/middleware";
+import { staffSession as Cookies, PAYMENT_TEST, STAGING, TEST_CODE } from "@/lib/paymentTest";
 import { api } from "@/lib/api";
 import { clearHospitalBranding, loadHospitalBranding } from "@/lib/hospital";
 import { UserRole } from "@emr/shared";
@@ -35,6 +35,7 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true });
         try {
           // Zakatech EMR Cloud: the hospital code picks which hospital's staff list to sign in to.
+          if (STAGING && (hospital === TEST_CODE) !== PAYMENT_TEST) throw Error("Reopen the hospital sign-in page");
           const { data } = await api.post("/auth/login", hospital ? { email, password, hospital } : { email, password });
           if (hospital) Cookies.set("emr_hospital_code", hospital, { expires: 365, path: "/", sameSite: "lax" });
           
@@ -43,7 +44,7 @@ export const useAuthStore = create<AuthState>()(
           Cookies.set("emr_refresh_token", data.refreshToken, { expires: 7, path: "/", sameSite: "lax" });
           
           if (typeof window !== "undefined") {
-            localStorage.setItem("emr_last_activity_timestamp", Date.now().toString());
+            (PAYMENT_TEST ? sessionStorage : localStorage).setItem(PAYMENT_TEST ? "payment-test-activity" : "emr_last_activity_timestamp", Date.now().toString());
           }
 
           await loadHospitalBranding();
@@ -63,7 +64,7 @@ export const useAuthStore = create<AuthState>()(
         Cookies.remove("emr_access_token", { path: "/" });
         Cookies.remove("emr_refresh_token", { path: "/" });
         if (typeof window !== "undefined") {
-          localStorage.removeItem("emr_last_activity_timestamp");
+          (PAYMENT_TEST ? sessionStorage : localStorage).removeItem(PAYMENT_TEST ? "payment-test-activity" : "emr_last_activity_timestamp");
         }
         clearHospitalBranding();
 
@@ -82,7 +83,8 @@ export const useAuthStore = create<AuthState>()(
       },
     }),
     {
-      name: "emr-auth",
+      name: PAYMENT_TEST ? "payment-test-auth" : "emr-auth",
+      ...(PAYMENT_TEST ? {storage:createJSONStorage<Pick<AuthState,"user">>(()=>sessionStorage)} : {}),
       partialize: (s) => ({ user: s.user }),
     }
   )

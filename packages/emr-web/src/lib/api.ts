@@ -1,16 +1,16 @@
 import axios from "axios";
-import Cookies from "js-cookie";
+import { staffSession as Cookies, PAYMENT_TEST, TEST_API } from "@/lib/paymentTest";
 import toast from "react-hot-toast";
 import { noteHospitalAccess } from "./hospitalAccess";
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || (typeof window !== "undefined" ? `${window.location.protocol}//${window.location.hostname}:4001` : "http://localhost:4001");
+const BASE_URL = PAYMENT_TEST ? TEST_API : process.env.NEXT_PUBLIC_API_URL || (typeof window !== "undefined" ? `${window.location.protocol}//${window.location.hostname}:4001` : "http://localhost:4001");
 
 export const api = axios.create({
   baseURL: `${BASE_URL}/api`,
   headers: { "Content-Type": "application/json" },
 });
 
-export const WS_URL = process.env.NEXT_PUBLIC_WS_URL || (typeof window !== "undefined" ? `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.hostname}:4001/ws` : "ws://localhost:4001/ws");
+export const WS_URL = PAYMENT_TEST ? TEST_API.replace("https:", "wss:") + "/ws" : process.env.NEXT_PUBLIC_WS_URL || (typeof window !== "undefined" ? `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.hostname}:4001/ws` : "ws://localhost:4001/ws");
 
 // Attach access token to every request
 api.interceptors.request.use((config) => {
@@ -93,7 +93,7 @@ api.interceptors.response.use(
         Cookies.remove("emr_access_token", { path: "/" });
         Cookies.remove("emr_refresh_token", { path: "/" });
         if (typeof window !== "undefined") {
-          localStorage.removeItem("emr_last_activity_timestamp");
+          (PAYMENT_TEST ? sessionStorage : localStorage).removeItem(PAYMENT_TEST ? "payment-test-activity" : "emr_last_activity_timestamp");
         }
         window.location.href = "/login";
         return Promise.reject(refreshErr);

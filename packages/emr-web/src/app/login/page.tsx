@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Cookies from "js-cookie";
+import { staffSession as Cookies, PAYMENT_TEST, STAGING, TEST_CODE } from "@/lib/paymentTest";
 
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
@@ -29,6 +29,8 @@ const ROLE_HOME: Record<UserRole, string> = {
 };
 
 export default function LoginPage() {
+  const [mounted,setMounted]=useState(false);
+  useEffect(()=>setMounted(true),[]);
   const [hospital, setHospital] = useState("");
   // Cloud: "checking" until the hospital's link is known; then its name, or "missing"/"unknown".
   const [cloudHospital, setCloudHospital] = useState<{ state: "checking" | "ready" | "missing" | "unknown"; name?: string }>({ state: "checking" });
@@ -58,6 +60,7 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    if (CLOUD && cloudHospital.state !== "ready") return;
     try {
       await login(email, password, CLOUD ? hospital.trim().toLowerCase() : undefined);
       const user = useAuthStore.getState().user;
@@ -118,7 +121,7 @@ export default function LoginPage() {
             {(CLOUD && cloudHospital.name) || hospitalName()}
           </h1>
           <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", margin: 0 }}>
-            Electronic Medical Records Portal
+            {mounted && PAYMENT_TEST ? "Paystack TEST · Fictional patients only" : "Electronic Medical Records Portal"}
           </p>
         </div>
 
@@ -202,7 +205,7 @@ export default function LoginPage() {
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={isLoading}
+              disabled={isLoading || (CLOUD && cloudHospital.state !== "ready")}
               style={{ width: "100%", justifyContent: "center", padding: "13px 20px", fontSize: "0.9375rem" }}
             >
               {isLoading ? (
@@ -220,7 +223,11 @@ export default function LoginPage() {
           )}
         </div>
 
-        {CLOUD && (
+        {mounted && STAGING && <p style={{textAlign:"center",marginTop:16}}>
+          <a href={PAYMENT_TEST?"/login?regular=1":"/login?hospital="+TEST_CODE} style={{color:"var(--teal-400)"}}>
+            {PAYMENT_TEST?"Return to hospital sign-in":"Paystack TEST hospital"}
+          </a></p>}
+        {CLOUD && !(mounted && PAYMENT_TEST) && (
           <p style={{ textAlign: "center", marginTop: 20, fontSize: "0.85rem" }}>
             <a href={hospital ? `/setup-admin?hospital=${encodeURIComponent(hospital.trim().toLowerCase())}` : "/setup-admin"} style={{ color: "var(--teal-400)" }}>
               New hospital administrator? Set up your account
