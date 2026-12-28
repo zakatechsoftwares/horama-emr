@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Cookies from "js-cookie";
+import AdminRecovery from "./AdminRecovery";
+import TestAdminRecovery from "./TestAdminRecovery";
+import { staffSession as Cookies, PAYMENT_TEST, STAGING, TEST_CODE } from "@/lib/paymentTest";
 
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { UserRole } from "@emr/shared";
-import { KeyRound, X } from "lucide-react";
+import { PasswordDialog } from "@/components/PasswordDialog";
+import { ShieldCheck } from "lucide-react";
 import { CLOUD, hospitalName, hospitalLogo } from "@/lib/hospital";
 import { api } from "@/lib/api";
 
@@ -29,6 +32,9 @@ const ROLE_HOME: Record<UserRole, string> = {
 };
 
 export default function LoginPage() {
+  const [mounted,setMounted]=useState(false);
+  useEffect(()=>setMounted(true),[]);
+  const [resetToken,setResetToken] = useState("");
   const [hospital, setHospital] = useState("");
   // Cloud: "checking" until the hospital's link is known; then its name, or "missing"/"unknown".
   const [cloudHospital, setCloudHospital] = useState<{ state: "checking" | "ready" | "missing" | "unknown"; name?: string }>({ state: "checking" });
@@ -40,6 +46,11 @@ export default function LoginPage() {
     const code = (fromLink || Cookies.get("emr_hospital_code") || "").toLowerCase();
     setHospital(code);
     if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(code)) { setCloudHospital({ state: "missing" }); return; }
+    if (!PAYMENT_TEST && fromLink && window.location.hash.startsWith("#admin-reset=")) {
+      setResetToken(window.location.hash.slice("#admin-reset=".length) || "invalid");
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      setShowForgotModal(true);
+    }
     if (fromLink) Cookies.set("emr_hospital_code", code, { expires: 365, path: "/", sameSite: "lax" });
     api.get("/cloud/hospital", { params: { hospital: code } })
       .then(({ data }) => setCloudHospital({ state: "ready", name: data.name }))
@@ -49,8 +60,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [showForgotModal, setShowForgotModal] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState("");
-  const [forgotSubmitted, setForgotSubmitted] = useState(false);
 
   const { login, isLoading } = useAuthStore();
   const router = useRouter();
@@ -58,6 +67,7 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    if (CLOUD && cloudHospital.state !== "ready") return;
     try {
       await login(email, password, CLOUD ? hospital.trim().toLowerCase() : undefined);
       const user = useAuthStore.getState().user;
@@ -69,12 +79,6 @@ export default function LoginPage() {
         setError(err.response?.data?.error || (CLOUD ? "Invalid staff ID, email or password" : "Invalid email or password"));
       }
     }
-  };
-
-  const handleForgotSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!forgotEmail) return;
-    setForgotSubmitted(true);
   };
 
   return (
@@ -118,7 +122,7 @@ export default function LoginPage() {
             {(CLOUD && cloudHospital.name) || hospitalName()}
           </h1>
           <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", margin: 0 }}>
-            Electronic Medical Records Portal
+            {mounted && PAYMENT_TEST ? "Paystack TEST · Fictional patients only" : "Electronic Medical Records Portal"}
           </p>
         </div>
 
@@ -178,8 +182,6 @@ export default function LoginPage() {
                 <button 
                   type="button" 
                   onClick={() => {
-                    setForgotEmail(email);
-                    setForgotSubmitted(false);
                     setShowForgotModal(true);
                   }}
                   style={{ background: "none", border: "none", color: "#3b82f6", fontSize: "0.78rem", cursor: "pointer", fontWeight: 500 }}
@@ -202,7 +204,7 @@ export default function LoginPage() {
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={isLoading}
+              disabled={isLoading || (CLOUD && cloudHospital.state !== "ready")}
               style={{ width: "100%", justifyContent: "center", padding: "13px 20px", fontSize: "0.9375rem" }}
             >
               {isLoading ? (
@@ -220,7 +222,11 @@ export default function LoginPage() {
           )}
         </div>
 
-        {CLOUD && (
+        {mounted && STAGING && <p style={{textAlign:"center",marginTop:16}}>
+          <a href={PAYMENT_TEST?"/login?regular=1":"/login?hospital="+TEST_CODE} style={{color:"var(--teal-400)"}}>
+            {PAYMENT_TEST?"Return to hospital sign-in":"Paystack TEST hospital"}
+          </a></p>}
+        {CLOUD && !(mounted && PAYMENT_TEST) && (
           <p style={{ textAlign: "center", marginTop: 20, fontSize: "0.85rem" }}>
             <a href={hospital ? `/setup-admin?hospital=${encodeURIComponent(hospital.trim().toLowerCase())}` : "/setup-admin"} style={{ color: "var(--teal-400)" }}>
               New hospital administrator? Set up your account
@@ -234,74 +240,20 @@ export default function LoginPage() {
         </p>
       </div>
 
-      {/* Forgot Password Modal */}
-      {showForgotModal && (
-        <div className="modal-backdrop">
-          <div className="glass modal-content animate-fade-up" style={{ maxWidth: 420 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-              <div>
-                <div className="section-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <KeyRound size={18} color="#3b82f6" /> Password Recovery
-                </div>
-                <div className="section-subtitle">Forgot your account password?</div>
-              </div>
-              <button className="btn btn-secondary btn-sm" onClick={() => setShowForgotModal(false)}>
-                <X size={16} />
-              </button>
-            </div>
-
-            {!forgotSubmitted ? (
-              <form onSubmit={handleForgotSubmit}>
-                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                  <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", margin: 0 }}>
-                    Enter your registered email address below to view password retrieval instructions:
-                  </p>
-                  <div>
-                    <label className="form-label">Email Address *</label>
-                    <input 
-                      type="email" 
-                      className="form-control" 
-                      placeholder="you@hospital.com" 
-                      value={forgotEmail} 
-                      onChange={(e) => setForgotEmail(e.target.value)} 
-                      required 
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 20 }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowForgotModal(false)}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary">
-                    Submit Request
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div style={{ padding: 8 }}>
-                <div style={{ padding: 16, background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)", borderRadius: "var(--radius-md)", marginBottom: 16 }}>
-                  <div style={{ fontWeight: 600, color: "#3b82f6", fontSize: "0.9rem", marginBottom: 6 }}>
-                    🔐 Password Reset Procedure
-                  </div>
-                  <p style={{ fontSize: "0.83rem", color: "var(--text-primary)", margin: 0, lineHeight: 1.5 }}>
-                    For security compliance, passwords for <b>{forgotEmail}</b> can be reset directly by your <b>Hospital System Administrator</b> or <b>Proprietor</b>.
-                  </p>
-                  <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 10, marginBottom: 0 }}>
-                    Please contact your Hospital Admin to receive a new temporary login password from the Staff Directory.
-                  </p>
-                </div>
-
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button className="btn btn-primary" onClick={() => setShowForgotModal(false)}>
-                    Got It
-                  </button>
-                </div>
-              </div>
-            )}
-
+      {showForgotModal && (PAYMENT_TEST ?
+        <TestAdminRecovery close={() => setShowForgotModal(false)} onDone={() => {
+          setEmail("pilot-admin"); setPassword(""); setError(""); setShowForgotModal(false);
+        }} /> :
+        CLOUD ? <AdminRecovery key={resetToken ? "reset" : "request"} hospital={hospital}
+          name={cloudHospital.name} token={resetToken} initialEmail={email} retry={() => setResetToken("")}
+          close={() => { setResetToken(""); setShowForgotModal(false); setPassword(""); setError(""); }} /> :
+        <PasswordDialog title="Reset your password" account={cloudHospital.name} close={() => setShowForgotModal(false)}>
+          <div role="status">
+            <p>Ask your hospital administrator or proprietor to reset your password in the staff directory.</p>
+            <aside><ShieldCheck size={18}/>Give them your staff ID or registered email. Keep your password and verification codes private.</aside>
+            <button type="button" onClick={() => setShowForgotModal(false)}>Back to sign in</button>
           </div>
-        </div>
+        </PasswordDialog>
       )}
 
       <style>{`

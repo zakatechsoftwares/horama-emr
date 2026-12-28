@@ -1,3 +1,4 @@
+import { validAdmin } from "../lib/adminSession";
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { UserRole } from "@emr/shared";
@@ -30,7 +31,7 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
 
   try {
     const payload = jwt.verify(token, JWT_SECRET) as {
-      sub: string;
+      sub: string; revision?: string;
       role: UserRole;
       email: string;
       firstName: string;
@@ -52,6 +53,12 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
     // Cloud: a token is only valid inside the hospital it was issued for (set by tenantMiddleware).
     if (cloudMode && !currentHospital()) {
       res.status(401).json({ error: "Invalid or expired token" });
+      return;
+    }
+    if (cloudMode && payload.role === "ADMIN") {
+      void validAdmin(payload.sub, payload.revision).then(ok => {
+        if (ok) next(); else res.sendStatus(401);
+      }, () => res.sendStatus(503));
       return;
     }
     next();

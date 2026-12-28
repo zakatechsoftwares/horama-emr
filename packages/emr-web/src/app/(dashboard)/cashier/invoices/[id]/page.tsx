@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { PAYMENT_TEST } from "@/lib/paymentTest";
+import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -108,7 +109,7 @@ export default function InvoicePage() {
   const [moniepointLink, setMoniepointLink] = useState("");
   const [transferData, setTransferData] = useState<{bankName: string, accountName: string, accountNumber: string, transactionRef?: string} | null>(null);
 
-  const { data: inv } = useQuery<Invoice>({
+  const { data: inv, refetch: refreshInvoice } = useQuery<Invoice>({
     queryKey: ["invoice", id],
     queryFn: () => api.get(`/billing/invoices/${id}`).then((r) => r.data),
   });
@@ -524,6 +525,9 @@ export default function InvoicePage() {
                 <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 20 }}>
                   {inv.isClearedToQueue || inv.isClearedForInpatient ? "Collect Deferred Balance" : "Process Payment"}
                 </div>
+                {PAYMENT_TEST ? (
+                  <PilotCheckout key={inv.id+"-"+inv.balanceDue} invoiceId={inv.id} balance={fmt(inv.balanceDue)} refresh={refreshInvoice}/>
+                ) : <>
                 {payError && (
                   <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.8rem" }}>
                     ⚠️ {payError}
@@ -609,6 +613,7 @@ export default function InvoicePage() {
                 <button type="button" className="btn btn-primary" style={{ width: "100%", justifyContent: "center", background: "var(--green-600)", borderColor: "var(--green-500)" }} onClick={handleWhatsAppLink} disabled={sendingWhatsapp}>
                   {sendingWhatsapp ? "Sending..." : "💬 Send Payment Link via WhatsApp"}
                 </button>
+                </>}
               </div>
             ) : isPaid ? (
               <div className="glass animate-fade-up" style={{ padding: 24, textAlign: "center" }}>
@@ -755,4 +760,39 @@ export default function InvoicePage() {
       </div>
     </>
   );
+}
+function PilotCheckout({invoiceId,balance,refresh}:{invoiceId:string;balance:string;refresh:()=>void}){
+  const provider="PAYSTACK";
+  const [url,setUrl]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [qr,setQr]=useState("");
+  useEffect(()=>{
+    if(!url)return;
+    let stopped=false;
+    void import("qrcode").then(q=>q.toDataURL(url,{width:220})).then(data=>{if(!stopped)setQr(data)}).catch(()=>{});
+    const timer=setInterval(refresh,5000);
+    return ()=>{stopped=true;clearInterval(timer)};
+  },[url,refresh]);
+  async function prepare(){
+    setBusy(true);setError("");
+    try{
+      const {data}=await api.post("/payments/pilot-checkout",{invoiceId,provider,sandboxOnly:true});
+      const link=new URL(data.url);
+      const host="checkout.paystack.com";
+      if(data.environment!=="SANDBOX"||link.origin!=="https://"+host||link.username||link.password)throw new Error();
+      setUrl(link.href);
+    }catch(err:any){setError(err?.response?.data?.error||"Check the test payment history before retrying.");}
+    finally{setBusy(false);}
+  }
+  return <section style={{padding:16,border:"1px solid var(--border-color)",borderRadius:12,marginBottom:20}}>
+    <strong>Fictional checkout · {balance}</strong>
+    <p>Test only. Do not record this payment manually.</p>
+    {!url?<><p>Paystack sandbox only</p>
+    <button type="button" className="btn btn-secondary" disabled={busy} onClick={prepare}>{busy?"Preparing…":"Create test link"}</button></>:
+    <>{qr&&<div><img alt="Scan to open Paystack TEST checkout" src={qr}/></div>}<a className="btn btn-primary" href={url} target="_blank" rel="noopener noreferrer">Open test checkout</a>
+    <button className="btn btn-secondary" type="button" onClick={refresh}>Refresh bill</button>
+    <p>Waiting for Paystack. This bill refreshes automatically. Do not collect again.</p></>}
+    {error&&<p role="alert">{error}</p>}
+  </section>;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { StaffReset } from "@/components/PasswordDialog";
 
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,8 +34,6 @@ export default function AdminUsersPage() {
 
   // Reset Password Modal State
   const [resetModal, setResetModal] = useState<{ userId: string; name: string } | null>(null);
-  const [newPasswordVal, setNewPasswordVal] = useState("");
-  const [isResetting, setIsResetting] = useState(false);
 
   // Form-level validation
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -140,22 +139,6 @@ export default function AdminUsersPage() {
       qc.invalidateQueries({ queryKey: ["admin-users"] });
     } catch (err: any) {
       toast.error(err.response?.data?.error || "Failed to delete user.");
-    }
-  };
-
-  const handleResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!resetModal || !newPasswordVal) return;
-    setIsResetting(true);
-    try {
-      const res = await api.post(`/users/${resetModal.userId}/reset-password`, { newPassword: newPasswordVal });
-      toast.success(res.data.message || "Password updated successfully!");
-      setResetModal(null);
-      setNewPasswordVal("");
-    } catch (err: any) {
-      toast.error(err.response?.data?.error || "Failed to reset password.");
-    } finally {
-      setIsResetting(false);
     }
   };
 
@@ -375,53 +358,12 @@ export default function AdminUsersPage() {
           </div>
         )}
 
-        {/* Reset Password Modal */}
-        {resetModal && (
-          <div className="modal-backdrop">
-            <div className="glass modal-content animate-fade-up" style={{ maxWidth: 420 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-                <div>
-                  <div className="section-title">Reset Staff Password</div>
-                  <div className="section-subtitle">Resetting credentials for {resetModal.name}</div>
-                </div>
-                <button className="btn btn-secondary btn-sm" onClick={() => setResetModal(null)}>
-                  <X size={16} />
-                </button>
-              </div>
-
-              <form onSubmit={handleResetPassword}>
-                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                  <div>
-                    <label className="form-label">New Temporary Password *</label>
-                    <input 
-                      type="password" 
-                      className="form-control" 
-                      placeholder="Enter new password (min 4 chars)..." 
-                      value={newPasswordVal} 
-                      onChange={(e) => setNewPasswordVal(e.target.value)} 
-                      required 
-                      minLength={4}
-                    />
-                  </div>
-                  <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    💡 Once saved, active sessions for this user will be logged out, requiring them to sign in with this new password.
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 20 }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => setResetModal(null)}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={isResetting || !newPasswordVal}>
-                    {isResetting ? "Saving..." : "🔑 Reset Password"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-
+        {resetModal && <StaffReset name={resetModal.name} close={() => setResetModal(null)}
+          save={async newPassword => {
+            const res = await api.post(`/users/${resetModal.userId}/reset-password`, { newPassword });
+            toast.success(res.data.message || "Password updated successfully!");
+            setResetModal(null);
+          }} />}
       </div>
     </>
   );
