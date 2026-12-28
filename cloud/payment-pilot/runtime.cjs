@@ -7,9 +7,6 @@ const h='92000000-0000-4000-8000-000000000001';
 assert.equal(e.CLOUD_PAYMENT_PILOT_HOSPITAL,h);
 async function boot(){
  fs.chmodSync("/pilot",0o711);
- const fd=fs.openSync("/pilot/session",fs.constants.O_CREAT|fs.constants.O_RDWR|fs.constants.O_NOFOLLOW,0o600);
- assert(fs.fstatSync(fd).isFile());
- fs.fchmodSync(fd,0o600);fs.fchownSync(fd,1000,1000);fs.closeSync(fd);
  const {app,jwt,refresh,merchant,factor}=JSON.parse(fs.readFileSync('/pilot/private/runtime','utf8'));
  const db=new(require('pg').Client)({host:'pilot-postgres.railway.internal',port:5432,database:'zakatech_cloud_payment_pilot',user:'zak_pilot_horama',password:app});
  await db.connect();
@@ -24,7 +21,9 @@ async function boot(){
    fs.writeFileSync(file,JSON.stringify([value]),{mode:0o400});
    fs.chownSync(file,1000,1000);
  }
- Object.assign(e,{DATABASE_URL:'postgresql://zak_pilot_horama:'+app+'@pilot-postgres.railway.internal:5432/zakatech_cloud_payment_pilot?schema=cloud_emr',
+ const cloudWeb="https://cloud-horama-web-staging.up.railway.app";
+ Object.assign(e,{CORS_ORIGIN:cloudWeb,CLOUD_MERCHANT_TEST_RETURN_URL:cloudWeb+"/paystack-test-complete",
+   DATABASE_URL:'postgresql://zak_pilot_horama:'+app+'@pilot-postgres.railway.internal:5432/zakatech_cloud_payment_pilot?schema=cloud_emr',
    JWT_SECRET:jwt,JWT_REFRESH_SECRET:refresh,CLOUD_MERCHANT_KEY_FILE:'/run/pilot-merchant',CLOUD_FACTOR_KEY_FILE:'/run/pilot-factor',
    CLOUD_AUTO_PILOT:'on',CLOUD_MERCHANT_SANDBOX_MODE:'on',CLOUD_MERCHANT_TEST_CHECKOUT:'on',CLOUD_MERCHANT_TEST_WEBHOOKS:'on',CLOUD_TEST_INVOICE_POSTING:'on'});
  await require("./owner.cjs")();

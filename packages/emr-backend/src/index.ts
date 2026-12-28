@@ -8,7 +8,7 @@ import { cloudFilePolicy } from "./lib/cloudFiles";
 import { errorHandler } from "./middleware/errorHandler";
 import { subscriptionGate } from "./lib/subscriptionGate";
 import { planGate, currentPlan } from "./lib/planGate";
-import { cloudMode, hospitalByCode, runInHospital, tenantMiddleware } from "./lib/tenant";
+import { cloudMode, hospitalByCode, tenantMiddleware } from "./lib/tenant";
 import prisma, { forEachHospital, verifyTenantConnections } from "./lib/prisma";
 import { authenticate, authorize, type AuthRequest } from "./middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
@@ -98,7 +98,7 @@ app.use(cors({
   origin: getCorsOrigin(),
   credentials: true,
 }));
-// Isolated pilot build only. The private Railway owner opens the supervised window.
+// Dedicated Paystack TEST service for the fictional EMR Cloud staging hospital.
 if(process.env.RAILWAY_SERVICE_ID==="5d6502df-281d-489d-b7df-7694a252d3c1"){
   const started=Date.now();
   app.get("/pilot-edge-check",(req,res)=>{
@@ -108,19 +108,10 @@ if(process.env.RAILWAY_SERVICE_ID==="5d6502df-281d-489d-b7df-7694a252d3c1"){
     if(!require("node:net").isIP(ip))return res.sendStatus(400);
     return res.json({digest:require("node:crypto").createHash("sha256").update(ip).digest("hex")});
   });
-  const pilotUntil=require("/app/pilot/window.cjs").install(app,express,{
-    pending:()=>runInHospital("92000000-0000-4000-8000-000000000001",async()=>{
-      const [row]=await prisma.$queryRaw<{pending:boolean}[]>`SELECT EXISTS(
-        SELECT 1 FROM cloud_core.horama_pilot_orders o
-        JOIN cloud_core.horama_merchant_sandbox_intents i ON i.hospital_id=o.hospital_id AND i.id=o.intent_id
-        WHERE o.payment_id IS NULL AND o.resolution IS NULL AND
-          (i.status IN ('INITIALIZING','PENDING','VERIFIED','REVIEW') OR o.review_required)
-      ) AS pending`;
-      return row.pending;
-    })
-  });
+  // Browser requests come from EMR Cloud. Paystack sends server-to-server notifications.
   app.use("/api",(req,res,next)=>{
-    if(!pilotUntil())return res.status(403).json({error:"Supervised pilot closed"});
+    if(req.get("origin") && req.get("origin")!==process.env.CORS_ORIGIN &&
+       !req.path.startsWith("/cloud/merchant-webhooks/"))return res.sendStatus(403);
     if(/^\/cloud\/(admin-setup|administration|hospital\/payment)(\/|$)/i.test(req.path))return res.sendStatus(403);
     next();
   });
