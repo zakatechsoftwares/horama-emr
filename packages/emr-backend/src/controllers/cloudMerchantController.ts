@@ -321,6 +321,7 @@ router.get("/sandbox/webhooks",async(_req,res)=>{
 });
 router.post("/sandbox/webhooks/:provider",async(req:AuthRequest,res)=>{
   const provider=req.params.provider;
+  if(process.env.CLOUD_AUTO_PILOT==="on")return res.sendStatus(404);
   const {hospitalCode,sandboxOnly,signingSecret}=req.body||{};
   const key=merchantEncryptionKey();
   if(!webhookReady()||!key)return res.status(503).json({error:"Sandbox notifications are disabled"});
@@ -378,6 +379,9 @@ router.post("/:provider/verify",async(req:AuthRequest,res)=>{
     if(!confirmAccess)return;
     // Fail closed: explicitly require acknowledgement that no actual payment will be posted.
     if (req.body?.sandboxOnly !== true||!permitsMerchantUse(provider,req.body.environment??"SANDBOX")) return res.status(400).json({error:"Confirm sandbox mode"});
+    const auto=process.env.CLOUD_AUTO_PILOT==="on";
+    const code=req.body?.hospitalCode;
+    if(auto&&(!webhookReady()||provider!=="PAYSTACK"||!isHospitalCode(code)||(await hospitalByCode(code))?.id!==currentHospital()))return res.sendStatus(403);
     const token=req.body?.credential;
     await proveSandboxConnection(provider,token,req.body?.reference);
     const key=merchantEncryptionKey();
@@ -393,6 +397,16 @@ router.post("/:provider/verify",async(req:AuthRequest,res)=>{
         webhook_endpoint_id=NULL,webhook_hospital_code=NULL,webhook_encrypted_secret=NULL,webhook_configured_at=NULL`;
       await tx.$executeRaw`INSERT INTO cloud_core.horama_merchant_connection_events(hospital_id,provider,action,actor_id)
         VALUES(${hospitalId}::uuid,${provider},'SANDBOX_VERIFIED',${req.user!.id})`;
+      if(auto){
+        const marker=encryptMerchantSecret(key,hospitalId,provider,"PAYSTACK_TEST_HMAC","webhook");
+        const changed=await tx.$executeRaw`UPDATE cloud_core.horama_merchant_connections
+          SET webhook_endpoint_id=gen_random_uuid(),webhook_hospital_code=${code},
+              webhook_encrypted_secret=${marker},webhook_configured_at=clock_timestamp()
+          WHERE hospital_id=${hospitalId}::uuid AND provider=${provider}`;
+        if(changed!==1)throw new Error("Endpoint unavailable");
+        await tx.$executeRaw`INSERT INTO cloud_core.horama_merchant_connection_events(hospital_id,provider,action,actor_id)
+          VALUES(${hospitalId}::uuid,${provider},'WEBHOOK_CONFIGURED',${req.user!.id})`;
+      }
     });
     return res.json({verified:true,environment:"SANDBOX",liveEnabled:false});
   } catch(e) {

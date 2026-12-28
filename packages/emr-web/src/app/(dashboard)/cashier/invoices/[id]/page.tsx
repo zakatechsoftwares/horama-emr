@@ -536,13 +536,13 @@ export default function InvoicePage() {
                 {manual && <p>TEST only. Use fictional payments. No keys or payment setup needed.</p>}
                 {CLOUD && process.env.NEXT_PUBLIC_CLOUD_PAYMENT_PILOT==="on" && inv.invoiceNo.startsWith("CI-") &&
                   inv.patient.hospitalNumber.startsWith("CI-") && inv.paymentType==="OUT_OF_POCKET" && !inv.encounter &&
-                  <PilotCheckout key={inv.id+"-"+inv.balanceDue} invoiceId={inv.id} balance={fmt(inv.balanceDue)} refresh={()=>void refreshInvoice()}/>}
+                  <PilotCheckout key={inv.id+"-"+inv.balanceDue} invoiceId={inv.id} balance={fmt(inv.balanceDue)} refresh={refreshInvoice}/>}
                 {payError && (
                   <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.8rem" }}>
                     ⚠️ {payError}
                   </div>
                 )}
-                <form onSubmit={handlePay}>
+                {process.env.NEXT_PUBLIC_CLOUD_PAYMENT_PILOT!=="on" && <form onSubmit={handlePay}>
                   <div style={{ marginBottom: 14 }}>
                     <label className="form-label">Amount (₦)</label>
                     <input
@@ -608,7 +608,7 @@ export default function InvoicePage() {
                   <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || (manual && external && !confirmed) || overpay || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
                     {processing ? "Processing..." : external ? "Record verified payment" : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
                   </button>
-                </form>
+                </form>}
 
                 {transferData && (
                   <div style={{ marginTop: 16, padding: 16, background: "rgba(26,94,140,0.1)", border: "1px dashed var(--teal-400)", borderRadius: "var(--radius-md)" }}>
@@ -781,6 +781,14 @@ function PilotCheckout({invoiceId,balance,refresh}:{invoiceId:string;balance:str
   const [url,setUrl]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const [qr,setQr]=useState("");
+  useEffect(()=>{
+    if(!url)return;
+    let stopped=false;
+    void import("qrcode").then(q=>q.toDataURL(url,{width:220})).then(data=>{if(!stopped)setQr(data)}).catch(()=>{});
+    const timer=setInterval(refresh,5000);
+    return ()=>{stopped=true;clearInterval(timer)};
+  },[url,refresh]);
   async function prepare(){
     setBusy(true);setError("");
     try{
@@ -797,9 +805,9 @@ function PilotCheckout({invoiceId,balance,refresh}:{invoiceId:string;balance:str
     <p>Test only. Do not record this payment manually.</p>
     {!url?<><p>Paystack sandbox only</p>
     <button type="button" className="btn btn-secondary" disabled={busy} onClick={prepare}>{busy?"Preparing…":"Create test link"}</button></>:
-    <><a className="btn btn-primary" href={url} target="_blank" rel="noopener noreferrer">Open test checkout</a>
+    <>{qr&&<div><img alt="Scan to open Paystack TEST checkout" src={qr}/></div>}<a className="btn btn-primary" href={url} target="_blank" rel="noopener noreferrer">Open test checkout</a>
     <button className="btn btn-secondary" type="button" onClick={refresh}>Refresh bill</button>
-    <p>Wait for provider confirmation before collecting again.</p></>}
+    <p>Waiting for Paystack. This bill refreshes automatically. Do not collect again.</p></>}
     {error&&<p role="alert">{error}</p>}
   </section>;
 }

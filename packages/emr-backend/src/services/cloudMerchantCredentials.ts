@@ -104,8 +104,8 @@ async function proveMonnifySandbox(credential: unknown, reference: unknown, requ
 }
 export function validateCredential(provider: MerchantProvider, credential: unknown, reference: unknown): {credential: string; reference: string} {
   if (typeof credential !== "string" || credential.length > 512 || credential.length < 12 || !/^[A-Za-z0-9_\-.]+$/.test(credential)) reject();
-  // Paystack uses restricted keys; never collect sk_ master keys, even in staging.
-  if (provider === "PAYSTACK" && !credential.startsWith("rk_")) reject();
+  if (provider === "PAYSTACK" && !(process.env.CLOUD_AUTO_PILOT==="on"
+    ? /^sk_test_[a-zA-Z0-9]{32,128}$/.test(credential) : credential.startsWith("rk_"))) reject();
   // Flutterwave V3 test keys only: never accept a live secret key.
   if (provider === "FLUTTERWAVE" && !credential.startsWith("FLWSECK_TEST-")) reject();
   if (provider === "MONIEPOINT_POS") return { credential, reference: "" };

@@ -308,6 +308,7 @@ router.post(
   async (req: AuthRequest, res: Response) => {
     if(cloudMode){
       let result;
+      if(process.env.CLOUD_AUTO_PILOT==="on")return res.status(403).json({error:"Use the automatic Paystack TEST checkout."});
       try{result=await recordCloudInvoiceCollection(req.body||{},req.user!.id);}
       catch(err){
         if(err instanceof CollectionError)return res.status(err.status).json({error:err.message});

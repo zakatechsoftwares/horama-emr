@@ -8,7 +8,7 @@ import { hospitalCode } from "@/lib/hospital";
 import { useAuthStore } from "@/store/authStore";
 
 const configurations = [
-  {provider:"PAYSTACK", name:"Paystack", guide:"In Paystack test mode, create a restricted transactions key (read access for connection testing, initialize access for sandbox checkout). Make a fictional test payment on your own dashboard and copy its reference. Do not use an sk_ master key.", dashboard:"https://dashboard.paystack.com/"},
+  {provider:"PAYSTACK", name:"Paystack", guide:"Use API Keys & Webhooks → API Configuration – Test Mode. Enter the Test Secret Key privately and paste one successful fictional NGN test transaction reference to prove the connection. Never use live credentials.", dashboard:"https://dashboard.paystack.com/"},
   {provider:"FLUTTERWAVE", name:"Flutterwave",guide:"In Flutterwave test mode, obtain a sandbox secret key (FLWSECK_TEST-…) and a successful fictional NGN transaction reference. Do not supply a live key.",dashboard:"https://dashboard.flutterwave.com/"},
   {provider:"MONNIFY",name:"Monnify",guide:"From your hospital’s Monnify sandbox dashboard, obtain a test API key (MK_TEST_…), secret and contract code. Provide a successful fictional NGN payment reference. The contract code must be checked during later checkout testing; this step verifies only the sandbox account and transaction.",dashboard:"https://app.monnify.com/"},
   {provider:"MONIEPOINT_POS",name:"Moniepoint POS",guide:"Ask Moniepoint for a sandbox API key scoped to your hospital's business and POS transaction access. Never enter your banking login, OTP or PIN.",dashboard:"https://docs.pos.moniepoint.com/"},
@@ -36,7 +36,7 @@ export function CloudMerchantConnections() {
     inFlight.current=true;setBusy(true);setMessage("");
     try{
       await api.post(endpoint+"/"+selected+"/"+operation,operation==="verify"
-        ? {credential:selected==="MONNIFY"?{apiKey:data.get("monnifyApiKey"),secretKey:data.get("monnifySecretKey"),contractCode:data.get("monnifyContractCode")}:data.get("credential"),reference:data.get("reference"),factor:data.get("factor"),password:data.get("password"),sandboxOnly:data.get("sandbox")==="yes"}
+        ? {hospitalCode:hospitalCode(),credential:selected==="MONNIFY"?{apiKey:data.get("monnifyApiKey"),secretKey:data.get("monnifySecretKey"),contractCode:data.get("monnifyContractCode")}:data.get("credential"),reference:data.get("reference"),factor:data.get("factor"),password:data.get("password"),sandboxOnly:data.get("sandbox")==="yes"}
         : {factor:data.get("factor"),password:data.get("password")});
       setMessage(operation==="verify"?"Sandbox connection verified. No live payments have been enabled.":"Connection removed. Revoke the key in your provider dashboard too.");
       setSelected(null);
@@ -54,8 +54,8 @@ export function CloudMerchantConnections() {
       <MerchantEnrollment/>
       <p>Connect your hospital's own payment provider. Your merchant account stays under your control. Zakatech never needs your bank password, PIN or OTP.</p>
       <div role="status" style={{padding:12,border:"1px solid var(--border-color)",marginBottom:16}}>
-        <strong>Manual payments are available</strong>
-        <p style={{marginBottom:0}}>Cash, external POS and bank transfer: independently verify receipt, then record the payment and reference. Online collections, payouts and automatic confirmation are not enabled by this sandbox setup.</p>
+        <strong>Automatic confirmation · Paystack TEST</strong>
+        <p style={{marginBottom:0}}>After verification, copy the URL below into Paystack’s Test Webhook URL and save. Use a dedicated test account. Replacing the connection changes this URL.</p>
       </div>
       {query.isLoading&&<p>Loading connection settings…</p>}
       {query.isError&&<p role="alert">Connection settings unavailable. Manual payments are unaffected.</p>}
@@ -86,7 +86,7 @@ export function CloudMerchantConnections() {
             <label className="form-label" htmlFor="monnify-test-contract">Sandbox contract code</label>
             <input id="monnify-test-contract" name="monnifyContractCode" inputMode="numeric" autoComplete="off" maxLength={20} required className="form-control"/>
           </>:<>
-            <label className="form-label" htmlFor="merchant-test-credential">Test API credential</label>
+            <label className="form-label" htmlFor="merchant-test-credential">Paystack Test Secret Key</label>
             <input id="merchant-test-credential" name="credential" type="password" autoComplete="off" maxLength={512} required className="form-control"/>
           </>}
           {selected!=="MONIEPOINT_POS"&&<>
@@ -104,9 +104,8 @@ export function CloudMerchantConnections() {
         </div>
       </form>}
       {message&&<p role="status">{message}</p>}
+      {query.data&&<CloudMerchantWebhookSettings key={query.data.providers.find(p=>p.provider==="PAYSTACK")?.verifiedAt||"none"} enabled={query.data.webhookEnabled} connected={query.data.providers.filter(p=>p.verifiedAt).map(p=>p.provider)}/>}
       {query.data?.checkoutEnabled&&<ReturnApprovals/>}
-      {query.data&&<CloudMerchantSandbox enabled={query.data.checkoutEnabled} connected={query.data.providers.filter(p=>p.verifiedAt).map(p=>p.provider)}/>}
-      {query.data&&<CloudMerchantWebhookSettings enabled={query.data.webhookEnabled} connected={query.data.providers.filter(p=>p.verifiedAt).map(p=>p.provider)}/>}
     </div>
   </div>;
 }

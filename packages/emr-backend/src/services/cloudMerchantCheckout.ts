@@ -65,7 +65,7 @@ async function requestJson(request:typeof fetch,url:string,authorization:string,
 function paystackCredential(envelope:string) {
   try {
     const c=JSON.parse(envelope);
-    if(typeof c.key!=="string"||!/^rk_[A-Za-z0-9_.-]{9,509}$/.test(c.key)||
+    if(typeof c.key!=="string"||!(process.env.CLOUD_AUTO_PILOT==="on" ? /^sk_test_[a-zA-Z0-9]{32,128}$/ : /^rk_[A-Za-z0-9_.-]{9,509}$/).test(c.key)||
        typeof c.proofReference!=="string"||!/^[A-Za-z0-9_.-]{1,128}$/.test(c.proofReference)) return reject();
     return c as {key:string;proofReference:string};
   }catch{return reject();}

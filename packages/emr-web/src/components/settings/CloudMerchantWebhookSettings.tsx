@@ -31,7 +31,7 @@ export function CloudMerchantWebhookSettings({enabled,connected}:{enabled:boolea
     finally{form.reset();void query.refetch();locked.current=false;setBusy(false);}
   }
   return <section style={{borderTop:"1px solid var(--border-color)",marginTop:20,paddingTop:20}}>
-    <h3>Sandbox payment notifications</h3>
+    <h3>Paystack Test Webhook URL</h3>
     <p>Test-mode provider notifications trigger an independent verification and, if successful, issue a test receipt. Signed cashier checkouts update the fictional bill.</p>
     {!enabled&&<p>Sandbox notifications are disabled by the platform.</p>}
     {query.isError&&<p role="alert">Notification settings are unavailable.</p>}
@@ -45,7 +45,6 @@ export function CloudMerchantWebhookSettings({enabled,connected}:{enabled:boolea
           <button type="button" className="btn btn-secondary btn-sm" onClick={()=>{void navigator.clipboard.writeText(configured.url!).then(()=>setMessage("Test URL copied."),()=>setMessage("Select and copy the test URL manually."));}}>Copy URL</button>
         </div>}
         <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
-          <button type="button" className="btn btn-secondary btn-sm" disabled={busy||!enabled||!connected.includes(id)||provider==="MONNIFY"} onClick={()=>{setSelection({provider,revoke:false});setMessage("");}}>{provider==="MONNIFY"?"Manual verification only":configured?"Replace test endpoint":"Configure test endpoint"}</button>
           {configured&&<button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>{setSelection({provider,revoke:true});setMessage("");}}>Revoke</button>}
         </div>
       </div>;

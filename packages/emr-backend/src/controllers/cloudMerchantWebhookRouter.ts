@@ -63,7 +63,7 @@ export function createSandboxMerchantWebhookRouter(deps:WebhookDeps) {
         if(!secret)return absent(res,code+"/"+provider+"/"+endpoint);
         // Raw bytes and current hospital connection only. Ignore the payload until authentication succeeds.
         if(!verifyWebhookSignature(provider,req.body,{
-          paystack:req.get("paystack-signature"),flutterwave:req.get("verif-hash"),monnify:req.get("monnify-signature")
+          paystack:req.get(process.env.CLOUD_AUTO_PILOT==="on"?"x-paystack-signature":"paystack-signature"),flutterwave:req.get("verif-hash"),monnify:req.get("monnify-signature")
         },secret))return res.sendStatus(401);
         const event=readSandboxWebhookEvent(provider,req.body);
         if(!event)return res.sendStatus(200); // unrelated, unsupported, or non-sandbox event ignored
