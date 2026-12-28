@@ -1,4 +1,5 @@
 "use client";
+import { StaffReset } from "@/components/PasswordDialog";
 
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,8 +34,6 @@ export default function ProprietorUsersPage() {
 
   // Reset Password Modal State
   const [resetModal, setResetModal] = useState<{ userId: string; name: string } | null>(null);
-  const [newPasswordVal, setNewPasswordVal] = useState("");
-  const [isResetting, setIsResetting] = useState(false);
 
   // Form-level validation
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -140,22 +139,6 @@ export default function ProprietorUsersPage() {
       qc.invalidateQueries({ queryKey: ["proprietor-users"] });
     } catch (err: any) {
       toast.error(err.response?.data?.error || "Failed to delete user.");
-    }
-  };
-
-  const handleResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!resetModal || !newPasswordVal) return;
-    setIsResetting(true);
-    try {
-      const res = await api.post(`/users/${resetModal.userId}/reset-password`, { newPassword: newPasswordVal });
-      toast.success(res.data.message || "Password updated successfully!");
-      setResetModal(null);
-      setNewPasswordVal("");
-    } catch (err: any) {
-      toast.error(err.response?.data?.error || "Failed to reset password.");
-    } finally {
-      setIsResetting(false);
     }
   };
 
@@ -375,70 +358,12 @@ export default function ProprietorUsersPage() {
           </div>
         )}
 
-        {/* Reset Password Modal */}
-        {resetModal && (
-          <div className="modal-backdrop">
-            <div className="modal-content glass animate-fade-up" style={{ maxWidth: 420, padding: 0, overflow: "hidden" }}>
-              <div className="modal-header">
-                <div>
-                  <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
-                    <span
-                      style={{
-                        width: 32, height: 32, borderRadius: 8, background: "rgba(245,158,11,0.15)",
-                        display: "inline-flex", alignItems: "center", justifyContent: "center", color: "var(--amber-400)", flexShrink: 0,
-                      }}
-                    >
-                      <KeyRound size={16} />
-                    </span>
-                    Reset Staff Password
-                  </h3>
-                  <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 2, paddingLeft: 40 }}>
-                    Resetting credentials for {resetModal.name}
-                  </div>
-                </div>
-                <button className="btn-icon" onClick={() => setResetModal(null)}>
-                  <X size={16} />
-                </button>
-              </div>
-
-              <form onSubmit={handleResetPassword} style={{ padding: "20px 24px 24px" }}>
-                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                  <div>
-                    <label className="form-label">New Temporary Password *</label>
-                    <input
-                      type="password"
-                      className="form-control"
-                      placeholder="Enter new password (min 4 chars)..."
-                      value={newPasswordVal}
-                      onChange={(e) => setNewPasswordVal(e.target.value)}
-                      required
-                      minLength={4}
-                      autoFocus
-                    />
-                  </div>
-                  <div style={{
-                    display: "flex", gap: 8, fontSize: "0.78rem", color: "var(--text-muted)",
-                    background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.2)", borderRadius: 8, padding: "10px 12px",
-                  }}>
-                    <span>💡</span>
-                    <span>Once saved, active sessions for this user will be logged out, requiring them to sign in with this new password.</span>
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 20 }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => setResetModal(null)}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={isResetting || !newPasswordVal}>
-                    {isResetting ? "Saving..." : "🔑 Reset Password"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-
+        {resetModal && <StaffReset name={resetModal.name} close={() => setResetModal(null)}
+          save={async newPassword => {
+            const res = await api.post(`/users/${resetModal.userId}/reset-password`, { newPassword });
+            toast.success(res.data.message || "Password updated successfully!");
+            setResetModal(null);
+          }} />}
       </div>
     </>
   );

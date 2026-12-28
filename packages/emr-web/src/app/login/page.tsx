@@ -7,7 +7,8 @@ import { staffSession as Cookies, PAYMENT_TEST, STAGING, TEST_CODE } from "@/lib
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { UserRole } from "@emr/shared";
-import { KeyRound, X } from "lucide-react";
+import { PasswordDialog } from "@/components/PasswordDialog";
+import { ShieldCheck } from "lucide-react";
 import { CLOUD, hospitalName, hospitalLogo } from "@/lib/hospital";
 import { api } from "@/lib/api";
 
@@ -52,8 +53,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [showForgotModal, setShowForgotModal] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState("");
-  const [forgotSubmitted, setForgotSubmitted] = useState(false);
 
   const { login, isLoading } = useAuthStore();
   const router = useRouter();
@@ -73,12 +72,6 @@ export default function LoginPage() {
         setError(err.response?.data?.error || (CLOUD ? "Invalid staff ID, email or password" : "Invalid email or password"));
       }
     }
-  };
-
-  const handleForgotSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!forgotEmail) return;
-    setForgotSubmitted(true);
   };
 
   return (
@@ -182,8 +175,6 @@ export default function LoginPage() {
                 <button 
                   type="button" 
                   onClick={() => {
-                    setForgotEmail(email);
-                    setForgotSubmitted(false);
                     setShowForgotModal(true);
                   }}
                   style={{ background: "none", border: "none", color: "#3b82f6", fontSize: "0.78rem", cursor: "pointer", fontWeight: 500 }}
@@ -242,74 +233,17 @@ export default function LoginPage() {
         </p>
       </div>
 
-      {/* Forgot Password Modal */}
-      {showForgotModal && (
-        <div className="modal-backdrop">
-          <div className="glass modal-content animate-fade-up" style={{ maxWidth: 420, maxHeight: "90dvh", overflowY: "auto" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-              <div>
-                <div className="section-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <KeyRound size={18} color="#3b82f6" /> Password Recovery
-                </div>
-                <div className="section-subtitle">Forgot your account password?</div>
-              </div>
-              <button className="btn btn-secondary btn-sm" onClick={() => setShowForgotModal(false)}>
-                <X size={16} />
-              </button>
-            </div>
-
-            {PAYMENT_TEST ? <TestAdminRecovery onDone={() => { setEmail("pilot-admin"); setPassword(""); setShowForgotModal(false); }} /> : !forgotSubmitted ? (
-              <form onSubmit={handleForgotSubmit}>
-                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                  <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", margin: 0 }}>
-                    Enter your registered email address below to view password retrieval instructions:
-                  </p>
-                  <div>
-                    <label className="form-label">Email Address *</label>
-                    <input 
-                      type="email" 
-                      className="form-control" 
-                      placeholder="you@hospital.com" 
-                      value={forgotEmail} 
-                      onChange={(e) => setForgotEmail(e.target.value)} 
-                      required 
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 20 }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowForgotModal(false)}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary">
-                    Submit Request
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div style={{ padding: 8 }}>
-                <div style={{ padding: 16, background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)", borderRadius: "var(--radius-md)", marginBottom: 16 }}>
-                  <div style={{ fontWeight: 600, color: "#3b82f6", fontSize: "0.9rem", marginBottom: 6 }}>
-                    🔐 Password Reset Procedure
-                  </div>
-                  <p style={{ fontSize: "0.83rem", color: "var(--text-primary)", margin: 0, lineHeight: 1.5 }}>
-                    For security compliance, passwords for <b>{forgotEmail}</b> can be reset directly by your <b>Hospital System Administrator</b> or <b>Proprietor</b>.
-                  </p>
-                  <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 10, marginBottom: 0 }}>
-                    Please contact your Hospital Admin to receive a new temporary login password from the Staff Directory.
-                  </p>
-                </div>
-
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button className="btn btn-primary" onClick={() => setShowForgotModal(false)}>
-                    Got It
-                  </button>
-                </div>
-              </div>
-            )}
-
+      {showForgotModal && (PAYMENT_TEST ?
+        <TestAdminRecovery close={() => setShowForgotModal(false)} onDone={() => {
+          setEmail("pilot-admin"); setPassword(""); setError(""); setShowForgotModal(false);
+        }} /> :
+        <PasswordDialog title="Reset your password" account={cloudHospital.name} close={() => setShowForgotModal(false)}>
+          <div role="status">
+            <p>Ask your hospital administrator or proprietor to reset your password in the staff directory.</p>
+            <aside><ShieldCheck size={18}/>Give them your staff ID or registered email. Keep your password and verification codes private.</aside>
+            <button type="button" onClick={() => setShowForgotModal(false)}>Back to sign in</button>
           </div>
-        </div>
+        </PasswordDialog>
       )}
 
       <style>{`

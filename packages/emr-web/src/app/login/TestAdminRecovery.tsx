@@ -1,9 +1,11 @@
 "use client";
 
+import { PasswordDialog, PasswordFields } from "@/components/PasswordDialog";
+import { Smartphone } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { TEST_API, TEST_CODE, staffSession } from "@/lib/paymentTest";
 
-export default function TestAdminRecovery({ onDone }: { onDone: () => void }) {
+export default function TestAdminRecovery({ onDone, close }: { close: () => void; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
@@ -40,23 +42,22 @@ export default function TestAdminRecovery({ onDone }: { onDone: () => void }) {
     }
   }
 
-  if (done) return <div role="status">
-    <p>Password updated. Sign in as pilot-admin with your new password.</p>
-    <button className="btn btn-primary" onClick={onDone}>Back to sign in</button>
-  </div>;
-
-  return <form onSubmit={reset} style={{ display: "grid", gap: 12 }}>
-    <p>Reset <b>pilot-admin</b> for the payment test hospital only. Other staff should contact their administrator.</p>
-    {["newPassword", "confirm"].map(name => <label key={name} className="form-label">
-      {name === "confirm" ? "Confirm new password" : "New password (12+ characters)"}
-      <input className="form-control" name={name} type="password" autoComplete="new-password" minLength={12} required />
-    </label>)}
-    <p>Open Google Authenticator for pilot-admin. Enter the current code, wait for it to change, then enter the next code and submit before it changes again.</p>
-    {["first", "second"].map(name => <label key={name} className="form-label">
-      {name === "first" ? "First code" : "Next code"}
-      <input className="form-control" name={name} type="password" autoComplete="off" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required />
-    </label>)}
-    {error && <div role="alert">{error}</div>}
-    <button type="submit" disabled={busy} className="btn btn-primary">{busy ? "Checking…" : "Reset password"}</button>
-  </form>;
+  return <PasswordDialog title={done ? "Password updated" : "Reset your password"}
+    account="pilot-admin · Paystack TEST" busy={busy} close={done ? onDone : close}>
+    {done ? <div role="status">
+      <p>You can now sign in with your new password.</p>
+      <button type="button" onClick={onDone}>Back to sign in</button>
+    </div> : <form onSubmit={reset}>
+      <PasswordFields min={12}/>
+      <aside><Smartphone size={18}/>Enter the current Google Authenticator code for pilot-admin. Wait for the next code, enter it and submit before it changes.</aside>
+      <section>
+        {["first", "second"].map((name,i) => <div key={name}>
+          <label htmlFor={name}>{i ? "Next code" : "Current code"}</label>
+          <input id={name} name={name} type="password" autoComplete="off" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required />
+        </div>)}
+      </section>
+      {error && <div role="alert">{error}</div>}
+      <button type="submit" disabled={busy}>{busy ? "Checking…" : "Reset password"}</button>
+    </form>}
+  </PasswordDialog>;
 }
