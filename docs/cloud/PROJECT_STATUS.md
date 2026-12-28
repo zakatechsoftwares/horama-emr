@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 28 Dec 2026, 20:52 WAT — Codex, Cloud Administrator email recovery ready for review
+
+codex/cloud-admin-email-recovery bf1b985a builds on the deployed Cloud UI. Active ADMIN accounts with established passwords can request a single-use 15-minute link from their hospital login. Registered address only, neutral response, one per minute and five per day including initial setup. Existing tenant-scoped 118 table holds purpose-specific digests. Email or password changes invalidate links. Successful redemption audits, revokes refresh tokens and changes the administrator session revision. Separate pilot and first setup flows unchanged. Both TypeScript checks, routing, and real disposable PostgreSQL with mocked mail passed including expiry, isolation, inactive users, wrong role, concurrent use and old sessions. One-off staging builds requested. No migration, payment changes or merge.
+
 ## 28 Dec 2026, 19:15 WAT — Codex, draft #92 Password dialogs published on staging
 
 Railway cloud-horama-web staging deployment 2bd7b261, one-off 56db68c2. Anonymous Chromium checks passed for First Specialist Hospital recovery guidance after hospital lookup, TEST dialog mobile controls and return to normal sign-in. Staff directory dialogs tested locally only. No password submitted. No change to authentication, PR status or payment scope. Next saas-platform web build may replace this UI.
