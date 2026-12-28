@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Values of secrets are never recorded here.
 
+## 28 Dec 2026 — Cloud staging administrator recovery
+
+One-off codex/cloud-admin-email-recovery bf1b985a on cloud-horama-api 864772f6 and cloud-horama-web fb892672 supersedes the previous staging web build. Both retain saas-platform tracking. Existing Cloud mail settings and table 118. No migration.
+
 ## 28 Dec 2026 — EMR Cloud staging Paystack TEST
 
 - [Cloud TEST sign-in](https://cloud-horama-web-staging.up.railway.app/login?hospital=payment-pilot-a) on cloud-horama-web, one-off 56db68c2 (2bd7b261, updated reset dialogs) from codex/cloud-reset-dialog. Preserve this change when updating saas-platform. A subsequent automatic build can supersede it.

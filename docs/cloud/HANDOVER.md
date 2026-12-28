@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 28 Dec 2026, 20:54 WAT — Codex, Cloud Administrator magic links published to staging
+
+Cloud staging API 864772f6 and web fb892672 succeeded at bf1b985a. Anonymous First Specialist login check confirmed the administrator email form, mobile password form and fragment removal. Health returned 200 and the incomplete request returned 400. No actual mail sent or password changed. Owner to verify inbox privately. One-off builds may be replaced by saas-platform deployments. No database migration, pilot service change or merge.
+
 ## 28 Dec 2026, 20:52 WAT — Codex, Cloud Administrator email recovery ready for review
 
 codex/cloud-admin-email-recovery bf1b985a builds on the deployed Cloud UI. Active ADMIN accounts with established passwords can request a single-use 15-minute link from their hospital login. Registered address only, neutral response, one per minute and five per day including initial setup. Existing tenant-scoped 118 table holds purpose-specific digests. Email or password changes invalidate links. Successful redemption audits, revokes refresh tokens and changes the administrator session revision. Separate pilot and first setup flows unchanged. Both TypeScript checks, routing, and real disposable PostgreSQL with mocked mail passed including expiry, isolation, inactive users, wrong role, concurrent use and old sessions. One-off staging builds requested. No migration, payment changes or merge.
