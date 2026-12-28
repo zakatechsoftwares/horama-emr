@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 28 Dec 2026, 15:20 WAT — Claude, review of the automatic Paystack TEST pilot at 99e5aa4e
+
+Read-only review recorded in [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md). Test Secret Key handling (sk_test_ only, test-domain proof, encrypted storage), X-Paystack-Signature HMAC-SHA512 verification, automatic posting (unchanged reviewed path, manual recording blocked) and duplicate protection are sound. A1 (Medium): no CI on 99e5aa4e or 4f486ed8; run the database-backed webhook and security suites with CLOUD_AUTO_PILOT=on before entering a key. A2 (Medium, merge hazard): Dockerfile.cloud-web forces the pilot screens on. A3, A4 Low. Pilot: GO once A1 passes. Live: NO-GO. No deployment or Railway change.
+
 ## 28 Dec 2026, 13:11 WAT — Codex, draft #92 automatic Paystack TEST pilot deployed, session closed
 
 Isolated pilot-api and pilot-web pinned to 99e5aa4e. No database changes. Health 200, closed API 403, two spoofed X-Real-IP values overwritten consistently. Public bundles contain standard TEST setup, checkout link, QR and waiting state. 4f486ed8 adds guide and mocked HTTP signature checks. 45 tests passed after aligning the H4 sandbox expectation to Paystack only. Provider walkthrough, signed-in receipt and independent recheck of the revised credential and notification path pending. Never share credentials. Owner opens and closes privately. Draft #92 unchanged. Live NO-GO.
