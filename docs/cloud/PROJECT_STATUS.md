@@ -2,6 +2,18 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 28 Dec 2026, 21:45 WAT — Claude, owner asks to drop the Paystack proof reference
+
+The owner wants to connect Paystack TEST with the Test Secret Key alone, without first making a test payment for a proof reference. Codex to implement on `codex/emr-cloud-paystack-api`, then deploy to the isolated pilot-api after recheck:
+
+1. Connection: remove the reference field and the `/transaction/verify/<reference>` proof (`cloudMerchantCredentials.ts` `proveSandboxConnection`, `serializeMerchantCredential`). Accept only `sk_test_` keys (unchanged) and prove the key works with one read-only call that needs no transaction, for example `GET https://api.paystack.co/transaction?perPage=1` (expect `status:true`; reject 401). Store `{key}` only.
+2. Checkout: `cloudMerchantCheckout.ts` 69–78 re-proves the test domain from the stored proof reference before every call. Replace it with the `sk_test_` prefix check (a test key can only act in test mode) and keep the existing `domain==="test"` checks on the verify, refund and settlement responses (lines 141, 175, 187–194).
+3. Existing stored envelopes: accept old `{key,proofReference}` envelopes or ask the administrator to reconnect; never read the old reference.
+4. Screen: remove the reference box and its guide text from Settings → Payment Integrations.
+5. Tests: update automatic-test.cjs and the HTTP suites (key-only connect, 401 key refused, live key refused, checkout without proof call).
+
+Record "ready for recheck" here. No other scope change. PR #92 stays draft; live NO-GO.
+
 ## 28 Dec 2026, 21:25 WAT — Claude, staging sign-in changes merged through CI (B3 closed)
 
 At the owner's request opened [PR #220](https://github.com/zakatechsoftwares/horama-emr/pull/220) from Codex's `codex/cloud-admin-email-recovery` (bf1b985a, unchanged) into `saas-platform`. All four CI jobs passed (cloud-web-check, empty-cloud-bootstrap, isolation, access-http). Merged at `5200531b`. Railway skipped API and web rebuilds because the live one-off deployments (864772f6, fb892672) already run the same code; legacy frontend a2f2ce6c SUCCESS. Staging now matches `saas-platform`, so the next deploy keeps administrator email reset and the Paystack TEST screens. No migration, no Railway variable change. B1 and B2 still await the owner's acceptance for the TEST pilot.
