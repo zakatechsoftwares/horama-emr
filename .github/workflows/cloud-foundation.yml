@@ -1058,7 +1058,7 @@ jobs:
           DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
         run: |
           npm run build --workspace=packages/shared
-          node cloud/tests/merchant-webhook-http.cjs
+          CLOUD_AUTO_PILOT=on node cloud/tests/merchant-webhook-http.cjs
       - name: Rehearse external finance attestation with restricted disposable database
         env:
           CLOUD_DISPOSABLE_CI: "true"
@@ -1071,7 +1071,7 @@ jobs:
           CLOUD_DISPOSABLE_CI: "true"
           DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
           PGPASSWORD: ci-disposable-only
-        run: node cloud/tests/payment-security-http.cjs
+        run: CLOUD_AUTO_PILOT=on node cloud/tests/payment-security-http.cjs
 
       - name: Install pinned browser rehearsal tooling
         run: |

@@ -5,13 +5,18 @@ assert.equal(process.env.DATABASE_URL,"postgresql://zak_ci_horama:ci-horama-disp
 Object.assign(process.env,{TS_NODE_PROJECT:path.resolve(__dirname,"../../packages/emr-backend/tsconfig.json"),CLOUD_TENANT_MODE:"on",CLOUD_SUBSCRIPTION_MODE:"off",
  JWT_SECRET:randomBytes(32).toString("hex"),CLOUD_MERCHANT_SANDBOX_MODE:"on",CLOUD_MERCHANT_ENCRYPTION_KEY:randomBytes(32).toString("hex")});
 require("ts-node/register/transpile-only");
+const auto=process.env.CLOUD_AUTO_PILOT==="on";
+if(auto)Object.assign(process.env,{CLOUD_MERCHANT_TEST_CHECKOUT:"on",CLOUD_MERCHANT_TEST_WEBHOOKS:"on",
+ CLOUD_MERCHANT_TEST_EMAIL:"fixture@example.test",CLOUD_MERCHANT_TEST_RETURN_URL:"https://example.test/",
+ CLOUD_MERCHANT_TEST_WEBHOOK_ORIGIN:"https://example.test"});
 const root="../../packages/emr-backend/src/",prisma=require(root+"lib/prisma").default,{runInHospital,tenantMiddleware}=require(root+"lib/tenant");
 const jwt=require("jsonwebtoken"),express=require("express"),bcrypt=require("bcryptjs");
 const hA="10000000-0000-4000-8000-000000000001",hB="10000000-0000-4000-8000-000000000002";
 const makeActor=(h,role,suffix)=>({h,role,id:"ci-pay-security-"+suffix,email:"ci-pay-security-"+suffix+"@example.test"});
 const a=makeActor(hA,"CASHIER","cash-a"),b=makeActor(hB,"CASHIER","cash-b"),inactive=makeActor(hA,"CASHIER","inactive"),admin=makeActor(hA,"ADMIN","admin");
+const fixturePassword=randomBytes(32).toString("hex");
 async function actor(s,active=true){
- await runInHospital(s.h,()=>prisma.user.create({data:{id:s.id,staffId:s.id,email:s.email,passwordHash:bcrypt.hashSync("fictional-test-password",4),firstName:"Fictional",lastName:"Test",role:s.role,isActive:active}}));
+ await runInHospital(s.h,()=>prisma.user.create({data:{id:s.id,staffId:s.id,email:s.email,passwordHash:bcrypt.hashSync(fixturePassword,4),firstName:"Fictional",lastName:"Test",role:s.role,isActive:active}}));
 }
 async function fixture(s){
  const ids={patientId:randomUUID(),familyId:randomUUID(),invoiceId:randomUUID()};
@@ -48,6 +53,14 @@ const ref=()=> "CI-PAY-"+randomUUID();
  const wallet=(s,f,amount,reference,method="POS")=>call(s,"/patient-wallet/"+f.patientId+"/deposit",{amount,reference,method});
  const family=(s,f,amount,reference,method="BANK_TRANSFER")=>call(s,"/family/"+f.familyId+"/deposit",{amount,reference,method});
  try {
+  if(auto){
+    for(const method of ["CASH","BANK_TRANSFER","POS","PAYMENT_LINK","PAYSTACK_EXTERNAL"]){
+      const result=await pay(a,fa,"10.00",ref(),method);
+      assert.equal(result.status,403);
+      assert.match(result.data.error,/automatic Paystack/);
+    }
+    assert.deepEqual(await snapshot(a,fa),{paid:"0",balance:"1000",wallet:"0",family:"0",count:0});
+  }else{
   assert.equal((await pay(inactive,fa,"10.00",ref())).status,403);
   assert.equal((await pay(b,fa,"10.00",ref())).status,404);
   assert.equal((await wallet(a,fa,"10.001",ref())).status,400);
@@ -99,6 +112,7 @@ const ref=()=> "CI-PAY-"+randomUUID();
   assert.equal(held.isClearedToQueue,false);
   assert.equal(held.isClearedForInpatient,false);
   assert.equal((await pay(a,insured,"0.01",ref())).status,409);
+  }
   const original=global.fetch;
   global.fetch=async(url,opts)=>{assert(String(url).startsWith(base),"unexpected provider network call");return original(url,opts);};
   for(let n=0;n<10;n++)assert.equal((await call(admin,"/merchant/PAYSTACK/verify",{password:"wrong"})).status,403);
@@ -135,6 +149,41 @@ const ref=()=> "CI-PAY-"+randomUUID();
     assert.equal(results.filter(Boolean).length,1);
   });
 
+  if(auto){
+    const factor=new Secret({size:20}),totp=new TOTP({secret:factor});
+    const binding=require("node:crypto").createHash("sha256").update(factor.base32).digest("hex");
+    const setup=makeActor(hA,"ADMIN","automatic");
+    await actor(setup);
+    const code="sandbox-ci-a",reference="fictional-proof";
+    require(root+"lib/tenant").setHospitalCodeResolver(async value=>value===code?{id:hA,name:"Fictional"}:null);
+    const ciphertext=encryptMerchantSecret(factorKey(),hA,setup.id+":"+binding,factor.base32,"factor");
+    owner(`INSERT INTO cloud_core.merchant_factors VALUES('${hA}','${setup.id}','${binding}','${ciphertext}');
+      INSERT INTO cloud_core.horama_merchant_reconfirm_limits(hospital_id,actor_id,factor_binding,enrolled_at)
+      VALUES('${hA}','${setup.id}','${binding}',now())`);
+    const credential="sk_test_"+randomBytes(20).toString("hex");
+    let proofs=0;
+    global.fetch=async(url,opts)=>{
+      if(String(url).startsWith(base+"/"))return original(url,opts);
+      assert.equal(String(url),"https://api.paystack.co/transaction/verify/"+reference);
+      assert(opts.headers.Authorization==="Bearer "+credential);
+      proofs++;
+      return Response.json({status:true,data:{domain:"test",reference,status:"success",currency:"NGN"}});
+    };
+    try{
+      if(Date.now()%30000>26000)await new Promise(resolve=>setTimeout(resolve,4100));
+      const verified=await call(setup,"/merchant/PAYSTACK/verify",{hospitalCode:code,credential,reference,
+        sandboxOnly:true,password:fixturePassword,factor:totp.generate()});
+      assert.equal(verified.status,200);
+      assert.equal(proofs,1);
+      assert(!JSON.stringify(verified.data).includes(credential));
+      const [registered]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT webhook_endpoint_id,webhook_hospital_code,webhook_encrypted_secret
+        FROM cloud_core.horama_merchant_connections WHERE provider='PAYSTACK' AND updated_by=${setup.id}`);
+      assert(registered.webhook_endpoint_id);
+      assert.equal(registered.webhook_hospital_code,code);
+      const keys=require(root+"services/cloudMerchantCredentials");
+      assert(keys.decryptMerchantSecret(keys.merchantEncryptionKey(),hA,"PAYSTACK",registered.webhook_encrypted_secret,"webhook")==="PAYSTACK_TEST_HMAC");
+    }finally{global.fetch=original}
+  }
   const accountant=makeActor(hA,"ACCOUNTANT","finance-a"),foreign=makeActor(hB,"ACCOUNTANT","finance-b");
   await actor(accountant);await actor(foreign);
   process.env.CLOUD_TEST_INVOICE_POSTING="on";
@@ -155,6 +204,6 @@ const ref=()=> "CI-PAY-"+randomUUID();
     {sandboxOnly:true,kind:"REFUND",refundId:"908",amount:100});
   assert.equal((await request(a)).status,403);
   assert.equal((await request(foreign)).status,409);
-  console.log("PASS payment security HTTP: role/tenant isolation, normalized cross-ledger replay, concurrent invoice/ledger/refund guards, rollback, durable merchant rate limit");
+  console.log(auto?"PASS automatic HTTP: manual payment block, MFA, verified endpoint registration and marker, finance roles":"PASS payment security HTTP: role/tenant isolation, normalized cross-ledger replay, concurrent invoice/ledger/refund guards, rollback, durable merchant rate limit");
  }finally{server.close();}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});

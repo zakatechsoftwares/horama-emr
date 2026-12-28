@@ -22,11 +22,14 @@ const {reconcileSandboxIntent}=require(root+"services/cloudMerchantReconciliatio
 const express=require("express");
 const httpFetch=global.fetch;
 const hA="10000000-0000-4000-8000-000000000001",hB="10000000-0000-4000-8000-000000000002";
-const key=merchantEncryptionKey(),pSecret="whsec_fictional_webhook_secret_a_12345",pSecretB="whsec_fictional_webhook_secret_b_12345",
+const auto=process.env.CLOUD_AUTO_PILOT==="on";
+const synthetic=()=>"sk_test_"+randomBytes(20).toString("hex");
+const marker=secret=>auto?"PAYSTACK_TEST_HMAC":secret;
+const key=merchantEncryptionKey(),pSecret=auto?synthetic():"whsec_fictional_webhook_secret_a_12345",pSecretB=auto?synthetic():"whsec_fictional_webhook_secret_b_12345",
  fSecret="fictional_flutterwave_webhook_hash_12345",mSecret="fictional_monnify_secret_12345";
 const actor="ci-sandbox-webhook-admin",proof="fictional-test-proof";
 const connections={
- PAYSTACK:{credential:serializeMerchantCredential("PAYSTACK","rk_fictional_sandbox_only",proof),secret:pSecret},
+ PAYSTACK:{credential:serializeMerchantCredential("PAYSTACK",auto?pSecret:"rk_fictional_sandbox_only",proof),secret:pSecret},
  FLUTTERWAVE:{credential:"FLWSECK_TEST-fictional_key",secret:fSecret},
  MONNIFY:{credential:JSON.stringify({apiKey:"MK_TEST_FICTIONAL",secretKey:mSecret,contractCode:"123456789"}),secret:mSecret}
 };
@@ -36,6 +39,7 @@ const response=x=>new Response(JSON.stringify(x),{status:200,headers:{"Content-T
 const mockResults=new Map();let providerCalls=0;
 const hex=(s,b)=>createHmac("sha512",s).update(b).digest("hex");
 function signature(provider,body,secret){
+ if(auto&&provider==="PAYSTACK")return {"x-paystack-signature":hex(secret,body)};
  if(provider==="PAYSTACK"){
   const t=Math.floor(Date.now()/1000);
   return {"paystack-signature":`t=${t},v1=whk_fixture:${hex(secret,Buffer.concat([Buffer.from(t+"."),body]))}`};
@@ -54,8 +58,8 @@ async function fixture(h,provider,secret=connections[provider].secret){
  await runInHospital(h,async()=>{
   await prisma.$executeRaw`INSERT INTO cloud_emr.users(id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt")
    VALUES(${fixtureActor},${h===hA?"CIMWH-A":"CIMWH-B"},${code+"@example.test"},'DISABLED-NOT-A-PASSWORD-HASH','Test','User','ADMIN',now()) ON CONFLICT DO NOTHING`;
-  const encrypted=encryptMerchantSecret(key,h,provider,connections[provider].credential);
-  const sign=provider==="MONNIFY"?null:encryptMerchantSecret(key,h,provider,secret,"webhook");
+  const encrypted=encryptMerchantSecret(key,h,provider,auto?serializeMerchantCredential(provider,secret,proof):connections[provider].credential);
+  const sign=provider==="MONNIFY"?null:encryptMerchantSecret(key,h,provider,marker(secret),"webhook");
   await prisma.$executeRaw`INSERT INTO cloud_core.horama_merchant_connections(provider,encrypted_credential,updated_by,connection_version,
    webhook_endpoint_id,webhook_hospital_code,webhook_encrypted_secret,webhook_configured_at)
    VALUES(${provider},${encrypted},${fixtureActor},${version}::uuid,${endpoint}::uuid,${code},${sign},now())`;
@@ -132,7 +136,7 @@ global.fetch=async(url,opts)=>{
  assert.equal(u.hostname,"sandbox.monnify.com");return response({requestSuccessful:true,responseCode:"0",responseBody:{paymentReference:reference,paymentStatus:"PAID",currencyCode:"NGN",amountPaid:f.actualAmount/100,totalPayable:f.actualAmount/100,transactionReference:f.tx}});
 };
 (async()=>{
- const a=await fixture(hA,"PAYSTACK"),b=await fixture(hB,"PAYSTACK",pSecretB),f=await fixture(hA,"FLUTTERWAVE"),m=await fixture(hA,"MONNIFY");
+ const a=await fixture(hA,"PAYSTACK"),b=await fixture(hB,"PAYSTACK",pSecretB),f=auto?a:await fixture(hA,"FLUTTERWAVE"),m=auto?a:await fixture(hA,"MONNIFY");
  const beforeA=await clinicalSnapshot(hA),beforeB=await clinicalSnapshot(hB);
  const app=express();app.use("/api/cloud/merchant-webhooks",webhookRouter);app.use(express.json());
  const server=app.listen(0,"127.0.0.1");await once(server,"listening");
@@ -162,19 +166,19 @@ global.fetch=async(url,opts)=>{
   assert.equal((await events(hA)).length,2);
   assert.equal((await events(hB)).length,0);
   const calls=providerCalls;assert.equal(await send(a,raw),200);assert.equal(providerCalls,calls);
-  const fid=await intent(f,"FAMILY_DEPOSIT",200),fraw=event("FLUTTERWAVE",fid,200);
+  const fid=await intent(f,"FAMILY_DEPOSIT",200),fraw=event(f.provider,fid,200);
   assert.equal(await send(f,fraw),200);assert.equal((await record(hA,fid)).status,"VERIFIED");
-  const mid=await intent(m,"WALLET_DEPOSIT","MNFY|TEST|300"),mraw=event("MONNIFY",mid,"MNFY|TEST|300");
+  const mid=await intent(m,"WALLET_DEPOSIT",auto?300:"MNFY|TEST|300"),mraw=event(m.provider,mid,auto?300:"MNFY|TEST|300");
   assert.equal(await send(m,mraw),200);assert.equal((await record(hA,mid)).status,"VERIFIED");
   const under=await intent(a,"INVOICE",400,12344);
   assert.equal(await send(a,event("PAYSTACK",under,400)),200);assert.equal((await record(hA,under)).status,"REVIEW");assert.equal((await record(hA,under)).receipt_no,null);
   const wrongId=await intent(f,"WALLET_DEPOSIT",500);
-  assert.equal(await send(f,event("FLUTTERWAVE",wrongId,501)),200);assert.equal((await record(hA,wrongId)).status,"REVIEW");assert.equal((await record(hA,wrongId)).receipt_no,null);
+  assert.equal(await send(f,event(f.provider,wrongId,501)),200);assert.equal((await record(hA,wrongId)).status,"REVIEW");assert.equal((await record(hA,wrongId)).receipt_no,null);
   // Duplicate provider transaction across purposes cannot issue a second receipt.
   const duplicate=await intent(a,"FAMILY_DEPOSIT",100);
   assert.equal(await send(a,event("PAYSTACK",duplicate,100)),200);assert.equal((await record(hA,duplicate)).status,"REVIEW");
   // Automatic path and manual recheck share the exact same receipt transaction.
-  const manual=await intent(m,"INVOICE","MNFY|TEST|MANUAL");
+  const manual=await intent(m,"INVOICE",auto?502:"MNFY|TEST|MANUAL");
   assert.equal((await runInHospital(hA,()=>reconcileSandboxIntent(manual,{kind:"MANUAL",actor}))).state,"VERIFIED");
   assert.equal((await record(hA,manual)).verification_source,"MANUAL");assert.equal((await record(hA,manual)).verified_by,actor);
   const revoke=await intent(a,"INVOICE",600),revokeRaw=event("PAYSTACK",revoke,600);
@@ -185,10 +189,15 @@ global.fetch=async(url,opts)=>{
   process.env.CLOUD_MERCHANT_TEST_WEBHOOKS="off";
   assert.equal(await send(f,fraw),404);
   assert.deepEqual(await clinicalSnapshot(hA),beforeA);assert.deepEqual(await clinicalSnapshot(hB),beforeB);
-  console.log("PASS actual raw HTTP + restricted database: three fictional providers, tenant isolation, duplicate/amount/ID/revocation checks, no clinical ledger changes");
+  console.log("PASS actual raw HTTP + restricted database: fictional providers, tenant isolation, duplicate/amount/ID/revocation checks, no clinical ledger changes");
   // Disposable-only consumer. Keep the normal webhook's no-clinical-write invariant above.
   process.env.CLOUD_MERCHANT_TEST_WEBHOOKS="on";
   process.env.CLOUD_TEST_INVOICE_POSTING="on";
+  if(auto){
+    a.endpoint=randomUUID();
+    await runInHospital(hA,()=>prisma.$executeRaw`UPDATE cloud_core.horama_merchant_connections SET webhook_endpoint_id=${a.endpoint}::uuid,
+      webhook_hospital_code=${a.code},webhook_encrypted_secret=${encryptMerchantSecret(key,hA,a.provider,marker(a.secret),"webhook")},webhook_configured_at=now() WHERE provider='PAYSTACK'`);
+  }
   const cashier=randomUUID(),patientId=randomUUID(),invoiceId=randomUUID();
   await runInHospital(hA,async()=>{
     await prisma.user.create({data:{id:cashier,staffId:cashier,email:cashier+"@example.test",
@@ -206,7 +215,7 @@ global.fetch=async(url,opts)=>{
     return {id,tx};
   };
   const deliver=async order=>{
-    assert.equal(await send(f,event("FLUTTERWAVE",order.id,order.tx)),200);
+    assert.equal(await send(f,event(f.provider,order.id,order.tx)),200);
     return runInHospital(hA,()=>prisma.invoice.findUniqueOrThrow({where:{id:invoiceId},include:{payments:true}}));
   };
   assert.equal((await deliver(await bind(701,12344))).payments.length,0);
@@ -235,7 +244,7 @@ global.fetch=async(url,opts)=>{
   await assert.rejects(runInHospital(hA,()=>cashierCheckout(cashier,testBill,"FLUTTERWAVE")),{status:403});
   a.endpoint=randomUUID();
   await runInHospital(hA,async()=>{
-    const encrypted=encryptMerchantSecret(key,hA,a.provider,a.secret,"webhook");
+    const encrypted=encryptMerchantSecret(key,hA,a.provider,marker(a.secret),"webhook");
     await prisma.$executeRaw`UPDATE cloud_core.horama_merchant_connections SET webhook_endpoint_id=${a.endpoint}::uuid,
       webhook_hospital_code=${a.code},webhook_encrypted_secret=${encrypted},webhook_configured_at=now() WHERE provider='PAYSTACK'`;
   });
@@ -249,9 +258,12 @@ global.fetch=async(url,opts)=>{
   const orderId=checkoutRefs[0].slice(9);
   const notification=event("PAYSTACK",orderId,704);
   assert.equal(await send(a,notification),200);
+  const firstPayment=await runInHospital(hA,()=>prisma.payment.findFirstOrThrow({where:{invoiceId:testBill}}));
   assert.equal(await send(a,notification),200);
   const paid=await runInHospital(hA,()=>prisma.invoice.findUniqueOrThrow({where:{id:testBill},include:{payments:true}}));
   assert.equal(paid.payments.length,1);
+  assert.equal(paid.payments[0].id,firstPayment.id);
+  assert.equal(paid.payments[0].receiptNo,firstPayment.receiptNo);
   assert.equal(paid.payments[0].processedById,null);
   const [source]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT payment_source,merchant_provider,provider_transaction,link_created_by
     FROM cloud_emr.payments WHERE "invoiceId"=${testBill}`);
@@ -338,7 +350,7 @@ global.fetch=async(url,opts)=>{
   const returnBill=randomUUID(),requester=randomUUID(),returnIntent=await intent(a,"INVOICE",900);
   a.endpoint=randomUUID(); // A revoked endpoint stays unavailable, including in the local negative cache.
   await runInHospital(hA,async()=>{
-    const encrypted=encryptMerchantSecret(key,hA,a.provider,a.secret,"webhook");
+    const encrypted=encryptMerchantSecret(key,hA,a.provider,marker(a.secret),"webhook");
     await prisma.$executeRaw`UPDATE cloud_core.horama_merchant_connections SET webhook_endpoint_id=${a.endpoint}::uuid,
       webhook_hospital_code=${a.code},webhook_encrypted_secret=${encrypted},webhook_configured_at=now() WHERE provider='PAYSTACK'`;
     await prisma.user.create({data:{id:requester,staffId:requester,email:requester+"@example.test",
