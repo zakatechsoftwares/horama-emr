@@ -1,8 +1,9 @@
+import { validAdmin } from "./adminSession";
 import { enforced, socketAllowed } from "./subscriptionGate";
 import { WebSocketServer, WebSocket } from "ws";
 import jwt from "jsonwebtoken";
 import { UserRole, NotificationType } from "@emr/shared";
-import { cloudMode, currentHospital, hospitalFromAccessToken } from "./tenant";
+import { runInHospital, cloudMode, currentHospital, hospitalFromAccessToken } from "./tenant";
 
 interface AuthenticatedSocket extends WebSocket {
   userId?: string;
@@ -21,6 +22,9 @@ function sameHospital(ws: AuthenticatedSocket) {
 }
 
 class WsManager {
+  disconnectAdmin(id: string) {
+    for (const ws of this.clients) if (ws.userId === id && sameHospital(ws)) ws.terminate();
+  }
   private wss: WebSocketServer | null = null;
   private clients: Set<AuthenticatedSocket> = new Set();
 
@@ -50,7 +54,7 @@ class WsManager {
               return;
             }
             try {
-              const payload = jwt.verify(msg.token, JWT_SECRET) as { sub: string; role: UserRole };
+              const payload = jwt.verify(msg.token, JWT_SECRET) as { sub: string; role: UserRole; revision?: string };
               // Cloud: a socket belongs to the hospital named in its token and only hears that hospital.
               const hid = cloudMode ? hospitalFromAccessToken(msg.token) : undefined;
               if (cloudMode && !hid) throw new Error("No hospital");
@@ -62,6 +66,7 @@ class WsManager {
                 }
                 if (ws.readyState !== WebSocket.OPEN) return;
               }
+              if (hid && payload.role === "ADMIN" && !await runInHospital(hid, () => validAdmin(payload.sub, payload.revision))) throw Error("Expired session");
               ws.userId = payload.sub;
               ws.role = payload.role;
               ws.hospitalId = hid;

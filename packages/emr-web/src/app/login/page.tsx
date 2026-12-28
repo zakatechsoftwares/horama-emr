@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import AdminRecovery from "./AdminRecovery";
 import TestAdminRecovery from "./TestAdminRecovery";
 import { staffSession as Cookies, PAYMENT_TEST, STAGING, TEST_CODE } from "@/lib/paymentTest";
 
@@ -33,6 +34,7 @@ const ROLE_HOME: Record<UserRole, string> = {
 export default function LoginPage() {
   const [mounted,setMounted]=useState(false);
   useEffect(()=>setMounted(true),[]);
+  const [resetToken,setResetToken] = useState("");
   const [hospital, setHospital] = useState("");
   // Cloud: "checking" until the hospital's link is known; then its name, or "missing"/"unknown".
   const [cloudHospital, setCloudHospital] = useState<{ state: "checking" | "ready" | "missing" | "unknown"; name?: string }>({ state: "checking" });
@@ -44,6 +46,11 @@ export default function LoginPage() {
     const code = (fromLink || Cookies.get("emr_hospital_code") || "").toLowerCase();
     setHospital(code);
     if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(code)) { setCloudHospital({ state: "missing" }); return; }
+    if (!PAYMENT_TEST && fromLink && window.location.hash.startsWith("#admin-reset=")) {
+      setResetToken(window.location.hash.slice("#admin-reset=".length) || "invalid");
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      setShowForgotModal(true);
+    }
     if (fromLink) Cookies.set("emr_hospital_code", code, { expires: 365, path: "/", sameSite: "lax" });
     api.get("/cloud/hospital", { params: { hospital: code } })
       .then(({ data }) => setCloudHospital({ state: "ready", name: data.name }))
@@ -237,6 +244,9 @@ export default function LoginPage() {
         <TestAdminRecovery close={() => setShowForgotModal(false)} onDone={() => {
           setEmail("pilot-admin"); setPassword(""); setError(""); setShowForgotModal(false);
         }} /> :
+        CLOUD ? <AdminRecovery key={resetToken ? "reset" : "request"} hospital={hospital}
+          name={cloudHospital.name} token={resetToken} initialEmail={email} retry={() => setResetToken("")}
+          close={() => { setResetToken(""); setShowForgotModal(false); setPassword(""); setError(""); }} /> :
         <PasswordDialog title="Reset your password" account={cloudHospital.name} close={() => setShowForgotModal(false)}>
           <div role="status">
             <p>Ask your hospital administrator or proprietor to reset your password in the staff directory.</p>
