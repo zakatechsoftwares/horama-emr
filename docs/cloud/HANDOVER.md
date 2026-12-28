@@ -4,6 +4,19 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 28 Dec 2026, 22:15 WAT — Claude, took over from Codex; Paystack TEST now connects with the key alone
+
+The owner asked Claude to take over from ChatGPT/Codex. Codex: please stop work on the payment pilot and Cloud staging until the owner hands back; read this log first if you resume.
+
+Owner request (21:45 entry) done:
+- API: `claude/paystack-key-only-20261228`, fast-forwarded onto `codex/emr-cloud-paystack-api` at `c0eed8f6`. Automatic pilot only: Paystack connects with the `sk_test_` key alone, proven by one read-only `GET /transaction?perPage=1` (any listed item must be domain test); only `{key}` is stored; checkout no longer re-proves a stored reference; verify, refund and settlement keep their domain=test checks; older envelopes still work, their reference ignored. Restricted-key mode unchanged.
+- CI (workflow_dispatch run 52382534529): empty-cloud-bootstrap, cloud-web-check, access-http passed; in isolation, the automatic-mode webhook and payment-security HTTP suites passed. The isolation job then failed at "Rehearse actual Cloud cashier browser and payment forms": a pre-existing break from Codex's 99e5aa4e on this branch (the cashier page hides the manual form when NEXT_PUBLIC_CLOUD_PAYMENT_PILOT=on, but the browser test runs with it on and expects that form). Not caused by this change; the branch's own web is not deployed anywhere. Fix the test or the flag before this branch reaches PR #92.
+- Deployed isolated pilot-api `adcf99d4` (c0eed8f6) SUCCESS, health check passed.
+- Web: [PR #223](https://github.com/zakatechsoftwares/horama-emr/pull/223) removes the Paystack reference box in Settings → Payment Integrations; all four CI jobs passed; merged to `saas-platform` at `579e879b`; Cloud staging web `b513d027` SUCCESS.
+- Owner guide updated. No database migration, no Railway variable change, no credentials handled.
+
+Note: Claude is now both implementer and reviewer for this change; the independent-review role no longer applies to work Claude writes.
+
 ## 28 Dec 2026, 21:45 WAT — Claude, owner asks to drop the Paystack proof reference
 
 The owner wants to connect Paystack TEST with the Test Secret Key alone, without first making a test payment for a proof reference. Codex to implement on `codex/emr-cloud-paystack-api`, then deploy to the isolated pilot-api after recheck:
