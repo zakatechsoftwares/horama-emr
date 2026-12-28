@@ -18,17 +18,15 @@ let server;
 async function run(){
   require(root+"lib/tenant").setHospitalCodeResolver(async code=>({id:code===hospital?hA:hB,name:"Test"}));
   await runInHospital(hA,()=>prisma.user.create({data:{id:admin.id,staffId:admin.id,email:"pilot-admin@example.invalid",passwordHash:bcrypt.hashSync(password,4),firstName:"Fictional",lastName:"Test",role:"ADMIN",isActive:true}}));
-  const {Secret,TOTP}=require("otpauth");
-  const factor=new Secret({size:20}),totp=new TOTP({secret:factor});
-  const fs=require("node:fs"),file=path.join(require("node:os").tmpdir(),randomUUID());
-  process.env.CLOUD_FACTOR_KEY_FILE=file;
-  fs.writeFileSync(file,JSON.stringify([randomBytes(32).toString("hex")]),{mode:0o600});
-  process.on("exit",()=>fs.rmSync(file,{force:true}));
-  const {factorKey,encryptMerchantSecret}=require(root+"services/cloudMerchantCredentials");
-  const owner=sql=>require("node:child_process").execFileSync("psql",["-XAtq","-v","ON_ERROR_STOP=1","-h","127.0.0.1","-U","ci","-d","zakatech_cloud_ci"],{input:sql,stdio:["pipe","pipe","ignore"]}).toString().trim();
-  const binding=require("crypto").createHash("sha256").update(factor.base32).digest("hex");
-  const encrypted=encryptMerchantSecret(factorKey(),admin.h,admin.id+":"+binding,factor.base32,"factor");
-  owner(`INSERT INTO cloud_core.merchant_factors VALUES('${admin.h}','${admin.id}','${binding}','${encrypted}')`);
+  const mail=require(root+"services/cloudEmail");
+  const inbox="admin@example.test";
+  process.env.PILOT_ADMIN_RECOVERY_EMAIL=inbox;
+  mail.cloudEmailConfigured=()=>true;
+  let token;
+  mail.sendCloudEmail=async(to,subject,text)=>{
+    assert(to===inbox);
+    token=text.match(/payment-pilot-a#reset=([\w-]{43})/)[1];
+  };
   const app=express();
   app.use(express.json(),tenantMiddleware);
   app.use("/auth",require(root+"controllers/authController").default);
@@ -42,13 +40,25 @@ async function run(){
   assert.equal(old.status,200);
   const {accessToken,refreshToken}=await old.json();
   assert.equal((await call("me",null,accessToken)).status,200);
-  if(Date.now()%30000>22000)await new Promise(resolve=>setTimeout(resolve,8200));
-  const first=totp.generate({timestamp:Date.now()-30000}),second=totp.generate();
-  const recover=async extra=>(await call("test-admin/recover",{first,second,newPassword,...extra})).status;
+  const request=async extra=>(await call("test-admin/recover",{action:"request",...extra})).status;
+  delete process.env.PILOT_ADMIN_RECOVERY_EMAIL;
+  assert.equal(await request(),503);
+  process.env.PILOT_ADMIN_RECOVERY_EMAIL=inbox;
+  assert.equal(await request({email:"other@example.test"}),400);
+  assert.equal(await request({hospital:"sandbox-ci-b"}),404);
+  assert.equal(await request(),202);
+  assert.equal(await request(),429);
+  assert(!!token);
+  const recover=async extra=>(await call("test-admin/recover",{action:"reset",token,newPassword,...extra})).status;
   assert.equal(await recover({hospital:"sandbox-ci-b"}),404);
   assert.equal(await recover({newPassword:""}),400);
-  assert.equal(await recover({second:first}),403);
-  assert.equal(await recover({first:second,second:first}),403);
+  assert.equal(await recover({token:randomBytes(32).toString("base64url")}),403);
+  process.env.PILOT_ADMIN_RECOVERY_EMAIL="new@example.test";
+  assert.equal(await recover(),403);
+  process.env.PILOT_ADMIN_RECOVERY_EMAIL=inbox;
+  const now=Date.now;
+  Date.now=()=>now()+16*60000;
+  try{assert.equal(await recover(),403)}finally{Date.now=now}
   assert.deepEqual((await Promise.all([recover(),recover()])).sort(),[200,403]);
   assert.equal(await recover(),403);
   assert.equal((await call("me",null,accessToken)).status,401);
@@ -56,10 +66,7 @@ async function run(){
   assert.equal((await login(password)).status,401);
   assert.equal((await login(newPassword)).status,200);
   assert.equal(await runInHospital(hA,()=>prisma.auditLog.count({where:{action:"TEST_ADMIN_PASSWORD_RESET"}})),1);
-  assert.equal(owner("SELECT count(*) FROM cloud_core.horama_merchant_reconfirm_limits WHERE actor_id='pilot-admin' AND factor_binding IS NULL"),"1");
-  for(let i=0;i<5;i++)assert.equal(await recover(),403);
-  assert.equal(await recover(),429);
-  console.log("PASS recovery scope, single use, revocation, login, audit, activation separation and limits");
+  console.log("PASS email destination, expiry, throttle, concurrent redemption, replay, sessions and audit");
 }
 run().catch(e=>{console.log("FAIL",e.code,e.stack.split("\n").find(l=>l.includes("recovery-test.cjs:")));process.exitCode=1})
 .finally(async()=>{server?.close();await runInHospital(hA,()=>prisma.$disconnect())});

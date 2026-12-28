@@ -46,19 +46,3 @@ export async function consumeMerchantCode(tx:Prisma.TransactionClient,hospital:s
     SET last_factor_counter=${counter} WHERE hospital_id=${hospital}::uuid AND actor_id=${actor}
     AND factor_binding=${factor.binding} AND last_factor_counter<${counter}`)===1;
 }
-
-// Only the privately issued TEST administrator factor can be used by this route.
-// Recovery does not activate a pending factor or change its payment permissions.
-export async function consumeRecoveryPair(tx:Prisma.TransactionClient,hospital:string,actor:string,first:string,second:string){
-  const factor=await provisioned(tx,hospital,actor);
-  if(!factor||first===second)return false;
-  const now=Date.now();
-  const previous=merchantCounter(factor.key,first,now-30000);
-  const current=merchantCounter(factor.key,second,now);
-  if(previous===null||current===null||current!==previous+1)return false;
-  return (await tx.$executeRaw`UPDATE cloud_core.horama_merchant_reconfirm_limits
-    SET last_factor_counter=${current}
-    WHERE hospital_id=${hospital}::uuid AND actor_id=${actor}
-      AND (factor_binding IS NULL OR factor_binding=${factor.binding})
-      AND last_factor_counter<${previous}`)===1;
-}
