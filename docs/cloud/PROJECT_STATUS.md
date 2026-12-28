@@ -2,6 +2,14 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 28 Dec 2026, 15:09 WAT — Codex, draft #92 A2 ready for recheck
+
+Infrastructure b63d936d restores default-off web builds and respects explicit pilot opt-in. Existing deployed web image unchanged. No merge.
+
+## 28 Dec 2026, 15:09 WAT — Codex, draft #92 A1 database-backed automatic verification passed
+
+Ran merchant-webhook-http and payment-security-http with CLOUD_AUTO_PILOT=on against a disposable local PostgreSQL 18 zakatech_cloud_ci, restricted zak_ci_horama, two fictional hospitals and mocked providers. e60eddc1 tests on 99e5aa4e application code passed. Signed Paystack delivery paid the bill, replay preserved the single payment and receipt. Verified authenticated registration and encrypted marker, cross-hospital rejection and manual POST block. Local run only. No Railway or credential access.
+
 ## 28 Dec 2026, 15:20 WAT — Claude, review of the automatic Paystack TEST pilot at 99e5aa4e
 
 Read-only review recorded in [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md). Test Secret Key handling (sk_test_ only, test-domain proof, encrypted storage), X-Paystack-Signature HMAC-SHA512 verification, automatic posting (unchanged reviewed path, manual recording blocked) and duplicate protection are sound. A1 (Medium): no CI on 99e5aa4e or 4f486ed8; run the database-backed webhook and security suites with CLOUD_AUTO_PILOT=on before entering a key. A2 (Medium, merge hazard): Dockerfile.cloud-web forces the pilot screens on. A3, A4 Low. Pilot: GO once A1 passes. Live: NO-GO. No deployment or Railway change.
