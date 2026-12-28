@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import TestAdminRecovery from "./TestAdminRecovery";
 import { staffSession as Cookies, PAYMENT_TEST, STAGING, TEST_CODE } from "@/lib/paymentTest";
 
 import { useRouter } from "next/navigation";
@@ -244,7 +245,7 @@ export default function LoginPage() {
       {/* Forgot Password Modal */}
       {showForgotModal && (
         <div className="modal-backdrop">
-          <div className="glass modal-content animate-fade-up" style={{ maxWidth: 420 }}>
+          <div className="glass modal-content animate-fade-up" style={{ maxWidth: 420, maxHeight: "90dvh", overflowY: "auto" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
               <div>
                 <div className="section-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -257,7 +258,7 @@ export default function LoginPage() {
               </button>
             </div>
 
-            {!forgotSubmitted ? (
+            {PAYMENT_TEST ? <TestAdminRecovery onDone={() => { setEmail("pilot-admin"); setPassword(""); setShowForgotModal(false); }} /> : !forgotSubmitted ? (
               <form onSubmit={handleForgotSubmit}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                   <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", margin: 0 }}>
