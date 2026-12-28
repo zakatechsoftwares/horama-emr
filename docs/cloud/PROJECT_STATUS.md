@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 28 Dec 2026, 21:20 WAT — Claude, recheck of Codex's 28 Dec payment and staging changes
+
+Recorded in [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md). A1 met locally, A2 and A3 resolved, A4 superseded. New: B1 (Medium) supervised window removed, pilot API reachable continuously (Origin check is not access control); B2 (Medium) pilot-admin password recovery uses the authenticator alone; B3 (Medium, process) shared Cloud staging API and web run unmerged bf1b985a with no PR or CI, changing sign-in for every staging hospital and liable to be reverted by the next saas-platform deploy; B4 (Low) no hosted CI on deployed commits. Email-reset design itself is sound. Paystack TEST pilot: conditional GO if the owner accepts B1 and B2. Staging sign-in changes: open a PR into saas-platform and run CI. Live: NO-GO.
+
 ## 28 Dec 2026, 20:54 WAT — Codex, Cloud Administrator magic links published to staging
 
 Cloud staging API 864772f6 and web fb892672 succeeded at bf1b985a. Anonymous First Specialist login check confirmed the administrator email form, mobile password form and fragment removal. Health returned 200 and the incomplete request returned 400. No actual mail sent or password changed. Owner to verify inbox privately. One-off builds may be replaced by saas-platform deployments. No database migration, pilot service change or merge.
