@@ -1,3 +1,5 @@
+import {recoverTestAdmin} from "./testAdminRecovery";
+import {sessionClaim,scopedAdmin} from "../lib/testAdminSession";
 import { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -22,21 +24,23 @@ const ACCESS_EXPIRES = process.env.ACCESS_TOKEN_EXPIRES_IN || "15m";
 const REFRESH_EXPIRES = process.env.REFRESH_TOKEN_EXPIRES_IN || "7d";
 const EXEMPT_ROLES = ["LAB_SCIENTIST", "LAB_TECHNICIAN", "PHARMACIST", "PHARMACY_TECHNICIAN", "RECEPTIONIST"];
 
-function signAccess(user: { id: string; role: UserRole; email: string; firstName: string; lastName: string; canApproveFinance: boolean; isHeadOfCadre: boolean }) {
+function signAccess(user: { passwordHash:string; id: string; role: UserRole; email: string; firstName: string; lastName: string; canApproveFinance: boolean; isHeadOfCadre: boolean }) {
   return jwt.sign(
-    { sub: user.id, role: user.role, email: user.email, firstName: user.firstName, lastName: user.lastName, canApproveFinance: user.canApproveFinance, isHeadOfCadre: user.isHeadOfCadre, ...hospitalClaim() },
+    { ...sessionClaim(user.id,user.passwordHash), sub: user.id, role: user.role, email: user.email, firstName: user.firstName, lastName: user.lastName, canApproveFinance: user.canApproveFinance, isHeadOfCadre: user.isHeadOfCadre, ...hospitalClaim() },
     JWT_SECRET,
     { expiresIn: ACCESS_EXPIRES as any }
   );
 }
 
-function signRefresh(userId: string) {
+function signRefresh(userId: string,hash:string) {
   return jwt.sign(
-    { sub: userId, salt: Math.random().toString(36).substring(2) + Date.now(), ...hospitalClaim() },
+    { ...sessionClaim(userId,hash), sub: userId, salt: Math.random().toString(36).substring(2) + Date.now(), ...hospitalClaim() },
     REFRESH_SECRET,
     { expiresIn: REFRESH_EXPIRES as any }
   );
 }
+
+if(cloudMode && process.env.CLOUD_AUTO_PILOT==="on")router.post("/test-admin/recover",recoverTestAdmin);
 
 // POST /api/auth/login
 router.post("/login", async (req: Request, res: Response) => {
@@ -76,7 +80,7 @@ router.post("/login", async (req: Request, res: Response) => {
     if (cloudMode) await loginSucceeded(throttleKey, id);
 
     const accessToken = signAccess(user as any);
-    const refreshToken = signRefresh(user.id);
+    const refreshToken = signRefresh(user.id,user.passwordHash);
 
     // Store refresh token (valid for 7 days)
     const expiresAt = new Date();
@@ -133,13 +137,14 @@ router.post("/refresh", async (req: Request, res: Response) => {
       return res.status(401).json({ error: "Invalid refresh token" });
     }
 
-    const payload = jwt.verify(refreshToken, REFRESH_SECRET) as { sub: string };
+    const payload = jwt.verify(refreshToken, REFRESH_SECRET) as { sub: string; revision?:string };
     const user = await prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user || !user.isActive) return res.status(401).json({ error: "User not found" });
 
+    if(scopedAdmin(user.id)&&payload.revision!==sessionClaim(user.id,user.passwordHash).revision)return res.sendStatus(401);
     // Rotate refresh token
     await prisma.refreshToken.update({ where: { id: stored.id }, data: { revoked: true } });
-    const newRefresh = signRefresh(user.id);
+    const newRefresh = signRefresh(user.id,user.passwordHash);
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
     await prisma.refreshToken.create({ data: { token: storedToken(newRefresh), userId: user.id, expiresAt } });
