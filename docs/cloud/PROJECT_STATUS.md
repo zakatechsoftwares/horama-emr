@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 28 Dec 2026, 21:25 WAT — Claude, staging sign-in changes merged through CI (B3 closed)
+
+At the owner's request opened [PR #220](https://github.com/zakatechsoftwares/horama-emr/pull/220) from Codex's `codex/cloud-admin-email-recovery` (bf1b985a, unchanged) into `saas-platform`. All four CI jobs passed (cloud-web-check, empty-cloud-bootstrap, isolation, access-http). Merged at `5200531b`. Railway skipped API and web rebuilds because the live one-off deployments (864772f6, fb892672) already run the same code; legacy frontend a2f2ce6c SUCCESS. Staging now matches `saas-platform`, so the next deploy keeps administrator email reset and the Paystack TEST screens. No migration, no Railway variable change. B1 and B2 still await the owner's acceptance for the TEST pilot.
+
 ## 28 Dec 2026, 21:20 WAT — Claude, recheck of Codex's 28 Dec payment and staging changes
 
 Recorded in [PAYMENT_INDEPENDENT_REVIEW.md](PAYMENT_INDEPENDENT_REVIEW.md). A1 met locally, A2 and A3 resolved, A4 superseded. New: B1 (Medium) supervised window removed, pilot API reachable continuously (Origin check is not access control); B2 (Medium) pilot-admin password recovery uses the authenticator alone; B3 (Medium, process) shared Cloud staging API and web run unmerged bf1b985a with no PR or CI, changing sign-in for every staging hospital and liable to be reverted by the next saas-platform deploy; B4 (Low) no hosted CI on deployed commits. Email-reset design itself is sound. Paystack TEST pilot: conditional GO if the owner accepts B1 and B2. Staging sign-in changes: open a PR into saas-platform and run CI. Live: NO-GO.
