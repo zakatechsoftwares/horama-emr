@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 28 Dec 2026, 16:19 WAT — Codex, draft #92 platform owner window controls tested
+
+Infrastructure 82430806 adds an isolated /pilot-owner page with a platform passkey approved through the pilot-api Railway variable PILOT_OWNER_PUBLIC. Hospital credentials cannot open the window. Chromium virtual authenticator rehearsal passed registration, denied unapproved and cross-origin access, open and close, pending guard, timeouts and no extension. Backend type check passed. Owner confirmed restart safe with no pending payments. No approval or session action taken on behalf of owner.
+
 ## 28 Dec 2026, 15:11 WAT — Codex, draft #92 A3 ready for recheck, A1 repeated
 
 Infrastructure 0dd42e9f gates automatic credential verification, checkout, signed webhook selection, reconciliation and returns on isolatedPilot. With the flag on but disposable scope removed, registration and signed webhook requests failed before any provider call. Both HTTP suites passed with automatic mode on and off on separate disposable PostgreSQL 18 databases, including the CI posting fault. 45 payment tests, automatic-test.cjs and backend type check passed locally. A4 cleanup reminders in owner guide. Disposable server stopped. A1 met for reviewed deployment 99e5aa4e. A2 and A3 are branch changes only. No hosted CI claim, deployment or merge. PR #92 draft. Supervised TEST only, live NO-GO.
