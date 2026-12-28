@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 28 Dec 2026, 18:53 WAT — Codex, draft #92 Test administrator password recovery ready for recheck
+
+API d8baeac3 and web 9b831a5e add Forgot password for pilot-admin only on the fictional Cloud payment hospital. Two consecutive unused codes from the private authenticator are one possession factor. Recovery accepts an issued pending or active factor, never activates it, and shares the merchant attempt limit. Password update, refresh revocation and audit are atomic. Old access tokens lose validity. Existing test admin sessions must sign in again. Both type checks, routing and disposable PostgreSQL recovery tests passed including concurrent reuse, login and limits. Staging builds requested. No migration or staff credentials used. Review this recovery path before any wider use. Live remains blocked.
+
 ## 28 Dec 2026, 17:57 WAT — Codex, draft #92 EMR Cloud staging Paystack TEST available
 
 Use https://cloud-horama-web-staging.up.railway.app/login?hospital=payment-pilot-a with existing fictional hospital staff. Cloud web 281170c7 at 88e61239 and dedicated payment service dc688ebf at b0fb0adb successful. Payments stay in their existing isolated database. No passkey, terminal or timed opening. Type checks, anonymous Cloud login selection and return, TEST hospital lookup, unauthenticated merchant denial, retired owner page and IP overwrite passed. Browser harness fetched public assets via system TLS trust. No staff credentials or payments tested. One-off web deployment preserves saas-platform tracking and may be superseded by the next web build. Recheck changed access before hospital secrets. No database changes, no merge, PR #92 draft, live blocked.
