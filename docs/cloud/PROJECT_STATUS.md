@@ -2,6 +2,10 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 28 Dec 2026, 13:08 WAT — Codex, draft #92 automatic Paystack TEST workflow for recheck
+
+Owner chose automatic confirmation instead of manual invoice references. Infrastructure 99e5aa4e adds a standard Paystack TEST-only credential path, same-key X-Paystack-Signature verification, automatic endpoint registration in EMR, checkout link and local QR rendering, bill polling and a manual invoice posting block. Independent Paystack verification still required. Offline automatic-test.cjs passed. Recheck H4 and webhook handling on this change before using credentials. A standard TEST key has broader sandbox access and no collection-only guarantee. Prior review covers 8d735e89 only. Live NO-GO.
+
 ## 27 Dec 2026, 19:08 WAT — Codex, draft #92 manual cashier pilot ready for owner walkthrough
 
 Pilot-web c67eb9fa deployed. Public bundles include manual settings and Paystack link (received), point to the isolated API and omit Create test link. Legacy authenticator and reconciliation code remains bundled behind disabled controls. Owner guide 59adc60b covers pilot-cash and independent fictional ledger checks. Signed-in cashier receipt walkthrough pending. PR #92 remains draft at 79c54be3. Live NO-GO.
