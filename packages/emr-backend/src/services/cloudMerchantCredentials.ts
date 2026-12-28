@@ -71,9 +71,9 @@ function monnifyCredentials(value: unknown): MonnifyCredentials {
       typeof contractCode!=="string" || !/^\d{6,20}$/.test(contractCode)) reject();
   return {apiKey,secretKey,contractCode};
 }
-export function serializeMerchantCredential(provider: MerchantProvider, value: unknown, ref: unknown): string {
+export function serializeMerchantCredential(provider: MerchantProvider, value: unknown, ref: unknown, auto=false): string {
   if(provider==="MONNIFY") return JSON.stringify(monnifyCredentials(value));
-  const checked=validateCredential(provider,value,ref);
+  const checked=validateCredential(provider,value,ref,auto);
   if(provider==="PAYSTACK") return JSON.stringify({key:checked.credential,proofReference:checked.reference});
   return checked.credential;
 }
@@ -102,9 +102,9 @@ async function proveMonnifySandbox(credential: unknown, reference: unknown, requ
     return {verified:true as const,environment:"SANDBOX" as const};
   }catch{reject();}
 }
-export function validateCredential(provider: MerchantProvider, credential: unknown, reference: unknown): {credential: string; reference: string} {
+export function validateCredential(provider: MerchantProvider, credential: unknown, reference: unknown, auto=false): {credential: string; reference: string} {
   if (typeof credential !== "string" || credential.length > 512 || credential.length < 12 || !/^[A-Za-z0-9_\-.]+$/.test(credential)) reject();
-  if (provider === "PAYSTACK" && !(process.env.CLOUD_AUTO_PILOT==="on"
+  if (provider === "PAYSTACK" && !(auto
     ? /^sk_test_[a-zA-Z0-9]{32,128}$/.test(credential) : credential.startsWith("rk_"))) reject();
   // Flutterwave V3 test keys only: never accept a live secret key.
   if (provider === "FLUTTERWAVE" && !credential.startsWith("FLWSECK_TEST-")) reject();
@@ -115,9 +115,9 @@ export function validateCredential(provider: MerchantProvider, credential: unkno
 
 // Sandbox authentication and read-only transaction proof; fixed provider hosts, no redirects or PII returned.
 // Real collection, settlement, payout, refund and webhook endpoints are intentionally absent.
-export async function proveSandboxConnection(provider: MerchantProvider, credential: unknown, ref: unknown, request: typeof fetch = fetch) {
+export async function proveSandboxConnection(provider: MerchantProvider, credential: unknown, ref: unknown, request: typeof fetch = fetch, auto=false) {
   if(provider==="MONNIFY") return proveMonnifySandbox(credential,ref,request);
-  const {credential: token, reference} = validateCredential(provider, credential, ref);
+  const {credential: token, reference} = validateCredential(provider, credential, ref,auto);
   const url = provider === "PAYSTACK"
     ? "https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference)
     : provider === "FLUTTERWAVE"

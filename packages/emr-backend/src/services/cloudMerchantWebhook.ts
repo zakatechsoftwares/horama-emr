@@ -29,8 +29,8 @@ export function monnifyWebhookSecret(credential:string):string|null {
   }catch{return null;}
 }
 function compare(a:Buffer,b:Buffer){return a.length===b.length&&timingSafeEqual(a,b);}
-function verifyPaystack(raw:Buffer,header:string|undefined,secret:string,now:number){
-  if(process.env.CLOUD_AUTO_PILOT==="on"){
+function verifyPaystack(raw:Buffer,header:string|undefined,secret:string,now:number,auto:boolean){
+  if(auto){
     return /^sk_test_[a-zA-Z0-9]{32,128}$/.test(secret) && typeof header==="string" &&
       /^[a-f0-9]{128}$/i.test(header) &&
       compare(createHmac("sha512",secret).update(raw).digest(),Buffer.from(header,"hex"));
@@ -54,9 +54,9 @@ function verifyPaystack(raw:Buffer,header:string|undefined,secret:string,now:num
   const expected=createHmac("sha512",secret).update(timestamp+".").update(raw).digest();
   return hexes.some(hex=>compare(expected,Buffer.from(hex,"hex")));
 }
-export function verifyWebhookSignature(provider:OnlineProvider,raw:Buffer,headers:SignatureHeaders,secret:string,now=Math.floor(Date.now()/1000)):boolean {
+export function verifyWebhookSignature(provider:OnlineProvider,raw:Buffer,headers:SignatureHeaders,secret:string,now=Math.floor(Date.now()/1000),auto=false):boolean {
   if(!Buffer.isBuffer(raw)||raw.length===0||raw.length>65536||!secret)return false;
-  if(provider==="PAYSTACK")return verifyPaystack(raw,headers.paystack,secret,now);
+  if(provider==="PAYSTACK")return verifyPaystack(raw,headers.paystack,secret,now,auto);
   if(provider==="FLUTTERWAVE"){
     // V3 uses a shared verif-hash header, not a signature of the body. NEVER trust its payload for credit.
     return validateWebhookSecret(provider,secret)&&typeof headers.flutterwave==="string"&&

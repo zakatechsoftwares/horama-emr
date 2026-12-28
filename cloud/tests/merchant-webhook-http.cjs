@@ -23,13 +23,14 @@ const express=require("express");
 const httpFetch=global.fetch;
 const hA="10000000-0000-4000-8000-000000000001",hB="10000000-0000-4000-8000-000000000002";
 const auto=process.env.CLOUD_AUTO_PILOT==="on";
+const paystackOnly=auto||!require(root+"services/cloudMerchantCheckout").isOnlineProvider("FLUTTERWAVE");
 const synthetic=()=>"sk_test_"+randomBytes(20).toString("hex");
 const marker=secret=>auto?"PAYSTACK_TEST_HMAC":secret;
 const key=merchantEncryptionKey(),pSecret=auto?synthetic():"whsec_fictional_webhook_secret_a_12345",pSecretB=auto?synthetic():"whsec_fictional_webhook_secret_b_12345",
  fSecret="fictional_flutterwave_webhook_hash_12345",mSecret="fictional_monnify_secret_12345";
 const actor="ci-sandbox-webhook-admin",proof="fictional-test-proof";
 const connections={
- PAYSTACK:{credential:serializeMerchantCredential("PAYSTACK",auto?pSecret:"rk_fictional_sandbox_only",proof),secret:pSecret},
+ PAYSTACK:{credential:serializeMerchantCredential("PAYSTACK",auto?pSecret:"rk_fictional_sandbox_only",proof,auto),secret:pSecret},
  FLUTTERWAVE:{credential:"FLWSECK_TEST-fictional_key",secret:fSecret},
  MONNIFY:{credential:JSON.stringify({apiKey:"MK_TEST_FICTIONAL",secretKey:mSecret,contractCode:"123456789"}),secret:mSecret}
 };
@@ -58,7 +59,7 @@ async function fixture(h,provider,secret=connections[provider].secret){
  await runInHospital(h,async()=>{
   await prisma.$executeRaw`INSERT INTO cloud_emr.users(id,"staffId",email,"passwordHash","firstName","lastName",role,"updatedAt")
    VALUES(${fixtureActor},${h===hA?"CIMWH-A":"CIMWH-B"},${code+"@example.test"},'DISABLED-NOT-A-PASSWORD-HASH','Test','User','ADMIN',now()) ON CONFLICT DO NOTHING`;
-  const encrypted=encryptMerchantSecret(key,h,provider,auto?serializeMerchantCredential(provider,secret,proof):connections[provider].credential);
+  const encrypted=encryptMerchantSecret(key,h,provider,auto?serializeMerchantCredential(provider,secret,proof,auto):connections[provider].credential);
   const sign=provider==="MONNIFY"?null:encryptMerchantSecret(key,h,provider,marker(secret),"webhook");
   await prisma.$executeRaw`INSERT INTO cloud_core.horama_merchant_connections(provider,encrypted_credential,updated_by,connection_version,
    webhook_endpoint_id,webhook_hospital_code,webhook_encrypted_secret,webhook_configured_at)
@@ -136,7 +137,7 @@ global.fetch=async(url,opts)=>{
  assert.equal(u.hostname,"sandbox.monnify.com");return response({requestSuccessful:true,responseCode:"0",responseBody:{paymentReference:reference,paymentStatus:"PAID",currencyCode:"NGN",amountPaid:f.actualAmount/100,totalPayable:f.actualAmount/100,transactionReference:f.tx}});
 };
 (async()=>{
- const a=await fixture(hA,"PAYSTACK"),b=await fixture(hB,"PAYSTACK",pSecretB),f=auto?a:await fixture(hA,"FLUTTERWAVE"),m=auto?a:await fixture(hA,"MONNIFY");
+ const a=await fixture(hA,"PAYSTACK"),b=await fixture(hB,"PAYSTACK",pSecretB),f=paystackOnly?a:await fixture(hA,"FLUTTERWAVE"),m=paystackOnly?a:await fixture(hA,"MONNIFY");
  const beforeA=await clinicalSnapshot(hA),beforeB=await clinicalSnapshot(hB);
  const app=express();app.use("/api/cloud/merchant-webhooks",webhookRouter);app.use(express.json());
  const server=app.listen(0,"127.0.0.1");await once(server,"listening");
@@ -146,6 +147,11 @@ global.fetch=async(url,opts)=>{
  }
  try{
   const id=await intent(a,"INVOICE",100),raw=event("PAYSTACK",id,100);
+  if(auto){
+    process.env.CLOUD_DISPOSABLE_CI="false";
+    try{assert.equal(await send(a,raw),503);assert.equal(providerCalls,0);}
+    finally{process.env.CLOUD_DISPOSABLE_CI="true"}
+  }
   assert.equal(await send(a,raw,{"paystack-signature":"forged"}),401);assert.equal(providerCalls,0);
   assert.equal(await send(b,raw,signature("PAYSTACK",raw,pSecret)),401);assert.equal(providerCalls,0);
   assert.equal(await send(b,raw),200);assert.equal(providerCalls,0); // B's valid signature cannot find A's intent.
@@ -168,7 +174,7 @@ global.fetch=async(url,opts)=>{
   const calls=providerCalls;assert.equal(await send(a,raw),200);assert.equal(providerCalls,calls);
   const fid=await intent(f,"FAMILY_DEPOSIT",200),fraw=event(f.provider,fid,200);
   assert.equal(await send(f,fraw),200);assert.equal((await record(hA,fid)).status,"VERIFIED");
-  const mid=await intent(m,"WALLET_DEPOSIT",auto?300:"MNFY|TEST|300"),mraw=event(m.provider,mid,auto?300:"MNFY|TEST|300");
+  const mid=await intent(m,"WALLET_DEPOSIT",paystackOnly?300:"MNFY|TEST|300"),mraw=event(m.provider,mid,paystackOnly?300:"MNFY|TEST|300");
   assert.equal(await send(m,mraw),200);assert.equal((await record(hA,mid)).status,"VERIFIED");
   const under=await intent(a,"INVOICE",400,12344);
   assert.equal(await send(a,event("PAYSTACK",under,400)),200);assert.equal((await record(hA,under)).status,"REVIEW");assert.equal((await record(hA,under)).receipt_no,null);
@@ -178,7 +184,7 @@ global.fetch=async(url,opts)=>{
   const duplicate=await intent(a,"FAMILY_DEPOSIT",100);
   assert.equal(await send(a,event("PAYSTACK",duplicate,100)),200);assert.equal((await record(hA,duplicate)).status,"REVIEW");
   // Automatic path and manual recheck share the exact same receipt transaction.
-  const manual=await intent(m,"INVOICE",auto?502:"MNFY|TEST|MANUAL");
+  const manual=await intent(m,"INVOICE",paystackOnly?502:"MNFY|TEST|MANUAL");
   assert.equal((await runInHospital(hA,()=>reconcileSandboxIntent(manual,{kind:"MANUAL",actor}))).state,"VERIFIED");
   assert.equal((await record(hA,manual)).verification_source,"MANUAL");assert.equal((await record(hA,manual)).verified_by,actor);
   const revoke=await intent(a,"INVOICE",600),revokeRaw=event("PAYSTACK",revoke,600);
@@ -193,7 +199,7 @@ global.fetch=async(url,opts)=>{
   // Disposable-only consumer. Keep the normal webhook's no-clinical-write invariant above.
   process.env.CLOUD_MERCHANT_TEST_WEBHOOKS="on";
   process.env.CLOUD_TEST_INVOICE_POSTING="on";
-  if(auto){
+  if(paystackOnly){
     a.endpoint=randomUUID();
     await runInHospital(hA,()=>prisma.$executeRaw`UPDATE cloud_core.horama_merchant_connections SET webhook_endpoint_id=${a.endpoint}::uuid,
       webhook_hospital_code=${a.code},webhook_encrypted_secret=${encryptMerchantSecret(key,hA,a.provider,marker(a.secret),"webhook")},webhook_configured_at=now() WHERE provider='PAYSTACK'`);

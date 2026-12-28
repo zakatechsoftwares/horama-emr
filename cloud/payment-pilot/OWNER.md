@@ -22,6 +22,7 @@ railway ssh --project d2eb089e-1a67-4ea4-8886-8ca6bf18b7ea --environment payment
 2. Administrator — copy the generated URL into Paystack → Settings → API Keys & Webhooks → Test Webhook URL. Save. Replacing a connection changes this URL.
 3. Cashier — sign in as **pilot-cash**, select Process on a pending fictional CI invoice and choose Create test link. Open the hosted TEST checkout or scan the QR code privately.
 4. Hospital tester — complete only the fictional TEST checkout. Cashier — wait for the balance to update and check the receipt history. Confirm exactly one receipt and one payment against the correct invoice. If delayed, check reconciliation and stop. Never collect again based on a timeout or screenshot.
-5. Administrator — remove the Test Webhook URL, disconnect in the EMR and rotate the Paystack TEST key privately. Owner — run `node /app/pilot/owner.cjs close` and record only redacted outcomes.
+5. Owner — check that no TEST payment is pending. Keep the window open while waiting and never replace a connection while a link is open. Escalate unresolved payments before cleanup.
+6. Administrator — remove the Test Webhook URL, disconnect in the EMR and rotate the Paystack TEST key privately. Owner — run `node /app/pilot/owner.cjs close` and record only redacted outcomes.
 
 The cashier never types a transaction reference. This pilot does not verify ordinary bank transfers or terminal payments. Live payments remain blocked.

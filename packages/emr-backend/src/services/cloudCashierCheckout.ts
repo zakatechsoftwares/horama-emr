@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import prisma from "../lib/prisma";
 import { currentHospital } from "../lib/tenant";
 import { activeCashier,CollectionError } from "./cloudCollection";
-import { pilotScope } from "./cloudPilotScope";
+import { automaticPilot, pilotScope } from "./cloudPilotScope";
 import { decryptMerchantSecret,merchantEncryptionKey } from "./cloudMerchantCredentials";
 import { initializeSandboxCheckout,sandboxAmount,sandboxCheckoutConfig } from "./cloudMerchantCheckout";
 import { webhookReady,type ConnectionRow,type IntentRow } from "./cloudMerchantReconciliation";
@@ -44,13 +44,13 @@ export async function cashierCheckout(actor:string,invoiceId:string,provider:Pro
       VALUES(${randomUUID()}::uuid,${provider},'INVOICE',${connection.connection_version}::uuid,${amountKobo},${actor}) RETURNING *`;
     await tx.$executeRaw`INSERT INTO cloud_core.horama_pilot_orders(intent_id,invoice_id,patient_id,cashier_id,expected_balance)
       VALUES(${intent.id}::uuid,${invoiceId},${bill.patientId},${actor},${bill.balanceDue.toFixed(2)}::numeric)`;
-    return {intent,connection,amountKobo} as const;
+    return {intent,connection,amountKobo,auto:await automaticPilot(tx)} as const;
   });
   if("existing" in reservation)return reservation.existing;
   const {intent,connection,amountKobo}=reservation;
   try{
     const secret=decryptMerchantSecret(key,hospital,provider,connection.encrypted_credential);
-    const checkout=await initializeSandboxCheckout(provider,secret,{reference:intent.reference,amountKobo},config);
+    const checkout=await initializeSandboxCheckout(provider,secret,{reference:intent.reference,amountKobo},config,fetch,reservation.auto);
     const changed=await prisma.$executeRaw`UPDATE cloud_core.horama_merchant_sandbox_intents i SET status='PENDING',checkout_url=${checkout.url}
       WHERE i.id=${intent.id}::uuid AND i.status='INITIALIZING'
       AND EXISTS(SELECT 1 FROM cloud_core.horama_merchant_connections c WHERE c.hospital_id=i.hospital_id

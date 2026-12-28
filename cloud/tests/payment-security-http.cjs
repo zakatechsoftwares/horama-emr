@@ -171,6 +171,13 @@ const ref=()=> "CI-PAY-"+randomUUID();
     };
     try{
       if(Date.now()%30000>26000)await new Promise(resolve=>setTimeout(resolve,4100));
+      process.env.CLOUD_DISPOSABLE_CI="false";
+      try{
+        const blocked=await call(setup,"/merchant/PAYSTACK/verify",{hospitalCode:code,credential,reference,
+          sandboxOnly:true,password:fixturePassword,factor:totp.generate()});
+        assert.equal(blocked.status,503);
+        assert.equal(proofs,0);
+      }finally{process.env.CLOUD_DISPOSABLE_CI="true"}
       const verified=await call(setup,"/merchant/PAYSTACK/verify",{hospitalCode:code,credential,reference,
         sandboxOnly:true,password:fixturePassword,factor:totp.generate()});
       assert.equal(verified.status,200);

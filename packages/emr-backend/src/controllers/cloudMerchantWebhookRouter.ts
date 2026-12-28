@@ -10,7 +10,7 @@ type WebhookDeps={
   resolveHospital:(code:string)=>Promise<{id:string}|null>;
   runInHospital:<T>(hospital:string,fn:()=>T)=>T;
   allowed:(hospital:string)=>Promise<boolean>;
-  readSecret:(provider:OnlineProvider,code:string,endpoint:string)=>Promise<string|null>;
+  readSecret:(provider:OnlineProvider,code:string,endpoint:string)=>Promise<string|{paystackTest:string}|null>;
   reconcile:(event:SandboxWebhookEvent,provider:OnlineProvider,endpoint:string)=>Promise<ReconcileResult>;
 };
 
@@ -62,9 +62,10 @@ export function createSandboxMerchantWebhookRouter(deps:WebhookDeps) {
         const secret=await deps.readSecret(provider,code,endpoint);
         if(!secret)return absent(res,code+"/"+provider+"/"+endpoint);
         // Raw bytes and current hospital connection only. Ignore the payload until authentication succeeds.
+        const auto=typeof secret!=="string";
         if(!verifyWebhookSignature(provider,req.body,{
-          paystack:req.get(process.env.CLOUD_AUTO_PILOT==="on"?"x-paystack-signature":"paystack-signature"),flutterwave:req.get("verif-hash"),monnify:req.get("monnify-signature")
-        },secret))return res.sendStatus(401);
+          paystack:req.get(auto?"x-paystack-signature":"paystack-signature"),flutterwave:req.get("verif-hash"),monnify:req.get("monnify-signature")
+        },auto?secret.paystackTest:secret,undefined,auto))return res.sendStatus(401);
         const event=readSandboxWebhookEvent(provider,req.body);
         if(!event)return res.sendStatus(200); // unrelated, unsupported, or non-sandbox event ignored
         if(!await deps.allowed(h.id))return res.sendStatus(403);

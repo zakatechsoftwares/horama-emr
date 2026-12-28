@@ -2,6 +2,7 @@ import prisma from "../lib/prisma";
 import { cloudMode, currentHospital } from "../lib/tenant";
 import { decryptMerchantSecret, merchantEncryptionKey } from "./cloudMerchantCredentials";
 import { verifySandboxCheckout, sandboxCheckoutConfig, type OnlineProvider, type PaymentPurpose } from "./cloudMerchantCheckout";
+import {automaticPilot} from "./cloudPilotScope";
 import { webhookOrigin } from "./cloudMerchantWebhook";
 
 export const sandboxReady = () => cloudMode && process.env.CLOUD_MERCHANT_SANDBOX_MODE === "on" && !!merchantEncryptionKey();
@@ -33,13 +34,13 @@ export async function reconcileSandboxIntent(id:string,source:Source):Promise<Re
       AND (status<>'INITIALIZING' OR created_at<clock_timestamp()-interval '60 seconds')
       AND (last_checked_at IS NULL OR last_checked_at<clock_timestamp()-interval '60 seconds')`;
     if(!n)return {state:"THROTTLED"} as const;
-    return {intent,connection} as const;
+    return {intent,connection,auto:await automaticPilot(tx)} as const;
   });
   if("state" in claimed&&claimed.state)return {state:claimed.state};
   if(!claimed.intent||!claimed.connection)return {state:"UNAVAILABLE"};
   const {intent,connection}=claimed;
   const plaintext=decryptMerchantSecret(key,hospital,intent.provider,connection.encrypted_credential);
-  const verification=await verifySandboxCheckout(intent.provider,plaintext,{reference:intent.reference,amountKobo:intent.amount_kobo},intent.initialized_transaction_id);
+  const verification=await verifySandboxCheckout(intent.provider,plaintext,{reference:intent.reference,amountKobo:intent.amount_kobo},intent.initialized_transaction_id,fetch,claimed.auto);
   // A webhook notification's ID must agree with the independently verified provider ID.
   const state = verification.state==="VERIFIED"&&source.kind==="WEBHOOK"&&verification.transactionId!==source.transactionId?"REVIEW":verification.state;
   return prisma.$transaction<ReconcileResult>(async tx=>{

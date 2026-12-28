@@ -1,4 +1,4 @@
-import {pilotScope} from "../services/cloudPilotScope";
+import {automaticPilot,pilotScope} from "../services/cloudPilotScope";
 import { consumeMerchantCode,enrollmentState,activeBinding } from "../services/cloudMerchantMfa";
 import { Router, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
@@ -226,7 +226,7 @@ router.post("/sandbox/intents",async(req:AuthRequest,res)=>{
     if(!connection) return replyIntent(res,intent.id);
     try {
       const plaintext=decryptMerchantSecret(key,hospital,provider,connection.encrypted_credential);
-      const initialized=await initializeSandboxCheckout(provider,plaintext,{reference:intent.reference,amountKobo},config);
+      const initialized=await initializeSandboxCheckout(provider,plaintext,{reference:intent.reference,amountKobo},config,fetch,await prisma.$transaction(tx=>automaticPilot(tx)));
       await prisma.$executeRaw`UPDATE cloud_core.horama_merchant_sandbox_intents i SET status='PENDING',checkout_url=${initialized.url},
         initialized_transaction_id=${initialized.transactionId} WHERE i.hospital_id=${hospital}::uuid AND i.id=${intent.id}::uuid AND i.status='INITIALIZING'
         AND EXISTS(SELECT 1 FROM cloud_core.horama_merchant_connections c WHERE c.hospital_id=i.hospital_id AND c.provider=i.provider AND c.connection_version=i.connection_version)`;
@@ -375,19 +375,19 @@ router.post("/:provider/verify",async(req:AuthRequest,res)=>{
   if (!isMerchantProvider(provider)) return res.status(404).json({error:"Unknown payment provider"});
   if (!ready()) return res.status(503).json({error:"Sandbox connections are disabled"});
   try {
+    const auto=await prisma.$transaction(tx=>automaticPilot(tx));
     const confirmAccess=await reauthenticate(req,res);
     if(!confirmAccess)return;
     // Fail closed: explicitly require acknowledgement that no actual payment will be posted.
     if (req.body?.sandboxOnly !== true||!permitsMerchantUse(provider,req.body.environment??"SANDBOX")) return res.status(400).json({error:"Confirm sandbox mode"});
-    const auto=process.env.CLOUD_AUTO_PILOT==="on";
     const code=req.body?.hospitalCode;
     if(auto&&(!webhookReady()||provider!=="PAYSTACK"||!isHospitalCode(code)||(await hospitalByCode(code))?.id!==currentHospital()))return res.sendStatus(403);
     const token=req.body?.credential;
-    await proveSandboxConnection(provider,token,req.body?.reference);
+    await proveSandboxConnection(provider,token,req.body?.reference,fetch,auto);
     const key=merchantEncryptionKey();
     if (!key) return res.status(503).json({error:"Credential storage is not available"});
     const hospitalId=currentHospital()!;
-    const encrypted=encryptMerchantSecret(key,hospitalId,provider,serializeMerchantCredential(provider,token,req.body?.reference));
+    const encrypted=encryptMerchantSecret(key,hospitalId,provider,serializeMerchantCredential(provider,token,req.body?.reference,auto));
     await prisma.$transaction(async(tx)=>{
       await confirmAccess(tx);
       await tx.$executeRaw`INSERT INTO cloud_core.horama_merchant_connections(hospital_id,provider,encrypted_credential,updated_by)

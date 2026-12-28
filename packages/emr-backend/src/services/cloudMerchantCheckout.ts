@@ -62,16 +62,16 @@ async function requestJson(request:typeof fetch,url:string,authorization:string,
     return await response.json();
   } catch { return reject(); }
 }
-function paystackCredential(envelope:string) {
+function paystackCredential(envelope:string,auto:boolean) {
   try {
     const c=JSON.parse(envelope);
-    if(typeof c.key!=="string"||!(process.env.CLOUD_AUTO_PILOT==="on" ? /^sk_test_[a-zA-Z0-9]{32,128}$/ : /^rk_[A-Za-z0-9_.-]{9,509}$/).test(c.key)||
+    if(typeof c.key!=="string"||!(auto ? /^sk_test_[a-zA-Z0-9]{32,128}$/ : /^rk_[A-Za-z0-9_.-]{9,509}$/).test(c.key)||
        typeof c.proofReference!=="string"||!/^[A-Za-z0-9_.-]{1,128}$/.test(c.proofReference)) return reject();
     return c as {key:string;proofReference:string};
   }catch{return reject();}
 }
-async function paystackAuth(secret:string, request:typeof fetch) {
-  const c=paystackCredential(secret);
+async function paystackAuth(secret:string, request:typeof fetch,auto:boolean) {
+  const c=paystackCredential(secret,auto);
   const authorization="Bearer "+c.key;
   // Restricted keys have no test/live prefix. Re-prove the test domain before every provider call.
   const proof=await requestJson(request,"https://api.paystack.co/transaction/verify/"+encodeURIComponent(c.proofReference),authorization);
@@ -99,12 +99,12 @@ function validateIntent(intent:Intent) {
   if(!intent.reference.startsWith("ZAK-TEST-")||!isUuid(intent.reference.slice(9))||
      !Number.isSafeInteger(intent.amountKobo)||intent.amountKobo<10000||intent.amountKobo>1000000) return reject();
 }
-export async function initializeSandboxCheckout(provider:OnlineProvider,secret:string,intent:Intent,config:Config,request:typeof fetch=fetch):Promise<Initialized> {
+export async function initializeSandboxCheckout(provider:OnlineProvider,secret:string,intent:Intent,config:Config,request:typeof fetch=fetch,auto=false):Promise<Initialized> {
   validateIntent(intent);
   if (!sandboxCheckoutConfig(config.email,config.redirect)) return reject();
   const {reference,amountKobo}=intent;
   if(provider==="PAYSTACK") {
-    const authorization=await paystackAuth(secret,request);
+    const authorization=await paystackAuth(secret,request,auto);
     const p=await requestJson(request,"https://api.paystack.co/transaction/initialize",authorization,
       {amount:String(amountKobo),currency:"NGN",email:config.email,reference,callback_url:config.redirect,channels:["card"]});
     if(p?.status!==true||p.data?.reference!==reference) return reject();
@@ -131,11 +131,11 @@ export async function initializeSandboxCheckout(provider:OnlineProvider,secret:s
   return reject();
 }
 
-export async function verifySandboxCheckout(provider:OnlineProvider,secret:string,intent:Intent,initializedTransactionId:string|null,request:typeof fetch=fetch):Promise<Verification> {
+export async function verifySandboxCheckout(provider:OnlineProvider,secret:string,intent:Intent,initializedTransactionId:string|null,request:typeof fetch=fetch,auto=false):Promise<Verification> {
   validateIntent(intent);
   const {reference,amountKobo}=intent;
   if(provider==="PAYSTACK"){
-    const auth=await paystackAuth(secret,request);
+    const auth=await paystackAuth(secret,request,auto);
     const p=await requestJson(request,"https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),auth);
     const d=p?.data;
     if(p?.status!==true||d?.domain!=="test"||d.reference!==reference||d.currency!=="NGN") return {state:"REVIEW"};
@@ -167,9 +167,9 @@ export async function verifySandboxCheckout(provider:OnlineProvider,secret:strin
 }
 
 // Read-only evidence. Never initiate transfers, refunds or disbursements.
-export async function verifyPaystackRefund(secret:string,id:string,transaction:string,amount:number,request=fetch){
+export async function verifyPaystackRefund(secret:string,id:string,transaction:string,amount:number,request=fetch,auto=false){
   if(!/^[1-9][0-9]{0,29}$/.test(id)||!Number.isSafeInteger(amount)||amount<=0)return reject();
-  const auth=await paystackAuth(secret,request);
+  const auth=await paystackAuth(secret,request,auto);
   const result=await requestJson(request,"https://api.paystack.co/refund/"+id,auth);
   const r=result?.data,original=r?.transaction?.id??r?.transaction;
   if(result?.status!==true||r?.domain!=="test"||r.status!=="processed"||r.currency!=="NGN"||
@@ -178,16 +178,16 @@ export async function verifyPaystackRefund(secret:string,id:string,transaction:s
 }
 
 // Strict single-transaction report. Larger batches need their own allocation rules.
-export async function paystackSettlement(secret:string,id:string,transaction:string,reference:string,gross:number,request=fetch){
+export async function paystackSettlement(secret:string,id:string,transaction:string,reference:string,gross:number,request=fetch,auto=false){
   if(!/^[1-9][0-9]{0,29}$/.test(id))return reject();
-  const reports=await requestJson(request,"https://api.paystack.co/settlement?status=success&perPage=100",await paystackAuth(secret,request));
+  const reports=await requestJson(request,"https://api.paystack.co/settlement?status=success&perPage=100",await paystackAuth(secret,request,auto));
   if(reports?.status!==true||!Array.isArray(reports.data))return reject();
   const matches=reports.data.filter((s:any)=>validId(s?.id)&&String(s.id)===id);
   const [s]=matches;
   if(matches.length!==1||s.domain!=="test"||s.status!=="success"||s.currency!=="NGN"||
     s.total_processed!==gross||s.total_processed_count!==1||!Number.isSafeInteger(s.total_fees)||s.total_fees<0||
     s.total_fees>gross||s.total_amount!==gross-s.total_fees)return reject();
-  const result=await requestJson(request,"https://api.paystack.co/settlement/"+id+"/transactions",await paystackAuth(secret,request));
+  const result=await requestJson(request,"https://api.paystack.co/settlement/"+id+"/transactions",await paystackAuth(secret,request,auto));
   if(result?.status!==true||result.meta?.total!==1||!Array.isArray(result.data)||result.data.length!==1)return reject();
   const [t]=result.data;
   if(!validId(t?.id)||String(t.id)!==transaction||t.reference!==reference||t.currency!=="NGN"||

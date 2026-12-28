@@ -13,3 +13,10 @@ export async function isolatedPilot(tx:Prisma.TransactionClient) {
   return db.name==="zakatech_cloud_payment_pilot"&&db.login==="zak_pilot_horama"&&
     process.env.CLOUD_PAYMENT_PILOT_HOSPITAL===hospital;
 }
+
+/** A configured but misplaced automatic pilot must fail closed, without falling back to another credential mode. */
+export async function automaticPilot(tx:Prisma.TransactionClient):Promise<boolean> {
+  if(process.env.CLOUD_AUTO_PILOT!=="on")return false;
+  if(!await isolatedPilot(tx))throw new Error("Automatic Paystack requires an isolated pilot");
+  return true;
+}

@@ -2,7 +2,7 @@ import {randomUUID} from "node:crypto";
 import type {Prisma} from "@prisma/client";
 import prisma from "../lib/prisma";
 import {currentHospital} from "../lib/tenant";
-import {pilotScope} from "./cloudPilotScope";
+import {automaticPilot,pilotScope} from "./cloudPilotScope";
 import {decryptMerchantSecret,merchantEncryptionKey} from "./cloudMerchantCredentials";
 import {paystackSettlement,verifyPaystackRefund} from "./cloudMerchantCheckout";
 import {sandboxReady} from "./cloudMerchantReconciliation";
@@ -53,12 +53,12 @@ export async function decideReturn(id:string,actor:string,approve:boolean,confir
   const hospital=currentHospital()!;
   const evidence=approve?await prisma.$transaction(async tx=>{
     const q=await pending(tx,id,actor);
-    return {q,row:await book(tx,q.intent_id)};
+    return {q,row:await book(tx,q.intent_id),auto:await automaticPilot(tx)};
   }):null;
   if(evidence){
     const {q,row}=evidence;
     const secret=decryptMerchantSecret(merchantEncryptionKey()!,hospital,"PAYSTACK",row.cipher);
-    await verifyPaystackRefund(secret,q.refund_id,row.tid,q.amount_kobo);
+    await verifyPaystackRefund(secret,q.refund_id,row.tid,q.amount_kobo,fetch,evidence.auto);
   }
   return prisma.$transaction(async tx=>{
     await confirm(tx);
@@ -99,13 +99,13 @@ export async function checkSettlement(intent:string,actor:string,settlement:stri
     if(!row.payment_id||(await tx.$queryRaw<unknown[]>`SELECT FROM cloud_core.return_requests r
       LEFT JOIN cloud_core.return_decisions d ON d.request_id=r.id
       WHERE r.intent_id=${intent}::uuid AND d.approved IS DISTINCT FROM false`).length)throw Error();
-    return row;
+    return {...row,auto:await automaticPilot(tx)};
   };
   const before=await prisma.$transaction(load);
   const key=merchantEncryptionKey();
   if(!key)throw Error();
   const secret=decryptMerchantSecret(key,currentHospital()!,"PAYSTACK",before.cipher);
-  const report=await paystackSettlement(secret,settlement,before.tid,before.reference,before.gross);
+  const report=await paystackSettlement(secret,settlement,before.tid,before.reference,before.gross,fetch,before.auto);
   return prisma.$transaction(async tx=>{
     const now=await load(tx);
     if(before.version!==now.version||before.cipher!==now.cipher||before.tid!==now.tid)throw Error();
