@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 28 Dec 2026, 17:57 WAT — Codex, draft #92 EMR Cloud staging Paystack TEST available
+
+Use https://cloud-horama-web-staging.up.railway.app/login?hospital=payment-pilot-a with existing fictional hospital staff. Cloud web 281170c7 at 88e61239 and dedicated payment service dc688ebf at b0fb0adb successful. Payments stay in their existing isolated database. No passkey, terminal or timed opening. Type checks, anonymous Cloud login selection and return, TEST hospital lookup, unauthenticated merchant denial, retired owner page and IP overwrite passed. Browser harness fetched public assets via system TLS trust. No staff credentials or payments tested. One-off web deployment preserves saas-platform tracking and may be superseded by the next web build. Recheck changed access before hospital secrets. No database changes, no merge, PR #92 draft, live blocked.
+
 ## 28 Dec 2026, 17:54 WAT — Codex, draft #92 EMR Cloud staging Paystack TEST integration
 
 Owner requested EMR Cloud directly. Staging web candidate 88e61239 (codex/emr-cloud-paystack-test, based on saas-platform) adds login and native Settings, cashier and reconciliation screens for the fictional payment-pilot-a hospital. Separate per-tab credentials and fixed backend. b0fb0adb (codex/emr-cloud-paystack-api) uses the existing private payment database and staging web origin without window or passkey. Existing A3 scope, administrator MFA and signed TEST posting remain. Routing and offline checks passed. No shared database migration. Continuous access changes the supervision condition in the prior review and needs independent recheck before using hospital keys.

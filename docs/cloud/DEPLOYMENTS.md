@@ -2,14 +2,12 @@
 
 Updated 25 Dec 2026 by ChatGPT. Values of secrets are never recorded here.
 
-## 27 Dec 2026 — isolated payment pilot
+## 28 Dec 2026 — EMR Cloud staging Paystack TEST
 
-[Railway project zakatech-emr-payment-pilot](https://railway.com/project/d2eb089e-1a67-4ea4-8886-8ca6bf18b7ea), environment payment-pilot. Isolated infrastructure branch codex/payment-pilot-infrastructure-20261226 from 595a2d03 with reviewed #92 at 8d735e89 and L19 credit status REVERSED. PR #92 remains draft at 79c54be3.
-
-- pilot-web 99e5aa4e · [Hospital A sign-in](https://pilot-web-payment-pilot.up.railway.app/login?hospital=payment-pilot-a)
-- pilot-api 82430806 · [API health](https://pilot-api-payment-pilot.up.railway.app/health). Public X-Real-IP overwrite passed. API restricted to a two-hour owner-opened window.
+- [Cloud TEST sign-in](https://cloud-horama-web-staging.up.railway.app/login?hospital=payment-pilot-a) on cloud-horama-web, one-off 88e61239 from codex/emr-cloud-paystack-test. Preserve this change when updating saas-platform. A subsequent automatic build can supersede it.
+- The dedicated TEST API remains in [the isolated project](https://railway.com/project/d2eb089e-1a67-4ea4-8886-8ca6bf18b7ea) on codex/emr-cloud-paystack-api at b0fb0adb. No time gate or owner dashboard. The old pilot-web address is obsolete.
 - Postgres · private zakatech_cloud_payment_pilot, dedicated volume, no TCP proxy. pilot-init 90283c1e verified then disarmed, no-op command, restart NEVER and admin references removed. Private pilot-api volume holds Railway PostgreSQL-generated material, with separate factor and merchant keys. Keep these volumes isolated and restrict Railway SSH to the owner.
-- [Automatic Paystack TEST guide](https://github.com/zakatechsoftwares/horama-emr/blob/82430806/cloud/payment-pilot/OWNER.md). [Platform owner controls](https://pilot-api-payment-pilot.up.railway.app/pilot-owner) require one-time passkey approval on pilot-api. A1 passed with disposable PostgreSQL. Hospital walkthrough pending. Live blocked. Railway usage may accrue while provisioned.
+- [Updated walkthrough](https://github.com/zakatechsoftwares/horama-emr/blob/2dbd53c2/cloud/payment-pilot/OWNER.md). Recheck continuous staging access before credentials. Live payments blocked. Existing Railway usage may accrue.
 
 ## 25 Dec 2026, evening WAT — ChatGPT/Codex, owner controls deployed to Cloud staging
 
