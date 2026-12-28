@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 28 Dec 2026, 18:55 WAT — Codex, draft #92 Cloud TEST sign-in recovery deployed
+
+Cloud staging web a36fe5b2 (9b831a5e, one-off) and isolated payment API ba8061c2 (d8baeac3) succeeded. Use https://cloud-horama-web-staging.up.railway.app/login?hospital=payment-pilot-a → Forgot password? → choose and confirm a new password of 12+ characters → enter consecutive pilot-admin authenticator codes in order → Reset password → Back to sign in. Public mobile form, ordinary sign-in return, CORS, incomplete request denial, hospital lookup, merchant denial and edge IP overwrite passed. Authenticated reset tested only on local disposable fixtures. No actual password changed, payment initiated or database migrated. Review before hospital credentials. Next saas-platform web build can replace this UI. Draft unchanged, live blocked.
+
 ## 28 Dec 2026, 18:53 WAT — Codex, draft #92 Test administrator password recovery ready for recheck
 
 API d8baeac3 and web 9b831a5e add Forgot password for pilot-admin only on the fictional Cloud payment hospital. Two consecutive unused codes from the private authenticator are one possession factor. Recovery accepts an issued pending or active factor, never activates it, and shares the merchant attempt limit. Password update, refresh revocation and audit are atomic. Old access tokens lose validity. Existing test admin sessions must sign in again. Both type checks, routing and disposable PostgreSQL recovery tests passed including concurrent reuse, login and limits. Staging builds requested. No migration or staff credentials used. Review this recovery path before any wider use. Live remains blocked.
