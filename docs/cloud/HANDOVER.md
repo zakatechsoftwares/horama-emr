@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 28 Dec 2026, 19:02 WAT — Codex, draft #92 TEST administrator email recovery prepared, delivery blocked
+
+Owner supplied a recovery mailbox for pilot-admin. PILOT_ADMIN_RECOVERY_EMAIL set on isolated pilot-api only, without redeployment. No login email or password changed. RESEND_API_KEY and CLOUD_INVITE_FROM absent. Owner must privately configure a dedicated sending-only credential and verified sender before rollout. No email sent. Current authenticator flow remains deployed.
+
 ## 28 Dec 2026, 18:55 WAT — Codex, draft #92 Cloud TEST sign-in recovery deployed
 
 Cloud staging web a36fe5b2 (9b831a5e, one-off) and isolated payment API ba8061c2 (d8baeac3) succeeded. Use https://cloud-horama-web-staging.up.railway.app/login?hospital=payment-pilot-a → Forgot password? → choose and confirm a new password of 12+ characters → enter consecutive pilot-admin authenticator codes in order → Reset password → Back to sign in. Public mobile form, ordinary sign-in return, CORS, incomplete request denial, hospital lookup, merchant denial and edge IP overwrite passed. Authenticated reset tested only on local disposable fixtures. No actual password changed, payment initiated or database migrated. Review before hospital credentials. Next saas-platform web build can replace this UI. Draft unchanged, live blocked.
