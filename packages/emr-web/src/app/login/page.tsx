@@ -52,6 +52,14 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [showForgotModal, setShowForgotModal] = useState(false);
+  const [resetToken, setResetToken] = useState("");
+  useEffect(() => {
+    if (!PAYMENT_TEST || !window.location.hash.startsWith("#reset=")) return;
+    const token = window.location.hash.slice(7);
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    setResetToken(token);
+    setShowForgotModal(true);
+  }, []);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotSubmitted, setForgotSubmitted] = useState(false);
 
@@ -253,12 +261,12 @@ export default function LoginPage() {
                 </div>
                 <div className="section-subtitle">Forgot your account password?</div>
               </div>
-              <button className="btn btn-secondary btn-sm" onClick={() => setShowForgotModal(false)}>
+              <button className="btn btn-secondary btn-sm" onClick={() => { setResetToken(""); setShowForgotModal(false); }}>
                 <X size={16} />
               </button>
             </div>
 
-            {PAYMENT_TEST ? <TestAdminRecovery onDone={() => { setEmail("pilot-admin"); setPassword(""); setShowForgotModal(false); }} /> : !forgotSubmitted ? (
+            {PAYMENT_TEST ? <TestAdminRecovery token={resetToken} onDone={() => { setResetToken(""); setError(""); setEmail("pilot-admin"); setPassword(""); setShowForgotModal(false); }} /> : !forgotSubmitted ? (
               <form onSubmit={handleForgotSubmit}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                   <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", margin: 0 }}>
@@ -278,7 +286,7 @@ export default function LoginPage() {
                 </div>
 
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 20 }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowForgotModal(false)}>
+                  <button type="button" className="btn btn-secondary" onClick={() => { setResetToken(""); setShowForgotModal(false); }}>
                     Cancel
                   </button>
                   <button type="submit" className="btn btn-primary">
@@ -301,7 +309,7 @@ export default function LoginPage() {
                 </div>
 
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button className="btn btn-primary" onClick={() => setShowForgotModal(false)}>
+                  <button className="btn btn-primary" onClick={() => { setResetToken(""); setShowForgotModal(false); }}>
                     Got It
                   </button>
                 </div>
