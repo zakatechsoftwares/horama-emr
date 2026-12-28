@@ -154,7 +154,7 @@ const ref=()=> "CI-PAY-"+randomUUID();
     const binding=require("node:crypto").createHash("sha256").update(factor.base32).digest("hex");
     const setup=makeActor(hA,"ADMIN","automatic");
     await actor(setup);
-    const code="sandbox-ci-a",reference="fictional-proof";
+    const code="sandbox-ci-a";
     require(root+"lib/tenant").setHospitalCodeResolver(async value=>value===code?{id:hA,name:"Fictional"}:null);
     const ciphertext=encryptMerchantSecret(factorKey(),hA,setup.id+":"+binding,factor.base32,"factor");
     owner(`INSERT INTO cloud_core.merchant_factors VALUES('${hA}','${setup.id}','${binding}','${ciphertext}');
@@ -164,21 +164,22 @@ const ref=()=> "CI-PAY-"+randomUUID();
     let proofs=0;
     global.fetch=async(url,opts)=>{
       if(String(url).startsWith(base+"/"))return original(url,opts);
-      assert.equal(String(url),"https://api.paystack.co/transaction/verify/"+reference);
+      // Key-only connection: one read-only listing call, no proof reference.
+      assert.equal(String(url),"https://api.paystack.co/transaction?perPage=1");
       assert(opts.headers.Authorization==="Bearer "+credential);
       proofs++;
-      return Response.json({status:true,data:{domain:"test",reference,status:"success",currency:"NGN"}});
+      return Response.json({status:true,data:[]});
     };
     try{
       if(Date.now()%30000>26000)await new Promise(resolve=>setTimeout(resolve,4100));
       process.env.CLOUD_DISPOSABLE_CI="false";
       try{
-        const blocked=await call(setup,"/merchant/PAYSTACK/verify",{hospitalCode:code,credential,reference,
+        const blocked=await call(setup,"/merchant/PAYSTACK/verify",{hospitalCode:code,credential,
           sandboxOnly:true,password:fixturePassword,factor:totp.generate()});
         assert.equal(blocked.status,503);
         assert.equal(proofs,0);
       }finally{process.env.CLOUD_DISPOSABLE_CI="true"}
-      const verified=await call(setup,"/merchant/PAYSTACK/verify",{hospitalCode:code,credential,reference,
+      const verified=await call(setup,"/merchant/PAYSTACK/verify",{hospitalCode:code,credential,
         sandboxOnly:true,password:fixturePassword,factor:totp.generate()});
       assert.equal(verified.status,200);
       assert.equal(proofs,1);

@@ -74,7 +74,8 @@ function monnifyCredentials(value: unknown): MonnifyCredentials {
 export function serializeMerchantCredential(provider: MerchantProvider, value: unknown, ref: unknown, auto=false): string {
   if(provider==="MONNIFY") return JSON.stringify(monnifyCredentials(value));
   const checked=validateCredential(provider,value,ref,auto);
-  if(provider==="PAYSTACK") return JSON.stringify({key:checked.credential,proofReference:checked.reference});
+  // Automatic TEST pilot: the sk_test_ prefix already limits the key to test mode, so only the key is stored.
+  if(provider==="PAYSTACK") return JSON.stringify(auto?{key:checked.credential}:{key:checked.credential,proofReference:checked.reference});
   return checked.credential;
 }
 async function proveMonnifySandbox(credential: unknown, reference: unknown, request: typeof fetch) {
@@ -106,6 +107,7 @@ export function validateCredential(provider: MerchantProvider, credential: unkno
   if (typeof credential !== "string" || credential.length > 512 || credential.length < 12 || !/^[A-Za-z0-9_\-.]+$/.test(credential)) reject();
   if (provider === "PAYSTACK" && !(auto
     ? /^sk_test_[a-zA-Z0-9]{32,128}$/.test(credential) : credential.startsWith("rk_"))) reject();
+  if (provider === "PAYSTACK" && auto) return { credential, reference: "" };
   // Flutterwave V3 test keys only: never accept a live secret key.
   if (provider === "FLUTTERWAVE" && !credential.startsWith("FLWSECK_TEST-")) reject();
   if (provider === "MONIEPOINT_POS") return { credential, reference: "" };
@@ -118,7 +120,10 @@ export function validateCredential(provider: MerchantProvider, credential: unkno
 export async function proveSandboxConnection(provider: MerchantProvider, credential: unknown, ref: unknown, request: typeof fetch = fetch, auto=false) {
   if(provider==="MONNIFY") return proveMonnifySandbox(credential,ref,request);
   const {credential: token, reference} = validateCredential(provider, credential, ref,auto);
-  const url = provider === "PAYSTACK"
+  const keyOnly = provider === "PAYSTACK" && auto;
+  const url = keyOnly
+    ? "https://api.paystack.co/transaction?perPage=1"
+    : provider === "PAYSTACK"
     ? "https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference)
     : provider === "FLUTTERWAVE"
     ? "https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=" + encodeURIComponent(reference)
@@ -129,7 +134,10 @@ export async function proveSandboxConnection(provider: MerchantProvider, credent
     if (!response.ok) reject();
     payload = await response.json();
   } catch { reject(); }
-  if (provider === "PAYSTACK") {
+  if (keyOnly) {
+    // Read-only check that the TEST key is accepted; any transaction listed must be from test mode.
+    if (payload?.status !== true || !Array.isArray(payload?.data) || payload.data.some((t: any) => t?.domain !== "test")) reject();
+  } else if (provider === "PAYSTACK") {
     // The reference must previously have been created using the hospital's own TEST dashboard.
     if (payload?.status !== true || payload?.data?.domain !== "test" || payload.data.reference !== reference || payload.data.status !== "success" || payload.data.currency !== "NGN") reject();
   } else if (provider === "FLUTTERWAVE") {

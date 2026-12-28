@@ -47,11 +47,27 @@ async function test(){
     assert.equal(await post({"x-paystack-signature":paystack}),200);
     assert.equal(calls,1);
   }finally{server.close()}
-  const original={...data,reference:proof};
-  const mock=(url)=>Promise.resolve(Response.json({status:true,data:url.endsWith(proof)?original:data}));
-  await c.proveSandboxConnection(provider,key,proof,mock,true);
-  const verify=()=>p.verifySandboxCheckout(provider,stored,intent,null,mock,true);
+  // Key-only connection: no proof reference is needed, stored or read.
+  assert.deepEqual(JSON.parse(stored),{key});
+  assert.deepEqual(c.validateCredential(provider,key,undefined,true),{credential:key,reference:""});
+  const urls=[];
+  const listing={status:true,data:[{domain:"test"}]};
+  const mock=(url)=>{urls.push(url);return Promise.resolve(Response.json(url.includes("/transaction?perPage=1")?listing:{status:true,data}));};
+  await c.proveSandboxConnection(provider,key,undefined,mock,true);
+  assert.deepEqual(urls,["https://api.paystack.co/transaction?perPage=1"]);
+  listing.data=[{domain:"live"}];
+  await assert.rejects(c.proveSandboxConnection(provider,key,undefined,mock,true));
+  listing.data=[];
+  await c.proveSandboxConnection(provider,key,undefined,mock,true);
+  await assert.rejects(c.proveSandboxConnection(provider,key,undefined,()=>Promise.resolve(new Response("{}",{status:401})),true));
+  await assert.rejects(c.proveSandboxConnection(provider,key.replace("test","live"),undefined,mock,true));
+  urls.length=0;
+  const verify=(envelope=stored)=>p.verifySandboxCheckout(provider,envelope,intent,null,mock,true);
   assert.deepEqual(await verify(),{state:"VERIFIED",transactionId:"123"});
+  assert(urls.every(u=>u.startsWith("https://api.paystack.co/transaction/verify/"+intent.reference)),"checkout makes no proof call");
+  // Envelopes saved before this change still work; their old reference is ignored.
+  assert.deepEqual(await verify(JSON.stringify({key,proofReference:proof})),{state:"VERIFIED",transactionId:"123"});
+  assert(!urls.some(u=>u.endsWith(proof)));
   for(const [field,value] of Object.entries({domain:"live",currency:"USD",amount:100,reference:proof,status:"failed"})){
     const prev=data[field];data[field]=value;
     assert.notEqual((await verify()).state,"VERIFIED");

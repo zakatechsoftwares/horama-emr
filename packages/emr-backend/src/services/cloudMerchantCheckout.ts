@@ -65,14 +65,18 @@ async function requestJson(request:typeof fetch,url:string,authorization:string,
 function paystackCredential(envelope:string,auto:boolean) {
   try {
     const c=JSON.parse(envelope);
-    if(typeof c.key!=="string"||!(auto ? /^sk_test_[a-zA-Z0-9]{32,128}$/ : /^rk_[A-Za-z0-9_.-]{9,509}$/).test(c.key)||
-       typeof c.proofReference!=="string"||!/^[A-Za-z0-9_.-]{1,128}$/.test(c.proofReference)) return reject();
+    if(typeof c.key!=="string"||!(auto ? /^sk_test_[a-zA-Z0-9]{32,128}$/ : /^rk_[A-Za-z0-9_.-]{9,509}$/).test(c.key)) return reject();
+    // Automatic TEST pilot stores the key alone; older envelopes may still carry a reference, which is ignored.
+    if(auto) return {key:c.key as string,proofReference:""};
+    if(typeof c.proofReference!=="string"||!/^[A-Za-z0-9_.-]{1,128}$/.test(c.proofReference)) return reject();
     return c as {key:string;proofReference:string};
   }catch{return reject();}
 }
 async function paystackAuth(secret:string, request:typeof fetch,auto:boolean) {
   const c=paystackCredential(secret,auto);
   const authorization="Bearer "+c.key;
+  // A sk_test_ key can only act in test mode; every verify, refund and settlement response still checks domain "test".
+  if(auto) return authorization;
   // Restricted keys have no test/live prefix. Re-prove the test domain before every provider call.
   const proof=await requestJson(request,"https://api.paystack.co/transaction/verify/"+encodeURIComponent(c.proofReference),authorization);
   if(proof?.status!==true||proof.data?.domain!=="test"||proof.data.reference!==c.proofReference||
