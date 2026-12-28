@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 28 Dec 2026, 16:20 WAT — Codex, draft #92 isolated owner controls deployed, approval pending
+
+Railway pilot-api d47c464f at 82430806 succeeded including A3. Pilot web stays pinned to 99e5aa4e. Public health, /pilot-owner setup and scripts 200, unsigned owner status 401, X-Real-IP overwrite reconfirmed. Previous supervised window was still open following deployment. No window change, key handling or database migration. Owner must create and approve their own passkey once via the isolated dashboard, then confirm the buttons. Keep A4 cleanup before closing. Live NO-GO. PR #92 draft.
+
 ## 28 Dec 2026, 16:19 WAT — Codex, draft #92 platform owner window controls tested
 
 Infrastructure 82430806 adds an isolated /pilot-owner page with a platform passkey approved through the pilot-api Railway variable PILOT_OWNER_PUBLIC. Hospital credentials cannot open the window. Chromium virtual authenticator rehearsal passed registration, denied unapproved and cross-origin access, open and close, pending guard, timeouts and no extension. Backend type check passed. Owner confirmed restart safe with no pending payments. No approval or session action taken on behalf of owner.

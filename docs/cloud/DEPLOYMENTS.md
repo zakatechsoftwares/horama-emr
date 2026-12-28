@@ -7,9 +7,9 @@ Updated 25 Dec 2026 by ChatGPT. Values of secrets are never recorded here.
 [Railway project zakatech-emr-payment-pilot](https://railway.com/project/d2eb089e-1a67-4ea4-8886-8ca6bf18b7ea), environment payment-pilot. Isolated infrastructure branch codex/payment-pilot-infrastructure-20261226 from 595a2d03 with reviewed #92 at 8d735e89 and L19 credit status REVERSED. PR #92 remains draft at 79c54be3.
 
 - pilot-web 99e5aa4e · [Hospital A sign-in](https://pilot-web-payment-pilot.up.railway.app/login?hospital=payment-pilot-a)
-- pilot-api 99e5aa4e · [API health](https://pilot-api-payment-pilot.up.railway.app/health). Public X-Real-IP overwrite passed. API restricted to a two-hour owner-opened window.
+- pilot-api 82430806 · [API health](https://pilot-api-payment-pilot.up.railway.app/health). Public X-Real-IP overwrite passed. API restricted to a two-hour owner-opened window.
 - Postgres · private zakatech_cloud_payment_pilot, dedicated volume, no TCP proxy. pilot-init 90283c1e verified then disarmed, no-op command, restart NEVER and admin references removed. Private pilot-api volume holds Railway PostgreSQL-generated material, with separate factor and merchant keys. Keep these volumes isolated and restrict Railway SSH to the owner.
-- [Automatic Paystack TEST guide](https://github.com/zakatechsoftwares/horama-emr/blob/4f486ed8/cloud/payment-pilot/OWNER.md). Standard TEST credential and signed notifications with independent provider verification. Session closed at deployment check. Independent recheck and supervised hospital walkthrough pending. Live blocked. Railway usage may accrue while provisioned.
+- [Automatic Paystack TEST guide](https://github.com/zakatechsoftwares/horama-emr/blob/82430806/cloud/payment-pilot/OWNER.md). [Platform owner controls](https://pilot-api-payment-pilot.up.railway.app/pilot-owner) require one-time passkey approval on pilot-api. A1 passed with disposable PostgreSQL. Hospital walkthrough pending. Live blocked. Railway usage may accrue while provisioned.
 
 ## 25 Dec 2026, evening WAT — ChatGPT/Codex, owner controls deployed to Cloud staging
 
