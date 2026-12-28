@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 28 Dec 2026, 19:12 WAT — Codex, draft #92 Password dialog UI verified locally
+
+Cloud web codex/cloud-reset-dialog 56db68c2 based on deployed 9b831a5e. Shared admin and proprietor reset dialog, confirmation, visibility toggle, focus restoration and mobile layout. Normal login explains staff-assisted recovery without collecting an unused email. Test administrator keeps existing authenticator flow. Web type check, routing and Chromium desktop and phone checks passed using fictional UI fixtures. No password submitted or backend changes. Web staging build requested.
+
 ## 28 Dec 2026, 19:02 WAT — Codex, draft #92 TEST magic links ready for recheck
 
 Undeployed codex/payment-test-email-api e7731f2f and codex/payment-test-email-web 824c7251 replace recovery codes for pilot-admin only. Fixed owner-linked mailbox, 15-minute single-use link in URL fragment, fingerprint only in audit, rate limits and session revocation. Both type checks, routing and local disposable DB tests with mock delivery passed including wrong destination, expiry and concurrent replay. Pending private sender configuration, coordinated rollout and inbox verification. No migration, merge or deployment. Live blocked.
