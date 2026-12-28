@@ -1,9 +1,9 @@
 // Offline only. Uses ephemeral synthetic input and injected provider responses.
 const ts=require("typescript"),fs=require("node:fs"),crypto=require("node:crypto"),assert=require("node:assert/strict");
-function service(name){
-  const src=fs.readFileSync("packages/emr-backend/src/services/cloudMerchant"+name+".ts","utf8");
+function service(name,imports={},path="services/cloudMerchant"+name){
+  const src=fs.readFileSync("packages/emr-backend/src/"+path+".ts","utf8");
   const out={};
-  new Function("require","exports",ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(require,out);
+  new Function("require","exports",ts.transpileModule(src,{compilerOptions:{esModuleInterop:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(id=>imports[id]||require(id),out);
   return out;
 }
 async function test(){
@@ -22,6 +22,29 @@ async function test(){
   assert(!w.verifyWebhookSignature(provider,Buffer.concat([raw,Buffer.from(" ")]),{paystack},key));
   assert(!w.verifyWebhookSignature(provider,raw,{},key));
   assert.equal(w.readSandboxWebhookEvent(provider,raw).transactionId,"123");
+  const router=service("",{
+    "../services/merchantWebhookAddress":service("",{},"services/merchantWebhookAddress"),
+    "../services/cloudMerchantCheckout":p,"../services/cloudMerchantWebhook":w,
+    "../lib/prisma":{allowMerchantWebhook:async()=>true}
+  },"controllers/cloudMerchantWebhookRouter");
+  const app=require("express")();
+  let calls=0;
+  app.use(router.createSandboxMerchantWebhookRouter({
+    enabled:()=>true,resolveHospital:async()=>({id:"fictional"}),runInHospital:(_,fn)=>fn(),
+    readSecret:async()=>key,allowed:async()=>true,reconcile:async event=>{
+      assert.equal(event.intentId,intent.reference.slice(9));calls++;return {state:"VERIFIED"};
+    }
+  }));
+  const server=app.listen(0,"127.0.0.1");
+  await require("node:events").once(server,"listening");
+  try{
+    const url="http://127.0.0.1:"+server.address().port+"/payment-pilot-a/PAYSTACK/"+crypto.randomUUID();
+    const post=async(headers,body=raw)=>(await fetch(url,{method:"POST",headers:{"content-type":"application/json",...headers},body})).status;
+    assert.equal(await post({"paystack-signature":paystack}),401);
+    assert.equal(await post({"x-paystack-signature":paystack},raw.toString()+" "),401);
+    assert.equal(await post({"x-paystack-signature":paystack}),200);
+    assert.equal(calls,1);
+  }finally{server.close()}
   const original={...data,reference:proof};
   const mock=(url)=>Promise.resolve(Response.json({status:true,data:url.endsWith(proof)?original:data}));
   await c.proveSandboxConnection(provider,key,proof,mock);

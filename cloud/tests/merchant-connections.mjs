@@ -119,7 +119,7 @@ test("H3 historical keys decrypt during rotation only and cannot double as facto
 import {permitsMerchantUse} from "../../packages/emr-backend/src/services/cloudMerchantCredentials.ts";
 test("H4 no provider has live scope evidence",async()=>{
  for(const provider of providers){
-  assert.equal(permitsMerchantUse(provider,"SANDBOX"),true);
+  assert.equal(permitsMerchantUse(provider,"SANDBOX"),provider==="PAYSTACK");
   for(const env of ["LIVE","PRODUCTION",undefined])assert.equal(permitsMerchantUse(provider,env),false);
  }
  for(const extra of ["transaction:push","webhook:write","webhook:delete"])
