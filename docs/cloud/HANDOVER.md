@@ -4,6 +4,10 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 28 Dec 2026, 17:54 WAT — Codex, draft #92 EMR Cloud staging Paystack TEST integration
+
+Owner requested EMR Cloud directly. Staging web candidate 88e61239 (codex/emr-cloud-paystack-test, based on saas-platform) adds login and native Settings, cashier and reconciliation screens for the fictional payment-pilot-a hospital. Separate per-tab credentials and fixed backend. b0fb0adb (codex/emr-cloud-paystack-api) uses the existing private payment database and staging web origin without window or passkey. Existing A3 scope, administrator MFA and signed TEST posting remain. Routing and offline checks passed. No shared database migration. Continuous access changes the supervision condition in the prior review and needs independent recheck before using hospital keys.
+
 ## 28 Dec 2026, 16:20 WAT — Codex, draft #92 isolated owner controls deployed, approval pending
 
 Railway pilot-api d47c464f at 82430806 succeeded including A3. Pilot web stays pinned to 99e5aa4e. Public health, /pilot-owner setup and scripts 200, unsigned owner status 401, X-Real-IP overwrite reconfirmed. Previous supervised window was still open following deployment. No window change, key handling or database migration. Owner must create and approve their own passkey once via the isolated dashboard, then confirm the buttons. Keep A4 cleanup before closing. Live NO-GO. PR #92 draft.
