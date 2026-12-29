@@ -137,5 +137,6 @@
   "cloud/sql/150_merchant_keys.sql",
   "cloud/sql/151_pilot_returns.sql",
   "cloud/sql/152_horama_paystack_test_hospitals.sql",
-  "cloud/sql/153_merchant_first_factor.sql"
+  "cloud/sql/153_merchant_first_factor.sql",
+  "cloud/sql/154_merchant_email_codes.sql"
 ]

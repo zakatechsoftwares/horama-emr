@@ -1,5 +1,5 @@
 import {decryptMerchantSecret,encryptMerchantSecret,factorKey} from "./cloudMerchantCredentials";
-import {createHash} from "node:crypto";
+import {createHash,randomInt,timingSafeEqual} from "node:crypto";
 import {Secret,TOTP} from "otpauth";
 import type {Prisma} from "@prisma/client";
 
@@ -36,6 +36,30 @@ export async function issueFirstFactor(tx:Prisma.TransactionClient,hospital:stri
   if(!row?.ok)return null;
   const uri=new TOTP({issuer:"Zakatech EMR Cloud",label:label.slice(0,80),secret:Secret.fromBase32(seed),period:30,digits:6}).toString();
   return {uri,secret:seed};
+}
+const emailHash=(hospital:string,actor:string,code:string)=>
+  createHash("sha256").update("zakatech:merchant-email:v1:"+hospital+":"+actor+":"+code).digest("hex");
+/** A fresh 6-digit emailed code, at most one a minute. Returns null while the previous one is under a minute old. */
+export async function issueEmailCode(tx:Prisma.TransactionClient,hospital:string,actor:string){
+  const code=String(randomInt(0,1000000)).padStart(6,"0"),hash=emailHash(hospital,actor,code);
+  const n=await tx.$executeRaw`INSERT INTO cloud_core.merchant_email_codes(hospital_id,actor_id,code_hash,expires_at)
+    VALUES(${hospital}::uuid,${actor},${hash},clock_timestamp()+interval '10 minutes')
+    ON CONFLICT(hospital_id,actor_id) DO UPDATE SET code_hash=EXCLUDED.code_hash,created_at=clock_timestamp(),
+      expires_at=EXCLUDED.expires_at,attempts=0,used_at=NULL
+    WHERE merchant_email_codes.created_at<clock_timestamp()-interval '1 minute'`;
+  return n===1?code:null;
+}
+/** Use an emailed code once. Every try counts, right or wrong. */
+export async function consumeEmailCode(tx:Prisma.TransactionClient,hospital:string,actor:string,token:unknown){
+  if(typeof token!=="string"||!/^\d{6}$/.test(token))return false;
+  const [row]=await tx.$queryRaw<{code_hash:string}[]>`UPDATE cloud_core.merchant_email_codes SET attempts=attempts+1
+    WHERE hospital_id=${hospital}::uuid AND actor_id=${actor} AND used_at IS NULL AND expires_at>clock_timestamp() AND attempts<5
+    RETURNING code_hash`;
+  if(!row)return false;
+  const ok=timingSafeEqual(Buffer.from(row.code_hash,"hex"),Buffer.from(emailHash(hospital,actor,token),"hex"));
+  if(ok)await tx.$executeRaw`UPDATE cloud_core.merchant_email_codes SET used_at=clock_timestamp()
+    WHERE hospital_id=${hospital}::uuid AND actor_id=${actor}`;
+  return ok;
 }
 export async function enrollmentState(tx:Prisma.TransactionClient,hospital:string,actor:string){
   const factor=await provisioned(tx,hospital,actor);

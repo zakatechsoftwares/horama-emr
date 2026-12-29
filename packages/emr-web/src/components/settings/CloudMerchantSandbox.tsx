@@ -1,4 +1,5 @@
 "use client";
+import { FactorField } from "./FactorField";
 import {useRef,useState,type FormEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {api} from "@/lib/api";
@@ -109,7 +110,7 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
       <input id="sandbox-amount" className="form-control" inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)} maxLength={10} required disabled={busy}/>
       <label className="form-label" htmlFor="sandbox-password">Zakatech administrator password</label>
       <input id="sandbox-password" name="password" type="password" autoComplete="current-password" className="form-control" maxLength={128} required disabled={busy}/>
-      <label>Authenticator code <input className="form-control" name="factor" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required/></label>
+      <FactorField/>
       <label><input type="checkbox" name="sandbox" value="yes" required disabled={busy}/> I will use fictional test data and no real payment instrument.</label>
       <button type="submit" className="btn btn-primary" disabled={busy||!connected.includes(provider)}>Create sandbox checkout</button>
     </form>}
@@ -140,14 +141,14 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
           {i.status==="VERIFIED"&&<label>Existing EMR receipt for manual posting<input name="receipt" maxLength={128}/></label>}
           <label><input type="checkbox" name="checked" required/> I verified this outcome with the original provider.</label>
           <label>Administrator password<input name="password" type="password" autoComplete="current-password" required/></label>
-          <label>Authenticator code<input name="factor" inputMode="numeric" pattern="[0-9]{6}" required/></label>
+          <FactorField/>
           <button className="btn btn-secondary" disabled={busy}>Record final resolution</button>
         </form>
       </details>}
       {enabled&&i.recoverable&&<form onSubmit={event=>void recover(event,i.id)}>
         <p>Retry local posting or queue clearance using the verified receipt. No new charge.</p>
         <label>Administrator password<input name="password" type="password" required maxLength={128} autoComplete="current-password"/></label>
-        <label>Authenticator code<input name="factor" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="one-time-code"/></label>
+        <FactorField/>
         <button disabled={busy} className="btn btn-secondary">Retry local posting</button>
       </form>}
       {i.posting&&<strong>{i.posting}</strong>}
@@ -163,7 +164,7 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
             <option value="REFUNDED">Refund</option><option value="REVERSED">Reversal</option>
           </select></label>
           <label> Confirm administrator password <input name="password" type="password" required autoComplete="off"/></label>
-      <label>Authenticator code <input className="form-control" name="factor" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required/></label>
+      <FactorField/>
           <button disabled={busy} className="btn btn-secondary btn-sm">Simulate only</button>
         </form>}
       </>}
