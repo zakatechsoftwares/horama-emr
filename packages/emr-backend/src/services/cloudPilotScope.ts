@@ -43,3 +43,10 @@ export async function automaticPilot(tx:Prisma.TransactionClient):Promise<boolea
 export async function paystackTestHere(tx:Prisma.TransactionClient):Promise<boolean> {
   return process.env.CLOUD_AUTO_PILOT==="on" && await isolatedPilot(tx);
 }
+
+/** CI and the isolated pilot use only "CI-" fixture bills. A switched-on staging hospital uses its own fictional bills. */
+export async function fixtureBill(tx:Prisma.TransactionClient,invoiceNo:string,hospitalNumber:string|null|undefined){
+  if(invoiceNo.startsWith("CI-")&&hospitalNumber?.startsWith("CI-"))return true;
+  const [db]=await tx.$queryRaw<{name:string}[]>`SELECT current_database()::text AS name`;
+  return db.name==="zakatech_cloud_staging"&&await isolatedPilot(tx);
+}

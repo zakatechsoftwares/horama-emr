@@ -1,4 +1,4 @@
-import {isolatedPilot,pilotScope} from "./cloudPilotScope";
+import {fixtureBill,isolatedPilot,pilotScope} from "./cloudPilotScope";
 import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import prisma from "../lib/prisma";
@@ -36,7 +36,7 @@ async function collectInvoice(tx:Prisma.TransactionClient,input:InvoiceInput,act
     if(!locked)throw new CollectionError(404,"Invoice not found");
     const invoice=await tx.invoice.findUniqueOrThrow({where:{id:invoiceId},include:{patient:true,partPaymentRequest:true,lines:{include:{hmoAuthorization:true}},payments:true}});
     if(providerPayment&&((expectedBalance!=null&&!invoice.balanceDue.equals(expectedBalance))||invoice.patientId!==boundPatient||invoice.paymentType!=="OUT_OF_POCKET"||
-       !invoice.invoiceNo.startsWith("CI-")||!invoice.patient.hospitalNumber?.startsWith("CI-")||invoice.encounterId))
+       !(await fixtureBill(tx,invoice.invoiceNo,invoice.patient.hospitalNumber))||invoice.encounterId))
       throw new CollectionError(409,"Invoice requires manual review");
     if(invoice.status==="PAID"||invoice.status==="WAIVED")throw new CollectionError(409,"Invoice is already paid or waived");
     // Do not collect an unresolved HMO coverage amount as patient debt. Denied/unrequested portions are collectible.

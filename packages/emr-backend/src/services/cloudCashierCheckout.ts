@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import prisma from "../lib/prisma";
 import { currentHospital } from "../lib/tenant";
 import { activeCashier,CollectionError } from "./cloudCollection";
-import { automaticPilot, pilotScope } from "./cloudPilotScope";
+import { automaticPilot, fixtureBill, pilotScope } from "./cloudPilotScope";
 import { decryptMerchantSecret,merchantEncryptionKey } from "./cloudMerchantCredentials";
 import { initializeSandboxCheckout,sandboxAmount,sandboxCheckoutConfig } from "./cloudMerchantCheckout";
 import { webhookReady,type ConnectionRow,type IntentRow } from "./cloudMerchantReconciliation";
@@ -20,7 +20,7 @@ export async function cashierCheckout(actor:string,invoiceId:string,provider:Pro
     const bill=await tx.invoice.findUniqueOrThrow({where:{id:invoiceId},include:{patient:true}});
     const amountKobo=sandboxAmount(bill.balanceDue.toFixed(2));
     if(!amountKobo||!["ISSUED","PARTIAL"].includes(bill.status)||bill.paymentType!=="OUT_OF_POCKET"||
-       bill.encounterId||!bill.invoiceNo.startsWith("CI-")||!bill.patient.hospitalNumber?.startsWith("CI-")||
+       bill.encounterId||!(await fixtureBill(tx,bill.invoiceNo,bill.patient.hospitalNumber))||
        !bill.netAmount.minus(bill.paidAmount).equals(bill.balanceDue))
       throw new CollectionError(409,"Use an eligible fictional bill with ₦100 to ₦10,000 outstanding");
     const [connection]=await tx.$queryRaw<ConnectionRow[]>`SELECT connection_version,encrypted_credential
