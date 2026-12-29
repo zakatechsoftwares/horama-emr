@@ -88,5 +88,12 @@ module.exports=function paystackRollout(){
   const on=q(SRC,`SELECT string_agg(h.slug,' ' ORDER BY h.slug) FROM cloud_core.horama_paystack_test_hospitals p
    JOIN cloud_core.hospitals h ON h.id=p.hospital_id WHERE p.disabled_at IS NULL`);
   console.log(`Paystack TEST ${mode}d for ${code} (${id.slice(0,8)}…). Switched on now: ${on||"none"}`);
- }else throw Error("PAYSTACK_ROLLOUT must be rehearse, apply, enable or disable");
+ }else if(mode==="find"){
+  // Read-only: hospital codes whose name matches PAYSTACK_FIND (letters, digits and spaces only).
+  const words=(env.PAYSTACK_FIND||"").trim();
+  if(!/^[A-Za-z0-9 ]{3,60}$/.test(words))throw Error("PAYSTACK_FIND must be 3-60 letters, digits or spaces");
+  const rows=q(SRC,`SELECT slug||' | '||name||' | '||status||' | '||created_at::date FROM cloud_core.hospitals
+   WHERE name ILIKE '%${words.replace(/ +/g,"%")}%' ORDER BY created_at LIMIT 20`);
+  console.log("Paystack find: "+(rows?rows.split("\n").join(" ;; "):"no hospital matches"));
+ }else throw Error("PAYSTACK_ROLLOUT must be rehearse, apply, enable, disable or find");
 };
