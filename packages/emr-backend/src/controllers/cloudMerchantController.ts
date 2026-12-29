@@ -8,7 +8,7 @@ import prisma from "../lib/prisma";
 import { cloudMode, currentHospital, hospitalByCode, isHospitalCode } from "../lib/tenant";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import type { Prisma } from "@prisma/client";
-import { decryptMerchantSecret, encryptMerchantSecret, isMerchantProvider, collectionPolicy, permitsMerchantUse, merchantEncryptionKey, MerchantConnectionError, proveSandboxConnection, providers, serializeMerchantCredential } from "../services/cloudMerchantCredentials";
+import { decryptMerchantSecret, encryptMerchantSecret, isMerchantProvider, paystackKeyShape, collectionPolicy, permitsMerchantUse, merchantEncryptionKey, MerchantConnectionError, proveSandboxConnection, providers, serializeMerchantCredential } from "../services/cloudMerchantCredentials";
 
 import { initializeSandboxCheckout, isOnlineProvider, isPaymentPurpose, isUuid, sandboxAmount, sandboxCheckoutConfig, type OnlineProvider, type PaymentPurpose } from "../services/cloudMerchantCheckout";
 
@@ -432,6 +432,8 @@ router.post("/:provider/verify",async(req:AuthRequest,res)=>{
   if (!ready()) return res.status(503).json({error:"Sandbox connections are disabled"});
   try {
     const auto=await prisma.$transaction(tx=>automaticPilot(tx));
+    // Check the key's shape before using up the administrator's one-time code.
+    if(auto&&provider==="PAYSTACK"&&req.body?.credential!==undefined)paystackKeyShape(req.body.credential);
     const confirmAccess=await reauthenticate(req,res);
     if(!confirmAccess)return;
     // Fail closed: explicitly require acknowledgement that no actual payment will be posted.
