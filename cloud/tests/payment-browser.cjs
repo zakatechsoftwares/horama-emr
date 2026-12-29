@@ -172,9 +172,9 @@ async function main(){
   await page.waitForURL("**/cashier/invoices/"+ids.invoiceId,{timeout:90000});
   const form=page.locator("form").filter({has:page.getByRole("button",{name:/Fill full balance/})});
   await form.waitFor({timeout:90000});
-  const disabledCheckout=page.waitForResponse(r=>r.url().endsWith("/api/payments/pilot-checkout"));
-  await page.getByRole("button",{name:"Create test link"}).click();
-  assert.equal((await disabledCheckout).status(),403);
+  // Paystack TEST is not switched on for this hospital, so no test link is offered.
+  await page.waitForResponse(r=>r.url().endsWith("/api/payments/paystack-test"),{timeout:5000}).catch(()=>null);
+  assert.equal(await page.getByRole("button",{name:"Create test link"}).count(),0);
   const invoiceAmount=form.locator("input[type=number]");
   await invoiceAmount.fill("1001");
   await page.getByText(/More than the balance due/).waitFor();
