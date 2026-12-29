@@ -36,6 +36,12 @@ if(env.PROXY_CHECK==="on"){
  return;
 }
 
+// PAYSTACK_ROLLOUT=rehearse|apply|enable|disable: Paystack TEST migrations and per-hospital switch; nothing else.
+if(env.PAYSTACK_ROLLOUT){
+ require("/app/paystack-test-rollout.cjs")();
+ process.exit(0);
+}
+
 // RESTORE_DRILL=on: back up staging and restore it into a separate throwaway database, compare, drop; nothing else.
 if(env.RESTORE_DRILL==="on"){
  require("/app/restore-drill.cjs")();

@@ -29,5 +29,26 @@ COPY cloud/sql/123_horama_plan.sql /app/123_horama_plan.sql
 COPY cloud/sql/124_horama_administration.sql /app/124_horama_administration.sql
 COPY staging-qa/20261225_horama_reactivation.sql /app/20261225_horama_reactivation.sql
 COPY staging-qa/reactivation-rollout.cjs /app/reactivation-rollout.cjs
+COPY cloud/sql/126_horama_merchant_connections.sql /app/paystack/126_horama_merchant_connections.sql
+COPY cloud/sql/127_horama_merchant_sandbox_checkout.sql /app/paystack/127_horama_merchant_sandbox_checkout.sql
+COPY cloud/sql/129_horama_merchant_sandbox_webhooks.sql /app/paystack/129_horama_merchant_sandbox_webhooks.sql
+COPY cloud/sql/130_horama_external_disbursements.sql /app/paystack/130_horama_external_disbursements.sql
+COPY cloud/sql/131_horama_payment_security.sql /app/paystack/131_horama_payment_security.sql
+COPY cloud/sql/139_horama_sandbox_events.sql /app/paystack/139_horama_sandbox_events.sql
+COPY cloud/sql/140_horama_merchant_factor.sql /app/paystack/140_horama_merchant_factor.sql
+COPY cloud/sql/141_horama_pilot_orders.sql /app/paystack/141_horama_pilot_orders.sql
+COPY cloud/sql/142_horama_pilot_finance.sql /app/paystack/142_horama_pilot_finance.sql
+COPY cloud/sql/143_horama_merchant_enrollment.sql /app/paystack/143_horama_merchant_enrollment.sql
+COPY cloud/sql/144_horama_pilot_recovery.sql /app/paystack/144_horama_pilot_recovery.sql
+COPY cloud/sql/145_horama_pilot_receipt_policy.sql /app/paystack/145_horama_pilot_receipt_policy.sql
+COPY cloud/sql/146_pilot_posting_hold.sql /app/paystack/146_pilot_posting_hold.sql
+COPY cloud/sql/147_merchant_webhook_limits.sql /app/paystack/147_merchant_webhook_limits.sql
+COPY cloud/sql/148_pilot_resolution.sql /app/paystack/148_pilot_resolution.sql
+COPY cloud/sql/149_pilot_payment_source.sql /app/paystack/149_pilot_payment_source.sql
+COPY cloud/sql/150_merchant_keys.sql /app/paystack/150_merchant_keys.sql
+COPY cloud/sql/151_pilot_returns.sql /app/paystack/151_pilot_returns.sql
+COPY cloud/sql/152_horama_paystack_test_hospitals.sql /app/paystack/152_horama_paystack_test_hospitals.sql
+COPY cloud/sql/153_merchant_first_factor.sql /app/paystack/153_merchant_first_factor.sql
+COPY staging-qa/paystack-test-rollout.cjs /app/paystack-test-rollout.cjs
 COPY staging-qa/horama-api-setup.cjs /app/setup.cjs
 CMD ["node","/app/setup.cjs"]
