@@ -4,6 +4,11 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 29 Dec 2026, 23:40 WAT — Claude, pilot removed; clearer Paystack connect result
+
+- **Payment pilot removed (owner request):** Railway project zakatech-emr-payment-pilot — services pilot-web, pilot-api, pilot-init, Postgres deleted; volumes pilot-private and postgres-volume deleted. The empty project shell remains. Fictional data only.
+- **Owner's first connect attempt (22:19 UTC)** returned 400 "could not be verified", but the message sat unstyled below the form. **PR #230** (`c8b7545b`, CI all four passed, deployed): green/red result box in the form with a plain reason (public key, live key, extra space, incomplete key, Paystack refused the key, Paystack unreachable); key shape checked before the one-time code is used; key trimmed in the browser. The key is never echoed or logged.
+
 ## 29 Dec 2026, 18:20 WAT — Claude, emailed code for payment settings (Cloud staging)
 
 - **Owner decision:** offer an emailed code as an easier alternative to the authenticator app.
