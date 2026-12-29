@@ -1,3 +1,4 @@
+import { cloudMode } from "../lib/tenant";
 import prisma from '../lib/prisma';
 import { hospitalBrand } from "../lib/hospitalBrand";
 
@@ -12,6 +13,7 @@ const getApiKeyAndSecret = () => {
 };
 
 export const getAccessToken = async () => {
+  if (cloudMode) throw Object.assign(new Error("Shared merchant integration is disabled on Cloud. Use verified external payments; no Zakatech merchant account will be used."), {status: 403});
 
   const { apiKey, secretKey } = getApiKeyAndSecret();
   const basicAuth = Buffer.from(`${apiKey}:${secretKey}`).toString("base64");
@@ -247,6 +249,7 @@ export const generateDynamicAccount = async (invoiceId: string | null, amount: n
 // (already paid, or lost a race to a concurrent delivery of the same webhook), so
 // callers know not to re-credit the invoice/family account a second time.
 export const handleWebhookCallback = async (transactionRef: string, status: "PAID" | "FAILED", amountPaid: number) => {
+  if (cloudMode) throw Object.assign(new Error("Legacy payment callbacks are disabled on Cloud"), {status: 403});
   const transaction = await prisma.moniepointTransaction.findUnique({
     where: { transactionRef }
   });
@@ -408,3 +411,4 @@ export const getWalletBalance = async () => {
     ledgerBalance: data.responseBody.ledgerBalance
   };
 };
+

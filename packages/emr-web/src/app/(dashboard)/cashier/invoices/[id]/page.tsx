@@ -1,5 +1,5 @@
 "use client";
-import { PAYMENT_TEST } from "@/lib/paymentTest";
+import { usePaystackTest } from "@/lib/paystackTest";
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -65,6 +65,7 @@ interface Invoice {
 }
 
 export default function InvoicePage() {
+  const paystackTest = usePaystackTest();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const goBack = useGoBack();
@@ -525,9 +526,8 @@ export default function InvoicePage() {
                 <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 20 }}>
                   {inv.isClearedToQueue || inv.isClearedForInpatient ? "Collect Deferred Balance" : "Process Payment"}
                 </div>
-                {PAYMENT_TEST ? (
-                  <PilotCheckout key={inv.id+"-"+inv.balanceDue} invoiceId={inv.id} balance={fmt(inv.balanceDue)} refresh={refreshInvoice}/>
-                ) : <>
+                {paystackTest && <PilotCheckout key={inv.id+"-"+inv.balanceDue} invoiceId={inv.id} balance={fmt(inv.balanceDue)} refresh={refreshInvoice}/>}
+                {<>
                 {payError && (
                   <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.8rem" }}>
                     ⚠️ {payError}

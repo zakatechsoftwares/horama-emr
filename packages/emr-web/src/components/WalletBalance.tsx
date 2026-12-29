@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { CLOUD } from "@/lib/hospital";
 import { api } from "../lib/api";
 
 export default function WalletBalance() {
@@ -22,9 +23,10 @@ export default function WalletBalance() {
   };
 
   useEffect(() => {
-    fetchBalance();
+    if (!CLOUD) fetchBalance();
   }, []);
 
+  if (CLOUD) return null;
   if (loading) {
     return <div className="spinner-border spinner-border-sm text-primary" />;
   }

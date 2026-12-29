@@ -1,4 +1,3 @@
-import { PAYMENT_TEST } from "@/lib/paymentTest";
 import React from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useQuery } from '@tanstack/react-query';
@@ -20,7 +19,7 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
     });
 
     if (!payment) return null;
-    const credit=PAYMENT_TEST && (payment.payment_source==="PROVIDER_RETURN"||(payment.method==="PAYMENT_LINK"&&Number(payment.amount)<0));
+    const credit=(payment.payment_source==="PROVIDER_RETURN"||(payment.method==="PAYMENT_LINK"&&Number(payment.amount)<0));
     const approver=payment.processedBy;
     const approverName=[approver?.firstName,approver?.lastName].filter(Boolean).join(" ")||"Approver unavailable";
 
@@ -42,7 +41,7 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
             </div>
           </div>
           <div style={{ textAlign: "right" }}>
-            <h2 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700, color: "#333", textTransform: "uppercase", letterSpacing: 1 }}>{PAYMENT_TEST ? (credit?"TEST Credit Receipt":"TEST Payment Receipt") : "Payment Receipt"}</h2>
+            <h2 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700, color: "#333", textTransform: "uppercase", letterSpacing: 1 }}>{credit?"Credit Receipt":"Payment Receipt"}</h2>
             <div style={{ fontSize: "1rem", fontWeight: 600, marginTop: 8 }}>#{payment.receiptNo}</div>
             <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Date: {new Date(payment.paidAt).toLocaleDateString("en-GB")} {new Date(payment.paidAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</div>
             <div style={{ fontSize: "0.85rem", color: "#555", marginTop: 4 }}>Status: <span style={{ fontWeight: "bold", color: credit ? "#9a3412" : "#059669" }}>{credit ? "REVERSED" : "SUCCESSFUL"}</span></div>
@@ -67,7 +66,7 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
           </div>
           <div>
             <h3 style={{ margin: "0 0 8px", fontSize: "0.95rem", fontWeight: 700, borderBottom: "1px solid #ccc", paddingBottom: 4, textTransform: "uppercase" }}>Payment Info</h3>
-            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Payment Method: <strong>{PAYMENT_TEST && payment.method==="PAYSTACK_EXTERNAL" ? "Paystack link (cashier confirmed)" : payment.method.replace(/_/g, " ")}</strong></div>
+            <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Payment Method: <strong>{payment.method==="PAYSTACK_EXTERNAL" ? "Paystack link (cashier confirmed)" : payment.method.replace(/_/g, " ")}</strong></div>
             <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Reference: <strong>{payment.reference || "N/A"}</strong></div>
             {payment.invoice?.invoiceNo && (
               <div style={{ fontSize: "0.85rem", marginTop: 4 }}>Invoice No: <strong>{payment.invoice.invoiceNo}</strong></div>
@@ -167,10 +166,10 @@ export const PrintableReceipt = React.forwardRef<HTMLDivElement, PrintableReceip
           <div style={{ textAlign: "center" }}>
             <div style={{ borderBottom: "1px solid #000", width: "80%", margin: "0 auto", height: 40 }}></div>
             <div style={{ marginTop: 8, fontSize: "0.85rem", fontWeight: 600 }}>
-              {credit?"Approved by":PAYMENT_TEST && payment.method==="PAYSTACK_EXTERNAL"?"Confirmed by":"Authorized Signature"}
+              {credit?"Approved by":payment.method==="PAYSTACK_EXTERNAL"?"Confirmed by":"Authorized Signature"}
               <br />
               <span style={{ fontSize: "0.75rem", color: "#555", fontWeight: 400 }}>
-                {credit ? approverName : PAYMENT_TEST && (payment.payment_source || payment.method === "PAYMENT_LINK") ? "Online payment (provider)" : payment.processedBy ? `${payment.processedBy.firstName} ${payment.processedBy.lastName}` : (user ? `${user.firstName} ${user.lastName}` : "System")}
+                {credit ? approverName : (payment.payment_source || payment.method === "PAYMENT_LINK") ? "Online payment (provider)" : payment.processedBy ? `${payment.processedBy.firstName} ${payment.processedBy.lastName}` : (user ? `${user.firstName} ${user.lastName}` : "System")}
               </span>
             </div>
           </div>

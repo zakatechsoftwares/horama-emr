@@ -118,6 +118,20 @@ function MerchantEnrollment(){
   const url=endpoint+"/enrollment";
   const state=useQuery({queryKey:["merchant-enrollment",hospitalCode(),user?.id],retry:false,
     queryFn:async()=>(await api.get<{state:string}>(url)).data.state});
+  const [issued,setIssued]=useState<{secret:string;qr:string}|null>(null);
+  async function start(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(pending)return;
+    const data=new FormData(event.currentTarget);
+    event.currentTarget.reset();
+    setPending(true);setNotice("");
+    try{
+      const {data:r}=await api.post<{uri:string;secret:string}>(url+"/start",{password:data.get("password")});
+      const qr=await import("qrcode").then(q=>q.toDataURL(r.uri,{width:200})).catch(()=>"");
+      setIssued({secret:r.secret,qr});
+    }catch(error:any){setNotice(error?.response?.data?.error||"Could not set up the authenticator. Refresh before retrying.");}
+    finally{setPending(false);}
+  }
   async function activate(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     if(pending)return;
@@ -135,11 +149,20 @@ function MerchantEnrollment(){
     {state.isLoading?<p>Checking enrollment…</p>:state.isError?<p>Enrollment unavailable.</p>:
       state.data==="ACTIVE"?<p>Active for this hospital. Use a fresh code for each change.</p>:
       state.data==="PENDING"?<form onSubmit={activate}>
-        <p>Use the authenticator your owner issued privately for this hospital.</p>
+        <p>Enter the 6-digit code from your authenticator app to switch it on.</p>
         <label>Administrator password<input className="form-control" name="password" type="password" autoComplete="current-password" required maxLength={128}/></label>
         <label>Authenticator code<input className="form-control" name="factor" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" required maxLength={6}/></label>
         <button className="btn btn-primary" disabled={pending}>Activate authenticator</button>
-      </form>:<p>Ask the owner to verify your identity and provision your authenticator privately.</p>}
+      </form>:issued?<div>
+        <p>Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator or similar). It is shown once.</p>
+        {issued.qr&&<img alt="Authenticator set-up code" src={issued.qr} width={200} height={200}/>}
+        <p>Or type this key: <code style={{userSelect:"all"}}>{issued.secret}</code></p>
+        <button className="btn btn-primary" type="button" onClick={()=>{setIssued(null);void state.refetch();}}>I have added it</button>
+      </div>:<form onSubmit={start}>
+        <p>Set up your payment authenticator. You will scan a code with an authenticator app on your phone.</p>
+        <label>Administrator password<input className="form-control" name="password" type="password" autoComplete="current-password" required maxLength={128}/></label>
+        <button className="btn btn-primary" disabled={pending}>Set up authenticator</button>
+      </form>}
     {notice&&<p role="status">{notice}</p>}
   </section>;
 }

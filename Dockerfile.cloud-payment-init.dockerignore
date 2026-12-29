@@ -1,0 +1,8 @@
+**
+!cloud/payment-pilot/package*.json
+!cloud/payment-pilot/setup.cjs
+!cloud/scripts/generate-tenant-schema.cjs
+!cloud/model-ownership.json
+!cloud/staging-migrations.json
+!cloud/sql/*.sql
+!cloud/prisma/enterprise-reference/baseline-v1/migrations/20261210000000_baseline_v1/migration.sql

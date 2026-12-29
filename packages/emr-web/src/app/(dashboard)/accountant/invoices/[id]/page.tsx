@@ -13,7 +13,7 @@ import { UserRole, NotificationType } from "@emr/shared";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { hospitalName } from "@/lib/hospital";
+import { CLOUD, hospitalName } from "@/lib/hospital";
 
 interface HmoAuth {
   id: string;
@@ -121,16 +121,20 @@ export default function InvoicePage() {
       setPayError("Enter a valid amount");
       return;
     }
+    if (CLOUD && ["POS","BANK_TRANSFER"].includes(payMethod) && !payRef.trim()) {
+      setPayError("Enter the reference from a payment already verified outside the EMR.");
+      return;
+    }
     if (payingRef.current) return;
     payingRef.current = true;
     setProcessing(true);
     setPayError("");
     setTransferData(null);
     try {
-      if (payMethod === "POS") {
+      if (!CLOUD && payMethod === "POS") {
         await api.post("/payments/moniepoint-pos", { invoiceId: id, amount: parseFloat(payAmount) });
         toast("Payment request pushed to Moniepoint POS Terminal. Waiting for card insert...");
-      } else if (payMethod === "BANK_TRANSFER") {
+      } else if (!CLOUD && payMethod === "BANK_TRANSFER") {
         const res = await api.post("/payments/moniepoint-transfer", { invoiceId: id, amount: parseFloat(payAmount) });
         setTransferData({
           bankName: res.data.bankName,
@@ -549,8 +553,8 @@ export default function InvoicePage() {
                     <label className="form-label">Payment Method</label>
                     <SearchableSelect className="form-control" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
                       <option value="CASH">Cash</option>
-                      <option value="BANK_TRANSFER">Bank Transfer</option>
-                      <option value="POS">POS / ATM Card</option>
+                      <option value="BANK_TRANSFER">{CLOUD ? "Bank transfer (received)" : "Bank Transfer"}</option>
+                      <option value="POS">{CLOUD ? "External POS (received)" : "POS / ATM Card"}</option>
                       {inv.patient.familyProfile && !isPendingFamily && (
                         <option value="FAMILY_ACCOUNT">
                           Family Account ({inv.patient.familyProfile.familyName} - Bal: ₦{Number(inv.patient.familyProfile.accountBalance || 0).toLocaleString()})
@@ -563,10 +567,10 @@ export default function InvoicePage() {
                       )}
                     </SearchableSelect>
                   </div>
-                  {payMethod !== "CASH" && payMethod !== "POS" && payMethod !== "BANK_TRANSFER" && (
+                  {(CLOUD ? ["POS", "BANK_TRANSFER"].includes(payMethod) : payMethod !== "CASH" && payMethod !== "POS" && payMethod !== "BANK_TRANSFER") && (
                     <div style={{ marginBottom: 14 }}>
                       <label className="form-label">Reference / Transaction ID</label>
-                      <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." />
+                      <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." required={CLOUD && ["POS","BANK_TRANSFER"].includes(payMethod)} />
                     </div>
                   )}
                   {overpay && (
@@ -577,14 +581,14 @@ export default function InvoicePage() {
                       </button>{" "}
                       on this invoice.{" "}
                       {isOutOfPocket ? (
-                        <>If the patient is paying extra in advance, put it in their wallet with <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a>.</>
+                        <>{CLOUD ? <>If one verified payment includes an advance, use <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a> to record the full amount once, then return here and select Patient Wallet for the invoice balance. Do not reuse the external reference.</> : <>If the patient is paying extra in advance, put it in their wallet with <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a>.</>}</>
                       ) : inv.patient.familyProfile ? (
                         <>If the patient is paying extra in advance, deposit it into their family account.</>
                       ) : null}
                     </div>
                   )}
                   <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || overpay || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
-                    {processing ? "Processing..." : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
+                    {processing ? "Processing..." : CLOUD && ["POS","BANK_TRANSFER"].includes(payMethod) ? "Record verified payment" : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
                   </button>
                 </form>
 
@@ -597,6 +601,7 @@ export default function InvoicePage() {
                     <div style={{ fontSize: "0.75rem", color: "var(--green-400)", marginTop: 12, fontWeight: 600 }}>⏳ Awaiting automatic bank confirmation...</div>
                   </div>
                 )}
+                {!CLOUD && <>
                 <hr style={{ border: "none", borderTop: "1px solid var(--border-color)", margin: "16px 0" }} />
                 <button type="button" className="btn btn-secondary" style={{ width: "100%", justifyContent: "center", marginBottom: 12 }} onClick={handleMoniepointLink}>
                   🔗 Generate Moniepoint Payment Link
@@ -604,6 +609,7 @@ export default function InvoicePage() {
                 <button type="button" className="btn btn-primary" style={{ width: "100%", justifyContent: "center", background: "var(--green-600)", borderColor: "var(--green-500)" }} onClick={handleWhatsAppLink} disabled={sendingWhatsapp}>
                   {sendingWhatsapp ? "Sending..." : "💬 Send Payment Link via WhatsApp"}
                 </button>
+                </>}
               </div>
             ) : isPaid ? (
               <div className="glass animate-fade-up" style={{ padding: 24, textAlign: "center" }}>

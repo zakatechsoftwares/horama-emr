@@ -14,6 +14,8 @@ import { authenticate, authorize, type AuthRequest } from "./middleware/authMidd
 import { UserRole } from "@emr/shared";
 import cloudAdminRecovery from "./controllers/cloudAdminRecovery";
 import cloudAdminSetupRoutes from "./controllers/cloudAdminSetupController";
+import cloudMerchantRoutes from "./controllers/cloudMerchantController";
+import cloudMerchantWebhookRoutes from "./controllers/cloudMerchantWebhookController";
 import cron from "node-cron";
 
 // Routes
@@ -97,7 +99,31 @@ app.use(cors({
   origin: getCorsOrigin(),
   credentials: true,
 }));
+// Dedicated Paystack TEST service for the fictional EMR Cloud staging hospital.
+if(process.env.RAILWAY_SERVICE_ID==="5d6502df-281d-489d-b7df-7694a252d3c1"){
+  const started=Date.now();
+  app.get("/pilot-edge-check",(req,res)=>{
+    res.set("Cache-Control","no-store");
+    if(Date.now()-started>30*60*1000)return res.sendStatus(404);
+    const ip=req.get("x-real-ip")||"";
+    if(!require("node:net").isIP(ip))return res.sendStatus(400);
+    return res.json({digest:require("node:crypto").createHash("sha256").update(ip).digest("hex")});
+  });
+  // Browser requests come from EMR Cloud. Paystack sends server-to-server notifications.
+  app.use("/api",(req,res,next)=>{
+    if(req.get("origin") && req.get("origin")!==process.env.CORS_ORIGIN &&
+       !req.path.startsWith("/cloud/merchant-webhooks/"))return res.sendStatus(403);
+    if(/^\/cloud\/(admin-setup|administration|hospital\/payment)(\/|$)/i.test(req.path))return res.sendStatus(403);
+    next();
+  });
+}
 app.use("/api", cloudFilePolicy);
+// Dedicated raw notification route precedes JSON parsing and generic tenant middleware.
+// It accepts only signed fictional test events and selects hospital by verified endpoint routing.
+if (cloudMode && process.env.CLOUD_MANUAL_PILOT==="on") {
+  app.use(["/api/cloud/merchant-webhooks","/api/cloud/merchant-connections","/api/payments/pilot-checkout","/api/payments/pilot-finance"], (_req,res)=>{res.sendStatus(404);});
+}
+if (cloudMode) app.use("/api/cloud/merchant-webhooks", cloudMerchantWebhookRoutes);
 // Cloud stores no files, so requests stay small; Enterprise keeps its 50 MB limit for inline uploads.
 const bodyLimit = cloudMode ? "5mb" : "50mb";
 app.use(express.json({
@@ -142,6 +168,7 @@ import { startVolusonDicomServer } from "./services/volusonDicomService";
 if (cloudMode) {
   app.use("/api/cloud/admin-setup", cloudAdminRecovery);
   app.use("/api/cloud/admin-setup", cloudAdminSetupRoutes);
+  app.use("/api/cloud/merchant-connections", cloudMerchantRoutes);
   // A hospital's own sign-in link (…/h/<code>) shows the hospital's name before anyone signs in.
   app.get("/api/cloud/hospital", async (req, res, next) => {
     try {
@@ -325,3 +352,4 @@ verifyTenantConnections().then(() => server.listen(Number(PORT), "0.0.0.0", () =
 });
 
 export default app;
+
