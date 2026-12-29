@@ -1,4 +1,5 @@
 "use client";
+import { FactorField } from "./FactorField";
 import { CloudMerchantWebhookSettings } from "./CloudMerchantWebhookSettings";
 import { CloudMerchantSandbox } from "./CloudMerchantSandbox";
 import { useState, useRef, type FormEvent } from "react";
@@ -97,7 +98,7 @@ export function CloudMerchantConnections() {
         </>}
         <label className="form-label" htmlFor="merchant-confirm-password">Your Zakatech administrator password (not your bank password)</label>
         <input id="merchant-confirm-password" name="password" type="password" autoComplete="current-password" className="form-control" required maxLength={128}/>
-      <label>Authenticator code <input className="form-control" name="factor" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required/></label>
+      <FactorField/>
         <div style={{display:"flex",gap:8,marginTop:12}}>
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy?"Working…":operation==="verify"?"Verify and save test connection":"Confirm disconnect"}</button>
           <button className="btn btn-secondary" type="button" disabled={busy} onClick={()=>setSelected(null)}>Cancel</button>
@@ -147,7 +148,7 @@ function MerchantEnrollment(){
   return <section style={{padding:16,border:"1px solid var(--border-color)",borderRadius:12}}>
     <strong>Payment authenticator</strong>
     {state.isLoading?<p>Checking enrollment…</p>:state.isError?<p>Enrollment unavailable.</p>:
-      state.data==="ACTIVE"?<p>Active for this hospital. Use a fresh code for each change.</p>:
+      state.data==="ACTIVE"?<p>Authenticator app active. Use a fresh code for each change, or ask for an email code.</p>:
       state.data==="PENDING"?<form onSubmit={activate}>
         <p>Enter the 6-digit code from your authenticator app to switch it on.</p>
         <label>Administrator password<input className="form-control" name="password" type="password" autoComplete="current-password" required maxLength={128}/></label>
@@ -159,7 +160,7 @@ function MerchantEnrollment(){
         <p>Or type this key: <code style={{userSelect:"all"}}>{issued.secret}</code></p>
         <button className="btn btn-primary" type="button" onClick={()=>{setIssued(null);void state.refetch();}}>I have added it</button>
       </div>:<form onSubmit={start}>
-        <p>Set up your payment authenticator. You will scan a code with an authenticator app on your phone.</p>
+        <p>Optional. You can confirm payment changes with a code sent to your email, or set up an authenticator app on your phone for stronger protection.</p>
         <label>Administrator password<input className="form-control" name="password" type="password" autoComplete="current-password" required maxLength={128}/></label>
         <button className="btn btn-primary" disabled={pending}>Set up authenticator</button>
       </form>}
@@ -190,7 +191,7 @@ function ReturnApprovals(){
       <p>Requested by {row.requester} · Receipt {row.receipt_no} · Transaction {row.transaction_id} · Refund {row.refund_id}</p>
       <p>{row.resolution==="CANCELLED"?"Late payment after cancellation. Record credit only.":"Approval reverses the test payment and reopens the bill."}</p>
       <label>Current password<input required type="password" name="password" autoComplete="off"/></label>
-      <label>Authenticator code<input required name="factor" pattern="[0-9]{6}" autoComplete="off"/></label>
+      <FactorField/>
       <button disabled={busy} value="approve">Verify and approve</button>
       <button disabled={busy} value="reject">Reject request</button>
     </form>)}

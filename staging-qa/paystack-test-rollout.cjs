@@ -12,7 +12,7 @@ const FILES=["126_horama_merchant_connections","127_horama_merchant_sandbox_chec
  "130_horama_external_disbursements","131_horama_payment_security","139_horama_sandbox_events","140_horama_merchant_factor",
  "141_horama_pilot_orders","142_horama_pilot_finance","143_horama_merchant_enrollment","144_horama_pilot_recovery",
  "145_horama_pilot_receipt_policy","147_merchant_webhook_limits","148_pilot_resolution","146_pilot_posting_hold",
- "149_pilot_payment_source","150_merchant_keys","151_pilot_returns","152_horama_paystack_test_hospitals","153_merchant_first_factor"];
+ "149_pilot_payment_source","150_merchant_keys","151_pilot_returns","152_horama_paystack_test_hospitals","153_merchant_first_factor","154_merchant_email_codes"];
 const base={PATH:env.PATH,PGHOST:"postgres-n8lf.railway.internal",PGPORT:"5432",PGUSER:"postgres",PGPASSWORD:env.DB_PASS,PGSSLMODE:"require",PGCONNECT_TIMEOUT:"10",
  PGOPTIONS:"-c lock_timeout=5000 -c statement_timeout=300000"};
 function run(cmd,args,input){

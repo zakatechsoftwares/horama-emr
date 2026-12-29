@@ -1,5 +1,6 @@
 import {automaticPilot,paystackTestHere,pilotScope} from "../services/cloudPilotScope";
-import { consumeMerchantCode,enrollmentState,activeBinding,issueFirstFactor } from "../services/cloudMerchantMfa";
+import { consumeMerchantCode,consumeEmailCode,enrollmentState,activeBinding,issueEmailCode,issueFirstFactor } from "../services/cloudMerchantMfa";
+import { cloudEmailConfigured, sendCloudEmail } from "../services/cloudEmail";
 import { Router, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
 import { UserRole } from "@emr/shared";
@@ -41,6 +42,7 @@ async function requireActiveMerchantAdmin(tx:Prisma.TransactionClient,id:string)
   if(!staff?.active||!["ADMIN","PROPRIETOR"].includes(staff.role))throw new Error("Merchant administrator access changed");
   return staff;
 }
+const EMAIL="email-code";
 async function reauthenticate(req: AuthRequest, res: Response, activate=false) {
   const hospitalId=currentHospital()!,id=req.user!.id;
   const reservation=await confirmPassword(req,res);
@@ -49,14 +51,17 @@ async function reauthenticate(req: AuthRequest, res: Response, activate=false) {
     const current=await requireActiveMerchantAdmin(tx,id);
     if(current.passwordHash!==reservation.staff.passwordHash||current.role!==reservation.staff.role)return false;
     if(await consumeMerchantCode(tx,hospitalId,id,req.body?.factor,activate))return activeBinding(tx,hospitalId,id);
+    // An emailed code confirms changes too, but never switches on an authenticator.
+    if(!activate&&await consumeEmailCode(tx,hospitalId,id,req.body?.factor))return EMAIL;
   });
   if(!binding){
-    res.status(403).json({error:"A fresh administrator authenticator code is required. Contact the owner for enrollment."});return false;
+    res.status(403).json({error:"Enter a fresh code from your authenticator app or your email."});return false;
   }
   // Hold a fresh row lock at commit and invalidate confirmation after a reset or role change.
   return async (tx:Prisma.TransactionClient)=>{
     const current=await requireActiveMerchantAdmin(tx,id);
-    if(current.passwordHash!==reservation.staff.passwordHash||current.role!==reservation.staff.role||await activeBinding(tx,hospitalId,id)!==binding)
+    if(current.passwordHash!==reservation.staff.passwordHash||current.role!==reservation.staff.role||
+       (binding!==EMAIL&&await activeBinding(tx,hospitalId,id)!==binding))
       throw new Error("Administrator authorization changed");
   };
 }
@@ -116,6 +121,28 @@ router.get("/enrollment",async(req:AuthRequest,res)=>{
     const state=await prisma.$transaction(tx=>enrollmentState(tx,currentHospital()!,req.user!.id));
     return res.json({state});
   }catch{return res.sendStatus(503);}
+});
+// Email the administrator a one-time code, as an alternative to the authenticator app.
+router.post("/email-code",async(req:AuthRequest,res)=>{
+  res.set("Cache-Control","no-store");
+  try{
+    if(!cloudEmailConfigured())return res.status(503).json({error:"Email is not set up for this service. Use your authenticator app."});
+    const reservation=await confirmPassword(req,res);
+    if(!reservation)return;
+    const issued=await prisma.$transaction(async tx=>{
+      const current=await requireActiveMerchantAdmin(tx,req.user!.id);
+      if(current.passwordHash!==reservation.staff.passwordHash)return null;
+      const [u]=await tx.$queryRaw<{email:string}[]>`SELECT email FROM cloud_emr.users WHERE id=${req.user!.id}`;
+      const code=u?.email?await issueEmailCode(tx,currentHospital()!,req.user!.id):null;
+      return code&&{code,email:u.email};
+    });
+    if(!issued)return res.status(429).json({error:"A code was sent less than a minute ago. Check your email, or wait a minute."});
+    await sendCloudEmail(issued.email,"Your Zakatech EMR payment settings code",
+      `Your code is ${issued.code}\n\nUse it within 10 minutes to confirm a change to your hospital's payment settings. It works once.\n\nIf you did not ask for this, change your Zakatech EMR password now and tell Zakatech.`,
+      "merchant-email-code:"+currentHospital()+":"+req.user!.id+":"+Date.now());
+    const [name,domain]=issued.email.split("@");
+    return res.json({sentTo:name.slice(0,1)+"***@"+domain,minutes:10});
+  }catch{return res.status(503).json({error:"Could not send the code. Try again, or use your authenticator app."});}
 });
 // First-time authenticator set-up on staging and CI. Replacing or removing one stays with the owner.
 router.post("/enrollment/start",async(req:AuthRequest,res)=>{

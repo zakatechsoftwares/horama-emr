@@ -1,4 +1,5 @@
 "use client";
+import { FactorField } from "./FactorField";
 import {useRef,useState,type FormEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {api} from "@/lib/api";
@@ -59,7 +60,7 @@ export function CloudMerchantWebhookSettings({enabled,connected}:{enabled:boolea
       </>}
       <label htmlFor="sandbox-webhook-password">Zakatech administrator password</label>
       <input id="sandbox-webhook-password" name="password" type="password" autoComplete="current-password" required maxLength={128} className="form-control"/>
-      <label>Authenticator code <input className="form-control" name="factor" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required/></label>
+      <FactorField/>
       <div style={{display:"flex",gap:8}}>
         <button className="btn btn-primary" disabled={busy} type="submit">{busy?"Working…":selection.revoke?"Confirm revoke":"Save test endpoint"}</button>
         <button className="btn btn-secondary" disabled={busy} type="button" onClick={()=>setSelection(null)}>Cancel</button>
