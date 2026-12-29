@@ -22,6 +22,7 @@ export function CloudMerchantConnections() {
   const [selected,setSelected]=useState<Provider|null>(null);
   const [operation,setOperation]=useState<"verify"|"disconnect">("verify");
   const [message,setMessage]=useState("");
+  const [ok,setOk]=useState(false);
   const [busy,setBusy]=useState(false);
   const inFlight=useRef(false);
   const query=useQuery({
@@ -37,13 +38,16 @@ export function CloudMerchantConnections() {
     inFlight.current=true;setBusy(true);setMessage("");
     try{
       await api.post(endpoint+"/"+selected+"/"+operation,operation==="verify"
-        ? {hospitalCode:hospitalCode(),credential:selected==="MONNIFY"?{apiKey:data.get("monnifyApiKey"),secretKey:data.get("monnifySecretKey"),contractCode:data.get("monnifyContractCode")}:data.get("credential"),reference:data.get("reference"),factor:data.get("factor"),password:data.get("password"),sandboxOnly:data.get("sandbox")==="yes"}
+        ? {hospitalCode:hospitalCode(),credential:selected==="MONNIFY"?{apiKey:data.get("monnifyApiKey"),secretKey:data.get("monnifySecretKey"),contractCode:data.get("monnifyContractCode")}:String(data.get("credential")||"").trim(),reference:data.get("reference"),factor:data.get("factor"),password:data.get("password"),sandboxOnly:data.get("sandbox")==="yes"}
         : {factor:data.get("factor"),password:data.get("password")});
-      setMessage(operation==="verify"?"Sandbox connection verified. No live payments have been enabled.":"Connection removed. Revoke the key in your provider dashboard too.");
+      setOk(true);
+      setMessage(operation==="verify"?"Connected. Paystack accepted your Test Secret Key. Next, copy the webhook URL below into Paystack. No live payments are enabled.":"Connection removed. Revoke the key in your provider dashboard too.");
       setSelected(null);
       void query.refetch();
     }catch(e:any){
-      setMessage(e?.response?.data?.error||"Connection setup failed. No payment was recorded.");
+      setOk(false);
+      const reason=e?.response?.data?.error||(e?.response?"The server could not finish the connection (error "+e.response.status+").":"No answer from the server. Check your internet connection.");
+      setMessage("Not connected. "+reason+" Codes work only once, so get a new code before trying again.");
     }finally{
       form.reset();inFlight.current=false;setBusy(false);
     }
@@ -71,7 +75,7 @@ export function CloudMerchantConnections() {
           <p style={{color:"var(--text-muted)"}}>{c.guide} Test only. Collection-only access has not been proven.</p>
           <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
             <a href={c.dashboard} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">Open provider</a>
-            <button type="button" className="btn btn-primary btn-sm" disabled={!query.data?.sandboxEnabled||busy} onClick={()=>{setSelected(c.provider);setOperation("verify");setMessage("");}}>{connected?"Replace test credential":"Test connection"}</button>
+            <button type="button" className="btn btn-primary btn-sm" disabled={!query.data?.sandboxEnabled||busy} onClick={()=>{setSelected(c.provider);setOperation("verify");setMessage("");setOk(false);}}>{connected?"Replace test credential":"Test connection"}</button>
             {connected&&<button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>{setSelected(c.provider);setOperation("disconnect");setMessage("");}}>Disconnect</button>}
           </div>
         </section>;
@@ -103,8 +107,10 @@ export function CloudMerchantConnections() {
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy?"Working…":operation==="verify"?"Verify and save test connection":"Confirm disconnect"}</button>
           <button className="btn btn-secondary" type="button" disabled={busy} onClick={()=>setSelected(null)}>Cancel</button>
         </div>
+        {busy&&<p role="status" style={{marginTop:12}}>Checking your key with Paystack…</p>}
       </form>}
-      {message&&<p role="status">{message}</p>}
+      {message&&<div role={ok?"status":"alert"} style={{marginTop:12,padding:12,borderRadius:8,fontWeight:500,
+        border:"1px solid "+(ok?"#16a34a":"#dc2626"),background:ok?"rgba(22,163,74,0.08)":"rgba(220,38,38,0.08)",color:ok?"#166534":"#991b1b"}}>{message}</div>}
       {query.data&&<CloudMerchantWebhookSettings key={query.data.providers.find(p=>p.provider==="PAYSTACK")?.verifiedAt||"none"} enabled={query.data.webhookEnabled} connected={query.data.providers.filter(p=>p.verifiedAt).map(p=>p.provider)}/>}
       {query.data?.checkoutEnabled&&<ReturnApprovals/>}
     </div>

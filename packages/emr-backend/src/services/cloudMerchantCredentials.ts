@@ -61,7 +61,7 @@ export function decryptMerchantSecret(key:Buffer,hospital:string,subject:string,
 }
 
 export class MerchantConnectionError extends Error {}
-function reject(): never { throw new MerchantConnectionError("Sandbox connection could not be verified. Check the test credentials, permissions and reference with your provider."); }
+function reject(reason?:string): never { if(reason)throw new MerchantConnectionError(reason); throw new MerchantConnectionError("Sandbox connection could not be verified. Check the test credentials, permissions and reference with your provider."); }
 type MonnifyCredentials = {apiKey: string; secretKey: string; contractCode: string};
 function monnifyCredentials(value: unknown): MonnifyCredentials {
   if (typeof value !== "object" || !value || Array.isArray(value)) reject();
@@ -104,7 +104,17 @@ async function proveMonnifySandbox(credential: unknown, reference: unknown, requ
     return {verified:true as const,environment:"SANDBOX" as const};
   }catch{reject();}
 }
+/** Plain reasons for a Paystack TEST key that cannot be right. Never echoes the key. */
+export function paystackKeyShape(credential:unknown){
+  if(typeof credential!=="string"||!credential)reject("Enter the Paystack Test Secret Key.");
+  if(/\s/.test(credential))reject("The key contains a space or line break. Copy it again without extra spaces.");
+  if(credential.startsWith("pk_"))reject("That is the Public Key. Use the Test Secret Key, which starts with sk_test_.");
+  if(credential.startsWith("sk_live_"))reject("That is a Live Secret Key. Only the Test Secret Key (sk_test_…) is allowed here.");
+  if(!credential.startsWith("sk_test_"))reject("This is not a Paystack Test Secret Key. It should start with sk_test_.");
+  if(!/^sk_test_[a-zA-Z0-9]{32,128}$/.test(credential))reject("The key looks incomplete. Copy the whole Test Secret Key from Paystack again.");
+}
 export function validateCredential(provider: MerchantProvider, credential: unknown, reference: unknown, auto=false): {credential: string; reference: string} {
+  if (provider === "PAYSTACK" && auto) paystackKeyShape(credential);
   if (typeof credential !== "string" || credential.length > 512 || credential.length < 12 || !/^[A-Za-z0-9_\-.]+$/.test(credential)) reject();
   if (provider === "PAYSTACK" && !(auto
     ? /^sk_test_[a-zA-Z0-9]{32,128}$/.test(credential) : credential.startsWith("rk_"))) reject();
@@ -132,12 +142,21 @@ export async function proveSandboxConnection(provider: MerchantProvider, credent
   let payload: any;
   try {
     const response = await request(url, {method: "GET", headers: {Authorization: "Bearer " + token, Accept: "application/json"}, redirect: "error", signal: AbortSignal.timeout(10000)});
-    if (!response.ok) reject();
+    if (!response.ok) {
+      if (keyOnly && (response.status === 401 || response.status === 403)) reject("Paystack did not accept this key. Check that you copied the current Test Secret Key from Settings → API Keys & Webhooks.");
+      if (keyOnly) reject("Paystack returned an error (" + response.status + "). Try again in a few minutes.");
+      reject();
+    }
     payload = await response.json();
-  } catch { reject(); }
+  } catch (e) {
+    if (e instanceof MerchantConnectionError) throw e;
+    if (keyOnly) reject("Could not reach Paystack. Try again in a few minutes.");
+    reject();
+  }
   if (keyOnly) {
     // Read-only check that the TEST key is accepted; any transaction listed must be from test mode.
-    if (payload?.status !== true || !Array.isArray(payload?.data) || payload.data.some((t: any) => t?.domain !== "test")) reject();
+    if (payload?.status !== true || !Array.isArray(payload?.data)) reject("Paystack gave an unexpected answer. Try again in a few minutes.");
+    if (payload.data.some((t: any) => t?.domain !== "test")) reject("This key lists live transactions. Use a Paystack Test Secret Key.");
   } else if (provider === "PAYSTACK") {
     // The reference must previously have been created using the hospital's own TEST dashboard.
     if (payload?.status !== true || payload?.data?.domain !== "test" || payload.data.reference !== reference || payload.data.status !== "success" || payload.data.currency !== "NGN") reject();
