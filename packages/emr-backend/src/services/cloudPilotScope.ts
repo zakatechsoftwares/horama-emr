@@ -41,7 +41,7 @@ export async function automaticPilot(tx:Prisma.TransactionClient):Promise<boolea
 
 /** Non-throwing check for screens and manual-payment rules. */
 export async function paystackTestHere(tx:Prisma.TransactionClient):Promise<boolean> {
-  return process.env.CLOUD_AUTO_PILOT==="on" && await isolatedPilot(tx);
+  return (process.env.CLOUD_AUTO_PILOT==="on"||process.env.CLOUD_TEST_INVOICE_POSTING==="on") && await isolatedPilot(tx);
 }
 
 /** CI and the isolated pilot use only "CI-" fixture bills. A switched-on staging hospital uses its own fictional bills. */
