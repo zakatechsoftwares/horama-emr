@@ -4,6 +4,12 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 29 Dec 2026, 18:20 WAT — Claude, emailed code for payment settings (Cloud staging)
+
+- **Owner decision:** offer an emailed code as an easier alternative to the authenticator app.
+- **PR #228** (merge `5819280e`), CI all four jobs passed. "Email me a code" next to every payment-settings code box; the code is sent via Resend to the administrator's own email. Migration 154 stores only a hash; 10 minutes, 5 tries, single use, one email a minute, password checked first (shared 10-per-15-minutes quota). The authenticator still works and is still the only way to activate an authenticator.
+- **Database:** rehearsal on a restored copy PASS (copy dropped); 154 installed on staging; init job disarmed. Backup in place from 16:06 UTC (`6e0bf79a…`); manual backup quota is full again.
+
 ## 29 Dec 2026, 17:25 WAT — Claude, Paystack TEST in First Specialist Hospital (Cloud staging)
 
 - **Owner decision:** no pilot hospital or test logins; use First Specialist Hospital on Cloud staging.
