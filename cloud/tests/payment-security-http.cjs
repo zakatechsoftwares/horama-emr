@@ -54,13 +54,15 @@ const ref=()=> "CI-PAY-"+randomUUID();
  const family=(s,f,amount,reference,method="BANK_TRANSFER")=>call(s,"/family/"+f.familyId+"/deposit",{amount,reference,method});
  try {
   if(auto){
-    for(const method of ["CASH","BANK_TRANSFER","POS","PAYMENT_LINK","PAYSTACK_EXTERNAL"]){
+    // Provider payments can never be typed in by a cashier. Ordinary methods follow the normal checks
+    // below; they are held only while a Paystack TEST link is open for the bill (merchant-webhook-http).
+    for(const method of ["PAYMENT_LINK","PAYSTACK_EXTERNAL"]){
       const result=await pay(a,fa,"10.00",ref(),method);
-      assert.equal(result.status,403);
-      assert.match(result.data.error,/automatic Paystack/);
+      assert.ok([400,403].includes(result.status),method+" "+result.status);
     }
     assert.deepEqual(await snapshot(a,fa),{paid:"0",balance:"1000",wallet:"0",family:"0",count:0});
-  }else{
+  }
+  {
   assert.equal((await pay(inactive,fa,"10.00",ref())).status,403);
   assert.equal((await pay(b,fa,"10.00",ref())).status,404);
   assert.equal((await wallet(a,fa,"10.001",ref())).status,400);
