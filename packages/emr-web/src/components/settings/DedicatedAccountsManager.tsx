@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { CLOUD } from "@/lib/hospital";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
@@ -158,14 +159,14 @@ export const DedicatedAccountsManager = () => {
                     placeholder="e.g. 0123456789" 
                     style={{ flex: 1 }}
                   />
-                  <button 
+                  {!CLOUD && <button 
                     type="button" 
                     className="btn btn-secondary btn-sm" 
                     onClick={verifyAccount}
                     disabled={isVerifying || !form.bankName || !form.accountNumber}
                   >
                     {isVerifying ? "..." : "Verify"}
-                  </button>
+                  </button>}
                 </div>
               </div>
               <div style={{ gridColumn: "1 / -1" }}>
@@ -175,8 +176,8 @@ export const DedicatedAccountsManager = () => {
                   required 
                   value={form.accountName} 
                   onChange={e => setForm({...form, accountName: e.target.value})} 
-                  placeholder="e.g. Admin Disbursements (Auto-filled on verify)" 
-                  readOnly 
+                  placeholder={CLOUD ? "Account name verified independently" : "e.g. Admin Disbursements (Auto-filled on verify)"} 
+                  readOnly={!CLOUD} 
                   style={{ background: "rgba(0,0,0,0.03)", color: "var(--text-muted)" }}
                 />
               </div>
@@ -252,3 +253,4 @@ export const DedicatedAccountsManager = () => {
     </div>
   );
 };
+

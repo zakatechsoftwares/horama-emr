@@ -1,5 +1,4 @@
 "use client";
-import { PAYMENT_TEST } from "@/lib/paymentTest";
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -15,7 +14,8 @@ import { UserRole, NotificationType } from "@emr/shared";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { hospitalName } from "@/lib/hospital";
+import { CLOUD, hospitalName } from "@/lib/hospital";
+import { usePaystackTest } from "@/lib/paystackTest";
 
 interface HmoAuth {
   id: string;
@@ -65,6 +65,7 @@ interface Invoice {
 }
 
 export default function InvoicePage() {
+  const paystackTest = usePaystackTest();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const goBack = useGoBack();
@@ -89,6 +90,10 @@ export default function InvoicePage() {
   const [payMethod, setPayMethod] = useState("CASH");
   const [payAmount, setPayAmount] = useState("");
   const [payRef, setPayRef] = useState("");
+  const manual = CLOUD && process.env.NEXT_PUBLIC_CLOUD_PAYMENT_PILOT === "manual";
+  const external = CLOUD && (["POS","BANK_TRANSFER"].includes(payMethod) || (manual && payMethod === "PAYSTACK_EXTERNAL"));
+  const [confirmed, setConfirmed] = useState(false);
+  useEffect(() => setConfirmed(false), [id, payAmount, payMethod, payRef]);
   const [processing, setProcessing] = useState(false);
   const [payError, setPayError] = useState("");
   
@@ -126,16 +131,20 @@ export default function InvoicePage() {
       setPayError("Enter a valid amount");
       return;
     }
+    if (external && (!payRef.trim() || (manual && !confirmed))) {
+      setPayError("Enter the reference from a payment already verified outside the EMR.");
+      return;
+    }
     if (payingRef.current) return;
     payingRef.current = true;
     setProcessing(true);
     setPayError("");
     setTransferData(null);
     try {
-      if (payMethod === "POS") {
+      if (!CLOUD && payMethod === "POS") {
         await api.post("/payments/moniepoint-pos", { invoiceId: id, amount: parseFloat(payAmount) });
         toast("Payment request pushed to Moniepoint POS Terminal. Waiting for card insert...");
-      } else if (payMethod === "BANK_TRANSFER") {
+      } else if (!CLOUD && payMethod === "BANK_TRANSFER") {
         const res = await api.post("/payments/moniepoint-transfer", { invoiceId: id, amount: parseFloat(payAmount) });
         setTransferData({
           bankName: res.data.bankName,
@@ -148,6 +157,7 @@ export default function InvoicePage() {
           invoiceId: id,
           amount: parseFloat(payAmount),
           method: payMethod,
+          confirmedReceived: manual && external && confirmed,
           reference: payRef || null,
         });
         setPayAmount("");
@@ -514,7 +524,7 @@ export default function InvoicePage() {
             {isDeferred && !isPaid && !isWaived && !isPendingFamily && (
               <div className="glass animate-fade-up" style={{ padding: 20, borderLeft: "3px solid var(--amber-400)" }}>
                 <div style={{ fontWeight: 700, marginBottom: 8 }}>📂 Deferred Account</div>
-                <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 12 }}>This patient's bill is added to their running account. Collect cash or generate a payment link when they are ready to pay.</div>
+                <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 12 }}>This patient's bill is added to their running account. {CLOUD ? "Collect and record verified payments when they are ready to pay." : "Collect cash or generate a payment link when they are ready to pay."}</div>
                 <div style={{ fontWeight: 700, color: "var(--amber-400)", fontSize: "1.1rem" }}>Balance: {fmt(inv.balanceDue)}</div>
               </div>
             )}
@@ -525,15 +535,15 @@ export default function InvoicePage() {
                 <div style={{ fontWeight: 700, fontSize: "1rem", marginBottom: 20 }}>
                   {inv.isClearedToQueue || inv.isClearedForInpatient ? "Collect Deferred Balance" : "Process Payment"}
                 </div>
-                {PAYMENT_TEST ? (
-                  <PilotCheckout key={inv.id+"-"+inv.balanceDue} invoiceId={inv.id} balance={fmt(inv.balanceDue)} refresh={refreshInvoice}/>
-                ) : <>
+                {manual && <p>TEST only. Use fictional payments. No keys or payment setup needed.</p>}
+                {CLOUD && paystackTest && inv.paymentType==="OUT_OF_POCKET" && !inv.encounter &&
+                  <PilotCheckout key={inv.id+"-"+inv.balanceDue} invoiceId={inv.id} balance={fmt(inv.balanceDue)} refresh={refreshInvoice}/>}
                 {payError && (
                   <div style={{ padding: "10px 14px", background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: "var(--radius-md)", color: "var(--red-400)", marginBottom: 16, fontSize: "0.8rem" }}>
                     ⚠️ {payError}
                   </div>
                 )}
-                <form onSubmit={handlePay}>
+                {<form onSubmit={handlePay}>
                   <div style={{ marginBottom: 14 }}>
                     <label className="form-label">Amount (₦)</label>
                     <input
@@ -558,8 +568,9 @@ export default function InvoicePage() {
                     <label className="form-label">Payment Method</label>
                     <SearchableSelect className="form-control" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
                       <option value="CASH">Cash</option>
-                      <option value="BANK_TRANSFER">Bank Transfer</option>
-                      <option value="POS">POS / ATM Card</option>
+                      <option value="BANK_TRANSFER">{CLOUD ? "Bank transfer (received)" : "Bank Transfer"}</option>
+                      {manual && <option value="PAYSTACK_EXTERNAL">Paystack link (received)</option>}
+                      <option value="POS">{CLOUD ? "External POS (received)" : "POS / ATM Card"}</option>
                       {inv.patient.familyProfile && !isPendingFamily && (
                         <option value="FAMILY_ACCOUNT">
                           Family Account ({inv.patient.familyProfile.familyName} - Bal: ₦{Number(inv.patient.familyProfile.accountBalance || 0).toLocaleString()})
@@ -572,10 +583,13 @@ export default function InvoicePage() {
                       )}
                     </SearchableSelect>
                   </div>
-                  {payMethod !== "CASH" && payMethod !== "POS" && payMethod !== "BANK_TRANSFER" && (
+                  {(CLOUD ? external : payMethod !== "CASH" && payMethod !== "POS" && payMethod !== "BANK_TRANSFER") && (
                     <div style={{ marginBottom: 14 }}>
                       <label className="form-label">Reference / Transaction ID</label>
-                      <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." />
+                      <input className="form-control" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transaction reference..." required={external} />
+                      {manual && <label style={{display:"block",marginTop:12}}>
+                        <input type="checkbox" required checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} /> I checked the amount, reference and successful status in the hospital’s TEST records. A patient screenshot alone is insufficient.
+                      </label>}
                     </div>
                   )}
                   {overpay && (
@@ -586,16 +600,16 @@ export default function InvoicePage() {
                       </button>{" "}
                       on this invoice.{" "}
                       {isOutOfPocket ? (
-                        <>If the patient is paying extra in advance, put it in their wallet with <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a>.</>
+                        <>{CLOUD ? <>If one verified payment includes an advance, use <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a> to record the full amount once, then return here and select Patient Wallet for the invoice balance. Do not reuse the external reference.</> : <>If the patient is paying extra in advance, put it in their wallet with <a href={walletHref} style={{ color: "var(--teal-400)", fontWeight: 600 }}>Deposit to wallet</a>.</>}</>
                       ) : inv.patient.familyProfile ? (
                         <>If the patient is paying extra in advance, deposit it into their family account.</>
                       ) : null}
                     </div>
                   )}
-                  <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || overpay || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
-                    {processing ? "Processing..." : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
+                  <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || (manual && external && !confirmed) || overpay || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
+                    {processing ? "Processing..." : external ? "Record verified payment" : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
                   </button>
-                </form>
+                </form>}
 
                 {transferData && (
                   <div style={{ marginTop: 16, padding: 16, background: "rgba(26,94,140,0.1)", border: "1px dashed var(--teal-400)", borderRadius: "var(--radius-md)" }}>
@@ -606,14 +620,14 @@ export default function InvoicePage() {
                     <div style={{ fontSize: "0.75rem", color: "var(--green-400)", marginTop: 12, fontWeight: 600 }}>⏳ Awaiting automatic bank confirmation...</div>
                   </div>
                 )}
+                {!CLOUD && <>
                 <hr style={{ border: "none", borderTop: "1px solid var(--border-color)", margin: "16px 0" }} />
                 <button type="button" className="btn btn-secondary" style={{ width: "100%", justifyContent: "center", marginBottom: 12 }} onClick={handleMoniepointLink}>
                   🔗 Generate Moniepoint Payment Link
                 </button>
                 <button type="button" className="btn btn-primary" style={{ width: "100%", justifyContent: "center", background: "var(--green-600)", borderColor: "var(--green-500)" }} onClick={handleWhatsAppLink} disabled={sendingWhatsapp}>
                   {sendingWhatsapp ? "Sending..." : "💬 Send Payment Link via WhatsApp"}
-                </button>
-                </>}
+                </button></>}
               </div>
             ) : isPaid ? (
               <div className="glass animate-fade-up" style={{ padding: 24, textAlign: "center" }}>
@@ -761,6 +775,8 @@ export default function InvoicePage() {
     </>
   );
 }
+
+
 function PilotCheckout({invoiceId,balance,refresh}:{invoiceId:string;balance:string;refresh:()=>void}){
   const provider="PAYSTACK";
   const [url,setUrl]=useState("");

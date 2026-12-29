@@ -1,5 +1,11 @@
+import pilotFinance from "./cloudPilotFinance";
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
+import { cloudMode } from "../lib/tenant";
+import type { Payment } from "@prisma/client";
+import { CollectionError } from "../services/cloudCollection";
+import { paystackTestHere } from "../services/cloudPilotScope";
+import { recordCloudInvoiceCollection, type CashierInvoice } from "../services/cloudInvoiceCollection";
 import crypto from "crypto";
 import {
   authenticate,
@@ -32,6 +38,12 @@ import {
 const paymentsInFlight = new Set<string>();
 
 const router = Router();
+// These legacy routes share an Enterprise merchant and include a manual "mark paid" bypass.
+// No patient-payment request on Cloud can reach that merchant, even if environment keys exist.
+router.use((req,res,next)=>{
+  if (cloudMode && /moniepoint|whatsapp-link/i.test(req.path)) return res.status(403).json({error:"Legacy integrated payments are disabled on Cloud. Verify payment outside the EMR and record it manually."});
+  next();
+});
 
 // Handle both GET and POST for the webhook (Monnify sends a ping when saving the URL)
 router.all("/moniepoint-webhook", async (req, res) => {
@@ -275,12 +287,62 @@ router.all("/moniepoint-webhook", async (req, res) => {
 });
 
 router.use(authenticate);
+// Whether Zakatech has switched Paystack TEST on for this hospital (screens only; every route checks again).
+if(cloudMode)router.get("/paystack-test",async(_req,res)=>{
+  try{res.set("Cache-Control","no-store");res.json({enabled:await prisma.$transaction(tx=>paystackTestHere(tx))});}
+  catch{res.json({enabled:false});}
+});
+if(cloudMode)router.use("/pilot-finance",async(_req,res,next)=>{
+  try{if(await prisma.$transaction(tx=>paystackTestHere(tx)))return next();}catch{}
+  res.sendStatus(404);
+},pilotFinance);
+if(cloudMode)router.post("/pilot-checkout",authorize(UserRole.CASHIER),async(req:AuthRequest,res:Response)=>{
+  res.set("Cache-Control","no-store");
+  const {invoiceId,provider,sandboxOnly}=req.body||{};
+  if(sandboxOnly!==true||typeof invoiceId!=="string"||!invoiceId||invoiceId.length>100)
+    return res.status(400).json({error:"Select a fictional invoice"});
+  try{
+    const {cashierCheckout}=await import("../services/cloudCashierCheckout");
+    return res.json({url:await cashierCheckout(req.user!.id,invoiceId,provider),environment:"SANDBOX"});
+  }catch(error){
+    if(error instanceof CollectionError)return res.status(error.status).json({error:error.message});
+    return res.status(503).json({error:"Unable to confirm test checkout. Review history before retrying."});
+  }
+});
 
 // POST /api/payments
 router.post(
   "/",
   authorize(UserRole.CASHIER),
   async (req: AuthRequest, res: Response) => {
+    if(cloudMode){
+      let result;
+      // While a Paystack TEST link is open for this bill, wait for it instead of collecting again.
+      if(process.env.CLOUD_AUTO_PILOT==="on"&&typeof req.body?.invoiceId==="string"){
+        let open=true;
+        try{open=await prisma.$transaction(async tx=>await paystackTestHere(tx)&&(await tx.$queryRaw<{n:number}[]>`SELECT count(*)::int AS n
+          FROM cloud_core.horama_pilot_orders WHERE hospital_id=cloud_core.context_hospital() AND invoice_id=${req.body.invoiceId}
+          AND payment_id IS NULL AND expected_balance IS NOT NULL AND resolution IS NULL`)[0].n>0);}
+        catch{return res.status(503).json({error:"Unable to check online payments for this bill. Try again."});}
+        if(open)return res.status(409).json({error:"A Paystack TEST payment link is open for this bill. Wait for it, or cancel it in Test reconciliation."});
+      }
+      try{result=await recordCloudInvoiceCollection(req.body||{},req.user!.id);}
+      catch(err){
+        if(err instanceof CollectionError)return res.status(err.status).json({error:err.message});
+        return res.status(503).json({error:"Unable to confirm payment recording. Check invoice and receipt history before retrying."});
+      }
+      try {
+        // Only committed financial records can advance clinical queues. This preserves the
+        // existing clinical workflow separately from the atomic Cloud collection transaction.
+        if(result.lowBalanceMessage)await notifyRoles([UserRole.ADMIN,UserRole.PROPRIETOR],NotificationType.GENERAL,
+          "Low Family Account Balance",result.lowBalanceMessage,{familyProfileId:result.invoice.patient.familyProfileId});
+        await finishCashierPayment(result.invoice,result.payment,result.receiptNo,result.newBalance,result.newPaidAmount,result.amount,res,result.fullyPaid);
+      }catch{
+        return res.status(201).json({payment:result.payment,receiptNo:result.receiptNo,followUpRequired:true,
+          message:"The payment is recorded; refresh the invoice and review pending clinical clearance before retrying."});
+      }
+      return;
+    }
     const lockKey = typeof req.body?.invoiceId === "string" ? req.body.invoiceId : null;
     if (lockKey && paymentsInFlight.has(lockKey)) {
       return res.status(409).json({ error: "A payment for this invoice is already being recorded. Wait for it to finish, then check the invoice before trying again." });
@@ -303,6 +365,12 @@ async function recordCashierPayment(req: AuthRequest, res: Response) {
         .json({ error: "invoiceId, amount, and method are required" });
     }
     
+    if (cloudMode && method === "PAYMENT_LINK") {
+      return res.status(400).json({error:"Automatic payment links are not enabled for this hospital"});
+    }
+    if (cloudMode && ["POS","BANK_TRANSFER"].includes(method) && (typeof reference !== "string" || !reference.trim() || reference.length>128)) {
+      return res.status(400).json({error:"Enter the independently verified external transaction reference"});
+    }
     if (method === "CASH" && (!reference || !reference.trim())) {
       reference = `CASH-${Date.now()}`;
     }
@@ -482,8 +550,12 @@ async function recordCashierPayment(req: AuthRequest, res: Response) {
       });
     }
 
+    return finishCashierPayment(invoice,payment,receiptNo,newBalance,newPaidAmount,amount,res);
+}
+async function finishCashierPayment(invoice:CashierInvoice,payment:Payment,receiptNo:string,newBalance:number,newPaidAmount:number,amount:string,res:Response,fullyPaidOverride?:boolean){
+    const invoiceId=invoice.id;
     // Check if this payment completes the invoice or fulfills an approved part-payment
-    const isFullyPaid = newBalance <= 0;
+    const isFullyPaid = fullyPaidOverride ?? newBalance <= 0;
     const approvedPartPayment = invoice.partPaymentRequest?.status === "APPROVED" ? invoice.partPaymentRequest : null;
     const isPartPaymentFulfilled = approvedPartPayment && newPaidAmount >= Number(approvedPartPayment.amountNow);
 
@@ -503,10 +575,10 @@ async function recordCashierPayment(req: AuthRequest, res: Response) {
       try {
         await (prisma as any).medicalReport.updateMany({
           where: {
-            OR: [
+            ...(cloudMode?{billId:invoice.id,paymentStatus:"PENDING_PAYMENT"}:{OR: [
               { billId: invoice.id },
               { patientId: invoice.patientId, paymentStatus: "PENDING_PAYMENT" }
-            ]
+            ]})
           },
           data: { paymentStatus: "PAID", status: "ISSUED" }
         });
@@ -1287,3 +1359,4 @@ router.post(
 );
 
 export default router;
+

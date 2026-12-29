@@ -1,5 +1,6 @@
 import { Router, Response } from "express";
 import prisma from "../lib/prisma";
+import { cloudMode } from "../lib/tenant";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole, NotificationType } from "@emr/shared";
 import { notifyRoles, notifyUser } from "../lib/notify";
@@ -216,6 +217,39 @@ router.patch(
       return res.status(400).json({ error: "Requisition must be REVIEWED by Admin before approval" });
     }
 
+    if (cloudMode) {
+      // Approval is not proof of payment. Reserve a pending expense and link it
+      // atomically; only the separate proprietor attestation can mark it paid.
+      const result = await prisma.$transaction(async tx => {
+        const staff = await tx.user.findUnique({where:{id:req.user!.id},select:{isActive:true,role:true}});
+        if(!staff?.isActive || staff.role!=="PROPRIETOR") return {error:403} as const;
+        const claimed = await tx.purchaseRequisition.updateMany({where:{id:id as string,status:"REVIEWED"},data:{status,reviewNotes}});
+        if(claimed.count!==1) return {error:409} as const;
+        const current = await tx.purchaseRequisition.findUniqueOrThrow({where:{id:id as string},include:{dedicatedAccount:true}});
+        if(status==="APPROVED" && current.estimatedCost && Number(current.estimatedCost)>0 && !current.expenseId) {
+          const expense=await tx.expense.create({data:{
+            amount:current.estimatedCost, category:"SUPPLIES",
+            description:`Requisition: ${current.quantity}x ${current.itemDescription} (${current.department})`,
+            status:"DRAFT", recordedById:req.user!.id,
+            supplierBankCode:current.dedicatedAccount?.bankName, supplierAccountNumber:current.dedicatedAccount?.accountNumber
+          }});
+          await tx.purchaseRequisition.update({where:{id:id as string},data:{expenseId:expense.id}});
+        }
+        const requisition=await tx.purchaseRequisition.findUniqueOrThrow({where:{id:id as string},include:{
+          requestedBy:{select:{firstName:true,lastName:true}},reviewedBy:{select:{firstName:true,lastName:true}}
+        }});
+        return {requisition} as const;
+      });
+      if(!("requisition" in result) || !result.requisition) return res.status(result.error??409).json({error:"Requisition changed or proprietor access was revoked"});
+      if(status==="APPROVED" && result.requisition.expenseId) await notifyRoles(
+        [UserRole.ACCOUNTANT],NotificationType.GENERAL,"New pending expense",
+        "Approved requisition has a pending expense. Pay outside the EMR and record the verified payment.",{requisitionId:existing.id}
+      );
+      await notifyUser(existing.requestedBy.id,NotificationType.GENERAL,`Requisition ${status}`,
+        `Your requisition for ${result.requisition.itemDescription} was ${status.toLowerCase()}.`,{requisitionId:existing.id});
+      return res.json(result.requisition);
+    }
+
     const updated = await prisma.purchaseRequisition.update({
       where: { id: id as string },
       data: {
@@ -329,6 +363,7 @@ router.post(
   "/:id/upload-receipt",
   authorize(UserRole.ADMIN),
   async (req: AuthRequest, res: Response) => {
+    if(cloudMode) return res.status(403).json({error:"Cloud uses text-only records. Record the external payment reference instead."});
     try {
       const { id } = req.params;
       const { base64Data, mimeType, filename } = req.body;
@@ -377,6 +412,7 @@ router.patch(
   "/:id/verify-receipt",
   authorize(UserRole.ACCOUNTANT),
   async (req: AuthRequest, res: Response) => {
+    if(cloudMode) return res.status(403).json({error:"Cloud uses text-only records. Record the external payment reference instead."});
     try {
       const { id } = req.params;
       const { verified, note } = req.body; // verified boolean
@@ -428,3 +464,4 @@ router.patch(
 );
 
 export default router;
+

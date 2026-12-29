@@ -1,6 +1,6 @@
 "use client";
 
-import { PAYMENT_TEST } from "@/lib/paymentTest";
+import { usePaystackTest } from "@/lib/paystackTest";
 import { CloudMerchantConnections } from "./CloudMerchantConnections";
 import { CLOUD } from "@/lib/hospital";
 import { CloudAdministration } from "./CloudAdministration";
@@ -14,6 +14,7 @@ import { ThumbprintSettings } from "./ThumbprintSettings";
 import { Building2, CreditCard, ShieldCheck, Fingerprint } from "lucide-react";
 
 export function TabbedSettingsView({ defaultTab = "profile", hidePermissionsTab = false }: { defaultTab?: string, hidePermissionsTab?: boolean }) {
+  const paystackTest = usePaystackTest();
   const [activeTab, setActiveTab] = useState(defaultTab);
 
   let tabs = [
@@ -43,8 +44,7 @@ export function TabbedSettingsView({ defaultTab = "profile", hidePermissionsTab 
     },
   ];
 
-  if (PAYMENT_TEST) {
-    tabs = tabs.filter(t=>t.id!=="accounts");
+  if (paystackTest) {
     tabs.push({id:"payment-integrations",label:"Payment Integrations",icon:<CreditCard size={18}/>,component:<CloudMerchantConnections/>});
   }
   if (CLOUD && hidePermissionsTab) {

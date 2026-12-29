@@ -1,5 +1,5 @@
 "use client";
-import { PAYMENT_TEST } from "@/lib/paymentTest";
+import { usePaystackTest } from "@/lib/paystackTest";
 import PilotFinance from "@/components/PilotFinance";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -40,6 +40,7 @@ function fmt(n: number) {
 }
 
 export default function AccountantPaymentsPage() {
+  const paystackTest = usePaystackTest();
   const [pilot,setPilot]=useState(false);
   const today = new Date().toISOString().split("T")[0];
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
@@ -73,7 +74,7 @@ export default function AccountantPaymentsPage() {
   const totalAmt = payments.reduce((s, p) => s + Number(p.amount), 0);
 
   const handleApply = () => { setApplied({ from, to, method, patient }); setPage(1); };
-  const showPilot=PAYMENT_TEST;
+  const showPilot=paystackTest;
   if(showPilot&&pilot)return <><TopBar title="Test reconciliation" subtitle="Fictional payments only"/><div className="page-content"><button className="btn btn-secondary" onClick={()=>setPilot(false)}>Back to payments</button><PilotFinance/></div></>;
 
   return (
@@ -197,7 +198,7 @@ export default function AccountantPaymentsPage() {
                         <td style={{ fontSize: "0.82rem" }}>
                           {p.processedBy
                             ? `${p.processedBy.firstName} ${p.processedBy.lastName}`
-                            : <span style={{ color: "var(--text-muted)" }}>{PAYMENT_TEST&&p.method==="PAYMENT_LINK"?"Provider webhook":"System"}</span>}
+                            : <span style={{ color: "var(--text-muted)" }}>{p.method==="PAYMENT_LINK"?"Provider webhook":"System"}</span>}
                         </td>
                         <td>
                           <span style={{

@@ -39,6 +39,7 @@ function signRefresh(user: { id: string; passwordHash: string; role: string }) {
   );
 }
 
+
 // POST /api/auth/login
 router.post("/login", async (req: Request, res: Response) => {
   try {

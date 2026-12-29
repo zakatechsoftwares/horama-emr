@@ -125,3 +125,10 @@ export const prisma: PrismaClient = cloudMode
 if (!cloudMode && process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 
 export default prisma;
+
+export async function allowMerchantWebhook(client:string,endpoint:string){
+  if(!cloudMode||!lookupClient)return false;
+  const [row]=await lookupClient.$queryRaw<{allowed:boolean}[]>`
+    SELECT cloud_core.merchant_webhook_allow(${client},${endpoint}::uuid) AS allowed`;
+  return row?.allowed===true;
+}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { CLOUD } from "@/lib/hospital";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
@@ -174,13 +175,13 @@ export default function AccountantWorkersSettings() {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <button 
+                        {CLOUD ? <span style={{fontSize:"0.8rem",color:"var(--text-muted)"}}>Verify with your bank before paying</span> : <button 
                           className="btn btn-secondary" 
                           onClick={handleVerify}
                           disabled={verifyMutation.isPending || !editForm.bankCode || !editForm.bankAccountNumber}
                         >
                           {verifyMutation.isPending ? "..." : "Verify"}
-                        </button>
+                        </button>}
                         <button className="btn btn-primary" onClick={() => handleSave(w.id)}>Save</button>
                         <button className="btn btn-secondary" onClick={() => {
                           setEditingId(null);
@@ -207,3 +208,4 @@ export default function AccountantWorkersSettings() {
     </div>
   );
 }
+

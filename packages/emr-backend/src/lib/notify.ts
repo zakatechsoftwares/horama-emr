@@ -1,4 +1,5 @@
 import prisma from "./prisma";
+import { cloudMode,currentHospital } from "./tenant";
 import { wsManager } from "./wsManager";
 import { UserRole, NotificationType } from "@emr/shared";
 
@@ -11,7 +12,9 @@ const ROLE_USER_IDS_TTL_MS = 30_000;
 const roleUserIdsCache = new Map<string, { ids: string[]; expiresAt: number }>();
 
 async function getUserIdsForRoles(targetRoles: UserRole[]): Promise<string[]> {
-  const cacheKey = [...targetRoles].sort().join(",");
+  const hospital=cloudMode?currentHospital():null;
+  if(cloudMode&&!hospital)return [];
+  const cacheKey=(hospital?hospital+":":"")+[...targetRoles].sort().join(",");
   const cached = roleUserIdsCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.ids;
 
@@ -167,3 +170,4 @@ export async function notifyVisitStatusRoles(
     }
   }
 }
+

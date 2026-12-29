@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import AdminRecovery from "./AdminRecovery";
-import TestAdminRecovery from "./TestAdminRecovery";
 import { staffSession as Cookies, PAYMENT_TEST, STAGING, TEST_CODE } from "@/lib/paymentTest";
 
 import { useRouter } from "next/navigation";
@@ -222,10 +221,6 @@ export default function LoginPage() {
           )}
         </div>
 
-        {mounted && STAGING && <p style={{textAlign:"center",marginTop:16}}>
-          <a href={PAYMENT_TEST?"/login?regular=1":"/login?hospital="+TEST_CODE} style={{color:"var(--teal-400)"}}>
-            {PAYMENT_TEST?"Return to hospital sign-in":"Paystack TEST hospital"}
-          </a></p>}
         {CLOUD && !(mounted && PAYMENT_TEST) && (
           <p style={{ textAlign: "center", marginTop: 20, fontSize: "0.85rem" }}>
             <a href={hospital ? `/setup-admin?hospital=${encodeURIComponent(hospital.trim().toLowerCase())}` : "/setup-admin"} style={{ color: "var(--teal-400)" }}>
@@ -240,11 +235,7 @@ export default function LoginPage() {
         </p>
       </div>
 
-      {showForgotModal && (PAYMENT_TEST ?
-        <TestAdminRecovery close={() => setShowForgotModal(false)} onDone={() => {
-          setEmail("pilot-admin"); setPassword(""); setError(""); setShowForgotModal(false);
-        }} /> :
-        CLOUD ? <AdminRecovery key={resetToken ? "reset" : "request"} hospital={hospital}
+      {showForgotModal && (CLOUD ? <AdminRecovery key={resetToken ? "reset" : "request"} hospital={hospital}
           name={cloudHospital.name} token={resetToken} initialEmail={email} retry={() => setResetToken("")}
           close={() => { setResetToken(""); setShowForgotModal(false); setPassword(""); setError(""); }} /> :
         <PasswordDialog title="Reset your password" account={cloudHospital.name} close={() => setShowForgotModal(false)}>

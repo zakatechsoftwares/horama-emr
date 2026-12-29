@@ -17,7 +17,7 @@ require.cache[key] = {loaded:true, exports:{__esModule:true, default:{
     return [{period:{status, asOf:"2026-12-15T00:00:00Z",end}}];
   }
 }}};
-const {subscriptionGate,socketAllowed,resetAccessCache} = require("../../packages/emr-backend/dist/lib/subscriptionGate");
+const {subscriptionGate,socketAllowed,merchantWriteAllowed,resetAccessCache} = require("../../packages/emr-backend/dist/lib/subscriptionGate");
 function request(method, path) {
   return runInHospital(id, () => new Promise(resolve => {
     const headers = {};
@@ -32,6 +32,7 @@ const as = (s, date = "2026-12-16T00:00:00Z") => { status = s; end = date; reset
   as("ACTIVE");
   assert.equal(await code("POST","/patients"),200);
   assert.equal(await socketAllowed(id),true);
+  assert.equal(await merchantWriteAllowed(id),true);
   // Remembered for a minute: a second request does not query again.
   const before = calls; await code("GET","/patients"); await code("POST","/billing");
   if (cloud) assert.equal(calls,before);
@@ -48,7 +49,11 @@ const as = (s, date = "2026-12-16T00:00:00Z") => { status = s; end = date; reset
       const result = await request("GET","/patients");
       assert.equal(result.code,200);
       assert.equal(await code("POST","/patients"),inGrace?402:200);
+      assert.equal(await merchantWriteAllowed(id),!inGrace);
       if(inGrace) {
+        assert.equal(await code("POST","/cloud/merchant-connections/sandbox/intents/sample/simulate"),402);
+        assert.equal(await code("POST","/cloud/merchant-connections/PAYSTACK/disconnect"),200);
+        assert.equal(await code("POST","/cloud/merchant-connections/sandbox/webhooks/PAYSTACK/revoke"),200);
         for (const [m,p] of [["PUT","/billing/x"],["PATCH","/users/x"],["DELETE","/wards/x"]]) assert.equal(await code(m,p),402);
         for (const [m,p] of [["POST","/auth/login"],["POST","/auth/change-password"],["POST","/investigations/report-prints"],["GET","/cloud/plan"]]) assert.equal(await code(m,p),200);
         assert.equal(await socketAllowed(id),true);
@@ -90,10 +95,12 @@ const as = (s, date = "2026-12-16T00:00:00Z") => { status = s; end = date; reset
   for (const [m,p] of [["POST","/auth/logout"],["GET","/verify/receipt"],["POST","/cloud/admin-setup"],["GET","/cloud/hospital"]])
     assert.equal(await code(m,p),200);
   assert.equal(await socketAllowed(id),!cloud);
+  assert.equal(await merchantWriteAllowed(id),!cloud);
 
   as("ERROR");
   assert.equal(await code("GET","/patients"),cloud?503:200);
   assert.equal(await socketAllowed(id),!cloud);
+  assert.equal(await merchantWriteAllowed(id),!cloud);
 
   as("ACTIVE");
   assert.equal(await code("POST","/patients"),200);

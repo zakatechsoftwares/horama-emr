@@ -1,5 +1,5 @@
 "use client";
-import { PAYMENT_TEST } from "@/lib/paymentTest";
+import { usePaystackTest } from "@/lib/paystackTest";
 import { useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
@@ -16,6 +16,7 @@ import { installNavHistory, restoreScrollIfReturning } from "@/lib/navHistory";
 if (typeof window !== "undefined") installNavHistory();
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const paystackTest = usePaystackTest();
   const { user, fetchMe } = useAuthStore();
   const { isSidebarOpen } = useUIStore();
   const router = useRouter();
@@ -97,7 +98,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div className={`dashboard-layout ${isSidebarOpen ? "sidebar-open" : ""}`}>
       <Sidebar />
       <div className="main-area">
-        {PAYMENT_TEST && <div style={{padding:"7px 16px",background:"#734209",color:"white",textAlign:"center"}}>Paystack TEST · Fictional patients only · No real money</div>}
+        {paystackTest && <div style={{padding:"7px 16px",background:"#734209",color:"white",textAlign:"center"}}>Paystack TEST payments on · Fictional patients only · No real money</div>}
         <HospitalAccessBanner />
         {children}
       </div>
