@@ -5,6 +5,7 @@ import { SettingsManager } from "./SettingsManager";
 import { DedicatedAccountsManager } from "./DedicatedAccountsManager";
 import { StaffAuthManager } from "./StaffAuthManager";
 import { ThumbprintSettings } from "./ThumbprintSettings";
+import { PaystackTestSettings } from "./PaystackTestSettings";
 import { Building2, CreditCard, ShieldCheck, Fingerprint } from "lucide-react";
 
 export function TabbedSettingsView({ defaultTab = "profile", hidePermissionsTab = false }: { defaultTab?: string, hidePermissionsTab?: boolean }) {
@@ -28,6 +29,12 @@ export function TabbedSettingsView({ defaultTab = "profile", hidePermissionsTab 
       label: "Staff Approvals & Permissions",
       icon: <ShieldCheck size={18} />,
       component: <StaffAuthManager />,
+    },
+    {
+      id: "paystack",
+      label: "Paystack TEST",
+      icon: <CreditCard size={18} />,
+      component: <PaystackTestSettings />,
     },
     {
       id: "thumbprint",
