@@ -897,6 +897,7 @@ model Invoice {
   wardClearanceRequest   WardClearanceRequest?
   debtReminders          DebtReminderLog[]       @relation("invoiceDebtReminders")
 
+  paystackTransactions   PaystackTransaction[]
   @@map("invoices")
 }
 
@@ -3282,4 +3283,33 @@ model EntProcedure {
 
   @@index([patientId, performedAt])
   @@map("ent_procedures")
+}
+
+// Paystack TEST (sample hospital): the encrypted Test Secret Key, one row only.
+model PaystackSettings {
+  id           String   @id @default("default")
+  encryptedKey String
+  keyHint      String
+  verifiedAt   DateTime @default(now())
+  verifiedById String?
+
+  @@map("paystack_settings")
+}
+
+// A Paystack TEST payment link for one bill. PENDING → PAID once, through the webhook or "Check payment".
+model PaystackTransaction {
+  id               String    @id @default(uuid())
+  invoiceId        String
+  reference        String    @unique
+  amount           Decimal   @db.Decimal(12, 2)
+  authorizationUrl String
+  status           String    @default("PENDING")
+  createdById      String?
+  paidAt           DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  invoice          Invoice   @relation(fields: [invoiceId], references: [id])
+
+  @@index([invoiceId])
+  @@map("paystack_transactions")
 }

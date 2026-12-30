@@ -7,6 +7,7 @@ import {
   AuthRequest,
 } from "../middleware/authMiddleware";
 import { generateReceiptNumber } from "../services/numberService";
+import { postProviderInvoicePayment } from "../services/providerInvoicePayment";
 import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { searchWhere } from "../lib/search";
@@ -161,110 +162,10 @@ router.all("/moniepoint-webhook", async (req, res) => {
       }
 
       if (transaction.invoiceId) {
-        const invoice = await prisma.invoice.findUnique({
-          where: { id: transaction.invoiceId },
-          include: { patient: true },
-        });
-        if (invoice) {
-          const receiptNo = await generateReceiptNumber();
-
-          let method = "PAYMENT_LINK";
-          if (transactionRef.includes("-POS-")) method = "POS";
-          if (transactionRef.includes("-DVA-")) method = "BANK_TRANSFER";
-
-          await prisma.payment.create({
-            data: {
-              invoiceId: invoice.id,
-              amount: transaction.amount,
-              method: method as any,
-              receiptNo,
-              reference: transactionRef,
-              notes: `Paid via Moniepoint (${method})`,
-            },
-          });
-
-          if (invoice.paymentType === "INSURANCE") {
-            await recalculateInsuranceInvoice(invoice.id);
-          } else {
-            await creditInvoicePayment(invoice.id, Number(transaction.amount));
-          }
-
-          // Fetch the fully updated invoice to check final balance
-          const updatedInvoice = await prisma.invoice.findUnique({
-            where: { id: invoice.id },
-            include: { partPaymentRequest: true }
-          });
-
-          // Notify Cashier and Proprietor
-          await notifyRoles(
-            [UserRole.CASHIER, UserRole.PROPRIETOR, UserRole.ACCOUNTANT],
-            NotificationType.GENERAL,
-            "Payment Received",
-            `Invoice ${updatedInvoice?.invoiceNo} received ₦${transaction.amount} via ${method}.`,
-            { invoiceId: updatedInvoice?.id }
-          );
-
-          const isFullyPaid = updatedInvoice && Number(updatedInvoice.balanceDue) <= 0;
-          const newPaidAmount = updatedInvoice ? Number(updatedInvoice.paidAmount) : 0;
-          const approvedPartPayment = updatedInvoice?.partPaymentRequest?.status === "APPROVED" ? updatedInvoice.partPaymentRequest : null;
-          const isPartPaymentFulfilled = approvedPartPayment && newPaidAmount >= Number(approvedPartPayment.amountNow);
-
-          if (updatedInvoice && (isFullyPaid || isPartPaymentFulfilled)) {
-            await advanceVisitAfterPayment(updatedInvoice.id);
-
-            if (updatedInvoice.paymentType !== "INSURANCE") {
-              await prisma.invoice.update({
-                where: { id: updatedInvoice.id },
-                data: { isClearedToQueue: true, hasUnclearedAddition: false }
-              });
-            }
-
-            if (updatedInvoice.encounterId) {
-              if (newPaidAmount > 0 || isFullyPaid || isPartPaymentFulfilled) {
-                // Check if this payment completes/deposits an Admission fee
-                const admission = await prisma.admission.findFirst({
-                  where: {
-                    encounterId: updatedInvoice.encounterId,
-                    status: "PENDING_PAYMENT",
-                  },
-                });
-                if (admission) {
-                  await prisma.admission.update({
-                    where: { id: admission.id },
-                    data: { status: "PENDING_BED_ASSIGNMENT" },
-                  });
-                  // Notify nurses
-                  await notifyRoles(
-                    [UserRole.NURSE],
-                    NotificationType.GENERAL,
-                    "New Admission Ready",
-                    `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has made an admission deposit and needs a bed assignment.`,
-                    { admissionId: admission.id }
-                  );
-                }
-              }
-
-              if (updatedInvoice.paymentType !== "INSURANCE") {
-                await broadcastClearedServicesForEncounter(updatedInvoice.encounterId);
-              }
-            } else if (isFullyPaid && updatedInvoice.notes) {
-              // Handle OOP invoices created from HMO rejected items
-              try {
-                const noteData = JSON.parse(updatedInvoice.notes);
-                if (noteData.source === "HMO_REJECTED" && noteData.sourceEncounterId) {
-                  console.log(`[Moniepoint Webhook] OOP invoice ${updatedInvoice.id} from HMO rejection fully paid. Routing items to queues for encounter ${noteData.sourceEncounterId}`);
-                  await prisma.invoiceLine.updateMany({
-                    where: { invoiceId: updatedInvoice.id },
-                    data: { approvalStatus: "APPROVED" }
-                  });
-                  await broadcastClearedServicesForEncounter(noteData.sourceEncounterId, false);
-                }
-              } catch (e) {
-                // notes is not JSON, ignore
-              }
-            }
-          }
-        }
+        let method: "PAYMENT_LINK"|"POS"|"BANK_TRANSFER" = "PAYMENT_LINK";
+        if (transactionRef.includes("-POS-")) method = "POS";
+        if (transactionRef.includes("-DVA-")) method = "BANK_TRANSFER";
+        await postProviderInvoicePayment(transaction.invoiceId, transaction.amount, method, transactionRef, `Paid via Moniepoint (${method})`, "Moniepoint Webhook");
       }
     }
     res.status(200).json({ success: true });
@@ -301,6 +202,11 @@ async function recordCashierPayment(req: AuthRequest, res: Response) {
       return res
         .status(400)
         .json({ error: "invoiceId, amount, and method are required" });
+    }
+
+    // While a Paystack TEST link is open for this bill, wait for it (or cancel it) instead of collecting twice.
+    if (await prisma.paystackTransaction.findFirst({ where: { invoiceId, status: "PENDING" }, select: { id: true } })) {
+      return res.status(409).json({ error: "A Paystack payment link is open for this bill. Click \"Check payment\" or cancel the link before taking payment another way." });
     }
     
     if (method === "CASH" && (!reference || !reference.trim())) {

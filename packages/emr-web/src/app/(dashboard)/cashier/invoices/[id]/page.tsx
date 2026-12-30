@@ -14,6 +14,7 @@ import { UserRole, NotificationType } from "@emr/shared";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
+import { PaystackTestCheckout } from "@/components/PaystackTestCheckout";
 
 interface HmoAuth {
   id: string;
@@ -516,6 +517,9 @@ export default function InvoicePage() {
                 <div style={{ fontWeight: 700, color: "var(--amber-400)", fontSize: "1.1rem" }}>Balance: {fmt(inv.balanceDue)}</div>
               </div>
             )}
+
+            {/* Paystack TEST link (only when an administrator has connected Paystack) */}
+            {!isPaid && !isWaived && !isReadOnlyRole && !isHMO && Number(inv.balanceDue) > 0 && <PaystackTestCheckout invoiceId={inv.id} />}
 
             {/* Main payment form */}
             {!isPaid && !isWaived && !isReadOnlyRole && (isHMO ? Number(inv.balanceDue) > 0 : displayBalance > 0) ? (
