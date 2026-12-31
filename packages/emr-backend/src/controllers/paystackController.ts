@@ -10,6 +10,8 @@ import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 import { postProviderInvoicePayment } from "../services/providerInvoicePayment";
+import { notifyRoles } from "../lib/notify";
+import { NotificationType } from "@emr/shared";
 
 const router = Router();
 const PAYSTACK = "https://api.paystack.co";
@@ -96,7 +98,22 @@ async function settle(reference: string): Promise<"PAID" | "PENDING" | "FAILED" 
   // Claim the link exactly once, then post it like any other confirmed online payment.
   const claimed = await prisma.paystackTransaction.updateMany({ where: { id: row!.id, status: "PENDING" }, data: { status: "PAID", paidAt: new Date(t.paid_at || Date.now()) } });
   if (claimed.count !== 1) return "PAID";
-  await postProviderInvoicePayment(row!.invoiceId, row!.amount, "PAYMENT_LINK", reference, "Paid via Paystack TEST (no real money)", "Paystack TEST");
+  // The patient may pay any amount. Up to the bill's balance goes on the bill (a part payment if less);
+  // anything above it goes into the patient's wallet as a deposit, as the cashier desk does.
+  const paid = Number(row!.amount);
+  const inv = await prisma.invoice.findUnique({ where: { id: row!.invoiceId }, select: { balanceDue: true, patientId: true, invoiceNo: true } });
+  const toBill = Math.min(paid, Math.max(0, Number(inv?.balanceDue ?? 0)));
+  const toWallet = Math.round((paid - toBill) * 100) / 100;
+  if (toBill > 0) await postProviderInvoicePayment(row!.invoiceId, toBill, "PAYMENT_LINK", reference, "Paid via Paystack TEST (no real money)", "Paystack TEST");
+  if (toWallet > 0 && inv?.patientId) {
+    await prisma.$transaction(async tx => {
+      await tx.patient.update({ where: { id: inv.patientId }, data: { walletBalance: { increment: toWallet } } });
+      await tx.patientWalletTransaction.create({ data: { patientId: inv.patientId, amount: toWallet, type: "DEPOSIT", reference,
+        notes: `Paystack TEST: amount above bill ${inv.invoiceNo}`, processedById: null } });
+    });
+    await notifyRoles([UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR], NotificationType.GENERAL, "Patient Wallet Deposit Received",
+      `₦${toWallet.toLocaleString()} paid above bill ${inv.invoiceNo} on Paystack TEST was added to the patient's wallet.`, { walletPatientId: inv.patientId });
+  }
   return "PAID";
 }
 
@@ -176,13 +193,16 @@ router.post("/invoices/:invoiceId/link", authorize(...CASHIERS), async (req: Aut
     const inv = await prisma.invoice.findUnique({ where: { id: String(req.params.invoiceId) }, include: { patient: true } });
     if (!inv) fail("Bill not found.");
     if (inv!.paymentType === "INSURANCE") fail("Insurance bills are settled by the HMO, not by a payment link.");
-    const balance = Number(inv!.balanceDue);
-    if (!(balance > 0)) fail("This bill has nothing left to pay.");
-    if (balance < MIN_NAIRA || balance > MAX_NAIRA) fail(`Paystack TEST links are for balances from ₦${MIN_NAIRA.toLocaleString()} to ₦${MAX_NAIRA.toLocaleString()}.`);
+    if (!(Number(inv!.balanceDue) > 0)) fail("This bill has nothing left to pay.");
+    // Any amount the patient chooses: less than the balance is a part payment, more goes to their wallet.
+    const raw = req.body?.amount;
+    const balance = raw === undefined || raw === "" ? Number(inv!.balanceDue) : Math.round(Number(raw) * 100) / 100;
+    if (!Number.isFinite(balance) || balance <= 0) fail("Enter the amount the patient wants to pay.");
+    if (balance < MIN_NAIRA || balance > MAX_NAIRA) fail(`Enter an amount from ₦${MIN_NAIRA.toLocaleString()} to ₦${MAX_NAIRA.toLocaleString()}.`);
     const open = await prisma.paystackTransaction.findFirst({ where: { invoiceId: inv!.id, status: "PENDING" } });
     if (open) {
       if (Number(open.amount) === balance) return res.json({ reference: open.reference, url: open.authorizationUrl, amount: open.amount, reused: true });
-      fail("A payment link for a different amount is still open. Check or cancel it first.");
+      fail(`A payment link for ₦${Number(open.amount).toLocaleString()} is still open. Check or cancel it first.`);
     }
     const reference = "SPX-" + inv!.invoiceNo.replace(/[^A-Za-z0-9]/g, "") + "-" + crypto.randomBytes(4).toString("hex");
     const email = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(inv!.patient?.email || "") ? inv!.patient!.email! : (process.env.PAYSTACK_FALLBACK_EMAIL || "patient-payments@zakatechsoftware.com.ng");

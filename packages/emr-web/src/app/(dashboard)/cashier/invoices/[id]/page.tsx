@@ -519,7 +519,7 @@ export default function InvoicePage() {
             )}
 
             {/* Paystack TEST link (only when an administrator has connected Paystack) */}
-            {!isPaid && !isWaived && !isReadOnlyRole && !isHMO && Number(inv.balanceDue) > 0 && <PaystackTestCheckout invoiceId={inv.id} />}
+            {!isPaid && !isWaived && !isReadOnlyRole && !isHMO && Number(inv.balanceDue) > 0 && <PaystackTestCheckout invoiceId={inv.id} balance={Number(inv.balanceDue)} />}
 
             {/* Main payment form */}
             {!isPaid && !isWaived && !isReadOnlyRole && (isHMO ? Number(inv.balanceDue) > 0 : displayBalance > 0) ? (
