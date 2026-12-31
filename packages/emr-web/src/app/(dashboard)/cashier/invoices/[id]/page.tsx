@@ -14,7 +14,7 @@ import { UserRole, NotificationType } from "@emr/shared";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { PaystackTestCheckout } from "@/components/PaystackTestCheckout";
+import { PaystackLinkActions } from "@/components/PaystackTestCheckout";
 
 interface HmoAuth {
   id: string;
@@ -105,7 +105,6 @@ export default function InvoicePage() {
   const [showClearance, setShowClearance] = useState(false);
   const [clearanceReason, setClearanceReason] = useState("");
   
-  const [moniepointLink, setMoniepointLink] = useState("");
   const [transferData, setTransferData] = useState<{bankName: string, accountName: string, accountNumber: string, transactionRef?: string} | null>(null);
 
   const { data: inv } = useQuery<Invoice>({
@@ -267,47 +266,6 @@ export default function InvoicePage() {
     }
   };
 
-  const [sendingWhatsapp, setSendingWhatsapp] = useState(false);
-
-  const handleWhatsAppLink = async () => {
-    if (!inv?.patient.phone) {
-      toast("Patient does not have a phone number registered.");
-      return;
-    }
-    
-    setSendingWhatsapp(true);
-    try {
-      const amountToPay = payAmount ? parseFloat(payAmount) : inv?.balanceDue;
-      const res = await api.post("/payments/send-whatsapp-link", { 
-        invoiceId: id, 
-        amount: amountToPay,
-        phone: inv.patient.phone
-      });
-      
-      if (res.data.whatsappError) {
-        // Payment link was generated but WhatsApp delivery failed
-        setMoniepointLink(res.data.paymentUrl);
-        toast.error(res.data.whatsappError, { duration: 10000 });
-      } else {
-        toast.success("Payment link sent successfully via WhatsApp!");
-      }
-    } catch (e: any) {
-      toast.error("Failed to send WhatsApp link: " + (e.response?.data?.error || e.message));
-    } finally {
-      setSendingWhatsapp(false);
-    }
-  };
-
-  const handleMoniepointLink = async () => {
-    try {
-      const amountToPay = payAmount ? parseFloat(payAmount) : inv?.balanceDue;
-      const res = await api.post("/payments/moniepoint-link", { invoiceId: id, amount: amountToPay });
-      setMoniepointLink(res.data.paymentUrl);
-      window.open(res.data.paymentUrl, "_blank");
-    } catch (e: any) {
-      toast.error("Failed to generate link: " + (e.response?.data?.error || e.message));
-    }
-  };
 
 
 
@@ -497,13 +455,6 @@ export default function InvoicePage() {
               </div>
             )}
 
-            {/* Active Moniepoint Link */}
-            {moniepointLink && (
-              <div className="glass animate-fade-up" style={{ padding: 16, marginTop: 12, borderLeft: "3px solid var(--violet-400)" }}>
-                <div style={{ fontWeight: 600, marginBottom: 8, fontSize: "0.85rem" }}>💳 Moniepoint Payment Link Generated</div>
-                <a href={moniepointLink} target="_blank" rel="noreferrer" style={{ color: "var(--violet-400)", fontSize: "0.8rem", wordBreak: "break-all" }}>{moniepointLink}</a>
-              </div>
-            )}
           </div>
 
           {/* Payment Panel */}
@@ -517,9 +468,6 @@ export default function InvoicePage() {
                 <div style={{ fontWeight: 700, color: "var(--amber-400)", fontSize: "1.1rem" }}>Balance: {fmt(inv.balanceDue)}</div>
               </div>
             )}
-
-            {/* Paystack TEST link (only when an administrator has connected Paystack) */}
-            {!isPaid && !isWaived && !isReadOnlyRole && !isHMO && Number(inv.balanceDue) > 0 && <PaystackTestCheckout invoiceId={inv.id} balance={Number(inv.balanceDue)} />}
 
             {/* Main payment form */}
             {!isPaid && !isWaived && !isReadOnlyRole && (isHMO ? Number(inv.balanceDue) > 0 : displayBalance > 0) ? (
@@ -606,12 +554,8 @@ export default function InvoicePage() {
                   </div>
                 )}
                 <hr style={{ border: "none", borderTop: "1px solid var(--border-color)", margin: "16px 0" }} />
-                <button type="button" className="btn btn-secondary" style={{ width: "100%", justifyContent: "center", marginBottom: 12 }} onClick={handleMoniepointLink}>
-                  🔗 Generate Moniepoint Payment Link
-                </button>
-                <button type="button" className="btn btn-primary" style={{ width: "100%", justifyContent: "center", background: "var(--green-600)", borderColor: "var(--green-500)" }} onClick={handleWhatsAppLink} disabled={sendingWhatsapp}>
-                  {sendingWhatsapp ? "Sending..." : "💬 Send Payment Link via WhatsApp"}
-                </button>
+                {isHMO ? null : <PaystackLinkActions invoiceId={inv.id} balance={Number(inv.balanceDue)} amount={payAmount}
+                  phone={inv.patient.phone} patientName={inv.patient.firstName} invoiceNo={inv.invoiceNo} />}
               </div>
             ) : isPaid ? (
               <div className="glass animate-fade-up" style={{ padding: 24, textAlign: "center" }}>

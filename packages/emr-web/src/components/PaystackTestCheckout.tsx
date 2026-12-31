@@ -5,53 +5,85 @@ import { api } from "@/lib/api";
 
 type Link = { reference: string; amount: string; status: string; url: string | null; createdAt: string; paidAt: string | null };
 
-// Cashier: a Paystack TEST payment link for this bill's balance, with "Check payment" and "Cancel".
-export function PaystackTestCheckout({ invoiceId, balance }: { invoiceId: string; balance: number }) {
+// Nigerian number → WhatsApp international form (0803… → 234803…).
+function waNumber(phone?: string | null) {
+  const d = (phone || "").replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("234")) return d;
+  if (d.startsWith("0")) return "234" + d.slice(1);
+  return d;
+}
+
+/**
+ * Paystack payment link inside the cashier's Process Payment box (replaces the Moniepoint link).
+ * Uses the amount typed in that box, or the full balance when it is empty. Test mode only.
+ */
+export function PaystackLinkActions({ invoiceId, balance, amount, phone, patientName, invoiceNo }: {
+  invoiceId: string; balance: number; amount: string; phone?: string | null; patientName?: string; invoiceNo?: string;
+}) {
   const qc = useQueryClient();
   const status = useQuery<{ connected: boolean }>({ queryKey: ["paystack-status"], queryFn: () => api.get("/paystack/status").then(r => r.data) });
   const links = useQuery<Link[]>({ queryKey: ["paystack-links", invoiceId], queryFn: () => api.get(`/paystack/invoices/${invoiceId}`).then(r => r.data), enabled: !!status.data?.connected, refetchInterval: 15000 });
   const [busy, setBusy] = useState(false);
-  const [amount, setAmount] = useState("");
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  if (!status.data?.connected) return null;
-  const open = links.data?.find(l => l.status === "PENDING");
 
-  async function act(path: string, ok: (d: any) => string, body?: unknown) {
+  if (status.isLoading) return null;
+  if (!status.data?.connected) return <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", margin: 0 }}>
+    Online payment links need Paystack. An administrator connects it in Settings → Paystack TEST.</p>;
+
+  const open = links.data?.find(l => l.status === "PENDING");
+  const chosen = amount ? Number(amount) : balance;
+  const whatsapp = (url: string, amt: number) => {
+    const to = waNumber(phone);
+    const text = `Hello${patientName ? " " + patientName : ""}, please pay ₦${amt.toLocaleString()} for bill ${invoiceNo || ""} here: ${url}`;
+    window.open(`https://wa.me/${to}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  };
+
+  async function call(path: string, body?: unknown) {
     setBusy(true); setNote(null);
     try {
       const { data } = await api.post(path, body);
-      setNote({ ok: data?.status !== "FAILED", text: ok(data) });
       await links.refetch();
       qc.invalidateQueries({ queryKey: ["invoice", invoiceId] });
+      return data;
     } catch (err: any) {
       const r = err?.response;
       setNote({ ok: false, text: r?.data?.error || (r ? `The server could not finish (error ${r.status}).` : "No answer from the server.") });
+      return null;
     } finally { setBusy(false); }
   }
+  async function create(send: boolean) {
+    const d = await call(`/paystack/invoices/${invoiceId}/link`, { amount: chosen });
+    if (!d) return;
+    if (send) { whatsapp(d.url, Number(d.amount)); setNote({ ok: true, text: "WhatsApp opened with the payment link. Press send there." }); }
+    else { window.open(d.url, "_blank", "noopener"); setNote({ ok: true, text: "Paystack payment page opened in a new tab." }); }
+  }
 
-  return <div className="glass animate-fade-up" style={{ padding: 20, borderLeft: "3px solid #0ba4db" }}>
-    <div style={{ fontWeight: 700, marginBottom: 6 }}>Paystack TEST payment</div>
-    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: 12 }}>Test mode: pay with a Paystack test card. No real money moves.</div>
-    {open ? <>
-      <div style={{ fontSize: "0.85rem", marginBottom: 8 }}>Link open for ₦{Number(open.amount).toLocaleString()}:</div>
-      <a href={open.url!} target="_blank" rel="noreferrer" className="btn btn-primary" style={{ width: "100%", justifyContent: "center", marginBottom: 8 }}>Open Paystack payment page</a>
-      <button type="button" className="btn btn-secondary btn-sm" style={{ marginRight: 8 }} onClick={() => { void navigator.clipboard?.writeText(open.url!); setNote({ ok: true, text: "Link copied. You can send it to the patient." }); }}>Copy link</button>
-      <button type="button" className="btn btn-secondary btn-sm" style={{ marginRight: 8 }} disabled={busy} onClick={() => act(`/paystack/links/${open.reference}/check`, d => d.message)}>Check payment</button>
-      <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => act(`/paystack/links/${open.reference}/cancel`, d => d.message)}>Cancel link</button>
-    </> : <form onSubmit={e => { e.preventDefault(); void act(`/paystack/invoices/${invoiceId}/link`, () => "Payment link ready. Open it and pay with a Paystack test card.", { amount: amount === "" ? balance : Number(amount) }); }}>
-        <label htmlFor={`ps-amt-${invoiceId}`} style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, marginBottom: 6 }}>Amount the patient will pay (₦)</label>
-        <input id={`ps-amt-${invoiceId}`} className="form-control" type="number" inputMode="decimal" min={100} max={1000000} step="0.01"
-          value={amount} placeholder={balance.toLocaleString()} onChange={e => setAmount(e.target.value)} />
-        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", margin: "6px 0 10px", lineHeight: 1.45 }}>
-          Leave empty to pay the full balance (₦{balance.toLocaleString()}). A smaller amount is a part payment. Anything above the balance goes into the patient's wallet.
-        </div>
-        <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy}>
-          {busy ? "Making link…" : "Create Paystack test link"}</button>
-      </form>}
-    {note && <div role={note.ok ? "status" : "alert"} style={{ marginTop: 10, padding: 10, borderRadius: 8, fontSize: "0.85rem",
+  const btn = { width: "100%", justifyContent: "center" } as const;
+  return <div>
+    {open ? <div style={{ padding: 14, border: "1px solid var(--border-color)", borderLeft: "3px solid #0ba4db", borderRadius: "var(--radius-md)" }}>
+      <div style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: 10 }}>Paystack link open for ₦{Number(open.amount).toLocaleString()}</div>
+      <a href={open.url!} target="_blank" rel="noreferrer" className="btn btn-primary" style={{ ...btn, marginBottom: 8 }}>Open payment page</a>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void navigator.clipboard?.writeText(open.url!); setNote({ ok: true, text: "Link copied." }); }}>Copy link</button>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={!waNumber(phone)} title={waNumber(phone) ? "" : "No phone number on file"} onClick={() => whatsapp(open.url!, Number(open.amount))}>Send on WhatsApp</button>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={async () => { const d = await call(`/paystack/links/${open.reference}/check`); if (d) setNote({ ok: d.status !== "FAILED", text: d.message }); }}>Check payment</button>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={async () => { const d = await call(`/paystack/links/${open.reference}/cancel`); if (d) setNote({ ok: true, text: d.message }); }}>Cancel link</button>
+      </div>
+    </div> : <>
+      <button type="button" className="btn btn-secondary" style={{ ...btn, marginBottom: 10 }} disabled={busy} onClick={() => create(false)}>
+        {busy ? "Making link…" : `🔗 Generate Paystack payment link (₦${(Number.isFinite(chosen) ? chosen : 0).toLocaleString()})`}</button>
+      <button type="button" className="btn btn-primary" style={{ ...btn, background: "var(--green-600)", borderColor: "var(--green-500)" }} disabled={busy || !waNumber(phone)}
+        title={waNumber(phone) ? "" : "No phone number on file"} onClick={() => create(true)}>
+        💬 Send Paystack link via WhatsApp</button>
+      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 8, lineHeight: 1.45 }}>
+        Uses the amount above, or the full balance if it is empty. Less than the balance is a part payment; anything above it goes into the patient's wallet. Test mode: no real money moves.
+      </div>
+    </>}
+    {note && <div role={note.ok ? "status" : "alert"} style={{ marginTop: 10, padding: 10, borderRadius: 8, fontSize: "0.82rem",
       border: "1px solid " + (note.ok ? "#16a34a" : "#dc2626"), background: note.ok ? "rgba(22,163,74,0.08)" : "rgba(220,38,38,0.08)" }}>{note.text}</div>}
     {links.data?.some(l => l.status === "PAID") && <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 10 }}>
-      {links.data.filter(l => l.status === "PAID").map(l => <div key={l.reference}>Paid ₦{Number(l.amount).toLocaleString()} · {l.paidAt ? new Date(l.paidAt).toLocaleString("en-GB") : ""}</div>)}
+      {links.data.filter(l => l.status === "PAID").map(l => <div key={l.reference}>Paystack: paid ₦{Number(l.amount).toLocaleString()} · {l.paidAt ? new Date(l.paidAt).toLocaleString("en-GB") : ""}</div>)}
     </div>}
   </div>;
 }
