@@ -86,6 +86,8 @@ export default function InvoicePage() {
   const isReadOnlyRole = isProprietor || isAccountant || isAdmin;
 
   const [payMethod, setPayMethod] = useState("CASH");
+  const paystackStatus = useQuery<{ terminal: { id: string; name: string } | null }>({ queryKey: ["paystack-status"], queryFn: () => api.get("/paystack/status").then(r => r.data) });
+  const paystackTerminal = paystackStatus.data?.terminal ?? null;
   const [payAmount, setPayAmount] = useState("");
   const [payRef, setPayRef] = useState("");
   const [processing, setProcessing] = useState(false);
@@ -130,7 +132,12 @@ export default function InvoicePage() {
     setPayError("");
     setTransferData(null);
     try {
-      if (payMethod === "POS" || payMethod === "BANK_TRANSFER") {
+      if (payMethod === "POS" && paystackTerminal) {
+        // Card machine: send the amount to the hospital's Paystack terminal; the patient pays there.
+        const res = await api.post(`/paystack/invoices/${id}/terminal`, { amount: parseFloat(payAmount) });
+        toast.success(`₦${Number(res.data.amount).toLocaleString()} sent to ${res.data.terminal}. Ask the patient to tap or insert their card.`);
+        qc.invalidateQueries({ queryKey: ["paystack-links", id] });
+      } else if (payMethod === "POS" || payMethod === "BANK_TRANSFER") {
         // Card and bank transfer go through Paystack: its checkout takes the card, or shows an account to transfer into.
         const channel = payMethod === "POS" ? "card" : "bank_transfer";
         const res = await api.post(`/paystack/invoices/${id}/link`, { amount: parseFloat(payAmount), channel });
@@ -503,7 +510,7 @@ export default function InvoicePage() {
                     <SearchableSelect className="form-control" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
                       <option value="CASH">Cash</option>
                       <option value="BANK_TRANSFER">Bank Transfer (Paystack)</option>
-                      <option value="POS">POS / ATM Card (Paystack)</option>
+                      <option value="POS">{paystackTerminal ? `POS / ATM Card (Paystack terminal: ${paystackTerminal.name})` : "POS / ATM Card (Paystack)"}</option>
                       {inv.patient.familyProfile && !isPendingFamily && (
                         <option value="FAMILY_ACCOUNT">
                           Family Account ({inv.patient.familyProfile.familyName} - Bal: ₦{Number(inv.patient.familyProfile.accountBalance || 0).toLocaleString()})
@@ -537,7 +544,7 @@ export default function InvoicePage() {
                     </div>
                   )}
                   <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || overpay || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
-                    {processing ? "Processing..." : payMethod === "POS" ? "💳 Pay by card on Paystack" : payMethod === "BANK_TRANSFER" ? "🏦 Get Paystack transfer account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
+                    {processing ? "Processing..." : payMethod === "POS" ? (paystackTerminal ? "💳 Send to Paystack terminal" : "💳 Pay by card on Paystack") : payMethod === "BANK_TRANSFER" ? "🏦 Get Paystack transfer account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
                   </button>
                 </form>
 

@@ -3,7 +3,8 @@ import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
-type Status = { available: boolean; connected: boolean; keyHint: string | null; verifiedAt: string | null; webhookUrl: string };
+type Status = { available: boolean; connected: boolean; keyHint: string | null; verifiedAt: string | null; webhookUrl: string; terminal: { id: string; name: string } | null };
+type Terminal = { id: string; name: string; serial: string | null; status: string | null };
 
 // Administrator: connect the hospital's Paystack account with its Test Secret Key (no real money).
 export function PaystackTestSettings() {
@@ -25,6 +26,23 @@ export function PaystackTestSettings() {
     } finally { setBusy(false); }
   }
 
+  const [terminals, setTerminals] = useState<Terminal[] | null>(null);
+  const [pick, setPick] = useState("");
+  async function findTerminals() {
+    setBusy(true); setResult(null);
+    try { const { data } = await api.get<Terminal[]>("/paystack/terminals"); setTerminals(data); setPick(data[0]?.id || "");
+      if (!data.length) setResult({ ok: false, text: "Paystack lists no terminals on this account. A terminal must be assigned to your Paystack account first." }); }
+    catch (err: any) { setResult({ ok: false, text: "Not done. " + (err?.response?.data?.error || "Could not list terminals.") }); }
+    finally { setBusy(false); }
+  }
+  async function saveTerminal(id: string | null) {
+    setBusy(true); setResult(null);
+    try { const { data } = await api.post("/paystack/terminal", { terminalId: id ?? "" });
+      setResult({ ok: true, text: data.terminal ? `POS payments now go to ${data.terminal.name}.` : "POS payments now open Paystack's card page instead of a terminal." });
+      setTerminals(null); await q.refetch(); }
+    catch (err: any) { setResult({ ok: false, text: "Not done. " + (err?.response?.data?.error || "Could not save the terminal.") }); }
+    finally { setBusy(false); }
+  }
   const s = q.data;
   return <div className="glass animate-fade-up" style={{ padding: 24, maxWidth: 760 }}>
     <p style={{ color: "var(--text-muted)", marginTop: 0 }}>Use your Paystack <strong>Test Secret Key</strong> (starts with <code>sk_test_</code>). Live keys are refused.</p>
@@ -37,6 +55,24 @@ export function PaystackTestSettings() {
         <code style={{ userSelect: "all", wordBreak: "break-all" }}>{s.webhookUrl}</code>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void navigator.clipboard?.writeText(s.webhookUrl); setResult({ ok: true, text: "Webhook URL copied." }); }}>Copy</button>
       </div>
+    </div>}
+    {s?.connected && <div style={{ padding: 12, border: "1px solid var(--border-color)", borderRadius: 8, marginBottom: 16 }}>
+      <div style={{ fontWeight: 600, marginBottom: 4 }}>Card machine (Paystack terminal)</div>
+      <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 10 }}>
+        {s.terminal ? <>POS payments are sent to <strong>{s.terminal.name}</strong>. The patient taps or inserts their card on it.</>
+          : <>No terminal chosen. POS payments open Paystack's card page instead.</>}</div>
+      {terminals === null
+        ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={findTerminals}>{s.terminal ? "Change terminal" : "Find my terminals"}</button>
+            {s.terminal && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => saveTerminal(null)}>Stop using the terminal</button>}
+          </div>
+        : terminals.length > 0 && <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <select className="form-control" style={{ maxWidth: 320 }} value={pick} onChange={e => setPick(e.target.value)} aria-label="Paystack terminal">
+              {terminals.map(t => <option key={t.id} value={t.id}>{t.name}{t.serial ? ` (${t.serial})` : ""}</option>)}
+            </select>
+            <button type="button" className="btn btn-primary btn-sm" disabled={busy || !pick} onClick={() => saveTerminal(pick)}>Use this terminal</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => setTerminals(null)}>Cancel</button>
+          </div>}
     </div>}
     {s?.available && <form onSubmit={e => submit(e, "connect")}>
       <label className="form-label" htmlFor="ps-key">{s.connected ? "Replace with a new Test Secret Key" : "Paystack Test Secret Key"}</label>

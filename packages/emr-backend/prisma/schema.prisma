@@ -3292,6 +3292,8 @@ model PaystackSettings {
   keyHint      String
   verifiedAt   DateTime @default(now())
   verifiedById String?
+  terminalId   String?
+  terminalName String?
 
   @@map("paystack_settings")
 }
@@ -3305,6 +3307,7 @@ model PaystackTransaction {
   authorizationUrl String
   status           String    @default("PENDING")
   channel          String?
+  requestId        BigInt?   @unique
   createdById      String?
   paidAt           DateTime?
   createdAt        DateTime  @default(now())
