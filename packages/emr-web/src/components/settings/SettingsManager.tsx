@@ -59,12 +59,6 @@ export const SettingsManager = () => {
   return (
     <div style={{ maxWidth: 900 }}>
       <div className="glass animate-fade-up" style={{ padding: 24 }}>
-        <h2 style={{ margin: "0 0 24px", fontSize: "1.25rem", color: "var(--text-primary)" }}>
-          Global Hospital Settings
-        </h2>
-        <p style={{ color: "var(--text-muted)", marginBottom: 30, fontSize: "0.9rem" }}>
-          These details are used across the application to generate official documents like receipts and invoices.
-        </p>
 
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <div className="max-md:!grid-cols-1" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>

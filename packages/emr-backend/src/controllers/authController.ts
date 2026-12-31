@@ -223,6 +223,12 @@ router.post("/change-password", authenticate, async (req: AuthRequest, res: Resp
   if (!currentPassword || !newPassword) {
     return res.status(400).json({ error: "Missing required fields" });
   }
+  if (typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 128) {
+    return res.status(400).json({ error: "The new password must be 8 to 128 characters." });
+  }
+  if (newPassword === currentPassword) {
+    return res.status(400).json({ error: "Choose a new password that is different from your current one." });
+  }
 
   const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
   if (!user) return res.status(404).json({ error: "User not found" });

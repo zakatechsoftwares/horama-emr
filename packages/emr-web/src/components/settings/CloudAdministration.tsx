@@ -43,13 +43,13 @@ export function CloudAdministration() {
   if(!status || query.isError) return <p role="alert">{(query.error as any)?.response?.data?.error||"Unable to load the hospital account."}</p>;
   return <div style={{maxWidth:760,display:"grid",gap:20}}>
     <section className="glass" style={{padding:24}}>
-      <h2>Administrative records</h2>
+      <h3 style={{marginTop:0}}>Administrative records</h3>
       <p>{hospitalName()} · {hospitalCode()}</p>
       <p>Download settings, subscription history, invoices and receipts as JSON. This excludes clinical records and staff accounts.</p>
       <button className="btn btn-secondary" disabled={busy} onClick={()=>submit()}>Download administrative records</button>
     </section>
     <section className="glass" style={{padding:24}}>
-      <h2>Offboarding review</h2>
+      <h3 style={{marginTop:0}}>Offboarding review</h3>
       <p>Request a review before leaving Zakatech Cloud. Access and billing continue. No data is deleted. Clinical export and retention require a separate review.</p>
       {status.status!=="NONE" ? <p role="status">{status.status==="ACKNOWLEDGED"?"Acknowledged by operator":"Request received"} · {status.requestedAt && new Date(status.requestedAt).toLocaleDateString("en-GB",{timeZone:"Africa/Lagos"})}<br/>Reference {status.id}</p> :
       !open ? <button className="btn btn-secondary" onClick={()=>setOpen(true)}>Prepare request</button> :
