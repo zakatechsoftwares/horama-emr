@@ -1,0 +1,81 @@
+/* Admin settings: an index of sections on the left, the chosen section on the right. */
+.shell {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.index {
+  position: sticky;
+  top: calc(var(--header-height) + 16px);
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 18px 10px;
+  border-right: 1px solid var(--border-color);
+}
+.group { display: flex; flex-direction: column; gap: 2px; }
+.groupName {
+  margin: 0 0 6px 14px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  column-gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.item:hover { background: rgba(255, 255, 255, 0.04); color: var(--text-primary); }
+.item:focus-visible { outline: 2px solid var(--teal-300); outline-offset: 2px; }
+.item[aria-current="page"] { background: rgba(42, 125, 183, 0.14); color: var(--text-primary); }
+.item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 10px; bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--teal-300);
+}
+.itemIcon { grid-row: span 2; padding-top: 2px; color: var(--teal-300); opacity: 0.85; }
+.itemTitle { font-size: 0.9rem; font-weight: 600; line-height: 1.35; }
+.itemHint { font-size: 0.76rem; line-height: 1.4; color: var(--text-muted); margin-top: 2px; }
+
+.panel { min-width: 0; padding-top: 6px; }
+.panelHead {
+  max-width: 68ch;
+  margin-bottom: 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border-color);
+}
+.panelTitle { margin: 0; font-size: 1.6rem; font-weight: 700; letter-spacing: -0.015em; line-height: 1.2; }
+.panelText { margin: 8px 0 0; font-size: 0.92rem; line-height: 1.55; color: var(--text-secondary); }
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: 1fr; gap: 16px; }
+  .index {
+    position: static;
+    flex-direction: row;
+    gap: 6px;
+    padding: 0 0 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-color);
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .group { flex-direction: row; gap: 6px; }
+  .groupName, .itemHint { display: none; }
+  .item { grid-template-columns: 18px auto; white-space: nowrap; padding: 8px 12px; }
+  .item[aria-current="page"]::before { left: 12px; right: 12px; top: auto; bottom: 0; width: auto; height: 2px; border-radius: 2px; }
+  .panelTitle { font-size: 1.3rem; }
+}

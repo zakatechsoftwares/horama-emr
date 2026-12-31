@@ -27,8 +27,7 @@ export function PaystackTestSettings() {
 
   const s = q.data;
   return <div className="glass animate-fade-up" style={{ padding: 24, maxWidth: 760 }}>
-    <h2 style={{ marginTop: 0 }}>Paystack TEST payments</h2>
-    <p style={{ color: "var(--text-muted)" }}>Let patients pay a bill on Paystack's own page. Test mode only: use your Paystack <strong>Test Secret Key</strong> (starts with <code>sk_test_</code>). Live keys are refused, so no real money moves.</p>
+    <p style={{ color: "var(--text-muted)", marginTop: 0 }}>Use your Paystack <strong>Test Secret Key</strong> (starts with <code>sk_test_</code>). Live keys are refused.</p>
     {q.isLoading && <p>Loading…</p>}
     {s && !s.available && <p role="alert">Paystack is not switched on for this server yet. Ask Zakatech.</p>}
     {s?.connected && <div style={{ padding: 12, border: "1px solid var(--border-color)", borderRadius: 8, marginBottom: 16 }}>

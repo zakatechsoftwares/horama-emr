@@ -10,6 +10,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { useUIStore } from "@/store/uiStore";
 import { playAlertTone, unlockAudioAlert } from "@/lib/audioAlert";
 import { X, ArrowLeft } from "lucide-react";
+import { ChangePasswordModal } from "./ChangePasswordModal";
 
 interface Notification {
   id: string;
@@ -463,98 +464,5 @@ export function TopBar({ title, subtitle, showBack, backFallback }: TopBarProps)
       <ChangePasswordModal onClose={() => setShowChangePassword(false)} />
     )}
     </>
-  );
-}
-
-function ChangePasswordModal({ onClose }: { onClose: () => void }) {
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newPassword !== confirmPassword) {
-      setError("New passwords do not match.");
-      return;
-    }
-    if (newPassword.length < 6) {
-      setError("New password must be at least 6 characters.");
-      return;
-    }
-    
-    setLoading(true);
-    setError("");
-    try {
-      await api.post("/auth/change-password", { currentPassword, newPassword });
-      alert("Password changed successfully! Please log in again.");
-      useAuthStore.getState().logout();
-      window.location.href = "/login";
-    } catch (err: any) {
-      setError(err.response?.data?.error || "Failed to change password");
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="modal-backdrop">
-      <div className="glass modal-content animate-fade-up" style={{ width: "100%", maxWidth: 400, padding: 24 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-          <h2 style={{ margin: 0, fontSize: "1.25rem" }}>Change Password</h2>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}>
-            <X size={16} />
-          </button>
-        </div>
-
-        {error && (
-          <div style={{ padding: "10px", background: "rgba(239,68,68,0.1)", color: "var(--red-400)", borderRadius: 6, marginBottom: 16, fontSize: "0.85rem" }}>
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <div>
-            <label className="form-label">Current Password</label>
-            <input 
-              type="password" 
-              className="form-control" 
-              value={currentPassword}
-              onChange={e => setCurrentPassword(e.target.value)}
-              required
-            />
-          </div>
-          <div>
-            <label className="form-label">New Password</label>
-            <input 
-              type="password" 
-              className="form-control" 
-              value={newPassword}
-              onChange={e => setNewPassword(e.target.value)}
-              required
-            />
-          </div>
-          <div>
-            <label className="form-label">Confirm New Password</label>
-            <input 
-              type="password" 
-              className="form-control" 
-              value={confirmPassword}
-              onChange={e => setConfirmPassword(e.target.value)}
-              required
-            />
-          </div>
-
-          <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
-            <button type="submit" className="btn btn-primary" disabled={loading} style={{ flex: 1 }}>
-              {loading ? "Updating..." : "Update Password"}
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={loading} style={{ flex: 1 }}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
   );
 }
