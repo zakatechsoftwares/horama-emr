@@ -119,12 +119,7 @@ export const DedicatedAccountsManager = () => {
     <div style={{ maxWidth: 900 }}>
       <div className="glass animate-fade-up" style={{ padding: 24 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: "1.25rem", color: "var(--text-primary)" }}>Dedicated Accounts</h2>
-            <p style={{ margin: "4px 0 0", color: "var(--text-muted)", fontSize: "0.9rem" }}>
-              Manage bank accounts used for purchase requisitions and procurements.
-            </p>
-          </div>
+          <h3 style={{ margin: 0, fontSize: "1rem" }}>Accounts</h3>
           <button className="btn btn-primary btn-sm" onClick={() => setShowAddForm(!showAddForm)}>
             {showAddForm ? "Cancel" : "+ Add Account"}
           </button>

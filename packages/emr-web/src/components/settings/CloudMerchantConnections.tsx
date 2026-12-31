@@ -55,7 +55,6 @@ export function CloudMerchantConnections() {
   const current=configurations.find(c=>c.provider===selected);
   return <div style={{maxWidth:900}} className="glass animate-fade-up">
     <div style={{padding:24}}>
-      <h2 style={{marginTop:0}}>Payment integrations</h2>
       <MerchantEnrollment/>
       <p>Connect your hospital's own payment provider. Your merchant account stays under your control. Zakatech never needs your bank password, PIN or OTP.</p>
       <div role="status" style={{padding:12,border:"1px solid var(--border-color)",marginBottom:16}}>

@@ -26,7 +26,6 @@ export function CloudPlan() {
   if(!data || query.isError) return <p role="alert">{(query.error as any)?.response?.data?.error || "Subscription details are unavailable. Try again later."}</p>;
   const name=(code:string|null)=>data.plans.find(p=>p.code===code)?.name || code || "None";
   return <section className="card" style={{padding:24,maxWidth:720}}>
-    <h2>Hospital subscription</h2>
     <p>Current plan: {name(data.current)}</p>
     <p>Next invoice: <strong>{name(data.selection)}</strong></p>
     {data.outstanding ? <p>Pay the open invoice before changing plans.</p> :
