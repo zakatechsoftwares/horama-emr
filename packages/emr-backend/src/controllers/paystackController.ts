@@ -104,7 +104,9 @@ async function settle(reference: string): Promise<"PAID" | "PENDING" | "FAILED" 
   const inv = await prisma.invoice.findUnique({ where: { id: row!.invoiceId }, select: { balanceDue: true, patientId: true, invoiceNo: true } });
   const toBill = Math.min(paid, Math.max(0, Number(inv?.balanceDue ?? 0)));
   const toWallet = Math.round((paid - toBill) * 100) / 100;
-  if (toBill > 0) await postProviderInvoicePayment(row!.invoiceId, toBill, "PAYMENT_LINK", reference, "Paid via Paystack TEST (no real money)", "Paystack TEST");
+  const method = row!.channel === "card" ? "POS" : row!.channel === "bank_transfer" ? "BANK_TRANSFER" : "PAYMENT_LINK";
+  const how = row!.channel === "card" ? "card" : row!.channel === "bank_transfer" ? "bank transfer" : "online";
+  if (toBill > 0) await postProviderInvoicePayment(row!.invoiceId, toBill, method, reference, `Paid by ${how} via Paystack TEST (no real money)`, "Paystack TEST");
   if (toWallet > 0 && inv?.patientId) {
     await prisma.$transaction(async tx => {
       await tx.patient.update({ where: { id: inv.patientId }, data: { walletBalance: { increment: toWallet } } });
@@ -183,7 +185,7 @@ const CASHIERS = [UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.ADMIN, UserRol
 // Open and recent links for one bill.
 router.get("/invoices/:invoiceId", authorize(...CASHIERS), async (req: AuthRequest, res: Response) => {
   const links = await prisma.paystackTransaction.findMany({ where: { invoiceId: String(req.params.invoiceId) }, orderBy: { createdAt: "desc" }, take: 5 });
-  res.json(links.map(l => ({ reference: l.reference, amount: l.amount, status: l.status, url: l.status === "PENDING" ? l.authorizationUrl : null, createdAt: l.createdAt, paidAt: l.paidAt })));
+  res.json(links.map(l => ({ reference: l.reference, amount: l.amount, status: l.status, channel: l.channel, url: l.status === "PENDING" ? l.authorizationUrl : null, createdAt: l.createdAt, paidAt: l.paidAt })));
 });
 
 // Make a payment link for the bill's balance (or reuse the open one if the amount still matches).
@@ -199,22 +201,25 @@ router.post("/invoices/:invoiceId/link", authorize(...CASHIERS), async (req: Aut
     const balance = raw === undefined || raw === "" ? Number(inv!.balanceDue) : Math.round(Number(raw) * 100) / 100;
     if (!Number.isFinite(balance) || balance <= 0) fail("Enter the amount the patient wants to pay.");
     if (balance < MIN_NAIRA || balance > MAX_NAIRA) fail(`Enter an amount from ₦${MIN_NAIRA.toLocaleString()} to ₦${MAX_NAIRA.toLocaleString()}.`);
+    // POS / ATM card → Paystack card checkout; bank transfer → Paystack's transfer account; otherwise every channel.
+    const channel = req.body?.channel === "card" || req.body?.channel === "bank_transfer" ? req.body.channel as string : null;
     const open = await prisma.paystackTransaction.findFirst({ where: { invoiceId: inv!.id, status: "PENDING" } });
     if (open) {
-      if (Number(open.amount) === balance) return res.json({ reference: open.reference, url: open.authorizationUrl, amount: open.amount, reused: true });
+      if (Number(open.amount) === balance && (open.channel ?? null) === channel) return res.json({ reference: open.reference, url: open.authorizationUrl, amount: open.amount, channel, reused: true });
+      if (Number(open.amount) === balance) fail("A Paystack link for this amount but a different payment method is still open. Check or cancel it first.");
       fail(`A payment link for ₦${Number(open.amount).toLocaleString()} is still open. Check or cancel it first.`);
     }
     const reference = "SPX-" + inv!.invoiceNo.replace(/[^A-Za-z0-9]/g, "") + "-" + crypto.randomBytes(4).toString("hex");
     const email = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(inv!.patient?.email || "") ? inv!.patient!.email! : (process.env.PAYSTACK_FALLBACK_EMAIL || "patient-payments@zakatechsoftware.com.ng");
     const webBase = (process.env.FRONTEND_URL || "").replace(/\/$/, "");
     const t = await paystack(key!, "/transaction/initialize", { method: "POST", body: {
-      email, amount: Math.round(balance * 100), currency: "NGN", reference,
+      email, amount: Math.round(balance * 100), currency: "NGN", reference, ...(channel ? { channels: [channel] } : {}),
       ...(webBase ? { callback_url: `${webBase}/cashier/invoices/${inv!.id}` } : {}),
       metadata: { invoiceNo: inv!.invoiceNo, source: "Zakatech EMR sample (TEST)" },
     } });
     if (typeof t?.authorization_url !== "string" || !t.authorization_url.startsWith("https://")) fail("Paystack did not return a payment page.");
-    await prisma.paystackTransaction.create({ data: { invoiceId: inv!.id, reference, amount: balance, authorizationUrl: t.authorization_url, createdById: req.user!.id } });
-    res.json({ reference, url: t.authorization_url, amount: balance, reused: false });
+    await prisma.paystackTransaction.create({ data: { invoiceId: inv!.id, reference, amount: balance, channel, authorizationUrl: t.authorization_url, createdById: req.user!.id } });
+    res.json({ reference, url: t.authorization_url, amount: balance, channel, reused: false });
   } catch (e: any) {
     if (e?.code === "P2002") return res.status(409).json({ error: "Another payment link was just made for this bill. Refresh the page." });
     send(res, e, "make the payment link");
