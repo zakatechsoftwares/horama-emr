@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
-type Link = { reference: string; amount: string; status: string; url: string | null; createdAt: string; paidAt: string | null };
+type Link = { reference: string; amount: string; status: string; channel?: string | null; url: string | null; createdAt: string; paidAt: string | null };
 
 // Nigerian number → WhatsApp international form (0803… → 234803…).
 function waNumber(phone?: string | null) {
@@ -62,7 +62,7 @@ export function PaystackLinkActions({ invoiceId, balance, amount, phone, patient
   const btn = { width: "100%", justifyContent: "center" } as const;
   return <div>
     {open ? <div style={{ padding: 14, border: "1px solid var(--border-color)", borderLeft: "3px solid #0ba4db", borderRadius: "var(--radius-md)" }}>
-      <div style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: 10 }}>Paystack link open for ₦{Number(open.amount).toLocaleString()}</div>
+      <div style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: 10 }}>Paystack {open.channel === "card" ? "card payment" : open.channel === "bank_transfer" ? "bank transfer" : "link"} open for ₦{Number(open.amount).toLocaleString()}</div>
       <a href={open.url!} target="_blank" rel="noreferrer" className="btn btn-primary" style={{ ...btn, marginBottom: 8 }}>Open payment page</a>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void navigator.clipboard?.writeText(open.url!); setNote({ ok: true, text: "Link copied." }); }}>Copy link</button>
@@ -83,7 +83,7 @@ export function PaystackLinkActions({ invoiceId, balance, amount, phone, patient
     {note && <div role={note.ok ? "status" : "alert"} style={{ marginTop: 10, padding: 10, borderRadius: 8, fontSize: "0.82rem",
       border: "1px solid " + (note.ok ? "#16a34a" : "#dc2626"), background: note.ok ? "rgba(22,163,74,0.08)" : "rgba(220,38,38,0.08)" }}>{note.text}</div>}
     {links.data?.some(l => l.status === "PAID") && <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 10 }}>
-      {links.data.filter(l => l.status === "PAID").map(l => <div key={l.reference}>Paystack: paid ₦{Number(l.amount).toLocaleString()} · {l.paidAt ? new Date(l.paidAt).toLocaleString("en-GB") : ""}</div>)}
+      {links.data.filter(l => l.status === "PAID").map(l => <div key={l.reference}>Paystack{l.channel === "card" ? " card" : l.channel === "bank_transfer" ? " transfer" : ""}: paid ₦{Number(l.amount).toLocaleString()} · {l.paidAt ? new Date(l.paidAt).toLocaleString("en-GB") : ""}</div>)}
     </div>}
   </div>;
 }

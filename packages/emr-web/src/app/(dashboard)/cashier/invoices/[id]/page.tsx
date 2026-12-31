@@ -130,17 +130,13 @@ export default function InvoicePage() {
     setPayError("");
     setTransferData(null);
     try {
-      if (payMethod === "POS") {
-        await api.post("/payments/moniepoint-pos", { invoiceId: id, amount: parseFloat(payAmount) });
-        toast("Payment request pushed to Moniepoint POS Terminal. Waiting for card insert...");
-      } else if (payMethod === "BANK_TRANSFER") {
-        const res = await api.post("/payments/moniepoint-transfer", { invoiceId: id, amount: parseFloat(payAmount) });
-        setTransferData({
-          bankName: res.data.bankName,
-          accountName: res.data.accountName,
-          accountNumber: res.data.accountNumber,
-          transactionRef: res.data.transactionRef
-        });
+      if (payMethod === "POS" || payMethod === "BANK_TRANSFER") {
+        // Card and bank transfer go through Paystack: its checkout takes the card, or shows an account to transfer into.
+        const channel = payMethod === "POS" ? "card" : "bank_transfer";
+        const res = await api.post(`/paystack/invoices/${id}/link`, { amount: parseFloat(payAmount), channel });
+        window.open(res.data.url, "_blank", "noopener");
+        toast.success(payMethod === "POS" ? "Paystack card payment opened in a new tab." : "Paystack transfer details opened in a new tab.");
+        qc.invalidateQueries({ queryKey: ["paystack-links", id] });
       } else {
         await api.post("/payments", {
           invoiceId: id,
@@ -290,7 +286,8 @@ export default function InvoicePage() {
   const displayBalance = Math.max(0, patientTotal - Number(inv.paidAmount));
   // No payment above what's owed, by any method (the server refuses it too) — money
   // paid in advance goes into the patient's wallet / family account instead.
-  const overpay = !isHMO && parseFloat(payAmount || "0") > displayBalance + 0.005;
+  // Paystack card and transfer may take more than the balance: the extra goes to the wallet.
+  const overpay = !isHMO && payMethod !== "POS" && payMethod !== "BANK_TRANSFER" && parseFloat(payAmount || "0") > displayBalance + 0.005;
   const isOutOfPocket = inv.patient.paymentType === "OUT_OF_POCKET";
   const walletHref = `/cashier/patient-wallets?q=${encodeURIComponent(inv.patient.hospitalNumber)}`;
   const isPaid = inv.status === "PAID" && displayBalance <= 0;
@@ -505,8 +502,8 @@ export default function InvoicePage() {
                     <label className="form-label">Payment Method</label>
                     <SearchableSelect className="form-control" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
                       <option value="CASH">Cash</option>
-                      <option value="BANK_TRANSFER">Bank Transfer</option>
-                      <option value="POS">POS / ATM Card</option>
+                      <option value="BANK_TRANSFER">Bank Transfer (Paystack)</option>
+                      <option value="POS">POS / ATM Card (Paystack)</option>
                       {inv.patient.familyProfile && !isPendingFamily && (
                         <option value="FAMILY_ACCOUNT">
                           Family Account ({inv.patient.familyProfile.familyName} - Bal: ₦{Number(inv.patient.familyProfile.accountBalance || 0).toLocaleString()})
@@ -540,7 +537,7 @@ export default function InvoicePage() {
                     </div>
                   )}
                   <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={processing || overpay || (payMethod === "FAMILY_ACCOUNT" && parseFloat(payAmount || "0") > Number(inv.patient.familyProfile?.accountBalance || 0)) || (payMethod === "PATIENT_WALLET" && parseFloat(payAmount || "0") > Number(inv.patient.walletBalance || 0))}>
-                    {processing ? "Processing..." : payMethod === "POS" ? "💳 Push to POS Terminal" : payMethod === "BANK_TRANSFER" ? "🏦 Generate Transfer Account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
+                    {processing ? "Processing..." : payMethod === "POS" ? "💳 Pay by card on Paystack" : payMethod === "BANK_TRANSFER" ? "🏦 Get Paystack transfer account" : payMethod === "FAMILY_ACCOUNT" ? "💰 Deduct from Family Account" : payMethod === "PATIENT_WALLET" ? "💳 Deduct from Patient Wallet" : "💵 Record Payment"}
                   </button>
                 </form>
 

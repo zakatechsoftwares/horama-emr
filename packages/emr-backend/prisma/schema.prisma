@@ -3304,6 +3304,7 @@ model PaystackTransaction {
   amount           Decimal   @db.Decimal(12, 2)
   authorizationUrl String
   status           String    @default("PENDING")
+  channel          String?
   createdById      String?
   paidAt           DateTime?
   createdAt        DateTime  @default(now())
