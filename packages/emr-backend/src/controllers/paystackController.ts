@@ -87,7 +87,17 @@ async function settle(reference: string): Promise<"PAID" | "PENDING" | "FAILED" 
   if (!row) fail("Unknown payment link.");
   if (row!.status !== "PENDING") return row!.status as any;
   const key = await savedKey(); if (!key) fail("Connect Paystack in Settings first.");
-  const t = await paystack(key!, "/transaction/verify/" + encodeURIComponent(reference));
+  let t: any;
+  if (row!.channel === "terminal" && row!.requestId) {
+    // Card machine: ask Paystack about the payment request that was pushed to the terminal.
+    const pr = await paystack(key!, "/paymentrequest/verify/" + row!.requestId.toString());
+    if (pr?.domain === "live") fail("Paystack reports this terminal payment as live. Only test payments are allowed here.");
+    const paid = pr?.paid === true || pr?.status === "success" || pr?.status === "paid";
+    t = { reference, domain: "test", currency: pr?.currency || "NGN", amount: pr?.amount,
+      status: paid ? "success" : pr?.status === "failed" ? "failed" : "pending", paid_at: pr?.paid_at };
+  } else {
+    t = await paystack(key!, "/transaction/verify/" + encodeURIComponent(reference));
+  }
   if (t?.reference !== reference || t?.domain !== "test" || t?.currency !== "NGN") fail("Paystack's answer did not match this payment link.");
   if (t.status === "failed") {
     await prisma.paystackTransaction.updateMany({ where: { id: row!.id, status: "PENDING" }, data: { status: "FAILED" } });
@@ -104,8 +114,8 @@ async function settle(reference: string): Promise<"PAID" | "PENDING" | "FAILED" 
   const inv = await prisma.invoice.findUnique({ where: { id: row!.invoiceId }, select: { balanceDue: true, patientId: true, invoiceNo: true } });
   const toBill = Math.min(paid, Math.max(0, Number(inv?.balanceDue ?? 0)));
   const toWallet = Math.round((paid - toBill) * 100) / 100;
-  const method = row!.channel === "card" ? "POS" : row!.channel === "bank_transfer" ? "BANK_TRANSFER" : "PAYMENT_LINK";
-  const how = row!.channel === "card" ? "card" : row!.channel === "bank_transfer" ? "bank transfer" : "online";
+  const method = row!.channel === "card" || row!.channel === "terminal" ? "POS" : row!.channel === "bank_transfer" ? "BANK_TRANSFER" : "PAYMENT_LINK";
+  const how = row!.channel === "terminal" ? "card on the Paystack terminal" : row!.channel === "card" ? "card" : row!.channel === "bank_transfer" ? "bank transfer" : "online";
   if (toBill > 0) await postProviderInvoicePayment(row!.invoiceId, toBill, method, reference, `Paid by ${how} via Paystack TEST (no real money)`, "Paystack TEST");
   if (toWallet > 0 && inv?.patientId) {
     await prisma.$transaction(async tx => {
@@ -127,10 +137,14 @@ router.post("/webhook", async (req: Request, res: Response) => {
   if (!key || !raw || typeof sig !== "string") return res.sendStatus(401);
   const want = crypto.createHmac("sha512", key).update(raw).digest("hex");
   if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return res.sendStatus(401);
-  const ref = req.body?.data?.reference;
-  if (req.body?.event !== "charge.success" || typeof ref !== "string") return res.sendStatus(200);
   try {
-    if (!await prisma.paystackTransaction.findUnique({ where: { reference: ref } })) return res.sendStatus(200);
+    let ref: string | undefined;
+    if (req.body?.event === "paymentrequest.success" && Number.isSafeInteger(Number(req.body?.data?.id))) {
+      ref = (await prisma.paystackTransaction.findUnique({ where: { requestId: BigInt(req.body.data.id) } }))?.reference;
+    } else if (req.body?.event === "charge.success" && typeof req.body?.data?.reference === "string") {
+      ref = (await prisma.paystackTransaction.findUnique({ where: { reference: req.body.data.reference } }))?.reference;
+    }
+    if (!ref) return res.sendStatus(200);
     await settle(ref);
     return res.sendStatus(200);
   } catch {
@@ -150,7 +164,8 @@ function webhookUrl(req: Request) {
 // Is Paystack TEST ready? Any signed-in staff may ask (screens only).
 router.get("/status", async (req: Request, res: Response) => {
   const row = await prisma.paystackSettings.findUnique({ where: { id: "default" } }).catch(() => null);
-  res.json({ available: !!storageKey(), connected: !!row, keyHint: row?.keyHint || null, verifiedAt: row?.verifiedAt || null, webhookUrl: webhookUrl(req) });
+  res.json({ available: !!storageKey(), connected: !!row, keyHint: row?.keyHint || null, verifiedAt: row?.verifiedAt || null, webhookUrl: webhookUrl(req),
+    terminal: row?.terminalId ? { id: row.terminalId, name: row.terminalName } : null });
 });
 
 async function checkPassword(req: AuthRequest, password: unknown) {
@@ -242,9 +257,87 @@ router.post("/links/:reference/cancel", authorize(...CASHIERS), async (req: Auth
     // A link that was actually paid must be posted, never cancelled.
     const status = await settle(String(req.params.reference));
     if (status !== "PENDING") return res.json({ status, message: status === "PAID" ? "This link was already paid, so it was recorded instead of cancelled." : "This link is already closed." });
+    const row = await prisma.paystackTransaction.findUnique({ where: { reference: String(req.params.reference) } });
+    if (row?.channel === "terminal" && row.requestId) {
+      const key = await savedKey();
+      if (key) await paystack(key, "/paymentrequest/archive/" + row.requestId.toString(), { method: "POST" }).catch(() => null);
+    }
     await prisma.paystackTransaction.updateMany({ where: { reference: String(req.params.reference), status: "PENDING" }, data: { status: "CANCELLED" } });
-    res.json({ status: "CANCELLED", message: "Link cancelled. You can now take payment another way." });
+    res.json({ status: "CANCELLED", message: row?.channel === "terminal" ? "Terminal payment cancelled. Press cancel on the terminal too if it still shows the amount." : "Link cancelled. You can now take payment another way." });
   } catch (e) { send(res, e, "cancel the link"); }
+});
+
+// ── Paystack Terminal (card machine) ─────────────────────────────────────────────────────────
+// Administrator: list the account's terminals and choose the one the cashier uses.
+router.get("/terminals", authorize(...ADMINS), async (_req: AuthRequest, res: Response) => {
+  try {
+    const key = await savedKey(); if (!key) fail("Connect Paystack first.");
+    const list = await paystack(key!, "/terminal?per_page=50");
+    res.json((Array.isArray(list) ? list : []).map((t: any) => ({ id: String(t.terminal_id), name: String(t.name || t.serial_number || t.terminal_id), serial: t.serial_number || null, status: t.status || null })));
+  } catch (e) { send(res, e, "list Paystack terminals"); }
+});
+router.post("/terminal", authorize(...ADMINS), async (req: AuthRequest, res: Response) => {
+  try {
+    const id = req.body?.terminalId;
+    if (id === null || id === "") {
+      await prisma.paystackSettings.updateMany({ where: { id: "default" }, data: { terminalId: null, terminalName: null } });
+      return res.json({ terminal: null });
+    }
+    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{2,64}$/.test(id)) fail("Choose a terminal from the list.");
+    const key = await savedKey(); if (!key) fail("Connect Paystack first.");
+    const t = await paystack(key!, "/terminal/" + encodeURIComponent(id));
+    const name = String(t?.name || t?.serial_number || id).slice(0, 80);
+    await prisma.paystackSettings.update({ where: { id: "default" }, data: { terminalId: id, terminalName: name } });
+    res.json({ terminal: { id, name } });
+  } catch (e) { send(res, e, "choose the terminal"); }
+});
+
+// Cashier: send this bill's amount to the hospital's Paystack terminal. The patient taps or inserts a card there.
+router.post("/invoices/:invoiceId/terminal", authorize(...CASHIERS), async (req: AuthRequest, res: Response) => {
+  try {
+    const settings = await prisma.paystackSettings.findUnique({ where: { id: "default" } });
+    const key = await savedKey();
+    if (!key || !settings) fail("Paystack is not connected. An administrator connects it in Settings → Paystack TEST.");
+    if (!settings!.terminalId) fail("No Paystack terminal is chosen. An administrator chooses it in Settings → Paystack TEST.");
+    const inv = await prisma.invoice.findUnique({ where: { id: String(req.params.invoiceId) }, include: { patient: true } });
+    if (!inv) fail("Bill not found.");
+    if (inv!.paymentType === "INSURANCE") fail("Insurance bills are settled by the HMO, not on the terminal.");
+    if (!(Number(inv!.balanceDue) > 0)) fail("This bill has nothing left to pay.");
+    const raw = req.body?.amount;
+    const amount = raw === undefined || raw === "" ? Number(inv!.balanceDue) : Math.round(Number(raw) * 100) / 100;
+    if (!Number.isFinite(amount) || amount < MIN_NAIRA || amount > MAX_NAIRA) fail(`Enter an amount from ₦${MIN_NAIRA.toLocaleString()} to ₦${MAX_NAIRA.toLocaleString()}.`);
+    if (await prisma.paystackTransaction.findFirst({ where: { invoiceId: inv!.id, status: "PENDING" } })) fail("A Paystack payment is already open for this bill. Check or cancel it first.");
+
+    const tid = encodeURIComponent(settings!.terminalId!);
+    const presence = await paystack(key!, `/terminal/${tid}/presence`);
+    if (presence?.online !== true) fail(`The Paystack terminal (${settings!.terminalName}) is offline. Switch it on and connect it to the internet.`);
+    if (presence?.available !== true) fail(`The Paystack terminal (${settings!.terminalName}) is busy with another payment. Finish or cancel that first.`);
+
+    // Paystack payment requests need a Paystack customer. Patients without an email get a private placeholder address.
+    const p = inv!.patient!;
+    const email = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email || "") ? p.email! : `patient-${p.id}@zakatechsoftware.com.ng`;
+    const customer = await paystack(key!, "/customer", { method: "POST", body: { email, first_name: p.firstName, last_name: p.lastName } });
+    const pr = await paystack(key!, "/paymentrequest", { method: "POST", body: {
+      customer: customer?.customer_code, amount: Math.round(amount * 100), currency: "NGN",
+      description: `Bill ${inv!.invoiceNo} (Zakatech EMR sample, TEST)`, send_notification: false,
+    } });
+    if (!Number.isSafeInteger(Number(pr?.id)) || typeof pr?.offline_reference !== "string") fail("Paystack did not create the terminal payment.");
+    const reference = "PR-" + pr.offline_reference;
+    await prisma.paystackTransaction.create({ data: { invoiceId: inv!.id, reference, amount, channel: "terminal", requestId: BigInt(pr.id),
+      authorizationUrl: "https://paystack.com/terminal", createdById: req.user!.id } });
+    try {
+      await paystack(key!, `/terminal/${tid}/event`, { method: "POST", body: { type: "invoice", action: "process", data: { id: Number(pr.id), reference: pr.offline_reference } } });
+    } catch (pushError) {
+      // Nothing reached the terminal: close the request so the bill is free again.
+      await prisma.paystackTransaction.updateMany({ where: { reference, status: "PENDING" }, data: { status: "CANCELLED" } });
+      await paystack(key!, "/paymentrequest/archive/" + pr.id, { method: "POST" }).catch(() => null);
+      throw pushError;
+    }
+    res.json({ reference, amount, terminal: settings!.terminalName });
+  } catch (e: any) {
+    if (e?.code === "P2002") return res.status(409).json({ error: "Another payment was just started for this bill. Refresh the page." });
+    send(res, e, "send the amount to the terminal");
+  }
 });
 
 export default router;
