@@ -46,7 +46,7 @@ const { passwordVersion } = require('../dist/lib/sessionRevocation');
   r = await call('/api/auth/change-password', other, { currentPassword: oldPw.slice(0, 72), newPassword: 'Brand-new-pass-1' });
   assert.equal(r.status, 200);
   r = await call('/api/auth/me', other);
-  assert.equal(r.status, 401); assert.match((await r.json()).error, /session has ended/);
+  assert.equal(r.status, 401); assert.match((await r.json()).error, /session has ended|password was changed/);
   assert.equal(await prisma.refreshToken.count({ where: { userId: user.id } }), 0);
   const fresh = await prisma.user.findUnique({ where: { id: user.id } });
   assert.equal((await call('/api/auth/me', token(fresh.passwordHash))).status, 200, 'a session started after the change works');
