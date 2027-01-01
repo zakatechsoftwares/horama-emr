@@ -46,11 +46,88 @@ const { passwordVersion } = require('../dist/lib/sessionRevocation');
   r = await call('/api/auth/change-password', other, { currentPassword: oldPw.slice(0, 72), newPassword: 'Brand-new-pass-1' });
   assert.equal(r.status, 200);
   r = await call('/api/auth/me', other);
-  assert.equal(r.status, 401); assert.match((await r.json()).error, /password was changed/);
+  assert.equal(r.status, 401); assert.match((await r.json()).error, /session has ended/);
   assert.equal(await prisma.refreshToken.count({ where: { userId: user.id } }), 0);
   const fresh = await prisma.user.findUnique({ where: { id: user.id } });
   assert.equal((await call('/api/auth/me', token(fresh.passwordHash))).status, 200, 'a session started after the change works');
   console.log('PASS P3: earlier sessions end when the password changes');
+
+  // ── Second recheck ──────────────────────────────────────────────────────────────────────────
+  const { spawn } = require('node:child_process');
+  const WebSocket = require('ws');
+  app.use('/api/users', require('../dist/controllers/usersController').default);
+  const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'dev-refresh-secret';
+  const mkUser = async (role, pw) => prisma.user.create({ data: { staffId: role + '-' + crypto.randomBytes(3).toString('hex'), email: `${role.toLowerCase()}-${crypto.randomBytes(3).toString('hex')}@example.test`,
+    firstName: 'Test', lastName: role, role, passwordHash: await bcrypt.hash(pw, 4) } });
+  const tok = (u) => jwt.sign({ sub: u.id, role: u.role, email: u.email, firstName: 'Test', lastName: u.role, pwv: passwordVersion(u.passwordHash) }, process.env.JWT_SECRET, { expiresIn: '15m' });
+  const refreshFor = async (u) => { const t = jwt.sign({ sub: u.id, salt: crypto.randomBytes(6).toString('hex') }, REFRESH_SECRET, { expiresIn: '7d' });
+    await prisma.refreshToken.create({ data: { token: t, userId: u.id, expiresAt: new Date(Date.now() + 86400000) } }); return t; };
+  const postAt = (b, path, t, body) => fetch(b + path, { method: 'POST', headers: { ...(t ? { Authorization: 'Bearer ' + t } : {}), 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const admin = await mkUser('ADMIN', 'Admin-fictional-1');
+
+  // P2: an administrator cannot "reset" a password to the one already in use (effective bcrypt comparison).
+  const staffPw = 'Staff-fictional-' + 'y'.repeat(60);
+  const staff = await mkUser('NURSE', staffPw.slice(0, 72));
+  r = await postAt(base, `/api/users/${staff.id}/reset-password`, tok(admin), { newPassword: staffPw });
+  assert.equal(r.status, 400, 'reset to the same (first 72 bytes) password was accepted');
+  assert.match((await r.json()).error, /different/);
+  r = await postAt(base, `/api/users/${staff.id}/reset-password`, tok(admin), { newPassword: 'é'.repeat(37) });
+  assert.equal(r.status, 400, 'byte limit applies to resets');
+  console.log('PASS P2 (recheck): admin reset refuses the current password and keeps the byte limit');
+
+  // P3: a refresh that started before a reset cannot leave a working session after it.
+  const victim = await mkUser('CASHIER', 'Victim-fictional-1');
+  const rt = await refreshFor(victim);
+  let refreshed;
+  await prisma.$transaction(async (tx) => {
+    // Hold the refresh session's row so the refresh (started first) and the reset (started second) overlap.
+    await tx.$queryRaw`SELECT id FROM refresh_tokens WHERE token = ${rt} FOR UPDATE`;
+    refreshed = postAt(base, '/api/auth/refresh', null, { refreshToken: rt });
+    await new Promise((res) => setTimeout(res, 400));
+    const reset = postAt(base, `/api/users/${victim.id}/reset-password`, tok(admin), { newPassword: 'Reset-fictional-2' });
+    await new Promise((res) => setTimeout(res, 2000)); // long enough for the reset to hash and reach the database
+    refreshed = [refreshed, reset];
+  }, { timeout: 20000 });
+  const [refRes, resetRes] = await Promise.all(refreshed);
+  assert.equal(resetRes.status, 200, 'reset done');
+  if (refRes.status === 200) {
+    const pair = await refRes.json();
+    assert.equal((await postAt(base, '/api/auth/refresh', null, { refreshToken: pair.refreshToken })).status, 401, 'the refresh session made during the reset still works');
+    assert.equal((await call('/api/auth/me', pair.accessToken)).status, 401, 'the access token made during the reset still works');
+  }
+  assert.equal(await prisma.refreshToken.count({ where: { userId: victim.id, revoked: false } }), 0, 'a refresh session survived the reset');
+  // The same refresh token cannot be spent twice at once.
+  const twice = await refreshFor(admin);
+  const both = await Promise.all([1, 2].map(() => postAt(base, '/api/auth/refresh', null, { refreshToken: twice })));
+  assert.equal(both.filter((x) => x.status === 200).length, 1, 'one refresh token gave two sessions');
+  console.log('PASS P3 (recheck): refresh racing a reset, and double-spent refresh tokens');
+
+  // P3: tokens from before fingerprints existed are refused (the app refreshes them).
+  const legacy = jwt.sign({ sub: admin.id, role: 'ADMIN', email: admin.email }, process.env.JWT_SECRET, { expiresIn: '15m' });
+  assert.equal((await call('/api/auth/me', legacy)).status, 401, 'legacy token without a fingerprint accepted');
+  console.log('PASS P3 (recheck): legacy tokens refused');
+
+  // P3: a second application instance refuses an old token at once and closes its sockets.
+  const child = spawn(process.execPath, [require.resolve('./helpers/second-instance.cjs')], { env: { ...process.env, SOCKET_RECHECK_MS: '500' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const port = await new Promise((res, rej) => { child.stdout.once('data', (d) => res(Number(String(d).trim()))); child.once('exit', rej); });
+  const other2 = 'http://127.0.0.1:' + port;
+  try {
+    const person = await mkUser('DOCTOR', 'Person-fictional-1');
+    const oldTok = tok(person);
+    assert.equal((await fetch(other2 + '/api/auth/me', { headers: { Authorization: 'Bearer ' + oldTok } })).status, 200); // warms any cache there
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
+    const authed = new Promise((res) => ws.on('message', (m) => { if (JSON.parse(String(m)).type === 'AUTH_OK') res(); }));
+    ws.send(JSON.stringify({ type: 'AUTH', token: oldTok }));
+    await authed;
+    const closed = new Promise((res) => ws.once('close', (code) => res(code)));
+    r = await postAt(base, `/api/users/${person.id}/reset-password`, tok(admin), { newPassword: 'Person-fictional-2' });
+    assert.equal(r.status, 200);
+    assert.equal((await fetch(other2 + '/api/auth/me', { headers: { Authorization: 'Bearer ' + oldTok } })).status, 401, 'the other instance still accepted the old token');
+    const code = await Promise.race([closed, new Promise((res) => setTimeout(() => res('still open'), 5000))]);
+    assert.equal(code, 4001, 'the other instance kept the old socket open');
+  } finally { child.kill(); }
+  console.log('PASS P3 (recheck): another instance refuses old tokens at once and closes old sockets');
 
   server.close(); await prisma.$disconnect();
   console.log('All password regression tests passed');
