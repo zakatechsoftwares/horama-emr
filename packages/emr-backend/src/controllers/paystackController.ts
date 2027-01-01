@@ -10,7 +10,7 @@ import { authenticate, authorize, AuthRequest } from "../middleware/authMiddlewa
 import { UserRole } from "@emr/shared";
 import {
   PaystackError, fail, storageKey, seal, savedKey, keyShape, paystack, settle, lockBillForCollection,
-  terminalFeatureOn, testCustomerEmail, MIN_NAIRA, MAX_NAIRA, lockSameKey, saveKeyLocked, disconnectLocked } from "../services/paystack";
+  terminalFeatureOn, testCustomerEmail, MIN_NAIRA, MAX_NAIRA, lockSameKey, saveKeyLocked, disconnectLocked, knownKeys, keysFor } from "../services/paystack";
 
 const router = Router();
 
@@ -22,12 +22,17 @@ const send = (res: Response, e: unknown, what: string) => {
 
 // ── Webhook (no login; signed by Paystack with the Test Secret Key) ─────────────────────────
 router.post("/webhook", async (req: Request, res: Response) => {
-  const key = await savedKey().catch(() => null);
   const raw: Buffer | undefined = (req as any).rawBody;
   const sig = req.headers["x-paystack-signature"];
-  if (!key || !raw || typeof sig !== "string") return res.sendStatus(401);
-  const want = crypto.createHmac("sha512", key).update(raw).digest("hex");
-  if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return res.sendStatus(401);
+  if (!raw || typeof sig !== "string") return res.sendStatus(401);
+  // Fourth recheck: Paystack signs with the key of the account that took the payment, which may be a key that
+  // was replaced or disconnected since (a cancelled link paid late). Any key this EMR has saved is accepted.
+  const keys = await knownKeys().catch(() => [] as string[]);
+  const signed = keys.some(key => {
+    const want = crypto.createHmac("sha512", key).update(raw).digest("hex");
+    return sig.length === want.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want));
+  });
+  if (!signed) return res.sendStatus(401);
   const event = String(req.body?.event || ""), d = req.body?.data || {};
   if (event !== "charge.success" && event !== "paymentrequest.success") return res.sendStatus(200);
   try {
@@ -142,8 +147,8 @@ router.post("/invoices/:invoiceId/link", authorize(...CASHIERS), async (req: Aut
     } });
     if (typeof t?.authorization_url !== "string" || !t.authorization_url.startsWith("https://")) fail("Paystack did not return a payment page.");
     await prisma.$transaction(async tx => {
-      await lockSameKey(tx, key!); // S5: refuse if the key changed while Paystack was asked; the page is never shown
-      await tx.paystackTransaction.create({ data: { invoiceId, reference, amount, channel, authorizationUrl: t.authorization_url, createdById: req.user!.id } });
+      const keyId = await lockSameKey(tx, key!); // S5: refuse if the key changed while Paystack was asked; the page is never shown
+      await tx.paystackTransaction.create({ data: { invoiceId, reference, amount, channel, authorizationUrl: t.authorization_url, createdById: req.user!.id, keyId } });
       await tx.invoice.update({ where: { id: invoiceId }, data: { collectingUntil: null } });
     });
     reserved = false;
@@ -173,7 +178,7 @@ router.post("/links/:reference/cancel", authorize(...CASHIERS), async (req: Auth
     if (r.status !== "PENDING") return res.json({ status: r.status, message: r.status === "PAID" ? "This payment was already made, so it was recorded instead of cancelled." : "This payment is already closed." });
     const row = await prisma.paystackTransaction.findUnique({ where: { reference } });
     if (row?.channel === "terminal" && row.requestCode) {
-      const key = await savedKey(); if (!key) fail("Connect Paystack first.");
+      const [key] = await keysFor(row); if (!key) fail("Connect Paystack first.");
       try { await paystack(key!, "/paymentrequest/archive/" + encodeURIComponent(row.requestCode), { method: "POST" }); }
       catch { fail("Paystack did not confirm the terminal request was closed, so it stays open. Press cancel on the terminal, then click Check payment."); }
     }
@@ -254,9 +259,9 @@ router.post("/invoices/:invoiceId/terminal", authorize(...CASHIERS), async (req:
       throw keyChanged;
     }
     await prisma.$transaction(async tx => {
-      await lockSameKey(tx, key!);
+      const keyId = await lockSameKey(tx, key!);
       await tx.paystackTransaction.create({ data: { invoiceId, reference, amount, channel: "terminal", requestId: BigInt(pr.id), requestCode: pr.request_code,
-        offlineReference: pr.offline_reference, authorizationUrl: "https://paystack.com/terminal", createdById: req.user!.id } });
+        offlineReference: pr.offline_reference, authorizationUrl: "https://paystack.com/terminal", createdById: req.user!.id, keyId } });
       await tx.invoice.update({ where: { id: invoiceId }, data: { collectingUntil: null } });
     });
     reserved = false;

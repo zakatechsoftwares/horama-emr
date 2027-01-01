@@ -18,7 +18,7 @@ export function PaystackTestSettings() {
     setBusy(true); setResult(null);
     try {
       await api.post("/paystack/" + path, { secretKey: String(data.get("secretKey") || "").trim(), password: data.get("password") });
-      setResult({ ok: true, text: path === "connect" ? "Connected. Paystack accepted your Test Secret Key. Now copy the webhook URL below into Paystack." : "Paystack disconnected. Payment links can no longer be made." });
+      setResult({ ok: true, text: path === "connect" ? "Connected. Paystack accepted your Test Secret Key. Now copy the webhook URL below into Paystack." : "Paystack disconnected. No new payments can be made. The old key stays saved, encrypted, only so that a late payment on an earlier link can still be checked and recorded." });
       form.reset(); await q.refetch();
     } catch (err: any) {
       const r = err?.response;

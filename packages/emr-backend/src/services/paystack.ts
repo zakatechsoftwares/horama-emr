@@ -53,6 +53,47 @@ export function unseal(sealed: string): string {
   d.setAuthTag(Buffer.from(tag, "base64"));
   return Buffer.concat([d.update(Buffer.from(body, "base64")), d.final()]).toString("utf8");
 }
+// ── Key ring (fourth recheck, S3/S5) ───────────────────────────────────────────────────────────
+// Paystack cannot close a hosted checkout page, so a link the cashier cancelled can still be paid, days later.
+// Every key the EMR has saved is therefore kept (encrypted, in paystack_keys), each payment records which key
+// made it (keyId), and checking a payment tries that key first, then the current key, then the other saved
+// keys. A replaced or disconnected key is never used for NEW payments; it is only used to check old ones.
+/** Stable, non-reversible name for a key (keyed with the storage key). */
+export function keyIdOf(key: string) {
+  const k = storageKey(); if (!k) fail("Paystack is not switched on for this server.");
+  return crypto.createHmac("sha256", k!).update("paystack-key-id:" + key).digest("hex").slice(0, 32);
+}
+async function rememberKey(tx: Prisma.TransactionClient, key: string, retired: boolean) {
+  const id = keyIdOf(key), retiredAt = retired ? new Date() : null;
+  await tx.paystackKey.upsert({ where: { id }, create: { id, encryptedKey: seal(key), retiredAt }, update: { retiredAt } });
+  return id;
+}
+/** Every key that may have made a payment: the saved one first, then the kept ones, newest first. */
+export async function knownKeys(): Promise<string[]> {
+  const out: string[] = [];
+  const add = (k: string | null) => { if (k && !out.includes(k)) out.push(k); };
+  add(await savedKey());
+  for (const r of await prisma.paystackKey.findMany({ orderBy: { firstSavedAt: "desc" } })) { try { add(unseal(r.encryptedKey)); } catch { /* unreadable: skip */ } }
+  return out;
+}
+/** Keys to check one payment with: the key that made it, then the rest. */
+export async function keysFor(row: { keyId?: string | null }): Promise<string[]> {
+  const all = await knownKeys();
+  const own = row.keyId ? all.find(k => keyIdOf(k) === row.keyId) : undefined;
+  return own ? [own, ...all.filter(k => k !== own)] : all;
+}
+/** Ask Paystack about a payment with each candidate key until one can see it. */
+export async function verifyAnyKey(row: Row & { keyId?: string | null }): Promise<Verified> {
+  const keys = await keysFor(row);
+  if (!keys.length) fail("No Paystack key is saved that can check this payment. Connect Paystack in Settings.");
+  let first: unknown = null;
+  for (const key of keys) {
+    try { return await verifyWithPaystack(key, row); }
+    catch (e) { if (e instanceof PaystackError && e.kind === "unreachable") throw e; first ??= e; }
+  }
+  throw first; // the answer for the key that made the payment is the most useful one
+}
+
 export async function savedKey(): Promise<string | null> {
   const row = await prisma.paystackSettings.findUnique({ where: { id: "default" } });
   if (!row) return null;
@@ -64,11 +105,12 @@ export async function savedKey(): Promise<string | null> {
  * key this request used. Key replacement and disconnection take FOR UPDATE on the same row, so a payment row
  * is either written before the change (and then blocks it while open) or refused after it.
  */
-export async function lockSameKey(tx: Prisma.TransactionClient, key: string) {
+export async function lockSameKey(tx: Prisma.TransactionClient, key: string): Promise<string> {
   const [row] = await tx.$queryRaw<{ encryptedKey: string }[]>`SELECT "encryptedKey" FROM paystack_settings WHERE id = 'default' FOR SHARE`;
   let current: string | null = null;
   try { current = row ? unseal(row.encryptedKey) : null; } catch { current = null; }
   if (current !== key) throw new PaystackError("The Paystack key was changed or disconnected while this payment was being made. Nothing was saved; try again.", "refused");
+  return rememberKey(tx, key, false); // the id to store on the payment
 }
 async function refuseIfOpen(tx: Prisma.TransactionClient, what: string) {
   const open = await tx.paystackTransaction.count({ where: { status: "PENDING" } });
@@ -98,12 +140,19 @@ export async function saveKeyLocked(key: string, check: () => Promise<void>, dat
     await check(); // asks Paystack about this key while the lock is held
     const write = { ...data, encryptedKey: seal(key), keyHint: "sk_test_…" + key.slice(-4), ...(changed ? { terminalId: null, terminalName: null } : {}) };
     await tx.paystackSettings.upsert({ where: { id: "default" }, create: { id: "default", ...write } as any, update: write });
+    if (changed && current) await rememberKey(tx, current, true); // kept only to check payments made with it
+    await rememberKey(tx, key, false);
     return { changed, hadKey: !!current };
   });
 }
 /** Disconnect: refuse while any payment is open, else delete the key. */
 export async function disconnectLocked() {
-  await withKeyLock(async (tx) => { await refuseIfOpen(tx, "disconnect Paystack"); await tx.paystackSettings.deleteMany({ where: { id: "default" } }); });
+  await withKeyLock(async (tx, current) => {
+    await refuseIfOpen(tx, "disconnect Paystack");
+    await tx.paystackSettings.deleteMany({ where: { id: "default" } });
+    // No new payments can be made, but a cancelled link may still be paid: keep the key to check it.
+    if (current) await rememberKey(tx, current, true);
+  });
 }
 
 /** Plain reasons for a key that cannot be right. Never echoes the key. */
@@ -298,8 +347,7 @@ export async function settle(reference: string): Promise<{ status: string; lateA
   const row = await prisma.paystackTransaction.findUnique({ where: { reference } });
   if (!row) fail("Unknown payment link.");
   if (row!.status === "PAID") { await finishFollowUp(reference); return { status: "PAID" }; }
-  const key = await savedKey(); if (!key) fail("Connect Paystack in Settings first.");
-  const v = await verifyWithPaystack(key!, row as any);
+  const v = await verifyAnyKey(row as any); // the key that made it, even if it was replaced or disconnected
   if (v.outcome === "success") {
     const posted = await postVerifiedSuccess(reference, v);
     await finishFollowUp(reference);

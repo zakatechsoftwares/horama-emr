@@ -10,6 +10,7 @@ ALTER TABLE "paystack_transactions"
   ADD COLUMN "followUpDoneAt" TIMESTAMP(3),
   ADD COLUMN "followUpClaimedUntil" TIMESTAMP(3),
   ADD COLUMN "followUpNoticesAt" TIMESTAMP(3),
+  ADD COLUMN "keyId" TEXT,
   ADD COLUMN "needsReview" BOOLEAN NOT NULL DEFAULT false,
   ADD COLUMN "reviewNote" TEXT,
   ADD COLUMN "requestCode" TEXT,
@@ -38,3 +39,12 @@ CREATE TABLE "paystack_events" (
 CREATE INDEX "paystack_events_matched_idx" ON "paystack_events"("matched", "receivedAt");
 
 ALTER TABLE "invoices" ADD COLUMN "collectingUntil" TIMESTAMP(3);
+
+-- Every saved key, encrypted, kept after replacement or disconnection (fourth recheck, S3/S5).
+CREATE TABLE "paystack_keys" (
+  "id" TEXT NOT NULL,
+  "encryptedKey" TEXT NOT NULL,
+  "firstSavedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "retiredAt" TIMESTAMP(3),
+  CONSTRAINT "paystack_keys_pkey" PRIMARY KEY ("id")
+);
