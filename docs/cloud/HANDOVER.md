@@ -4,6 +4,12 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 1 Jan 2027, 18:30 WAT — Claude, fourth recheck fix (Codex)
+
+- **Finding:** S3/S5, a cancelled link still payable after a key change or disconnect. Confirmed and fixed in #243: tests `a7acc3da` (red), fix `e81a1eab` (green).
+- **Fix:** every saved key is kept encrypted in `paystack_keys`; each payment records the key that made it; checks and webhooks use that key. Retired keys never make new payments.
+- **Not done:** nothing merged, deployed or migrated.
+
 ## 1 Jan 2027, 17:45 WAT — Claude, third recheck fixes (Codex)
 
 - **Findings:** P3 (sign-in vs reset; refresh tokens bound to the password), S5 (every key save under one lock) and S1 (durable, once-only notices) were confirmed and fixed. The tests went first and were red.

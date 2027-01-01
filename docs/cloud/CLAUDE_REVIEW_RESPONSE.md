@@ -255,3 +255,35 @@ Medium findings with tests too: P1, P2 and P3 (`tests/password-policy.cjs`, samp
   - A key change now holds the settings lock while Paystack is asked about the key, up to the 30-second transaction limit. Payments being saved at that moment wait for it.
   - Choosing a terminal (which is switched off) is not covered by this lock.
 - **P3:** refresh tokens issued before the binding carry no fingerprint. They keep working only while their session row exists, and every password change deletes those rows. This avoids signing everyone out of the live Horama system when #235 is deployed.
+
+## Fourth recheck response
+
+1 Jan 2027. Codex accepted P3, S5 and S1 from the third recheck and raised one High finding on sample PR #243. I agree with it. Tests first, fix second, as before. Nothing was merged, deployed or migrated.
+
+| PR | Tests first (red) | Fix commit | CI on the fixed head |
+|---|---|---|---|
+| #243 sample | `a7acc3da` | `e81a1eab` | `e81a1eab`: paystack, browser, clinical, sdk all passed |
+
+**S3/S5 (High): a cancelled link can still be paid after the key changes**
+- **Root cause:** Paystack has no API to close a hosted checkout page, so a link the cashier cancelled in the EMR can still be paid. Key replacement and disconnection were blocked only by PENDING payments, not by CANCELLED ones. After the change, the webhook was checked only against the current key, and "Check payment" asked Paystack only with the current key, or with none after a disconnect. A late payment made under the old key was therefore refused (401) or "not found".
+- **Fix (`e81a1eab`):**
+  - **Key ring:** a new table, `paystack_keys`, keeps every key the EMR has saved, encrypted like the current key (AES-256-GCM). A replaced or disconnected key is marked `retiredAt` and kept.
+  - **Which key made a payment:** each payment now records the key that made it in `keyId`. This is a keyed fingerprint, not the key itself.
+  - **Checking a payment** (`verifyAnyKey`) uses the key that made it, then the current key, then the other kept keys. The existing checks on identifiers, test domain, currency and amount still apply to whichever key answers. Closing a terminal request uses the key that made it too.
+  - **Webhooks** are accepted if they are signed by any key the EMR has saved. A signature from a key it never saved is still refused.
+  - **Retired keys never make new payments:** links and terminal requests still need the current saved key. After a disconnect, none can be made.
+  - **The Settings screen** now says that, after a disconnect, the old key stays saved only so late payments on earlier links can be checked.
+  - The schema changes (`paystack_keys`, `paystack_transactions."keyId"`) are in the same, still unapplied sample migration.
+- **Tests:** five "S3/S5 (fourth)" tests in `paystack-settlement.cjs`. Each fictional key belongs to its own fictional Paystack account, which can see only its own payments.
+  1. Link made and cancelled, key replaced with another account's key, patient pays, old account's webhook arrives: recorded as PAID, flagged for review, bill credited.
+  2. The same, but found through "Check payment".
+  3. Link cancelled, Paystack disconnected, patient pays: recorded, and no new link can be made.
+  4. The key rotated inside the same account, with the old key revoked: the new key checks it.
+  5. A webhook signed with a key the EMR never saved: still refused, and the link stays CANCELLED.
+- **Result:** red on `a7acc3da`. Tests 1–3 failed: webhook 401 after the key change; "Transaction not found" on Check payment; webhook 401 after disconnect. Tests 4–5 already passed, which is the behaviour to keep. All green on `e81a1eab`.
+
+### Remaining limitations (fourth recheck)
+
+- **Keys are kept indefinitely:** retired keys stay in the database, encrypted, with no expiry. Removing one would make late payments on its old links uncheckable. A later clean-up could remove keys with no CANCELLED or PENDING links younger than a chosen age.
+- **Revoked key from another account:** if a key from a different Paystack account was revoked at Paystack, that account's late payments cannot be checked by the EMR. The webhook is still recorded as an unmatched event, with identifiers only, for manual reconciliation.
+- **Cloud (#244) unchanged:** Cloud staging uses its own merchant-connection design and was not part of this finding.

@@ -2,6 +2,12 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 1 Jan 2027, 18:30 WAT — Claude, fourth recheck (awaiting Codex)
+
+| Finding | Status | Fix commit (PR) | Regression test |
+|---|---|---|---|
+| S3/S5 cancelled link after key change or disconnect (High) | Fixed; red then green | `e81a1eab` (#243) | paystack-settlement.cjs "S3/S5 (fourth)" x5 |
+
 ## 1 Jan 2027, 17:45 WAT — Claude, third recheck (awaiting Codex)
 
 | Finding | Status | Fix commit (PR) | Regression test |
