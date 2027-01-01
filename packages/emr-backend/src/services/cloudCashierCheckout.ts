@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import prisma from "../lib/prisma";
 import { currentHospital } from "../lib/tenant";
 import { activeCashier,CollectionError } from "./cloudCollection";
-import { automaticPilot, fixtureBill, pilotScope } from "./cloudPilotScope";
+import { automaticPilot, fixtureBill, paystackTestHere } from "./cloudPilotScope";
 import { decryptMerchantSecret,merchantEncryptionKey } from "./cloudMerchantCredentials";
 import { initializeSandboxCheckout,sandboxAmount,sandboxCheckoutConfig } from "./cloudMerchantCheckout";
 import { webhookReady,type ConnectionRow,type IntentRow } from "./cloudMerchantReconciliation";
@@ -13,7 +13,8 @@ export async function cashierCheckout(actor:string,invoiceId:string,provider:Pro
   if(!hospital||!key||!config||!webhookReady()||provider!=="PAYSTACK")
     throw new CollectionError(403,"Test checkout unavailable");
   const reservation=await prisma.$transaction(async tx=>{
-    if(!await pilotScope(tx))throw new CollectionError(403,"Isolated pilot required");
+    // Review C3 (second recheck): a NEW checkout needs both switches (the same rule the screens use).
+    if(!await paystackTestHere(tx))throw new CollectionError(403,"Paystack TEST checkout is switched off");
     await activeCashier(tx,actor);
     const [lock]=await tx.$queryRaw<{id:string}[]>`SELECT id FROM cloud_emr.invoices WHERE id=${invoiceId} FOR UPDATE`;
     if(!lock)throw new CollectionError(404,"Invoice unavailable");

@@ -320,9 +320,11 @@ router.post(
     if(cloudMode){
       let result;
       // While a Paystack TEST link is open for this bill, wait for it instead of collecting again.
-      if(process.env.CLOUD_AUTO_PILOT==="on"&&typeof req.body?.invoiceId==="string"){
+      // Whatever the switches say now, an order that already exists still holds the bill (review C3, second recheck);
+      // collectInvoice checks again under the bill's lock (C2).
+      if(typeof req.body?.invoiceId==="string"){
         let open=true;
-        try{open=await prisma.$transaction(async tx=>await paystackTestHere(tx)&&(await tx.$queryRaw<{n:number}[]>`SELECT count(*)::int AS n
+        try{open=await prisma.$transaction(async tx=>await paystackReconciliationHere(tx)&&(await tx.$queryRaw<{n:number}[]>`SELECT count(*)::int AS n
           FROM cloud_core.horama_pilot_orders WHERE hospital_id=cloud_core.context_hospital() AND invoice_id=${req.body.invoiceId}
           AND payment_id IS NULL AND expected_balance IS NOT NULL AND resolution IS NULL`)[0].n>0);}
         catch{return res.status(503).json({error:"Unable to check online payments for this bill. Try again."});}
