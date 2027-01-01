@@ -11,14 +11,14 @@ const hasNewTab = require("node:fs").existsSync(path.join(web, "src/lib/newTab.t
 
 (async () => {
   const out = await esbuild.build({
-    entryPoints: [path.join(__dirname, "harness.tsx")], bundle: true, write: false, format: "iife", jsx: "automatic",
+    entryPoints: [path.join(__dirname, "harness.jsx")], bundle: true, write: false, format: "iife", jsx: "automatic",
     loader: { ".module.css": "local-css", ".css": "css" }, define: { "process.env.NODE_ENV": '"production"' }, outdir: "out",
     nodePaths: [path.join(web, "node_modules"), path.resolve(web, "../../node_modules")],
     plugins: [{ name: "alias", setup(b) {
-      b.onResolve({ filter: /^@\/lib\/api$/ }, () => ({ path: path.join(__dirname, "stub-api.ts") }));
-      b.onResolve({ filter: /^@\/store\/authStore$/ }, () => ({ path: path.join(__dirname, "stub-auth.ts") }));
+      b.onResolve({ filter: /^@\/lib\/api$/ }, () => ({ path: path.join(__dirname, "stub-api.js") }));
+      b.onResolve({ filter: /^@\/store\/authStore$/ }, () => ({ path: path.join(__dirname, "stub-auth.js") }));
       // Codebases without the new-tab helper (it is part of the sample's Paystack screens) skip those checks.
-      if (!hasNewTab) b.onResolve({ filter: /^@\/lib\/newTab$/ }, () => ({ path: path.join(__dirname, "stub-newtab.ts") }));
+      if (!hasNewTab) b.onResolve({ filter: /^@\/lib\/newTab$/ }, () => ({ path: path.join(__dirname, "stub-newtab.js") }));
       b.onResolve({ filter: /^@\// }, async (a) => b.resolve("./" + a.path.slice(2), { resolveDir: path.join(web, "src"), kind: a.kind }));
     } }],
   });

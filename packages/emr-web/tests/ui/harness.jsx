@@ -8,7 +8,7 @@ function App() {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [menuModal, setMenuModal] = useState(false);
-  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuButton = useRef(null);
   return <div>
     <button id="before">Before</button>
     <button id="launcher" onClick={() => setOpen(true)}>Change password</button>
@@ -18,5 +18,5 @@ function App() {
     {menuModal && <ChangePasswordModal onClose={() => setMenuModal(false)} returnFocusTo={menuButton.current} />}
   </div>;
 }
-(window as any).openNewTab = openNewTab;
-createRoot(document.getElementById("root")!).render(<App />);
+window.openNewTab = openNewTab;
+createRoot(document.getElementById("root")).render(<App />);
