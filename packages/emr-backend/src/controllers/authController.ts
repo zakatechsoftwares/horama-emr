@@ -24,9 +24,10 @@ function signAccess(user: { id: string; role: UserRole; email: string; firstName
   );
 }
 
-function signRefresh(userId: string) {
+// Refresh tokens carry the same password fingerprint as access tokens (review P3, third recheck).
+function signRefresh(userId: string, passwordHash: string) {
   return jwt.sign(
-    { sub: userId, salt: Math.random().toString(36).substring(2) + Date.now() },
+    { sub: userId, pwv: passwordVersion(passwordHash), salt: Math.random().toString(36).substring(2) + Date.now() },
     REFRESH_SECRET,
     { expiresIn: REFRESH_EXPIRES as any }
   );
@@ -50,15 +51,23 @@ router.post("/login", async (req: Request, res: Response) => {
       return res.status(401).json({ error: "Invalid credentials" });
     }
 
-    const accessToken = signAccess(user as any);
-    const refreshToken = signRefresh(user.id);
-
-    // Store refresh token (valid for 7 days)
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
-    await prisma.refreshToken.create({
-      data: { token: refreshToken, userId: user.id, expiresAt },
+    // Review P3 (third recheck): the password was checked above, outside any lock (it is slow on purpose).
+    // The session is created under the user's row lock, and only if the account is still active and the
+    // password hash is still the one that was checked. A reset updates that row, so it either finishes first
+    // (and this sign-in is refused) or waits for this sign-in and then ends the new session.
+    const session = await prisma.$transaction(async (tx) => {
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM users WHERE id = ${user.id} FOR UPDATE`;
+      if (!locked) return null;
+      const now = await tx.user.findUnique({ where: { id: user.id } });
+      if (!now || !now.isActive || now.passwordHash !== user.passwordHash) return null;
+      const refreshToken = signRefresh(now.id, now.passwordHash);
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 7);
+      await tx.refreshToken.create({ data: { token: refreshToken, userId: now.id, expiresAt } });
+      return { accessToken: signAccess(now as any), refreshToken };
     });
+    if (!session) return res.status(401).json({ error: "Invalid credentials" });
+    const { accessToken, refreshToken } = session;
 
     try {
       await prisma.auditLog.create({
@@ -100,7 +109,7 @@ router.post("/refresh", async (req: Request, res: Response) => {
     const { refreshToken } = req.body;
     if (!refreshToken) return res.status(400).json({ error: "Refresh token required" });
 
-    const payload = jwt.verify(refreshToken, REFRESH_SECRET) as { sub: string };
+    const payload = jwt.verify(refreshToken, REFRESH_SECRET) as { sub: string; pwv?: string };
     // Review P3 (second recheck): rotation runs in one transaction that first locks the user's row. A password
     // change or reset updates that row, so the two run one after the other: either the refresh finishes first
     // (and the change then deletes the new refresh session too), or the change finishes first (and this refresh
@@ -112,7 +121,10 @@ router.post("/refresh", async (req: Request, res: Response) => {
       if (spent.count !== 1) return null;
       const user = await tx.user.findUnique({ where: { id: payload.sub } });
       if (!user || !user.isActive) return null;
-      const newRefresh = signRefresh(user.id);
+      // Bound to the password (third recheck). Tokens issued before the binding carry no fingerprint; they are
+      // accepted only while their session row exists, and every password change deletes those rows.
+      if (payload.pwv !== undefined && payload.pwv !== passwordVersion(user.passwordHash)) return null;
+      const newRefresh = signRefresh(user.id, user.passwordHash);
       const expiresAt = new Date();
       expiresAt.setDate(expiresAt.getDate() + 7);
       await tx.refreshToken.create({ data: { token: newRefresh, userId: user.id, expiresAt } });
