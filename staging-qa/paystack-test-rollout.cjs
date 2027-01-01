@@ -26,7 +26,11 @@ const FILES=["126_horama_merchant_connections","127_horama_merchant_sandbox_chec
 const RLS_TABLES=["horama_merchant_connections","horama_merchant_sandbox_intents","horama_pilot_orders","merchant_factors",
  "horama_paystack_test_hospitals","merchant_email_codes","horama_paystack_test_patients"];
 const LOCK="hashtext('zakatech.paystack_rollout')";
-const base={PATH:env.PATH,PGHOST:"postgres-n8lf.railway.internal",PGPORT:"5432",PGUSER:"postgres",PGPASSWORD:env.DB_PASS,PGSSLMODE:"require",PGCONNECT_TIMEOUT:"10",
+// Disposable CI only (CLOUD_DISPOSABLE_CI=true): a local database server and the repository's SQL files.
+const CI=env.CLOUD_DISPOSABLE_CI==="true";
+const DIR=CI&&env.PAYSTACK_FILES_DIR?env.PAYSTACK_FILES_DIR:"/app/paystack";
+const base={PATH:env.PATH,PGHOST:CI?"127.0.0.1":"postgres-n8lf.railway.internal",PGPORT:CI&&env.PGPORT?env.PGPORT:"5432",
+ PGUSER:CI&&env.PGUSER?env.PGUSER:"postgres",PGPASSWORD:env.DB_PASS,PGSSLMODE:CI?"disable":"require",PGCONNECT_TIMEOUT:"10",
  PGOPTIONS:"-c lock_timeout=5000 -c statement_timeout=300000"};
 function run(cmd,args,input){
  const r=spawnSync(cmd,args,{encoding:"utf8",maxBuffer:256*1024*1024,env:base,input});
@@ -36,7 +40,7 @@ function run(cmd,args,input){
 const q=(db,sql)=>run("psql",["-X","-qAtw","-v","ON_ERROR_STOP=1","-d",db],sql).trim();
 const last=out=>out.split("\n").filter(l=>l&&l!=="t"&&l!=="BEGIN"&&l!=="ROLLBACK").pop();
 const sha=text=>createHash("sha256").update(text).digest("hex");
-const raw=name=>fs.readFileSync("/app/paystack/"+name+".sql","utf8");
+const raw=name=>fs.readFileSync(DIR+"/"+name+".sql","utf8");
 const checksums=()=>FILES.map(n=>[n,sha(raw(n))]);
 const filesPrint=()=>sha(checksums().map(([n,c])=>n+":"+c).join("\n"));
 const safeId=v=>/^[A-Za-z0-9._:-]{4,120}$/.test(v||"");
@@ -60,7 +64,12 @@ function ledger(db){
  const rows=q(db,"SELECT name||'|'||coalesce(checksum,'') FROM cloud_core.paystack_rollout ORDER BY name").split("\n").filter(Boolean);
  return new Map(rows.map(r=>r.split("|")));
 }
-const ledgerPrint=db=>sha(q(db,"SELECT coalesce(string_agg(name||':'||coalesce(checksum,''),E'\\n' ORDER BY name),'') FROM cloud_core.paystack_rollout"));
+// Read-only fingerprint of the ledger. Works on the original ledger (name, installed_at only) as well: the
+// checksum is read through to_jsonb, so a missing column reads as empty and nothing is changed (C7 recheck).
+function ledgerPrint(db){
+ if(q(db,"SELECT to_regclass('cloud_core.paystack_rollout') IS NOT NULL")!=="t")return sha("");
+ return sha(q(db,"SELECT coalesce(string_agg(p.name||':'||coalesce(to_jsonb(p)->>'checksum',''),E'\\n' ORDER BY p.name),'') FROM cloud_core.paystack_rollout p"));
+}
 function install(db){
  const done=ledger(db),sums=new Map(checksums());
  if(!done.size&&q(db,"SELECT to_regclass('cloud_core.horama_merchant_connections') IS NOT NULL")==="t")
@@ -157,7 +166,7 @@ module.exports=function paystackRollout(){
   const drill="zakatech_paystack_drill_"+id.replace("-","_"),file="/tmp/"+drill+".dump";
   let created=false;
   try{
-   const stagingLedger=q(SRC,"SELECT to_regclass('cloud_core.paystack_rollout') IS NOT NULL")==="t"?ledgerPrint(SRC):sha("");
+   const stagingLedger=ledgerPrint(SRC); // read-only, legacy ledger included
    run("pg_dump",["-Fc","-f",file,"-d",SRC]);
    console.log(`Paystack rehearsal ${id}: dump ${(fs.statSync(file).size/1048576).toFixed(1)} MB (backup ${backup})`);
    q("postgres",`CREATE DATABASE ${drill} TEMPLATE template0`);created=true;
@@ -178,15 +187,16 @@ module.exports=function paystackRollout(){
   const backup=env.PAYSTACK_BACKUP_ID,rehearsal=env.PAYSTACK_REHEARSAL_ID;
   if(!safeId(backup)||!/^\d{12}-[0-9a-f]{6}$/.test(rehearsal||""))throw Error("Set PAYSTACK_BACKUP_ID and PAYSTACK_REHEARSAL_ID from a passed rehearsal");
   evidenceTable();
-  const proof=q("postgres",`SELECT backup_id||'|'||files||'|'||staging_ledger||'|'||(passed_at>now()-interval '24 hours')
+  // Freshness as an explicit word: boolean||text gives 'true', while psql shows a bare boolean as 't' (C7 recheck).
+  const proof=q("postgres",`SELECT backup_id||'|'||files||'|'||staging_ledger||'|'||CASE WHEN passed_at>now()-interval '24 hours' THEN 'fresh' ELSE 'stale' END
    FROM public.zak_paystack_rehearsals WHERE id='${rehearsal}'`);
   if(!proof)throw Error("No passed rehearsal "+rehearsal);
   const [pb,pf,pl,fresh]=proof.split("|");
-  const stagingLedger=q(SRC,"SELECT to_regclass('cloud_core.paystack_rollout') IS NOT NULL")==="t"?ledgerPrint(SRC):sha("");
+  const stagingLedger=ledgerPrint(SRC);
   if(pb!==backup)throw Error("Rehearsal used another backup");
   if(pf!==filesPrint())throw Error("Migration files changed since the rehearsal");
   if(pl!==stagingLedger)throw Error("Staging changed since the rehearsal; rehearse again");
-  if(fresh!=="t")throw Error("Rehearsal is older than 24 hours; rehearse again");
+  if(fresh!=="fresh")throw Error("Rehearsal is older than 24 hours; rehearse again");
   const before=baseline(SRC);
   install(SRC);structure(SRC);same(before,baseline(SRC));
   console.log(`PASS Paystack TEST migrations installed on Cloud staging (rehearsal ${rehearsal}, backup ${backup}); existing data and switches unchanged`);
@@ -206,4 +216,5 @@ module.exports=function paystackRollout(){
   console.log("Paystack find: "+(rows?rows.split("\n").join(" ;; "):"no hospital matches"));
  }else throw Error("PAYSTACK_ROLLOUT must be rehearse, apply, enable, disable or find");
 };
-module.exports.forTests={sql,FILES,RLS_TABLES};
+module.exports.forTests={sql,FILES,RLS_TABLES,ledgerPrint};
+if(require.main===module){try{module.exports()}catch(e){console.error("FAILED: "+e.message);process.exit(1)}}
