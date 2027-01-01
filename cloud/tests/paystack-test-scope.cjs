@@ -10,13 +10,14 @@ const scope=require(root+"services/cloudPilotScope");
 const hospital="10000000-0000-4000-8000-000000000001";
 const patient="patient-1",markedAt=new Date("2027-01-01T10:00:00Z");
 
-// db: "staging" | "ci"; enabled: hospital switched on; mark: Date | null for the patient's test mark.
+const dbName=(db)=>db==="staging"?"zakatech_cloud_staging":db==="ci"?"zakatech_cloud_ci":"some_other_database";
+// db: "staging" | "ci" | "other"; enabled: hospital switched on; mark: Date | null for the patient's test mark.
 function fakeTx({db="staging",enabled=true,mark=markedAt,login="zak_horama_api"}={}){
   return {$queryRaw:async(strings,...values)=>{
     const sql=strings.join("?");
     if(sql.includes("current_database()::text AS name,session_user"))
-      return [{name:db==="staging"?"zakatech_cloud_staging":"zakatech_cloud_ci",login,api:true}];
-    if(sql.includes("current_database()::text AS name"))return [{name:db==="staging"?"zakatech_cloud_staging":"zakatech_cloud_ci"}];
+      return [{name:dbName(db),login,api:true}];
+    if(sql.includes("current_database()::text AS name"))return [{name:dbName(db)}];
     if(sql.includes("horama_paystack_test_hospitals"))return [{on:enabled}];
     if(sql.includes("horama_paystack_test_patients")){
       const [id,created]=values;
@@ -41,9 +42,14 @@ const bill=(tx,opts={})=>runInHospital(hospital,()=>scope.fixtureBill(tx,opts.no
   assert.equal(await runInHospital(hospital,()=>scope.fixtureBill(fakeTx(),"INV-1","HRM-1")),false);
   // Hospital switched off: refused even for a marked patient.
   assert.equal(await bill(fakeTx({enabled:false})),false);
+  // Second recheck: on staging a "CI-" invoice and hospital number prove nothing; the mark is still required.
+  assert.equal(await bill(fakeTx({mark:null}),{no:"CI-1",hn:"CI-1"}),false,"C1: CI- prefixed staging bill accepted without a mark");
+  assert.equal(await bill(fakeTx(),{no:"CI-1",hn:"CI-1",created:at("2027-01-01T09:00:00Z")}),false,"C1: CI- prefixed staging bill from before the mark accepted");
+  assert.equal(await bill(fakeTx(),{no:"CI-1",hn:"CI-1"}),true,"a marked patient's later bill is fine whatever its number");
   // CI fixture bills still work by their CI- markers.
   assert.equal(await bill(fakeTx({db:"ci"}),{no:"CI-1",hn:"CI-1"}),true);
   assert.equal(await bill(fakeTx({db:"ci"})),false);
+  assert.equal(await bill(fakeTx({db:"other"}),{no:"CI-1",hn:"CI-1"}),false,"CI- bills work only in the disposable CI database");
   console.log("PASS C1 Paystack TEST settles only marked fictional patients' bills created after the mark");
 
   // C3: checkout needs both switches; one alone offers nothing. Reconciliation is unaffected.
