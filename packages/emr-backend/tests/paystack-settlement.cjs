@@ -363,6 +363,8 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
     });
     const first = await post('/api/paystack/connect', admin, { secretKey: K1, password: adminPassword });
     const others = await Promise.all(h.side); h.done();
+    assert.equal(h.side.length, 2, 'the second admin and the cashier acted during the key check');
+    assert.equal(first.status, 200, 'the re-save itself works: ' + JSON.stringify(first.data));
     const saved = await svc.savedKey();
     const open = await prisma.paystackTransaction.findMany({ where: { status: 'PENDING' }, select: { reference: true } });
     for (const o of open) assert.equal(h.usedKey.get(o.reference), saved, `an open payment was made with a key that is no longer saved (connects ${first.status}/${others[0].status}, link ${others[1].status})`);
@@ -374,6 +376,8 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
       await new Promise((r) => setTimeout(r, 600));
     });
     const connect = await post('/api/paystack/connect', admin, { secretKey: K1, password: adminPassword });
+    assert.ok(disconnect, 'the disconnect was asked for during the key check');
+    assert.equal(connect.status, 200, 'the connect itself works: ' + JSON.stringify(connect.data));
     const d = await disconnect; h.done();
     const saved = await svc.savedKey();
     // The disconnect was asked for after the key check started; if it reported success, the key must be gone.
@@ -390,6 +394,7 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
     ]); h.done();
     const saved = await svc.savedKey();
     const open = await prisma.paystackTransaction.findMany({ where: { status: 'PENDING' }, select: { reference: true } });
+    assert.ok(a.status === 200 || l.status === 200, 'at least one key save went through');
     for (const o of open) assert.equal(h.usedKey.get(o.reference), saved, `open payment under the other key (${a.status}/${b.status}/${l.status})`);
     await prisma.paystackTransaction.updateMany({ where: { status: 'PENDING' }, data: { status: 'CANCELLED' } });
     await prisma.paystackSettings.upsert({ where: { id: 'default' }, create: { id: 'default', encryptedKey: svc.seal(K1), keyHint: 'x' }, update: { encryptedKey: svc.seal(K1) } });

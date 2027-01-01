@@ -83,7 +83,7 @@ async function refuseIfOpen(tx: Prisma.TransactionClient, what: string) {
  */
 export async function withKeyLock<T>(work: (tx: Prisma.TransactionClient, current: string | null) => Promise<T>): Promise<T> {
   return prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('zakatech.paystack_settings'))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('zakatech.paystack_settings'))`;
     const [row] = await tx.$queryRaw<{ encryptedKey: string }[]>`SELECT "encryptedKey" FROM paystack_settings WHERE id = 'default' FOR UPDATE`;
     let current: string | null = null;
     try { current = row ? unseal(row.encryptedKey) : null; } catch { current = null; }
