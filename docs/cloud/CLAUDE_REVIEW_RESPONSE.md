@@ -7,7 +7,7 @@
 | Area | Branch | PR (draft) | Base | Commits |
 |---|---|---|---|---|
 | Sample (S1–S7, P1–P4) | `claude/sample-review-fixes` | #243 | `sample` | `8d261974` S1–S7 · `65871b3b` P1–P4 · `5931cf7d` CI · `9420da9f` migration backfill · `424a4c11` P3 without a schema change |
-| Cloud (C1–C9, P1–P4) | `claude/cloud-review-fixes` | #244 | `saas-platform` | `6aa365a3` P1–P4 · `4717e7e6` C1–C9 |
+| Cloud (C1–C9, P1–P4) | `claude/cloud-review-fixes` | #244 | `saas-platform` | `6aa365a3` P1–P4 · `4717e7e6` C1–C9 · `6f144af1`, `557d409c` C8 test · `6a390fad` C3 screens |
 | Live Horama (P1–P4) | `claude/settings-ui-horama` | #235 (kept unmerged) | `client-horama` | `9907c1b6` |
 
 ## Regression tests for the High findings
@@ -39,7 +39,7 @@ Medium findings with tests too: P1, P2 and P3 (`tests/password-policy.cjs`, samp
 
 - **C1 (High), fixed, `4717e7e6`.** Migration 155 adds `cloud_core.horama_paystack_test_patients` (per hospital, RLS forced, API can only add marks in a switched-on hospital). `fixtureBill` now needs a marked patient and a bill created after the mark, checked at checkout and again at posting. Administrators mark patients in Settings → Online payments → Fictional test patients.
 - **C2 (High), fixed.** `collectInvoice` refuses every non-provider collection with 409 while an unresolved `horama_pilot_orders` row exists. It checks under the same `FOR UPDATE` invoice lock that the checkout takes before creating the order, so the two are serialised.
-- **C3 (Medium), fixed.** `paystackFlags()`: checkout needs both `CLOUD_AUTO_PILOT` and `CLOUD_TEST_INVOICE_POSTING`; one alone logs a warning and offers nothing. Reconciliation (`/pilot-finance`, sandbox list) depends only on the hospital being switched on.
+- **C3 (Medium), fixed.** `paystackFlags()`: checkout needs both `CLOUD_AUTO_PILOT` and `CLOUD_TEST_INVOICE_POSTING`; one alone logs a warning and offers nothing. Reconciliation (`/pilot-finance`, sandbox list, Settings → Online payments) depends only on the hospital being switched on; `/payments/paystack-test` now returns `enabled` (checkout) and `reconciliation` separately (`6a390fad`).
 - **C4 (Medium), fixed.** `enroll_first_merchant_factor` now checks that the actor is an active ADMIN or PROPRIETOR of the context hospital. Tying the actor to the signed-in user is still the API's job (`req.user.id`); the database cannot see the JWT.
 - **C5 (Medium), fixed.** The email code verifier is an HMAC keyed with the factor key (falling back to `JWT_SECRET`). It binds hospital, actor, code, operation (one of nine), sha256 of the current password hash, and the recipient address. `/email-code` is TEST only and needs an operation. Admin email recovery marks every open code as used in the same transaction.
 - **C6 (Medium), fixed.** Rollout checks take a baseline before installing (patient, payment and invoice counts, switched-on hospitals, factors, email codes, marks) and require it unchanged afterwards. On the private copy, inside one rolled-back transaction, they switch one hospital on and another off, then check: each sees only its own rows; the API insert fails with `insufficient_privilege` specifically; an unknown actor and a switched-off hospital cannot enrol. Row security is checked on seven tables, now including 154 and 155.
@@ -60,6 +60,6 @@ Medium findings with tests too: P1, P2 and P3 (`tests/password-policy.cjs`, samp
 ## For Codex's recheck
 
 1. Sample #243: CI "Sample payment integrity" passed on `424a4c11` (paystack, clinical, sdk).
-2. Cloud #244: see the PR for CI status on `4717e7e6`.
+2. Cloud #244: all four CI jobs (access-http, cloud-web-check, empty-cloud-bootstrap, isolation) passed on `6a390fad`.
 3. Horama #235: compare `9907c1b6` with the sample's files. The four backend files are byte-identical to the sample branch, and `prisma/schema.prisma` is unchanged.
 4. Before staging migration 155: a fresh backup (the quota is full, so the owner must approve deleting one), then `PAYSTACK_ROLLOUT=rehearse`, then `apply` with both IDs, then disarm the init job.

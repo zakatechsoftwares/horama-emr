@@ -14,7 +14,7 @@ The owner asked Claude to verify and fix all 20 findings in `docs/cloud/CLAUDE_W
   - CI in `5931cf7d`; migration backfill and NOT VALID in `9420da9f`.
   - CI "Sample payment integrity" (paystack/clinical/sdk) passed on `424a4c11`.
 - **Cloud, draft PR #244** (`claude/cloud-review-fixes` → `saas-platform`):
-  - P1–P4 in `6aa365a3`; C1–C9 in `4717e7e6`; a test update for C8 in `6f144af1`.
+  - P1–P4 in `6aa365a3`; C1–C9 in `4717e7e6`; C8 test updates in `6f144af1` and `557d409c`; C3 screen split in `6a390fad`. All four CI jobs passed on `6a390fad`.
   - New staging migration `155_horama_paystack_test_patients.sql` (C1 marks, C4 function) is **not applied**.
 - **Live Horama, PR #235** (`claude/settings-ui-horama`):
   - P1–P4 in `9907c1b6`, the same backend files as the sample, with no schema change.

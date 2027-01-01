@@ -15,12 +15,12 @@ Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 | S7 false sharing confirmation | Fixed | `8d261974` (#243) |
 | C1 fictional bills only (High) | Fixed + tests; migration 155 not applied | `4717e7e6` (#244) |
 | C2 simultaneous payment (High) | Fixed + test | `4717e7e6` (#244) |
-| C3 switch combinations | Fixed + test | `4717e7e6` (#244) |
+| C3 switch combinations | Fixed + test | `4717e7e6`, `6a390fad` (#244) |
 | C4 first enrolment trusts actor | Fixed + test | `4717e7e6` (#244) |
 | C5 email code binding | Fixed | `4717e7e6` (#244) |
 | C6 rehearsal checks | Fixed | `4717e7e6` (#244) |
 | C7 rollout ledger | Fixed | `4717e7e6` (#244) |
-| C8 code spent needlessly | Fixed + test | `4717e7e6`, `6f144af1` (#244) |
+| C8 code spent needlessly | Fixed + test | `4717e7e6`, `6f144af1`, `557d409c` (#244) |
 | C9 stale Settings | Fixed | `4717e7e6` (#244) |
 | P1 72-byte limit and reuse | Fixed (sample, Cloud, Horama) | `65871b3b` (#243), `6aa365a3` (#244), `9907c1b6` (#235) |
 | P2 one password rule | Fixed (all three) | same |
