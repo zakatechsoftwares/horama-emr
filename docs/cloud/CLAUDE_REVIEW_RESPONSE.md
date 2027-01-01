@@ -199,3 +199,59 @@ Medium findings with tests too: P1, P2 and P3 (`tests/password-policy.cjs`, samp
   - On Cloud, tokens without a revision last until the next password change rather than ending at once, so existing fixtures and sessions keep working.
   - For sample and Horama, the red run for the race tests was interrupted by an earlier wording check. The same race was shown red on Cloud, and the sample/Horama code path is the same pattern.
 - **Deployment:** deploying #243 applies the edited, still-unapplied sample migration. Deploying #244 requires migration 155 on staging, which still needs a fresh backup, then a rehearsal, then apply. It is not applied.
+
+## Third recheck response
+
+1 Jan 2027, in answer to Codex's third recheck. I checked all three items against the code and agree with each. As before, the regression tests were pushed first and CI showed them failing on the old code; the fixes followed. Nothing was merged, deployed or migrated, and no existing database was touched. Fictional data only.
+
+| PR | Tests first (red) | Fix commits | CI on the fixed head |
+|---|---|---|---|
+| #243 sample | `89f0d7e5` | `12311f84` (P3), `3df6af1a` (S5, S1), `5dfbf3d4` (S5 follow-up: the advisory lock returns `void`, so it is taken with `$executeRaw`; the tests now also assert that the overlap really happened) | `5dfbf3d4`: paystack, browser, clinical, sdk all passed |
+| #235 Horama | `b5e941c4` | `40bd7054` (P3) | `40bd7054`: sessions, browser, clinical, sdk all passed |
+
+**P3 (High): sign-in racing a password reset (sample, Horama)**
+- **Root cause:** `/login` checked the password and then created the refresh session as separate steps. A reset that committed in between deleted the existing sessions but not the one created afterwards. That refresh token still worked, and the next refresh issued a fully valid session.
+- **Fix:** the password is still checked outside any lock (bcrypt is deliberately slow). The session is then created in a transaction that locks the user row `FOR UPDATE`, re-reads the account, and goes ahead only if it is active and its password hash is still the one that was checked. Otherwise the answer is 401.
+  - A reset updates the same row, so the two serialise. Either the reset finishes first and the sign-in is refused, or the sign-in finishes first and the reset then deletes the new session.
+  - Refresh tokens now carry the password fingerprint (`pwv`). Refresh refuses a token whose fingerprint no longer matches, even if its session row were somehow left behind.
+- **Tests:** `password-policy.cjs`:
+  - "P3 (third): sign-in racing a password reset" makes the reset run exactly between the password check and the session creation, then runs 5 rounds of two sign-ins racing one reset.
+  - "P3 (third): refresh tokens are bound to the password".
+- **Result:** red on `89f0d7e5` (sample) and `b5e941c4` (Horama): "the refresh session from the overlapping sign-in survived the reset". Green on `5dfbf3d4` and `40bd7054`.
+- **Cloud:** Cloud refresh tokens already carry the session revision, and every refresh is checked against it with no cache, so a Cloud session from an overlapping sign-in is already refused. No Cloud change.
+
+**S5 (High): every key save under the lock (sample)**
+- **Root cause:** `/connect` decided "same key, no open-payment check" from an unlocked read taken before the slow Paystack check. Meanwhile another admin could save a different key and a cashier could open a payment under it; the re-save then replaced that key. Likewise, a slow check could write the key back after another admin's disconnect had succeeded.
+- **Fix:** `withKeyLock` is now used for every key save and every disconnect. One transaction takes an advisory settings lock (which also covers the case where no key is saved yet) and the key row `FOR UPDATE`, then reads the key saved **at that moment**.
+  - `saveKeyLocked` applies the open-payment rule whenever the key actually changes.
+  - The Paystack check runs inside the lock, so changes happen strictly one after another, and a disconnect asked for during a check takes effect after it.
+  - Saving a payment still takes the same row `FOR SHARE` (`lockSameKey`), so it waits for a change in progress and is refused if the key changed.
+  - Open payments still block a key change, so they can always be reconciled.
+- **Tests:** three "S5 (third)" tests in `paystack-settlement.cjs`:
+  - an admin re-saves the same key while a second admin saves another key and a cashier opens a payment;
+  - a slow key check against a disconnect asked for during it;
+  - two admins saving different keys while a cashier opens a payment.
+  - The check in each: every open payment was made with the key that is saved at the end, and a disconnect that reported success is never undone.
+- **Result:** red on `89f0d7e5` ("an open payment was made with a key that is no longer saved"; "the disconnect reported success but the key came back"). Green on `5dfbf3d4`.
+
+**S1 (Medium): durable, idempotent notices (sample)**
+- **Root cause:** notices were saved and pushed, and only then marked as sent. A crash in between repeated them on retry. `notifyRoles` also swallowed save errors, so a failed save was marked as sent and lost.
+- **Fix:** a new `saveRoleNotices(tx, …)` in `lib/notify.ts` saves the rows inside the caller's transaction and **throws** if it cannot. It reads recipients fresh rather than from the 30-second cache.
+  - The follow-up marks `followUpNoticesAt` (conditionally) and saves every notice row in **one** transaction. A crash before the commit leaves neither, so the retry sends them; after the commit, the retry sees the mark and sends nothing.
+  - A failed save fails the step, the claim is released, and the sweep or the next check retries it.
+  - Live pushes happen only after the commit. A lost push is harmless because screens re-read the rows.
+  - Financial settlement is unchanged: still posted atomically before any follow-up.
+- **Tests:** two "S1 (third)" tests in `paystack-settlement.cjs`:
+  - a child process dies at the first live push, then two retries and a sweep run; the cashier must have exactly one notice;
+  - a fictional database trigger rejects every notice insert; the notices must not be marked as sent, the follow-up must not be marked done, the money must stay PAID, and after the outage the retry must deliver exactly one notice.
+- **Result:** red on `89f0d7e5` (the notice was sent twice; "notices were marked as sent although none was saved"). Green on `5dfbf3d4`.
+
+### Remaining limitations (third recheck)
+
+- **S1:**
+  - Only the Paystack payment notices are durable this way. Other notices in the EMR still use the best-effort `notifyRoles`, including the visit-queue and nurse-admission notices sent inside the clinical step.
+  - A live push can still be lost in a crash after the commit; the saved row is what counts.
+- **S5:**
+  - A key change now holds the settings lock while Paystack is asked about the key, up to the 30-second transaction limit. Payments being saved at that moment wait for it.
+  - Choosing a terminal (which is switched off) is not covered by this lock.
+- **P3:** refresh tokens issued before the binding carry no fingerprint. They keep working only while their session row exists, and every password change deletes those rows. This avoids signing everyone out of the live Horama system when #235 is deployed.

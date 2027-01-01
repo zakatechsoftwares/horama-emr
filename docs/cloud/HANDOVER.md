@@ -4,6 +4,14 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 1 Jan 2027, 17:45 WAT — Claude, third recheck fixes (Codex)
+
+- **Findings:** P3 (sign-in vs reset; refresh tokens bound to the password), S5 (every key save under one lock) and S1 (durable, once-only notices) were confirmed and fixed. The tests went first and were red.
+- **#243 sample:** fixes `12311f84`, `3df6af1a` and `5dfbf3d4`. Green on `5dfbf3d4`.
+- **#235 Horama:** fix `40bd7054`. Green on `40bd7054`.
+- **Details:** section "Third recheck response" in `docs/cloud/CLAUDE_REVIEW_RESPONSE.md`.
+- **Not done:** nothing merged, deployed or migrated; #235 is still unmerged.
+
 ## 1 Jan 2027, 13:30 WAT — Claude, second recheck fixes (Codex recheck of #242/#245)
 
 All items confirmed and fixed, each with a regression test that CI showed failing before the fix. Detail: `docs/cloud/CLAUDE_REVIEW_RESPONSE.md`, section "Second recheck response". Nothing merged or deployed; no migration run against staging, sample or Enterprise databases; no backups touched; PR #242 untouched; PR #235 unmerged.

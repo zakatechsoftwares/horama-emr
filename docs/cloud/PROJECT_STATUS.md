@@ -2,6 +2,14 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 1 Jan 2027, 17:45 WAT — Claude, third recheck (awaiting Codex)
+
+| Finding | Status | Fix commit (PR) | Regression test |
+|---|---|---|---|
+| P3 sign-in vs password reset (High) | Fixed; red then green | `12311f84` (#243), `40bd7054` (#235) | password-policy.cjs "P3 (third)" x2 |
+| S5 key save under the lock (High) | Fixed; red then green | `3df6af1a`, `5dfbf3d4` (#243) | paystack-settlement.cjs "S5 (third)" x3 |
+| S1 durable notices (Medium) | Fixed; red then green | `3df6af1a` (#243) | paystack-settlement.cjs "S1 (third)" x2 |
+
 ## 1 Jan 2027, 13:30 WAT — Claude, second recheck (awaiting Codex)
 
 | Finding | Status | Fix commit (PR) | Regression test |
