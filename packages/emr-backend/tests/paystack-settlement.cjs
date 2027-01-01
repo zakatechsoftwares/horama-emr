@@ -276,8 +276,11 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
     global.fetch = before;
     const open = await prisma.paystackTransaction.count({ where: { invoiceId: invoice.id, status: 'PENDING' } });
     const keyNow = await svc.savedKey();
-    assert.ok(!(open > 0 && keyNow === newKey), `a payment opened under the old key is open while the new key is saved (link ${made.status}, connect ${connect && connect.status})`);
-    assert.ok(made.status !== 200 || connect.status !== 200, 'one of the two was refused');
+    assert.ok(connect, 'the key replacement ran while the link was being made');
+    assert.equal(connect.status, 200, 'no payment was open yet, so the key replacement goes ahead: ' + JSON.stringify(connect.data));
+    assert.equal(keyNow, newKey);
+    assert.equal(open, 0, `a payment made with the old key was left open under the new key (link answered ${made.status})`);
+    assert.notEqual(made.status, 200, 'the cashier was told the link was not made');
     await prisma.paystackSettings.update({ where: { id: 'default' }, data: { encryptedKey: svc.seal('sk_test_' + 'a'.repeat(40)) } });
   });
 
