@@ -4,6 +4,14 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 1 Jan 2027, 21:30 WAT — Claude, staging backup slot freed (owner approved)
+
+- The owner approved deleting one old manual backup of Postgres-N8Lf (Cloud staging), to make room for the backup needed before migration 155.
+- Deleted the oldest manual backup, "Cloud staging after synthetic pilot 2026-12-13" (`3e0ded20`). Manual backups: 9 of 10.
+- Kept "Before Paystack TEST migrations 126-153 (29 Dec)" and all the others.
+- The fresh backup will be taken just before the rehearsal.
+- The owner also approved merging the docs (#242, #245) and then the sample (#243), once Codex clears #243.
+
 ## 1 Jan 2027, 18:30 WAT — Claude, fourth recheck fix (Codex)
 
 - **Finding:** S3/S5, a cancelled link still payable after a key change or disconnect. Confirmed and fixed in #243: tests `a7acc3da` (red), fix `e81a1eab` (green).
