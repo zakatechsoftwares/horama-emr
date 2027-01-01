@@ -49,6 +49,7 @@ import archivesRoutes from "./controllers/archivesController";
 import handoversRoutes from "./controllers/handoversController";
 import incidentsRoutes from "./controllers/incidentsController";
 import { startStockAlertCron } from "./services/stockAlertService";
+import { startFollowUpSweep } from "./services/paystack";
 import { startDraftCleanupCron } from "./services/draftCleanupService";
 import { startFertilityAutoCloseCron } from "./lib/fertilityAutoClose";
 import { startNotificationCleanupCron } from "./services/notificationCleanupService";
@@ -185,6 +186,7 @@ app.use(errorHandler);
 
 // ── Cron Jobs ────────────────────────────────────────────────────────────────
 startStockAlertCron();
+startFollowUpSweep();
 startDraftCleanupCron();
 startFertilityAutoCloseCron();
 startNotificationCleanupCron();

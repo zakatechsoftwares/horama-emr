@@ -8,6 +8,8 @@ ALTER TABLE "paystack_transactions"
   ADD COLUMN "paymentId" TEXT,
   ADD COLUMN "walletTransactionId" TEXT,
   ADD COLUMN "followUpDoneAt" TIMESTAMP(3),
+  ADD COLUMN "followUpClaimedUntil" TIMESTAMP(3),
+  ADD COLUMN "followUpNoticesAt" TIMESTAMP(3),
   ADD COLUMN "needsReview" BOOLEAN NOT NULL DEFAULT false,
   ADD COLUMN "reviewNote" TEXT,
   ADD COLUMN "requestCode" TEXT,
@@ -16,7 +18,7 @@ CREATE UNIQUE INDEX "paystack_transactions_paymentId_key" ON "paystack_transacti
 CREATE UNIQUE INDEX "paystack_transactions_walletTransactionId_key" ON "paystack_transactions"("walletTransactionId");
 CREATE UNIQUE INDEX "paystack_transactions_requestCode_key" ON "paystack_transactions"("requestCode");
 -- Payments settled before this change already ran their follow-up; never run it again.
-UPDATE "paystack_transactions" SET "followUpDoneAt" = COALESCE("paidAt", CURRENT_TIMESTAMP) WHERE "status" = 'PAID';
+UPDATE "paystack_transactions" SET "followUpDoneAt" = COALESCE("paidAt", CURRENT_TIMESTAMP), "followUpNoticesAt" = COALESCE("paidAt", CURRENT_TIMESTAMP) WHERE "status" = 'PAID';
 -- A PAID row always carries its allocation, and the two legs add up to what Paystack collected.
 -- NOT VALID: rows settled before this change have no recorded split and are left as they are.
 ALTER TABLE "paystack_transactions" ADD CONSTRAINT "paystack_transactions_paid_allocation" CHECK (

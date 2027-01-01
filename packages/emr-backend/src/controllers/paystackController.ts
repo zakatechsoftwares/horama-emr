@@ -10,8 +10,7 @@ import { authenticate, authorize, AuthRequest } from "../middleware/authMiddlewa
 import { UserRole } from "@emr/shared";
 import {
   PaystackError, fail, storageKey, seal, savedKey, keyShape, paystack, settle, lockBillForCollection,
-  terminalFeatureOn, testCustomerEmail, MIN_NAIRA, MAX_NAIRA,
-} from "../services/paystack";
+  terminalFeatureOn, testCustomerEmail, MIN_NAIRA, MAX_NAIRA, lockSameKey, changeKeyWhenIdle, unseal } from "../services/paystack";
 
 const router = Router();
 
@@ -85,23 +84,32 @@ router.post("/connect", authorize(...ADMINS), async (req: AuthRequest, res: Resp
     if (!storageKey()) fail("Paystack is not switched on for this server.");
     const key = keyShape(req.body?.secretKey);
     await checkPassword(req, req.body?.password);
-    const current = await savedKey();
-    if (current && current !== key) await refuseWhileOpen("replace the key");
+    const before = await savedKey();
+    if (before && before !== key) await refuseWhileOpen("replace the key"); // early answer; checked again under the lock
     const list = await paystack(key, "/transaction?perPage=1");
     if (!Array.isArray(list) || list.some((t: any) => t?.domain !== "test")) fail("This key lists live transactions. Use a Paystack Test Secret Key.");
-    const changed = !current || current !== key;
-    const data = { encryptedKey: seal(key), keyHint: "sk_test_…" + key.slice(-4), verifiedAt: new Date(), verifiedById: req.user!.id,
-      ...(changed ? { terminalId: null, terminalName: null } : {}) };
-    await prisma.paystackSettings.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
-    res.json({ connected: true, keyHint: data.keyHint, webhookUrl: webhookUrl(req), terminalCleared: changed && !!current });
+    const result = { changed: false, hadKey: false };
+    const write = async (tx: any) => {
+      const row = await tx.paystackSettings.findUnique({ where: { id: "default" } });
+      let current: string | null = null;
+      try { current = row ? unseal(row.encryptedKey) : null; } catch { current = null; }
+      const changed = !current || current !== key;
+      result.changed = changed; result.hadKey = !!current;
+      const data = { encryptedKey: seal(key), keyHint: "sk_test_…" + key.slice(-4), verifiedAt: new Date(), verifiedById: req.user!.id,
+        ...(changed ? { terminalId: null, terminalName: null } : {}) };
+      await tx.paystackSettings.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
+    };
+    // S5: a different key is saved only under the key row's lock with nothing open; the same key just refreshes.
+    if (before === key) await prisma.$transaction(write); else await changeKeyWhenIdle("replace the key", write);
+    const data = { keyHint: "sk_test_…" + key.slice(-4) };
+    res.json({ connected: true, keyHint: data.keyHint, webhookUrl: webhookUrl(req), terminalCleared: result.changed && result.hadKey });
   } catch (e) { send(res, e, "connect Paystack"); }
 });
 
 router.post("/disconnect", authorize(...ADMINS), async (req: AuthRequest, res: Response) => {
   try {
     await checkPassword(req, req.body?.password);
-    await refuseWhileOpen("disconnect Paystack");
-    await prisma.paystackSettings.deleteMany({ where: { id: "default" } });
+    await changeKeyWhenIdle("disconnect Paystack", async tx => { await tx.paystackSettings.deleteMany({ where: { id: "default" } }); });
     res.json({ connected: false });
   } catch (e) { send(res, e, "disconnect Paystack"); }
 });
@@ -150,6 +158,7 @@ router.post("/invoices/:invoiceId/link", authorize(...CASHIERS), async (req: Aut
     } });
     if (typeof t?.authorization_url !== "string" || !t.authorization_url.startsWith("https://")) fail("Paystack did not return a payment page.");
     await prisma.$transaction(async tx => {
+      await lockSameKey(tx, key!); // S5: refuse if the key changed while Paystack was asked; the page is never shown
       await tx.paystackTransaction.create({ data: { invoiceId, reference, amount, channel, authorizationUrl: t.authorization_url, createdById: req.user!.id } });
       await tx.invoice.update({ where: { id: invoiceId }, data: { collectingUntil: null } });
     });
@@ -254,7 +263,14 @@ router.post("/invoices/:invoiceId/terminal", authorize(...CASHIERS), async (req:
     } });
     if (!Number.isSafeInteger(Number(pr?.id)) || typeof pr?.offline_reference !== "string" || typeof pr?.request_code !== "string") fail("Paystack did not create the terminal payment.", "refused");
     const reference = "PR-" + pr.offline_reference;
+    try { await prisma.$transaction(async tx => { await lockSameKey(tx, key!); }); }
+    catch (keyChanged) {
+      // Nothing was pushed to the terminal yet, so nothing can be charged; close the request with the old key.
+      await paystack(key!, "/paymentrequest/archive/" + encodeURIComponent(pr.request_code), { method: "POST" }).catch(() => undefined);
+      throw keyChanged;
+    }
     await prisma.$transaction(async tx => {
+      await lockSameKey(tx, key!);
       await tx.paystackTransaction.create({ data: { invoiceId, reference, amount, channel: "terminal", requestId: BigInt(pr.id), requestCode: pr.request_code,
         offlineReference: pr.offline_reference, authorizationUrl: "https://paystack.com/terminal", createdById: req.user!.id } });
       await tx.invoice.update({ where: { id: invoiceId }, data: { collectingUntil: null } });

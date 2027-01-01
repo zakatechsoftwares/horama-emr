@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { openNewTab } from "@/lib/newTab";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
@@ -25,7 +26,7 @@ export function PaystackLinkActions({ invoiceId, balance, amount, phone }: {
   const status = useQuery<{ connected: boolean }>({ queryKey: ["paystack-status"], queryFn: () => api.get("/paystack/status").then(r => r.data) });
   const links = useQuery<Link[]>({ queryKey: ["paystack-links", invoiceId], queryFn: () => api.get(`/paystack/invoices/${invoiceId}`).then(r => r.data), enabled: !!status.data?.connected, refetchInterval: 15000 });
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string; link?: { href: string; label: string } } | null>(null);
 
   if (status.isLoading) return null;
   if (!status.data?.connected) return <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", margin: 0 }}>
@@ -38,8 +39,8 @@ export function PaystackLinkActions({ invoiceId, balance, amount, phone }: {
     const to = waNumber(phone);
     if (!to || !window.confirm(`Open WhatsApp to send this payment link to +${to}?`)) return false;
     const text = `Please pay ₦${amt.toLocaleString()} to the hospital here: ${url}`;
-    const w = window.open(`https://wa.me/${to}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
-    if (!w) { setNote({ ok: false, text: "Your browser blocked WhatsApp from opening. Use Copy link instead." }); return false; }
+    const wa = `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
+    if (!openNewTab(wa)) { setNote({ ok: false, text: "Your browser blocked WhatsApp from opening.", link: { href: wa, label: "Open WhatsApp" } }); return false; }
     return true;
   };
   // S7: only report success when it really happened.
@@ -48,8 +49,9 @@ export function PaystackLinkActions({ invoiceId, balance, amount, phone }: {
     catch { setNote({ ok: false, text: "Copying was blocked. Select the link on the Paystack page and copy it there." }); }
   };
   const openTab = (url: string) => {
-    const w = window.open(url, "_blank", "noopener");
-    setNote(w ? { ok: true, text: "Paystack payment page opened in a new tab." } : { ok: false, text: "Your browser blocked the new tab. Click \"Open payment page\" below." });
+    setNote(openNewTab(url)
+      ? { ok: true, text: "Paystack payment page opened in a new tab.", link: { href: url, label: "Open it again" } }
+      : { ok: false, text: "Your browser blocked the new tab.", link: { href: url, label: "Open payment page" } });
   };
 
   async function call(path: string, body?: unknown) {
@@ -78,7 +80,7 @@ export function PaystackLinkActions({ invoiceId, balance, amount, phone }: {
       <div style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: 10 }}>{open.channel === "terminal"
         ? <>Waiting for the card on the Paystack terminal · ₦{Number(open.amount).toLocaleString()}</>
         : <>Paystack {open.channel === "card" ? "card payment" : open.channel === "bank_transfer" ? "bank transfer" : "link"} open for ₦{Number(open.amount).toLocaleString()}</>}</div>
-      {open.channel !== "terminal" && <a href={open.url!} target="_blank" rel="noreferrer" className="btn btn-primary" style={{ ...btn, marginBottom: 8 }}>Open payment page</a>}
+      {open.channel !== "terminal" && <a href={open.url!} target="_blank" rel="noopener noreferrer" className="btn btn-primary" style={{ ...btn, marginBottom: 8 }}>Open payment page</a>}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
         {open.channel !== "terminal" && <button type="button" className="btn btn-secondary btn-sm" onClick={() => void copy(open.url!)}>Copy link</button>}
         {open.channel !== "terminal" && <button type="button" className="btn btn-secondary btn-sm" disabled={!waNumber(phone)} title={waNumber(phone) ? "" : "No phone number on file"} onClick={() => whatsapp(open.url!, Number(open.amount))}>Send on WhatsApp</button>}
@@ -96,7 +98,8 @@ export function PaystackLinkActions({ invoiceId, balance, amount, phone }: {
       </div>
     </>}
     {note && <div role={note.ok ? "status" : "alert"} style={{ marginTop: 10, padding: 10, borderRadius: 8, fontSize: "0.82rem",
-      border: "1px solid " + (note.ok ? "#16a34a" : "#dc2626"), background: note.ok ? "rgba(22,163,74,0.08)" : "rgba(220,38,38,0.08)" }}>{note.text}</div>}
+      border: "1px solid " + (note.ok ? "#16a34a" : "#dc2626"), background: note.ok ? "rgba(22,163,74,0.08)" : "rgba(220,38,38,0.08)" }}>{note.text}
+      {note.link && <> <a href={note.link.href} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 600, textDecoration: "underline" }}>{note.link.label}</a></>}</div>}
     {links.data?.filter(l => l.needsReview).map(l => <div key={"rv" + l.reference} role="alert" style={{ marginTop: 10, padding: 10, borderRadius: 8, fontSize: "0.82rem",
       border: "1px solid var(--amber-400)", background: "rgba(251,191,36,0.08)" }}>
       <strong>Check for a double payment.</strong> {l.reviewNote}

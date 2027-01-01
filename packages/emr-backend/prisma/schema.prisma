@@ -3316,6 +3316,10 @@ model PaystackTransaction {
   paymentId        String?   @unique
   walletTransactionId String? @unique
   followUpDoneAt   DateTime?
+  /// Follow-up in progress until this time; an interrupted run is retried after it passes (review S1).
+  followUpClaimedUntil DateTime?
+  /// Notices for this payment were sent (they are sent once, after the clinical steps).
+  followUpNoticesAt    DateTime?
   needsReview      Boolean   @default(false)
   reviewNote       String?
   createdById      String?

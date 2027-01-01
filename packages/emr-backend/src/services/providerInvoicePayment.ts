@@ -36,21 +36,28 @@ export async function creditInvoiceInTx(tx: Prisma.TransactionClient, invoiceId:
  * checks current state first, so running it again (a retry) does not advance anything twice.
  */
 export async function runPaymentFollowUp(invoiceId: string, amount: any, method: string, label: string) {
+  await paymentReceivedNotice(invoiceId, amount, method);
+  await runPaymentClinical(invoiceId, label);
+}
+
+/** "Payment Received" for cashiers, accountants and the proprietor. */
+export async function paymentReceivedNotice(invoiceId: string, amount: any, method: string) {
+  const inv = await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { id: true, invoiceNo: true } });
+  await notifyRoles([UserRole.CASHIER, UserRole.PROPRIETOR, UserRole.ACCOUNTANT], NotificationType.GENERAL, "Payment Received",
+    `Invoice ${inv?.invoiceNo} received ₦${amount} via ${method}.`, { invoiceId: inv?.id });
+}
+
+/**
+ * Visit, queue, admission and HMO-rejection steps after a payment. Each step acts only if the current state
+ * still needs it (visit still WAITING_PAYMENT, admission still PENDING_PAYMENT, ...), so a retry after an
+ * interruption finishes what is left and repeats nothing that changes data.
+ */
+export async function runPaymentClinical(invoiceId: string, label: string) {
   const patient = (await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { patient: { select: { firstName: true, lastName: true } } } }))?.patient;
-    // Fetch the fully updated invoice to check final balance
     const updatedInvoice = await prisma.invoice.findUnique({
       where: { id: invoiceId },
       include: { partPaymentRequest: true }
     });
-
-    // Notify Cashier and Proprietor
-    await notifyRoles(
-      [UserRole.CASHIER, UserRole.PROPRIETOR, UserRole.ACCOUNTANT],
-      NotificationType.GENERAL,
-      "Payment Received",
-      `Invoice ${updatedInvoice?.invoiceNo} received ₦${amount} via ${method}.`,
-      { invoiceId: updatedInvoice?.id }
-    );
 
     const isFullyPaid = updatedInvoice && Number(updatedInvoice.balanceDue) <= 0;
     const newPaidAmount = updatedInvoice ? Number(updatedInvoice.paidAmount) : 0;

@@ -6,18 +6,20 @@
 //   in kobo (up to the current balance onto the bill, the rest into the patient's wallet), writes the
 //   receipt, the bill credit, the wallet deposit, and marks the row PAID last. Either all of it
 //   happens or none of it does, so a retry can always finish the job.
-// - Clinical follow-up (queues, visit, admission, notifications) runs after commit and is recorded in
-//   followUpDoneAt; a later webhook or "Check payment" re-runs it if it did not finish.
+// - Clinical follow-up (queues, visit, admission, notifications) runs after commit under a short claim and
+//   is marked done only when it has finished; an interrupted one is retried (see finishFollowUp).
 // - A success that arrives after a link was cancelled or failed is still posted (usually all to the
 //   wallet, because the bill was paid another way) and flagged for review as a possible double collection.
-// - Cashier payments and opening a Paystack link on the same bill are serialised by a short lease
-//   (invoices.collectingUntil) taken under the bill's row lock.
+// - A cashier payment commits in one transaction under the bill's row lock (lockBillForCashierCredit), so it
+//   and a settlement happen one after the other. The short lease (invoices.collectingUntil) only stops a
+//   Paystack link being opened while a cashier is recording, and vice versa.
 import crypto from "crypto";
 import { Prisma } from "@prisma/client";
 import prisma from "../lib/prisma";
 import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
-import { creditInvoiceInTx, runPaymentFollowUp } from "./providerInvoicePayment";
+import { creditInvoiceInTx, paymentReceivedNotice, runPaymentClinical } from "./providerInvoicePayment";
+import { overpaymentMessageFor } from "./invoiceService";
 
 export const PAYSTACK_API = "https://api.paystack.co";
 export const MIN_NAIRA = 100, MAX_NAIRA = 1_000_000;
@@ -42,7 +44,7 @@ export function seal(plain: string): string {
   const body = Buffer.concat([c.update(plain, "utf8"), c.final()]);
   return ["v1", iv.toString("base64"), c.getAuthTag().toString("base64"), body.toString("base64")].join(".");
 }
-function unseal(sealed: string): string {
+export function unseal(sealed: string): string {
   const key = storageKey(); if (!key) fail("Paystack is not switched on for this server.");
   const [v, iv, tag, body] = sealed.split(".");
   if (v !== "v1") fail("Saved Paystack key cannot be read. Connect Paystack again.");
@@ -55,6 +57,27 @@ export async function savedKey(): Promise<string | null> {
   const row = await prisma.paystackSettings.findUnique({ where: { id: "default" } });
   if (!row) return null;
   try { return unseal(row.encryptedKey); } catch { return null; }
+}
+
+/**
+ * Review S5 (second recheck): inside a transaction, hold the saved key steady (FOR SHARE) and check it is the
+ * key this request used. Key replacement and disconnection take FOR UPDATE on the same row, so a payment row
+ * is either written before the change (and then blocks it while open) or refused after it.
+ */
+export async function lockSameKey(tx: Prisma.TransactionClient, key: string) {
+  const [row] = await tx.$queryRaw<{ encryptedKey: string }[]>`SELECT "encryptedKey" FROM paystack_settings WHERE id = 'default' FOR SHARE`;
+  let current: string | null = null;
+  try { current = row ? unseal(row.encryptedKey) : null; } catch { current = null; }
+  if (current !== key) throw new PaystackError("The Paystack key was changed or disconnected while this payment was being made. Nothing was saved; try again.", "refused");
+}
+/** Key replacement or disconnection: lock the key row, then refuse while any payment is open. Runs `change` in the same transaction. */
+export async function changeKeyWhenIdle(what: string, change: (tx: Prisma.TransactionClient) => Promise<void>) {
+  await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM paystack_settings WHERE id = 'default' FOR UPDATE`;
+    const open = await tx.paystackTransaction.count({ where: { status: "PENDING" } });
+    if (open) throw new PaystackError(`${open} Paystack payment${open === 1 ? " is" : "s are"} still open. Check or cancel ${open === 1 ? "it" : "them"} on the bill before you ${what}.`);
+    await change(tx);
+  });
 }
 
 /** Plain reasons for a key that cannot be right. Never echoes the key. */
@@ -158,23 +181,73 @@ export async function postVerifiedSuccess(reference: string, v: Verified, hooks:
   }, { timeout: 20000 });
 }
 
-/** Clinical follow-up and notices for a PAID row, once. Safe to call again. */
-export async function finishFollowUp(reference: string) {
-  const row = await prisma.paystackTransaction.findUnique({ where: { reference }, include: { invoice: { select: { invoiceNo: true, patientId: true } } } });
-  if (!row || row.status !== "PAID" || row.followUpDoneAt) return;
-  // Claim the follow-up so two simultaneous callers do not both run it; release the claim if it fails.
-  const claimed = await prisma.paystackTransaction.updateMany({ where: { id: row.id, followUpDoneAt: null }, data: { followUpDoneAt: new Date() } });
+// ── Follow-up after a payment is posted (review S1, second recheck) ──────────────────────────
+// The money is already committed. What follows (visit, queues, admission, notices) must finish even if the
+// server stops half-way, and must not be done twice:
+//   1. a caller CLAIMS the follow-up for FOLLOW_UP_LEASE_SECONDS (followUpClaimedUntil), so two callers never
+//      run it at once; a claim left by a stopped server simply expires;
+//   2. the clinical steps run; each acts only if the current state still needs it, so a retry is harmless;
+//   3. the notices are sent and followUpNoticesAt recorded straight after;
+//   4. followUpDoneAt is set only when everything above has finished.
+// Anything interrupted is retried by the next webhook, "Check payment", or the sweep (startFollowUpSweep).
+export const FOLLOW_UP_LEASE_SECONDS = Math.max(1, Number(process.env.PAYSTACK_FOLLOW_UP_LEASE_SECONDS ?? 120) || 120);
+export type FollowUpHooks = { afterClinical?: () => Promise<void> | void; afterNotices?: () => Promise<void> | void };
+
+/** Finish the follow-up for a PAID row if it is not done and nobody else is doing it. Safe to call again. */
+export async function finishFollowUp(reference: string, hooks: FollowUpHooks = {}) {
+  const now = new Date();
+  const claimed = await prisma.paystackTransaction.updateMany({
+    where: { reference, status: "PAID", followUpDoneAt: null, OR: [{ followUpClaimedUntil: null }, { followUpClaimedUntil: { lt: now } }] },
+    data: { followUpClaimedUntil: new Date(now.getTime() + FOLLOW_UP_LEASE_SECONDS * 1000) },
+  });
   if (claimed.count !== 1) return;
-  try { await followUp(row); }
-  catch (e) { await prisma.paystackTransaction.updateMany({ where: { id: row.id }, data: { followUpDoneAt: null } }); throw e; }
+  const row = await prisma.paystackTransaction.findUnique({ where: { reference }, include: { invoice: { select: { invoiceNo: true, patientId: true } } } });
+  try {
+    const bill = Number(row!.billAmount ?? 0);
+    if (bill > 0) await runPaymentClinical(row!.invoiceId, "Paystack TEST");
+    await hooks.afterClinical?.();
+    if (!row!.followUpNoticesAt) {
+      await followUpNotices(row!);
+      await prisma.paystackTransaction.update({ where: { id: row!.id }, data: { followUpNoticesAt: new Date() } });
+    }
+    await hooks.afterNotices?.();
+    await prisma.paystackTransaction.update({ where: { id: row!.id }, data: { followUpDoneAt: new Date(), followUpClaimedUntil: null } });
+  } catch (e) {
+    // Give the follow-up back straight away so the next caller can retry it.
+    await prisma.paystackTransaction.updateMany({ where: { id: row!.id, followUpDoneAt: null }, data: { followUpClaimedUntil: null } }).catch(() => undefined);
+    throw e;
+  }
 }
-async function followUp(row: { invoiceId: string; billAmount: Prisma.Decimal | null; walletAmount: Prisma.Decimal | null; channel: string | null; needsReview: boolean; reviewNote: string | null; invoice: { invoiceNo: string; patientId: string } }) {
+async function followUpNotices(row: { invoiceId: string; billAmount: Prisma.Decimal | null; walletAmount: Prisma.Decimal | null; channel: string | null; needsReview: boolean; reviewNote: string | null; invoice: { invoiceNo: string; patientId: string } }) {
   const bill = Number(row.billAmount ?? 0), wallet = Number(row.walletAmount ?? 0);
-  if (bill > 0) await runPaymentFollowUp(row.invoiceId, bill, row.channel === "bank_transfer" ? "BANK_TRANSFER" : row.channel ? "POS" : "PAYMENT_LINK", "Paystack TEST");
+  if (bill > 0) await paymentReceivedNotice(row.invoiceId, bill, row.channel === "bank_transfer" ? "BANK_TRANSFER" : row.channel ? "POS" : "PAYMENT_LINK");
   if (wallet > 0) await notifyRoles([UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR], NotificationType.GENERAL, "Patient Wallet Deposit Received",
     `₦${wallet.toLocaleString()} paid on Paystack TEST for bill ${row.invoice.invoiceNo} was added to the patient's wallet.`, { walletPatientId: row.invoice.patientId });
   if (row.needsReview) await notifyRoles([UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR], NotificationType.GENERAL, "Check for a double payment",
     `${row.reviewNote} (bill ${row.invoice.invoiceNo}).`, { invoiceId: row.invoiceId });
+}
+
+/** Finish every follow-up that is unfinished and not claimed (a stopped server, a failed step). */
+export async function sweepFollowUps(limit = 20): Promise<number> {
+  const now = new Date();
+  const rows = await prisma.paystackTransaction.findMany({
+    where: { status: "PAID", followUpDoneAt: null, OR: [{ followUpClaimedUntil: null }, { followUpClaimedUntil: { lt: now } }] },
+    select: { reference: true }, orderBy: { paidAt: "asc" }, take: limit,
+  });
+  let finished = 0;
+  for (const r of rows) {
+    try { await finishFollowUp(r.reference); finished++; }
+    catch (e) { console.error("[paystack] follow-up still failing for one payment:", (e as Error).message); }
+  }
+  return finished;
+}
+let sweep: NodeJS.Timeout | null = null;
+export function startFollowUpSweep(everyMs = 60_000) {
+  if (sweep) return;
+  const tick = () => { sweepFollowUps().catch(e => console.error("[paystack] follow-up sweep failed:", (e as Error).message)); };
+  setTimeout(tick, 10_000).unref?.();
+  sweep = setInterval(tick, everyMs);
+  sweep.unref?.();
 }
 
 /**
@@ -211,6 +284,23 @@ export async function lockBillForCollection(tx: Prisma.TransactionClient, invoic
   const open = await tx.paystackTransaction.findFirst({ where: { invoiceId, status: "PENDING" }, select: { id: true } });
   if (open) throw new PaystackError("A Paystack payment is open for this bill. Click \"Check payment\" or cancel it before taking payment another way.");
   if (opts.takeLease) await tx.invoice.update({ where: { id: invoiceId }, data: { collectingUntil: new Date(Date.now() + LEASE_SECONDS * 1000) } });
+}
+export class CashierRefusal extends Error { constructor(public status: number, message: string) { super(message); } }
+/**
+ * Inside the cashier's transaction (review S2, second recheck): lock the bill, refuse while a Paystack
+ * payment is open, and check the amount against the LOCKED balance. Returns the locked figures in kobo.
+ */
+export async function lockBillForCashierCredit(tx: Prisma.TransactionClient, invoiceId: string, amount: number,
+  patientPaymentType: string | null, familyProfileId: string | null) {
+  const [inv] = await tx.$queryRaw<{ netAmount: string; paidAmount: string; balanceDue: string; totalAmount: string; discount: string; status: string }[]>`
+    SELECT "netAmount"::text, "paidAmount"::text, "balanceDue"::text, "totalAmount"::text, discount::text, status::text
+    FROM invoices WHERE id = ${invoiceId} FOR UPDATE`;
+  if (!inv) throw new CashierRefusal(404, "Invoice not found");
+  const open = await tx.paystackTransaction.findFirst({ where: { invoiceId, status: "PENDING" }, select: { id: true } });
+  if (open) throw new CashierRefusal(409, "A Paystack payment is open for this bill. Click \"Check payment\" or cancel it before taking payment another way.");
+  const problem = overpaymentMessageFor({ ...inv, patient: { paymentType: patientPaymentType, familyProfileId } }, amount);
+  if (problem) throw new CashierRefusal(400, problem);
+  return { netK: Math.round(Number(inv.netAmount) * 100), paidK: Math.round(Number(inv.paidAmount) * 100), status: inv.status };
 }
 /** Cashier desk: take the lease before recording; release it afterwards (it also expires by itself). */
 export async function beginCashierCollection(invoiceId: string) {

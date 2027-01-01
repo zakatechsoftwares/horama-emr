@@ -962,6 +962,14 @@ export async function overpaymentError(invoiceId: string, amount: number): Promi
     include: { patient: { select: { paymentType: true, familyProfileId: true } } },
   });
   if (!inv || inv.paymentType === "INSURANCE") return null;
+  return overpaymentMessageFor(inv, amount);
+}
+
+/** The same rule as overpaymentError, from figures the caller already holds (e.g. a locked row). */
+export function overpaymentMessageFor(
+  inv: { paidAmount: unknown; balanceDue: unknown; netAmount: unknown; totalAmount: unknown; discount: unknown; patient: { paymentType: string | null; familyProfileId: string | null } },
+  amount: number,
+): string | null {
   const paid = Number(inv.paidAmount);
   // Lenient: the largest of the stored balance and the two ways of recomputing it,
   // so a stale stored figure can never block a genuine payment.

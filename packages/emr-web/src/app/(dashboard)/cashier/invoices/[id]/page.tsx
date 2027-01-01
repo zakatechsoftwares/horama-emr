@@ -15,6 +15,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import toast from "react-hot-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { PaystackLinkActions } from "@/components/PaystackTestCheckout";
+import { openNewTab } from "@/lib/newTab";
 
 interface HmoAuth {
   id: string;
@@ -142,9 +143,9 @@ export default function InvoicePage() {
         // Card and bank transfer go through Paystack: its checkout takes the card, or shows an account to transfer into.
         const channel = payMethod === "POS" ? "card" : "bank_transfer";
         const res = await api.post(`/paystack/invoices/${id}/link`, { amount: parseFloat(payAmount), channel });
-        const w = window.open(res.data.url, "_blank", "noopener");
-        if (w) toast.success(payMethod === "POS" ? "Paystack card payment opened in a new tab." : "Paystack transfer details opened in a new tab.");
-        else toast("Your browser blocked the new tab. Use \"Open payment page\" at the bottom of this box.", { duration: 10000 });
+        // S7: success is reported only when the browser really opened the tab; the box below always has the link.
+        if (openNewTab(res.data.url)) toast.success(payMethod === "POS" ? "Paystack card payment opened in a new tab." : "Paystack transfer details opened in a new tab.");
+        else toast("Your browser blocked the new tab. Use \"Open payment page\" in the Paystack box below.", { duration: 10000 });
         qc.invalidateQueries({ queryKey: ["paystack-links", id] });
       } else {
         await api.post("/payments", {
