@@ -15,11 +15,14 @@ ALTER TABLE "paystack_transactions"
 CREATE UNIQUE INDEX "paystack_transactions_paymentId_key" ON "paystack_transactions"("paymentId");
 CREATE UNIQUE INDEX "paystack_transactions_walletTransactionId_key" ON "paystack_transactions"("walletTransactionId");
 CREATE UNIQUE INDEX "paystack_transactions_requestCode_key" ON "paystack_transactions"("requestCode");
+-- Payments settled before this change already ran their follow-up; never run it again.
+UPDATE "paystack_transactions" SET "followUpDoneAt" = COALESCE("paidAt", CURRENT_TIMESTAMP) WHERE "status" = 'PAID';
 -- A PAID row always carries its allocation, and the two legs add up to what Paystack collected.
+-- NOT VALID: rows settled before this change have no recorded split and are left as they are.
 ALTER TABLE "paystack_transactions" ADD CONSTRAINT "paystack_transactions_paid_allocation" CHECK (
   "status" <> 'PAID' OR ("billAmount" IS NOT NULL AND "walletAmount" IS NOT NULL AND "billAmount" >= 0 AND "walletAmount" >= 0
     AND "billAmount" + "walletAmount" = "amount"
-    AND ("billAmount" = 0) = ("paymentId" IS NULL) AND ("walletAmount" = 0) = ("walletTransactionId" IS NULL)));
+    AND ("billAmount" = 0) = ("paymentId" IS NULL) AND ("walletAmount" = 0) = ("walletTransactionId" IS NULL))) NOT VALID;
 
 CREATE TABLE "paystack_events" (
   "id" TEXT NOT NULL,
