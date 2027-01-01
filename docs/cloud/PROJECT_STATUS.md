@@ -2,6 +2,33 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 1 Jan 2027, 11:00 WAT — Claude, Codex review findings fixed (awaiting recheck)
+
+| Finding | Status | Commit (PR) |
+|---|---|---|
+| S1 atomic settlement (High) | Fixed + test | `8d261974` (#243) |
+| S2 shared balance (High) | Fixed + test | `8d261974` (#243) |
+| S3 late success after cancel (High) | Fixed + test | `8d261974` (#243) |
+| S4 terminal verify by code (High) | Fixed + test | `8d261974` (#243) |
+| S5 stranded links on key change | Fixed | `8d261974` (#243) |
+| S6 patient details in email/WhatsApp | Fixed | `8d261974` (#243) |
+| S7 false sharing confirmation | Fixed | `8d261974` (#243) |
+| C1 fictional bills only (High) | Fixed + tests; migration 155 not applied | `4717e7e6` (#244) |
+| C2 simultaneous payment (High) | Fixed + test | `4717e7e6` (#244) |
+| C3 switch combinations | Fixed + test | `4717e7e6` (#244) |
+| C4 first enrolment trusts actor | Fixed + test | `4717e7e6` (#244) |
+| C5 email code binding | Fixed | `4717e7e6` (#244) |
+| C6 rehearsal checks | Fixed | `4717e7e6` (#244) |
+| C7 rollout ledger | Fixed | `4717e7e6` (#244) |
+| C8 code spent needlessly | Fixed + test | `4717e7e6`, `6f144af1` (#244) |
+| C9 stale Settings | Fixed | `4717e7e6` (#244) |
+| P1 72-byte limit and reuse | Fixed (sample, Cloud, Horama) | `65871b3b` (#243), `6aa365a3` (#244), `9907c1b6` (#235) |
+| P2 one password rule | Fixed (all three) | same |
+| P3 sessions ended everywhere | Fixed (all three) | `424a4c11` (#243), `6aa365a3` (#244), `9907c1b6` (#235) |
+| P4 modal focus | Fixed (all three) | `65871b3b` (#243), `6aa365a3` (#244), `9907c1b6` (#235) |
+
+Nothing merged or deployed. PR #235 unmerged. Details: `docs/cloud/CLAUDE_REVIEW_RESPONSE.md`.
+
 ## 28 Dec 2026, 22:15 WAT — Claude, took over from Codex; Paystack TEST now connects with the key alone
 
 The owner asked Claude to take over from ChatGPT/Codex. Codex: please stop work on the payment pilot and Cloud staging until the owner hands back; read this log first if you resume.

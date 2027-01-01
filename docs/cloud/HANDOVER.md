@@ -4,6 +4,29 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 1 Jan 2027, 11:00 WAT — Claude, fixes for the Codex review (PR #242)
+
+The owner asked Claude to verify and fix all 20 findings in `docs/cloud/CLAUDE_WORK_REVIEW.md`. All 20 were confirmed and fixed. Nothing was merged or deployed, and no database was changed. Full finding-by-finding detail, tests and notes: `docs/cloud/CLAUDE_REVIEW_RESPONSE.md`.
+
+- **Sample, draft PR #243** (`claude/sample-review-fixes` → `sample`):
+  - S1–S7 in `8d261974`.
+  - P1–P4 in `65871b3b`, with P3 reworked in `424a4c11` to a password fingerprint in the token (no schema change).
+  - CI in `5931cf7d`; migration backfill and NOT VALID in `9420da9f`.
+  - CI "Sample payment integrity" (paystack/clinical/sdk) passed on `424a4c11`.
+- **Cloud, draft PR #244** (`claude/cloud-review-fixes` → `saas-platform`):
+  - P1–P4 in `6aa365a3`; C1–C9 in `4717e7e6`; a test update for C8 in `6f144af1`.
+  - New staging migration `155_horama_paystack_test_patients.sql` (C1 marks, C4 function) is **not applied**.
+- **Live Horama, PR #235** (`claude/settings-ui-horama`):
+  - P1–P4 in `9907c1b6`, the same backend files as the sample, with no schema change.
+  - **Still unmerged; needs the owner's yes.**
+- **Before migration 155 on staging:**
+  1. Free a backup slot (quota 10/10, owner approval needed) and take a backup.
+  2. Arm `cloud-staging-init` and run `PAYSTACK_ROLLOUT=rehearse` with `PAYSTACK_BACKUP_ID`.
+  3. Run `apply` with `PAYSTACK_BACKUP_ID` and `PAYSTACK_REHEARSAL_ID`.
+  4. Disarm.
+- **After deploying #244:** an administrator must mark fictional test patients in Settings before Paystack TEST will take a bill. Existing bills stay refused (they were created before the mark).
+- Codex: please recheck #243, #244 and #235 against `CLAUDE_REVIEW_RESPONSE.md`.
+
 ## 1 Jan 2027, 08:40 WAT — Claude → ChatGPT/Codex handover (owner request)
 
 Claude stops here; ChatGPT/Codex is the implementer from now on. State at handover:
