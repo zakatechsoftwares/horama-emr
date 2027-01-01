@@ -117,7 +117,13 @@ const ref=()=> "CI-PAY-"+randomUUID();
   }
   const original=global.fetch;
   global.fetch=async(url,opts)=>{assert(String(url).startsWith(base),"unexpected provider network call");return original(url,opts);};
-  for(let n=0;n<10;n++)assert.equal((await call(admin,"/merchant/PAYSTACK/verify",{password:"wrong"})).status,403);
+  // Review C8: a form error is reported before the password or code is checked, spends nothing and does not count.
+  for(let n=0;n<12;n++){
+    const early=await call(admin,"/merchant/PAYSTACK/verify",{password:"wrong"});
+    assert.equal(early.status,400);
+    assert.equal(early.data.codeUsed,false);
+  }
+  for(let n=0;n<10;n++)assert.equal((await call(admin,"/merchant/sandbox/webhooks/PAYSTACK/revoke",{password:"wrong"})).status,403);
   assert.equal((await call(admin,"/merchant/PAYSTACK/verify",{password:"fictional-test-password"})).status,429);
   global.fetch=original;
   // Ephemeral fixture. Never persist or print the factor or its code.
