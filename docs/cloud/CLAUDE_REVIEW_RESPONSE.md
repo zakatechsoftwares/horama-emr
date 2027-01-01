@@ -103,7 +103,7 @@ Medium findings with tests too: P1, P2 and P3 (`tests/password-policy.cjs`, samp
 - **Fix (`7ad0f4e4`):**
   - Key changes run in `changeKeyWhenIdle`, which locks the key row `FOR UPDATE`, counts open payments and writes the new key in one transaction.
   - Saving a payment row takes the same row `FOR SHARE` and checks that the key is the one the request used (`lockSameKey`). If the key changed, the payment page is never shown; a terminal request is archived before anything is pushed to the terminal.
-  - Open payments still block a key change, so they can always be reconciled.
+  - PENDING payments still block a key change. *(Corrected in the fourth recheck: this statement claimed reconciliation was always possible. That was wrong. A link cancelled in the EMR can still be paid on Paystack and did not block a key change. See "Fourth recheck response".)*
 - **Tests:** two "S5 (recheck)" tests. An administrator replaces the key while Paystack is making the page: the link is refused and nothing is left open. Disconnecting is refused while a payment is open.
 - **Result:** red on `a5b97061` ("a payment made with the old key was left open under the new key"); green on `4bef85c0`.
 
@@ -226,7 +226,7 @@ Medium findings with tests too: P1, P2 and P3 (`tests/password-policy.cjs`, samp
   - `saveKeyLocked` applies the open-payment rule whenever the key actually changes.
   - The Paystack check runs inside the lock, so changes happen strictly one after another, and a disconnect asked for during a check takes effect after it.
   - Saving a payment still takes the same row `FOR SHARE` (`lockSameKey`), so it waits for a change in progress and is refused if the key changed.
-  - Open payments still block a key change, so they can always be reconciled.
+  - PENDING payments still block a key change. *(Corrected in the fourth recheck: this statement claimed reconciliation was always possible. That was wrong. A link cancelled in the EMR can still be paid on Paystack and did not block a key change. See "Fourth recheck response".)*
 - **Tests:** three "S5 (third)" tests in `paystack-settlement.cjs`:
   - an admin re-saves the same key while a second admin saves another key and a cashier opens a payment;
   - a slow key check against a disconnect asked for during it;
@@ -285,5 +285,11 @@ Medium findings with tests too: P1, P2 and P3 (`tests/password-policy.cjs`, samp
 ### Remaining limitations (fourth recheck)
 
 - **Keys are kept indefinitely:** retired keys stay in the database, encrypted, with no expiry. Removing one would make late payments on its old links uncheckable. A later clean-up could remove keys with no CANCELLED or PENDING links younger than a chosen age.
-- **Revoked key from another account:** if a key from a different Paystack account was revoked at Paystack, that account's late payments cannot be checked by the EMR. The webhook is still recorded as an unmatched event, with identifiers only, for manual reconciliation.
+- **Revoked key from another account:** if a key from a different Paystack account was later revoked at Paystack, the EMR cannot check that account's late payments, and it does **not** record them by itself. *(Corrected 1 Jan 2027, 21:40 WAT. An earlier version said such a payment is recorded as an unmatched event; that was wrong.)* What actually happens in the code:
+  - **The webhook:** it passes the signature check, because the old key is still kept, and its link is found. But every saved key fails to verify the payment, so the EMR answers 500 and records nothing. Paystack keeps retrying for a while.
+  - **The link:** it stays CANCELLED.
+  - **"Check payment":** shows Paystack's refusal.
+  - **Unmatched-events list:** `paystack_events` stores only events that match no link at all, so this payment does not appear there either.
+  - **What staff must do:** reconcile it by hand from that Paystack account's dashboard.
+  - **Practical advice:** do not revoke an old key at Paystack while links made with it could still be paid.
 - **Cloud (#244) unchanged:** Cloud staging uses its own merchant-connection design and was not part of this finding.
