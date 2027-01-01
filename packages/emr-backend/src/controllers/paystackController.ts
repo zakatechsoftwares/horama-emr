@@ -10,7 +10,7 @@ import { authenticate, authorize, AuthRequest } from "../middleware/authMiddlewa
 import { UserRole } from "@emr/shared";
 import {
   PaystackError, fail, storageKey, seal, savedKey, keyShape, paystack, settle, lockBillForCollection,
-  terminalFeatureOn, testCustomerEmail, MIN_NAIRA, MAX_NAIRA, lockSameKey, changeKeyWhenIdle, unseal } from "../services/paystack";
+  terminalFeatureOn, testCustomerEmail, MIN_NAIRA, MAX_NAIRA, lockSameKey, saveKeyLocked, disconnectLocked } from "../services/paystack";
 
 const router = Router();
 
@@ -74,42 +74,26 @@ async function checkPassword(req: AuthRequest, password: unknown) {
   if (!u?.passwordHash || !await bcrypt.compare(password as string, u.passwordHash)) fail("That password is not correct.");
 }
 // S5: a different account would no longer verify or accept webhooks for payments already open.
-async function refuseWhileOpen(what: string) {
-  const open = await prisma.paystackTransaction.count({ where: { status: "PENDING" } });
-  if (open) fail(`${open} Paystack payment${open === 1 ? " is" : "s are"} still open. Check or cancel ${open === 1 ? "it" : "them"} on the bill before you ${what}.`);
-}
 
 router.post("/connect", authorize(...ADMINS), async (req: AuthRequest, res: Response) => {
   try {
     if (!storageKey()) fail("Paystack is not switched on for this server.");
     const key = keyShape(req.body?.secretKey);
     await checkPassword(req, req.body?.password);
-    const before = await savedKey();
-    if (before && before !== key) await refuseWhileOpen("replace the key"); // early answer; checked again under the lock
-    const list = await paystack(key, "/transaction?perPage=1");
-    if (!Array.isArray(list) || list.some((t: any) => t?.domain !== "test")) fail("This key lists live transactions. Use a Paystack Test Secret Key.");
-    const result = { changed: false, hadKey: false };
-    const write = async (tx: any) => {
-      const row = await tx.paystackSettings.findUnique({ where: { id: "default" } });
-      let current: string | null = null;
-      try { current = row ? unseal(row.encryptedKey) : null; } catch { current = null; }
-      const changed = !current || current !== key;
-      result.changed = changed; result.hadKey = !!current;
-      const data = { encryptedKey: seal(key), keyHint: "sk_test_…" + key.slice(-4), verifiedAt: new Date(), verifiedById: req.user!.id,
-        ...(changed ? { terminalId: null, terminalName: null } : {}) };
-      await tx.paystackSettings.upsert({ where: { id: "default" }, create: { id: "default", ...data }, update: data });
-    };
-    // S5: a different key is saved only under the key row's lock with nothing open; the same key just refreshes.
-    if (before === key) await prisma.$transaction(write); else await changeKeyWhenIdle("replace the key", write);
-    const data = { keyHint: "sk_test_…" + key.slice(-4) };
-    res.json({ connected: true, keyHint: data.keyHint, webhookUrl: webhookUrl(req), terminalCleared: result.changed && result.hadKey });
+    // S5 (third recheck): the comparison with the saved key, the open-payment rule, the Paystack check and the
+    // save all happen under one lock, against the key saved at that moment (see saveKeyLocked).
+    const result = await saveKeyLocked(key, async () => {
+      const list = await paystack(key, "/transaction?perPage=1");
+      if (!Array.isArray(list) || list.some((t: any) => t?.domain !== "test")) fail("This key lists live transactions. Use a Paystack Test Secret Key.");
+    }, { verifiedAt: new Date(), verifiedById: req.user!.id });
+    res.json({ connected: true, keyHint: "sk_test_…" + key.slice(-4), webhookUrl: webhookUrl(req), terminalCleared: result.changed && result.hadKey });
   } catch (e) { send(res, e, "connect Paystack"); }
 });
 
 router.post("/disconnect", authorize(...ADMINS), async (req: AuthRequest, res: Response) => {
   try {
     await checkPassword(req, req.body?.password);
-    await changeKeyWhenIdle("disconnect Paystack", async tx => { await tx.paystackSettings.deleteMany({ where: { id: "default" } }); });
+    await disconnectLocked();
     res.json({ connected: false });
   } catch (e) { send(res, e, "disconnect Paystack"); }
 });

@@ -16,9 +16,9 @@
 import crypto from "crypto";
 import { Prisma } from "@prisma/client";
 import prisma from "../lib/prisma";
-import { notifyRoles } from "../lib/notify";
+import { saveRoleNotices } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
-import { creditInvoiceInTx, paymentReceivedNotice, runPaymentClinical } from "./providerInvoicePayment";
+import { creditInvoiceInTx, runPaymentClinical } from "./providerInvoicePayment";
 import { overpaymentMessageFor } from "./invoiceService";
 
 export const PAYSTACK_API = "https://api.paystack.co";
@@ -70,14 +70,40 @@ export async function lockSameKey(tx: Prisma.TransactionClient, key: string) {
   try { current = row ? unseal(row.encryptedKey) : null; } catch { current = null; }
   if (current !== key) throw new PaystackError("The Paystack key was changed or disconnected while this payment was being made. Nothing was saved; try again.", "refused");
 }
-/** Key replacement or disconnection: lock the key row, then refuse while any payment is open. Runs `change` in the same transaction. */
-export async function changeKeyWhenIdle(what: string, change: (tx: Prisma.TransactionClient) => Promise<void>) {
-  await prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT id FROM paystack_settings WHERE id = 'default' FOR UPDATE`;
-    const open = await tx.paystackTransaction.count({ where: { status: "PENDING" } });
-    if (open) throw new PaystackError(`${open} Paystack payment${open === 1 ? " is" : "s are"} still open. Check or cancel ${open === 1 ? "it" : "them"} on the bill before you ${what}.`);
-    await change(tx);
+async function refuseIfOpen(tx: Prisma.TransactionClient, what: string) {
+  const open = await tx.paystackTransaction.count({ where: { status: "PENDING" } });
+  if (open) throw new PaystackError(`${open} Paystack payment${open === 1 ? " is" : "s are"} still open. Check or cancel ${open === 1 ? "it" : "them"} on the bill before you ${what}.`);
+}
+/**
+ * Every change to the saved key runs here (review S5, third recheck). One transaction takes the settings lock
+ * (an advisory lock, so it also covers "no key saved yet") and the key row FOR UPDATE, then reads the key that
+ * is saved NOW. The caller's check (for a new key: asking Paystack) runs inside, so two changes can never
+ * interleave and a slow check cannot undo a disconnection that was asked for after it started. Payments are
+ * saved under FOR SHARE on the same row (lockSameKey), so they wait for a change in progress.
+ */
+export async function withKeyLock<T>(work: (tx: Prisma.TransactionClient, current: string | null) => Promise<T>): Promise<T> {
+  return prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('zakatech.paystack_settings'))`;
+    const [row] = await tx.$queryRaw<{ encryptedKey: string }[]>`SELECT "encryptedKey" FROM paystack_settings WHERE id = 'default' FOR UPDATE`;
+    let current: string | null = null;
+    try { current = row ? unseal(row.encryptedKey) : null; } catch { current = null; }
+    return work(tx, current);
+  }, { timeout: 30_000, maxWait: 30_000 });
+}
+/** Save `key`; whenever it differs from the key saved NOW, refuse while any payment is open. */
+export async function saveKeyLocked(key: string, check: () => Promise<void>, data: Record<string, unknown>) {
+  return withKeyLock(async (tx, current) => {
+    const changed = current !== key;
+    if (changed) await refuseIfOpen(tx, "replace the key");
+    await check(); // asks Paystack about this key while the lock is held
+    const write = { ...data, encryptedKey: seal(key), keyHint: "sk_test_…" + key.slice(-4), ...(changed ? { terminalId: null, terminalName: null } : {}) };
+    await tx.paystackSettings.upsert({ where: { id: "default" }, create: { id: "default", ...write } as any, update: write });
+    return { changed, hadKey: !!current };
   });
+}
+/** Disconnect: refuse while any payment is open, else delete the key. */
+export async function disconnectLocked() {
+  await withKeyLock(async (tx) => { await refuseIfOpen(tx, "disconnect Paystack"); await tx.paystackSettings.deleteMany({ where: { id: "default" } }); });
 }
 
 /** Plain reasons for a key that cannot be right. Never echoes the key. */
@@ -187,7 +213,7 @@ export async function postVerifiedSuccess(reference: string, v: Verified, hooks:
 //   1. a caller CLAIMS the follow-up for FOLLOW_UP_LEASE_SECONDS (followUpClaimedUntil), so two callers never
 //      run it at once; a claim left by a stopped server simply expires;
 //   2. the clinical steps run; each acts only if the current state still needs it, so a retry is harmless;
-//   3. the notices are sent and followUpNoticesAt recorded straight after;
+//   3. the notice rows are saved together with followUpNoticesAt in one transaction, then pushed live;
 //   4. followUpDoneAt is set only when everything above has finished.
 // Anything interrupted is retried by the next webhook, "Check payment", or the sweep (startFollowUpSweep).
 export const FOLLOW_UP_LEASE_SECONDS = Math.max(1, Number(process.env.PAYSTACK_FOLLOW_UP_LEASE_SECONDS ?? 120) || 120);
@@ -207,8 +233,15 @@ export async function finishFollowUp(reference: string, hooks: FollowUpHooks = {
     if (bill > 0) await runPaymentClinical(row!.invoiceId, "Paystack TEST");
     await hooks.afterClinical?.();
     if (!row!.followUpNoticesAt) {
-      await followUpNotices(row!);
-      await prisma.paystackTransaction.update({ where: { id: row!.id }, data: { followUpNoticesAt: new Date() } });
+      // S1 (third recheck): the notice rows and the "sent" mark commit together or not at all. A crash before
+      // the commit leaves neither (the retry sends them); after it, the retry sees the mark and sends nothing.
+      // A notice that cannot be saved fails the whole step, so it is retried instead of silently lost.
+      const pushes = await prisma.$transaction(async tx => {
+        const mark = await tx.paystackTransaction.updateMany({ where: { id: row!.id, followUpNoticesAt: null }, data: { followUpNoticesAt: new Date() } });
+        if (mark.count !== 1) return [] as (() => void)[];
+        return followUpNotices(tx, row!);
+      });
+      for (const push of pushes) push(); // live pushes only after the rows are committed
     }
     await hooks.afterNotices?.();
     await prisma.paystackTransaction.update({ where: { id: row!.id }, data: { followUpDoneAt: new Date(), followUpClaimedUntil: null } });
@@ -218,13 +251,20 @@ export async function finishFollowUp(reference: string, hooks: FollowUpHooks = {
     throw e;
   }
 }
-async function followUpNotices(row: { invoiceId: string; billAmount: Prisma.Decimal | null; walletAmount: Prisma.Decimal | null; channel: string | null; needsReview: boolean; reviewNote: string | null; invoice: { invoiceNo: string; patientId: string } }) {
+async function followUpNotices(tx: Prisma.TransactionClient, row: { invoiceId: string; billAmount: Prisma.Decimal | null; walletAmount: Prisma.Decimal | null; channel: string | null; needsReview: boolean; reviewNote: string | null; invoice: { invoiceNo: string; patientId: string } }) {
   const bill = Number(row.billAmount ?? 0), wallet = Number(row.walletAmount ?? 0);
-  if (bill > 0) await paymentReceivedNotice(row.invoiceId, bill, row.channel === "bank_transfer" ? "BANK_TRANSFER" : row.channel ? "POS" : "PAYMENT_LINK");
-  if (wallet > 0) await notifyRoles([UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR], NotificationType.GENERAL, "Patient Wallet Deposit Received",
-    `₦${wallet.toLocaleString()} paid on Paystack TEST for bill ${row.invoice.invoiceNo} was added to the patient's wallet.`, { walletPatientId: row.invoice.patientId });
-  if (row.needsReview) await notifyRoles([UserRole.CASHIER, UserRole.ACCOUNTANT, UserRole.PROPRIETOR], NotificationType.GENERAL, "Check for a double payment",
-    `${row.reviewNote} (bill ${row.invoice.invoiceNo}).`, { invoiceId: row.invoiceId });
+  const staff = [UserRole.CASHIER, UserRole.PROPRIETOR, UserRole.ACCOUNTANT];
+  const pushes: (() => void)[] = [];
+  if (bill > 0) {
+    const method = row.channel === "bank_transfer" ? "BANK_TRANSFER" : row.channel ? "POS" : "PAYMENT_LINK";
+    pushes.push(await saveRoleNotices(tx, staff, NotificationType.GENERAL, "Payment Received",
+      `Invoice ${row.invoice.invoiceNo} received ₦${bill} via ${method}.`, { invoiceId: row.invoiceId }));
+  }
+  if (wallet > 0) pushes.push(await saveRoleNotices(tx, staff, NotificationType.GENERAL, "Patient Wallet Deposit Received",
+    `₦${wallet.toLocaleString()} paid on Paystack TEST for bill ${row.invoice.invoiceNo} was added to the patient's wallet.`, { walletPatientId: row.invoice.patientId }));
+  if (row.needsReview) pushes.push(await saveRoleNotices(tx, staff, NotificationType.GENERAL, "Check for a double payment",
+    `${row.reviewNote} (bill ${row.invoice.invoiceNo}).`, { invoiceId: row.invoiceId }));
+  return pushes;
 }
 
 /** Finish every follow-up that is unfinished and not claimed (a stopped server, a failed step). */
