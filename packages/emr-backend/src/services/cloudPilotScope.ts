@@ -59,14 +59,16 @@ export async function paystackReconciliationHere(tx:Prisma.TransactionClient):Pr
 }
 
 /**
- * Which bills a Paystack TEST payment may settle (review C1):
- * - CI and the retired isolated pilot: "CI-" fixture bills of "CI-" patients;
- * - switched-on staging hospitals: bills of a patient an administrator marked as a fictional test patient,
- *   created after the mark. Checked when the checkout is made and again when it is posted.
+ * Which bills a Paystack TEST payment may settle (review C1). The database decides first (second recheck):
+ * - switched-on staging hospitals: ONLY bills of a patient an administrator marked as a fictional test patient,
+ *   created after the mark, whatever the invoice or hospital number looks like;
+ * - disposable CI and the retired isolated pilot database: "CI-" fixture bills of "CI-" patients;
+ * - anywhere else: none. Checked when the checkout is made and again when it is posted.
  */
 export async function fixtureBill(tx:Prisma.TransactionClient,invoiceNo:string,hospitalNumber:string|null|undefined,patientId?:string,invoiceCreatedAt?:Date){
-  if(invoiceNo.startsWith("CI-")&&hospitalNumber?.startsWith("CI-"))return true;
   const [db]=await tx.$queryRaw<{name:string}[]>`SELECT current_database()::text AS name`;
+  if(db.name==="zakatech_cloud_ci"||db.name==="zakatech_cloud_payment_pilot")
+    return invoiceNo.startsWith("CI-")&&!!hospitalNumber?.startsWith("CI-");
   if(db.name!=="zakatech_cloud_staging"||!patientId||!invoiceCreatedAt||!await isolatedPilot(tx))return false;
   const [mark]=await tx.$queryRaw<{ok:boolean}[]>`SELECT EXISTS(SELECT 1 FROM cloud_core.horama_paystack_test_patients
     WHERE hospital_id=cloud_core.context_hospital() AND patient_id=${patientId} AND marked_at<=${invoiceCreatedAt}) AS ok`;
