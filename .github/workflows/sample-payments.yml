@@ -31,3 +31,4 @@ jobs:
       - run: npx prisma migrate deploy
         working-directory: packages/emr-backend
       - run: node packages/emr-backend/tests/paystack-settlement.cjs
+      - run: node packages/emr-backend/tests/password-policy.cjs

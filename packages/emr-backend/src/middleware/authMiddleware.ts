@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { UserRole } from "@emr/shared";
+import { tokenRevoked } from "../lib/sessionRevocation";
 
 export interface AuthRequest extends Request {
   user?: {
@@ -36,6 +37,7 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       lastName: string;
       canApproveFinance: boolean;
       isHeadOfCadre: boolean;
+      iat?: number;
     };
 
     req.user = {
@@ -48,7 +50,11 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       canApproveFinance: payload.canApproveFinance,
       isHeadOfCadre: payload.isHeadOfCadre,
     };
-    next();
+    // Sessions started before the last password change end here (checked against the database).
+    tokenRevoked(payload.sub, payload.iat).then(revoked => {
+      if (revoked) res.status(401).json({ error: "Your password was changed. Sign in again." });
+      else next();
+    }, () => res.status(503).json({ error: "Could not check your session. Try again." }));
   } catch {
     res.status(401).json({ error: "Invalid or expired token" });
   }

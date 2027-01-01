@@ -110,6 +110,15 @@ class WsManager {
   }
 
   /** Send to a specific user by userId */
+  /** Close every live socket of one user (after a password change). */
+  disconnectUser(userId: string) {
+    for (const ws of [...this.clients]) {
+      if (ws.userId !== userId) continue;
+      try { ws.send(JSON.stringify({ type: "SESSION_ENDED", payload: { reason: "PASSWORD_CHANGED" } })); ws.close(4001, "Password changed"); } catch { /* already closed */ }
+      this.clients.delete(ws);
+    }
+  }
+
   sendToUser(userId: string, type: NotificationType, payload: Record<string, unknown>) {
     const event = JSON.stringify({ type, payload, timestamp: new Date().toISOString() });
     this.clients.forEach((ws) => {
@@ -129,3 +138,4 @@ class WsManager {
 }
 
 export const wsManager = new WsManager();
+
