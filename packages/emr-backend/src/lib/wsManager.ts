@@ -1,6 +1,7 @@
 import { WebSocketServer, WebSocket } from "ws";
 import jwt from "jsonwebtoken";
 import { UserRole, NotificationType } from "@emr/shared";
+import { tokenRevoked } from "./sessionRevocation";
 
 interface AuthenticatedSocket extends WebSocket {
   userId?: string;
@@ -40,11 +41,15 @@ class WsManager {
               return;
             }
             try {
-              const payload = jwt.verify(msg.token, JWT_SECRET) as { sub: string; role: UserRole };
-              ws.userId = payload.sub;
-              ws.role = payload.role;
-              this.clients.add(ws);
-              ws.send(JSON.stringify({ type: "AUTH_OK" }));
+              const payload = jwt.verify(msg.token, JWT_SECRET) as { sub: string; role: UserRole; pwv?: string };
+              // A token from before the last password change cannot open a live channel either.
+              void tokenRevoked(payload.sub, payload.pwv).then(revoked => {
+                if (revoked) { ws.send(JSON.stringify({ type: "AUTH_ERROR", error: "Your password was changed. Sign in again." })); return; }
+                ws.userId = payload.sub;
+                ws.role = payload.role;
+                this.clients.add(ws);
+                ws.send(JSON.stringify({ type: "AUTH_OK" }));
+              }, () => ws.send(JSON.stringify({ type: "AUTH_ERROR", error: "Could not check your session" })));
             } catch {
               ws.send(JSON.stringify({ type: "AUTH_ERROR", error: "Invalid or expired token" }));
             }
@@ -110,6 +115,15 @@ class WsManager {
   }
 
   /** Send to a specific user by userId */
+  /** Close every live socket of one user (after a password change). */
+  disconnectUser(userId: string) {
+    for (const ws of [...this.clients]) {
+      if (ws.userId !== userId) continue;
+      try { ws.send(JSON.stringify({ type: "SESSION_ENDED", payload: { reason: "PASSWORD_CHANGED" } })); ws.close(4001, "Password changed"); } catch { /* already closed */ }
+      this.clients.delete(ws);
+    }
+  }
+
   sendToUser(userId: string, type: NotificationType, payload: Record<string, unknown>) {
     const event = JSON.stringify({ type, payload, timestamp: new Date().toISOString() });
     this.clients.forEach((ws) => {
@@ -129,3 +143,4 @@ class WsManager {
 }
 
 export const wsManager = new WsManager();
+

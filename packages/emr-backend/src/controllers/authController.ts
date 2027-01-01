@@ -4,6 +4,9 @@ import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { authenticate, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
+import { passwordProblem, sameAsCurrent } from "../lib/passwordPolicy";
+import { notePasswordChanged, passwordVersion } from "../lib/sessionRevocation";
+import { wsManager } from "../lib/wsManager";
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
@@ -12,9 +15,10 @@ const ACCESS_EXPIRES = process.env.ACCESS_TOKEN_EXPIRES_IN || "15m";
 const REFRESH_EXPIRES = process.env.REFRESH_TOKEN_EXPIRES_IN || "7d";
 const EXEMPT_ROLES = ["LAB_SCIENTIST", "LAB_TECHNICIAN", "PHARMACIST", "PHARMACY_TECHNICIAN", "RECEPTIONIST"];
 
-function signAccess(user: { id: string; role: UserRole; email: string; firstName: string; lastName: string; canApproveFinance: boolean; isHeadOfCadre: boolean }) {
+function signAccess(user: { id: string; role: UserRole; email: string; firstName: string; lastName: string; canApproveFinance: boolean; isHeadOfCadre: boolean; passwordHash: string }) {
   return jwt.sign(
-    { sub: user.id, role: user.role, email: user.email, firstName: user.firstName, lastName: user.lastName, canApproveFinance: user.canApproveFinance, isHeadOfCadre: user.isHeadOfCadre },
+    { sub: user.id, role: user.role, email: user.email, firstName: user.firstName, lastName: user.lastName, canApproveFinance: user.canApproveFinance, isHeadOfCadre: user.isHeadOfCadre,
+      pwv: passwordVersion(user.passwordHash) },
     JWT_SECRET,
     { expiresIn: ACCESS_EXPIRES as any }
   );
@@ -188,29 +192,27 @@ router.post("/change-password", authenticate, async (req: AuthRequest, res: Resp
   if (!currentPassword || !newPassword) {
     return res.status(400).json({ error: "Missing required fields" });
   }
-  if (typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 128) {
-    return res.status(400).json({ error: "The new password must be 8 to 128 characters." });
-  }
-  if (newPassword === currentPassword) {
-    return res.status(400).json({ error: "Choose a new password that is different from your current one." });
-  }
+  const problem = passwordProblem(newPassword);
+  if (problem) return res.status(400).json({ error: problem });
 
   const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
   if (!user) return res.status(404).json({ error: "User not found" });
 
   const valid = await bcrypt.compare(currentPassword, user.passwordHash);
   if (!valid) return res.status(400).json({ error: "Incorrect current password" });
+  // Compared against the stored hash, so a change bcrypt would ignore (after 72 bytes) is caught too.
+  if (await sameAsCurrent(newPassword, user.passwordHash)) {
+    return res.status(400).json({ error: "Choose a new password that is different from your current one." });
+  }
 
+  // New password, change time and revocation of every refresh session commit together (review P3).
   const newHash = await bcrypt.hash(newPassword, 10);
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { passwordHash: newHash },
-  });
-
-  // Revoke all refresh tokens so any other active session (e.g. an attacker who
-  // already had the old password) is forced to log in again with the new one —
-  // same as the admin-initiated reset in usersController.ts.
-  await prisma.refreshToken.deleteMany({ where: { userId: user.id } });
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { passwordHash: newHash } }),
+    prisma.refreshToken.deleteMany({ where: { userId: user.id } }),
+  ]);
+  notePasswordChanged(user.id, newHash);
+  wsManager.disconnectUser(user.id);
 
   return res.json({ ok: true });
 });
