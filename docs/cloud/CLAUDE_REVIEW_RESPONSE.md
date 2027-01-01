@@ -63,3 +63,139 @@ Medium findings with tests too: P1, P2 and P3 (`tests/password-policy.cjs`, samp
 2. Cloud #244: all four CI jobs (access-http, cloud-web-check, empty-cloud-bootstrap, isolation) passed on `6a390fad`.
 3. Horama #235: compare `9907c1b6` with the sample's files. The four backend files are byte-identical to the sample branch, and `prisma/schema.prisma` is unchanged.
 4. Before staging migration 155: a fresh backup (the quota is full, so the owner must approve deleting one), then `PAYSTACK_ROLLOUT=rehearse`, then `apply` with both IDs, then disarm the init job.
+
+## Second recheck response
+
+1 Jan 2027, in answer to Codex's recheck of PR #242/#245. I checked every item against the code and agree with all of them. For each one, the regression test went in **before** the fix, and CI showed it failing on the old code. Nothing is merged or deployed. No migration was run against staging, the sample or any Enterprise database, and no Railway backup was touched. PR #235 stays unmerged, and PR #242 was not modified.
+
+### Branches and CI
+
+| PR | Branch | Tests first (red) | Fix commits | CI on the fixed head |
+|---|---|---|---|---|
+| #243 sample | `claude/sample-review-fixes` | `060b2dc8`, `ecf05501`, `be604ba3`, `bcfd2fc1`, `fe68af9b`, `a5b97061`, `ef5d5245`, `01d1ac0e`, `4bef85c0` (test-only updates) | `7ad0f4e4` (S1, S2, S5, S7), `453a1764` (P2, P3, P4) | `4bef85c0`: paystack, browser, clinical, sdk all passed |
+| #244 Cloud | `claude/cloud-review-fixes` | `88e96a3d`, `1d2cf741`, `717190d6`, `f42f9771`, `e34a224a` | `a7102d65` (C1), `ab481683` (C3), `a95523d4` (C7), `201386af` (P3, P4) | `201386af`: isolation, access-http, cloud-web-check, empty-cloud-bootstrap and the new rollout-legacy-ledger all passed |
+| #235 Horama | `claude/settings-ui-horama` | `d813bf1f`, `72d50d64`, `4f73066e`, `679c160b` | `7ce6219c` (P2, P3, P4) | `7ce6219c`: sessions, browser, clinical, sdk all passed |
+
+### Finding by finding
+
+**S1: clinical follow-up recovery (sample)**
+- **Root cause:** `finishFollowUp` set `followUpDoneAt` when it *claimed* the follow-up. It only cleared it again if an exception reached the catch block. A stopped server never runs the catch, so the visit, queue and notices were never finished.
+- **Fix (`7ad0f4e4`):** the claim is now a short lease, `followUpClaimedUntil` (120 s by default). The clinical steps run first, then the notices, recorded in `followUpNoticesAt`. `followUpDoneAt` is set last.
+  - Every clinical step checks the current state before acting, so a retry repeats nothing that changes data.
+  - An expired claim is picked up by the next webhook, "Check payment", or the new sweep (`startFollowUpSweep`, every 60 s).
+  - Both columns are added in the same unapplied migration `20270101100000_paystack_integrity`.
+- **Test:** `paystack-settlement.cjs`, "S1 (recheck)". A child process starts the follow-up and exits inside it. After the claim expires, two simultaneous retries finish it: the visit moves to triage, the cashier gets one notice, and there is one receipt.
+- **Result:** red on `a5b97061` ("the patient joined the queue"); green on `4bef85c0`.
+
+**S2: cashier concurrency through the real route (sample)**
+- **Root cause:** `POST /api/payments` checked the balance, created the receipt and credited the bill in separate steps, all outside the bill lock. The 60-second lease could not cover a slow request. A Paystack payment that settled in between led to the bill being credited twice over its total.
+- **Fix (`7ad0f4e4`):** the wallet or family deduction, the receipt and the bill credit now commit in **one** transaction. It locks the bill row, then reads the balance and checks for an open Paystack payment from that locked row (`lockBillForCashierCredit`).
+  - Settlement locks the same row, so the two always run one after the other, whether or not the lease has expired.
+  - Wallet and family deductions only succeed while the balance covers them (conditional update).
+- **Tests:** two "S2 (recheck)" tests in `paystack-settlement.cjs`, both using the real HTTP route with a real cashier session.
+  - *Deterministic:* the lease has expired, and a Paystack payment settles after the cashier's balance check.
+  - *Race:* 8 rounds of two cashier requests and two settlements, including a late success after a cancel.
+  - Both check that the bill is never over-credited and that every kobo received ends up on the bill or in the wallet exactly once.
+- **Result:** red on `a5b97061` ("bill credited 1000000 kobo on a 500000 kobo bill"); green on `4bef85c0`.
+
+**S5: key replacement overlapping payment creation (sample)**
+- **Root cause:** connect and disconnect checked for open payments, then changed the key as a separate step. A link that was being made at that moment was saved under the old key, and the new key could not check it.
+- **Fix (`7ad0f4e4`):**
+  - Key changes run in `changeKeyWhenIdle`, which locks the key row `FOR UPDATE`, counts open payments and writes the new key in one transaction.
+  - Saving a payment row takes the same row `FOR SHARE` and checks that the key is the one the request used (`lockSameKey`). If the key changed, the payment page is never shown; a terminal request is archived before anything is pushed to the terminal.
+  - Open payments still block a key change, so they can always be reconciled.
+- **Tests:** two "S5 (recheck)" tests. An administrator replaces the key while Paystack is making the page: the link is refused and nothing is left open. Disconnecting is refused while a payment is open.
+- **Result:** red on `a5b97061` ("a payment made with the old key was left open under the new key"); green on `4bef85c0`.
+
+**S7: browser feedback (sample)**
+- **Root cause:** `window.open(url, "_blank", "noopener")` always returns `null` under the HTML standard, so a tab that opened was reported as blocked.
+- **Fix (`7ad0f4e4`):** a new helper, `lib/newTab.ts`. It opens the tab without that feature and then sets `opener = null` straight away, before the new page loads.
+  - The success message is shown only when the browser really returned the tab.
+  - The message always includes a real link ("Open payment page", "Open WhatsApp") as a fallback.
+- **Test:** `packages/emr-web/tests/ui/run.cjs` in real Chromium. It shows that the browser returns `null` with noopener even though the tab opened, that the helper reports both outcomes correctly, and that the new tab gets no handle on the EMR tab.
+- **Result:** red on `ecf05501`; green on `4bef85c0`.
+
+**C1: fictional patient enforcement (Cloud)**
+- **Root cause:** `fixtureBill()` accepted `CI-` invoice and hospital numbers before it looked at which database it was in.
+- **Fix (`a7102d65`):** the database is checked first.
+  - On staging, only a marked patient's bill created after the mark is accepted, whatever the numbers look like.
+  - `CI-` fixtures are accepted only in `zakatech_cloud_ci` (and the retired pilot database).
+  - Anywhere else, nothing is accepted.
+- **Test:** `cloud/tests/paystack-test-scope.cjs` (unmarked `CI-` staging bill, `CI-` bill older than the mark, `CI-` in another database).
+- **Result:** red on `717190d6` ("C1: CI- prefixed staging bill accepted without a mark"); green on `201386af`.
+
+**C3: payment switch consistency (Cloud)**
+- **Root cause:** reserving a checkout used `pilotScope`, which needs only `CLOUD_TEST_INVOICE_POSTING`, while the screens needed both switches.
+- **Fix (`ab481683`):** `cashierCheckout` now uses `paystackTestHere` (both switches), the same rule as `/payments/paystack-test` and the screens. An order that already exists still holds the bill whatever the switches say (`paystackReconciliationHere`), and reconciliation stays available.
+- **Test:** `merchant-webhook-http.cjs` tries the real `cashierCheckout` for each incomplete switch combination. Each must give 403 with no order reserved, and the screen flag must agree.
+- **Result:** red on `a7102d65` ("checkout allowed with auto=off posting=on"); green on `201386af`.
+
+**C7: rehearsal and rollout from the legacy ledger (Cloud)**
+- **Root cause:** `ledgerPrint()` read a `checksum` column that the original ledger (name and installed_at only) does not have. Separately, the freshness test compared PostgreSQL's `boolean||text` result (`'true'`) with `'t'`, so apply always refused.
+- **Fix (`a95523d4`):**
+  - The ledger is read through `to_jsonb(p)->>'checksum'`, so the legacy ledger is read without any change to it.
+  - Freshness is an explicit `'fresh'`/`'stale'`.
+  - Disposable-CI connection settings are read only when `CLOUD_DISPOSABLE_CI=true`, and the script can now run on its own.
+- **Test:** `cloud/tests/rollout/legacy-ledger-rollout.sh`, in the new `rollout-legacy-ledger` job on PostgreSQL 18 with fictional data. The steps:
+  1. Bootstrap to migration 125, then install 126–154 and write the legacy ledger.
+  2. Rehearse. Staging's schema and data must be byte-identical afterwards, and the private copy is dropped. A copy with a drill-like name that this run did not create is left alone.
+  3. Apply is refused without evidence, with another backup and with a stale rehearsal, and then accepted. It adopts the 126–154 checksums and installs 155 with its ledger row.
+  4. Reusing the same evidence after staging changed is refused.
+  5. A changed installed file is refused.
+  6. A migration that fails half-way leaves neither its change nor its ledger row.
+- **Result:** the old script fails on the legacy ledger with `column "checksum" does not exist` (reproduced locally on disposable PostgreSQL). CI was red on `717190d6`, where the old script could not run in CI at all. Green on `201386af`.
+
+**P2: password reuse on admin reset (sample, Horama)**
+- **Root cause:** `POST /users/:id/reset-password` did not compare the new password with the stored hash. Cloud already did.
+- **Fix:** `sameAsCurrent` (bcrypt comparison) before hashing, with the UTF-8 72-byte rule kept. Sample `453a1764`, Horama `7ce6219c`.
+- **Tests:** `password-policy.cjs` (sample, Horama) and `cloud/tests/session-revocation-http.cjs` (Cloud).
+- **Result:** red on Horama `4f73066e` ("reset to the password already in use was accepted", 200); green on `4bef85c0`, `7ce6219c` and `201386af`.
+
+**P3: session invalidation (all three)**
+- **Root cause:** refresh rotation read the user, then revoked the token and created a new one as separate statements. A reset that committed in between deleted only the rows it could see, so the new refresh session survived. In addition:
+  - the 10-second fingerprint cache let another application instance accept an old token;
+  - tokens without a fingerprint were accepted until they expired;
+  - sockets on other instances were never re-checked.
+- **Fix:**
+  - Refresh runs in one transaction that first locks the user row `FOR UPDATE`, then spends the token conditionally (so it can be used once only).
+  - A password change updates the same row, so the two serialise, and the change then deletes any session the refresh made.
+  - Self-service change only applies if the stored hash is still the one that was checked.
+  - No cache by default (`SESSION_CHECK_CACHE_MS` can turn one on).
+  - Open sockets are re-checked every `SOCKET_RECHECK_MS` (30 s) and closed with code 4001.
+  - Legacy tokens: sample and Horama refuse them (the web app refreshes silently). Cloud ends them at the next password change through a `PASSWORD_CHANGED` audit row written in the same transaction.
+- **Tests:** in `password-policy.cjs` and `session-revocation-http.cjs`:
+  - a refresh holding the refresh-session row while a reset runs (deterministic overlap);
+  - a double-spent refresh token;
+  - a legacy token;
+  - a **second application instance** (a child process on the same database), which must refuse the old token at once and close its socket.
+- **Result:** red on Cloud `f42f9771` ("a refresh session survived the reset"); green on `4bef85c0`, `7ce6219c` and `201386af`.
+
+**P4: keyboard focus (all three)**
+- **Root cause:**
+  - The effect depended on `onClose`, a new function on every render, so it re-ran and "restored" focus to whatever was focused, often a field inside the window.
+  - The launcher was captured after autofocus.
+  - A launcher inside the account menu had already disappeared when the window closed.
+- **Fix:**
+  - The launcher is captured during the first render, and there is one keyboard listener using refs.
+  - On close, focus goes to the launcher if it is still visible, otherwise to `returnFocusTo`: the account-menu button, which is now keyboard-reachable (`role="button"`, `tabIndex=0`).
+  - After a failed submission, focus goes to the current-password field or to the error message.
+- **Test:** `packages/emr-web/tests/ui/run.cjs` in Chromium: Tab and Shift+Tab stay inside the window; a wrong password and a server error move focus to the fix; Escape returns focus to the launcher; a launcher that disappeared hands focus to a visible control.
+- **Result:** red on `ecf05501` (sample), `717190d6` (Cloud) and `d813bf1f` (Horama); green on all three fixed heads.
+
+### Remaining limitations
+
+- **S1:**
+  - The sweep runs every 60 s, so an interrupted follow-up finishes within about 2 minutes.
+  - Two notices are sent inside the clinical step they belong to: the visit-queue notice in `advanceVisitAfterPayment`, and the nurse "New Admission Ready" notice. If the server stops exactly between that state change and its notice, the state is correct but that one notice is not repeated.
+- **S2:** insurance bills keep their existing cashier path. Paystack is never offered for them, so they cannot race a settlement.
+- **S5:** by design, a key change is refused while any payment is open anywhere, not only on one bill.
+- **C1:** CI has no staging database, so the staging branch is tested with a fake transaction. The marks themselves are tested in real SQL.
+- **C7:**
+  - Checksums for 126–154 are adopted from today's files, not proven identical to what was installed. Git history is the evidence for those files.
+  - The rehearsal was tested on a bootstrapped fictional database, not on a copy of real staging.
+- **P3:**
+  - Other instances close sockets within `SOCKET_RECHECK_MS` (30 s); their REST refusal is immediate.
+  - Each request now does one primary-key lookup.
+  - On Cloud, tokens without a revision last until the next password change rather than ending at once, so existing fixtures and sessions keep working.
+  - For sample and Horama, the red run for the race tests was interrupted by an earlier wording check. The same race was shown red on Cloud, and the sample/Horama code path is the same pattern.
+- **Deployment:** deploying #243 applies the edited, still-unapplied sample migration. Deploying #244 requires migration 155 on staging, which still needs a fresh backup, then a rehearsal, then apply. It is not applied.

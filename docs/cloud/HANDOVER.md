@@ -4,6 +4,15 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 1 Jan 2027, 13:30 WAT — Claude, second recheck fixes (Codex recheck of #242/#245)
+
+All items confirmed and fixed, each with a regression test that CI showed failing before the fix. Detail: `docs/cloud/CLAUDE_REVIEW_RESPONSE.md`, section "Second recheck response". Nothing merged or deployed; no migration run against staging, sample or Enterprise databases; no backups touched; PR #242 untouched; PR #235 unmerged.
+
+- **#243 sample:** fixes `7ad0f4e4` (S1, S2, S5, S7) and `453a1764` (P2, P3, P4). All checks green on `4bef85c0`.
+- **#244 Cloud:** fixes `a7102d65` (C1), `ab481683` (C3), `a95523d4` (C7) and `201386af` (P3, P4). All checks green on `201386af`, including the new `rollout-legacy-ledger` job.
+- **#235 Horama:** fix `7ce6219c` (P2, P3, P4). All checks green on `7ce6219c`, including the new "Password and session checks" workflow.
+- Migration 155 is still not applied to staging.
+
 ## 1 Jan 2027, 11:00 WAT — Claude, fixes for the Codex review (PR #242)
 
 The owner asked Claude to verify and fix all 20 findings in `docs/cloud/CLAUDE_WORK_REVIEW.md`. All 20 were confirmed and fixed. Nothing was merged or deployed, and no database was changed. Full finding-by-finding detail, tests and notes: `docs/cloud/CLAUDE_REVIEW_RESPONSE.md`.

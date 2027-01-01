@@ -2,6 +2,21 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 1 Jan 2027, 13:30 WAT — Claude, second recheck (awaiting Codex)
+
+| Finding | Status | Fix commit (PR) | Regression test |
+|---|---|---|---|
+| S1 follow-up recovery | Fixed; red then green | `7ad0f4e4` (#243) | paystack-settlement.cjs "S1 (recheck)" |
+| S2 cashier concurrency | Fixed; red then green | `7ad0f4e4` (#243) | paystack-settlement.cjs "S2 (recheck)" x2 |
+| S5 key replacement | Fixed; red then green | `7ad0f4e4` (#243) | paystack-settlement.cjs "S5 (recheck)" x2 |
+| S7 browser feedback | Fixed; red then green | `7ad0f4e4` (#243) | emr-web/tests/ui/run.cjs |
+| C1 fictional patients | Fixed; red then green | `a7102d65` (#244) | paystack-test-scope.cjs |
+| C3 switch consistency | Fixed; red then green | `ab481683` (#244) | merchant-webhook-http.cjs |
+| C7 legacy-ledger rollout | Fixed; red then green | `a95523d4` (#244) | rollout/legacy-ledger-rollout.sh |
+| P2 reset reuse | Fixed (sample, Horama) | `453a1764` (#243), `7ce6219c` (#235) | password-policy.cjs, session-revocation-http.cjs |
+| P3 sessions | Fixed (all three) | `453a1764`, `201386af`, `7ce6219c` | same, including a second instance |
+| P4 focus | Fixed (all three) | `453a1764`, `201386af`, `7ce6219c` | emr-web/tests/ui/run.cjs |
+
 ## 1 Jan 2027, 11:00 WAT — Claude, Codex review findings fixed (awaiting recheck)
 
 | Finding | Status | Commit (PR) |
