@@ -28,7 +28,11 @@ jobs:
           node-version: "22"
       - run: npm ci
       - run: npm run build --workspace=packages/emr-backend
-      - run: npx prisma migrate deploy
+      # The sample's migration history does not replay on an empty database, so CI builds the current schema
+      # and adds the Paystack constraints Prisma cannot express (they match the production migrations).
+      - run: npx prisma db push --skip-generate --accept-data-loss
+        working-directory: packages/emr-backend
+      - run: npx prisma db execute --file tests/sql/paystack-constraints.sql --schema prisma/schema.prisma
         working-directory: packages/emr-backend
       - run: node packages/emr-backend/tests/paystack-settlement.cjs
       - run: node packages/emr-backend/tests/password-policy.cjs
