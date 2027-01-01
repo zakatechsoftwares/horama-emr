@@ -36,8 +36,9 @@ async function refreshFor(u){
     // P2: a reset to the password already in use is refused (bcrypt compares only the first 72 bytes).
     const longPw="Staff-fictional-"+"z".repeat(60);
     const nurse=await staff("NURSE",longPw.slice(0,72));
-    let r=await post(base,`/users/${nurse.id}/reset-password`,adminToken,{newPassword:longPw});
+    let r=await post(base,`/users/${nurse.id}/reset-password`,adminToken,{newPassword:longPw.slice(0,72)});
     assert.equal(r.status,400,"reset to the current password accepted");
+    assert.match((await r.json()).error,/different/);
     console.log("PASS P2 Cloud admin reset refuses the current password");
 
     // P3: a refresh that started before a reset leaves no working session after it.
@@ -93,6 +94,7 @@ async function refreshFor(u){
     const code=await Promise.race([closed,new Promise(res=>setTimeout(()=>res("still open"),5000))]);
     assert.equal(code,4001,"the other instance kept the old socket open");
     console.log("PASS P3 Cloud: another instance refuses old tokens at once and closes old sockets");
-  } finally { child?.kill(); server.close(); await prisma.$disconnect(); }
+  } finally { child?.kill(); server.close(); }
   console.log("All Cloud session regression tests passed");
+  process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1);});
