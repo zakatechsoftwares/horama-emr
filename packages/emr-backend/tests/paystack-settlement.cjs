@@ -183,7 +183,7 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
   const jwt = require('jsonwebtoken');
   const { spawnSync } = require('node:child_process');
   const { passwordVersion } = require('../dist/lib/sessionRevocation');
-  const app = express(); app.use(express.json());
+  const app = express(); app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } })); // as in src/index.ts
   app.use('/api/payments', require('../dist/controllers/paymentsController').default);
   app.use('/api/paystack', require('../dist/controllers/paystackController').default);
   const server = app.listen(0); const api = 'http://127.0.0.1:' + server.address().port;
@@ -399,6 +399,111 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
     await prisma.paystackTransaction.updateMany({ where: { status: 'PENDING' }, data: { status: 'CANCELLED' } });
     await prisma.paystackSettings.upsert({ where: { id: 'default' }, create: { id: 'default', encryptedKey: svc.seal(K1), keyHint: 'x' }, update: { encryptedKey: svc.seal(K1) } });
   });
+
+  // ── Fourth recheck (S3/S5): a cancelled link stays checkable after the key changes or is removed ─────
+  // Paystack cannot close a hosted checkout page, so a patient can still pay on a link the cashier cancelled.
+  // Here each key belongs to its own fictional Paystack account: a key can only see its own account's payments.
+  const KA = 'sk_test_' + 'd'.repeat(40), KB = 'sk_test_' + 'e'.repeat(40);
+  const accountTx = new Map(); // reference -> key that made it
+  const sign = (key, body) => crypto.createHmac('sha512', key).update(body).digest('hex');
+  async function webhook(key, event, data) {
+    const body = JSON.stringify({ event, data });
+    return realFetch(api + '/api/paystack/webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'x-paystack-signature': sign(key, body) }, body }).then((r) => r.status);
+  }
+  function accounts(revoked = new Set(), sameAccount = false) {
+    const base = global.fetch;
+    global.fetch = async (url, init = {}) => {
+      const u = String(url), k = keyOf(init);
+      if (!u.startsWith('https://api.paystack.co')) return base(url, init);
+      if (revoked.has(k)) return new Response(JSON.stringify({ status: false, message: 'Invalid key' }), { status: 401, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/transaction?perPage=1')) return new Response(JSON.stringify({ status: true, data: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.endsWith('/transaction/initialize')) { const r = await base(url, init); accountTx.set(JSON.parse(init.body).reference, k); return r; }
+      const m = u.match(/\/transaction\/verify\/(.+)$/);
+      if (m && !sameAccount && accountTx.get(decodeURIComponent(m[1])) && accountTx.get(decodeURIComponent(m[1])) !== k)
+        return new Response(JSON.stringify({ status: false, message: 'Transaction not found' }), { status: 404, headers: { 'content-type': 'application/json' } });
+      return base(url, init);
+    };
+    return () => { global.fetch = base; };
+  }
+  async function cancelledLink(amount, key) {
+    await prisma.paystackTransaction.updateMany({ where: { status: 'PENDING' }, data: { status: 'CANCELLED' } });
+    await prisma.paystackSettings.upsert({ where: { id: 'default' }, create: { id: 'default', encryptedKey: svc.seal(key), keyHint: 'x' }, update: { encryptedKey: svc.seal(key) } });
+    // Save the key through the real route so it is recorded the way an administrator would save it.
+    const saved = await post('/api/paystack/connect', admin, { secretKey: key, password: adminPassword });
+    assert.equal(saved.status, 200, JSON.stringify(saved.data));
+    const { patient, invoice } = await bill(amount);
+    const made = await post(`/api/paystack/invoices/${invoice.id}/link`, cashier, { amount });
+    assert.equal(made.status, 200, JSON.stringify(made.data));
+    const row = await prisma.paystackTransaction.findFirst({ where: { invoiceId: invoice.id, status: 'PENDING' } });
+    const c = await post(`/api/paystack/links/${row.reference}/cancel`, cashier, {});
+    assert.equal(c.data.status, 'CANCELLED', JSON.stringify(c.data));
+    return { patient, invoice, reference: row.reference };
+  }
+  const payOnPaystack = (reference) => { const t = fake.tx.get(reference); t.status = 'success'; t.paid_at = new Date().toISOString(); };
+
+  await run('S3/S5 (fourth): cancelled link, key replaced with another account\'s key, then the patient pays: the webhook is accepted and the money recorded', async () => {
+    const restore = accounts();
+    try {
+      const { invoice, reference } = await cancelledLink(1400, KA);
+      const swap = await post('/api/paystack/connect', admin, { secretKey: KB, password: adminPassword });
+      assert.equal(swap.status, 200, 'nothing is open, so the key can change: ' + JSON.stringify(swap.data));
+      payOnPaystack(reference);
+      // Paystack signs the event with the key of the account that took the payment (the old one).
+      const status = await webhook(KA, 'charge.success', { reference });
+      const row = await prisma.paystackTransaction.findUnique({ where: { reference } });
+      assert.equal(row.status, 'PAID', `late payment on a cancelled link was not recorded after the key change (webhook answered ${status})`);
+      assert.equal(row.needsReview, true, 'flagged for review');
+      assert.equal(Number((await prisma.invoice.findUnique({ where: { id: invoice.id } })).paidAmount), 1400);
+    } finally { restore(); }
+  });
+  await run('S3/S5 (fourth): cancelled link, key replaced, then "Check payment" finds the late payment with the key that made it', async () => {
+    const restore = accounts();
+    try {
+      const { reference } = await cancelledLink(1500, KA);
+      assert.equal((await post('/api/paystack/connect', admin, { secretKey: KB, password: adminPassword })).status, 200);
+      payOnPaystack(reference);
+      const check = await post(`/api/paystack/links/${reference}/check`, cashier, {});
+      const row = await prisma.paystackTransaction.findUnique({ where: { reference } });
+      assert.equal(row.status, 'PAID', `Check payment could not see the late payment (${check.status} ${JSON.stringify(check.data)})`);
+    } finally { restore(); }
+  });
+  await run('S3/S5 (fourth): cancelled link, Paystack disconnected, then the patient pays: still recorded', async () => {
+    const restore = accounts();
+    try {
+      const { reference } = await cancelledLink(1600, KA);
+      const d = await post('/api/paystack/disconnect', admin, { password: adminPassword });
+      assert.equal(d.status, 200, JSON.stringify(d.data));
+      assert.equal(await svc.savedKey(), null, 'disconnected: no key for new payments');
+      payOnPaystack(reference);
+      const status = await webhook(KA, 'charge.success', { reference });
+      const row = await prisma.paystackTransaction.findUnique({ where: { reference } });
+      assert.equal(row.status, 'PAID', `late payment after disconnecting was not recorded (webhook answered ${status})`);
+      const link = await post(`/api/paystack/invoices/${(await bill(1000)).invoice.id}/link`, cashier, { amount: 1000 });
+      assert.notEqual(link.status, 200, 'a disconnected EMR must not make new payments with the old key');
+    } finally { restore(); }
+  });
+  await run('S3/S5 (fourth): the key was rotated in the same Paystack account (old key revoked): the new key checks the late payment', async () => {
+    const revoked = new Set();
+    const restore = accounts(revoked, true);
+    try {
+      const { reference } = await cancelledLink(1700, KA);
+      assert.equal((await post('/api/paystack/connect', admin, { secretKey: KB, password: adminPassword })).status, 200);
+      revoked.add(KA);
+      payOnPaystack(reference);
+      assert.equal(await webhook(KB, 'charge.success', { reference }), 200);
+      assert.equal((await prisma.paystackTransaction.findUnique({ where: { reference } })).status, 'PAID');
+    } finally { restore(); }
+  });
+  await run('S3/S5 (fourth): a webhook signed with a key the EMR never saved is still refused', async () => {
+    const restore = accounts();
+    try {
+      const { reference } = await cancelledLink(1800, KA);
+      payOnPaystack(reference);
+      assert.equal(await webhook('sk_test_' + 'f'.repeat(40), 'charge.success', { reference }), 401);
+      assert.equal((await prisma.paystackTransaction.findUnique({ where: { reference } })).status, 'CANCELLED');
+    } finally { restore(); }
+  });
+  await prisma.paystackSettings.upsert({ where: { id: 'default' }, create: { id: 'default', encryptedKey: svc.seal(K1), keyHint: 'x' }, update: { encryptedKey: svc.seal(K1) } });
 
   server.close();
   await prisma.$disconnect();
