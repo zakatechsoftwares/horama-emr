@@ -5,7 +5,7 @@ import { authenticate, authorize, AuthRequest } from "../middleware/authMiddlewa
 import { UserRole } from "@emr/shared";
 import { cloudMode } from "../lib/tenant";
 import { passwordProblem, sameAsCurrent } from "../lib/passwordPolicy";
-import { forgetSession } from "../lib/adminSession";
+import { forgetSession, PASSWORD_CHANGED } from "../lib/adminSession";
 import { wsManager } from "../lib/wsManager";
 
 const router = Router();
@@ -253,6 +253,8 @@ router.post("/:id/reset-password", authorize(UserRole.ADMIN, UserRole.PROPRIETOR
     await prisma.$transaction([
       prisma.user.update({ where: { id }, data: { passwordHash } }),
       prisma.refreshToken.deleteMany({ where: { userId: id } }),
+      // Ends tokens from before session revisions existed too (review P3, second recheck).
+      prisma.auditLog.create({ data: { userId: id, entity: "SESSION", action: PASSWORD_CHANGED } }),
     ]);
     forgetSession(id);
     wsManager.disconnectUser(id);

@@ -4,8 +4,10 @@ import prisma from "./prisma";
 
 // Every Cloud token carries a revision bound to the hospital, the user and the current password hash.
 // A password change, reset or email recovery changes the hash, so earlier tokens stop working (review P3).
-// Administrators have been checked on every request since the admin recovery change; all other staff are
-// now checked too, with a 10-second per-user cache that the server making a change clears at once.
+// Every role is checked against the database on every request (second recheck: no cache by default, so every
+// application instance refuses an old token the moment the change commits; SESSION_CHECK_CACHE_MS can turn
+// a short cache on). Tokens from before revisions existed are refused once the password has changed after
+// they were issued (PASSWORD_CHANGED / ADMIN_EMAIL_RESET audit rows).
 type Account = { id: string; role: string; passwordHash: string };
 export function adminClaim(user: Account) {
   if (!cloudMode) return {};
@@ -26,23 +28,34 @@ export async function validAdmin(id: string, revision?: string) {
 }
 
 const cache = new Map<string, { revision: string | null; fetched: number }>();
-const TTL_MS = 10_000;
+const ttlMs = () => Math.max(0, Number(process.env.SESSION_CHECK_CACHE_MS ?? 0) || 0);
 const cacheKey = (id: string) => (currentHospital() || "-") + ":" + id;
+export const PASSWORD_CHANGED = "PASSWORD_CHANGED";
 
-/** Any Cloud role. Tokens from before this change carry no staff revision and last only until they expire. */
-export async function validSession(id: string, role: string, revision?: string) {
+/** A token without a revision (issued before revisions existed) stops working once the password changes after it was issued. */
+async function changedSince(id: string, issuedAtSeconds?: number) {
+  if (!issuedAtSeconds) return true;
+  return !!(await prisma.auditLog.findFirst({ where: { userId: id, action: { in: [PASSWORD_CHANGED, "ADMIN_EMAIL_RESET"] },
+    createdAt: { gte: new Date(issuedAtSeconds * 1000) } }, select: { id: true } }));
+}
+
+/** Any Cloud role. issuedAt: the token's iat, used only for tokens without a revision. */
+export async function validSession(id: string, role: string, revision?: string, issuedAt?: number) {
+  if (!revision) {
+    if (role === "ADMIN" && !(await validAdmin(id))) return false;
+    return !(await changedSince(id, issuedAt));
+  }
   if (role === "ADMIN") return validAdmin(id, revision);
-  if (!revision) return true;
-  const k = cacheKey(id), hit = cache.get(k);
+  const ttl = ttlMs(), k = cacheKey(id), hit = cache.get(k);
   let current: string | null;
-  if (hit && Date.now() - hit.fetched < TTL_MS) current = hit.revision;
+  if (ttl > 0 && hit && Date.now() - hit.fetched < ttl) current = hit.revision;
   else {
     const user = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true, isActive: true, passwordHash: true } });
     current = user?.isActive ? (adminClaim(user) as { revision?: string }).revision ?? null : null;
-    cache.set(k, { revision: current, fetched: Date.now() });
+    if (ttl > 0) cache.set(k, { revision: current, fetched: Date.now() });
   }
   return current !== null && current === revision;
 }
 
-/** Call after a password changes so this server refuses old tokens straight away. */
+/** Call after a password changes so this server refuses old tokens straight away (only matters with a cache). */
 export function forgetSession(id: string) { cache.delete(cacheKey(id)); }

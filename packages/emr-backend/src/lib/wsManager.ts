@@ -10,6 +10,7 @@ interface AuthenticatedSocket extends WebSocket {
   role?: UserRole;
   hospitalId?: string;
   isAlive?: boolean;
+  session?: { revision?: string; iat?: number };
 }
 
 const JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
@@ -56,7 +57,7 @@ class WsManager {
               return;
             }
             try {
-              const payload = jwt.verify(msg.token, JWT_SECRET) as { sub: string; role: UserRole; revision?: string };
+              const payload = jwt.verify(msg.token, JWT_SECRET) as { sub: string; role: UserRole; revision?: string; iat?: number };
               // Cloud: a socket belongs to the hospital named in its token and only hears that hospital.
               const hid = cloudMode ? hospitalFromAccessToken(msg.token) : undefined;
               if (cloudMode && !hid) throw new Error("No hospital");
@@ -68,8 +69,9 @@ class WsManager {
                 }
                 if (ws.readyState !== WebSocket.OPEN) return;
               }
-              if (hid && !await runInHospital(hid, () => validSession(payload.sub, payload.role, payload.revision))) throw Error("Expired session");
+              if (hid && !await runInHospital(hid, () => validSession(payload.sub, payload.role, payload.revision, payload.iat))) throw Error("Expired session");
               ws.userId = payload.sub;
+              ws.session = { revision: payload.revision, iat: payload.iat };
               ws.role = payload.role;
               ws.hospitalId = hid;
               this.clients.add(ws);
@@ -115,9 +117,28 @@ class WsManager {
       });
     }, 30_000);
 
-    wss.on("close", () => clearInterval(interval));
+    // Review P3 (second recheck): a password changed through another application instance cannot call
+    // disconnectUser here, so every open socket is re-checked against the database on a timer.
+    const recheckMs = Math.max(500, Number(process.env.SOCKET_RECHECK_MS ?? 30_000) || 30_000);
+    const recheck = setInterval(() => { void this.recheckSessions(); }, recheckMs);
+    recheck.unref?.();
+
+    wss.on("close", () => { clearInterval(interval); clearInterval(recheck); });
 
     console.log("🔌 WebSocket manager initialized");
+  }
+
+  /** Close every socket whose session has ended (password changed, account switched off). */
+  async recheckSessions() {
+    for (const ws of [...this.clients]) {
+      if (!ws.userId || !ws.role || !ws.hospitalId) continue;
+      let ok = true;
+      try { ok = await runInHospital(ws.hospitalId, () => validSession(ws.userId!, ws.role!, ws.session?.revision, ws.session?.iat)); }
+      catch { continue; } // database busy: try again next round
+      if (ok) continue;
+      try { ws.send(JSON.stringify({ type: "SESSION_ENDED", payload: { reason: "PASSWORD_CHANGED" } })); ws.close(4001, "Session ended"); } catch { /* already closed */ }
+      this.clients.delete(ws);
+    }
   }
 
   /** Broadcast to all connected clients matching role filter */

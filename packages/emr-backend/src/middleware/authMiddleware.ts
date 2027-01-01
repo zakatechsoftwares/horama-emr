@@ -31,7 +31,7 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
 
   try {
     const payload = jwt.verify(token, JWT_SECRET) as {
-      sub: string; revision?: string;
+      sub: string; revision?: string; iat?: number;
       role: UserRole;
       email: string;
       firstName: string;
@@ -56,7 +56,7 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       return;
     }
     if (cloudMode) {
-      void validSession(payload.sub, payload.role, payload.revision).then(ok => {
+      void validSession(payload.sub, payload.role, payload.revision, payload.iat).then(ok => {
         if (ok) next(); else res.status(401).json({ error: "Your session has ended. Sign in again." });
       }, () => res.sendStatus(503));
       return;
