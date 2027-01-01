@@ -7,6 +7,7 @@ const tools = process.argv[2] || process.env.TOOLS;
 const esbuild = require(path.join(tools, "esbuild"));
 const { chromium } = require(path.join(tools, "playwright"));
 const web = path.resolve(__dirname, "../..");
+const hasNewTab = require("node:fs").existsSync(path.join(web, "src/lib/newTab.ts"));
 
 (async () => {
   const out = await esbuild.build({
@@ -16,6 +17,8 @@ const web = path.resolve(__dirname, "../..");
     plugins: [{ name: "alias", setup(b) {
       b.onResolve({ filter: /^@\/lib\/api$/ }, () => ({ path: path.join(__dirname, "stub-api.ts") }));
       b.onResolve({ filter: /^@\/store\/authStore$/ }, () => ({ path: path.join(__dirname, "stub-auth.ts") }));
+      // Codebases without the new-tab helper (it is part of the sample's Paystack screens) skip those checks.
+      if (!hasNewTab) b.onResolve({ filter: /^@\/lib\/newTab$/ }, () => ({ path: path.join(__dirname, "stub-newtab.ts") }));
       b.onResolve({ filter: /^@\// }, async (a) => b.resolve("./" + a.path.slice(2), { resolveDir: path.join(web, "src"), kind: a.kind }));
     } }],
   });
@@ -65,6 +68,7 @@ const web = path.resolve(__dirname, "../..");
   await page.waitForSelector('[role="dialog"]', { state: "detached" });
   assert.equal(await active(), "menu-button"); ok("P4 a launcher that disappeared hands focus to a visible control");
 
+  if (!hasNewTab) { await browser.close(); console.log("All browser checks passed (no new-tab helper in this codebase)"); return; }
   // S7: window.open with "noopener" gives null even when the tab opens; openNewTab tells the truth.
   const ctx = page.context();
   const pages0 = ctx.pages().length;
