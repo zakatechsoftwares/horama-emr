@@ -289,8 +289,10 @@ router.all("/moniepoint-webhook", async (req, res) => {
 router.use(authenticate);
 // Whether Zakatech has switched Paystack TEST on for this hospital (screens only; every route checks again).
 if(cloudMode)router.get("/paystack-test",async(_req,res)=>{
-  try{res.set("Cache-Control","no-store");res.json({enabled:await prisma.$transaction(tx=>paystackTestHere(tx))});}
-  catch{res.json({enabled:false});}
+  try{res.set("Cache-Control","no-store");
+    const [enabled,reconciliation]=await prisma.$transaction(async tx=>[await paystackTestHere(tx),await paystackReconciliationHere(tx)]);
+    res.json({enabled,reconciliation});}
+  catch{res.json({enabled:false,reconciliation:false});}
 });
 if(cloudMode)router.use("/pilot-finance",async(_req,res,next)=>{
   try{if(await prisma.$transaction(tx=>paystackReconciliationHere(tx)))return next();}catch{}
