@@ -260,6 +260,8 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
   });
 
   await run('S5 (recheck): a key replaced while a payment link is being made never leaves a payment the new key cannot check', async () => {
+    // Earlier tests leave payments open on other bills; a key can only change when none is open anywhere.
+    await prisma.paystackTransaction.updateMany({ where: { status: 'PENDING' }, data: { status: 'CANCELLED' } });
     const { invoice } = await bill(1500);
     const newKey = 'sk_test_' + 'b'.repeat(40);
     let connect = null;
