@@ -1,11 +1,13 @@
 import { WebSocketServer, WebSocket } from "ws";
 import jwt from "jsonwebtoken";
 import { UserRole, NotificationType } from "@emr/shared";
+import { tokenRevoked } from "./sessionRevocation";
 
 interface AuthenticatedSocket extends WebSocket {
   userId?: string;
   role?: UserRole;
   isAlive?: boolean;
+  pwv?: string;
 }
 
 const JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
@@ -40,11 +42,16 @@ class WsManager {
               return;
             }
             try {
-              const payload = jwt.verify(msg.token, JWT_SECRET) as { sub: string; role: UserRole };
-              ws.userId = payload.sub;
-              ws.role = payload.role;
-              this.clients.add(ws);
-              ws.send(JSON.stringify({ type: "AUTH_OK" }));
+              const payload = jwt.verify(msg.token, JWT_SECRET) as { sub: string; role: UserRole; pwv?: string };
+              // A token from before the last password change cannot open a live channel either.
+              void tokenRevoked(payload.sub, payload.pwv).then(revoked => {
+                if (revoked) { ws.send(JSON.stringify({ type: "AUTH_ERROR", error: "Your session has ended. Sign in again." })); return; }
+                ws.userId = payload.sub;
+                ws.pwv = payload.pwv;
+                ws.role = payload.role;
+                this.clients.add(ws);
+                ws.send(JSON.stringify({ type: "AUTH_OK" }));
+              }, () => ws.send(JSON.stringify({ type: "AUTH_ERROR", error: "Could not check your session" })));
             } catch {
               ws.send(JSON.stringify({ type: "AUTH_ERROR", error: "Invalid or expired token" }));
             }
@@ -78,7 +85,13 @@ class WsManager {
       });
     }, 30_000);
 
-    wss.on("close", () => clearInterval(interval));
+    // Review P3 (second recheck): a password changed through another application instance cannot call
+    // disconnectUser here, so every open socket is re-checked against the database on a timer.
+    const recheckMs = Math.max(500, Number(process.env.SOCKET_RECHECK_MS ?? 30_000) || 30_000);
+    const recheck = setInterval(() => { void this.recheckSessions(); }, recheckMs);
+    recheck.unref?.();
+
+    wss.on("close", () => { clearInterval(interval); clearInterval(recheck); });
 
     console.log("🔌 WebSocket manager initialized");
   }
@@ -109,7 +122,30 @@ class WsManager {
     });
   }
 
-  /** Send to a specific user by userId */
+  /** Close every socket whose session has ended (password changed or account switched off). */
+  async recheckSessions() {
+    const byUser = new Map<string, AuthenticatedSocket[]>();
+    for (const ws of this.clients) if (ws.userId) byUser.set(ws.userId, [...(byUser.get(ws.userId) || []), ws]);
+    for (const [userId, sockets] of byUser) {
+      for (const ws of sockets) {
+        let revoked = false;
+        try { revoked = await tokenRevoked(userId, ws.pwv); } catch { continue; } // database busy: try again next round
+        if (!revoked) continue;
+        try { ws.send(JSON.stringify({ type: "SESSION_ENDED", payload: { reason: "PASSWORD_CHANGED" } })); ws.close(4001, "Session ended"); } catch { /* already closed */ }
+        this.clients.delete(ws);
+      }
+    }
+  }
+
+  /** Close every live socket of one user (after a password change). */
+  disconnectUser(userId: string) {
+    for (const ws of [...this.clients]) {
+      if (ws.userId !== userId) continue;
+      try { ws.send(JSON.stringify({ type: "SESSION_ENDED", payload: { reason: "PASSWORD_CHANGED" } })); ws.close(4001, "Password changed"); } catch { /* already closed */ }
+      this.clients.delete(ws);
+    }
+  }
+
   sendToUser(userId: string, type: NotificationType, payload: Record<string, unknown>) {
     const event = JSON.stringify({ type, payload, timestamp: new Date().toISOString() });
     this.clients.forEach((ws) => {
@@ -129,3 +165,4 @@ class WsManager {
 }
 
 export const wsManager = new WsManager();
+

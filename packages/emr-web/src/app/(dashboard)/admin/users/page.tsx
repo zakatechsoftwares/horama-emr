@@ -396,11 +396,11 @@ export default function AdminUsersPage() {
                     <input 
                       type="password" 
                       className="form-control" 
-                      placeholder="Enter new password (min 4 chars)..." 
+                      placeholder="New password (8 to 72 characters)" 
                       value={newPasswordVal} 
                       onChange={(e) => setNewPasswordVal(e.target.value)} 
                       required 
-                      minLength={4}
+                      minLength={8}
                     />
                   </div>
                   <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>

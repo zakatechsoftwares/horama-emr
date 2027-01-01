@@ -40,10 +40,6 @@ export function StaffAuthManager() {
 
   return (
     <div className="glass animate-fade-up" style={{ padding: 24, maxWidth: 900 }}>
-      <h2 style={{ fontSize: "1.2rem", marginBottom: 8 }}>Delegated Approvals</h2>
-      <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginBottom: 20 }}>
-        Grant specific staff members the authority to approve or reject deferred payments and part-payment requests.
-      </p>
 
       <div style={{ marginBottom: 16 }}>
         <input 
