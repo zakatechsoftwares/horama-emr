@@ -261,6 +261,13 @@ global.fetch=async(url,opts)=>{
   assert.equal(link,"https://checkout.paystack.com/test/fictional");
   assert.equal(await start(),link);
   assert.equal(checkoutRefs.length,1);
+  // Review C2 regression: while the Paystack TEST order is open, cash for the same bill is refused under the
+  // bill lock, including two cash attempts racing each other. Nothing is posted.
+  const {recordCloudInvoiceCollection}=require(root+"services/cloudInvoiceCollection");
+  const cash=()=>runInHospital(hA,()=>recordCloudInvoiceCollection({invoiceId:testBill,amount:"123.45",method:"CASH"},cashier));
+  const raced=await Promise.allSettled([cash(),cash()]);
+  assert(raced.every(r=>r.status==="rejected"&&r.reason.status===409),"C2: cash taken while a Paystack TEST order was open");
+  assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:testBill}})),0);
   const orderId=checkoutRefs[0].slice(9);
   const notification=event("PAYSTACK",orderId,704);
   assert.equal(await send(a,notification),200);
@@ -291,6 +298,8 @@ global.fetch=async(url,opts)=>{
   }
   const [held]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT review_required FROM cloud_core.horama_pilot_orders WHERE intent_id=${changedId}::uuid`);
   assert.equal(held.review_required,true);
+  // C2: an order held for review still blocks other collection until it is resolved.
+  await assert.rejects(runInHospital(hA,()=>recordCloudInvoiceCollection({invoiceId:changedBill,amount:"10.00",method:"CASH"},cashier)),{status:409});
   // Simulate a verified callback committed before the local posting worker ran.
   const interrupted=randomUUID();
   await runInHospital(hA,()=>prisma.invoice.create({data:{id:interrupted,invoiceNo:"CI-"+interrupted,patientId,

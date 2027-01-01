@@ -60,7 +60,7 @@ export function CloudMerchantWebhookSettings({enabled,connected}:{enabled:boolea
       </>}
       <label htmlFor="sandbox-webhook-password">Zakatech administrator password</label>
       <input id="sandbox-webhook-password" name="password" type="password" autoComplete="current-password" required maxLength={128} className="form-control"/>
-      <FactorField/>
+      <FactorField operation={selection.revoke?"revoke":"webhooks"}/>
       <div style={{display:"flex",gap:8}}>
         <button className="btn btn-primary" disabled={busy} type="submit">{busy?"Working…":selection.revoke?"Confirm revoke":"Save test endpoint"}</button>
         <button className="btn btn-secondary" disabled={busy} type="button" onClick={()=>setSelection(null)}>Cancel</button>

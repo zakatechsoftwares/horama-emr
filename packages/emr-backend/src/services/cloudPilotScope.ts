@@ -39,14 +39,36 @@ export async function automaticPilot(tx:Prisma.TransactionClient):Promise<boolea
   throw new Error("Automatic pilot requires the isolated pilot database");
 }
 
-/** Non-throwing check for screens and manual-payment rules. */
+/**
+ * Review C3: automatic checkout is ONE capability and needs both switches. A half-configured server
+ * (only one of CLOUD_AUTO_PILOT / CLOUD_TEST_INVOICE_POSTING) offers no checkout at all.
+ */
+export function paystackFlags(){
+  const auto=process.env.CLOUD_AUTO_PILOT==="on",posting=process.env.CLOUD_TEST_INVOICE_POSTING==="on";
+  return {complete:auto&&posting,partial:auto!==posting};
+}
+let warned=false;
 export async function paystackTestHere(tx:Prisma.TransactionClient):Promise<boolean> {
-  return (process.env.CLOUD_AUTO_PILOT==="on"||process.env.CLOUD_TEST_INVOICE_POSTING==="on") && await isolatedPilot(tx);
+  const flags=paystackFlags();
+  if(flags.partial&&!warned){warned=true;console.warn("[paystack-test] CLOUD_AUTO_PILOT and CLOUD_TEST_INVOICE_POSTING must both be on; checkout is off");}
+  return flags.complete && await isolatedPilot(tx);
+}
+/** Reconciliation of orders that already exist stays available to a switched-on hospital whatever the switches. */
+export async function paystackReconciliationHere(tx:Prisma.TransactionClient):Promise<boolean> {
+  return isolatedPilot(tx);
 }
 
-/** CI and the isolated pilot use only "CI-" fixture bills. A switched-on staging hospital uses its own fictional bills. */
-export async function fixtureBill(tx:Prisma.TransactionClient,invoiceNo:string,hospitalNumber:string|null|undefined){
+/**
+ * Which bills a Paystack TEST payment may settle (review C1):
+ * - CI and the retired isolated pilot: "CI-" fixture bills of "CI-" patients;
+ * - switched-on staging hospitals: bills of a patient an administrator marked as a fictional test patient,
+ *   created after the mark. Checked when the checkout is made and again when it is posted.
+ */
+export async function fixtureBill(tx:Prisma.TransactionClient,invoiceNo:string,hospitalNumber:string|null|undefined,patientId?:string,invoiceCreatedAt?:Date){
   if(invoiceNo.startsWith("CI-")&&hospitalNumber?.startsWith("CI-"))return true;
   const [db]=await tx.$queryRaw<{name:string}[]>`SELECT current_database()::text AS name`;
-  return db.name==="zakatech_cloud_staging"&&await isolatedPilot(tx);
+  if(db.name!=="zakatech_cloud_staging"||!patientId||!invoiceCreatedAt||!await isolatedPilot(tx))return false;
+  const [mark]=await tx.$queryRaw<{ok:boolean}[]>`SELECT EXISTS(SELECT 1 FROM cloud_core.horama_paystack_test_patients
+    WHERE hospital_id=cloud_core.context_hospital() AND patient_id=${patientId} AND marked_at<=${invoiceCreatedAt}) AS ok`;
+  return mark?.ok===true;
 }

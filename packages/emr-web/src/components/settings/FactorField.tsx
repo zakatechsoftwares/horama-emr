@@ -4,14 +4,16 @@ import { api } from "@/lib/api";
 
 // A code from the administrator's authenticator app, or a one-time code emailed to them.
 // The email button uses the password typed in the same form.
-export function FactorField(){
+export type FactorOperation = "verify" | "disconnect" | "webhooks" | "revoke" | "intents" | "simulate" | "resolve" | "recover" | "returns";
+// The emailed code works only for the kind of change this form makes.
+export function FactorField({ operation }: { operation: FactorOperation }){
   const [busy,setBusy]=useState(false),[note,setNote]=useState("");
   async function send(e:MouseEvent<HTMLButtonElement>){
     const password=(e.currentTarget.form?.elements.namedItem("password") as HTMLInputElement|null)?.value||"";
     if(!password){setNote("Type your password first, then ask for the email code.");return;}
     setBusy(true);setNote("");
     try{
-      const {data}=await api.post<{sentTo:string;minutes:number}>("/cloud/merchant-connections/email-code",{password});
+      const {data}=await api.post<{sentTo:string;minutes:number}>("/cloud/merchant-connections/email-code",{password,operation});
       setNote(`Code sent to ${data.sentTo}. Use it within ${data.minutes} minutes.`);
     }catch(err:unknown){
       const r=(err as {response?:{data?:{error?:string}}})?.response?.data?.error;

@@ -20,9 +20,9 @@ export async function cashierCheckout(actor:string,invoiceId:string,provider:Pro
     const bill=await tx.invoice.findUniqueOrThrow({where:{id:invoiceId},include:{patient:true}});
     const amountKobo=sandboxAmount(bill.balanceDue.toFixed(2));
     if(!amountKobo||!["ISSUED","PARTIAL"].includes(bill.status)||bill.paymentType!=="OUT_OF_POCKET"||
-       bill.encounterId||!(await fixtureBill(tx,bill.invoiceNo,bill.patient.hospitalNumber))||
+       bill.encounterId||!(await fixtureBill(tx,bill.invoiceNo,bill.patient.hospitalNumber,bill.patientId,bill.createdAt))||
        !bill.netAmount.minus(bill.paidAmount).equals(bill.balanceDue))
-      throw new CollectionError(409,"Use an eligible fictional bill with ₦100 to ₦10,000 outstanding");
+      throw new CollectionError(409,"Use a bill of a patient marked as a fictional test patient (Settings → Online payments), created after the mark, with ₦100 to ₦10,000 outstanding and no consultation attached");
     const [connection]=await tx.$queryRaw<ConnectionRow[]>`SELECT connection_version,encrypted_credential
       FROM cloud_core.horama_merchant_connections WHERE hospital_id=${hospital}::uuid AND provider=${provider}
       AND webhook_endpoint_id IS NOT NULL FOR SHARE`;

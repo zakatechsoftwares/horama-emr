@@ -4,7 +4,7 @@ import prisma from "../lib/prisma";
 import { cloudMode } from "../lib/tenant";
 import type { Payment } from "@prisma/client";
 import { CollectionError } from "../services/cloudCollection";
-import { paystackTestHere } from "../services/cloudPilotScope";
+import { paystackReconciliationHere, paystackTestHere } from "../services/cloudPilotScope";
 import { recordCloudInvoiceCollection, type CashierInvoice } from "../services/cloudInvoiceCollection";
 import crypto from "crypto";
 import {
@@ -293,7 +293,7 @@ if(cloudMode)router.get("/paystack-test",async(_req,res)=>{
   catch{res.json({enabled:false});}
 });
 if(cloudMode)router.use("/pilot-finance",async(_req,res,next)=>{
-  try{if(await prisma.$transaction(tx=>paystackTestHere(tx)))return next();}catch{}
+  try{if(await prisma.$transaction(tx=>paystackReconciliationHere(tx)))return next();}catch{}
   res.sendStatus(404);
 },pilotFinance);
 if(cloudMode)router.post("/pilot-checkout",authorize(UserRole.CASHIER),async(req:AuthRequest,res:Response)=>{
