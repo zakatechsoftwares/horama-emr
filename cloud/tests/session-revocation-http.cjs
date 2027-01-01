@@ -78,7 +78,8 @@ async function refreshFor(u){
 
     // P3: another application instance refuses the old token at once and closes its socket.
     child=spawn(process.execPath,[require.resolve("./helpers/second-instance.cjs")],{env:{...process.env},stdio:["ignore","pipe","inherit"]});
-    const port=await new Promise((res,rej)=>{child.stdout.once("data",d=>res(Number(String(d).trim())));child.once("exit",rej);});
+    // The child prints log lines too; its port is the first line that is only digits.
+    const port = await new Promise((res, rej) => { let buf = ''; child.stdout.on('data', (d) => { buf += d; const m = buf.match(/^(\d+)$/m); if (m) res(Number(m[1])); }); child.once('exit', rej); });
     const other="http://127.0.0.1:"+port;
     const person=await staff("PHARMACIST","Person-fictional-"+tag);
     const tok=await access(person);
