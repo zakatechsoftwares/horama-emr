@@ -4,6 +4,22 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 1 Jan 2027, 21:45 WAT — Claude, docs merged and sample review fixes deployed (owner approved)
+
+- **Codex cleared #243.** The owner approved merging the docs and then the sample.
+- **Reconciliation statements corrected** in `CLAUDE_REVIEW_RESPONSE.md` (`a313fa87`), before #245 was merged:
+  - "can always be reconciled" covered only PENDING payments;
+  - a late payment under a revoked key from another account is **not** recorded as an unmatched event. The webhook answers 500, the link stays CANCELLED, and staff must reconcile it from that Paystack account.
+- **Merged to `main`:** #242 (Codex review, `c29cf0ef`) and #245 (Claude responses, `b7c583eb`).
+- **Sample database:** backed up first, as "Before sample review fixes #243 (migration 20270101100000)" (`7673bc66`).
+- **#243 merged into `sample`** (`c891dddc`). Railway deployed the backend and frontend.
+  - Backend deployment `a50046b1`: migration `20270101100000_paystack_integrity` applied, server started, no errors after start.
+  - Frontend deployment `83813da8`: succeeded.
+- **Still to do:**
+  - The owner tries a Paystack TEST payment on the sample with a made-up patient. The owner enters any Paystack test card on Paystack's page; Claude never does.
+  - Cloud #244: take a fresh backup (the slot is free), run the rehearsal, apply migration 155, then merge and deploy.
+  - Horama #235 last, after the sample has run well.
+
 ## 1 Jan 2027, 21:30 WAT — Claude, staging backup slot freed (owner approved)
 
 - The owner approved deleting one old manual backup of Postgres-N8Lf (Cloud staging), to make room for the backup needed before migration 155.

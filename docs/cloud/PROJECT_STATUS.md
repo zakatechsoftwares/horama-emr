@@ -2,6 +2,15 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 1 Jan 2027, 21:45 WAT — Claude, sample fixes live
+
+| Item | State |
+|---|---|
+| #242, #245 docs | Merged to main (`c29cf0ef`, `b7c583eb`) |
+| #243 sample fixes | Merged (`c891dddc`) and deployed; migration 20270101100000 applied; backup `7673bc66` taken first |
+| #244 Cloud | Waiting: backup, rehearsal and migration 155, then merge |
+| #235 Horama | Waiting: last, after the sample has run well |
+
 ## 1 Jan 2027, 18:30 WAT — Claude, fourth recheck (awaiting Codex)
 
 | Finding | Status | Fix commit (PR) | Regression test |
