@@ -36,6 +36,7 @@ jobs:
         working-directory: packages/emr-backend
       - run: node packages/emr-backend/tests/paystack-settlement.cjs
       - run: node packages/emr-backend/tests/password-policy.cjs
+        if: ${{ !cancelled() }}
   browser:
     runs-on: ubuntu-24.04
     steps:
