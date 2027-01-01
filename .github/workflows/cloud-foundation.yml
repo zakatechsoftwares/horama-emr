@@ -1066,6 +1066,7 @@ jobs:
           npm run build --workspace=packages/shared
           CLOUD_AUTO_PILOT=on node cloud/tests/merchant-webhook-http.cjs
       - name: Sessions end everywhere when a password changes (review P3, second recheck)
+        if: ${{ !cancelled() }}
         env:
           CLOUD_DISPOSABLE_CI: "true"
           DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
