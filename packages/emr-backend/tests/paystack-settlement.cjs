@@ -169,6 +169,126 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
     assert.equal((await prisma.paystackTransaction.findUnique({ where: { reference: ref } })).status, 'PENDING');
   });
 
+  // ── Second recheck: the real HTTP routes, with real cashier and admin sessions ─────────────────
+  const express = require('express');
+  const bcrypt = require('bcryptjs');
+  const jwt = require('jsonwebtoken');
+  const { spawnSync } = require('node:child_process');
+  const { passwordVersion } = require('../dist/lib/sessionRevocation');
+  const app = express(); app.use(express.json());
+  app.use('/api/payments', require('../dist/controllers/paymentsController').default);
+  app.use('/api/paystack', require('../dist/controllers/paystackController').default);
+  const server = app.listen(0); const api = 'http://127.0.0.1:' + server.address().port;
+  const tag = crypto.randomBytes(4).toString('hex');
+  const adminPassword = 'Fictional-admin-' + tag;
+  const mk = async (role, hash) => prisma.user.create({ data: { staffId: role + '-' + tag, email: `${role.toLowerCase()}-${tag}@example.test`, firstName: 'Test', lastName: role,
+    role, passwordHash: hash || await bcrypt.hash('unused-' + tag, 4) } });
+  const cashier = await mk('CASHIER'), admin = await mk('ADMIN', await bcrypt.hash(adminPassword, 4));
+  const tokenFor = (u) => jwt.sign({ sub: u.id, role: u.role, email: u.email, firstName: 'Test', lastName: u.role, pwv: passwordVersion(u.passwordHash) }, process.env.JWT_SECRET, { expiresIn: '15m' });
+  const post = (path, user, body) => realFetch(api + path, { method: 'POST', headers: { Authorization: 'Bearer ' + tokenFor(user), 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
+    .then(async (r) => ({ status: r.status, data: await r.json().catch(() => ({})) }));
+  const cashPay = (invoiceId, amount) => post('/api/payments', cashier, { invoiceId, amount, method: 'CASH', reference: 'CASH-' + crypto.randomBytes(4).toString('hex') });
+  // Every kobo once: money taken (cash receipts + verified Paystack amounts) equals bill credit plus wallet.
+  async function ledger(invoiceId, patientId) {
+    const inv = await prisma.invoice.findUnique({ where: { id: invoiceId } });
+    const pays = await prisma.payment.findMany({ where: { invoiceId } });
+    const rows = await prisma.paystackTransaction.findMany({ where: { invoiceId, status: 'PAID' } });
+    const pat = await prisma.patient.findUnique({ where: { id: patientId } });
+    const cashK = pays.filter((p) => p.method === 'CASH').reduce((a, p) => a + kobo(p.amount), 0);
+    const paystackK = rows.reduce((a, r) => a + kobo(r.amount), 0);
+    return { inv, received: cashK + paystackK, creditedK: pays.reduce((a, p) => a + kobo(p.amount), 0), paidK: kobo(inv.paidAmount), netK: kobo(inv.netAmount), walletK: kobo(pat.walletBalance) };
+  }
+
+  await run('S1 (recheck): a server that dies during the clinical follow-up leaves it to be finished later, exactly once', async () => {
+    const { patient, invoice } = await bill(2500);
+    const visit = await prisma.visit.create({ data: { patientId: patient.id, queueNumber: 900 + seq, status: 'WAITING_PAYMENT' } });
+    await prisma.invoice.update({ where: { id: invoice.id }, data: { visitId: visit.id } });
+    const ref = await link(invoice.id, 2500); paid(ref);
+    const v = await svc.verifyWithPaystack(await svc.savedKey(), await prisma.paystackTransaction.findUnique({ where: { reference: ref } }));
+    await svc.postVerifiedSuccess(ref, v); // the money is posted; the follow-up has not run
+    const child = spawnSync(process.execPath, [require.resolve('./helpers/followup-crash.cjs'), ref],
+      { env: { ...process.env, PAYSTACK_FOLLOW_UP_LEASE_SECONDS: '1' }, encoding: 'utf8' });
+    assert.equal(child.status, 7, 'the child stopped inside the follow-up: ' + child.stderr);
+    assert.equal((await prisma.visit.findUnique({ where: { id: visit.id } })).status, 'WAITING_PAYMENT');
+    await new Promise((r) => setTimeout(r, 1500)); // the stopped server's claim runs out
+    await Promise.all([svc.settle(ref), svc.settle(ref)]); // "Check payment" twice, or a webhook retry
+    if (svc.sweepFollowUps) await svc.sweepFollowUps();
+    const row = await prisma.paystackTransaction.findUnique({ where: { reference: ref } });
+    assert.ok(row.followUpDoneAt, 'follow-up finished');
+    assert.equal((await prisma.visit.findUnique({ where: { id: visit.id } })).status, 'WAITING_TRIAGE', 'the patient joined the queue');
+    const notes = await prisma.notification.count({ where: { userId: cashier.id, title: 'Payment Received', message: { contains: invoice.invoiceNo } } });
+    assert.equal(notes, 1, 'the cashier was told once');
+    assert.equal(await prisma.payment.count({ where: { invoiceId: invoice.id } }), 1, 'no second receipt');
+  });
+
+  await run('S2 (recheck): a Paystack payment settled while the cashier route is recording cannot push the bill past its total', async () => {
+    const { patient, invoice } = await bill(5000);
+    // The cashier's lease has expired and a Paystack link was opened and paid in the meantime: it settles
+    // after the cashier route checked the balance but before it credited the bill.
+    const numbers = require('../dist/services/numberService');
+    const original = numbers.generateReceiptNumber;
+    let ref = null;
+    numbers.generateReceiptNumber = async (...a) => {
+      numbers.generateReceiptNumber = original;
+      await prisma.invoice.update({ where: { id: invoice.id }, data: { collectingUntil: new Date(Date.now() - 1000) } });
+      ref = await link(invoice.id, 5000); paid(ref);
+      await svc.settle(ref);
+      return original(...a);
+    };
+    const r = await cashPay(invoice.id, 5000);
+    numbers.generateReceiptNumber = original;
+    const l = await ledger(invoice.id, patient.id);
+    assert.ok(l.paidK <= l.netK, `bill credited ${l.paidK} kobo on a ${l.netK} kobo bill (cashier answered ${r.status})`);
+    assert.equal(l.received, l.paidK + l.walletK, 'every kobo received is on the bill or in the wallet, once');
+    assert.notEqual(r.status, 201, 'the cashier was told the bill was already paid');
+  });
+
+  await run('S2 (recheck): cashier route and Paystack settlements racing on one bill keep every kobo exactly once', async () => {
+    for (let round = 0; round < 8; round++) {
+      const { patient, invoice } = await bill(6000);
+      const refs = [await link(invoice.id, 4000)]; paid(refs[0]);
+      await prisma.paystackTransaction.update({ where: { reference: refs[0] }, data: { status: 'CANCELLED' } }); // late success after cancel
+      const results = await Promise.allSettled([cashPay(invoice.id, 3000), svc.settle(refs[0]), cashPay(invoice.id, 3000), svc.settle(refs[0])]);
+      assert.ok(results.every((x) => x.status === 'fulfilled' || /Paystack|locked|could not/i.test(String(x.reason))), String(results.find((x) => x.status === 'rejected')?.reason));
+      const l = await ledger(invoice.id, patient.id);
+      assert.ok(l.paidK <= l.netK, `round ${round}: bill over-credited`);
+      assert.equal(l.creditedK, l.paidK, `round ${round}: receipts equal the bill credit`);
+      assert.equal(l.received, l.paidK + l.walletK, `round ${round}: every kobo once`);
+    }
+  });
+
+  await run('S5 (recheck): a key replaced while a payment link is being made never leaves a payment the new key cannot check', async () => {
+    const { invoice } = await bill(1500);
+    const newKey = 'sk_test_' + 'b'.repeat(40);
+    let connect = null;
+    const before = global.fetch;
+    global.fetch = async (url, init = {}) => {
+      if (String(url).endsWith('/transaction/initialize') && !connect) {
+        // An administrator replaces the key while Paystack is making the page.
+        connect = await post('/api/paystack/connect', admin, { secretKey: newKey, password: adminPassword });
+      }
+      if (String(url).includes('/transaction?perPage=1')) return new Response(JSON.stringify({ status: true, data: [] }), { status: 200 });
+      return before(url, init);
+    };
+    const made = await post(`/api/paystack/invoices/${invoice.id}/link`, cashier, { amount: 1500 });
+    global.fetch = before;
+    const open = await prisma.paystackTransaction.count({ where: { invoiceId: invoice.id, status: 'PENDING' } });
+    const keyNow = await svc.savedKey();
+    assert.ok(!(open > 0 && keyNow === newKey), `a payment opened under the old key is open while the new key is saved (link ${made.status}, connect ${connect && connect.status})`);
+    assert.ok(made.status !== 200 || connect.status !== 200, 'one of the two was refused');
+    await prisma.paystackSettings.update({ where: { id: 'default' }, data: { encryptedKey: svc.seal('sk_test_' + 'a'.repeat(40)) } });
+  });
+
+  await run('S5 (recheck): disconnecting is refused while a payment is open, so it can still be checked', async () => {
+    const { invoice } = await bill(1000);
+    const ref = await link(invoice.id, 1000);
+    const r = await post('/api/paystack/disconnect', admin, { password: adminPassword });
+    assert.equal(r.status >= 400, true); assert.match(r.data.error, /still open/);
+    assert.ok(await svc.savedKey(), 'the key is still there to check the open payment');
+    await prisma.paystackTransaction.update({ where: { reference: ref }, data: { status: 'CANCELLED' } });
+  });
+
+  server.close();
   await prisma.$disconnect();
   console.log('All Paystack settlement regression tests passed');
 })().catch(async (e) => { console.error(e); await prisma.$disconnect().catch(() => {}); process.exit(1); });
