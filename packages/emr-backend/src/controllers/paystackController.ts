@@ -272,7 +272,7 @@ router.post("/links/:reference/cancel", authorize(...CASHIERS), async (req: Auth
 router.get("/terminals", authorize(...ADMINS), async (_req: AuthRequest, res: Response) => {
   try {
     const key = await savedKey(); if (!key) fail("Connect Paystack first.");
-    const list = await paystack(key!, "/terminal?per_page=50");
+    const list = await paystack(key!, "/terminal");
     res.json((Array.isArray(list) ? list : []).map((t: any) => ({ id: String(t.terminal_id), name: String(t.name || t.serial_number || t.terminal_id), serial: t.serial_number || null, status: t.status || null })));
   } catch (e) { send(res, e, "list Paystack terminals"); }
 });
