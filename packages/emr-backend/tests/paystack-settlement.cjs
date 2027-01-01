@@ -63,6 +63,13 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
 (async () => {
   await prisma.paystackSettings.upsert({ where: { id: 'default' }, create: { id: 'default', encryptedKey: svc.seal('sk_test_' + 'a'.repeat(40)), keyHint: 'sk_test_…aaaa' },
     update: { encryptedKey: svc.seal('sk_test_' + 'a'.repeat(40)) } });
+  const bcrypt = require('bcryptjs');
+  // Staff exist before any notice is sent (notices are addressed to the staff in each role at that moment).
+  const tag = crypto.randomBytes(4).toString('hex');
+  const adminPassword = 'Fictional-admin-' + tag;
+  const mk = async (role, hash) => prisma.user.create({ data: { staffId: role + '-' + tag, email: `${role.toLowerCase()}-${tag}@example.test`, firstName: 'Test', lastName: role,
+    role, passwordHash: hash || await bcrypt.hash('unused-' + tag, 4) } });
+  const cashier = await mk('CASHIER'), admin = await mk('ADMIN', await bcrypt.hash(adminPassword, 4));
 
   await run('S1: a failure after the bill lock leaves nothing half-posted, and a retry posts exactly once', async () => {
     const { patient, invoice } = await bill(5000);
@@ -173,7 +180,6 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
 
   // ── Second recheck: the real HTTP routes, with real cashier and admin sessions ─────────────────
   const express = require('express');
-  const bcrypt = require('bcryptjs');
   const jwt = require('jsonwebtoken');
   const { spawnSync } = require('node:child_process');
   const { passwordVersion } = require('../dist/lib/sessionRevocation');
@@ -181,11 +187,6 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
   app.use('/api/payments', require('../dist/controllers/paymentsController').default);
   app.use('/api/paystack', require('../dist/controllers/paystackController').default);
   const server = app.listen(0); const api = 'http://127.0.0.1:' + server.address().port;
-  const tag = crypto.randomBytes(4).toString('hex');
-  const adminPassword = 'Fictional-admin-' + tag;
-  const mk = async (role, hash) => prisma.user.create({ data: { staffId: role + '-' + tag, email: `${role.toLowerCase()}-${tag}@example.test`, firstName: 'Test', lastName: role,
-    role, passwordHash: hash || await bcrypt.hash('unused-' + tag, 4) } });
-  const cashier = await mk('CASHIER'), admin = await mk('ADMIN', await bcrypt.hash(adminPassword, 4));
   const tokenFor = (u) => jwt.sign({ sub: u.id, role: u.role, email: u.email, firstName: 'Test', lastName: u.role, pwv: passwordVersion(u.passwordHash) }, process.env.JWT_SECRET, { expiresIn: '15m' });
   const post = (path, user, body) => realFetch(api + path, { method: 'POST', headers: { Authorization: 'Bearer ' + tokenFor(user), 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
     .then(async (r) => ({ status: r.status, data: await r.json().catch(() => ({})) }));

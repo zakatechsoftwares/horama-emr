@@ -68,8 +68,8 @@ const { passwordVersion } = require('../dist/lib/sessionRevocation');
   // P2: an administrator cannot "reset" a password to the one already in use (effective bcrypt comparison).
   const staffPw = 'Staff-fictional-' + 'y'.repeat(60);
   const staff = await mkUser('NURSE', staffPw.slice(0, 72));
-  r = await postAt(base, `/api/users/${staff.id}/reset-password`, tok(admin), { newPassword: staffPw });
-  assert.equal(r.status, 400, 'reset to the same (first 72 bytes) password was accepted');
+  r = await postAt(base, `/api/users/${staff.id}/reset-password`, tok(admin), { newPassword: staffPw.slice(0, 72) });
+  assert.equal(r.status, 400, 'reset to the password already in use was accepted');
   assert.match((await r.json()).error, /different/);
   r = await postAt(base, `/api/users/${staff.id}/reset-password`, tok(admin), { newPassword: 'é'.repeat(37) });
   assert.equal(r.status, 400, 'byte limit applies to resets');
