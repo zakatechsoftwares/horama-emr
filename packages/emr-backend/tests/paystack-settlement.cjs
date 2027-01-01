@@ -224,6 +224,41 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
     assert.equal(await prisma.payment.count({ where: { invoiceId: invoice.id } }), 1, 'no second receipt');
   });
 
+  // ── Third recheck: notices are durable and sent once ────────────────────────────────────────
+  const noticeCount = (invoiceNo) => prisma.notification.count({ where: { userId: cashier.id, title: 'Payment Received', message: { contains: invoiceNo } } });
+  async function postedPayment(amount) {
+    const { invoice } = await bill(amount);
+    const ref = await link(invoice.id, amount); paid(ref);
+    const v = await svc.verifyWithPaystack(await svc.savedKey(), await prisma.paystackTransaction.findUnique({ where: { reference: ref } }));
+    await svc.postVerifiedSuccess(ref, v); // money posted; the follow-up has not run
+    return { invoice, ref };
+  }
+  await run('S1 (third): a server that stops while sending notices does not send them twice on retry', async () => {
+    const { invoice, ref } = await postedPayment(1800);
+    const child = spawnSync(process.execPath, [require.resolve('./helpers/notice-crash.cjs'), ref],
+      { env: { ...process.env, PAYSTACK_FOLLOW_UP_LEASE_SECONDS: '1' }, encoding: 'utf8' });
+    assert.equal(child.status, 7, 'the child stopped while delivering: ' + child.stderr);
+    await new Promise((r) => setTimeout(r, 1500));
+    await Promise.all([svc.settle(ref), svc.settle(ref)]);
+    await svc.sweepFollowUps?.();
+    assert.equal(await noticeCount(invoice.invoiceNo), 1, 'the cashier got the notice more than once (or not at all)');
+    assert.ok((await prisma.paystackTransaction.findUnique({ where: { reference: ref } })).followUpDoneAt, 'follow-up finished');
+  });
+  await run('S1 (third): notices that could not be saved are not marked as sent, and arrive on retry', async () => {
+    const { invoice, ref } = await postedPayment(1900);
+    await prisma.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION ci_refuse_notice() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fictional notice outage'; END $$`);
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER ci_refuse_notice BEFORE INSERT ON notifications FOR EACH ROW EXECUTE FUNCTION ci_refuse_notice()`);
+    try { await svc.settle(ref).catch(() => undefined); }
+    finally { await prisma.$executeRawUnsafe(`DROP TRIGGER ci_refuse_notice ON notifications`); }
+    const mid = await prisma.paystackTransaction.findUnique({ where: { reference: ref } });
+    assert.equal(mid.followUpNoticesAt, null, 'notices were marked as sent although none was saved');
+    assert.equal(mid.followUpDoneAt, null, 'follow-up marked done although the notices failed');
+    assert.equal(mid.status, 'PAID', 'the money stays posted');
+    await svc.settle(ref);
+    assert.equal(await noticeCount(invoice.invoiceNo), 1, 'the notice never arrived after the outage');
+    assert.ok((await prisma.paystackTransaction.findUnique({ where: { reference: ref } })).followUpDoneAt);
+  });
+
   await run('S2 (recheck): a Paystack payment settled while the cashier route is recording cannot push the bill past its total', async () => {
     const { patient, invoice } = await bill(5000);
     // The cashier's lease has expired and a Paystack link was opened and paid in the meantime: it settles
@@ -294,6 +329,70 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
     assert.equal(r.status >= 400, true); assert.match(r.data.error, /still open/);
     assert.ok(await svc.savedKey(), 'the key is still there to check the open payment');
     await prisma.paystackTransaction.update({ where: { reference: ref }, data: { status: 'CANCELLED' } });
+  });
+
+  // ── Third recheck: every key save is decided under the lock ────────────────────────────────
+  const K1 = 'sk_test_' + 'a'.repeat(40), K2 = 'sk_test_' + 'c'.repeat(40);
+  const keyOf = (init) => String((init && init.headers && (init.headers.Authorization || init.headers.authorization)) || '').replace('Bearer ', '');
+  async function configHarness(onVerify) {
+    await prisma.paystackTransaction.updateMany({ where: { status: 'PENDING' }, data: { status: 'CANCELLED' } });
+    await prisma.paystackSettings.upsert({ where: { id: 'default' }, create: { id: 'default', encryptedKey: svc.seal(K1), keyHint: 'x' }, update: { encryptedKey: svc.seal(K1) } });
+    const usedKey = new Map(); const before = global.fetch; let hooked = false; const side = [];
+    global.fetch = async (url, init = {}) => {
+      const u = String(url);
+      if (u.includes('/transaction?perPage=1')) {
+        if (!hooked && keyOf(init) === K1) { hooked = true; await onVerify(side); }
+        return new Response(JSON.stringify({ status: true, data: [] }), { status: 200 });
+      }
+      if (u.endsWith('/transaction/initialize')) {
+        const r = await before(url, init); const body = JSON.parse(init.body);
+        usedKey.set(body.reference, keyOf(init)); return r;
+      }
+      return before(url, init);
+    };
+    return { usedKey, side, done: () => { global.fetch = before; } };
+  }
+  await run('S5 (third): re-saving the same key while another admin changes it cannot strand an open payment', async () => {
+    const { invoice } = await bill(1200);
+    const h = await configHarness(async (side) => {
+      // While the first admin re-checks K1, a second admin saves K2 and a cashier opens a payment.
+      side.push(post('/api/paystack/connect', admin, { secretKey: K2, password: adminPassword }));
+      await new Promise((r) => setTimeout(r, 400));
+      side.push(post(`/api/paystack/invoices/${invoice.id}/link`, cashier, { amount: 1200 }));
+      await new Promise((r) => setTimeout(r, 400));
+    });
+    const first = await post('/api/paystack/connect', admin, { secretKey: K1, password: adminPassword });
+    const others = await Promise.all(h.side); h.done();
+    const saved = await svc.savedKey();
+    const open = await prisma.paystackTransaction.findMany({ where: { status: 'PENDING' }, select: { reference: true } });
+    for (const o of open) assert.equal(h.usedKey.get(o.reference), saved, `an open payment was made with a key that is no longer saved (connects ${first.status}/${others[0].status}, link ${others[1].status})`);
+  });
+  await run('S5 (third): a slow key check cannot bring back a key that was disconnected meanwhile', async () => {
+    let disconnect = null;
+    const h = await configHarness(async (side) => {
+      side.push(disconnect = post('/api/paystack/disconnect', admin, { password: adminPassword }));
+      await new Promise((r) => setTimeout(r, 600));
+    });
+    const connect = await post('/api/paystack/connect', admin, { secretKey: K1, password: adminPassword });
+    const d = await disconnect; h.done();
+    const saved = await svc.savedKey();
+    // The disconnect was asked for after the key check started; if it reported success, the key must be gone.
+    if (d.status === 200) assert.equal(saved, null, `the disconnect reported success but the key came back (connect ${connect.status})`);
+    else assert.ok(saved, 'both were refused');
+  });
+  await run('S5 (third): two admins saving different keys at once end with one key and nothing open under the other', async () => {
+    const { invoice } = await bill(1300);
+    const h = await configHarness(async () => undefined);
+    const [a, b, l] = await Promise.all([
+      post('/api/paystack/connect', admin, { secretKey: K2, password: adminPassword }),
+      post(`/api/paystack/invoices/${invoice.id}/link`, cashier, { amount: 1300 }),
+      post('/api/paystack/connect', admin, { secretKey: K1, password: adminPassword }),
+    ]); h.done();
+    const saved = await svc.savedKey();
+    const open = await prisma.paystackTransaction.findMany({ where: { status: 'PENDING' }, select: { reference: true } });
+    for (const o of open) assert.equal(h.usedKey.get(o.reference), saved, `open payment under the other key (${a.status}/${b.status}/${l.status})`);
+    await prisma.paystackTransaction.updateMany({ where: { status: 'PENDING' }, data: { status: 'CANCELLED' } });
+    await prisma.paystackSettings.upsert({ where: { id: 'default' }, create: { id: 'default', encryptedKey: svc.seal(K1), keyHint: 'x' }, update: { encryptedKey: svc.seal(K1) } });
   });
 
   server.close();

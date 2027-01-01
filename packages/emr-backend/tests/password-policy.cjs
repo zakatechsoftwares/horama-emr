@@ -102,6 +102,59 @@ const { passwordVersion } = require('../dist/lib/sessionRevocation');
   assert.equal(both.filter((x) => x.status === 200).length, 1, 'one refresh token gave two sessions');
   console.log('PASS P3 (recheck): refresh racing a reset, and double-spent refresh tokens');
 
+  // P3 (third recheck): a sign-in that checked the password just before a reset cannot start a session after it.
+  const loginPw = 'Login-fictional-1';
+  const signer = await mkUser('NURSE', loginPw);
+  const realCompare = bcrypt.compare;
+  let resetDone = null;
+  bcrypt.compare = async (plain, hash) => {
+    const ok = await realCompare(plain, hash);
+    if (plain === loginPw && !resetDone) {
+      bcrypt.compare = realCompare; // the reset's own check runs normally
+      // The password was right a moment ago; an administrator resets it before the session is created.
+      resetDone = await postAt(base, `/api/users/${signer.id}/reset-password`, tok(admin), { newPassword: 'Login-fictional-2' });
+    }
+    return ok;
+  };
+  const login = await postAt(base, '/api/auth/login', null, { email: signer.email, password: loginPw });
+  bcrypt.compare = realCompare;
+  assert.equal(resetDone && resetDone.status, 200, 'the reset ran during the sign-in');
+  if (login.status === 200) {
+    const pair = await login.json();
+    assert.equal((await call('/api/auth/me', pair.accessToken)).status, 401, 'the access token from the overlapping sign-in works after the reset');
+    assert.equal((await postAt(base, '/api/auth/refresh', null, { refreshToken: pair.refreshToken })).status, 401, 'the refresh session from the overlapping sign-in survived the reset');
+  }
+  assert.equal(await prisma.refreshToken.count({ where: { userId: signer.id, revoked: false } }), 0, 'a refresh session from before the reset is still live');
+  // Many sign-ins racing many resets: no session may outlive the last reset.
+  for (let i = 0; i < 5; i++) {
+    const pw = 'Race-fictional-' + i;
+    await prisma.user.update({ where: { id: signer.id }, data: { passwordHash: await bcrypt.hash(pw, 4) } });
+    await prisma.refreshToken.deleteMany({ where: { userId: signer.id } });
+    const results = await Promise.all([
+      postAt(base, '/api/auth/login', null, { email: signer.email, password: pw }),
+      postAt(base, `/api/users/${signer.id}/reset-password`, tok(admin), { newPassword: 'Race-fictional-new-' + i }),
+      postAt(base, '/api/auth/login', null, { email: signer.email, password: pw }),
+    ]);
+    assert.equal(results[1].status, 200);
+    const hashNow = (await prisma.user.findUnique({ where: { id: signer.id } })).passwordHash;
+    for (const r of [results[0], results[2]]) if (r.status === 200) {
+      const pair = await r.json();
+      const live = (await postAt(base, '/api/auth/refresh', null, { refreshToken: pair.refreshToken })).status;
+      const claims = jwt.decode(pair.accessToken);
+      if (claims.pwv !== passwordVersion(hashNow)) assert.equal(live, 401, `round ${i}: a session from the old password survived`);
+    }
+  }
+  console.log('PASS P3 (third): sign-in racing a password reset leaves no session from the old password');
+
+  // P3 (third recheck): refresh tokens are bound to the password they were issued under.
+  const bound = await mkUser('CASHIER', 'Bound-fictional-1');
+  const boundLogin = await (await postAt(base, '/api/auth/login', null, { email: bound.email, password: 'Bound-fictional-1' })).json();
+  assert.ok(jwt.decode(boundLogin.refreshToken).pwv, 'refresh token carries the password fingerprint');
+  // Even if a refresh session row were somehow left behind, a token from the old password is refused.
+  await prisma.user.update({ where: { id: bound.id }, data: { passwordHash: await bcrypt.hash('Bound-fictional-2', 4) } });
+  assert.equal((await postAt(base, '/api/auth/refresh', null, { refreshToken: boundLogin.refreshToken })).status, 401, 'refresh token from the old password accepted');
+  console.log('PASS P3 (third): refresh tokens are bound to the password');
+
   // P3: tokens from before fingerprints existed are refused (the app refreshes them).
   const legacy = jwt.sign({ sub: admin.id, role: 'ADMIN', email: admin.email }, process.env.JWT_SECRET, { expiresIn: '15m' });
   assert.equal((await call('/api/auth/me', legacy)).status, 401, 'legacy token without a fingerprint accepted');
