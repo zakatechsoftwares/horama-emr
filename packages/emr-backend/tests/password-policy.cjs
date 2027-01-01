@@ -9,6 +9,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const prisma = require('../dist/lib/prisma').default;
 const { passwordProblem } = require('../dist/lib/passwordPolicy');
+const { passwordVersion } = require('../dist/lib/sessionRevocation');
 
 (async () => {
   // P1/P2: characters, bytes, spaces
@@ -28,11 +29,11 @@ const { passwordProblem } = require('../dist/lib/passwordPolicy');
   const oldPw = 'Old-password-' + 'x'.repeat(60); // 73+ chars: longer than bcrypt reads
   const user = await prisma.user.create({ data: { staffId: 'TEST-' + n, email: `test-${n}@example.test`, firstName: 'Test', lastName: 'User',
     role: 'CASHIER', passwordHash: await bcrypt.hash(oldPw.slice(0, 72), 10) } });
-  const token = (iatOffset) => jwt.sign({ sub: user.id, role: 'CASHIER', email: user.email, firstName: 'Test', lastName: 'User',
-    iat: Math.floor(Date.now() / 1000) + iatOffset }, process.env.JWT_SECRET, { expiresIn: '15m' });
+  const token = (hash) => jwt.sign({ sub: user.id, role: 'CASHIER', email: user.email, firstName: 'Test', lastName: 'User',
+    pwv: passwordVersion(hash) }, process.env.JWT_SECRET, { expiresIn: '15m' });
   const call = (path, tok, body) => fetch(base + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
 
-  const other = token(-30); // a second device signed in earlier
+  const other = token(user.passwordHash); // a second device signed in earlier
   assert.equal((await call('/api/auth/me', other)).status, 200);
   await prisma.refreshToken.create({ data: { token: 'rt-' + n, userId: user.id, expiresAt: new Date(Date.now() + 86400000) } });
 
@@ -44,11 +45,11 @@ const { passwordProblem } = require('../dist/lib/passwordPolicy');
   // P3: after a real change the other device's token and refresh sessions stop working
   r = await call('/api/auth/change-password', other, { currentPassword: oldPw.slice(0, 72), newPassword: 'Brand-new-pass-1' });
   assert.equal(r.status, 200);
-  await new Promise((res) => setTimeout(res, 1100));
   r = await call('/api/auth/me', other);
   assert.equal(r.status, 401); assert.match((await r.json()).error, /password was changed/);
   assert.equal(await prisma.refreshToken.count({ where: { userId: user.id } }), 0);
-  assert.equal((await call('/api/auth/me', token(2))).status, 200, 'a session started after the change works');
+  const fresh = await prisma.user.findUnique({ where: { id: user.id } });
+  assert.equal((await call('/api/auth/me', token(fresh.passwordHash))).status, 200, 'a session started after the change works');
   console.log('PASS P3: earlier sessions end when the password changes');
 
   server.close(); await prisma.$disconnect();

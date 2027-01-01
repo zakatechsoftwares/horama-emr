@@ -1,6 +1,7 @@
 import { WebSocketServer, WebSocket } from "ws";
 import jwt from "jsonwebtoken";
 import { UserRole, NotificationType } from "@emr/shared";
+import { tokenRevoked } from "./sessionRevocation";
 
 interface AuthenticatedSocket extends WebSocket {
   userId?: string;
@@ -40,11 +41,15 @@ class WsManager {
               return;
             }
             try {
-              const payload = jwt.verify(msg.token, JWT_SECRET) as { sub: string; role: UserRole };
-              ws.userId = payload.sub;
-              ws.role = payload.role;
-              this.clients.add(ws);
-              ws.send(JSON.stringify({ type: "AUTH_OK" }));
+              const payload = jwt.verify(msg.token, JWT_SECRET) as { sub: string; role: UserRole; pwv?: string };
+              // A token from before the last password change cannot open a live channel either.
+              void tokenRevoked(payload.sub, payload.pwv).then(revoked => {
+                if (revoked) { ws.send(JSON.stringify({ type: "AUTH_ERROR", error: "Your password was changed. Sign in again." })); return; }
+                ws.userId = payload.sub;
+                ws.role = payload.role;
+                this.clients.add(ws);
+                ws.send(JSON.stringify({ type: "AUTH_OK" }));
+              }, () => ws.send(JSON.stringify({ type: "AUTH_ERROR", error: "Could not check your session" })));
             } catch {
               ws.send(JSON.stringify({ type: "AUTH_ERROR", error: "Invalid or expired token" }));
             }

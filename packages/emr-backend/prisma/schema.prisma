@@ -13,7 +13,6 @@ model User {
   staffId                 String                     @unique
   email                   String                     @unique
   passwordHash            String
-  passwordChangedAt       DateTime?
   firstName               String
   lastName                String
   role                    UserRole

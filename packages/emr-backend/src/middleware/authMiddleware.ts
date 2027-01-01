@@ -37,7 +37,7 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       lastName: string;
       canApproveFinance: boolean;
       isHeadOfCadre: boolean;
-      iat?: number;
+      pwv?: string;
     };
 
     req.user = {
@@ -51,7 +51,7 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       isHeadOfCadre: payload.isHeadOfCadre,
     };
     // Sessions started before the last password change end here (checked against the database).
-    tokenRevoked(payload.sub, payload.iat).then(revoked => {
+    tokenRevoked(payload.sub, payload.pwv).then(revoked => {
       if (revoked) res.status(401).json({ error: "Your password was changed. Sign in again." });
       else next();
     }, () => res.status(503).json({ error: "Could not check your session. Try again." }));

@@ -241,12 +241,11 @@ router.post("/:id/reset-password", authorize(UserRole.ADMIN, UserRole.PROPRIETOR
 
     // New password, change time and session revocation commit together; live sessions end at once.
     const passwordHash = await bcrypt.hash(newPassword, 12);
-    const at = new Date();
     await prisma.$transaction([
-      prisma.user.update({ where: { id }, data: { passwordHash, passwordChangedAt: at } }),
+      prisma.user.update({ where: { id }, data: { passwordHash } }),
       prisma.refreshToken.deleteMany({ where: { userId: id } }),
     ]);
-    notePasswordChanged(id, at);
+    notePasswordChanged(id, passwordHash);
     wsManager.disconnectUser(id);
 
     return res.json({ ok: true, message: `Password for ${user.firstName} ${user.lastName} updated successfully.` });

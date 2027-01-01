@@ -5,7 +5,7 @@ import prisma from "../lib/prisma";
 import { authenticate, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
 import { passwordProblem, sameAsCurrent } from "../lib/passwordPolicy";
-import { notePasswordChanged } from "../lib/sessionRevocation";
+import { notePasswordChanged, passwordVersion } from "../lib/sessionRevocation";
 import { wsManager } from "../lib/wsManager";
 
 const router = Router();
@@ -15,9 +15,10 @@ const ACCESS_EXPIRES = process.env.ACCESS_TOKEN_EXPIRES_IN || "15m";
 const REFRESH_EXPIRES = process.env.REFRESH_TOKEN_EXPIRES_IN || "7d";
 const EXEMPT_ROLES = ["LAB_SCIENTIST", "LAB_TECHNICIAN", "PHARMACIST", "PHARMACY_TECHNICIAN", "RECEPTIONIST"];
 
-function signAccess(user: { id: string; role: UserRole; email: string; firstName: string; lastName: string; canApproveFinance: boolean; isHeadOfCadre: boolean }) {
+function signAccess(user: { id: string; role: UserRole; email: string; firstName: string; lastName: string; canApproveFinance: boolean; isHeadOfCadre: boolean; passwordHash: string }) {
   return jwt.sign(
-    { sub: user.id, role: user.role, email: user.email, firstName: user.firstName, lastName: user.lastName, canApproveFinance: user.canApproveFinance, isHeadOfCadre: user.isHeadOfCadre },
+    { sub: user.id, role: user.role, email: user.email, firstName: user.firstName, lastName: user.lastName, canApproveFinance: user.canApproveFinance, isHeadOfCadre: user.isHeadOfCadre,
+      pwv: passwordVersion(user.passwordHash) },
     JWT_SECRET,
     { expiresIn: ACCESS_EXPIRES as any }
   );
@@ -206,12 +207,11 @@ router.post("/change-password", authenticate, async (req: AuthRequest, res: Resp
 
   // New password, change time and revocation of every refresh session commit together (review P3).
   const newHash = await bcrypt.hash(newPassword, 10);
-  const at = new Date();
   await prisma.$transaction([
-    prisma.user.update({ where: { id: user.id }, data: { passwordHash: newHash, passwordChangedAt: at } }),
+    prisma.user.update({ where: { id: user.id }, data: { passwordHash: newHash } }),
     prisma.refreshToken.deleteMany({ where: { userId: user.id } }),
   ]);
-  notePasswordChanged(user.id, at);
+  notePasswordChanged(user.id, newHash);
   wsManager.disconnectUser(user.id);
 
   return res.json({ ok: true });
