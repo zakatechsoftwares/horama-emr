@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
-type Status = { available: boolean; connected: boolean; keyHint: string | null; verifiedAt: string | null; webhookUrl: string; terminal: { id: string; name: string } | null };
+type Status = { available: boolean; connected: boolean; keyHint: string | null; verifiedAt: string | null; webhookUrl: string; terminalFeature?: boolean; terminal: { id: string; name: string } | null };
 type Terminal = { id: string; name: string; serial: string | null; status: string | null };
 
 // Administrator: connect the hospital's Paystack account with its Test Secret Key (no real money).
@@ -53,10 +53,14 @@ export function PaystackTestSettings() {
       <div style={{ marginTop: 10 }}>Paste this into Paystack → Developers → API configuration → <strong>Test</strong> → Test webhook URL:</div>
       <div style={{ display: "flex", gap: 8, marginTop: 6, alignItems: "center", flexWrap: "wrap" }}>
         <code style={{ userSelect: "all", wordBreak: "break-all" }}>{s.webhookUrl}</code>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void navigator.clipboard?.writeText(s.webhookUrl); setResult({ ok: true, text: "Webhook URL copied." }); }}>Copy</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={async () => { try { await navigator.clipboard.writeText(s.webhookUrl); setResult({ ok: true, text: "Webhook URL copied." }); } catch { setResult({ ok: false, text: "Copying was blocked. Select the address above and copy it." }); } }}>Copy</button>
       </div>
     </div>}
-    {s?.connected && <div style={{ padding: 12, border: "1px solid var(--border-color)", borderRadius: 8, marginBottom: 16 }}>
+    {s?.connected && !s.terminalFeature && <div style={{ padding: 12, border: "1px solid var(--border-color)", borderRadius: 8, marginBottom: 16, fontSize: "0.85rem", color: "var(--text-muted)" }}>
+      <div style={{ fontWeight: 600, marginBottom: 4, color: "var(--text-primary)" }}>Card machine (Paystack terminal)</div>
+      Switched off until Paystack confirms terminals work in test mode and one has been tested here. POS payments open Paystack's card page.
+    </div>}
+    {s?.connected && s.terminalFeature && <div style={{ padding: 12, border: "1px solid var(--border-color)", borderRadius: 8, marginBottom: 16 }}>
       <div style={{ fontWeight: 600, marginBottom: 4 }}>Card machine (Paystack terminal)</div>
       <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 10 }}>
         {s.terminal ? <>POS payments are sent to <strong>{s.terminal.name}</strong>. The patient taps or inserts their card on it.</>

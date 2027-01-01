@@ -8,6 +8,7 @@ import {
 } from "../middleware/authMiddleware";
 import { generateReceiptNumber } from "../services/numberService";
 import { postProviderInvoicePayment } from "../services/providerInvoicePayment";
+import { beginCashierCollection, endCashierCollection, PaystackError } from "../services/paystack";
 import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { searchWhere } from "../lib/search";
@@ -196,17 +197,26 @@ router.post(
 );
 
 // Body of POST /api/payments (wrapped above so two copies can't run for one invoice).
+// One collection at a time per bill (review S2): under the bill's row lock, refuse while a Paystack payment is
+// open or another collection holds the short lease, then hold the lease while this payment is recorded.
 async function recordCashierPayment(req: AuthRequest, res: Response) {
+  const invoiceId = req.body?.invoiceId;
+  if (typeof invoiceId !== "string" || !invoiceId) return res.status(400).json({ error: "invoiceId, amount, and method are required" });
+  try { await beginCashierCollection(invoiceId); }
+  catch (e) {
+    if (e instanceof PaystackError) return res.status(409).json({ error: e.message });
+    throw e;
+  }
+  try { return await recordCashierPaymentLocked(req, res); }
+  finally { await endCashierCollection(invoiceId); }
+}
+
+async function recordCashierPaymentLocked(req: AuthRequest, res: Response) {
     let { invoiceId, amount, method, reference, notes } = req.body;
     if (!invoiceId || amount === undefined || amount === null || !method) {
       return res
         .status(400)
         .json({ error: "invoiceId, amount, and method are required" });
-    }
-
-    // While a Paystack TEST link is open for this bill, wait for it (or cancel it) instead of collecting twice.
-    if (await prisma.paystackTransaction.findFirst({ where: { invoiceId, status: "PENDING" }, select: { id: true } })) {
-      return res.status(409).json({ error: "A Paystack payment link is open for this bill. Click \"Check payment\" or cancel the link before taking payment another way." });
     }
     
     if (method === "CASH" && (!reference || !reference.trim())) {

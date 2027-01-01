@@ -135,14 +135,16 @@ export default function InvoicePage() {
       if (payMethod === "POS" && paystackTerminal) {
         // Card machine: send the amount to the hospital's Paystack terminal; the patient pays there.
         const res = await api.post(`/paystack/invoices/${id}/terminal`, { amount: parseFloat(payAmount) });
-        toast.success(`₦${Number(res.data.amount).toLocaleString()} sent to ${res.data.terminal}. Ask the patient to tap or insert their card.`);
+        if (res.data.uncertain) toast(res.data.message, { duration: 10000 });
+        else toast.success(`₦${Number(res.data.amount).toLocaleString()} sent to ${res.data.terminal}. Ask the patient to tap or insert their card.`);
         qc.invalidateQueries({ queryKey: ["paystack-links", id] });
       } else if (payMethod === "POS" || payMethod === "BANK_TRANSFER") {
         // Card and bank transfer go through Paystack: its checkout takes the card, or shows an account to transfer into.
         const channel = payMethod === "POS" ? "card" : "bank_transfer";
         const res = await api.post(`/paystack/invoices/${id}/link`, { amount: parseFloat(payAmount), channel });
-        window.open(res.data.url, "_blank", "noopener");
-        toast.success(payMethod === "POS" ? "Paystack card payment opened in a new tab." : "Paystack transfer details opened in a new tab.");
+        const w = window.open(res.data.url, "_blank", "noopener");
+        if (w) toast.success(payMethod === "POS" ? "Paystack card payment opened in a new tab." : "Paystack transfer details opened in a new tab.");
+        else toast("Your browser blocked the new tab. Use \"Open payment page\" at the bottom of this box.", { duration: 10000 });
         qc.invalidateQueries({ queryKey: ["paystack-links", id] });
       } else {
         await api.post("/payments", {

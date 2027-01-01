@@ -2,39 +2,44 @@
 // invoice and runs every after-payment step a cashier payment runs: balance, visit, queues, admission.
 // Moved unchanged from the Moniepoint webhook so both providers behave the same way.
 import prisma from "../lib/prisma";
+import { Prisma } from "@prisma/client";
 import { generateReceiptNumber } from "./numberService";
 import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
-import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter, creditInvoicePayment, advanceVisitAfterPayment } from "./invoiceService";
+import { recalculateInsuranceInvoice, broadcastClearedServicesForEncounter, advanceVisitAfterPayment } from "./invoiceService";
 
-export async function postProviderInvoicePayment(invoiceId: string, amount: any, method: "PAYMENT_LINK"|"POS"|"BANK_TRANSFER", reference: string, notes: string, label: string) {
-  const invoice = await prisma.invoice.findUnique({
-    where: { id: invoiceId },
-    include: { patient: true },
-  });
-  if (invoice) {
-    const receiptNo = await generateReceiptNumber();
+type Method = "PAYMENT_LINK" | "POS" | "BANK_TRANSFER";
 
-    await prisma.payment.create({
-      data: {
-        invoiceId: invoice.id,
-        amount,
-        method: method as any,
-        receiptNo,
-        reference,
-        notes,
-      },
-    });
+/**
+ * Inside the caller's transaction: lock the invoice, create the receipt and credit the bill from the
+ * locked figures (never from a value read earlier). Returns the payment and the bill after the credit.
+ */
+export async function creditInvoiceInTx(tx: Prisma.TransactionClient, invoiceId: string, amountKobo: number, method: Method, reference: string, notes: string) {
+  const [inv] = await tx.$queryRaw<{ id: string; netAmount: string; paidAmount: string; status: string }[]>`
+    SELECT id, "netAmount"::text, "paidAmount"::text, status::text FROM invoices WHERE id = ${invoiceId} FOR UPDATE`;
+  if (!inv) throw new Error("Invoice not found");
+  const receiptNo = await generateReceiptNumber();
+  const amount = new Prisma.Decimal(amountKobo).div(100);
+  const payment = await tx.payment.create({ data: { invoiceId, amount, method: method as any, receiptNo, reference, notes } });
+  const paidK = Math.round(Number(inv.paidAmount) * 100) + amountKobo;
+  const netK = Math.round(Number(inv.netAmount) * 100);
+  const balK = Math.max(0, netK - paidK);
+  const invoice = await tx.invoice.update({ where: { id: invoiceId }, data: {
+    paidAmount: new Prisma.Decimal(paidK).div(100), balanceDue: new Prisma.Decimal(balK).div(100),
+    status: balK <= 0 ? "PAID" : paidK > 0 ? "PARTIAL" : (inv.status as any), paidAt: balK <= 0 ? new Date() : null,
+  } });
+  return { payment, invoice };
+}
 
-    if (invoice.paymentType === "INSURANCE") {
-      await recalculateInsuranceInvoice(invoice.id);
-    } else {
-      await creditInvoicePayment(invoice.id, Number(amount));
-    }
-
+/**
+ * After the money is committed: notifications, visit and queue progress, admission release. Every step
+ * checks current state first, so running it again (a retry) does not advance anything twice.
+ */
+export async function runPaymentFollowUp(invoiceId: string, amount: any, method: string, label: string) {
+  const patient = (await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { patient: { select: { firstName: true, lastName: true } } } }))?.patient;
     // Fetch the fully updated invoice to check final balance
     const updatedInvoice = await prisma.invoice.findUnique({
-      where: { id: invoice.id },
+      where: { id: invoiceId },
       include: { partPaymentRequest: true }
     });
 
@@ -81,7 +86,7 @@ export async function postProviderInvoicePayment(invoiceId: string, amount: any,
               [UserRole.NURSE],
               NotificationType.GENERAL,
               "New Admission Ready",
-              `Patient ${invoice.patient.firstName} ${invoice.patient.lastName} has made an admission deposit and needs a bed assignment.`,
+              `Patient ${patient?.firstName ?? ""} ${patient?.lastName ?? ""} has made an admission deposit and needs a bed assignment.`,
               { admissionId: admission.id }
             );
           }
@@ -107,6 +112,19 @@ export async function postProviderInvoicePayment(invoiceId: string, amount: any,
         }
       }
     }
+}
+
+/** Moniepoint webhook: post a confirmed payment atomically, then run the follow-up. */
+export async function postProviderInvoicePayment(invoiceId: string, amount: any, method: Method, reference: string, notes: string, label: string) {
+  const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { id: true, paymentType: true } });
+  if (!invoice) return null;
+  if (invoice.paymentType === "INSURANCE") {
+    const receiptNo = await generateReceiptNumber();
+    await prisma.payment.create({ data: { invoiceId, amount, method: method as any, receiptNo, reference, notes } });
+    await recalculateInsuranceInvoice(invoiceId);
+  } else {
+    await prisma.$transaction(tx => creditInvoiceInTx(tx, invoiceId, Math.round(Number(amount) * 100), method, reference, notes));
   }
-  return invoice ? { invoiceId: invoice.id } : null;
+  await runPaymentFollowUp(invoiceId, amount, method, label);
+  return { invoiceId };
 }

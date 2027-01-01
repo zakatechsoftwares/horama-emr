@@ -1,0 +1,33 @@
+name: Sample payment integrity
+on:
+  pull_request:
+    branches: [sample]
+permissions:
+  contents: read
+jobs:
+  paystack:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: sample_payments_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://ci:ci-only-password@127.0.0.1:5432/sample_payments_ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run build --workspace=packages/emr-backend
+      - run: npx prisma migrate deploy
+        working-directory: packages/emr-backend
+      - run: node packages/emr-backend/tests/paystack-settlement.cjs

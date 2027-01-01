@@ -898,6 +898,7 @@ model Invoice {
   debtReminders          DebtReminderLog[]       @relation("invoiceDebtReminders")
 
   paystackTransactions   PaystackTransaction[]
+  collectingUntil        DateTime?
   @@map("invoices")
 }
 
@@ -3308,6 +3309,15 @@ model PaystackTransaction {
   status           String    @default("PENDING")
   channel          String?
   requestId        BigInt?   @unique
+  requestCode      String?   @unique
+  offlineReference String?
+  billAmount       Decimal?  @db.Decimal(12, 2)
+  walletAmount     Decimal?  @db.Decimal(12, 2)
+  paymentId        String?   @unique
+  walletTransactionId String? @unique
+  followUpDoneAt   DateTime?
+  needsReview      Boolean   @default(false)
+  reviewNote       String?
   createdById      String?
   paidAt           DateTime?
   createdAt        DateTime  @default(now())
@@ -3316,4 +3326,17 @@ model PaystackTransaction {
 
   @@index([invoiceId])
   @@map("paystack_transactions")
+}
+
+// Paystack webhook events that matched no payment, kept (identifiers only) for reconciliation.
+model PaystackEvent {
+  id          String   @id @default(uuid())
+  event       String
+  reference   String?
+  requestCode String?
+  matched     Boolean  @default(false)
+  receivedAt  DateTime @default(now())
+
+  @@index([matched, receivedAt])
+  @@map("paystack_events")
 }
