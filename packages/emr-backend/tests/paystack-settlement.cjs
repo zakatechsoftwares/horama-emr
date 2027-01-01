@@ -56,7 +56,9 @@ async function state(invoiceId, patientId, reference) {
 }
 const kobo = (x) => Math.round(Number(x) * 100);
 
-async function run(name, fn) { try { await fn(); console.log('PASS', name); } catch (e) { console.error('FAIL', name); throw e; } }
+// Every test runs even if an earlier one fails, so one run shows each finding's result; the run fails at the end.
+const failures = [];
+async function run(name, fn) { try { await fn(); console.log('PASS', name); } catch (e) { console.error('FAIL', name, '\n ', e && e.message); failures.push(name); } }
 
 (async () => {
   await prisma.paystackSettings.upsert({ where: { id: 'default' }, create: { id: 'default', encryptedKey: svc.seal('sk_test_' + 'a'.repeat(40)), keyHint: 'sk_test_…aaaa' },
@@ -290,5 +292,6 @@ async function run(name, fn) { try { await fn(); console.log('PASS', name); } ca
 
   server.close();
   await prisma.$disconnect();
+  if (failures.length) { console.error(failures.length + ' failed:\n- ' + failures.join('\n- ')); process.exit(1); }
   console.log('All Paystack settlement regression tests passed');
 })().catch(async (e) => { console.error(e); await prisma.$disconnect().catch(() => {}); process.exit(1); });
