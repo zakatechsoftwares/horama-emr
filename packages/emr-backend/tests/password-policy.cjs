@@ -109,7 +109,8 @@ const { passwordVersion } = require('../dist/lib/sessionRevocation');
 
   // P3: a second application instance refuses an old token at once and closes its sockets.
   const child = spawn(process.execPath, [require.resolve('./helpers/second-instance.cjs')], { env: { ...process.env, SOCKET_RECHECK_MS: '500' }, stdio: ['ignore', 'pipe', 'inherit'] });
-  const port = await new Promise((res, rej) => { child.stdout.once('data', (d) => res(Number(String(d).trim()))); child.once('exit', rej); });
+  // The child prints log lines too; its port is the first line that is only digits.
+  const port = await new Promise((res, rej) => { let buf = ''; child.stdout.on('data', (d) => { buf += d; const m = buf.match(/^(\d+)$/m); if (m) res(Number(m[1])); }); child.once('exit', rej); });
   const other2 = 'http://127.0.0.1:' + port;
   try {
     const person = await mkUser('DOCTOR', 'Person-fictional-1');
