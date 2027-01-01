@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
-import { passwordProblem } from "../lib/passwordPolicy";
+import { passwordProblem, sameAsCurrent } from "../lib/passwordPolicy";
 import { notePasswordChanged } from "../lib/sessionRevocation";
 import { wsManager } from "../lib/wsManager";
 
@@ -238,6 +238,10 @@ router.post("/:id/reset-password", authorize(UserRole.ADMIN, UserRole.PROPRIETOR
     const id = req.params.id as string;
     const user = await prisma.user.findUnique({ where: { id } });
     if (!user) return res.status(404).json({ error: "User not found" });
+    // Review P2 (second recheck): the same effective-reuse rule as a self-service change.
+    if (await sameAsCurrent(newPassword, user.passwordHash)) {
+      return res.status(400).json({ error: "Choose a new password that is different from this user's current one." });
+    }
 
     // New password, change time and session revocation commit together; live sessions end at once.
     const passwordHash = await bcrypt.hash(newPassword, 12);

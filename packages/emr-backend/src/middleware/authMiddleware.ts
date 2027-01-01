@@ -52,7 +52,7 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
     };
     // Sessions started before the last password change end here (checked against the database).
     tokenRevoked(payload.sub, payload.pwv).then(revoked => {
-      if (revoked) res.status(401).json({ error: "Your password was changed. Sign in again." });
+      if (revoked) res.status(401).json({ error: "Your session has ended (the password may have been changed). Sign in again." });
       else next();
     }, () => res.status(503).json({ error: "Could not check your session. Try again." }));
   } catch {

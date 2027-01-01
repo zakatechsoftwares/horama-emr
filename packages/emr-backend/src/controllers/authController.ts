@@ -100,26 +100,26 @@ router.post("/refresh", async (req: Request, res: Response) => {
     const { refreshToken } = req.body;
     if (!refreshToken) return res.status(400).json({ error: "Refresh token required" });
 
-    const stored = await prisma.refreshToken.findUnique({ where: { token: refreshToken } });
-    if (!stored || stored.revoked || stored.expiresAt < new Date()) {
-      return res.status(401).json({ error: "Invalid refresh token" });
-    }
-
     const payload = jwt.verify(refreshToken, REFRESH_SECRET) as { sub: string };
-    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
-    if (!user || !user.isActive) return res.status(401).json({ error: "User not found" });
-
-    // Rotate refresh token
-    await prisma.refreshToken.update({ where: { id: stored.id }, data: { revoked: true } });
-    const newRefresh = signRefresh(user.id);
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
-    await prisma.refreshToken.create({ data: { token: newRefresh, userId: user.id, expiresAt } });
-
-    return res.json({
-      accessToken: signAccess(user as any),
-      refreshToken: newRefresh,
+    // Review P3 (second recheck): rotation runs in one transaction that first locks the user's row. A password
+    // change or reset updates that row, so the two run one after the other: either the refresh finishes first
+    // (and the change then deletes the new refresh session too), or the change finishes first (and this refresh
+    // finds its token gone). The token is also spent conditionally, so it can be used once only.
+    const issued = await prisma.$transaction(async (tx) => {
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM users WHERE id = ${payload.sub} FOR UPDATE`;
+      if (!locked) return null;
+      const spent = await tx.refreshToken.updateMany({ where: { token: refreshToken, userId: payload.sub, revoked: false, expiresAt: { gt: new Date() } }, data: { revoked: true } });
+      if (spent.count !== 1) return null;
+      const user = await tx.user.findUnique({ where: { id: payload.sub } });
+      if (!user || !user.isActive) return null;
+      const newRefresh = signRefresh(user.id);
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 7);
+      await tx.refreshToken.create({ data: { token: newRefresh, userId: user.id, expiresAt } });
+      return { accessToken: signAccess(user as any), refreshToken: newRefresh };
     });
+    if (!issued) return res.status(401).json({ error: "Invalid refresh token" });
+    return res.json(issued);
   } catch {
     return res.status(401).json({ error: "Invalid refresh token" });
   }
@@ -207,10 +207,14 @@ router.post("/change-password", authenticate, async (req: AuthRequest, res: Resp
 
   // New password, change time and revocation of every refresh session commit together (review P3).
   const newHash = await bcrypt.hash(newPassword, 10);
-  await prisma.$transaction([
-    prisma.user.update({ where: { id: user.id }, data: { passwordHash: newHash } }),
-    prisma.refreshToken.deleteMany({ where: { userId: user.id } }),
-  ]);
+  // Only if the password is still the one checked above (a reset elsewhere in between wins).
+  const changed = await prisma.$transaction(async (tx) => {
+    const done = await tx.user.updateMany({ where: { id: user.id, passwordHash: user.passwordHash }, data: { passwordHash: newHash } });
+    if (done.count !== 1) return false;
+    await tx.refreshToken.deleteMany({ where: { userId: user.id } });
+    return true;
+  });
+  if (!changed) return res.status(409).json({ error: "Your password was changed somewhere else a moment ago. Sign in again." });
   notePasswordChanged(user.id, newHash);
   wsManager.disconnectUser(user.id);
 
