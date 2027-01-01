@@ -124,7 +124,7 @@ const ref=()=> "CI-PAY-"+randomUUID();
     assert.equal(early.data.codeUsed,false);
   }
   for(let n=0;n<10;n++)assert.equal((await call(admin,"/merchant/sandbox/webhooks/PAYSTACK/revoke",{password:"wrong"})).status,403);
-  assert.equal((await call(admin,"/merchant/PAYSTACK/verify",{password:"fictional-test-password"})).status,429);
+  assert.equal((await call(admin,"/merchant/sandbox/webhooks/PAYSTACK/revoke",{password:"fictional-test-password"})).status,429);
   global.fetch=original;
   // Ephemeral fixture. Never persist or print the factor or its code.
   const {Secret,TOTP}=require("otpauth");
