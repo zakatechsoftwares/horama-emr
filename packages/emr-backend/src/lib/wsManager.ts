@@ -1,4 +1,4 @@
-import { validAdmin } from "./adminSession";
+import { validSession } from "./adminSession";
 import { enforced, socketAllowed } from "./subscriptionGate";
 import { WebSocketServer, WebSocket } from "ws";
 import jwt from "jsonwebtoken";
@@ -25,6 +25,8 @@ class WsManager {
   disconnectAdmin(id: string) {
     for (const ws of this.clients) if (ws.userId === id && sameHospital(ws)) ws.terminate();
   }
+  /** Any role: close this user's live sockets in the current hospital (after a password change). */
+  disconnectUser(id: string) { this.disconnectAdmin(id); }
   private wss: WebSocketServer | null = null;
   private clients: Set<AuthenticatedSocket> = new Set();
 
@@ -66,7 +68,7 @@ class WsManager {
                 }
                 if (ws.readyState !== WebSocket.OPEN) return;
               }
-              if (hid && payload.role === "ADMIN" && !await runInHospital(hid, () => validAdmin(payload.sub, payload.revision))) throw Error("Expired session");
+              if (hid && !await runInHospital(hid, () => validSession(payload.sub, payload.role, payload.revision))) throw Error("Expired session");
               ws.userId = payload.sub;
               ws.role = payload.role;
               ws.hospitalId = hid;

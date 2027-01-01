@@ -1,4 +1,6 @@
-import { adminClaim, validAdmin } from "../lib/adminSession";
+import { adminClaim, validAdmin, validSession, forgetSession } from "../lib/adminSession";
+import { passwordProblem, sameAsCurrent } from "../lib/passwordPolicy";
+import { wsManager } from "../lib/wsManager";
 import { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -139,7 +141,7 @@ router.post("/refresh", async (req: Request, res: Response) => {
     const user = await prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user || !user.isActive) return res.status(401).json({ error: "User not found" });
 
-    if (cloudMode && user.role === "ADMIN" && !await validAdmin(user.id, payload.revision)) return res.sendStatus(401);
+    if (cloudMode && (user.role === "ADMIN" ? !await validAdmin(user.id, payload.revision) : !await validSession(user.id, user.role, payload.revision))) return res.sendStatus(401);
     // Rotate refresh token
     await prisma.refreshToken.update({ where: { id: stored.id }, data: { revoked: true } });
     const newRefresh = signRefresh(user);
@@ -223,29 +225,28 @@ router.post("/change-password", authenticate, async (req: AuthRequest, res: Resp
   if (!currentPassword || !newPassword) {
     return res.status(400).json({ error: "Missing required fields" });
   }
-  if (typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 128) {
-    return res.status(400).json({ error: "The new password must be 8 to 128 characters." });
-  }
-  if (newPassword === currentPassword) {
-    return res.status(400).json({ error: "Choose a new password that is different from your current one." });
-  }
+  const problem = passwordProblem(newPassword);
+  if (problem) return res.status(400).json({ error: problem });
 
   const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
   if (!user) return res.status(404).json({ error: "User not found" });
 
   const valid = await bcrypt.compare(currentPassword, user.passwordHash);
   if (!valid) return res.status(400).json({ error: "Incorrect current password" });
+  // Compared against the stored hash, so a change bcrypt would ignore (after 72 bytes) is caught too.
+  if (await sameAsCurrent(newPassword, user.passwordHash)) {
+    return res.status(400).json({ error: "Choose a new password that is different from your current one." });
+  }
 
+  // New password and revocation of every refresh session commit together; the new hash also changes
+  // the session revision, so access tokens from other devices stop working (review P3).
   const newHash = await bcrypt.hash(newPassword, 10);
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { passwordHash: newHash },
-  });
-
-  // Revoke all refresh tokens so any other active session (e.g. an attacker who
-  // already had the old password) is forced to log in again with the new one —
-  // same as the admin-initiated reset in usersController.ts.
-  await prisma.refreshToken.deleteMany({ where: { userId: user.id } });
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { passwordHash: newHash } }),
+    prisma.refreshToken.deleteMany({ where: { userId: user.id } }),
+  ]);
+  forgetSession(user.id);
+  wsManager.disconnectUser(user.id);
 
   return res.json({ ok: true });
 });

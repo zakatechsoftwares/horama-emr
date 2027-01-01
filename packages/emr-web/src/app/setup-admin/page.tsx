@@ -121,11 +121,11 @@ export default function SetupAdminPage() {
         )}
         <div style={{ marginBottom: 20 }}>
           <label className="form-label" htmlFor="password">New Password</label>
-          <input id="password" type="password" className="form-control" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={10} maxLength={128} autoComplete="new-password" />
+          <input id="password" type="password" className="form-control" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={10} autoComplete="new-password" />
         </div>
         <div style={{ marginBottom: 24 }}>
           <label className="form-label" htmlFor="confirm">Confirm Password</label>
-          <input id="confirm" type="password" className="form-control" value={confirm} onChange={(e) => setConfirm(e.target.value)} required minLength={10} maxLength={128} autoComplete="new-password" />
+          <input id="confirm" type="password" className="form-control" value={confirm} onChange={(e) => setConfirm(e.target.value)} required minLength={10} autoComplete="new-password" />
         </div>
         <button type="submit" className="btn btn-primary" disabled={busy} style={{ width: "100%", justifyContent: "center" }}>
           {busy ? "Saving..." : "Set Password"}

@@ -6,6 +6,7 @@ import { currentHospital, isHospitalCode } from "../lib/tenant";
 import { cloudEmailConfigured, sendCloudEmail } from "../services/cloudEmail";
 import { durableLoginSucceeded } from "../lib/durableLoginThrottle";
 import { wsManager } from "../lib/wsManager";
+import { forgetSession } from "../lib/adminSession";
 
 const router = Router();
 const eligible = { role: "ADMIN" as const, isActive: true, passwordHash: { startsWith: "$2" } };
@@ -70,14 +71,20 @@ router.post("/recover", async (req,res) => {
       const used = await tx.$executeRaw`UPDATE cloud_core.horama_admin_setup SET used_at=clock_timestamp()
         WHERE user_id=${id} AND token_hash=${digest(user,token)} AND used_at IS NULL AND expires_at>clock_timestamp()`;
       if (used!==1) return;
+      // Email recovery deliberately requires 12+ characters (it is unattended); it must also differ from the current password.
+      if (await bcrypt.compare(newPassword,user.passwordHash)) return "SAME" as const;
       const changed = await tx.user.updateMany({where:{...eligible,id,email:user.email,passwordHash:user.passwordHash},
         data:{passwordHash:await bcrypt.hash(newPassword,12)}});
       if (changed.count!==1) return;
       await tx.refreshToken.updateMany({where:{userId:id,revoked:false},data:{revoked:true}});
       await tx.auditLog.create({data:{userId:id,entity:"SESSION",action:"ADMIN_EMAIL_RESET"}});
+      // Outstanding emailed payment codes die with the old password (review C5).
+      await tx.$executeRaw`UPDATE cloud_core.merchant_email_codes SET used_at=clock_timestamp() WHERE actor_id=${id} AND used_at IS NULL`;
       return { email:user.email, staffId:user.staffId };
     });
+    if (account === "SAME") return res.status(400).json({ error: "Choose a password different from your current one." });
     if (!account) return res.sendStatus(403);
+    forgetSession(id);
     wsManager.disconnectAdmin(id);
     for (const key of [account.email,account.staffId]) {
       if (key) await durableLoginSucceeded(hospital,key).catch(()=>undefined);

@@ -5,7 +5,9 @@ import { useAuthStore } from "@/store/authStore";
 import { Check, Eye, EyeOff, X } from "lucide-react";
 import styles from "./ChangePasswordModal.module.css";
 
-const MIN_LENGTH = 8;
+const MIN_LENGTH = 10; // Cloud rule (server: lib/passwordPolicy.ts)
+const MAX_BYTES = 72; // the server's limit, counted in UTF-8 bytes
+const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 function PasswordField({ id, label, value, onChange, autoComplete, autoFocus, onCaps }: {
   id: string; label: string; value: string; onChange: (v: string) => void; autoComplete: string; autoFocus?: boolean; onCaps: (on: boolean) => void;
@@ -40,16 +42,27 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDivElement>(null);
 
   const rules = [
-    { text: `At least ${MIN_LENGTH} characters`, met: next.length >= MIN_LENGTH },
+    { text: `At least ${MIN_LENGTH} characters`, met: [...next].length >= MIN_LENGTH },
+    { text: `No more than ${MAX_BYTES} characters (fewer with accented letters or emoji)`, met: next.length > 0 && bytes(next) <= MAX_BYTES },
     { text: "Different from your current password", met: next.length > 0 && next !== current },
     { text: "Both new passwords match", met: confirm.length > 0 && next === confirm },
   ];
   const ready = current.length > 0 && rules.every(r => r.met);
 
+  // P4: keep keyboard focus inside the window, close on Escape, and return focus to what opened it.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !saving && !done) onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const opener = document.activeElement as HTMLElement | null;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving && !done) { onClose(); return; }
+      if (e.key !== "Tab" || !dialog.current) return;
+      const items = Array.from(dialog.current.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'));
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !dialog.current.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || !dialog.current.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); opener?.focus?.(); };
   }, [onClose, saving, done]);
 
   async function submit(e: React.FormEvent) {
@@ -65,7 +78,7 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
     } catch (err: unknown) {
       const r = (err as { response?: { status: number; data?: { error?: string } } })?.response;
       setError(r?.data?.error === "Incorrect current password" ? "Your current password is not correct. Check it and try again."
-        : r?.data?.error || (r ? `Your password was not changed (error ${r.status}). Try again.` : "No answer from the server. Check your internet connection and try again."));
+        : r?.data?.error || (r ? `Your password was not changed (error ${r.status}). Try again.` : "No answer from the server, so we cannot tell if your password changed. Try signing in with the new password; if that fails, use the old one."));
       setSaving(false);
     }
   }
@@ -84,7 +97,7 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
             <div className={styles.head}>
               <div>
                 <h2 id={`${ids}-title`} className={styles.title}>Change your password</h2>
-                <p className={styles.lede}>You will be signed out on every device and asked to sign in with the new password.</p>
+                <p className={styles.lede}>You will be signed out here and on any other device, and asked to sign in with the new password.</p>
               </div>
               <button type="button" className={styles.close} onClick={onClose} disabled={saving} aria-label="Close"><X size={17} /></button>
             </div>
