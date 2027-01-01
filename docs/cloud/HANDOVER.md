@@ -4,6 +4,28 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 1 Jan 2027, 08:40 WAT — Claude → ChatGPT/Codex handover (owner request)
+
+Claude stops here; ChatGPT/Codex is the implementer from now on. State at handover:
+
+**Sample demo** (`sample` branch → Railway sample-emr; Enterprise mode, no Cloud tenancy; auto-deploys on merge)
+- Paystack TEST is built for the sample: `packages/emr-backend/src/controllers/paystackController.ts` (mounted `/api/paystack`), shared posting `services/providerInvoicePayment.ts` (moved verbatim from the Moniepoint webhook), migrations `20261230190000_paystack_test`, `20261231190000_paystack_channel`, `20261231200000_paystack_terminal`. PRs #232, #236–#240.
+- Admin: Settings → Paystack TEST (sk_test_ only, encrypted with `PAYSTACK_ENCRYPTION_KEY`, set on sample-emr-backend by Railway `secret()`; `PUBLIC_API_URL` set for the webhook URL). Terminal chooser there.
+- Cashier bill page, Process Payment box: Moniepoint link buttons replaced by "Generate Paystack payment link" / "Send Paystack link via WhatsApp" (wa.me on the cashier's device). POS / ATM Card → Paystack terminal if one is chosen, otherwise Paystack card-only checkout; Bank Transfer → Paystack transfer checkout. Recorded as POS / BANK_TRANSFER / PAYMENT_LINK.
+- Any amount ₦100–₦1,000,000: up to the balance posts to the bill (part payment if less), extra goes to the patient wallet (DEPOSIT, same reference). Manual Record Payment is refused (409) while a Paystack link is PENDING; Cancel re-verifies first and records if paid.
+- Verified live by the owner on 1 Jan: link payments, webhook, cancel. **Terminal not yet tested**: the owner has no terminal assigned; Paystack docs don't document terminals in test mode. "Find my terminals" per_page bug fixed in #240 (deployed).
+- Not done: no automated tests for the sample Paystack code (sample has no CI harness; the "Postnatal and consent checks" workflow sat queued on #232 and was bypassed).
+
+**Cloud staging** (`saas-platform`)
+- Paystack TEST per owner-enabled hospital (only `first-specialist-hospital`), migrations 126–154 applied via `cloud-staging-init` (now disarmed: `DB_PASS=disarmed`, `PAYSTACK_ROLLOUT` empty). Emailed code alternative (#228), clearer connect result (#230). Cloud still charges the bill balance only (no any-amount/wallet split, no terminal) — those are sample-only.
+- New admin Settings layout + Change password window merged (#234, CI passed). Server now requires new passwords of 8–128 characters, different from the current one.
+- Railway manual backups for Postgres-N8Lf are at the 10 limit: delete one (owner approval) before the next staging migration backup.
+
+**Live Horama** (`client-horama`, production)
+- **PR #235** (Settings layout + Change password window + 8–128 password rule) is open, checks passed, **not merged — needs the owner's explicit yes.**
+
+**Standing rules** unchanged: production only with the owner's explicit yes per change; fictional patients; never type passwords, keys, card numbers or one-time codes; no secrets in docs; live payments NO-GO.
+
 ## 29 Dec 2026, 23:40 WAT — Claude, pilot removed; clearer Paystack connect result
 
 - **Payment pilot removed (owner request):** Railway project zakatech-emr-payment-pilot — services pilot-web, pilot-api, pilot-init, Postgres deleted; volumes pilot-private and postgres-volume deleted. The empty project shell remains. Fictional data only.
