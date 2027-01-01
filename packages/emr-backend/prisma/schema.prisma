@@ -898,6 +898,7 @@ model Invoice {
   debtReminders          DebtReminderLog[]       @relation("invoiceDebtReminders")
 
   paystackTransactions   PaystackTransaction[]
+  collectingUntil        DateTime?
   @@map("invoices")
 }
 
@@ -3299,6 +3300,17 @@ model PaystackSettings {
 }
 
 // A Paystack TEST payment link for one bill. PENDING → PAID once, through the webhook or "Check payment".
+/// Every Paystack TEST key this EMR has saved, encrypted, kept after it is replaced or disconnected so that
+/// payments made with it (including a link that was cancelled but can still be paid) stay checkable.
+model PaystackKey {
+  id           String    @id
+  encryptedKey String
+  firstSavedAt DateTime  @default(now())
+  retiredAt    DateTime?
+
+  @@map("paystack_keys")
+}
+
 model PaystackTransaction {
   id               String    @id @default(uuid())
   invoiceId        String
@@ -3308,6 +3320,21 @@ model PaystackTransaction {
   status           String    @default("PENDING")
   channel          String?
   requestId        BigInt?   @unique
+  requestCode      String?   @unique
+  offlineReference String?
+  billAmount       Decimal?  @db.Decimal(12, 2)
+  walletAmount     Decimal?  @db.Decimal(12, 2)
+  paymentId        String?   @unique
+  walletTransactionId String? @unique
+  followUpDoneAt   DateTime?
+  /// Follow-up in progress until this time; an interrupted run is retried after it passes (review S1).
+  followUpClaimedUntil DateTime?
+  /// Notices for this payment were sent (they are sent once, after the clinical steps).
+  followUpNoticesAt    DateTime?
+  /// Which saved key made this payment (paystack_keys.id); used to check it later, even after a key change.
+  keyId                String?
+  needsReview      Boolean   @default(false)
+  reviewNote       String?
   createdById      String?
   paidAt           DateTime?
   createdAt        DateTime  @default(now())
@@ -3316,4 +3343,17 @@ model PaystackTransaction {
 
   @@index([invoiceId])
   @@map("paystack_transactions")
+}
+
+// Paystack webhook events that matched no payment, kept (identifiers only) for reconciliation.
+model PaystackEvent {
+  id          String   @id @default(uuid())
+  event       String
+  reference   String?
+  requestCode String?
+  matched     Boolean  @default(false)
+  receivedAt  DateTime @default(now())
+
+  @@index([matched, receivedAt])
+  @@map("paystack_events")
 }

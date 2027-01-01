@@ -69,6 +69,30 @@ export async function notifyRoles(
 }
 
 /**
+ * Durable variant (review S1, third recheck): saves the notification rows inside the caller's transaction and
+ * THROWS if they cannot be saved, so the caller can keep "sent" and the rows in one commit. Returns the live
+ * push, to be called only after that commit (a push that is lost is harmless: screens re-read the rows).
+ * Recipients are read fresh inside the transaction, not from the 30-second cache.
+ */
+export async function saveRoleNotices(
+  tx: Pick<typeof prisma, "user" | "notification">,
+  targetRoles: UserRole[],
+  type: NotificationType,
+  title: string,
+  message: string,
+  payload?: Record<string, unknown>
+): Promise<() => void> {
+  const users = await tx.user.findMany({ where: { role: { in: targetRoles } }, select: { id: true } });
+  if (users.length > 0) {
+    await tx.notification.createMany({ data: users.map((u) => ({ userId: u.id, type, title, message, payload })) as any });
+  }
+  return () => {
+    try { wsManager.broadcast(type, payload ?? {}, targetRoles); }
+    catch (err) { console.error(`[notify] saveRoleNotices(${type}) failed to broadcast:`, err); }
+  };
+}
+
+/**
  * Same delivery as notifyRoles, but for exactly one user — used for the DOCTOR
  * leg of notifyVisitStatusRoles below, where the notification is about a specific
  * doctor's own patient rather than something any doctor could act on.

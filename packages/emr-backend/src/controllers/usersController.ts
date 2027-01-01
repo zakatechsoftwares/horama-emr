@@ -3,6 +3,9 @@ import bcrypt from "bcryptjs";
 import prisma from "../lib/prisma";
 import { authenticate, authorize, AuthRequest } from "../middleware/authMiddleware";
 import { UserRole } from "@emr/shared";
+import { passwordProblem, sameAsCurrent } from "../lib/passwordPolicy";
+import { notePasswordChanged } from "../lib/sessionRevocation";
+import { wsManager } from "../lib/wsManager";
 
 const router = Router();
 router.use(authenticate);
@@ -28,6 +31,8 @@ router.post("/", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: Aut
     if (!firstName || !lastName || !email || !password || !role) {
       return res.status(400).json({ error: "firstName, lastName, email, password and role are required" });
     }
+    const problem = passwordProblem(password);
+    if (problem) return res.status(400).json({ error: problem });
     if (!Object.values(UserRole).includes(role)) {
       return res.status(400).json({ error: "Invalid role" });
     }
@@ -227,22 +232,25 @@ router.delete("/:id", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req
 router.post("/:id/reset-password", authorize(UserRole.ADMIN, UserRole.PROPRIETOR), async (req: AuthRequest, res: Response) => {
   try {
     const { newPassword } = req.body;
-    if (!newPassword || newPassword.length < 4) {
-      return res.status(400).json({ error: "Password must be at least 4 characters long" });
-    }
+    const problem = passwordProblem(newPassword);
+    if (problem) return res.status(400).json({ error: problem });
 
     const id = req.params.id as string;
     const user = await prisma.user.findUnique({ where: { id } });
     if (!user) return res.status(404).json({ error: "User not found" });
+    // Review P2 (second recheck): the same effective-reuse rule as a self-service change.
+    if (await sameAsCurrent(newPassword, user.passwordHash)) {
+      return res.status(400).json({ error: "Choose a new password that is different from this user's current one." });
+    }
 
+    // New password, change time and session revocation commit together; live sessions end at once.
     const passwordHash = await bcrypt.hash(newPassword, 12);
-    await prisma.user.update({
-      where: { id },
-      data: { passwordHash }
-    });
-
-    // Revoke all active refresh tokens so old sessions expire
-    await prisma.refreshToken.deleteMany({ where: { userId: id } });
+    await prisma.$transaction([
+      prisma.user.update({ where: { id }, data: { passwordHash } }),
+      prisma.refreshToken.deleteMany({ where: { userId: id } }),
+    ]);
+    notePasswordChanged(id, passwordHash);
+    wsManager.disconnectUser(id);
 
     return res.json({ ok: true, message: `Password for ${user.firstName} ${user.lastName} updated successfully.` });
   } catch (err: any) {

@@ -8,6 +8,8 @@ import {
 } from "../middleware/authMiddleware";
 import { generateReceiptNumber } from "../services/numberService";
 import { postProviderInvoicePayment } from "../services/providerInvoicePayment";
+import { beginCashierCollection, endCashierCollection, PaystackError, lockBillForCashierCredit, CashierRefusal } from "../services/paystack";
+import { Prisma } from "@prisma/client";
 import { notifyRoles } from "../lib/notify";
 import { NotificationType, UserRole } from "@emr/shared";
 import { searchWhere } from "../lib/search";
@@ -196,17 +198,26 @@ router.post(
 );
 
 // Body of POST /api/payments (wrapped above so two copies can't run for one invoice).
+// One collection at a time per bill (review S2): under the bill's row lock, refuse while a Paystack payment is
+// open or another collection holds the short lease, then hold the lease while this payment is recorded.
 async function recordCashierPayment(req: AuthRequest, res: Response) {
+  const invoiceId = req.body?.invoiceId;
+  if (typeof invoiceId !== "string" || !invoiceId) return res.status(400).json({ error: "invoiceId, amount, and method are required" });
+  try { await beginCashierCollection(invoiceId); }
+  catch (e) {
+    if (e instanceof PaystackError) return res.status(409).json({ error: e.message });
+    throw e;
+  }
+  try { return await recordCashierPaymentLocked(req, res); }
+  finally { await endCashierCollection(invoiceId); }
+}
+
+async function recordCashierPaymentLocked(req: AuthRequest, res: Response) {
     let { invoiceId, amount, method, reference, notes } = req.body;
     if (!invoiceId || amount === undefined || amount === null || !method) {
       return res
         .status(400)
         .json({ error: "invoiceId, amount, and method are required" });
-    }
-
-    // While a Paystack TEST link is open for this bill, wait for it (or cancel it) instead of collecting twice.
-    if (await prisma.paystackTransaction.findFirst({ where: { invoiceId, status: "PENDING" }, select: { id: true } })) {
-      return res.status(409).json({ error: "A Paystack payment link is open for this bill. Click \"Check payment\" or cancel the link before taking payment another way." });
     }
     
     if (method === "CASH" && (!reference || !reference.trim())) {
@@ -242,16 +253,15 @@ async function recordCashierPayment(req: AuthRequest, res: Response) {
     }
 
     const receiptNo = await generateReceiptNumber();
+    const amountNum = parseFloat(amount);
+    const isInsurance = invoice.paymentType === "INSURANCE";
 
-    // Handle Family Account Deduction
+    // Family account: approval checks only (no money moves here).
+    let familyProfileId: string | null = null;
     if (method === "FAMILY_ACCOUNT") {
-      const familyProfileId = invoice.patient.familyProfileId;
+      familyProfileId = invoice.patient.familyProfileId;
       if (!familyProfileId)
-        return res
-          .status(400)
-          .json({ error: "Patient has no family profile linked" });
-
-      // Block payment if family membership has not yet been approved
+        return res.status(400).json({ error: "Patient has no family profile linked" });
       if (invoice.patient.familyApprovalStatus === "PENDING") {
         return res.status(403).json({
           error: "Family account membership for this patient is awaiting Proprietor approval. Payment cannot be processed yet."
@@ -262,113 +272,55 @@ async function recordCashierPayment(req: AuthRequest, res: Response) {
           error: "Family account membership for this patient was rejected. Please change the patient's payment type."
         });
       }
-
-      const family = await prisma.familyProfile.findUniqueOrThrow({
-        where: { id: familyProfileId },
-      });
-      const deductAmount = parseFloat(amount);
-      if (Number(family.accountBalance) < deductAmount) {
-        return res
-          .status(400)
-          .json({ error: "Insufficient balance in family account" });
-      }
-
-
-      let lowBalanceMessage: string | null = null;
-      await prisma.$transaction(async (tx) => {
-        // Deduct balance
-        const updatedFamily = await tx.familyProfile.update({
-          where: { id: familyProfileId },
-          data: { accountBalance: { decrement: deductAmount } },
-        });
-
-        // Log transaction
-        await tx.familyTransaction.create({
-          data: {
-            familyProfileId,
-            amount: deductAmount,
-            type: "DEDUCTION",
-            reference: invoiceId,
-            notes: `Payment for invoice ${invoice.invoiceNo}`,
-            processedById: req.user!.id,
-          },
-        });
-
-        // Check if balance dropped below 200,000 to notify proprietor
-        if (
-          Number(updatedFamily.accountBalance) < 200000 &&
-          Number(family.accountBalance) >= 200000
-        ) {
-          lowBalanceMessage = `The family account for ${family.familyName} has dropped to ₦${Number(updatedFamily.accountBalance).toLocaleString()}.`;
-        }
-      });
-
-      if (lowBalanceMessage) {
-        // Previously persisted a Notification row for ADMIN only (a manual
-        // per-user loop inside the transaction) but broadcast the live WS ping to
-        // both ADMIN and PROPRIETOR — so a proprietor who was offline at that
-        // instant never saw this in their bell at all, despite being targeted.
-        await notifyRoles(
-          [UserRole.ADMIN, UserRole.PROPRIETOR],
-          NotificationType.GENERAL,
-          "Low Family Account Balance",
-          lowBalanceMessage,
-          { familyProfileId }
-        );
-      }
     }
 
-    // Handle Patient Wallet deduction — individual analogue of Family Account
-    // above, but no approval gating (OUT_OF_POCKET patients don't need one).
-    if (method === "PATIENT_WALLET") {
-      const patient = await prisma.patient.findUniqueOrThrow({ where: { id: invoice.patientId } });
-      const deductAmount = parseFloat(amount);
-      if (Number(patient.walletBalance) < deductAmount) {
-        return res.status(400).json({ error: "Insufficient balance in patient wallet" });
-      }
-
-      await prisma.$transaction(async (tx) => {
-        await tx.patient.update({
-          where: { id: invoice.patientId },
-          data: { walletBalance: { decrement: deductAmount } },
-        });
-        await tx.patientWalletTransaction.create({
-          data: {
-            patientId: invoice.patientId,
-            amount: deductAmount,
-            type: "DEDUCTION",
-            reference: invoiceId,
-            notes: `Payment for invoice ${invoice.invoiceNo}`,
-            processedById: req.user!.id,
-          },
-        });
-      });
-    }
-
-    const payment = await prisma.payment.create({
-      data: {
-        invoiceId,
-        processedById: req.user!.id,
-        amount: parseFloat(amount),
-        method,
-        receiptNo,
-        reference,
-        notes,
-      },
-    });
-
-    // Update invoice paid/balance
+    // Review S2 (second recheck): every kobo the cashier moves — wallet or family deduction, the receipt and
+    // the bill credit — commits in ONE transaction under the bill's row lock, with the balance and the open
+    // Paystack check read from the locked row. A Paystack settlement locks the same row, so the two can only
+    // happen one after the other, whatever the collection lease says (it may have expired).
+    let lowBalanceMessage: string | null = null;
+    let payment: Awaited<ReturnType<typeof prisma.payment.create>>;
     let newBalance = 0;
     let newPaidAmount = 0;
-    if (invoice.paymentType === "INSURANCE") {
+    try {
+      const out = await prisma.$transaction(async (tx) => {
+        const locked = isInsurance ? null : await lockBillForCashierCredit(tx, invoiceId, amountNum, invoice.patient.paymentType, invoice.patient.familyProfileId);
+        if (method === "FAMILY_ACCOUNT") {
+          const before = await tx.familyProfile.findUniqueOrThrow({ where: { id: familyProfileId! }, select: { accountBalance: true, familyName: true } });
+          const taken = await tx.familyProfile.updateMany({ where: { id: familyProfileId!, accountBalance: { gte: amountNum } }, data: { accountBalance: { decrement: amountNum } } });
+          if (taken.count !== 1) throw new CashierRefusal(400, "Insufficient balance in family account");
+          await tx.familyTransaction.create({ data: { familyProfileId: familyProfileId!, amount: amountNum, type: "DEDUCTION", reference: invoiceId,
+            notes: `Payment for invoice ${invoice.invoiceNo}`, processedById: req.user!.id } });
+          const after = Number(before.accountBalance) - amountNum;
+          if (after < 200000 && Number(before.accountBalance) >= 200000)
+            lowBalanceMessage = `The family account for ${before.familyName} has dropped to ₦${after.toLocaleString()}.`;
+        }
+        if (method === "PATIENT_WALLET") {
+          const taken = await tx.patient.updateMany({ where: { id: invoice.patientId, walletBalance: { gte: amountNum } }, data: { walletBalance: { decrement: amountNum } } });
+          if (taken.count !== 1) throw new CashierRefusal(400, "Insufficient balance in patient wallet");
+          await tx.patientWalletTransaction.create({ data: { patientId: invoice.patientId, amount: amountNum, type: "DEDUCTION", reference: invoiceId,
+            notes: `Payment for invoice ${invoice.invoiceNo}`, processedById: req.user!.id } });
+        }
+        const created = await tx.payment.create({ data: { invoiceId, processedById: req.user!.id, amount: amountNum, method, receiptNo, reference, notes } });
+        if (!locked) return { payment: created, balance: 0, paid: 0 };
+        const amountK = Math.round(amountNum * 100);
+        const paidK = locked.paidK + amountK, balK = Math.max(0, locked.netK - paidK);
+        await tx.invoice.update({ where: { id: invoiceId }, data: {
+          paidAmount: new Prisma.Decimal(paidK).div(100), balanceDue: new Prisma.Decimal(balK).div(100),
+          status: balK <= 0 ? "PAID" : paidK > 0 ? "PARTIAL" : (locked.status as any), paidAt: balK <= 0 ? new Date() : null } });
+        return { payment: created, balance: balK / 100, paid: paidK / 100 };
+      }, { timeout: 20000 });
+      payment = out.payment; newBalance = out.balance; newPaidAmount = out.paid;
+    } catch (e) {
+      if (e instanceof CashierRefusal) return res.status(e.status).json({ error: e.message });
+      throw e;
+    }
+    if (lowBalanceMessage) {
+      await notifyRoles([UserRole.ADMIN, UserRole.PROPRIETOR], NotificationType.GENERAL, "Low Family Account Balance", lowBalanceMessage, { familyProfileId });
+    }
+    if (isInsurance) {
       await recalculateInsuranceInvoice(invoiceId);
-      const updatedInvoice = await prisma.invoice.findUniqueOrThrow({
-        where: { id: invoiceId },
-      });
-      newBalance = Number(updatedInvoice.balanceDue);
-      newPaidAmount = Number(updatedInvoice.paidAmount);
-    } else {
-      const updatedInvoice = await creditInvoicePayment(invoiceId, parseFloat(amount));
+      const updatedInvoice = await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
       newBalance = Number(updatedInvoice.balanceDue);
       newPaidAmount = Number(updatedInvoice.paidAmount);
     }

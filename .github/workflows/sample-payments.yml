@@ -1,0 +1,55 @@
+name: Sample payment integrity
+on:
+  pull_request:
+    branches: [sample]
+permissions:
+  contents: read
+jobs:
+  paystack:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: sample_payments_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://ci:ci-only-password@127.0.0.1:5432/sample_payments_ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run build --workspace=packages/emr-backend
+      # The sample's migration history does not replay on an empty database, so CI builds the current schema
+      # and adds the Paystack constraints Prisma cannot express (they match the production migrations).
+      - run: npx prisma db push --skip-generate --accept-data-loss
+        working-directory: packages/emr-backend
+      - run: npx prisma db execute --file tests/sql/paystack-constraints.sql --schema prisma/schema.prisma
+        working-directory: packages/emr-backend
+      - run: node packages/emr-backend/tests/paystack-settlement.cjs
+      - run: node packages/emr-backend/tests/password-policy.cjs
+        if: ${{ !cancelled() }}
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - name: Install esbuild and Playwright into a temporary folder
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --no-save --package-lock=false --ignore-scripts esbuild@0.25.10 playwright@1.55.1
+          (cd "$RUNNER_TEMP/ui" && npm rebuild esbuild)
+          "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install --with-deps chromium
+      - run: node packages/emr-web/tests/ui/run.cjs "$RUNNER_TEMP/ui/node_modules"

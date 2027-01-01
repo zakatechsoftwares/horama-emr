@@ -214,6 +214,8 @@ export function TopBar({ title, subtitle, showBack, backFallback }: TopBarProps)
   // last opened. acknowledgedCountRef (not state) so silencing on dropdown-open
   // doesn't need to tear down/rebuild the interval itself.
   const acknowledgedCountRef = useRef(0);
+  // P4: the account menu closes when "Change password" is chosen, so focus comes back to its button.
+  const userMenuButton = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     unlockAudioAlert();
@@ -404,6 +406,9 @@ export function TopBar({ title, subtitle, showBack, backFallback }: TopBarProps)
       {/* User Menu */}
       <div style={{ position: "relative" }}>
         <div 
+          ref={userMenuButton}
+          role="button" tabIndex={0} aria-haspopup="menu" aria-expanded={showUserMenu} aria-label="Account menu"
+          onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setShowUserMenu(!showUserMenu); } }}
           onClick={() => setShowUserMenu(!showUserMenu)}
           style={{
             width: 36, height: 36, borderRadius: "50%",
@@ -461,7 +466,7 @@ export function TopBar({ title, subtitle, showBack, backFallback }: TopBarProps)
         (e.g. behind the sidebar's z-index: 50) despite modal-content's own
         z-index: 2147483647. */}
     {showChangePassword && (
-      <ChangePasswordModal onClose={() => setShowChangePassword(false)} />
+      <ChangePasswordModal onClose={() => setShowChangePassword(false)} returnFocusTo={userMenuButton.current} />
     )}
     </>
   );
