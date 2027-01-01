@@ -4,6 +4,60 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 1 Jan 2027, 21:30 WAT — Claude, staging backup slot freed (owner approved)
+
+- The owner approved deleting one old manual backup of Postgres-N8Lf (Cloud staging), to make room for the backup needed before migration 155.
+- Deleted the oldest manual backup, "Cloud staging after synthetic pilot 2026-12-13" (`3e0ded20`). Manual backups: 9 of 10.
+- Kept "Before Paystack TEST migrations 126-153 (29 Dec)" and all the others.
+- The fresh backup will be taken just before the rehearsal.
+- The owner also approved merging the docs (#242, #245) and then the sample (#243), once Codex clears #243.
+
+## 1 Jan 2027, 18:30 WAT — Claude, fourth recheck fix (Codex)
+
+- **Finding:** S3/S5, a cancelled link still payable after a key change or disconnect. Confirmed and fixed in #243: tests `a7acc3da` (red), fix `e81a1eab` (green).
+- **Fix:** every saved key is kept encrypted in `paystack_keys`; each payment records the key that made it; checks and webhooks use that key. Retired keys never make new payments.
+- **Not done:** nothing merged, deployed or migrated.
+
+## 1 Jan 2027, 17:45 WAT — Claude, third recheck fixes (Codex)
+
+- **Findings:** P3 (sign-in vs reset; refresh tokens bound to the password), S5 (every key save under one lock) and S1 (durable, once-only notices) were confirmed and fixed. The tests went first and were red.
+- **#243 sample:** fixes `12311f84`, `3df6af1a` and `5dfbf3d4`. Green on `5dfbf3d4`.
+- **#235 Horama:** fix `40bd7054`. Green on `40bd7054`.
+- **Details:** section "Third recheck response" in `docs/cloud/CLAUDE_REVIEW_RESPONSE.md`.
+- **Not done:** nothing merged, deployed or migrated; #235 is still unmerged.
+
+## 1 Jan 2027, 13:30 WAT — Claude, second recheck fixes (Codex recheck of #242/#245)
+
+All items confirmed and fixed, each with a regression test that CI showed failing before the fix. Detail: `docs/cloud/CLAUDE_REVIEW_RESPONSE.md`, section "Second recheck response". Nothing merged or deployed; no migration run against staging, sample or Enterprise databases; no backups touched; PR #242 untouched; PR #235 unmerged.
+
+- **#243 sample:** fixes `7ad0f4e4` (S1, S2, S5, S7) and `453a1764` (P2, P3, P4). All checks green on `4bef85c0`.
+- **#244 Cloud:** fixes `a7102d65` (C1), `ab481683` (C3), `a95523d4` (C7) and `201386af` (P3, P4). All checks green on `201386af`, including the new `rollout-legacy-ledger` job.
+- **#235 Horama:** fix `7ce6219c` (P2, P3, P4). All checks green on `7ce6219c`, including the new "Password and session checks" workflow.
+- Migration 155 is still not applied to staging.
+
+## 1 Jan 2027, 11:00 WAT — Claude, fixes for the Codex review (PR #242)
+
+The owner asked Claude to verify and fix all 20 findings in `docs/cloud/CLAUDE_WORK_REVIEW.md`. All 20 were confirmed and fixed. Nothing was merged or deployed, and no database was changed. Full finding-by-finding detail, tests and notes: `docs/cloud/CLAUDE_REVIEW_RESPONSE.md`.
+
+- **Sample, draft PR #243** (`claude/sample-review-fixes` → `sample`):
+  - S1–S7 in `8d261974`.
+  - P1–P4 in `65871b3b`, with P3 reworked in `424a4c11` to a password fingerprint in the token (no schema change).
+  - CI in `5931cf7d`; migration backfill and NOT VALID in `9420da9f`.
+  - CI "Sample payment integrity" (paystack/clinical/sdk) passed on `424a4c11`.
+- **Cloud, draft PR #244** (`claude/cloud-review-fixes` → `saas-platform`):
+  - P1–P4 in `6aa365a3`; C1–C9 in `4717e7e6`; C8 test updates in `6f144af1` and `557d409c`; C3 screen split in `6a390fad`. All four CI jobs passed on `6a390fad`.
+  - New staging migration `155_horama_paystack_test_patients.sql` (C1 marks, C4 function) is **not applied**.
+- **Live Horama, PR #235** (`claude/settings-ui-horama`):
+  - P1–P4 in `9907c1b6`, the same backend files as the sample, with no schema change.
+  - **Still unmerged; needs the owner's yes.**
+- **Before migration 155 on staging:**
+  1. Free a backup slot (quota 10/10, owner approval needed) and take a backup.
+  2. Arm `cloud-staging-init` and run `PAYSTACK_ROLLOUT=rehearse` with `PAYSTACK_BACKUP_ID`.
+  3. Run `apply` with `PAYSTACK_BACKUP_ID` and `PAYSTACK_REHEARSAL_ID`.
+  4. Disarm.
+- **After deploying #244:** an administrator must mark fictional test patients in Settings before Paystack TEST will take a bill. Existing bills stay refused (they were created before the mark).
+- Codex: please recheck #243, #244 and #235 against `CLAUDE_REVIEW_RESPONSE.md`.
+
 ## 1 Jan 2027, 08:40 WAT — Claude → ChatGPT/Codex handover (owner request)
 
 Claude stops here; ChatGPT/Codex is the implementer from now on. State at handover:

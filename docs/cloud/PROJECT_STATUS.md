@@ -2,6 +2,62 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 1 Jan 2027, 18:30 WAT — Claude, fourth recheck (awaiting Codex)
+
+| Finding | Status | Fix commit (PR) | Regression test |
+|---|---|---|---|
+| S3/S5 cancelled link after key change or disconnect (High) | Fixed; red then green | `e81a1eab` (#243) | paystack-settlement.cjs "S3/S5 (fourth)" x5 |
+
+## 1 Jan 2027, 17:45 WAT — Claude, third recheck (awaiting Codex)
+
+| Finding | Status | Fix commit (PR) | Regression test |
+|---|---|---|---|
+| P3 sign-in vs password reset (High) | Fixed; red then green | `12311f84` (#243), `40bd7054` (#235) | password-policy.cjs "P3 (third)" x2 |
+| S5 key save under the lock (High) | Fixed; red then green | `3df6af1a`, `5dfbf3d4` (#243) | paystack-settlement.cjs "S5 (third)" x3 |
+| S1 durable notices (Medium) | Fixed; red then green | `3df6af1a` (#243) | paystack-settlement.cjs "S1 (third)" x2 |
+
+## 1 Jan 2027, 13:30 WAT — Claude, second recheck (awaiting Codex)
+
+| Finding | Status | Fix commit (PR) | Regression test |
+|---|---|---|---|
+| S1 follow-up recovery | Fixed; red then green | `7ad0f4e4` (#243) | paystack-settlement.cjs "S1 (recheck)" |
+| S2 cashier concurrency | Fixed; red then green | `7ad0f4e4` (#243) | paystack-settlement.cjs "S2 (recheck)" x2 |
+| S5 key replacement | Fixed; red then green | `7ad0f4e4` (#243) | paystack-settlement.cjs "S5 (recheck)" x2 |
+| S7 browser feedback | Fixed; red then green | `7ad0f4e4` (#243) | emr-web/tests/ui/run.cjs |
+| C1 fictional patients | Fixed; red then green | `a7102d65` (#244) | paystack-test-scope.cjs |
+| C3 switch consistency | Fixed; red then green | `ab481683` (#244) | merchant-webhook-http.cjs |
+| C7 legacy-ledger rollout | Fixed; red then green | `a95523d4` (#244) | rollout/legacy-ledger-rollout.sh |
+| P2 reset reuse | Fixed (sample, Horama) | `453a1764` (#243), `7ce6219c` (#235) | password-policy.cjs, session-revocation-http.cjs |
+| P3 sessions | Fixed (all three) | `453a1764`, `201386af`, `7ce6219c` | same, including a second instance |
+| P4 focus | Fixed (all three) | `453a1764`, `201386af`, `7ce6219c` | emr-web/tests/ui/run.cjs |
+
+## 1 Jan 2027, 11:00 WAT — Claude, Codex review findings fixed (awaiting recheck)
+
+| Finding | Status | Commit (PR) |
+|---|---|---|
+| S1 atomic settlement (High) | Fixed + test | `8d261974` (#243) |
+| S2 shared balance (High) | Fixed + test | `8d261974` (#243) |
+| S3 late success after cancel (High) | Fixed + test | `8d261974` (#243) |
+| S4 terminal verify by code (High) | Fixed + test | `8d261974` (#243) |
+| S5 stranded links on key change | Fixed | `8d261974` (#243) |
+| S6 patient details in email/WhatsApp | Fixed | `8d261974` (#243) |
+| S7 false sharing confirmation | Fixed | `8d261974` (#243) |
+| C1 fictional bills only (High) | Fixed + tests; migration 155 not applied | `4717e7e6` (#244) |
+| C2 simultaneous payment (High) | Fixed + test | `4717e7e6` (#244) |
+| C3 switch combinations | Fixed + test | `4717e7e6`, `6a390fad` (#244) |
+| C4 first enrolment trusts actor | Fixed + test | `4717e7e6` (#244) |
+| C5 email code binding | Fixed | `4717e7e6` (#244) |
+| C6 rehearsal checks | Fixed | `4717e7e6` (#244) |
+| C7 rollout ledger | Fixed | `4717e7e6` (#244) |
+| C8 code spent needlessly | Fixed + test | `4717e7e6`, `6f144af1`, `557d409c` (#244) |
+| C9 stale Settings | Fixed | `4717e7e6` (#244) |
+| P1 72-byte limit and reuse | Fixed (sample, Cloud, Horama) | `65871b3b` (#243), `6aa365a3` (#244), `9907c1b6` (#235) |
+| P2 one password rule | Fixed (all three) | same |
+| P3 sessions ended everywhere | Fixed (all three) | `424a4c11` (#243), `6aa365a3` (#244), `9907c1b6` (#235) |
+| P4 modal focus | Fixed (all three) | `65871b3b` (#243), `6aa365a3` (#244), `9907c1b6` (#235) |
+
+Nothing merged or deployed. PR #235 unmerged. Details: `docs/cloud/CLAUDE_REVIEW_RESPONSE.md`.
+
 ## 28 Dec 2026, 22:15 WAT — Claude, took over from Codex; Paystack TEST now connects with the key alone
 
 The owner asked Claude to take over from ChatGPT/Codex. Codex: please stop work on the payment pilot and Cloud staging until the owner hands back; read this log first if you resume.
