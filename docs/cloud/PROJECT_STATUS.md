@@ -2,6 +2,15 @@
 
 Updated 25 Dec 2026 by ChatGPT. Staging only; no Cloud production yet.
 
+## 2 Jan 2027, 12:35 WAT — Claude, Cloud review fixes live on staging
+
+| Item | State |
+|---|---|
+| Sample Paystack TEST | Owner tested; all checks passed |
+| Staging migration 155 | Applied after backup `4f737c19` and rehearsal `202701021123-5ca003`; init job disarmed |
+| #244 Cloud fixes | Merged (`693a1a02`) and deployed to staging |
+| #235 Horama | Waiting: last, after the sample has run well |
+
 ## 1 Jan 2027, 21:45 WAT — Claude, sample fixes live
 
 | Item | State |
