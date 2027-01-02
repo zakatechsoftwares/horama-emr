@@ -110,7 +110,7 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
       <input id="sandbox-amount" className="form-control" inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)} maxLength={10} required disabled={busy}/>
       <label className="form-label" htmlFor="sandbox-password">Zakatech administrator password</label>
       <input id="sandbox-password" name="password" type="password" autoComplete="current-password" className="form-control" maxLength={128} required disabled={busy}/>
-      <FactorField/>
+      <FactorField operation="intents"/>
       <label><input type="checkbox" name="sandbox" value="yes" required disabled={busy}/> I will use fictional test data and no real payment instrument.</label>
       <button type="submit" className="btn btn-primary" disabled={busy||!connected.includes(provider)}>Create sandbox checkout</button>
     </form>}
@@ -141,14 +141,14 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
           {i.status==="VERIFIED"&&<label>Existing EMR receipt for manual posting<input name="receipt" maxLength={128}/></label>}
           <label><input type="checkbox" name="checked" required/> I verified this outcome with the original provider.</label>
           <label>Administrator password<input name="password" type="password" autoComplete="current-password" required/></label>
-          <FactorField/>
+          <FactorField operation="resolve"/>
           <button className="btn btn-secondary" disabled={busy}>Record final resolution</button>
         </form>
       </details>}
       {enabled&&i.recoverable&&<form onSubmit={event=>void recover(event,i.id)}>
         <p>Retry local posting or queue clearance using the verified receipt. No new charge.</p>
         <label>Administrator password<input name="password" type="password" required maxLength={128} autoComplete="current-password"/></label>
-        <FactorField/>
+        <FactorField operation="recover"/>
         <button disabled={busy} className="btn btn-secondary">Retry local posting</button>
       </form>}
       {i.posting&&<strong>{i.posting}</strong>}
@@ -164,7 +164,7 @@ export function CloudMerchantSandbox({enabled,connected}:{enabled:boolean;connec
             <option value="REFUNDED">Refund</option><option value="REVERSED">Reversal</option>
           </select></label>
           <label> Confirm administrator password <input name="password" type="password" required autoComplete="off"/></label>
-      <FactorField/>
+      <FactorField operation="simulate"/>
           <button disabled={busy} className="btn btn-secondary btn-sm">Simulate only</button>
         </form>}
       </>}

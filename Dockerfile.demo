@@ -50,6 +50,7 @@ COPY cloud/sql/151_pilot_returns.sql /app/paystack/151_pilot_returns.sql
 COPY cloud/sql/152_horama_paystack_test_hospitals.sql /app/paystack/152_horama_paystack_test_hospitals.sql
 COPY cloud/sql/153_merchant_first_factor.sql /app/paystack/153_merchant_first_factor.sql
 COPY cloud/sql/154_merchant_email_codes.sql /app/paystack/154_merchant_email_codes.sql
+COPY cloud/sql/155_horama_paystack_test_patients.sql /app/paystack/155_horama_paystack_test_patients.sql
 COPY staging-qa/paystack-test-rollout.cjs /app/paystack-test-rollout.cjs
 COPY staging-qa/horama-api-setup.cjs /app/setup.cjs
 CMD ["node","/app/setup.cjs"]

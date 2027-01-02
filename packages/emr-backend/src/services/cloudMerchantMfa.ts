@@ -1,5 +1,5 @@
 import {decryptMerchantSecret,encryptMerchantSecret,factorKey} from "./cloudMerchantCredentials";
-import {createHash,randomInt,timingSafeEqual} from "node:crypto";
+import {createHash,createHmac,randomInt,timingSafeEqual} from "node:crypto";
 import {Secret,TOTP} from "otpauth";
 import type {Prisma} from "@prisma/client";
 
@@ -37,11 +37,22 @@ export async function issueFirstFactor(tx:Prisma.TransactionClient,hospital:stri
   const uri=new TOTP({issuer:"Zakatech EMR Cloud",label:label.slice(0,80),secret:Secret.fromBase32(seed),period:30,digits:6}).toString();
   return {uri,secret:seed};
 }
-const emailHash=(hospital:string,actor:string,code:string)=>
-  createHash("sha256").update("zakatech:merchant-email:v1:"+hospital+":"+actor+":"+code).digest("hex");
+/** Which change an emailed code may confirm. A code for one cannot be used for another (review C5). */
+export const EMAIL_OPERATIONS=["verify","disconnect","webhooks","revoke","intents","simulate","resolve","recover","returns"] as const;
+export type EmailOperation=typeof EMAIL_OPERATIONS[number];
+export type EmailBinding={operation:EmailOperation;passwordHash:string;email:string};
+// Server-keyed verifier bound to hospital, administrator, operation, the current password and the recipient.
+// A password reset or recovery, or a different email address, makes an outstanding code useless.
+function emailHash(hospital:string,actor:string,code:string,b:EmailBinding){
+  let key:Buffer;
+  try{key=factorKey();}catch{key=Buffer.from(process.env.JWT_SECRET||"","utf8");}
+  if(!key.length)throw new Error("Email code key unavailable");
+  const pw=createHash("sha256").update(b.passwordHash).digest("hex");
+  return createHmac("sha256",key).update(JSON.stringify(["zakatech:merchant-email:v2",hospital,actor,code,b.operation,pw,b.email.toLowerCase()])).digest("hex");
+}
 /** A fresh 6-digit emailed code, at most one a minute. Returns null while the previous one is under a minute old. */
-export async function issueEmailCode(tx:Prisma.TransactionClient,hospital:string,actor:string){
-  const code=String(randomInt(0,1000000)).padStart(6,"0"),hash=emailHash(hospital,actor,code);
+export async function issueEmailCode(tx:Prisma.TransactionClient,hospital:string,actor:string,binding:EmailBinding){
+  const code=String(randomInt(0,1000000)).padStart(6,"0"),hash=emailHash(hospital,actor,code,binding);
   const n=await tx.$executeRaw`INSERT INTO cloud_core.merchant_email_codes(hospital_id,actor_id,code_hash,expires_at)
     VALUES(${hospital}::uuid,${actor},${hash},clock_timestamp()+interval '10 minutes')
     ON CONFLICT(hospital_id,actor_id) DO UPDATE SET code_hash=EXCLUDED.code_hash,created_at=clock_timestamp(),
@@ -50,13 +61,13 @@ export async function issueEmailCode(tx:Prisma.TransactionClient,hospital:string
   return n===1?code:null;
 }
 /** Use an emailed code once. Every try counts, right or wrong. */
-export async function consumeEmailCode(tx:Prisma.TransactionClient,hospital:string,actor:string,token:unknown){
+export async function consumeEmailCode(tx:Prisma.TransactionClient,hospital:string,actor:string,token:unknown,binding:EmailBinding){
   if(typeof token!=="string"||!/^\d{6}$/.test(token))return false;
   const [row]=await tx.$queryRaw<{code_hash:string}[]>`UPDATE cloud_core.merchant_email_codes SET attempts=attempts+1
     WHERE hospital_id=${hospital}::uuid AND actor_id=${actor} AND used_at IS NULL AND expires_at>clock_timestamp() AND attempts<5
     RETURNING code_hash`;
   if(!row)return false;
-  const ok=timingSafeEqual(Buffer.from(row.code_hash,"hex"),Buffer.from(emailHash(hospital,actor,token),"hex"));
+  const ok=timingSafeEqual(Buffer.from(row.code_hash,"hex"),Buffer.from(emailHash(hospital,actor,token,binding),"hex"));
   if(ok)await tx.$executeRaw`UPDATE cloud_core.merchant_email_codes SET used_at=clock_timestamp()
     WHERE hospital_id=${hospital}::uuid AND actor_id=${actor}`;
   return ok;

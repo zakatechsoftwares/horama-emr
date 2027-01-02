@@ -69,7 +69,7 @@ export function StaffReset({ name, close, save }: {
       catch { setError(true); }
       finally { setBusy(false); }
     }}>
-      <PasswordFields min={4}/>
+      <PasswordFields min={10}/>
       <aside><Info size={18}/>The old password will stop working. Share the new password privately with this staff member.</aside>
       {error && <p role="alert">Couldn’t confirm the reset. Check the passwords and try again.</p>}
       <footer>

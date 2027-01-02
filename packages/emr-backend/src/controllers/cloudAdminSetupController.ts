@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "crypto";
 import prisma from "../lib/prisma";
 import { currentHospital } from "../lib/tenant";
 import { hospitalBrand } from "../lib/hospitalBrand";
+import { passwordProblem } from "../lib/passwordPolicy";
 
 /**
  * Zakatech EMR Cloud only: a new hospital's first administrator sets a password.
@@ -137,10 +138,8 @@ router.post(
         return res
           .status(400)
           .json({ error: "This set-up link is not valid. Ask for a new one." });
-      if (password.length < 10 || password.length > 128)
-        return res
-          .status(400)
-          .json({ error: "Use a password of 10 to 128 characters." });
+      const problem = passwordProblem(password);
+      if (problem) return res.status(400).json({ error: problem });
 
       const hash = await bcrypt.hash(password, 10);
       const done = await prisma.$transaction(async (tx) => {

@@ -305,7 +305,7 @@ export default function AdminUsersPage() {
                   {!editUser && (
                     <div>
                       <label className="form-label" style={{ fontWeight: 600 }}>Initial Password <span style={{ color: "var(--red-400)" }}>*</span></label>
-                      <input className="form-control" type="password" placeholder="Min 6 characters" value={form.password} onChange={setF("password")} required />
+                      <input className="form-control" type="password" placeholder="10 to 72 characters" value={form.password} onChange={setF("password")} required minLength={10} autoComplete="new-password" />
                     </div>
                   )}
 

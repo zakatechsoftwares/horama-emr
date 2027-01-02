@@ -257,10 +257,36 @@ global.fetch=async(url,opts)=>{
   const start=(user=cashier,bill=testBill)=>runInHospital(hA,()=>cashierCheckout(user,bill,"PAYSTACK"));
   await assert.rejects(start(actor),{status:403});
   await assert.rejects(start(cashier,invoiceId),{status:409});
+  // Review C3 (second recheck): a NEW checkout needs both switches, through the real checkout path, and the
+  // screen flag says exactly the same thing for every combination. Nothing is reserved when it is refused.
+  {
+    const {paystackTestHere}=require(root+"services/cloudPilotScope");
+    const flagBill=randomUUID();
+    await runInHospital(hA,()=>prisma.invoice.create({data:{id:flagBill,invoiceNo:"CI-"+flagBill,patientId,totalAmount:"123.45",
+      netAmount:"123.45",balanceDue:"123.45",paymentType:"OUT_OF_POCKET",status:"ISSUED"}}));
+    const orders=()=>runInHospital(hA,()=>prisma.$queryRaw`SELECT count(*)::int AS n FROM cloud_core.horama_pilot_orders WHERE invoice_id=${flagBill}`).then(r=>r[0].n);
+    for(const [autoFlag,posting] of [["off","on"],["on","off"],["off","off"]]){
+      process.env.CLOUD_AUTO_PILOT=autoFlag;process.env.CLOUD_TEST_INVOICE_POSTING=posting;
+      const screen=await runInHospital(hA,()=>prisma.$transaction(tx=>paystackTestHere(tx)));
+      assert.equal(screen,false,`screen flag for auto=${autoFlag} posting=${posting}`);
+      await assert.rejects(runInHospital(hA,()=>cashierCheckout(cashier,flagBill,"PAYSTACK")),{status:403},`checkout allowed with auto=${autoFlag} posting=${posting}`);
+      assert.equal(await orders(),0,`an order was reserved with auto=${autoFlag} posting=${posting}`);
+    }
+    process.env.CLOUD_AUTO_PILOT="on";process.env.CLOUD_TEST_INVOICE_POSTING="on";
+    assert.equal(await runInHospital(hA,()=>prisma.$transaction(tx=>paystackTestHere(tx))),true,"screen flag with both on");
+    console.log("PASS C3: every switch combination gives the same answer on screen and in the checkout path");
+  }
   const link=await start();
   assert.equal(link,"https://checkout.paystack.com/test/fictional");
   assert.equal(await start(),link);
   assert.equal(checkoutRefs.length,1);
+  // Review C2 regression: while the Paystack TEST order is open, cash for the same bill is refused under the
+  // bill lock, including two cash attempts racing each other. Nothing is posted.
+  const {recordCloudInvoiceCollection}=require(root+"services/cloudInvoiceCollection");
+  const cash=()=>runInHospital(hA,()=>recordCloudInvoiceCollection({invoiceId:testBill,amount:"123.45",method:"CASH"},cashier));
+  const raced=await Promise.allSettled([cash(),cash()]);
+  assert(raced.every(r=>r.status==="rejected"&&r.reason.status===409),"C2: cash taken while a Paystack TEST order was open");
+  assert.equal(await runInHospital(hA,()=>prisma.payment.count({where:{invoiceId:testBill}})),0);
   const orderId=checkoutRefs[0].slice(9);
   const notification=event("PAYSTACK",orderId,704);
   assert.equal(await send(a,notification),200);
@@ -291,6 +317,8 @@ global.fetch=async(url,opts)=>{
   }
   const [held]=await runInHospital(hA,()=>prisma.$queryRaw`SELECT review_required FROM cloud_core.horama_pilot_orders WHERE intent_id=${changedId}::uuid`);
   assert.equal(held.review_required,true);
+  // C2: an order held for review still blocks other collection until it is resolved.
+  await assert.rejects(runInHospital(hA,()=>recordCloudInvoiceCollection({invoiceId:changedBill,amount:"10.00",method:"CASH"},cashier)),{status:409});
   // Simulate a verified callback committed before the local posting worker ran.
   const interrupted=randomUUID();
   await runInHospital(hA,()=>prisma.invoice.create({data:{id:interrupted,invoiceNo:"CI-"+interrupted,patientId,

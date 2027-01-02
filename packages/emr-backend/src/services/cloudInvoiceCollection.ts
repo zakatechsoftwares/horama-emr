@@ -36,9 +36,17 @@ async function collectInvoice(tx:Prisma.TransactionClient,input:InvoiceInput,act
     if(!locked)throw new CollectionError(404,"Invoice not found");
     const invoice=await tx.invoice.findUniqueOrThrow({where:{id:invoiceId},include:{patient:true,partPaymentRequest:true,lines:{include:{hmoAuthorization:true}},payments:true}});
     if(providerPayment&&((expectedBalance!=null&&!invoice.balanceDue.equals(expectedBalance))||invoice.patientId!==boundPatient||invoice.paymentType!=="OUT_OF_POCKET"||
-       !(await fixtureBill(tx,invoice.invoiceNo,invoice.patient.hospitalNumber))||invoice.encounterId))
+       !(await fixtureBill(tx,invoice.invoiceNo,invoice.patient.hospitalNumber,invoice.patientId,invoice.createdAt))||invoice.encounterId))
       throw new CollectionError(409,"Invoice requires manual review");
     if(invoice.status==="PAID"||invoice.status==="WAIVED")throw new CollectionError(409,"Invoice is already paid or waived");
+    // Review C2: under the same invoice lock the checkout takes, refuse any other collection while a Paystack
+    // TEST order on this bill is unresolved (open, paid-but-unposted, or held for review).
+    if(!providerPayment){
+      const [table]=await tx.$queryRaw<{present:boolean}[]>`SELECT to_regclass('cloud_core.horama_pilot_orders') IS NOT NULL AS present`;
+      const [open]=table?.present?await tx.$queryRaw<{n:number}[]>`SELECT count(*)::int AS n FROM cloud_core.horama_pilot_orders
+        WHERE invoice_id=${invoiceId} AND payment_id IS NULL AND resolution IS NULL`:[{n:0}];
+      if(open?.n)throw new CollectionError(409,"A Paystack TEST payment for this bill is not finished. Check it in Test reconciliation before taking payment another way.");
+    }
     // Do not collect an unresolved HMO coverage amount as patient debt. Denied/unrequested portions are collectible.
     const insurance=invoice.paymentType==="INSURANCE";
     const hmoAuthorized=insurance?invoice.lines.filter(l=>l.hmoAuthorization?.status==="AUTHORIZED").reduce((n,l)=>n.plus(l.totalPrice),zero):zero;

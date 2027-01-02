@@ -1,5 +1,5 @@
 "use client";
-import { usePaystackTest } from "@/lib/paystackTest";
+import { usePaystackTestAccess } from "@/lib/paystackTest";
 import PilotFinance from "@/components/PilotFinance";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -40,7 +40,7 @@ function fmt(n: number) {
 }
 
 export default function AccountantPaymentsPage() {
-  const paystackTest = usePaystackTest();
+  const paystackTest = usePaystackTestAccess().reconciliation;
   const [pilot,setPilot]=useState(false);
   const today = new Date().toISOString().split("T")[0];
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1)

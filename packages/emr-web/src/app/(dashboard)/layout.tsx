@@ -1,5 +1,5 @@
 "use client";
-import { usePaystackTest } from "@/lib/paystackTest";
+import { usePaystackTestAccess } from "@/lib/paystackTest";
 import { useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
@@ -16,7 +16,7 @@ import { installNavHistory, restoreScrollIfReturning } from "@/lib/navHistory";
 if (typeof window !== "undefined") installNavHistory();
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const paystackTest = usePaystackTest();
+  const paystackTest = usePaystackTestAccess().reconciliation;
   const { user, fetchMe } = useAuthStore();
   const { isSidebarOpen } = useUIStore();
   const router = useRouter();

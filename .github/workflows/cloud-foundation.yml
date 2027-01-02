@@ -50,6 +50,7 @@ jobs:
       - run: npm ci
       - run: node cloud/tests/operator-google.cjs
       - run: node cloud/tests/pilot-email.cjs
+      - run: node cloud/tests/paystack-test-scope.cjs
       - name: Generate locked Prisma client
         run: npm run prisma:generate --workspace=packages/emr-backend
       - name: Install isolated foundation and fictional fixtures
@@ -981,6 +982,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/152_horama_paystack_test_hospitals.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/153_merchant_first_factor.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/154_merchant_email_codes.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/sql/155_horama_paystack_test_patients.sql
+          PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/horama-review-fixes.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U ci -d zakatech_cloud_ci -f cloud/tests/pilot-posting-fault.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/iv-fluids-isolation.sql
           PGPASSWORD=ci-horama-disposable-only psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U zak_ci_horama -d zakatech_cloud_ci -f cloud/tests/consent-capture-settings-isolation.sql
@@ -1062,6 +1065,12 @@ jobs:
         run: |
           npm run build --workspace=packages/shared
           CLOUD_AUTO_PILOT=on node cloud/tests/merchant-webhook-http.cjs
+      - name: Sessions end everywhere when a password changes (review P3, second recheck)
+        if: ${{ !cancelled() }}
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+          DATABASE_URL: postgresql://zak_ci_horama:ci-horama-disposable-only@127.0.0.1:5432/zakatech_cloud_ci?schema=cloud_emr
+        run: node cloud/tests/session-revocation-http.cjs
       - name: Rehearse external finance attestation with restricted disposable database
         env:
           CLOUD_DISPOSABLE_CI: "true"
@@ -1110,6 +1119,12 @@ jobs:
       - run: npm ci
       - run: npm run build --workspace=packages/shared
       - run: npm run typecheck --workspace=packages/emr-web
+      - name: Change password window keyboard checks in Chromium (review P4, second recheck)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --no-save --package-lock=false --ignore-scripts esbuild@0.25.10 playwright@1.55.1
+          (cd "$RUNNER_TEMP/ui" && npm rebuild esbuild)
+          "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install --with-deps chromium
+          node packages/emr-web/tests/ui/run.cjs "$RUNNER_TEMP/ui/node_modules"
   access-http:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -1134,6 +1149,38 @@ jobs:
       - run: node cloud/tests/access-http.cjs
       - run: node cloud/tests/access-http.cjs enterprise
 
+  rollout-legacy-ledger:
+    # Review C7 (second recheck): legacy ledger to migration 155 on disposable databases only.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-disposable-only
+          POSTGRES_DB: zakatech_cloud_staging
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d zakatech_cloud_staging"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: PostgreSQL 18 client tools (pg_dump and pg_restore must match the server)
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+      - name: Rehearse and apply from the legacy ledger
+        env:
+          CLOUD_DISPOSABLE_CI: "true"
+        run: bash cloud/tests/rollout/legacy-ledger-rollout.sh
   empty-cloud-bootstrap:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

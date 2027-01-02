@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { usePaystackTest } from "@/lib/paystackTest";
+import { usePaystackTestAccess } from "@/lib/paystackTest";
 import { CLOUD } from "@/lib/hospital";
 import { CloudMerchantConnections } from "./CloudMerchantConnections";
 import { CloudAdministration } from "./CloudAdministration";
@@ -17,7 +17,7 @@ import styles from "./settings.module.css";
 type Section = { id: string; group: string; title: string; hint: string; intro: string; icon: React.ReactNode; component: React.ReactNode };
 
 export function TabbedSettingsView({ defaultTab = "profile", hidePermissionsTab = false }: { defaultTab?: string; hidePermissionsTab?: boolean }) {
-  const paystackTest = usePaystackTest();
+  const paystackTest = usePaystackTestAccess().reconciliation;
   const cloudAdmin = CLOUD && hidePermissionsTab;
 
   const all: (Section | false)[] = [

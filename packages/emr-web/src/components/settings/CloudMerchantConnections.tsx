@@ -2,6 +2,7 @@
 import { FactorField } from "./FactorField";
 import { CloudMerchantWebhookSettings } from "./CloudMerchantWebhookSettings";
 import { CloudMerchantSandbox } from "./CloudMerchantSandbox";
+import { CloudPaystackTestPatients } from "./CloudPaystackTestPatients";
 import { useState, useRef, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -47,7 +48,7 @@ export function CloudMerchantConnections() {
     }catch(e:any){
       setOk(false);
       const reason=e?.response?.data?.error||(e?.response?"The server could not finish the connection (error "+e.response.status+").":"No answer from the server. Check your internet connection.");
-      setMessage("Not connected. "+reason+" Codes work only once, so get a new code before trying again.");
+      setMessage("Not connected. "+reason+(e?.response?.data?.codeUsed===false?" Fix this and try again; your code was not used.":" Codes work only once, so get a new code before trying again."));
     }finally{
       form.reset();inFlight.current=false;setBusy(false);
     }
@@ -101,7 +102,7 @@ export function CloudMerchantConnections() {
         </>}
         <label className="form-label" htmlFor="merchant-confirm-password">Your Zakatech administrator password (not your bank password)</label>
         <input id="merchant-confirm-password" name="password" type="password" autoComplete="current-password" className="form-control" required maxLength={128}/>
-      <FactorField/>
+      <FactorField operation={operation==="verify"?"verify":"disconnect"}/>
         <div style={{display:"flex",gap:8,marginTop:12}}>
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy?"Working…":operation==="verify"?"Verify and save test connection":"Confirm disconnect"}</button>
           <button className="btn btn-secondary" type="button" disabled={busy} onClick={()=>setSelected(null)}>Cancel</button>
@@ -112,6 +113,7 @@ export function CloudMerchantConnections() {
         border:"1px solid "+(ok?"#16a34a":"#dc2626"),background:ok?"rgba(22,163,74,0.08)":"rgba(220,38,38,0.08)",color:ok?"#166534":"#991b1b"}}>{message}</div>}
       {query.data&&<CloudMerchantWebhookSettings key={query.data.providers.find(p=>p.provider==="PAYSTACK")?.verifiedAt||"none"} enabled={query.data.webhookEnabled} connected={query.data.providers.filter(p=>p.verifiedAt).map(p=>p.provider)}/>}
       {query.data?.checkoutEnabled&&<ReturnApprovals/>}
+      {query.data&&<CloudPaystackTestPatients/>}
     </div>
   </div>;
 }
@@ -196,7 +198,7 @@ function ReturnApprovals(){
       <p>Requested by {row.requester} · Receipt {row.receipt_no} · Transaction {row.transaction_id} · Refund {row.refund_id}</p>
       <p>{row.resolution==="CANCELLED"?"Late payment after cancellation. Record credit only.":"Approval reverses the test payment and reopens the bill."}</p>
       <label>Current password<input required type="password" name="password" autoComplete="off"/></label>
-      <FactorField/>
+      <FactorField operation="returns"/>
       <button disabled={busy} value="approve">Verify and approve</button>
       <button disabled={busy} value="reject">Reject request</button>
     </form>)}

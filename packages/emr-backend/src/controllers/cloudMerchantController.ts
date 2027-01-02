@@ -1,5 +1,5 @@
-import {automaticPilot,paystackTestHere,pilotScope} from "../services/cloudPilotScope";
-import { consumeMerchantCode,consumeEmailCode,enrollmentState,activeBinding,issueEmailCode,issueFirstFactor } from "../services/cloudMerchantMfa";
+import {automaticPilot,isolatedPilot,paystackReconciliationHere,pilotScope} from "../services/cloudPilotScope";
+import { consumeMerchantCode,consumeEmailCode,enrollmentState,activeBinding,issueEmailCode,issueFirstFactor,EMAIL_OPERATIONS,type EmailOperation } from "../services/cloudMerchantMfa";
 import { cloudEmailConfigured, sendCloudEmail } from "../services/cloudEmail";
 import { Router, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
@@ -32,7 +32,7 @@ router.use(activeAdmin);
 // On shared staging, payment setup exists only for hospitals Zakatech has switched on.
 router.use(async(_req,res,next)=>{
   try{const [db]=await prisma.$queryRaw<{name:string}[]>`SELECT current_database()::text AS name`;
-    if(db.name!=="zakatech_cloud_staging"||await prisma.$transaction(tx=>paystackTestHere(tx)))return next();}catch{}
+    if(db.name!=="zakatech_cloud_staging"||await prisma.$transaction(tx=>paystackReconciliationHere(tx)))return next();}catch{}
   res.status(404).json({error:"Payment integrations are not switched on for this hospital"});
 });
 
@@ -43,7 +43,7 @@ async function requireActiveMerchantAdmin(tx:Prisma.TransactionClient,id:string)
   return staff;
 }
 const EMAIL="email-code";
-async function reauthenticate(req: AuthRequest, res: Response, activate=false) {
+async function reauthenticate(req: AuthRequest, res: Response, activate=false, operation?: EmailOperation) {
   const hospitalId=currentHospital()!,id=req.user!.id;
   const reservation=await confirmPassword(req,res);
   if(!reservation)return false;
@@ -52,7 +52,10 @@ async function reauthenticate(req: AuthRequest, res: Response, activate=false) {
     if(current.passwordHash!==reservation.staff.passwordHash||current.role!==reservation.staff.role)return false;
     if(await consumeMerchantCode(tx,hospitalId,id,req.body?.factor,activate))return activeBinding(tx,hospitalId,id);
     // An emailed code confirms changes too, but never switches on an authenticator.
-    if(!activate&&await consumeEmailCode(tx,hospitalId,id,req.body?.factor))return EMAIL;
+    if(!activate&&operation){
+      const [u]=await tx.$queryRaw<{email:string}[]>`SELECT email FROM cloud_emr.users WHERE id=${id}`;
+      if(u?.email&&await consumeEmailCode(tx,hospitalId,id,req.body?.factor,{operation,passwordHash:current.passwordHash,email:u.email}))return EMAIL;
+    }
   });
   if(!binding){
     res.status(403).json({error:"Enter a fresh code from your authenticator app or your email."});return false;
@@ -109,7 +112,7 @@ router.post("/returns/:id",async(req:AuthRequest,res)=>{
   const id=req.params.id;
   if(!isUuid(id)||typeof req.body?.approve!=="boolean"||req.body?.sandboxOnly!==true)return res.sendStatus(400);
   try{
-    const confirm=await reauthenticate(req,res);
+    const confirm=await reauthenticate(req,res,false,"returns");
     if(!confirm)return;
     const {decideReturn}=await import("../services/cloudMerchantReturns");
     return res.json(await decideReturn(id,req.user!.id,req.body.approve,confirm));
@@ -122,23 +125,59 @@ router.get("/enrollment",async(req:AuthRequest,res)=>{
     return res.json({state});
   }catch{return res.sendStatus(503);}
 });
+// Fictional test patients (review C1): only their bills, created after the mark, can be paid with Paystack TEST.
+router.get("/test-patients",async(_req:AuthRequest,res)=>{
+  res.set("Cache-Control","no-store");
+  try{
+    const rows=await prisma.$transaction(async tx=>{
+      if(!await isolatedPilot(tx))return null;
+      return tx.$queryRaw<{hospitalNumber:string;name:string;marked_at:Date}[]>`SELECT p."hospitalNumber",p."firstName"||' '||p."lastName" AS name,m.marked_at
+        FROM cloud_core.horama_paystack_test_patients m JOIN cloud_emr.patients p ON p.hospital_id=m.hospital_id AND p.id=m.patient_id
+        ORDER BY m.marked_at DESC LIMIT 50`;
+    });
+    if(!rows)return res.sendStatus(404);
+    return res.json(rows);
+  }catch{return res.status(503).json({error:"Unable to load test patients"});}
+});
+router.post("/test-patients",async(req:AuthRequest,res)=>{
+  const number=req.body?.hospitalNumber;
+  if(typeof number!=="string"||!/^[A-Za-z0-9/_-]{1,40}$/.test(number.trim()))return res.status(400).json({error:"Enter the patient's hospital number."});
+  if(req.body?.fictional!==true)return res.status(400).json({error:"Confirm the patient is fictional."});
+  try{
+    const result=await prisma.$transaction(async tx=>{
+      if(!await isolatedPilot(tx))return "OFF" as const;
+      await requireActiveMerchantAdmin(tx,req.user!.id);
+      const patient=await tx.patient.findFirst({where:{hospitalNumber:number.trim()},select:{id:true}});
+      if(!patient)return "MISSING" as const;
+      await tx.$executeRaw`INSERT INTO cloud_core.horama_paystack_test_patients(patient_id,marked_by) VALUES(${patient.id},${req.user!.id}) ON CONFLICT DO NOTHING`;
+      return "OK" as const;
+    });
+    if(result==="OFF")return res.sendStatus(404);
+    if(result==="MISSING")return res.status(404).json({error:"No patient with that hospital number."});
+    return res.json({marked:true,note:"Bills created from now on for this patient can be paid with Paystack TEST."});
+  }catch{return res.status(503).json({error:"Unable to mark the patient. Try again."});}
+});
 // Email the administrator a one-time code, as an alternative to the authenticator app.
 router.post("/email-code",async(req:AuthRequest,res)=>{
   res.set("Cache-Control","no-store");
   try{
     if(!cloudEmailConfigured())return res.status(503).json({error:"Email is not set up for this service. Use your authenticator app."});
+    // TEST only (review C5): production payment changes need an enrolled authenticator.
+    if(!await prisma.$transaction(tx=>isolatedPilot(tx)))return res.status(403).json({error:"Use your authenticator app for this hospital."});
+    const operation=req.body?.operation as EmailOperation;
+    if(!EMAIL_OPERATIONS.includes(operation))return res.status(400).json({error:"Refresh the page and try again."});
     const reservation=await confirmPassword(req,res);
     if(!reservation)return;
     const issued=await prisma.$transaction(async tx=>{
       const current=await requireActiveMerchantAdmin(tx,req.user!.id);
       if(current.passwordHash!==reservation.staff.passwordHash)return null;
       const [u]=await tx.$queryRaw<{email:string}[]>`SELECT email FROM cloud_emr.users WHERE id=${req.user!.id}`;
-      const code=u?.email?await issueEmailCode(tx,currentHospital()!,req.user!.id):null;
+      const code=u?.email?await issueEmailCode(tx,currentHospital()!,req.user!.id,{operation,passwordHash:current.passwordHash,email:u.email}):null;
       return code&&{code,email:u.email};
     });
     if(!issued)return res.status(429).json({error:"A code was sent less than a minute ago. Check your email, or wait a minute."});
     await sendCloudEmail(issued.email,"Your Zakatech EMR payment settings code",
-      `Your code is ${issued.code}\n\nUse it within 10 minutes to confirm a change to your hospital's payment settings. It works once.\n\nIf you did not ask for this, change your Zakatech EMR password now and tell Zakatech.`,
+      `Your code is ${issued.code}\n\nUse it within 10 minutes to confirm one change to your hospital's payment settings (${operation}). It works once.\n\nIf you did not ask for this, change your Zakatech EMR password now and tell Zakatech.`,
       "merchant-email-code:"+currentHospital()+":"+req.user!.id+":"+Date.now());
     const [name,domain]=issued.email.split("@");
     return res.json({sentTo:name.slice(0,1)+"***@"+domain,minutes:10});
@@ -253,7 +292,7 @@ router.post("/sandbox/intents",async(req:AuthRequest,res)=>{
     return res.status(400).json({error:"Choose a fictional invoice/deposit, an online sandbox provider and a test amount from ₦100 to ₦10,000"});
   const hospital=currentHospital()!,actor=req.user!.id;
   try {
-    const confirmAccess=await reauthenticate(req,res);
+    const confirmAccess=await reauthenticate(req,res,false,"intents");
     if(!confirmAccess)return;
     const reserved=await prisma.$transaction(async tx=>{
       await confirmAccess(tx);
@@ -304,7 +343,7 @@ router.post("/sandbox/intents/:id/simulate",async(req:AuthRequest,res)=>{
   try{
     if((await listIntents(id))[0]?.posting)
       return res.status(409).json({error:"Simulation is unavailable for a bound invoice"});
-    const confirmAccess=await reauthenticate(req,res);
+    const confirmAccess=await reauthenticate(req,res,false,"simulate");
     if(!confirmAccess)return;
     const actor=req.user!.id,hospital=currentHospital()!;
     const ok=await prisma.$transaction(async tx=>{
@@ -328,7 +367,7 @@ router.post("/sandbox/intents/:id/resolve",async(req:AuthRequest,res)=>{
   const id=req.params.id;
   if(!isUuid(id)||req.body?.providerChecked!==true)return res.status(400).json({error:"Verify the provider outcome first"});
   try{
-    const confirm=await reauthenticate(req,res);
+    const confirm=await reauthenticate(req,res,false,"resolve");
     if(!confirm)return;
     const {resolvePilotOrder}=await import("../services/cloudPilotResolution");
     const saved=await prisma.$transaction(async tx=>{
@@ -343,7 +382,7 @@ router.post("/sandbox/intents/:id/recover",async(req:AuthRequest,res)=>{
   const id=req.params.id;
   if(!isUuid(id)||!webhookReady())return res.sendStatus(404);
   try{
-    const confirm=await reauthenticate(req,res);
+    const confirm=await reauthenticate(req,res,false,"recover");
     if(!confirm)return;
     const {recoverPilotPosting}=await import("../services/cloudInvoiceCollection");
     if(!await recoverPilotPosting(id,req.user!.id,confirm))
@@ -389,7 +428,7 @@ router.post("/sandbox/webhooks/:provider",async(req:AuthRequest,res)=>{
     return res.status(400).json({error:"Provide the test signing secret (or Monnify's existing connection) and confirmation"});
   const hospital=currentHospital()!,actor=req.user!.id;
   try{
-    const confirmAccess=await reauthenticate(req,res);
+    const confirmAccess=await reauthenticate(req,res,false,"webhooks");
     if(!confirmAccess)return;
     const h=await hospitalByCode(hospitalCode);
     if(h?.id!==hospital)return res.status(403).json({error:"Hospital code does not match this session"});
@@ -412,7 +451,7 @@ router.post("/sandbox/webhooks/:provider/revoke",async(req:AuthRequest,res)=>{
   const provider=req.params.provider;
   if(!isOnlineProvider(provider))return res.status(404).json({error:"Unknown provider"});
   try{
-    const confirmAccess=await reauthenticate(req,res);
+    const confirmAccess=await reauthenticate(req,res,false,"revoke");
     if(!confirmAccess)return;
     const hospital=currentHospital()!,actor=req.user!.id;
     await prisma.$transaction(async tx=>{
@@ -430,16 +469,18 @@ router.post("/:provider/verify",async(req:AuthRequest,res)=>{
   const provider=req.params.provider;
   if (!isMerchantProvider(provider)) return res.status(404).json({error:"Unknown payment provider"});
   if (!ready()) return res.status(503).json({error:"Sandbox connections are disabled"});
+  let codeUsed=false;
   try {
     const auto=await prisma.$transaction(tx=>automaticPilot(tx));
-    // Check the key's shape before using up the administrator's one-time code.
-    if(auto&&provider==="PAYSTACK"&&req.body?.credential!==undefined)paystackKeyShape(req.body.credential);
-    const confirmAccess=await reauthenticate(req,res);
-    if(!confirmAccess)return;
-    // Fail closed: explicitly require acknowledgement that no actual payment will be posted.
-    if (req.body?.sandboxOnly !== true||!permitsMerchantUse(provider,req.body.environment??"SANDBOX")) return res.status(400).json({error:"Confirm sandbox mode"});
+    // Check every local input before using up the administrator's one-time code (review C8).
+    if (req.body?.sandboxOnly !== true||!permitsMerchantUse(provider,req.body.environment??"SANDBOX")) return res.status(400).json({error:"Tick the box to confirm test mode.",codeUsed:false});
+    if(auto&&provider==="PAYSTACK")paystackKeyShape(req.body?.credential);
     const code=req.body?.hospitalCode;
-    if(auto&&(!webhookReady()||provider!=="PAYSTACK"||!isHospitalCode(code)||(await hospitalByCode(code))?.id!==currentHospital()))return res.sendStatus(403);
+    if(auto&&(!webhookReady()||provider!=="PAYSTACK"||!isHospitalCode(code)||(await hospitalByCode(code))?.id!==currentHospital()))
+      return res.status(403).json({error:"Online payments are not ready for this hospital. Refresh the page.",codeUsed:false});
+    const confirmAccess=await reauthenticate(req,res,false,"verify");
+    if(!confirmAccess)return;
+    codeUsed=true;
     const token=req.body?.credential;
     await proveSandboxConnection(provider,token,req.body?.reference,fetch,auto);
     const key=merchantEncryptionKey();
@@ -468,16 +509,16 @@ router.post("/:provider/verify",async(req:AuthRequest,res)=>{
     });
     return res.json({verified:true,environment:"SANDBOX",liveEnabled:false});
   } catch(e) {
-    if (e instanceof MerchantConnectionError) return res.status(400).json({error:e.message});
+    if (e instanceof MerchantConnectionError) return res.status(400).json({error:e.message,codeUsed});
     // Never echo request headers, credentials, provider response bodies or SQL bind values.
-    return res.status(503).json({error:"Unable to complete sandbox connection"});
+    return res.status(503).json({error:"Unable to complete sandbox connection",codeUsed});
   }
 });
 router.post("/:provider/disconnect",async(req:AuthRequest,res)=>{
   const provider=req.params.provider;
   if (!isMerchantProvider(provider)) return res.status(404).json({error:"Unknown payment provider"});
   try {
-    const confirmAccess=await reauthenticate(req,res);
+    const confirmAccess=await reauthenticate(req,res,false,"disconnect");
     if(!confirmAccess)return;
     const hospitalId=currentHospital()!;
     await prisma.$transaction(async(tx)=>{
