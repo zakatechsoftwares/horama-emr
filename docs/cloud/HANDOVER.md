@@ -4,6 +4,23 @@ Newest first. Each entry: date, who, what changed, where, and anything the next 
 Before starting work, read the latest entry and `PROJECT_STATUS.md`. Do not redo or undo another
 assistant's change without writing why here.
 
+## 2 Jan 2027, 12:35 WAT — Claude, Cloud staging migration 155 and #244 deployed (owner approved)
+
+- **Sample test (owner, 2 Jan):** all Paystack TEST checks passed on the sample.
+  - A bank-transfer payment was recorded without a real transfer. That is expected: Paystack's test mode confirms simulated transfers itself. The server records show Paystack's signed `charge.success` and the EMR's verification before the bill was marked paid.
+- **Backup:** Postgres-N8Lf, "Before migration 155 and Cloud review fixes #244 (2 Jan)" (`4f737c19`).
+- **Rehearsal:** `cloud-staging-init` was armed and built from the #244 head (`201386af`, one-off commit deploy). Rehearsal `202701021123-5ca003` passed:
+  - private copy made, then dropped;
+  - 126–154 checksums adopted and 155 installed in the copy;
+  - existing data, switches, factors and codes unchanged; behaviour checks passed.
+- **Apply:** passed. 155 installed on staging, with existing data and switches unchanged.
+- **Disarmed:** `DB_PASS=disarmed`; rollout variables cleared.
+- **#244 merged into `saas-platform`** (`693a1a02`). API (`7e8e89d7`) and web (`5c447624`) deployed; the API started, its tenant isolation check passed, and there were no errors or 4xx/5xx responses afterwards. The init job was skipped.
+- **Next:**
+  - The owner marks a made-up test patient (Settings → Online payments → Fictional test patients), then tries a Paystack TEST payment on a bill created after the mark.
+  - Checkout needs both `CLOUD_AUTO_PILOT` and `CLOUD_TEST_INVOICE_POSTING` set to `on` on the API.
+  - Horama #235 last, after the sample has run well.
+
 ## 1 Jan 2027, 21:45 WAT — Claude, docs merged and sample review fixes deployed (owner approved)
 
 - **Codex cleared #243.** The owner approved merging the docs and then the sample.
